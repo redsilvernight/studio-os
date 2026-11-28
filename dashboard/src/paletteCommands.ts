@@ -3,8 +3,10 @@
  * recherche par nom (projets, tâches). La palette elle-même reste dans
  * commandPalette.ts ; ici on ne fait que décrire des entrées.
  */
+import type { createApiClient } from "./api";
 import type { PaletteEntry } from "./commandPalette";
 import type { StudioRole, Studio } from "./studiosApi";
+import { getActiveStudio, getStudios, selectStudio } from "./studioStore";
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
 
 const SECTIONS: ReadonlyArray<readonly [href: string, label: string, icon: string]> = [
@@ -33,8 +35,8 @@ export interface PaletteTarget {
 export interface CommandContext {
   authed: boolean;
   role: StudioRole;
-  theme: (mode: ThemeMode) => void;
-  open: (target: PaletteTarget) => void;
+  theme?: (mode: ThemeMode) => void;
+  open?: (target: PaletteTarget) => void;
   studios: Studio[];
   activeStudioId: string | null;
   chooseStudio: (id: string) => void;
@@ -42,7 +44,7 @@ export interface CommandContext {
 
 export function commandEntries(ctx: CommandContext): PaletteEntry[] {
   const action = (label: string, run: () => void, icon: string, keywords = ""): PaletteEntry => ({ href: "", label, group: "Faire", icon, run, keywords });
-  const open = (href: string, selector: string, act: PaletteTarget["act"] = "click") => () => ctx.open({ href, selector, act });
+  const open = (href: string, selector: string, act: PaletteTarget["act"] = "click") => () => (ctx.open ?? openTarget)({ href, selector, act });
   const click = (id: string) => () => document.getElementById(id)?.click();
 
   const entries: PaletteEntry[] = SECTIONS.map(([href, label, icon]) => ({ href, label, group: "Section", icon, searchOnly: true }));
@@ -64,7 +66,7 @@ export function commandEntries(ctx: CommandContext): PaletteEntry[] {
       : action("Se connecter", () => document.getElementById("token-input")?.focus(), "logout", "connexion jeton"),
   );
   for (const mode of THEME_MODES) {
-    entries.push({ href: "", label: `Thème : ${THEME_LABELS[mode]}`, group: "Affichage", icon: "settings", run: () => ctx.theme(mode) });
+    entries.push({ href: "", label: `Thème : ${THEME_LABELS[mode]}`, group: "Affichage", icon: "settings", run: () => (ctx.theme ?? selectTheme)(mode) });
   }
   for (const studio of ctx.studios) {
     if (studio.id === ctx.activeStudioId) continue;
@@ -143,4 +145,34 @@ export function openTarget(target: PaletteTarget): void {
   pending = target;
   if (location.hash === target.href) runPendingTarget(target.href);
   else location.hash = target.href;
+}
+
+/** Passe par le sélecteur de la coquille : une seule logique de thème. */
+export function selectTheme(mode: ThemeMode): void {
+  const select = document.getElementById("theme-select") as HTMLSelectElement | null;
+  if (select === null) return;
+  select.value = mode;
+  select.dispatchEvent(new Event("change"));
+}
+
+export async function findByName(client: ReturnType<typeof createApiClient>, role: StudioRole): Promise<PaletteEntry[]> {
+  // shortcut: 100 premiers projets et tâches, passer à une recherche serveur au-delà.
+  const [projects, tasks] = await Promise.all([
+    client.GET("/api/v1/projects"),
+    client.GET("/api/v1/tasks", { params: { query: { limit: 100, offset: 0 } } }),
+  ]);
+  return searchEntries(projects.data ?? [], tasks.data ?? [], role, openTarget);
+}
+
+/** Contexte réel de la coquille ; `remount` la repeint après changement de studio. */
+export function shellCommands(authed: boolean, role: StudioRole, remount: () => void): PaletteEntry[] {
+  return commandEntries({
+    authed,
+    role,
+    studios: getStudios(),
+    activeStudioId: getActiveStudio()?.id ?? null,
+    chooseStudio: (id) => {
+      if (selectStudio(id) !== null) remount();
+    },
+  });
 }

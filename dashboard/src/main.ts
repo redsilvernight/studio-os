@@ -36,7 +36,6 @@ import { mountSkillsSync } from "./skillsSync";
 import { parseRoute } from "./router";
 import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
-import { commandEntries, openTarget, runPendingTarget, searchEntries } from "./paletteCommands";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
 import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
@@ -44,7 +43,6 @@ import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
   getActiveStudio,
-  getStudios,
   selectStudio,
   setStudios,
 } from "./studioStore";
@@ -519,38 +517,15 @@ function focusStudioOption(current: Element | null, delta: number): void {
   next?.focus();
 }
 
+// Chargé à part (budget du bundle initial).
+const loadCommands = (): Promise<typeof import("./paletteCommands")> => import("./paletteCommands");
+
 /** Palette Ctrl K : pages, sections, actions, studios et recherche par nom. */
 function wirePalette(): void {
   mountPalette(
-    () => [
-      ...paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
-      ...commandEntries({
-        authed: hasToken(),
-        role: studioRole(),
-        theme: (mode) => {
-          const select = document.getElementById("theme-select") as HTMLSelectElement | null;
-          if (select === null) return;
-          select.value = mode;
-          select.dispatchEvent(new Event("change"));
-        },
-        open: openTarget,
-        studios: getStudios(),
-        activeStudioId: getActiveStudio()?.id ?? null,
-        chooseStudio: (id) => {
-          if (selectStudio(id) !== null) mountShell();
-        },
-      }),
-    ],
-    async () => {
-      if (!hasToken()) return [];
-      const client = createApiClient(resolveApiUrl(apiBaseUrl()));
-      // shortcut: 100 premiers projets et tâches, passer à une recherche serveur au-delà.
-      const [projects, tasks] = await Promise.all([
-        client.GET("/api/v1/projects"),
-        client.GET("/api/v1/tasks", { params: { query: { limit: 100, offset: 0 } } }),
-      ]);
-      return searchEntries(projects.data ?? [], tasks.data ?? [], studioRole(), openTarget);
-    },
+    () => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
+    async () => (await loadCommands()).shellCommands(hasToken(), studioRole(), mountShell),
+    async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), studioRole()) : []),
   );
 }
 
@@ -704,7 +679,7 @@ function mountShell(): void {
       void render().then(() => {
         if (isPaletteOpen()) return;
         focusView();
-        runPendingTarget(location.hash);
+        void loadCommands().then((commands) => commands.runPendingTarget(location.hash));
       });
     });
   }

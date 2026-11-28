@@ -86,7 +86,7 @@ interface PaletteState {
 let state: PaletteState | null = null;
 let keyListener = false;
 let source: () => PaletteEntry[] = () => [];
-let search: (() => Promise<PaletteEntry[]>) | undefined;
+let later: Array<() => Promise<PaletteEntry[]>> = [];
 
 function overlay(): HTMLElement | null {
   return document.getElementById("app-palette");
@@ -155,31 +155,33 @@ function openPalette(entries: PaletteEntry[], trigger: HTMLElement | null): void
   node.hidden = false;
   paint();
   input.focus();
-  // Recherche par nom : ajoutée dès qu'elle arrive, si la palette est restée ouverte.
-  void search?.().then(
-    (found) => {
-      if (state !== opened || found.length === 0) return;
-      opened.entries = [...opened.entries, ...found];
-      if (input.value.trim() !== "") filter(input);
-    },
-    () => {
-      /* recherche indisponible : les pages et actions restent utilisables */
-    },
-  );
+  // Commandes et recherche par nom : ajoutées dès leur arrivée, si la palette est restée ouverte.
+  for (const provide of later) {
+    void provide().then(
+      (found) => {
+        if (state !== opened || found.length === 0) return;
+        opened.entries = [...opened.entries, ...found];
+        filter(input);
+      },
+      () => {
+        /* indisponible : les entrées déjà listées restent utilisables */
+      },
+    );
+  }
 }
 
 /**
  * Câble la palette sur un shell fraîchement monté. `entries` est relu à
  * chaque ouverture (la route courante change l'état actif, pas la liste).
  */
-export function mountPalette(entries: () => PaletteEntry[], find?: () => Promise<PaletteEntry[]>): void {
+export function mountPalette(entries: () => PaletteEntry[], ...providers: Array<() => Promise<PaletteEntry[]>>): void {
   const node = overlay();
   const input = document.getElementById("app-palette-input") as HTMLInputElement | null;
   const list = document.getElementById("app-palette-list");
   const opener = document.getElementById("palette-open");
   if (node === null || input === null || list === null) return;
   source = entries;
-  search = find;
+  later = providers;
   bindShortcut();
   if (node.hasAttribute("data-palette-wired")) return;
   node.setAttribute("data-palette-wired", "true");
