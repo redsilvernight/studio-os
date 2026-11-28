@@ -28,7 +28,7 @@ describe("shellNavGroups (R2-coque, fiche E1)", () => {
       ["À valider", "#/a-valider"],
       ["Équipe IA", "#/equipe-ia"],
       ["Connaissances", "#/connaissances/savoir-faire"],
-      ["Fichiers", "#/connaissances/notes"],
+      ["Fichiers", "#/fichiers"],
     ]);
     expect(groups[0]?.items).toHaveLength(7);
   });
@@ -82,11 +82,12 @@ describe("shellNavGroups (R2-coque, fiche E1)", () => {
     expect(shellNavGroups({ name: "notFound", hash: "#/nope" }).flatMap((g) => g.items).filter((i) => i.active)).toHaveLength(0);
   });
 
-  it("maps Connaissances to the library and Fichiers to the vault", () => {
+  it("maps Connaissances to the library and notes, Fichiers to transfers", () => {
     const active = (route: Parameters<typeof shellNavGroups>[0]): string[] =>
       shellNavGroups(route).flatMap((group) => group.items.filter((item) => item.active).map((item) => item.label));
     expect(active({ name: "library", kind: null })).toEqual(["Connaissances"]);
-    expect(active({ name: "vaultAtlas" })).toEqual(["Fichiers"]);
+    expect(active({ name: "vaultAtlas" })).toEqual(["Connaissances"]);
+    expect(active({ name: "transfers" })).toEqual(["Fichiers"]);
     expect(active({ name: "decisions" })).toEqual(["À valider"]);
   });
 });

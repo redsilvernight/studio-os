@@ -52,7 +52,7 @@ for (const { width, rail } of WIDTHS) {
       "#/a-valider",
       "#/equipe-ia",
       "#/connaissances/savoir-faire",
-      "#/connaissances/notes",
+      "#/fichiers",
     ]);
     for (const link of await daily.all()) await expect(link).toBeVisible();
     await expect(page.locator('.app-sidebar a[href="#/a-valider"] .app-lbl-short')).toBeVisible({ visible: rail });
