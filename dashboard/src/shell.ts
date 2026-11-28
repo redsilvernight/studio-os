@@ -72,7 +72,7 @@ export function icon(name: string): string {
  * Connaissances, Fichiers — Réglages, Abonnement, Aide.
  *
  * Correspondances : Équipe IA → Agents (+ Inspecteur historique) ;
- * Connaissances → Bibliothèque ; Fichiers → Vault (+ atlas). Les routes
+ * Connaissances → Bibliothèque, Notes (+ carte) ; Fichiers → Transferts. Les routes
  * expertes et d'administration historiques restent routées (liens directs,
  * palette) et activent l'entrée Studio la plus proche — jamais de page sans
  * repère actif. `role` pilote l'entrée Abonnement (propriétaire seul, E1) ;
@@ -94,8 +94,8 @@ export function shellNavGroups(
     { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
     { href: "#/a-valider", label: "À valider", short: "Valider", icon: "decision", active: is("decisions") },
     { href: "#/equipe-ia", label: "Équipe IA", short: "Équipe", icon: "agents", active: is("agents", "agent", "inspector") },
-    { href: "#/connaissances/savoir-faire", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail") },
-    { href: "#/connaissances/notes", label: "Fichiers", icon: "file", active: is("vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/connaissances/savoir-faire", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },
   ];
   const studio: ShellNavItem[] = [
     {
@@ -107,7 +107,6 @@ export function shellNavGroups(
         "adminMeasures",
         "machines",
         "accounts",
-        "transfers",
         "configRuntimes",
         "configRuntime",
         "configBindings",

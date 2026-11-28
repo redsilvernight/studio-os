@@ -30,11 +30,10 @@ const SIDEBAR_TARGETS: readonly LegacyTarget[] = [
   { was: "Équipe IA", href: "#/equipe-ia", via: "sidebar" },
   { was: "Savoir-faire", href: "#/connaissances/savoir-faire", via: "sidebar" },
   { was: "Décisions / À examiner", href: "#/a-valider", via: "sidebar" },
-  { was: "Graphes", href: "#/connaissances/notes", via: "sidebar" },
+  { was: "Transferts", href: "#/fichiers", via: "sidebar" },
 ];
 
 const ADMIN_TARGETS: readonly LegacyTarget[] = [
-  { was: "Transferts", href: "#/fichiers", via: "admin" },
   { was: "Machines", href: "#/reglages/appareils", via: "admin" },
   { was: "Comptes", href: "#/reglages/equipe-acces", via: "admin" },
   { was: "Paramètres", href: "#/reglages/moteurs", via: "admin" },
@@ -220,7 +219,7 @@ test("expert mode survives a reload and rail widths stay usable", async ({ page 
   const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
   expect(overflow).toBe(0);
   await expect(page.locator(".app-sidebar a.app-navlink")).toHaveCount(PALETTE_TARGETS.length);
-  for (const href of ["#/", "#/projets", "#/taches", "#/a-valider", "#/equipe-ia", "#/connaissances/savoir-faire", "#/connaissances/notes"]) {
+  for (const href of ["#/", "#/projets", "#/taches", "#/a-valider", "#/equipe-ia", "#/connaissances/savoir-faire", "#/fichiers"]) {
     const link = page.locator(`.app-sidebar a[href="${href}"]`);
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();

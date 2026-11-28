@@ -577,7 +577,7 @@ export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed
   ).join("");
   return (
     `<p class="ds-hero-eyebrow">Réglages / Savoir-faire</p>` +
-    `${dsPageHeader(UI_LABEL.library, "Connaissances réutilisables : règles, compétences et réglages.", [{ label: "Créer un élément", href: "#/connaissances/savoir-faire/rules", variant: "primary" }])}` +
+    `${dsPageHeader(UI_LABEL.library, "Connaissances réutilisables : règles, compétences et réglages.", [{ label: "Créer un élément", href: "#/connaissances/savoir-faire/rules", variant: "primary" }, { label: "Notes", href: "#/connaissances/notes" }])}` +
     `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
     `<ul class="library-cats">${cards}</ul>${workProfilePackFormHtml()}`
   );
