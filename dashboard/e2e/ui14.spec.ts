@@ -277,7 +277,7 @@ test.describe("UI-14 landmarks et titres", () => {
       ["#/", "Aujourd'hui"],
       ["#/projets", "Projets"],
       [`#/projets/${P1}`, "Jeu Phare"],
-      ["#/taches", "Travail"],
+      ["#/taches", "Tâches"],
       [`#/taches/${T1}`, "Caméra Android bloquée"],
       ["#/equipe-ia", "Équipe IA"],
       ["#/reglages/appareils", "Postes"],
@@ -661,7 +661,7 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
     await page.setViewportSize({ width: 640, height: 900 });
     await login(page, "#/taches");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(view.locator("#task-new")).toBeVisible();
@@ -712,7 +712,7 @@ test.describe("UI-14 balayage automatisé axe", () => {
     const surfaces: [string, string][] = [
       ["#/", "Aujourd'hui"],
       ["#/projets", "Projets"],
-      ["#/taches", "Travail"],
+      ["#/taches", "Tâches"],
       [`#/taches/${T1}`, "Caméra Android bloquée"],
       ["#/equipe-ia", "Équipe IA"],
       ["#/connaissances/savoir-faire", "Savoir-faire"],

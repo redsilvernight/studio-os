@@ -360,7 +360,7 @@ test.describe("UI-4 projets et workspace", () => {
     await expect(accept).toHaveCount(1);
     await expect(supersede).toHaveCount(1);
     await expect(accept).toHaveText("Accepter");
-    await expect(supersede).toHaveText("Écarter la proposition");
+    await expect(supersede).toHaveText("Refuser");
     await expect(accept).toBeDisabled();
     await expect(supersede).toBeDisabled();
     await expect(view).toContainText("Réservé au rôle admin.");

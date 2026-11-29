@@ -1052,7 +1052,12 @@ function bindLaunchPanel(
   }
 
   function render(): void {
+    // Les replis ouverts le restent : chaque choix réécrit le panneau.
+    const open = Array.from(container.querySelectorAll("details[open]"), (node) => node.className);
     container.innerHTML = launchPanelHtml(state);
+    for (const node of container.querySelectorAll("details")) {
+      if (open.includes(node.className)) node.open = true;
+    }
     bindPanel();
     schedulePoll();
   }

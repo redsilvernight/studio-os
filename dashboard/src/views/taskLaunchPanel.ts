@@ -835,8 +835,6 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
 
   const expert =
     `<details class="ds-tech task-launch-expert"><summary>Détails techniques (Expert)</summary><div>` +
-    `<p class="ds-list-sub"><strong>Dernier lancement</strong> — l'état affiché est celui rapporté par l'appareil cible.</p>` +
-    latestHtml(state) +
     `<p class="ds-list-sub"><strong>Provenance</strong> — neuf questions sur ce qu'a été ce lancement, lues dans son enregistrement figé.</p>` +
     provenanceHtml(state.data.latest, state.data.snapshot, state.data.usage) +
     (state.data.replay === undefined
@@ -848,6 +846,11 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
   return `<section class="task-detail-section" aria-label="Confier à un agent" data-testid="launch-panel">` +
     `${header}${intro}${notice}${error}${form}` +
     `<div data-testid="launch-preview">${previewHtml(state)}</div>` +
+    // « Ce lancement » (suivi, annulation) reste visible hors Expert.
+    (state.data.latest === null
+      ? ""
+      : `<p class="ds-list-sub"><strong>Ce lancement</strong> — l'état affiché est celui rapporté par l'appareil cible.</p>` +
+        latestHtml(state)) +
     expert +
     `</section>`;
 }

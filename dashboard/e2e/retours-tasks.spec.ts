@@ -108,12 +108,13 @@ test("résumés projet cohérents : texte long, état vide et erreur restent lis
   await expect(page.getByLabel("À traiter", { exact: true })).toContainText("Rien à traiter");
 });
 
-test("décision complète : écarter une proposition et lier un remplacement distinct", async ({ page }) => {
+test("décision complète : refuser une proposition (confirmée) et lier un remplacement distinct", async ({ page }) => {
   const { writes } = await fixture(page, "#/a-valider");
   await expect(page.locator(".review-hero h2")).toHaveText("Une proposition précise");
   await expect(page.locator(".review-hero .decision-item-body")).toContainText("Fin de la décision.");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeEnabled();
   await page.locator(".review-hero [data-decision-supersede]").click();
+  await page.getByRole("button", { name: "Confirmer le refus" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toEqual({ path: "/api/v1/decisions/d-proposed/supersede", body: null });
   await page.getByRole("tab", { name: "Historique des décisions" }).click();

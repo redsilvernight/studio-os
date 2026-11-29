@@ -203,7 +203,7 @@ test.describe("UI-13 navigation et shell", () => {
     await go(page, "#/equipe-ia");
     await expect(view.locator("h1")).toContainText("Équipe IA");
     await page.goBack();
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     await page.goForward();
     await expect(view.locator("h1")).toContainText("Équipe IA");
     expect(await page.locator(".app-shell").count()).toBe(1);
@@ -217,7 +217,7 @@ test.describe("UI-13 navigation et shell", () => {
     await login(page, "#/projets", captured);
     const routes: [string, string][] = [
       ["#/projets", "Projets"],
-      ["#/taches", "Travail"],
+      ["#/taches", "Tâches"],
       ["#/equipe-ia", "Équipe IA"],
       ["#/reglages/moteurs", "Réglages"],
     ];

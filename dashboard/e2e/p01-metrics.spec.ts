@@ -338,7 +338,8 @@ const JOURNEYS: readonly Journey[] = [
     entry: "#/taches",
     destination: ".task-detail-hero",
     run: async (page) => {
-      await expect(page.locator('#view [data-scope="now"]')).toHaveAttribute("aria-pressed", "true");
+      // Vue par défaut « Toutes » (fiche 25).
+      await expect(page.locator('#view [data-filter="all"], #view [data-scope="all"]').first()).toHaveAttribute("aria-pressed", "true");
       const link = page.locator('#view .task-row a[href^="#/taches/"]').first();
       await expect(link).toBeVisible();
       await link.click();

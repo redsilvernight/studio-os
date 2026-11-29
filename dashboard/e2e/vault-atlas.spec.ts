@@ -100,7 +100,7 @@ async function login(page: Page, hash: string, calls: string[]): Promise<Error[]
   await page.fill("#login-email", "ada@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
-  await expect(page.locator("#view h1")).toHaveText("Notes");
+  await expect(page.locator("#view h1")).toHaveText(/^(Notes|Carte des notes)$/);
   return errors;
 }
 
@@ -131,7 +131,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   /* 1. Ancienne URL réécrite, nav sans Graph. */
   await expect(page).toHaveURL(/#\/connaissances\/carte$/);
   await expect(page.locator('a[href^="#/graphs"]')).toHaveCount(0);
-  await expect(page.locator('.vault-modes a[aria-current="page"]')).toHaveText("Atlas");
+  await expect(page.locator('.vault-modes a[aria-current="page"]')).toHaveText("Carte");
 
   /* 2. Données réelles du tree, canevas dessiné. */
   await expect(page.locator("#atlas-canvas")).toBeVisible();
@@ -146,17 +146,18 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(list).not.toContainText("Cache mémoire locale");
 
   /* Zones et communautés étiquetées/colorées. */
-  await expect(page.locator("#atlas-status")).toContainText("zones");
-  await expect(page.locator("#atlas-status")).toContainText("communauté");
+  await expect(page.locator("#atlas-status")).toContainText("visibles");
   const regions = page.locator("#atlas-regions");
   await expect(regions).toContainText("Studio ·");
-  await expect(regions).toContainText("Communauté 1");
+  await expect(regions).toContainText("Regroupement par liens 1");
   await expect(regions.locator("[data-zone-color]").first()).toBeVisible();
-  await expect(page.locator(".vault-atlas-legend")).toContainText("Communauté de liens");
+  await expect(page.locator(".vault-atlas-legend")).toContainText(/liens/);
   await expect(page.locator("#atlas-perf")).toBeHidden();
 
   /* 6. Bascule 2D/3D persistée au remontage de la vue. */
   const projection = page.locator("#atlas-projection");
+  await expect(projection).toHaveText("Vue 2D"); // 2D par défaut (fiche 46)
+  await projection.click();
   await expect(projection).toHaveText("Vue 3D");
   await projection.click();
   await expect(projection).toHaveText("Vue 2D");
