@@ -97,6 +97,17 @@ async function visibleText(page: Page, selector: string): Promise<string> {
   });
 }
 
+test("vue d'ensemble projet Simple : « Voir le détail » ouvre coût, durée et volume", async ({ page }) => {
+  const watch = watchErrors(page);
+  await loginUsage(page, `#/projets/${P1}`);
+  await page.locator("[data-usage-open]").click();
+  const total = page.locator("section[data-usage] [data-usage-total]");
+  for (const metric of ["cost", "duration"]) await expect(total.locator(`[data-usage-metric="${metric}"]`)).toBeVisible();
+  await expect(total).toContainText("Volume traité");
+  await expect(page.locator('[data-usage-period="30d"]')).toBeFocused();
+  expectClean(watch);
+});
+
 test("vue d'ensemble projet Expert : durée, coût partiel et sources, valeurs serveur sans UUID visible", async ({ page }) => {
   const watch = watchErrors(page);
   const urls = await loginUsage(page, `#/projets/${P1}`, true);

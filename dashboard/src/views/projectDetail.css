@@ -144,6 +144,10 @@
   overflow-wrap: anywhere;
 }
 
+.workspace-overview > .workspace-usage-wide {
+  grid-column: 1 / -1;
+}
+
 /* Hauteur réservée : les blocs asynchrones ne décalent pas le Résumé. */
 .workspace-summary-slot {
   min-height: 11rem;
@@ -224,4 +228,36 @@
 /* Maquette 22 : le fil « Projets › » de l’n-tête remplace le fil global. */
 body:has(.workspace-crumb) #breadcrumb-slot {
   display: none;
+}
+
+/* Fiche 48 : Détail et Abonnements côte à côte sur grand écran. */
+@media (min-width: 1200px) {
+  .workspace-usage-wide [data-usage] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    column-gap: var(--ds-space-4);
+    align-items: start;
+  }
+
+  .workspace-usage-wide [data-usage-body] {
+    display: contents;
+  }
+
+  .workspace-usage-wide [data-usage] > *,
+  .workspace-usage-wide [data-usage-body] > * {
+    grid-column: 1 / -1;
+  }
+
+  .workspace-usage-wide [data-usage-body] > .usage-detail {
+    grid-column: 1;
+  }
+
+  .workspace-usage-wide [data-usage] > [data-usage-subscriptions] {
+    grid-column: 2;
+    margin-top: var(--ds-space-4);
+  }
+
+  .workspace-usage-wide [data-usage-body] > details {
+    order: 1;
+  }
 }

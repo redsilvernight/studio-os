@@ -480,9 +480,9 @@ function usageCompactShell(inner: string): string {
 }
 
 /**
- * Carte compacte du Résumé : coût seul sur 30 jours, sans filtres ni
- * formulaire d'abonnement. Le détail complet (période, regroupement,
- * abonnement) reste accessible en mode Expert, via la même carte.
+ * Carte compacte du Résumé (fiche 22) : coût seul sur 30 jours. « Voir le
+ * détail » ouvre la carte complète (fiche 48) sur toute la largeur ; le mode
+ * Expert l'ouvre d'office.
  */
 export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompactContext): Promise<void> {
   if (!ctx.authed) {
@@ -490,8 +490,14 @@ export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompac
     root.removeAttribute("aria-busy");
     return;
   }
-  if (loadUiMode() === "expert") {
+  const openDetail = async (): Promise<void> => {
+    // La carte complète ne tient pas dans la colonne latérale.
+    root.classList.add("workspace-usage-wide");
+    root.closest(".workspace-overview")?.append(root);
     await renderProjectUsageInto(root, { client: ctx.client, projectId: ctx.projectId, authed: ctx.authed, now: ctx.now });
+  };
+  if (loadUiMode() === "expert") {
+    await openDetail();
     return;
   }
   root.innerHTML = usageCompactShell(dsSkeleton(1));
@@ -504,8 +510,13 @@ export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompac
     });
     root.innerHTML = usageCompactShell(
       `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
-        `<p class="ds-list-sub">Le détail par période et l'abonnement sont disponibles en mode Expert.</p>`,
+        `<button class="ds-btn ds-btn--sm" type="button" data-usage-open>Voir le détail</button>`,
     );
+    root.querySelector<HTMLButtonElement>("[data-usage-open]")?.addEventListener("click", () => {
+      void openDetail();
+      // Les filtres sont rendus avant le premier await du chargement.
+      root.querySelector<HTMLButtonElement>('[data-usage-period="30d"]')?.focus();
+    });
   } catch (error) {
     root.innerHTML = usageCompactShell(
       `<p class="ds-list-sub" data-usage-unavailable>Consommation indisponible. ${esc(describeError(error))}</p>`,
