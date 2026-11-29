@@ -255,13 +255,14 @@ export function tasksToolbarHtml(
   total: number,
   projects: Project[] = [],
   fixedProjectId: string | undefined = undefined,
+  tabs = "",
 ): string {
   return `<div class="tasks-toolbar" role="search" aria-label="Filtrer les tâches chargées">` +
-    `${viewToggleHtml(state.view)}` +
-    `${tasksProjectFilterHtml(projects, state.projectId, fixedProjectId)}` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="tasks-search">Filtrer les tâches déjà chargées</label>` +
     `<input class="ds-input" type="search" id="tasks-search" value="${esc(state.query)}" placeholder="Rechercher une tâche…" autocomplete="off" /></div>` +
+    tabs +
+    `${tasksProjectFilterHtml(projects, state.projectId, fixedProjectId)}` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isTasksDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
     (state.query.trim() === ""
       ? ""
@@ -504,10 +505,15 @@ export function tasksPageHtml(data: TasksPageData): string {
   const visible = filterTasks(data.tasks, data.state, data.projectNames);
   const showProject = data.projectId === undefined && data.state.projectId === "";
   const options: TasksRenderOptions = { authed: data.authed, showProject, projectNames: data.projectNames, partialStatuses: data.partialStatuses, completedVisible: data.completedVisible };
-  const header = tasksHeaderHtml(data.scopeLabel, data.authed, data.headingLevel ?? 1);
   const inScope = filterTasks(data.tasks, { ...data.state, query: "" }, data.projectNames);
+  const active = inScope.filter((task) => task.status === "in_progress" || task.status === "blocked").length;
+  const subtitle =
+    data.state.scope === "all" && !data.loading && data.exhausted && !data.partialStatuses?.length
+      ? `${data.scopeLabel} · ${active} en cours ou bloquée${sfx(active)}.`
+      : data.scopeLabel;
+  const header = tasksHeaderHtml(subtitle, data.authed, data.headingLevel ?? 1);
   const tabs = tasksScopeTabsHtml(data.state.scope, data.loading || !data.exhausted || (data.partialStatuses?.length ?? 0) > 0 || (data.completedVisible === false && data.state.scope !== "abandoned") ? undefined : inScope.length);
-  const toolbar = tasksToolbarHtml(data.state, visible.length, inScope.length, data.projects, data.projectId);
+  const toolbar = tasksToolbarHtml(data.state, visible.length, inScope.length, data.projects, data.projectId, tabs);
   const board = data.state.view === "board";
   let body: string;
   if (data.loading) {
@@ -543,7 +549,7 @@ export function tasksPageHtml(data: TasksPageData): string {
       : "";
   const create = data.authed ? `<button class="ds-btn ds-btn--primary" type="button" id="task-new">+ Nouvelle tâche</button>` : "";
   const quick = data.authed ? taskQuickCreateHtml(data.projectId, data.projects, data.scopeLabel) : "";
-  return `<div class="tasks" aria-busy="${data.loading || data.moreLoading ? "true" : "false"}">${header}<div class="tasks-actions">${tabs}${create}</div>${toolbar}${readonlyNote}${boardHint}${body}${footer}${tasksMsgHtml(data.msg)}${quick}${modal}</div>`;
+  return `<div class="tasks" aria-busy="${data.loading || data.moreLoading ? "true" : "false"}"><div class="tasks-top">${header}<div class="tasks-actions">${viewToggleHtml(data.state.view)}${create}</div></div>${toolbar}${readonlyNote}${boardHint}${body}${footer}${tasksMsgHtml(data.msg)}${quick}${modal}</div>`;
 }
 
 export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Promise<void> {

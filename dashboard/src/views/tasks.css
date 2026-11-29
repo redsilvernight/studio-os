@@ -10,10 +10,17 @@
   padding-bottom: var(--ds-space-12);
 }
 
+.tasks-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
 .tasks-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ds-space-3);
   min-width: 0;
@@ -524,6 +531,7 @@
 @media (max-width: 640px) {
   .tasks-toolbar {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -626,4 +634,20 @@
   display: grid;
   gap: var(--ds-space-3);
   margin-top: var(--ds-space-2);
+}
+
+/* Noms de projet longs : rien ne doit élargir la page. */
+.tasks-top > *,
+.tasks-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tasks-top > :first-child {
+  overflow-wrap: anywhere;
+}
+
+.tasks-project-filter .ds-select,
+.tasks-quick .ds-select {
+  max-width: min(240px, 100%);
 }

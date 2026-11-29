@@ -184,16 +184,19 @@ describe("tasksScopeTabsHtml (quatre filtres)", () => {
 
 describe("tasksToolbarHtml", () => {
   const html = tasksToolbarHtml(everything, 3, 3);
+  const page = (scope: "all" | "mine" | "abandoned") =>
+    tasksPageHtml({ tasks: [], state: { ...everything, scope }, limit: 50, exhausted: true, authed: true, scopeLabel: "Tous les projets", projects: [], projectNames: {}, msg: { human: "" } });
 
   it("Liste/Tableau partout avec état explicite, pas de couleur seule", () => {
-    expect(html).toContain('role="group"');
-    expect(html).toContain("Présentation des tâches, liste ou tableau");
-    expect(html).toContain(">Liste</button>");
-    expect(html).toContain(">Tableau</button>");
-    expect(html).toContain('data-view="list" aria-pressed="true"');
-    expect(html).toContain('data-view="board" aria-pressed="false"');
-    expect(tasksToolbarHtml({ ...blank, scope: "mine" }, 3, 3)).toContain("data-view");
-    expect(tasksToolbarHtml({ ...blank, scope: "abandoned" }, 3, 3)).toContain("data-view");
+    const header = page("all");
+    expect(header).toContain('role="group"');
+    expect(header).toContain("Présentation des tâches, liste ou tableau");
+    expect(header).toContain(">Liste</button>");
+    expect(header).toContain(">Tableau</button>");
+    expect(header).toContain('data-view="list" aria-pressed="true"');
+    expect(header).toContain('data-view="board" aria-pressed="false"');
+    expect(page("mine")).toContain("data-view");
+    expect(page("abandoned")).toContain("data-view");
   });
 
   it("filtres exprimés comme boutons : plus de sélecteur de statut ; recherche locale + réinitialisation", () => {

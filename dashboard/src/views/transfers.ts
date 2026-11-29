@@ -801,9 +801,9 @@ export function uploadPageBodyHtml(
     `<div class="transfer-dropzone" data-dropzone>` +
     `<p class="transfer-dropzone-title"><strong>Glissez un fichier ici</strong></p>` +
     `<p class="ds-list-sub">ou <button class="ds-btn ds-btn--sm" type="button" data-choose-file>cliquez pour le choisir</button> · <span data-quota-line>${esc(quotaAvailabilityLine(consumption))}</span></p>` +
-    `<input type="file" id="page-transfer-file" name="file" required aria-label="Choisir un fichier à envoyer" />` +
+    `<input class="ds-sr-only" type="file" id="page-transfer-file" name="file" required aria-label="Choisir un fichier à envoyer" />` +
     `<p class="ds-list-sub" data-file-info role="status" aria-live="polite"></p>` +
-    `<p class="ds-list-sub">${esc(fileHint)}</p>` +
+    (draft === null ? "" : `<p class="ds-list-sub">${esc(fileHint)}</p>`) +
     quotaBarHtml(consumption) +
     `</div>` +
     `<div class="transfer-send-card">` +
@@ -818,7 +818,7 @@ export function uploadPageBodyHtml(
     `</div>` +
     directoryNote +
     `<p class="ds-list-sub" data-retention role="status" aria-live="polite"></p>` +
-    `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
+    `<button class="ds-btn ds-btn--primary" hidden type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
     `<button class="ds-btn" type="button" data-upload-retry hidden>Réessayer l'envoi</button>` +
@@ -1243,6 +1243,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
   let pending: PendingUpload | null = null;
 
   const showFile = (file: File | undefined): void => {
+    if (submit !== null && form.hasAttribute("data-upload-inline")) submit.hidden = file === undefined;
     if (fileInfo === null) return;
     fileInfo.textContent =
       file === undefined

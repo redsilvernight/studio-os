@@ -60,12 +60,12 @@ test("Kanban exhaustif, terminées sur demande et actions alignées dans le proj
   const { queries, writes } = await fixture(page, `#/projets/${projectId}/taches`);
   await expect(page.locator("#view")).not.toContainText("même présentation");
   const create = page.locator("#task-new");
-  const scopes = page.locator(".tasks-scope-tabs");
+  const views = page.locator(".tasks-view-toggle");
   await expect(create).toBeVisible();
-  const [buttonBox, scopeBox] = await Promise.all([create.boundingBox(), scopes.boundingBox()]);
-  expect(Math.abs(buttonBox!.y - scopeBox!.y)).toBeLessThan(8);
+  const [buttonBox, viewBox] = await Promise.all([create.boundingBox(), views.boundingBox()]);
+  expect(Math.abs(buttonBox!.y - viewBox!.y)).toBeLessThan(8);
   await page.screenshot({ path: testInfo.outputPath("tasks-1280.png") });
-  await scopes.locator('[data-scope="all"]').click();
+  await page.locator(".tasks-scope-tabs").locator('[data-scope="all"]').click();
   await expect(page.locator(".task-row")).toHaveCount(105);
   await page.locator('[data-view="board"]').click();
   await expect(page.locator('[data-column="IN PROGRESS"] .task-col-title')).toContainText("100+");
