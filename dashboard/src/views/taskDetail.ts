@@ -673,38 +673,29 @@ export function launchSectionHtml(data: TaskDetailData): string {
 /**
  * Carte héros (P03-progressive-components) : titre, point de statut,
  * responsable, Objectif et Prochaine action tiennent au-dessus de la ligne
- * de flottaison, avec UNE action primaire (C1). Le secondaire « Modifier »
- * n'existe que si le primaire est la prise en charge.
+ * de flottaison. « Modifier » en haut à droite (fiche 26) ; la prise en
+ * charge vit dans « Prochaine action ». Une seule action primaire (C1) : la
+ * prise en charge, sinon « Modifier ».
  */
 function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
   const pendingReview = (data.worklogs ?? []).filter((work) => work.status === "review_requested").length;
-  const primary =
-    data.authed && !held
-      ? `<button class="ds-btn ds-btn--primary" type="button" id="task-head-take">Prendre cette tâche</button>`
-      : `<button class="ds-btn${data.authed ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier la tâche</button>`;
-  const secondary =
-    data.authed && !held
-      ? `<button class="ds-hero-link task-hero-link" type="button" id="task-head-edit">Modifier la tâche</button>`
-      : "";
   const nextAction =
     data.authed && !held
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-next-take>Prendre cette tâche</button>`
-      : `<button class="ds-btn ds-btn--sm" type="button" data-next-edit>Modifier la tâche</button>`;
+      ? `<button class="ds-btn ds-btn--primary" type="button" id="task-head-take">Prendre cette tâche</button>`
+      : "";
   const description = (task.description ?? "").trim();
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
   return `<section class="ds-hero task-detail-hero" aria-label=UI_LABEL.task>` +
-    `<p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
+    `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
+    `<div class="ds-hero-actions"><button class="ds-btn ds-btn--sm${data.authed && held ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier</button></div></div>` +
     `<h1>${esc(task.title)}</h1>` +
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
     `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTime(task.updated_at))}</span></p>` +
-    `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2>` +
-    (description === "" ? "" : `<button class="ds-btn ds-btn--sm" type="button" data-next-edit>Modifier</button>`) +
-    `</div>` +
+    `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2></div>` +
     (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description)) +
     `</div>` +
-    `<div class="task-detail-block task-detail-next"><div class="task-detail-block-head"><h2>Prochaine action</h2>${nextAction}</div>` +
+    `<div class="task-detail-block task-detail-next"><div class="task-detail-block-head"><h2>Prochaine action</h2><div class="ds-hero-actions">${nextAction}</div></div>` +
     `<p>${esc(nextActionText(task, pendingReview))}</p></div>` +
-    `<div class="ds-hero-actions">${primary}${secondary}</div>` +
     `</section>`;
 }
 
@@ -928,14 +919,6 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
     void doRelease(root, ctx, task);
   });
 
-  root.querySelectorAll<HTMLElement>("[data-next-edit]").forEach((button) => {
-    button.addEventListener("click", () => openTaskEdit(root));
-  });
-  root.querySelectorAll<HTMLElement>("[data-next-take]").forEach((button) => {
-    button.addEventListener("click", () => {
-      void doClaim(root, ctx, task.id);
-    });
-  });
 
   root.querySelectorAll<HTMLButtonElement>("[data-approve]").forEach((button) => {
     button.addEventListener("click", () => {

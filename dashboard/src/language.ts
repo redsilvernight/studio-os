@@ -35,7 +35,7 @@ const REVIEW_KIND_SHORT_LABEL = {
 /** Formes longues (page « À valider »). Même vocabulaire que les formes courtes, seule la précision change. */
 export const REVIEW_KIND_LABEL = {
   ...REVIEW_KIND_SHORT_LABEL,
-  decision_proposal: "Proposition de décision",
+  decision_proposal: "Décision proposée",
   resource_conflict: "Fichier occupé en conflit",
   roadmap_proposal: "Proposition de plan",
 } as const;

@@ -11,6 +11,7 @@
  * (décision de maquette N1). « Ouvrir » fait du studio choisi le studio actif
  * (studioContext) puis retourne à l'accueil.
  */
+import { planLimitFromError } from "./systemStates";
 import { describeError, esc } from "../ui";
 import { ApiError } from "../api";
 import { dsErrorState, dsField, dsNotify, dsSkeleton } from "../ds/ds";
@@ -191,12 +192,15 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
         location.hash = "#/";
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
+        const planLimit = planLimitFromError(error);
+        if (planLimit !== null || (error instanceof ApiError && (error.status === 409 || error.status === 403))) {
           // Limite « studios par compte » : le serveur est la vérité ; les
           // compteurs affichés viennent du détail d'erreur quand il les donne.
-          const details = (error.details ?? {}) as Record<string, unknown>;
-          const used = typeof details["studios_used"] === "number" ? details["studios_used"] : undefined;
-          const total = typeof details["studios_limit"] === "number" ? details["studios_limit"] : undefined;
+          const details = ((error as ApiError).details ?? {}) as Record<string, unknown>;
+          const used =
+            planLimit?.used ?? (typeof details["studios_used"] === "number" ? details["studios_used"] : undefined);
+          const total =
+            planLimit?.max ?? (typeof details["studios_limit"] === "number" ? details["studios_limit"] : undefined);
           showCreateForm(root, ctx, reload, {
             initialName: name,
             limit: { used, total, planLabel: "Gratuit" },

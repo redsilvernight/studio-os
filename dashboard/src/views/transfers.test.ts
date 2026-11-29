@@ -132,7 +132,7 @@ describe("transfersPageHtml nominal", () => {
   it("titre Fichiers, fichier, état et action primaire unique", () => {
     expect(html).toContain("<h1>Fichiers</h1>");
     expect(html).toContain("maquette-niveau-2.zip");
-    expect(html).toContain("TRF-ABCD1234");
+    expect(html).not.toContain("· TRF-ABCD1234"); // code réservé aux Détails
     expect(html).toContain("Version de test (Build)");
     expect(html).toContain("48 Mo");
     expect(html).toContain("Disponible");

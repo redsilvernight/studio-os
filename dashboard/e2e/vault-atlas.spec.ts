@@ -241,11 +241,11 @@ test("vault list: titles, zone, excerpt and sort", async ({ page }) => {
   const list = page.locator("#view .vault-list");
   await expect(list.locator(".vault-item")).toHaveCount(4);
   await expect(list).toContainText("Stratégie de cache Redis");
-  /* Extrait du résumé serveur, zone lisible, identifiant et version. */
+  /* Extrait et zone lisibles ; identifiant réservé au mode Expert (fiche 45). */
   await expect(list).toContainText("Redis avant PostgreSQL.");
   await expect(list.locator(".vault-zone").first()).toHaveText("Studio");
   await expect(list).toContainText("Projet · Studi'os");
-  await expect(list).toContainText("DEC-0002");
+  await expect(list).not.toContainText("DEC-0002");
 
   /* Tri alphabétique côté client, sans nouvelle requête serveur. */
   const before = calls.length;

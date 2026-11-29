@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import {
   OFFLINE_BANNER_ID,
   OFFLINE_MESSAGE,
+  noAccessHtml,
   offlineBannerHtml,
   paintOfflineBanner,
   planLimitFromError,
@@ -22,6 +23,16 @@ function planLimitError(details: unknown): ApiError {
     details,
   });
 }
+
+describe("sans droit (fiche 16)", () => {
+  it("nomme le refus, échappe le message et propose deux issues", () => {
+    const html = noAccessHtml("Accès <refusé> à ce projet.");
+    expect(html).toContain('data-testid="no-access"');
+    expect(html).toContain("&lt;refusé&gt;");
+    expect(html).toContain('href="#/projets"');
+    expect(html).toContain('href="#/"');
+  });
+});
 
 describe("hors ligne (fiche 16)", () => {
   it("annonce la sauvegarde locale et propose de réessayer", () => {

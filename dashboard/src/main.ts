@@ -138,7 +138,6 @@ async function renderRoute(
       await renderTasksInto(staging, {
         client,
         authed,
-        projectId: uiState.selectedProjectId ?? undefined,
         scopeLabel: "Tous les projets",
       });
       break;

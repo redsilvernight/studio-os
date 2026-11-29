@@ -50,6 +50,14 @@
 
 .transfer-row {
   align-items: flex-start;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  margin-bottom: var(--ds-space-2);
+}
+
+.transfer-row:last-child {
+  border-bottom: 1px solid var(--ds-border);
 }
 
 .transfer-row .ds-list-title,

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { breadcrumbHtml } from "./breadcrumb";
+import { breadcrumbHtml, setCrumbName } from "./breadcrumb";
 import { parseRoute } from "./router";
 import {
   mountAdminFlyout,
@@ -338,6 +338,12 @@ describe("breadcrumbHtml (R2-adresses)", () => {
     expect(html).toContain(`aria-label="Fil d'Ariane"`);
     expect(html).toContain('<a href="#/reglages/moteurs">Moteurs IA</a>');
     expect(html).toContain('<li aria-current="page">Affectations</li>');
+  });
+
+  it("remplace « Agent » par le nom connu, pour cette adresse seulement", () => {
+    setCrumbName("a1", "Claude <b>");
+    expect(breadcrumbHtml({ name: "agent", id: "a1" })).toContain('<li aria-current="page">Claude &lt;b&gt;</li>');
+    expect(breadcrumbHtml({ name: "agent", id: "a2" })).toContain('<li aria-current="page">Agent</li>');
   });
 
   it("garde l'identifiant du projet dans le lien et l'échappe", () => {

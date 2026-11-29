@@ -1,6 +1,6 @@
 /** Fil d'Ariane (R2-adresses), chargé à la demande : hors du budget initial. */
 import type { LibraryKindSlug } from "./libraryFormat";
-import type { Route } from "./router";
+import { parseRoute, type Route } from "./router";
 import { esc } from "./ui";
 
 const PROJECT_CRUMB: Record<string, string> = {
@@ -63,8 +63,22 @@ function crumbs(route: Route): Crumb[] {
   }
 }
 
+/** Nom réel du projet ou de l'agent affiché, connu après chargement des données. */
+let named: { id: string; name: string } | null = null;
+
+export function setCrumbName(id: string, name: string): void {
+  named = { id, name };
+  const route = parseRoute(location.hash);
+  const slot = document.getElementById("breadcrumb-slot");
+  if (slot !== null && "id" in route && route.id === id) slot.innerHTML = breadcrumbHtml(route);
+}
+
 export function breadcrumbHtml(route: Route): string {
-  const trail = crumbs(route);
+  const trail: Crumb[] = crumbs(route).map(([label, href]) =>
+    named !== null && "id" in route && route.id === named.id && (label === "Projet" || label === "Agent")
+      ? [named.name, href]
+      : [label, href],
+  );
   if (trail.length === 0) return "";
   const items = trail
     .map(([label, href]) =>

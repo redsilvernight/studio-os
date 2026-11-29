@@ -145,3 +145,18 @@ export function planLimitHtml(
     testId: options.testId ?? "plan-limit",
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Sans droit                                                          */
+/* ------------------------------------------------------------------ */
+
+export function noAccessHtml(message: string): string {
+  return dsSystemState({
+    tone: "warning",
+    title: "Accès refusé",
+    message,
+    primary: { label: "Retour aux projets", href: "#/projets" },
+    secondary: { label: "Retour à Aujourd'hui", href: "#/" },
+    testId: "no-access",
+  });
+}

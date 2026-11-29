@@ -54,6 +54,7 @@ import {
 } from "../transfersFormat";
 import { listTasks, type Task } from "../tasksApi";
 import {
+  dsAvatar,
   dsBadge,
   dsDrawerHtml,
   dsField,
@@ -315,9 +316,9 @@ export function transferCardHtml(
     ? `<button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-transfer-download="${esc(transfer.id)}">Télécharger</button>`
     : "";
   return (
-    `<li class="ds-list-item transfer-row"><div class="grow">` +
+    `<li class="ds-list-item transfer-row">${dsAvatar(senderDisplayName(transfer, userNameById))}<div class="grow">` +
     `<h3 class="ds-list-title">${esc(transfer.filename)}</h3>` +
-    `<div class="ds-list-sub">De ${esc(senderDisplayName(transfer, userNameById))} · Pour ${esc(recipientDisplayName(transfer, userNameById))}${projectLineHtml(transfer, info)}${taskLineHtml(transfer, info)} · ${esc(transfer.transfer_code)} · ${esc(transferCategoryLabel(transfer.category))} · ${esc(humanBytes(transfer.size_bytes))} · ${esc(when)}</div>` +
+    `<div class="ds-list-sub">De ${esc(senderDisplayName(transfer, userNameById))} · Pour ${esc(recipientDisplayName(transfer, userNameById))}${projectLineHtml(transfer, info)}${taskLineHtml(transfer, info)} · ${esc(transferCategoryLabel(transfer.category))} · ${esc(humanBytes(transfer.size_bytes))} · ${esc(when)}</div>` +
     `</div><div class="transfer-side">` +
     `<span class="transfer-pastille">${transferStatusHtml(transfer, now)}</span>` +
     `<div class="transfer-actions">${download}` +

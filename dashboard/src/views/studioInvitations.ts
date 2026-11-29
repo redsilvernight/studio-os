@@ -18,6 +18,7 @@
  * Le lien d'acceptation ne porte aucune information en query : tout est lu
  * via /invitations/preview avant l'acceptation.
  */
+import { planLimitFromError } from "./systemStates";
 import { describeError, esc } from "../ui";
 import { ApiError } from "../api";
 import { confirmDs } from "../ds/confirm";
@@ -313,10 +314,17 @@ function wireInviteForm(root: HTMLElement, ctx: StudioInvitationsContext, state:
         void reloadPending(root, ctx, state);
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 409) {
+        const planLimit = planLimitFromError(error);
+        if (planLimit !== null || (error instanceof ApiError && error.status === 409)) {
           // État « Limite » : plus de place libre (le serveur est la vérité).
           const body = dialogBody(root);
-          if (body !== null) body.innerHTML = inviteFormHtml({ ...state, initialEmail: email, emailError: null, full: true });
+          if (body !== null) body.innerHTML = inviteFormHtml({
+              ...state,
+              seatsTotal: planLimit?.max ?? state.seatsTotal,
+              initialEmail: email,
+              emailError: null,
+              full: true,
+            });
           wireInviteForm(root, ctx, state);
           return;
         }

@@ -17,6 +17,7 @@
  *
  * Libellés FR en surface ; slugs, types, statuts et JSON restent anglais.
  */
+import { loadUiMode } from "../uiMode";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { fetchIdentity } from "../identityApi";
@@ -175,7 +176,11 @@ export function vaultZoneLabel(note: VaultNoteSummary, projectNames?: ReadonlyMa
   return project === undefined ? "Projet" : `Projet · ${project}`;
 }
 
-export function vaultItemHtml(note: VaultNoteSummary, projectNames?: ReadonlyMap<string, string>): string {
+export function vaultItemHtml(
+  note: VaultNoteSummary,
+  projectNames?: ReadonlyMap<string, string>,
+  expert = loadUiMode() === "expert",
+): string {
   const title = note.title.trim() === "" ? note.slug : note.title;
   const excerpt = vaultExcerpt(note.summary);
   const tech = `<span>Slug <code class="mono">${esc(note.slug)}</code></span>` +
@@ -189,7 +194,11 @@ export function vaultItemHtml(note: VaultNoteSummary, projectNames?: ReadonlyMap
     (excerpt === "" ? "" : `<p class="vault-item-excerpt">${esc(excerpt)}</p>`) +
     `<span class="vault-item-meta"><span class="vault-item-type">${esc(VAULT_TYPE_LABEL[note.note_type])}</span> · <span class="vault-zone" data-scope="${esc(note.scope)}">${esc(vaultZoneLabel(note, projectNames))}</span>` +
     ` · <span class="vault-item-date" title="${esc(fmtTime(note.updated_at))}">${esc(formatRelative(note.updated_at, Date.now()) ?? fmtTime(note.updated_at))}</span></span>` +
-    `<details class="vault-tech vault-tech--inline"><summary>Détails techniques</summary><p class="vault-item-tech">${tech}</p></details></span>` +
+    // Fiche 45 : slug et version passent en Expert.
+    (expert
+      ? `<details class="vault-tech vault-tech--inline"><summary>Détails techniques</summary><p class="vault-item-tech">${tech}</p></details>`
+      : "") +
+    `</span>` +
     `<span class="vault-badges">${statusBadge(note.status)}</span></li>`;
 }
 
