@@ -346,6 +346,12 @@ describe("breadcrumbHtml (R2-adresses)", () => {
     expect(breadcrumbHtml({ name: "agent", id: "a2" })).toContain('<li aria-current="page">Agent</li>');
   });
 
+  it("insère le projet d'une tâche dans son fil", () => {
+    setCrumbName("t1", "Jeu Phare", "#/projets/p1");
+    expect(breadcrumbHtml({ name: "task", id: "t1" })).toContain('<a href="#/projets/p1">Jeu Phare</a>');
+    expect(breadcrumbHtml({ name: "task", id: "t2" })).not.toContain("Jeu Phare");
+  });
+
   it("garde l'identifiant du projet dans le lien et l'échappe", () => {
     expect(breadcrumbHtml({ name: "project", id: 'a"b', tab: "tasks" })).toContain('href="#/projets/a&quot;b"');
   });

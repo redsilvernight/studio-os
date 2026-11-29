@@ -38,7 +38,7 @@ import type {
   AtlasRenderer,
   AtlasView,
 } from "../atlas/types";
-import { VAULT_STATUS_LABEL, VAULT_TYPE_LABEL, vaultModeNavHtml, vaultScopeLabel } from "./vault";
+import { renderVaultPreview, VAULT_STATUS_LABEL, VAULT_TYPE_LABEL, vaultModeNavHtml, vaultScopeLabel } from "./vault";
 import "./vaultAtlas.css";
 import { sfx } from "../format";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
@@ -170,6 +170,11 @@ export function atlasToolbarHtml(
   const scopes = (["studio", "project"] as const)
     .map((scope) => checkbox("scope", scope, scope === "studio" ? "Studio" : UI_LABEL.project, filters.scopes.length === 0 || filters.scopes.includes(scope)))
     .join("");
+  const chip = (value: "" | VaultNoteType, label: string): string => {
+    const pressed = value === "" ? filters.noteTypes.length === 0 : filters.noteTypes.length === 1 && filters.noteTypes[0] === value;
+    return `<button class="ds-btn ds-btn--sm" type="button" data-atlas-chip="${value}" aria-pressed="${pressed}">${label}</button>`;
+  };
+  const chips = chip("", "Toutes les notes") + chip("decision", "Décisions") + chip("rule", "Règles") + chip("procedure", "Procédures");
   return `<div class="vault-atlas-toolbar" role="search" aria-label="Filtrer la carte">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="atlas-query">Rechercher dans la carte</label>` +
@@ -177,8 +182,9 @@ export function atlasToolbarHtml(
     `<label class="vault-filter"><span>Projet</span><select class="ds-select" id="atlas-project">${projectOptions}</select></label>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="atlas-recenter">Recentrer</button>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="atlas-projection" aria-pressed="${mode === "2d" ? "true" : "false"}" title="Basculer entre la vue à plat (2D) et la vue perspective (3D)">${ATLAS_MODE_LABEL[mode]}</button>` +
-    `<fieldset class="vault-atlas-group"><legend>Type</legend>${types}</fieldset>` +
+    `<div class="vault-types" role="group" aria-label="Type de note">${chips}</div>` +
     `<details class="vault-atlas-more"><summary>Plus de filtres</summary><div class="vault-atlas-more-body">` +
+    `<fieldset class="vault-atlas-group"><legend>Type</legend>${types}</fieldset>` +
     `<fieldset class="vault-atlas-group"><legend>Portée</legend>${scopes}</fieldset>` +
     `<fieldset class="vault-atlas-group"><legend>Statut</legend>${statuses}` +
     checkbox("toggle", "superseded", "Remplacées", filters.showSuperseded) +
@@ -349,6 +355,7 @@ export function atlasPageHtml(
     `</div>` +
     `<aside class="vault-atlas-side" aria-label="Détail et notes visibles">` +
     `<section class="vault-atlas-detail" id="atlas-detail" aria-live="polite"></section>` +
+    `<section class="vault-preview" id="atlas-note" aria-label="Aperçu de la note" hidden></section>` +
     `<section><h2 class="vault-atlas-subtitle">Regroupements</h2><div id="atlas-regions"></div></section>` +
     `<section><h2 class="vault-atlas-subtitle">Notes visibles</h2><div id="atlas-list"></div></section>` +
     `</aside>` +
@@ -525,6 +532,11 @@ export async function renderVaultAtlas(root: HTMLElement, ctx: VaultAtlasContext
   };
 
   const select = (id: string | null): void => {
+    const note = root.querySelector<HTMLElement>("#atlas-note");
+    if (note !== null) {
+      note.replaceChildren();
+      note.hidden = true;
+    }
     if (id !== null && id.startsWith("cluster:")) {
       renderer?.flyTo(id);
       return;
@@ -619,7 +631,35 @@ export async function renderVaultAtlas(root: HTMLElement, ctx: VaultAtlasContext
       const toggles = collect<string>("toggle");
       filters.showSuperseded = toggles.includes("superseded");
       filters.showSatellites = toggles.includes("satellites");
+      syncChips();
       refilter();
+    });
+    const syncChips = (): void => {
+      root.querySelectorAll<HTMLButtonElement>("[data-atlas-chip]").forEach((chip) => {
+        const value = chip.dataset["atlasChip"] ?? "";
+        const pressed = value === "" ? filters.noteTypes.length === 0 : filters.noteTypes.length === 1 && filters.noteTypes[0] === value;
+        chip.setAttribute("aria-pressed", String(pressed));
+      });
+    };
+    root.querySelectorAll<HTMLButtonElement>("[data-atlas-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const value = chip.dataset["atlasChip"] ?? "";
+        filters.noteTypes = value === "" ? [] : [value as VaultNoteType];
+        root.querySelectorAll<HTMLInputElement>("[data-atlas-type]").forEach((box) => {
+          box.checked = value === "" || box.getAttribute("data-atlas-type") === value;
+        });
+        syncChips();
+        refilter();
+      });
+    });
+    // « Ouvrir la note » : aperçu à côté, la carte garde filtres, sélection et caméra.
+    root.querySelector("#atlas-detail")?.addEventListener("click", (event) => {
+      const mouse = event as MouseEvent;
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#/connaissances/notes/"]');
+      const host = root.querySelector<HTMLElement>("#atlas-note");
+      if (link === null || host === null || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) return;
+      event.preventDefault();
+      renderVaultPreview(host, ctx, decodeURIComponent((link.getAttribute("href") ?? "").split("/").pop() ?? ""));
     });
     root.querySelector(".vault-atlas-side")?.addEventListener("click", (event) => {
       const pick = (event.target as Element).closest<HTMLElement>("[data-atlas-pick]");

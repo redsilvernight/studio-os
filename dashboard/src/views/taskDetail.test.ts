@@ -93,6 +93,7 @@ const data = (overrides: Partial<TaskDetailData> = {}): TaskDetailData => ({
  */
 const unfoldedText = (markup: string): string =>
   markup
+    .replace(/<div class="task-manage"[\s\S]*?(?=<div data-msg)/, "")
     .replace(/<details\b[\s\S]*?<\/details>/g, "")
     .replace(/<[^>]*>/g, " ");
 
@@ -172,10 +173,10 @@ describe("taskDetailHtml nominal", () => {
   });
 
   it("divulgation progressive : sessions, journaux et technique repliés fermés", () => {
-    // Trois blocs repliés (dont la gestion de la tâche), aucun ouvert, et les ancres du panneau de
+    // Deux blocs repliés (la gestion de la tâche reste masquée derrière « ⋯ »), aucun ouvert, et les ancres du panneau de
     // lancement pointent toujours vers leurs sections.
-    expect(html.match(/<details/g)).toHaveLength(3);
-    expect(html).toContain('<details class="task-manage">');
+    expect(html.match(/<details/g)).toHaveLength(2);
+    expect(html).toContain('<div class="task-manage" id="task-manage" hidden>');
     expect(html).not.toMatch(/<details[^>]*open/);
     expect(html).toContain('<details class="ds-tech task-detail-fold" id="task-mecanique">');
     expect(html).toContain('id="task-sessions"');

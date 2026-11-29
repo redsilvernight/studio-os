@@ -163,6 +163,36 @@ describe("uploadTransfer", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("resumes an interrupted multipart upload without re-sending stored parts", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ ETag: '"etag-2"' }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const POST = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({ transfer_id: "tr1", upload_id: "up-1", part_size_bytes: 4, part_urls: { "2": "https://storage/part/2" }, uploaded_parts: { "1": '"etag-1"' } }),
+      )
+      .mockResolvedValueOnce(ok({ id: "tr1", status: "ready" }));
+    await uploadTransfer(fakeClient({ POST }), transfer(6), await fileOf(6), () => {}, { uploadId: "up-1" });
+
+    expect(POST.mock.calls[0]?.[0]).toBe("/api/v1/transfers/{transfer_id}/upload/refresh-parts");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((POST.mock.calls[1]?.[1] as { body: unknown }).body).toMatchObject({ parts: { 1: "etag-1", 2: "etag-2" } });
+  });
+
+  it("restarts from initiate when storage no longer knows the upload", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }) }));
+    const POST = vi
+      .fn()
+      .mockResolvedValueOnce(fail(409, { detail: { error_code: "unknown_upload_id" } }))
+      .mockResolvedValueOnce(ok({ transfer_id: "tr1", multipart: true, upload_id: "up-2", part_urls: { "1": "https://storage/part/1" }, part_size_bytes: 8 }))
+      .mockResolvedValueOnce(ok({ id: "tr1", status: "ready" }));
+    const resume = { uploadId: "up-1" };
+    await uploadTransfer(fakeClient({ POST }), transfer(6), await fileOf(6), () => {}, resume);
+
+    expect(resume.uploadId).toBe("up-2");
+    expect(POST).toHaveBeenCalledTimes(3);
+  });
+
   it("refuses a local file whose size disagrees with the declared transfer", async () => {
     const file = await fileOf(3);
     await expect(uploadTransfer(fakeClient({ POST: vi.fn() }), transfer(5), file)).rejects.toThrow(/expects 5/);

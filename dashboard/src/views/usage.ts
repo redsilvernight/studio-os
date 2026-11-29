@@ -406,19 +406,18 @@ function segHtml(name: string, label: string, options: ReadonlyArray<{ id: strin
   return `<div class="seg" role="group" aria-label="${esc(label)}">${buttons}</div>`;
 }
 
-function controlsHtml(periodId: string, groupBy: UsageGroupBy): string {
+function controlsHtml(groupBy: UsageGroupBy): string {
   return (
     `<div class="usage-controls">` +
-    segHtml("usage-period", "Période", USAGE_PERIODS, periodId) +
     segHtml("usage-group-by", "Détail par", USAGE_GROUPINGS, groupBy) +
     `</div>`
   );
 }
 
-function projectSectionHtml(controls: string, body: string): string {
+function projectSectionHtml(periodId: string, controls: string, body: string): string {
   return (
     `<section data-usage aria-label="Consommation">` +
-    `<div class="ds-section-header"><h2>Consommation</h2></div>` +
+    `<div class="ds-section-header"><h2>Consommation</h2>${segHtml("usage-period", "Période", USAGE_PERIODS, periodId)}</div>` +
     `<p class="ds-list-sub">Ce que le travail des agents a coûté et duré.</p>` +
     `${controls}<div data-usage-body aria-live="polite">${body}</div><div data-usage-subscriptions></div></section>`
   );
@@ -434,7 +433,7 @@ export async function renderProjectUsageInto(root: HTMLElement, ctx: UsageViewCo
   let periodId = "30d";
   let groupBy: UsageGroupBy = "task";
   let generation = 0;
-  root.innerHTML = projectSectionHtml(controlsHtml(periodId, groupBy), dsSkeleton(3));
+  root.innerHTML = projectSectionHtml(periodId, controlsHtml(groupBy), dsSkeleton(3));
 
   const load = async (): Promise<void> => {
     generation += 1;
