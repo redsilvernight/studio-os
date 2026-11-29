@@ -301,11 +301,11 @@ function paletteHtml(): string {
   return (
     `<div class="ds-overlay app-palette-overlay" id="app-palette" hidden>` +
     `<div class="app-palette" role="dialog" aria-modal="true" aria-labelledby="app-palette-title">` +
-    `<h2 id="app-palette-title" class="ds-sr-only">Aller à une page</h2>` +
-    `<label class="ds-sr-only" for="app-palette-input">Nom de la page</label>` +
+    `<h2 id="app-palette-title" class="ds-sr-only">Rechercher ou agir</h2>` +
+    `<label class="ds-sr-only" for="app-palette-input">Page, action ou nom</label>` +
     `<input id="app-palette-input" class="app-palette-input" type="text" autocomplete="off" spellcheck="false" ` +
-    `role="combobox" aria-expanded="true" aria-controls="app-palette-list" aria-autocomplete="list" placeholder="Aller à…" />` +
-    `<ul class="app-palette-list" id="app-palette-list" role="listbox" aria-label="Pages"></ul>` +
+    `role="combobox" aria-expanded="true" aria-controls="app-palette-list" aria-autocomplete="list" placeholder="Aller à, faire, trouver…" />` +
+    `<ul class="app-palette-list" id="app-palette-list" role="listbox" aria-label="Résultats"></ul>` +
     `<p class="app-palette-hint">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p>` +
     `</div></div>`
   );

@@ -35,7 +35,7 @@ import { getDesktopShell, paintShellStatus, prepareDesktop, setDesktopHooks } fr
 import { mountSkillsSync } from "./skillsSync";
 import { parseRoute } from "./router";
 import { canonicalHash } from "./routeAliases";
-import { closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
+import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
 import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
@@ -517,6 +517,18 @@ function focusStudioOption(current: Element | null, delta: number): void {
   next?.focus();
 }
 
+// Chargé à part (budget du bundle initial).
+const loadCommands = (): Promise<typeof import("./paletteCommands")> => import("./paletteCommands");
+
+/** Palette Ctrl K : pages, sections, actions, studios et recherche par nom. */
+function wirePalette(): void {
+  mountPalette(
+    () => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
+    async () => (await loadCommands()).shellCommands(hasToken(), studioRole(), mountShell),
+    async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), studioRole()) : []),
+  );
+}
+
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
@@ -531,7 +543,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
       syncStudioSelector(document, { status: "ready", studios: result.studios, activeId: active.id });
       // La barre dépend du rôle (Abonnement) et du plan (pastille) : repeint.
       paintNavAndConnection(parseRoute(location.hash), hasToken());
-      mountPalette(() => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))));
+      wirePalette();
     },
     () => {
       syncStudioSelector(document, { status: "error" });
@@ -612,7 +624,7 @@ function mountShell(): void {
   paintShellStatus(document);
   mountSkillsSync(getPlatform());
   paintUpdateBanner(document);
-  mountPalette(() => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))));
+  wirePalette();
   mountAdminFlyout();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
   mountStudioSelector(shellClient);
@@ -665,7 +677,9 @@ function mountShell(): void {
       // Le rendu est asynchrone (chunk de vue + API) : si l'utilisateur a rouvert
       // la palette entre-temps, on ne lui reprend pas le focus.
       void render().then(() => {
-        if (!isPaletteOpen()) focusView();
+        if (isPaletteOpen()) return;
+        focusView();
+        void loadCommands().then((commands) => commands.runPendingTarget(location.hash));
       });
     });
   }
@@ -700,6 +714,7 @@ function mountLogin(notice?: string): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   app.innerHTML = loginOverlayHtml();
+  bindShortcut();
   renderLogin(
     app,
     () => {

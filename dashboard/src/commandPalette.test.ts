@@ -9,6 +9,7 @@ import {
   paletteListHtml,
   resetPaletteForTests,
 } from "./commandPalette";
+import { commandEntries, searchEntries } from "./paletteCommands";
 import { parseRoute } from "./router";
 import { shellHtml } from "./shell";
 
@@ -71,7 +72,7 @@ describe("paletteListHtml", () => {
   });
 
   it("says when nothing matches", () => {
-    expect(paletteListHtml([], 0)).toContain("Aucune page ne correspond.");
+    expect(paletteListHtml([], 0)).toContain("Aucun résultat.");
   });
 });
 
@@ -115,5 +116,23 @@ describe("mountPalette", () => {
     key(document.getElementById("app-palette-input") as HTMLElement, { key: "Escape" });
     expect(isPaletteOpen()).toBe(false);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("commandes (R2-recherche)", () => {
+  const ctx = { authed: true, role: "owner" as const, theme: () => {}, open: () => {}, studios: [], activeStudioId: null, chooseStudio: () => {} };
+
+  it("offers the R0 actions, and none that write for a viewer", () => {
+    const labels = commandEntries(ctx).map((e) => e.label);
+    for (const label of ["Créer un projet", "Créer une tâche", "Confier une tâche à un agent", "Valider un travail", "Envoyer un fichier", "Changer de compte (se déconnecter)"]) {
+      expect(labels).toContain(label);
+    }
+    expect(commandEntries({ ...ctx, role: "viewer" }).some((e) => e.label === "Créer une tâche")).toBe(false);
+  });
+
+  it("finds by name only once something is typed, and never offers to delegate a closed task", () => {
+    const found = searchEntries([], [{ id: "a", title: "Héros", status: "ready" }, { id: "b", title: "Vieux héros", status: "completed" }], "owner", () => {});
+    expect(filterPalette(found, "")).toEqual([]);
+    expect(filterPalette(found, "heros").map((e) => e.label)).toEqual(["Héros", "Confier à un agent : Héros", "Vieux héros"]);
   });
 });
