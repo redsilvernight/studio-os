@@ -95,7 +95,7 @@ function toolbarHtml(state: ProjectsPageState, shown: number, total: number): st
       { value: "archived", label: "Archivés" },
       { value: "all", label: "Tous" },
     ], state.stateFilter) +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} sur ${total} projet${sfx(total)}</p>` +
+    `<p class="ds-sr-only" role="status" aria-live="polite">${shown} sur ${total} projet${sfx(total)}</p>` +
     `</div>`;
 }
 
@@ -500,7 +500,7 @@ export async function renderProjects(root: HTMLElement, ctx: { client: StudioCli
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Projets indisponibles.</strong>${esc(describeError(error))}</div>`;
     return;
   }
-  const state: ProjectsPageState = { query: "", stateFilter: "all" };
+  const state: ProjectsPageState = { query: "", stateFilter: "active" };
   let tasks: Task[] | null = await fetchTasks(ctx.client);
   const identity = await fetchIdentity(ctx.client);
   const canCreate = identity?.role === "admin" || identity?.role === "developer";

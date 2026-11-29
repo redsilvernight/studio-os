@@ -302,7 +302,7 @@ describe("projects.css responsive", () => {
   const css = readFileSync(join(__dirname, "projects.css"), "utf-8");
 
   it("grille de cartes fluide et colonne unique sur mobile", () => {
-    expect(css).toMatch(/\.projects-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit/i);
+    expect(css).toMatch(/\.projects-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill/i);
     expect(css).toMatch(/@media[^{]*max-width:\s*640px/);
   });
 

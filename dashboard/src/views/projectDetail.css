@@ -220,3 +220,8 @@
     width: 100%;
   }
 }
+
+/* Maquette 22 : le fil « Projets › » de l’n-tête remplace le fil global. */
+body:has(.workspace-crumb) #breadcrumb-slot {
+  display: none;
+}

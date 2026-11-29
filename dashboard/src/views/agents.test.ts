@@ -446,7 +446,7 @@ describe("agentEngineCardHtml / agentSkillsCardHtml (colonne droite)", () => {
   it("Compétences : carte conservée, sans donnée inventée", () => {
     const html = agentSkillsCardHtml();
     expect(html).toContain("<h2>Compétences</h2>");
-    expect(html).toContain("n'expose pas les compétences");
+    expect(html).toContain("Aucune compétence renseignée");
   });
 });
 

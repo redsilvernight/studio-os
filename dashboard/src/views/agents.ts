@@ -922,8 +922,8 @@ export function agentEngineCardHtml(agent: Agent): string {
     : `<dl class="agent-facts">${rows.map((row) => `<div><dt>${esc(row.label)}</dt><dd>${esc(row.value)}</dd></div>`).join("")}</dl>`;
   return (
     `<section class="agent-side-card" aria-label="Moteur IA"><h2>Moteur IA</h2>${facts}` +
-    `<p class="ds-list-sub">Modèle, fournisseur et outil déclarés par l'agent. <a href="#/reglages/moteurs">Voir les moteurs IA</a></p>` +
-    `<p class="ds-list-sub">Renommer et révoquer se font depuis l'appareil d'exécution. <a href="#/reglages/appareils">Gérer sur l'appareil</a></p></section>`
+    `<p class="ds-list-sub agent-side-links"><a href="#/reglages/moteurs">Voir les moteurs IA</a>` +
+    `<a href="#/reglages/appareils">Gérer sur l'appareil</a></p></section>`
   );
 }
 
@@ -935,7 +935,7 @@ export function agentEngineCardHtml(agent: Agent): string {
 export function agentSkillsCardHtml(): string {
   return (
     `<section class="agent-side-card" aria-label="Compétences"><h2>Compétences</h2>` +
-    `<p class="ds-list-sub">L'API n'expose pas les compétences des agents : rien à afficher pour l'instant.</p></section>`
+    `<p class="ds-list-sub">Aucune compétence renseignée pour le moment.</p></section>`
   );
 }
 
@@ -981,12 +981,10 @@ export function agentDetailHtml(
     .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
 
   return (
-    `<p><a href="#/equipe-ia">← Retour aux agents</a></p>` +
     `<div class="agent-head"><span class="agent-card-avatar agent-head-avatar" aria-hidden="true">${esc(agentInitials(name))}</span>` +
     `<span class="grow"><h1 class="agent-head-name">${esc(name)}</h1>` +
     `<span class="ds-list-sub">${esc(subtitle)}</span></span>` +
     `${dsStatus(agentDotState(activity), agentDotLabel(activity))}</div>` +
-    `<p class="ds-list-sub agent-caveat">Activité observée via sessions et travaux — pas une preuve de connexion.</p>` +
     `<div class="agent-grid"><div class="agent-main">` +
     `${agentHeroHtml(hero)}` +
     `<section class="ds-panel" aria-label="Comptes rendus"><header><h2>Comptes rendus</h2><span class="ds-list-sub">${plural(ownWork.length, "compte rendu")}</span></header><div class="body">` +
@@ -995,6 +993,7 @@ export function agentDetailHtml(
       : pagedListHtml(ownWork.map((work) => reportRowHtml(work, names, now)), "comptes rendus", "plus anciens")) +
     `</div></section>` +
     `<section class="ds-panel" aria-label="Sessions"><header><h2>Sessions</h2><span class="ds-list-sub">${plural(ownSessions.length, "session")}</span></header><div class="body">` +
+    `<p class="ds-list-sub agent-caveat">Activité observée via sessions et travaux — pas une preuve de connexion.</p>` +
     (ownSessions.length === 0
       ? `<p class="ds-list-sub">Aucune session attribuée à cet agent.</p>`
       : pagedListHtml(ownSessions.map((session) => sessionRowHtml(session, names)), "sessions")) +

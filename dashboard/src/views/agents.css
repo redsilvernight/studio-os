@@ -386,3 +386,16 @@ button.agent-card-link:hover {
     transition: none;
   }
 }
+
+.agent-side-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
+/* Maquettes 41-42 : état de l'agent en pastille teintée. */
+.agents .ds-status {
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface-sunken);
+}
