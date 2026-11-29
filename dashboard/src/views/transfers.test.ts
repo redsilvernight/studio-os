@@ -15,7 +15,9 @@ import {
   countTransfersTabs,
   initialTransfersViewState,
   isTransfersViewDefaultState,
+  quotaAvailabilityLine,
   recipientDisplayName,
+  resolveInitialTransfersTab,
   senderDisplayName,
   transferCategoryLabel,
   transferRetentionNote,
@@ -26,6 +28,7 @@ import {
   transfersToolbarHtml,
   transferDrawerBodyHtml,
   uploadModalBodyHtml,
+  uploadPageBodyHtml,
   uploadProgressHtml,
   type StudioDirectory,
   type TransfersPageData,
@@ -201,6 +204,23 @@ describe("transfersPageHtml nominal", () => {
     }
     expect(html).not.toMatch(/data-transfer-(cancel|retry|share|revoke|extend)/);
   });
+
+  it("envoi sur la page : dépôt, quota, carte des choix, sans compteur", () => {
+    expect(html).toContain("Glissez un fichier ici");
+    expect(html).toContain("cliquez pour le choisir");
+    expect(html).toContain("disponibles sur");
+    expect(html).toContain("Pour qui ?");
+    expect(html).toContain("Projet (facultatif)");
+    expect(html).toContain("Conserver");
+    expect(html).toContain('type="submit">Envoyer le fichier<');
+    expect(html).not.toContain("affiché sur");
+  });
+
+  it("ligne compacte : De · Pour · projet · taille · quand, puis note 7 jours", () => {
+    expect(html).toContain("De Flo · Pour Sam");
+    expect(html).toContain("Jeu Phare");
+    expect(html).toContain("supprimé automatiquement au bout de 7 jours");
+  });
 });
 
 describe("transfersPageHtml états", () => {
@@ -269,6 +289,12 @@ describe("onglets", () => {
       isTransfersViewDefaultState({ ...initialTransfersViewState(), tab: "history" }),
     ).toBe(false);
   });
+
+  it("En cours est sélectionné à l'ouverture s'il n'est pas vide", () => {
+    expect(resolveInitialTransfersTab(all, NOW)).toBe("ongoing");
+    expect(resolveInitialTransfersTab([all[2]!], NOW)).toBe("available");
+    expect(resolveInitialTransfersTab([], NOW)).toBe("available");
+  });
 });
 
 describe("noms des personnes", () => {
@@ -292,15 +318,15 @@ describe("noms des personnes", () => {
 });
 
 describe("toolbar", () => {
-  it("recherche et puces locales, options françaises", () => {
+  it("recherche et puces locales, options françaises, sans compteur", () => {
     const html = transfersToolbarHtml([transfer()], initialTransfersViewState(), 1, ctx);
     expect(html).toContain('role="search"');
     expect(html).toContain("Toutes catégories");
     expect(html).toContain("Version de test (Build, 30 jours)");
     expect(html).toContain("Tous les projets");
     expect(html).toContain("Jeu Phare");
-    expect(html).toContain("recherche et filtres locaux");
-    expect(html).toContain("1 fichier affiché sur 1 chargé");
+    expect(html).not.toContain("affiché sur");
+    expect(html).not.toContain("recherche et filtres locaux");
     expect(html).toContain('aria-pressed="true"');
   });
 });
@@ -419,6 +445,49 @@ describe("uploadModalBodyHtml", () => {
   });
 });
 
+describe("uploadPageBodyHtml", () => {
+  const html = uploadPageBodyHtml(pageData().projects, pageData().consumption, DIRECTORY, null);
+
+  it("un seul choix de fichier, quota nommé, envoi réel", () => {
+    expect(html.match(/type="file"/g)).toHaveLength(1);
+    expect(html).toContain('name="file"');
+    expect(html).toContain("Glissez un fichier ici");
+    expect(html).toContain("disponibles sur");
+    expect(html).toContain("<progress");
+    expect(html).toContain('type="submit">Envoyer le fichier<');
+    expect(html).toContain("data-upload-retry");
+  });
+
+  it("carte des choix reprise par l'envoi : destinataire, projet, conservation", () => {
+    expect(html).toContain("Pour qui ?");
+    expect(html).toContain("Toute l'équipe");
+    expect(html).toContain("Projet (facultatif)");
+    expect(html).toContain("Jeu Phare");
+    expect(html).toContain("Conserver");
+    expect(html).toContain("Temporaire (7 jours)");
+  });
+
+  it("quota indisponible : signalé, jamais deviné", () => {
+    expect(quotaAvailabilityLine(null)).toContain("Quota indisponible");
+    expect(quotaAvailabilityLine(pageData().consumption)).toContain("disponibles sur");
+    const degraded = uploadPageBodyHtml(pageData().projects, null, DIRECTORY, null);
+    expect(degraded).toContain("Quota indisponible pour le moment");
+  });
+
+  it("brouillon restauré dans la carte", () => {
+    const draft: UploadDraft = {
+      recipientId: RECIPIENT_ID,
+      projectId: PROJECT_ID,
+      taskId: TASK_ID,
+      category: "temporary",
+      fileName: "notes.pdf",
+    };
+    const resumed = uploadPageBodyHtml(pageData().projects, pageData().consumption, DIRECTORY, draft);
+    expect(resumed).toContain("Dernier fichier : notes.pdf");
+    expect(resumed).toContain("selected");
+  });
+});
+
 describe("uploadProgressHtml", () => {
   it("n'affiche un pourcentage que lorsque des octets sont réellement mesurés", () => {
     expect(uploadProgressHtml({ phase: "hashing", uploadedBytes: 0, totalBytes: 100 })).not.toContain("<progress");
@@ -447,10 +516,11 @@ describe("échappement", () => {
 describe("transfers.css", () => {
   const css = readFileSync(join(__dirname, "transfers.css"), "utf-8");
 
-  it("prévoit dropzone, mobile 375, réduction de mouvement et aucun global", () => {
+  it("prévoit dropzone, carte d'envoi, mobile 375, réduction de mouvement et aucun global", () => {
     expect(css).toContain("@media (max-width: 640px)");
     expect(css).toContain("prefers-reduced-motion");
     expect(css).toContain(".transfer-dropzone");
+    expect(css).toContain(".transfer-send-card");
     expect(css).toContain(".transfer-row");
     expect(css).not.toContain("body {");
   });

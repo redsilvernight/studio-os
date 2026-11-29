@@ -1,7 +1,7 @@
 /**
- * UI-10 — Transferts : liste calme de cartes, tiroir de détail DS, envoi en
- * modale. Le stockage (bucket, clé S3, URL signée) reste invisible par défaut.
- * Mobile : une seule colonne, actions tactiles, aucun scroll global.
+ * UI-10 — Fichiers : liste compacte, tiroir de détail DS, envoi sur la
+ * page et en modale. Le stockage (bucket, clé S3, URL signée) reste invisible
+ * par défaut. Mobile : une seule colonne, actions tactiles, aucun scroll global.
  */
 
 .transfers {
@@ -169,6 +169,51 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-2);
+}
+
+/* Envoi sur la page (maquette « Atelier ») : dépôt puis carte des choix. */
+.transfer-send {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.transfer-send-form {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.transfer-send-card {
+  display: grid;
+  gap: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  padding: var(--ds-space-4);
+}
+
+.transfer-send-card .ds-field {
+  min-width: 0;
+}
+
+.transfer-send-form input[type="file"] {
+  max-width: 100%;
+}
+
+.transfer-pastille {
+  flex-shrink: 0;
+}
+
+@media (min-width: 900px) {
+  .transfer-send-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+
+@media (max-width: 640px) {
+  .transfer-send-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Quota en barre DS, au-dessus de la liste comme dans la maquette. */

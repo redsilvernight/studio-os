@@ -141,14 +141,15 @@ test.describe("UI-16 copy, routes et liens", () => {
     const watch = watchErrors(page);
     await login(page, "#/", newCaptured());
     await go(page, "#/taches");
-    // Les terminées ne figurent que dans la vue « Toutes ».
+    // Les terminées ne figurent que dans la vue « Toutes », chargées à la demande.
     await page.locator('#view [data-scope="all"]').first().click();
     await expect(page.locator('#view [data-scope="all"]').first()).toHaveAttribute("aria-pressed", "true");
+    await page.locator('#view [data-completed]').click();
     await expect(page.locator("#view .tasks-group-title").last()).toContainText("Terminées");
     const tasks = await page.locator("#view").innerText();
-    for (const label of ["Bloqué", "En cours", "À faire", "Terminé"]) expect(tasks).toContain(label);
+    for (const label of ["Bloquée", "En cours", "À faire", "Terminée"]) expect(tasks).toContain(label);
     await go(page, `#/taches/${T1}`);
-    await expect(page.locator("#view")).toContainText("Bloqué");
+    await expect(page.locator("#view")).toContainText("Bloquée");
     await go(page, "#/connaissances/savoir-faire/rules");
     const library = await page.locator("#view").innerText();
     expect(library).toContain("Actif");
@@ -247,10 +248,13 @@ test.describe("UI-16 erreurs, confirmations, formulaires", () => {
     await page.locator("#transfer-upload-open, #view [data-transfer-upload-open]").first().click();
     const dialog = page.locator("[role=dialog]:visible");
     await expect(dialog).toBeVisible();
-    const input = dialog.locator('input[type="file"]');
+    // Un seul input ciblé : le choix natif de la modale (id stable).
+    const input = dialog.locator("#transfer-file");
     await expect(input).toHaveCount(1);
     expect(await input.getAttribute("multiple")).toBeNull();
-    await expect(dialog.getByLabel("Fichier")).toHaveCount(1);
+    // Libellé « Fichier » : le champ miroir qui affiche le nom choisi.
+    await expect(dialog.locator('label[for="transfer-file-label"]')).toContainText("Fichier");
+    await expect(dialog.locator("#transfer-file-label")).toHaveCount(1);
     await input.focus();
     await expect(input).toBeFocused();
     await input.setInputFiles({ name: "rapport-de-build.zip", mimeType: "application/zip", buffer: Buffer.from("contenu") });

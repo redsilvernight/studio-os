@@ -81,7 +81,6 @@ import { loadUiMode } from "../uiMode";
 import { planLimitFromError, planLimitHtml } from "./systemStates";
 import "./listRows.css";
 import "./transfers.css";
-import { sfx } from "../format";
 
 type Project = components["schemas"]["Project"];
 type MemberRead = components["schemas"]["MemberRead"];
@@ -308,20 +307,18 @@ export function transferCardHtml(
   userNameById: ReadonlyMap<string, string>,
 ): string {
   const downloadable = isDownloadable(transfer, now);
-  const uploaded =
+  const when =
     transfer.uploaded_at !== null && transfer.uploaded_at !== undefined
-      ? ` · envoyé le ${fmtTime(transfer.uploaded_at)}`
-      : "";
+      ? `envoyé le ${fmtTime(transfer.uploaded_at)}`
+      : `créé le ${fmtTime(transfer.created_at)}`;
   const download = downloadable
     ? `<button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-transfer-download="${esc(transfer.id)}">Télécharger</button>`
     : "";
   return (
-    `<li class="ds-list-item transfer-row"><div class="grow">` +
+    `<li class="ds-list-item transfer-row"><span class="transfer-pastille">${transferStatusHtml(transfer, now)}</span><div class="grow">` +
     `<h3 class="ds-list-title">${esc(transfer.filename)}</h3>` +
-    `<div class="ds-list-sub">${esc(transfer.transfer_code)} · ${esc(transferCategoryLabel(transfer.category))} · ${esc(humanBytes(transfer.size_bytes))}${projectLineHtml(transfer, info)}${taskLineHtml(transfer, info)}</div>` +
-    `<div class="ds-list-sub">De ${esc(senderDisplayName(transfer, userNameById))} · Pour ${esc(recipientDisplayName(transfer, userNameById))}</div>` +
-    `<div class="ds-list-sub">Créé le ${fmtTime(transfer.created_at)}${uploaded}</div>` +
-    `</div><div class="transfer-side">${transferStatusHtml(transfer, now)}` +
+    `<div class="ds-list-sub">De ${esc(senderDisplayName(transfer, userNameById))} · Pour ${esc(recipientDisplayName(transfer, userNameById))}${projectLineHtml(transfer, info)}${taskLineHtml(transfer, info)} · ${esc(transfer.transfer_code)} · ${esc(transferCategoryLabel(transfer.category))} · ${esc(humanBytes(transfer.size_bytes))} · ${esc(when)}</div>` +
+    `</div><div class="transfer-side">` +
     `<div class="transfer-actions">${download}` +
     `<button class="ds-btn ds-btn--sm" type="button" data-transfer-details="${esc(transfer.id)}">Détails</button>` +
     `</div><p class="ds-field-error" data-transfer-download-error role="alert"></p>` +
@@ -480,6 +477,15 @@ export function isTransfersViewDefaultState(state: TransfersViewState): boolean 
   );
 }
 
+/**
+ * Onglet affiché à l'ouverture : En cours quand il n'est pas vide (geste
+ * principal de la maquette), Disponibles sinon. La réinitialisation revient
+ * toujours à l'état par défaut (Disponibles).
+ */
+export function resolveInitialTransfersTab(transfers: Transfer[], now: number): TransfersTab {
+  return countTransfersTabs(transfers, now).ongoing > 0 ? "ongoing" : "available";
+}
+
 function viewHaystack(
   transfer: Transfer,
   ctx: TransfersFilterContext,
@@ -587,6 +593,7 @@ export function transfersToolbarHtml(
   shown: number,
   ctx: TransfersFilterContext,
 ): string {
+  void shown;
   return (
     `<div class="transfers-toolbar" role="search" aria-label="Rechercher et filtrer les fichiers chargés">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
@@ -595,7 +602,6 @@ export function transfersToolbarHtml(
     `${categoryChipsHtml(state)}` +
     `${projectChipsHtml(transfers, state, ctx)}` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isTransfersViewDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} fichier${sfx(shown)} affiché${sfx(shown)} sur ${transfers.length} chargé${sfx(transfers.length)} — recherche et filtres locaux.</p>` +
     `</div>`
   );
 }
@@ -750,6 +756,77 @@ export function uploadModalBodyHtml(
   );
 }
 
+/** Ligne de quota de la zone de dépôt : « X disponibles sur Y », jamais deviné. */
+export function quotaAvailabilityLine(consumption: TransferConsumption | null): string {
+  if (consumption === null) {
+    return "Quota indisponible pour le moment : la limite sera vérifiée par le serveur à l'envoi.";
+  }
+  return `${humanBytes(consumption.remaining_bytes)} disponibles sur ${humanBytes(consumption.quota_bytes)}`;
+}
+
+/**
+ * Envoi affiché sur la page elle-même (maquette « Atelier », de haut en bas) :
+ * zone de dépôt avec quota, puis carte « Pour qui ? / Projet (facultatif) /
+ * Conserver ». Les valeurs choisies ici sont reprises par l'envoi : ce
+ * formulaire envoie réellement, comme la modale.
+ */
+export function uploadPageBodyHtml(
+  projects: Project[],
+  consumption: TransferConsumption | null,
+  directory: StudioDirectory,
+  draft: UploadDraft | null,
+): string {
+  const projectOptions =
+    `<option value="">Aucun projet (fichiers du studio)</option>` +
+    projects
+      .map((project) => `<option value="${esc(project.id)}"${draft?.projectId === project.id ? " selected" : ""}>${esc(project.name)}</option>`)
+      .join("");
+  const projectControl =
+    projects.length === 0
+      ? `<p class="ds-list-sub">Aucun projet accessible n'a pu être chargé : le fichier sera déposé dans les fichiers du studio.</p>`
+      : dsField("page-transfer-project", "Projet (facultatif)", `<select class="ds-select" id="FIELD" name="project_id">${projectOptions}</select>`, "Lier le fichier à un projet ; le quota du projet s'applique alors.");
+  const categoryOptions = CATEGORY_OPTIONS.map(
+    (option) => `<option value="${option.value}"${draft?.category === option.value ? " selected" : ""}>${esc(option.label)}</option>`,
+  ).join("");
+  const directoryNote =
+    directory.unavailable === null
+      ? ""
+      : `<p class="ds-list-sub" role="status">${esc(directory.unavailable)} Seule la diffusion à toute l'équipe est proposée.</p>`;
+  const fileHint =
+    draft === null
+      ? "Le fichier est envoyé directement au stockage, sans passer par le serveur d'API."
+      : `Dernier fichier : ${draft.fileName} — choisissez-le à nouveau si besoin. Le fichier est envoyé directement au stockage.`;
+  return (
+    `<form data-upload data-upload-inline class="transfer-send-form" novalidate>` +
+    `<div class="transfer-dropzone" data-dropzone>` +
+    `<p class="transfer-dropzone-title"><strong>Glissez un fichier ici</strong></p>` +
+    `<p class="ds-list-sub">ou <button class="ds-btn ds-btn--sm" type="button" data-choose-file>cliquez pour le choisir</button> · <span data-quota-line>${esc(quotaAvailabilityLine(consumption))}</span></p>` +
+    `<input type="file" id="page-transfer-file" name="file" required aria-label="Choisir un fichier à envoyer" />` +
+    `<p class="ds-list-sub" data-file-info role="status" aria-live="polite"></p>` +
+    `<p class="ds-list-sub">${esc(fileHint)}</p>` +
+    quotaBarHtml(consumption) +
+    `</div>` +
+    `<div class="transfer-send-card">` +
+    dsField(
+      "page-transfer-recipient",
+      "Pour qui ?",
+      `<select class="ds-select" id="FIELD" name="recipient_user_id"${directory.members.length === 0 ? " disabled" : ""}>${recipientOptionsHtml(directory.members, draft?.recipientId ?? "")}</select>`,
+      "Toute l'équipe par défaut. Choisissez une personne par son nom.",
+    ) +
+    projectControl +
+    dsField("page-transfer-category", "Conserver", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Version de test (Build) : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
+    `</div>` +
+    directoryNote +
+    `<p class="ds-list-sub" data-retention role="status" aria-live="polite"></p>` +
+    `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
+    `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
+    `<p data-upload-error class="ds-field-error" role="alert"></p>` +
+    `<button class="ds-btn" type="button" data-upload-retry hidden>Réessayer l'envoi</button>` +
+    `<div data-upload-limit></div>` +
+    `</form>`
+  );
+}
+
 export function uploadProgressHtml(progress: UploadProgress): string {
   if (progress.phase === "hashing") {
     return `<p class="ds-list-sub">Calcul de l'empreinte du fichier…</p>`;
@@ -797,11 +874,14 @@ export function transfersPageHtml(data: TransfersPageData): string {
   const visible = visibleTransfersView(data.transfers, data.state, data.ctx, data.userNameById);
   const toolbar =
     data.transfers.length === 0 ? "" : transfersToolbarHtml(data.transfers, data.state, visible.length, data.ctx);
+  const send =
+    `<section class="transfer-send" aria-label="Envoyer un fichier">${uploadPageBodyHtml(data.projects, data.consumption, data.directory, data.draft)}</section>`;
   const body =
     data.transfers.length === 0
       ? transfersEmptyHtml()
       : transfersTabsHtml(data.transfers, data.state, data.ctx, data.userNameById) +
-        (visible.length === 0 ? transfersNoMatchHtml() : "");
+        (visible.length === 0 ? transfersNoMatchHtml() : "") +
+        `<p class="ds-list-sub">Un fichier temporaire est supprimé automatiquement au bout de 7 jours.</p>`;
   const drawer = dsDrawerHtml({
     id: "transfer-drawer",
     title: "Détail du fichier",
@@ -816,7 +896,7 @@ export function transfersPageHtml(data: TransfersPageData): string {
   });
   return (
     `<div class="transfers">${header}${degraded}` +
-    `<section class="transfer-quota" aria-label="Quota des fichiers" data-page-quota>${quotaBarHtml(data.consumption)}</section>` +
+    `${send}` +
     `${toolbar}` +
     `<div id="transfers-list">${body}</div>` +
     `${drawer}${modal}</div>`
@@ -896,8 +976,12 @@ export async function renderTransfers(root: HTMLElement, ctx: TransfersContext):
   const data: TransfersPageData = {
     identity,
     transfers: transfersResult.value,
-    // Le brouillon ne présélectionne que la modale, jamais les filtres.
-    state: initialTransfersViewState(),
+    // Le brouillon ne présélectionne que les formulaires, jamais les filtres.
+    // En cours est sélectionné s'il n'est pas vide (geste principal).
+    state: {
+      ...initialTransfersViewState(),
+      tab: resolveInitialTransfersTab(transfersResult.value, now),
+    },
     ctx: ctxFilter,
     userNameById,
     projects,
@@ -908,7 +992,7 @@ export async function renderTransfers(root: HTMLElement, ctx: TransfersContext):
     expert: loadUiMode() === "expert",
     problems,
   };
-  // Le brouillon ne présélectionne que la modale, jamais les filtres.
+  // Le brouillon ne présélectionne que les formulaires, jamais les filtres.
   root.innerHTML = transfersPageHtml(data);
   bindTransfers(root, ctx, data);
 }
@@ -1019,15 +1103,19 @@ function bindToolbar(root: HTMLElement, ctx: TransfersContext, data: TransfersPa
 }
 
 async function refreshPageQuota(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): Promise<void> {
-  const host = root.querySelector<HTMLElement>("[data-page-quota]");
-  if (host === null) return;
+  let consumption: TransferConsumption | null;
   try {
-    const consumption = await getConsumption(ctx.client, data.state.projectId === "" ? undefined : data.state.projectId);
-    data.consumption = consumption;
-    host.innerHTML = quotaBarHtml(consumption);
+    consumption = await getConsumption(ctx.client, data.state.projectId === "" ? undefined : data.state.projectId);
   } catch {
-    host.innerHTML = quotaBarHtml(null);
+    consumption = null;
   }
+  data.consumption = consumption;
+  root.querySelectorAll("[data-quota]").forEach((host) => {
+    host.outerHTML = quotaBarHtml(consumption);
+  });
+  root.querySelectorAll("[data-quota-line]").forEach((line) => {
+    line.textContent = quotaAvailabilityLine(consumption);
+  });
 }
 
 function bindDownloadButtons(scope: ParentNode, root: HTMLElement, ctx: TransfersContext): void {
@@ -1134,8 +1222,12 @@ interface PendingUpload {
 }
 
 function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
-  const form = root.querySelector<HTMLFormElement>("[data-upload]");
-  if (form === null) return;
+  root.querySelectorAll<HTMLFormElement>("form[data-upload]").forEach((form) => {
+    bindOneUploadForm(form, root, ctx, data);
+  });
+}
+
+function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
   const fileInfo = form.querySelector<HTMLElement>("[data-file-info]");
   const fileNameMirror = form.querySelector<HTMLInputElement>('input[name="file_name"]');
   const fileInput = form.querySelector<HTMLInputElement>('input[type="file"]');
@@ -1222,28 +1314,29 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: Transfer
 
   projectSelect?.addEventListener("change", () => {
     const projectId = projectSelect.value === "" ? undefined : projectSelect.value;
+    const quotaLine = form.querySelector("[data-quota-line]");
     if (quotaHost !== null) quotaHost.innerHTML = `<p class="ds-list-sub">Quota : chargement…</p>`;
     void getConsumption(ctx.client, projectId)
       .then((consumption) => {
-        if (quotaHost === null) return;
-        quotaHost.outerHTML = quotaBarHtml(consumption);
+        if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(consumption);
+        if (quotaLine !== null) quotaLine.textContent = quotaAvailabilityLine(consumption);
       })
       .catch(() => {
-        if (quotaHost === null) return;
-        quotaHost.outerHTML = quotaBarHtml(null);
+        if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(null);
+        if (quotaLine !== null) quotaLine.textContent = quotaAvailabilityLine(null);
       });
   });
 
   categorySelect?.addEventListener("change", showRetention);
 
   const runUpload = (): void => {
-    setUploadError(root, "");
-    setUploadLimit(root, null);
+    setUploadError(form, "");
+    setUploadLimit(form, null);
     if (progress !== null) progress.innerHTML = "";
     if (retry !== null) retry.hidden = true;
     const file = fileInput?.files?.[0] ?? pending?.file;
     if (file === undefined || file.size === 0) {
-      setUploadError(root, "Choisissez un fichier non vide.");
+      setUploadError(form, "Choisissez un fichier non vide.");
       return;
     }
     if (pending !== null && (pending.file.name !== file.name || pending.file.size !== file.size)) {
@@ -1280,7 +1373,9 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: Transfer
         });
         lastDraft = { recipientId, projectId, taskId, category, fileName: file.name };
         pending = null;
-        closeDsDialog(root, "transfer-upload");
+        if (form.closest("#transfer-upload") !== null) {
+          closeDsDialog(root, "transfer-upload");
+        }
         dsNotify(`Fichier « ${done.filename} » envoyé à ${recipientId === "" ? "toute l'équipe" : "la personne choisie"}.`, "success");
         await renderTransfers(root, ctx);
         // La liste est repeinte : refocaliser l'envoi, jamais <body>.
@@ -1293,8 +1388,8 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: Transfer
         } else {
           pending = { key, declared, file };
         }
-        const limited = setUploadLimit(root, error);
-        setUploadError(root, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis réessayez.`);
+        const limited = setUploadLimit(form, error);
+        setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis réessayez.`);
         if (progress !== null) progress.innerHTML = "";
         if (retry !== null) {
           retry.hidden = false;
