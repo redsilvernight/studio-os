@@ -143,12 +143,12 @@ describe("taskDetailHtml nominal", () => {
     expect(html).toContain("data-next-take");
   });
 
-  it("blocages, validation et coordination juste après le héros, avant la mécanique", () => {
+  it("deux colonnes : blocages, validation et agent à gauche ; échanges et technique à droite", () => {
     expect(body).toContain("Blocages");
     expect(body).toContain("Aucun blocage");
     expect(body).toContain("Réécriture du sampler");
     expect(taskDetailHtml(data({ worklogs: [] }))).toContain("Rien à valider");
-    const order = ["Blocages", "Validation", "Coordination", "Modifier la tâche", "Prise en charge", "Confier à un agent", "Sessions et journaux"];
+    const order = ["Blocages", "Validation", "Confier à un agent", "Modifier la tâche", "Prise en charge", "task-detail-side", "Coordination", "Sessions et journaux"];
     let last = -1;
     for (const marker of order) {
       const at = body.indexOf(marker);

@@ -723,19 +723,18 @@ export function taskDetailHtml(data: TaskDetailData): string {
     data.taskClaims === null
       ? ""
       : `<p class="ds-list-sub">Fichiers occupés liés : ${data.taskClaims} — <a href="#/projets/${esc(task.project_id)}/reservations">voir l'onglet Fichiers occupés du projet</a>.</p>`;
-  return `<div class="tasks task-detail">${heroHtml(task, data, held)}${notice}` +
-    `<div class="task-detail-body"><div class="task-detail-main">` +
-    // Prioritaires et ouverts : ce qui coince, ce qui attend une décision,
-    // puis ce que les autres sessions ont dit de la tâche.
-    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}${coordinationSectionHtml(data.coordination)}` +
-    taskUsageSectionHtml(data.usage) +
-    // Mécanique ensuite : modifier, puis la prise en charge, l'abandon et
-    // enfin « Confier à un agent » (visible, jamais replié).
+  // Deux colonnes (maquette « Atelier ») : ce qu'on fait à gauche, ce qu'on
+  // consulte à droite.
+  return `<div class="tasks task-detail">` +
+    `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
+    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    launchSectionHtml(data) +
     `${edit}${claimSectionHtml(task, data.authed, canRelease)}${isAbandonableStatus(task.status) ? abandonSectionHtml(task, data.authed) : ""}` +
     `<div data-msg class="ds-list-sub" role="status" aria-live="polite"></div>` +
-    launchSectionHtml(data) +
+    `</div><div class="task-detail-side">${propsAsideHtml(task)}` +
+    `${coordinationSectionHtml(data.coordination)}${taskUsageSectionHtml(data.usage)}` +
     `${foldedMechanicsHtml(data)}${techDetailsHtml(task)}${claimsLine}` +
-    `</div>${propsAsideHtml(task)}</div></div>`;
+    `</div></div></div>`;
 }
 
 export async function renderTaskDetail(root: HTMLElement, baseCtx: TaskDetailContext, taskId: string): Promise<void> {

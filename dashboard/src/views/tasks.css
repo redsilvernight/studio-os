@@ -363,6 +363,7 @@
   align-items: start;
 }
 
+.task-detail-side,
 .task-detail-main {
   display: grid;
   gap: var(--ds-space-4);
@@ -428,15 +429,13 @@
 }
 
 /* Écran large : la fiche respire, les propriétés passent en colonne. */
-@media (min-width: 1600px) {
+@media (min-width: 1100px) {
   .task-detail-body {
     gap: var(--ds-space-6);
-    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
   .task-detail-props {
     box-shadow: var(--ds-shadow-sm);
-    position: sticky;
-    top: var(--ds-space-4);
   }
   .task-detail-props dl {
     grid-template-columns: minmax(0, 1fr);
@@ -650,4 +649,21 @@
 .tasks-project-filter .ds-select,
 .tasks-quick .ds-select {
   max-width: min(240px, 100%);
+}
+
+/* Prochaine action en carte principale (maquette « Atelier »). */
+.task-detail-hero .task-detail-block.task-detail-next {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+}
+
+.task-detail-hero .task-detail-next h2 {
+  color: var(--ds-action-ink);
+}
+
+.task-detail-next .ds-btn {
+  background: var(--ds-surface);
+  color: var(--ds-action);
+  border-color: var(--ds-surface);
 }
