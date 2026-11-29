@@ -16,6 +16,7 @@
  * - Filtre CLIENT-SIDE sur les projets déjà chargés (nom, description, slug)
  *   + filtre d'état, avec message de résultat.
  */
+import { planLimitFromError, planLimitHtml } from "./systemStates";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { createProject, type Project, type ProjectCreate } from "../creationsApi";
@@ -330,6 +331,7 @@ function createErrorMessage(error: unknown): string {
 function setCreateError(root: HTMLElement, message: string): void {
   const node = root.querySelector("#project-create-error");
   if (node === null) return;
+  node.classList.add("ds-field-error");
   if (message === "") {
     node.setAttribute("hidden", "");
     node.textContent = "";
@@ -338,6 +340,19 @@ function setCreateError(root: HTMLElement, message: string): void {
     node.textContent = message;
     if (node instanceof HTMLElement) focusDsErrorBox(node);
   }
+}
+
+/** Fiche 16 / N4 : la limite du plan est une carte avec issue, pas une ligne d'erreur. */
+function setCreateLimit(root: HTMLElement, error: unknown, onClose: () => void): boolean {
+  const limit = planLimitFromError(error);
+  const node = root.querySelector<HTMLElement>("#project-create-error");
+  if (limit === null || node === null) return false;
+  node.classList.remove("ds-field-error");
+  node.removeAttribute("hidden");
+  node.innerHTML = planLimitHtml(limit);
+  node.querySelector("#plan-limit-close")?.addEventListener("click", onClose);
+  node.querySelector("#plan-limit-subscribe")?.addEventListener("click", onClose);
+  return true;
 }
 
 function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () => Promise<void>): void {
@@ -472,7 +487,9 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
         }
         const hint =
           error instanceof ApiError && error.status === 409 ? "Ouvrez le Mode Expert pour choisir une autre adresse. " : "";
-        setCreateError(root, hint + createErrorMessage(error));
+        if (!setCreateLimit(root, error, () => closeDsDialog(root, dialogId))) {
+          setCreateError(root, hint + createErrorMessage(error));
+        }
         if (submit !== null) {
           submit.disabled = false;
           submit.classList.remove("ds-btn--loading");

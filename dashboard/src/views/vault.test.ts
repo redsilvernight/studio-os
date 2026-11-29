@@ -190,7 +190,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
 
 describe("vaultItemHtml / vaultListHtml", () => {
   it("relie la note et montre portée, type, statut et version", () => {
-    const html = vaultItemHtml(summary());
+    const html = vaultItemHtml(summary(), undefined, true);
     expect(html).toContain(`href="#/connaissances/notes/${NOTE_ID}"`);
     expect(html).toContain("Stratégie de cache");
     expect(html).toContain("cache-strategy");
@@ -205,8 +205,9 @@ describe("vaultItemHtml / vaultListHtml", () => {
     expect(vaultItemHtml(summary({ title: "   " }))).toContain("cache-strategy");
   });
 
-  it("range slug et version en détails techniques, titre et résumé d'abord", () => {
-    const html = vaultItemHtml(summary());
+  it("range slug et version en détails techniques (Expert), titre et résumé d'abord", () => {
+    expect(vaultItemHtml(summary())).not.toContain("Détails techniques");
+    const html = vaultItemHtml(summary(), undefined, true);
     expect(html.indexOf("Stratégie de cache")).toBeLessThan(html.indexOf("Détails techniques"));
     expect(html).toContain("Détails techniques");
     expect(html).toContain("cache-strategy");

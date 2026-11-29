@@ -138,7 +138,7 @@ describe("usageSummaryHtml (tuiles Atelier)", () => {
     expect(html).toContain("équivalent au tarif de l'API");
     expect(html).toContain("pas votre facture");
     expect(html).toContain("1 mesure");
-    expect(html).toContain("au moins 0 $");
+    expect(html).toContain("au moins 0,13 $");
     expect(usageNoticeHtml(aggregate({ cost: { ...aggregate().cost, bases: ["measured_billed"], ...coverage(2) } }))).toBe("");
   });
 
@@ -146,8 +146,8 @@ describe("usageSummaryHtml (tuiles Atelier)", () => {
     const html = usageSummaryHtml(summary());
     const [cost] = metric(html, "cost");
     expect(cost?.dataset.usageStatus).toBe("partial");
-    expect(cost?.textContent).toBe("≈ 0 $");
-    expect(visibleText(html)).toContain("au moins 0 $");
+    expect(cost?.textContent).toBe("≈ 0,13 $");
+    expect(visibleText(html)).toContain("au moins 0,13 $");
   });
 
   it("devises mélangées : pas de total, détail par devise tel quel", () => {

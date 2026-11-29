@@ -127,7 +127,7 @@ describe("taskDetailHtml nominal", () => {
     const [hero] = html.split("</section>");
     expect(hero?.match(/ds-btn--primary/g)).toHaveLength(1);
     expect(hero).toContain('id="task-head-take"');
-    expect(hero).toContain('class="ds-hero-link task-hero-link" type="button" id="task-head-edit"');
+    expect(hero).toContain('id="task-head-edit">Modifier</button>');
   });
 
   it("tête sans défilement : objectif mis en forme, prochaine action et boutons dans le héros", () => {
@@ -137,10 +137,9 @@ describe("taskDetailHtml nominal", () => {
       expect(html.indexOf(marker)).toBeLessThan(heroEnd);
     }
     // Description rendue en Markdown échappé (pas de texte brut), avec un
-    // bouton Modifier à côté ; la prochaine action porte son action.
+    // seule prise en charge portée par « Prochaine action ».
     expect(html).toContain("ds-prose");
-    expect(html).toContain("data-next-edit");
-    expect(html).toContain("data-next-take");
+    expect(html.slice(0, heroEnd).match(/Prendre cette tâche<\/button>/g)).toHaveLength(1);
   });
 
   it("deux colonnes : blocages, validation et agent à gauche ; échanges et technique à droite", () => {

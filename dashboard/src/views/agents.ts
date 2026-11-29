@@ -22,6 +22,7 @@
  * jamais « en ligne ». Une source secondaire en échec dégrade en
  * « Activité inconnue », sans faire tomber la liste canonique.
  */
+import { setCrumbName } from "../breadcrumb";
 import type { StudioClient } from "../api";
 import {
   deriveAgentActivity,
@@ -1052,5 +1053,6 @@ export async function renderAgentDetail(root: HTMLElement, ctx: AgentsContext, i
   const notice = secondaryOk
     ? ""
     : `<div class="ds-notice ds-notice--warning" role="note"><strong>Activité partielle.</strong> Certaines sources secondaires sont indisponibles : ce qui suit peut être incomplet.</div>`;
+  setCrumbName(agent.id, agentDisplayName(agent));
   root.innerHTML = `<div class="agents">${notice}${agentDetailHtml(agent, activity, sessions, aiWork, names, { all: agents })}</div>`;
 }

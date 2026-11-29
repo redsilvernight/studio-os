@@ -118,8 +118,8 @@ test("vue d'ensemble projet Expert : durée, coût partiel et sources, valeurs s
   const cost = total.locator('[data-usage-metric="cost"]');
   await expect(cost).toHaveAttribute("data-usage-status", "partial");
   await expect(cost).toHaveAttribute("data-usage-value", "0.125");
-  await expect(cost).toContainText("≈ 0 $");
-  await expect(section.locator(".usage-notice")).toContainText("au moins 0 $");
+  await expect(cost).toContainText("≈ 0,13 $");
+  await expect(section.locator(".usage-notice")).toContainText("au moins 0,13 $");
   await expect(total.locator("[data-usage-sources]")).toContainText("studio-claude-code (1) · studio-runner (1)");
 
   const groups = section.locator("[data-usage-group]");
@@ -151,9 +151,9 @@ test("fiche tâche : section Consommation filtrée sur la tâche", async ({ page
   await expect(cost).toHaveAttribute("data-usage-value", "0.125");
   // Tuiles Atelier : arrondi à l'unité, qualité en mot ; le bandeau garde
   // la valeur minimale et l'entrée inconnue (aucun total exact fabriqué).
-  await expect(cost).toContainText("≈ 0 $");
+  await expect(cost).toContainText("≈ 0,13 $");
   await expect(section).toContainText("partiel");
-  await expect(section).toContainText("au moins 0 $");
+  await expect(section).toContainText("au moins 0,13 $");
   await expect(section).toContainText("Pour 1 mesure, le coût est inconnu");
   expect(await visibleText(page, "section[data-usage]")).not.toMatch(UUID_RE);
   const query = new URL(urls[0] ?? "").searchParams;

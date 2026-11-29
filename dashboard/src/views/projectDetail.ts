@@ -14,6 +14,8 @@
  * en mode Expert). Les blocs asynchrones ont une hauteur réservée :
  * le contenu ne se décale pas pendant le chargement. Aucun endpoint ajouté.
  */
+import { setCrumbName } from "../breadcrumb";
+import { noAccessHtml } from "./systemStates";
 import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
@@ -556,6 +558,11 @@ export async function renderProjectDetail(
   try {
     [project, state] = await Promise.all([fetchProject(ctx.client, projectId), fetchState(ctx.client, projectId)]);
   } catch (error) {
+    // Fiche 16 « sans droit » : un refus d'accès n'est pas une panne, il a son issue.
+    if (error instanceof ApiError && error.status === 403) {
+      root.innerHTML = noAccessHtml(describeError(error));
+      return;
+    }
     root.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Projet indisponible.</strong>${esc(describeError(error))}</div>`;
     return;
   }
@@ -564,6 +571,7 @@ export async function renderProjectDetail(
   const panelLabelledBy = PROJECT_TABS_VISIBLE.includes(tab)
     ? ` aria-labelledby="ws-tab-${tab}"`
     : ` aria-label="${esc(PROJECT_TABS.find((entry) => entry.id === tab)?.label ?? tab)}"`;
+  setCrumbName(project.id, project.name);
   root.innerHTML =
     `<div class="workspace">${workspaceHeaderHtml(project, project.archived ? null : projectHealthSummary(state, Date.now()), tab)}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel"${panelLabelledBy}></div></div>`;
   initWorkspaceTabs(root);

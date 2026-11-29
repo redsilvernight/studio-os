@@ -180,13 +180,19 @@ export function currencySymbol(currency: string | null | undefined): string {
   return currency ?? "(devise inconnue)";
 }
 
-/** Coût arrondi à l'unité près : « 42 € ». Null quand aucun total honnête. */
+/** Coût arrondi à l'unité (au centime sous 1) : « 42 € », « 0,13 $ ». Null quand aucun total honnête. */
 export function costRoundedText(cost: CostTotal): string | null {
   if (cost.known_sum === null || cost.known_sum === undefined) return null;
   if (cost.status === "mixed_currency") return null;
   const amount = Number(cost.known_sum);
   if (!Number.isFinite(amount)) return null;
-  const rounded = Math.round(amount).toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+  // Sous 1, l'unité afficherait « 0 » pour un coût réel.
+  const rounded =
+    amount > 0 && amount < 0.01
+      ? "< 0,01"
+      : amount > 0 && amount < 1
+        ? amount.toLocaleString("fr-FR", { maximumFractionDigits: 2 })
+        : Math.round(amount).toLocaleString("fr-FR", { maximumFractionDigits: 0 });
   return `${rounded} ${currencySymbol(cost.currency)}`;
 }
 
