@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.workspace-crumb {
+  margin: 0;
+}
+
 .workspace-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -18,8 +22,126 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-new-task {
-  flex: none;
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin-left: auto;
+}
+
+.workspace-more {
+  position: relative;
+}
+
+.workspace-more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.workspace-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.workspace-more-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--ds-z-tooltip);
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 12rem;
+  margin-top: var(--ds-space-1);
+  padding: var(--ds-space-2);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-md);
+}
+
+.workspace-more-list a {
+  display: block;
+  padding: var(--ds-space-1) var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
+  white-space: nowrap;
+}
+
+.workspace-more-list a:hover {
+  background: var(--ds-action-soft);
+}
+
+.workspace-more .ds-tech {
+  margin: var(--ds-space-2);
+}
+
+/* Résumé en deux colonnes (maquette Atelier) : une colonne sous 1024 px. */
+.workspace-overview {
+  grid-template-columns: 1fr;
+}
+
+.workspace-col-main,
+.workspace-col-side {
+  display: grid;
+  gap: var(--ds-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .workspace-overview {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* Carte violette « Où on en est » : encre du Design System sur action. */
+.workspace-where {
+  display: grid;
+  gap: var(--ds-space-3);
+  align-content: start;
+  padding: var(--ds-space-5);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-action);
+  color: var(--ds-action-ink);
+  box-shadow: var(--ds-shadow-sm);
+  overflow-wrap: anywhere;
+}
+
+.workspace-where h2 {
+  margin: 0;
+  color: inherit;
+}
+
+.workspace-where .ds-hero-eyebrow {
+  margin: 0;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.workspace-where-sub {
+  margin: 0;
+  opacity: 0.9;
+}
+
+.workspace-where .ds-progress-label {
+  color: inherit;
+}
+
+.workspace-where progress {
+  width: 100%;
+}
+
+.workspace-where-open {
+  justify-self: start;
+  background: var(--ds-surface);
+  border-color: transparent;
+  color: var(--ds-text);
+}
+
+.workspace-usage-compact .workspace-usage-value {
+  margin: 0;
+  font-size: var(--ds-text-xl);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 /* Hauteur réservée : les blocs asynchrones ne décalent pas le Résumé. */

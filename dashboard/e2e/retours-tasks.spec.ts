@@ -103,7 +103,7 @@ test("résumés projet cohérents : texte long, état vide et erreur restent lis
   state.clearCoordination();
   await page.locator('[data-ws-tab="tasks"]').click();
   await page.locator('[data-ws-tab="overview"]').click();
-  await expect(page.getByLabel("Coordination à traiter")).toContainText("Rien à traiter");
+  await expect(page.getByLabel("À traiter", { exact: true })).toContainText("Rien à traiter");
 });
 
 test("décision complète : écarter une proposition et lier un remplacement distinct", async ({ page }) => {

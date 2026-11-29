@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Boîte « Coordination à traiter » de la page projet : questions et blocages
+ * Boîte « À traiter » de la page projet : questions et blocages
  * sans réponse, texte d'une autre session toujours échappé, état « indisponible »
  * sans bloquer la page. DOM réel pour le rendu asynchrone (client simulé).
  */
@@ -55,7 +55,7 @@ afterEach(() => {
 describe("projectCoordinationHtml", () => {
   it("item ouvert : intention, texte, heure et lien vers la tâche", () => {
     const html = projectCoordinationHtml([item()]);
-    expect(html).toContain("Coordination à traiter");
+    expect(html).toContain("À traiter");
     expect(html).toContain("Question");
     expect(html).toContain("Le chemin de sortie est-il déjà validé ?");
     expect(html).toContain("<time");
@@ -116,7 +116,7 @@ describe("projectCoordinationHtml", () => {
 
   it("indisponible : la page reste utilisable et l'état est nommé", () => {
     const html = projectCoordinationHtml(null);
-    expect(html).toContain("Coordination indisponible");
+    expect(html).toContain("À traiter indisponible");
     expect(html).toContain("data-coordination-unavailable");
     expect(html).not.toContain("role=\"alert\"");
   });
@@ -130,14 +130,14 @@ describe("renderProjectCoordinationInto", () => {
       projectId: "p1",
       authed: true,
     });
-    expect(root.innerHTML).toContain("Coordination à traiter");
+    expect(root.innerHTML).toContain("À traiter");
   });
 
   it("échec réseau ou 403 : « indisponible », jamais bloquant, pas de rejeu", async () => {
     const root = mount();
     const client = fakeClient({ status: 500 });
     await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
-    expect(root.innerHTML).toContain("Coordination indisponible");
+    expect(root.innerHTML).toContain("À traiter indisponible");
     expect(root.innerHTML).not.toContain("role=\"alert\"");
     expect(client.GET).toHaveBeenCalledTimes(1);
     expect((client.GET as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({

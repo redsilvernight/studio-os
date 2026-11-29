@@ -224,16 +224,16 @@ test.describe("UI-4 projets et workspace", () => {
     await view.locator("#projects-filter").click();
     await page.keyboard.type("phare");
     await expect(view.locator(".projects-grid .project-card")).toHaveCount(1);
-    await expect(view).toContainText("1 projet affiché sur 2 chargés");
+    await expect(view).toContainText("1 sur 2 projets");
     await page.keyboard.press("Escape");
     await view.locator("#projects-filter").fill("");
     await expect(view.locator(".projects-grid .project-card")).toHaveCount(2);
 
-    // Filtre d'état.
-    await view.locator("#projects-state").selectOption("archived");
+    // Filtre d'état segmenté.
+    await view.locator('input[name="projects-state"][value="archived"]').check();
     await expect(view.locator(".projects-grid .project-card")).toHaveCount(1);
     await expect(view).toContainText("Digue");
-    await view.locator("#projects-state").selectOption("all");
+    await view.locator('input[name="projects-state"][value="all"]').check();
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(view.locator("h1")).toBeVisible();
@@ -259,9 +259,9 @@ test.describe("UI-4 projets et workspace", () => {
     await expect(view.locator('[data-ws-tab="overview"]')).toHaveAttribute("aria-selected", "true");
 
     // Overview résumée : pas de tableau complet.
-    await expect(view).toContainText("Tâches actives (2)");
-    await expect(view).toContainText("Fichiers occupés en ce moment (2)");
-    await expect(view).toContainText("Blocage à lever");
+    await expect(view).toContainText("Tâches en cours");
+    await expect(view).toContainText("À débloquer");
+    await expect(view).toContainText("Caméra Android bloquée");
     await expect(view.locator(".workspace-overview table")).toHaveCount(0);
 
     // Flèches clavier entre onglets.

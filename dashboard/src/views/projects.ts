@@ -1,17 +1,20 @@
 /**
- * Projets — liste en cartes et création guidée (fiche 21).
+ * Projets — liste en cartes et création guidée (fiche 21, maquette Atelier).
  *
- * - Cartes confortables : nom, description, état en mots simples. Le slug
- *   n'est plus affiché sur la carte : il reste accessible en Mode Expert.
- *   UUID / version / horodatages sont également relégués dans <details>.
+ * - Cartes : tuile dossier, nom, pastille de santé (Avance, À débloquer,
+ *   Calme), description, barre de progression du plan et ligne d'agents.
+ *   Le slug, l'UUID, la version et les horodatages ne sont rendus qu'en
+ *   Mode Expert (aucun bloc « Mode Expert » en Simple).
+ * - Sous-titre « N projets actifs · M agent au travail. », recherche locale
+ *   et filtre segmenté Actifs/Archivés/Tous. Aucune mention technique sous
+ *   la recherche : seul le nombre de projets affichés est annoncé.
  * - Création guidée en 3 étapes (nom, usage, premier pas). L'adresse courte
  *   est déduite du nom, jamais saisie obligatoirement ; elle reste modifiable
  *   dans le « Mode Expert » de la dernière étape. Aucun endpoint supplémentaire :
  *   `POST /projects` (admin/developer, Idempotency-Key par tentative) et
  *   `GET /auth/me` pour masquer l'action avant l'envoi.
  * - Filtre CLIENT-SIDE sur les projets déjà chargés (nom, description, slug)
- *   + filtre d'état. Le message de résultat dit explicitement que le filtre ne
- *   porte que sur les données chargées.
+ *   + filtre d'état, avec message de résultat.
  */
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
@@ -27,11 +30,14 @@ import {
   dsModalHtml,
   dsNotify,
   dsPageHeader,
+  dsProgress,
   dsSkeleton,
-  dsStatusDot,
   openDsDialog,
 } from "../ds/ds";
-import { projectHealth } from "./overview";
+import { dsSegmented } from "../ds/lot1";
+import { homeProjectHealth } from "./overview";
+import { loadUiMode, type UiMode } from "../uiMode";
+import { icon } from "../shell";
 import { fetchIdentity } from "../identityApi";
 import { selectProject } from "../store";
 import { describeError, esc, fmtTime } from "../ui";
@@ -59,11 +65,11 @@ export function filterProjects(projects: Project[], state: ProjectsPageState): P
   });
 }
 
-/** Santé en mots simples, sans chiffre ni score inventé. */
-const HEALTH_LABEL: Record<"warning" | "info" | "idle", string> = {
-  warning: "À débloquer",
-  info: "Avance",
-  idle: "Calme",
+/** Santé en mots simples (maquette Atelier) : Avance, À débloquer, Calme. */
+const HEALTH_TONE: Record<"warning" | "success" | "idle", "warning" | "success" | "neutral"> = {
+  warning: "warning",
+  success: "success",
+  idle: "neutral",
 };
 
 export function projectsLoadingHtml(): string {
@@ -81,58 +87,65 @@ export function projectsUnauthenticatedHtml(): string {
 }
 
 function toolbarHtml(state: ProjectsPageState, shown: number, total: number): string {
-  const selected = (value: ProjectStateFilter): string => (state.stateFilter === value ? " selected" : "");
-  return `<div class="projects-toolbar" role="search" aria-label="Filtrer les projets chargés">` +
+  return `<div class="projects-toolbar" role="search" aria-label="Filtrer les projets">` +
     `<div class="ds-search">${'<span class="ds-search-icon" aria-hidden="true">⌕</span>'}<label class="ds-sr-only" for="projects-filter">Rechercher un projet</label>` +
     `<input class="ds-input" type="search" id="projects-filter" name="q" value="${esc(state.query)}" placeholder="Rechercher un projet…" autocomplete="off" /></div>` +
-    `<label class="projects-state-filter"><span>État</span><select class="ds-select" id="projects-state">` +
-    `<option value="all"${selected("all")}>Tous</option>` +
-    `<option value="active"${selected("active")}>Actifs</option>` +
-    `<option value="archived"${selected("archived")}>Archivés</option>` +
-    `</select></label>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} projet${sfx(shown)} affiché${sfx(shown)} sur ${total} chargé${sfx(total)} — ce filtre ne porte que sur les projets déjà chargés.</p>` +
+    dsSegmented("projects-state", "État des projets", [
+      { value: "active", label: "Actifs" },
+      { value: "archived", label: "Archivés" },
+      { value: "all", label: "Tous" },
+    ], state.stateFilter) +
+    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} sur ${total} projet${sfx(total)}</p>` +
     `</div>`;
 }
 
-function cardHtml(project: Project, tasks: Task[] | null): string {
-  const rawDesc = (project.description ?? "").trim();
-  const desc =
-    rawDesc === "" ? `<p class="ds-list-sub">Sans description.</p>` : `<p class="project-card-desc">${esc(rawDesc)}</p>`;
-  const badge = project.archived ? dsBadge(UI_LABEL.archived, "warning") : dsBadge(UI_LABEL.active, "success");
-  const health = project.archived || tasks === null ? null : projectHealth(project.id, tasks);
-  const dot = health === null ? "" : dsStatusDot(health.state, HEALTH_LABEL[health.state], true);
-  const healthLabel = health === null ? "" : `${esc(HEALTH_LABEL[health.state])} · `;
-  const workingAgents =
-    tasks === null
-      ? null
-      : new Set(
-          tasks
-            .filter((task) => task.project_id === project.id && task.status !== "completed")
-            .map((task) => task.claimed_by_agent_id)
-            .filter((id): id is string => id !== null && id !== undefined),
-        ).size;
-  const agentLine =
-    workingAgents === null || project.archived
-      ? ""
-      : `<p class="ds-list-sub">${workingAgents === 0 ? "Personne au travail" : `${workingAgents} agent${sfx(workingAgents)} au travail`}</p>`;
-  const projectTasks = tasks === null ? [] : tasks.filter((task) => task.project_id === project.id);
-  const doneTasks = projectTasks.filter((task) => task.status === "completed").length;
-  const planLine =
-    tasks === null || project.archived || projectTasks.length === 0
-      ? ""
-      : `<p class="ds-list-sub">Plan : ${doneTasks} tâche${sfx(doneTasks)} terminée${sfx(doneTasks)} sur ${projectTasks.length}</p>`;
-  return `<li class="ds-card project-card"><div class="project-card-top">${dot}<h2 class="project-card-title"><a href="#/projets/${esc(project.id)}" data-open="${esc(project.id)}">${esc(project.name)}</a></h2>${badge}</div>` +
-    `${desc}` +
-    agentLine +
-    planLine +
-    `<p class="ds-list-sub">${healthLabel}<a href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></p>` +
-    `<details class="project-card-tech"><summary>Mode Expert</summary><dl>` +
+function expertDetailsHtml(project: Project): string {
+  return `<details class="project-card-tech"><summary>Mode Expert</summary><dl>` +
     `<div><dt>Adresse courte</dt><dd><code class="mono">${esc(project.slug)}</code></dd></div>` +
     `<div><dt>Identifiant</dt><dd><code class="mono">${esc(project.id)}</code></dd></div>` +
     `<div><dt>Version</dt><dd>${project.version}</dd></div>` +
     `<div><dt>Créé le</dt><dd>${fmtTime(project.created_at)}</dd></div>` +
     `<div><dt>Mis à jour le</dt><dd>${fmtTime(project.updated_at)}</dd></div>` +
-    `</dl></details>` +
+    `</dl></details>`;
+}
+
+function cardHeadHtml(project: Project, pill: string): string {
+  return `<div class="project-card-head"><span class="project-card-tile" aria-hidden="true">${icon("folder")}</span>` +
+    `<h2 class="project-card-title"><a href="#/projets/${esc(project.id)}" data-open="${esc(project.id)}">${esc(project.name)}</a></h2>${pill}</div>`;
+}
+
+function cardHtml(project: Project, tasks: Task[] | null, mode: UiMode): string {
+  const rawDesc = (project.description ?? "").trim();
+  const desc =
+    rawDesc === "" ? `<p class="ds-list-sub">Sans description.</p>` : `<p class="project-card-desc">${esc(rawDesc)}</p>`;
+  if (project.archived) {
+    return `<li class="ds-card project-card">${cardHeadHtml(project, dsBadge(UI_LABEL.archived, "warning"))}` +
+      `${desc}` +
+      (mode === "expert" ? expertDetailsHtml(project) : "") +
+      `</li>`;
+  }
+  const health = tasks === null ? null : homeProjectHealth(project.id, tasks);
+  const pill = health === null ? "" : dsBadge(health.label, HEALTH_TONE[health.state]);
+  const projectTasks = tasks === null ? null : tasks.filter((task) => task.project_id === project.id);
+  if (projectTasks === null || projectTasks.length === 0) {
+    const foot = projectTasks === null ? "" : `<p class="ds-list-sub">Rien en cours</p>`;
+    return `<li class="ds-card project-card">${cardHeadHtml(project, pill)}${desc}${foot}` +
+      (mode === "expert" ? expertDetailsHtml(project) : "") +
+      `</li>`;
+  }
+  const done = projectTasks.filter((task) => task.status === "completed").length;
+  const planLabel = `Plan : ${done} tâche${sfx(done)} terminée${sfx(done)} sur ${projectTasks.length}`;
+  const agents = new Set(
+    projectTasks
+      .filter((task) => task.status !== "completed" && task.claimed_by_agent_id !== null && task.claimed_by_agent_id !== undefined)
+      .map((task) => task.claimed_by_agent_id as string),
+  ).size;
+  const agentLine = agents === 0 ? "Personne au travail" : `${agents} agent${sfx(agents)} au travail`;
+  return `<li class="ds-card project-card">${cardHeadHtml(project, pill)}` +
+    `${desc}` +
+    dsProgress(done, projectTasks.length, planLabel) +
+    `<p class="ds-list-sub">${esc(agentLine)}</p>` +
+    (mode === "expert" ? expertDetailsHtml(project) : "") +
     `</li>`;
 }
 
@@ -222,17 +235,41 @@ export interface ProjectsPageData {
   projects: Project[];
   state: ProjectsPageState;
   authed: boolean;
-  /** Tâches chargées pour dériver la santé ; null = indisponibles (pas de point). */
+  /** Tâches chargées pour dériver la santé ; null = indisponibles (pas de pastille). */
   tasks?: Task[] | null;
   /** Rôle lu via GET /auth/me : l'action de création est masquée sinon. */
   canCreate?: boolean;
+  /** Mode d'affichage : le bloc « Mode Expert » des cartes n'est rendu qu'en expert. */
+  mode?: UiMode;
+}
+
+/** Sous-titre de la maquette : projets actifs et agents au travail (données déjà chargées). */
+export function projectsSubtitle(projects: Project[], tasks: Task[] | null | undefined): string {
+  const active = projects.filter((project) => !project.archived);
+  const base = `${active.length} projet${sfx(active.length)} actif${sfx(active.length)}`;
+  if (tasks === null || tasks === undefined) return `${base}.`;
+  const activeIds = new Set(active.map((project) => project.id));
+  const agents = new Set(
+    tasks
+      .filter(
+        (task) =>
+          task.status !== "completed" &&
+          activeIds.has(task.project_id) &&
+          task.claimed_by_agent_id !== null &&
+          task.claimed_by_agent_id !== undefined,
+      )
+      .map((task) => task.claimed_by_agent_id as string),
+  ).size;
+  return `${base} · ${agents} agent${sfx(agents)} au travail.`;
 }
 
 export function projectsPageHtml(data: ProjectsPageData): string {
   const canCreate = data.canCreate !== false;
+  const mode = data.mode ?? "simple";
+  const subtitle = projectsSubtitle(data.projects, data.tasks ?? null);
   const header = dsPageHeader(
     "Projets",
-    "Retrouvez vos projets et leur avancement en un coup d'œil.",
+    subtitle,
     canCreate ? [{ label: "+ Nouveau projet", id: "project-new", variant: "primary" }] : [],
   );
   const hint = canCreate
@@ -240,10 +277,6 @@ export function projectsPageHtml(data: ProjectsPageData): string {
     : `<p class="ds-list-sub">La création de projet est réservée aux administrateurs et aux développeurs.</p>`;
   const visible = filterProjects(data.projects, data.state);
   const toolbar = toolbarHtml(data.state, visible.length, data.projects.length);
-  const tasksNote =
-    data.tasks === undefined || data.tasks === null
-      ? ""
-      : `<p class="ds-list-sub">Santé et agents indicatifs : calculés sur les 100 premières tâches chargées.</p>`;
   let body: string;
   if (data.projects.length === 0) {
     body = dsEmptyState(
@@ -258,12 +291,12 @@ export function projectsPageHtml(data: ProjectsPageData): string {
       "Modifiez ou effacez le filtre pour retrouver vos projets déjà chargés.",
     );
   } else {
-    body = `<ul class="projects-grid">${visible.map((project) => cardHtml(project, data.tasks ?? null)).join("")}</ul>`;
+    body = `<ul class="projects-grid">${visible.map((project) => cardHtml(project, data.tasks ?? null, mode)).join("")}</ul>`;
   }
   const dialog = canCreate
     ? dsModalHtml({ id: "project-create-dialog", title: "Nouveau projet", body: projectCreateFormHtml() })
     : "";
-  return `<div class="projects">${header}${hint}${toolbar}${tasksNote}${body}${dialog}</div>`;
+  return `<div class="projects">${header}${hint}${toolbar}${body}${dialog}</div>`;
 }
 
 async function fetchProjects(client: StudioClient): Promise<Project[]> {
@@ -473,7 +506,7 @@ export async function renderProjects(root: HTMLElement, ctx: { client: StudioCli
   const canCreate = identity?.role === "admin" || identity?.role === "developer";
 
   const paint = (): void => {
-    root.innerHTML = projectsPageHtml({ projects, state, authed: ctx.authed, tasks, canCreate });
+    root.innerHTML = projectsPageHtml({ projects, state, authed: ctx.authed, tasks, canCreate, mode: loadUiMode() });
     bind();
   };
 
@@ -486,6 +519,16 @@ export async function renderProjects(root: HTMLElement, ctx: { client: StudioCli
     tasks = await fetchTasks(ctx.client);
     paint();
   };
+
+  // Le mode Simple/Expert change l'en-tête et les cartes : on repeint sans recharger.
+  if (root.dataset["projectsModeWired"] !== "1") {
+    root.dataset["projectsModeWired"] = "1";
+    document.addEventListener("ui-mode-change", () => {
+      if (!root.isConnected) return;
+      if (root.querySelector(".projects") === null) return;
+      paint();
+    });
+  }
 
   const bind = (): void => {
     root.querySelectorAll<HTMLAnchorElement>("[data-open]").forEach((link) => {
@@ -503,10 +546,13 @@ export async function renderProjects(root: HTMLElement, ctx: { client: StudioCli
         next.setSelectionRange(next.value.length, next.value.length);
       }
     });
-    root.querySelector<HTMLSelectElement>("#projects-state")?.addEventListener("change", (event) => {
-      state.stateFilter = (event.target as HTMLSelectElement).value as ProjectStateFilter;
-      paint();
-      root.querySelector<HTMLSelectElement>("#projects-state")?.focus();
+    root.querySelectorAll<HTMLInputElement>('input[name="projects-state"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        state.stateFilter = radio.value as ProjectStateFilter;
+        paint();
+        root.querySelector<HTMLInputElement>('input[name="projects-state"]:checked')?.focus();
+      });
     });
     bindCreateDialog(root, ctx.client, refresh);
   };

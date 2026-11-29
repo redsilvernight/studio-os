@@ -74,25 +74,32 @@ describe("filterProjects (client-side, données déjà chargées)", () => {
 describe("santé en mots simples", () => {
   const t = (project_id: string, status: string) => ({ id: `${project_id}-${status}`, project_id, status }) as never;
 
-  it("à débloquer > avance > calme, sans pourcentage ni score", () => {
+  it("à débloquer > avance > calme, pastille + barre de progression, sans score inventé", () => {
     const tasks = [t(ID_A, "blocked"), t(ID_A, "in_progress")];
     const html = projectsPageHtml({ projects: [all[0]!], state: blank, authed: true, tasks });
     expect(html).toContain("À débloquer");
-    expect(html).toContain("ds-status--warning");
-    expect(html).not.toMatch(/%|score|<progress/i);
+    expect(html).toContain("ds-badge--warning");
+    expect(html).toContain("<progress");
+    expect(html).not.toMatch(/%|score/i);
     const calm = projectsPageHtml({ projects: [all[0]!], state: blank, authed: true, tasks: [] });
     expect(calm).toContain("Calme");
   });
 
-  it("tâches indisponibles ou projet archivé : aucun point, la liste reste utilisable", () => {
-    const unknown = projectsPageHtml({ projects: all, state: blank, authed: true, tasks: null });
-    expect(unknown).not.toContain("ds-status");
+  it("tâches indisponibles : aucune pastille, la liste reste utilisable", () => {
+    const unknown = projectsPageHtml({ projects: [all[0]!], state: blank, authed: true, tasks: null });
+    expect(unknown).not.toContain("ds-badge");
     expect(unknown).toContain("Jeu Phare");
-    const archived = projectsPageHtml({ projects: [all[1]!], state: blank, authed: true, tasks: [] });
-    expect(archived).not.toContain("ds-status");
   });
 
-  it("carte : agents au travail et avancement indicatif du plan, avec la limite des 100 tâches", () => {
+  it("projet archivé : badge Archivé, sans pastille de santé", () => {
+    const archived = projectsPageHtml({ projects: [all[1]!], state: blank, authed: true, tasks: [] });
+    expect(archived).toContain("Archivé");
+    expect(archived).not.toContain("À débloquer");
+    expect(archived).not.toContain("Avance");
+    expect(archived).not.toContain("Calme");
+  });
+
+  it("carte : agents au travail et avancement du plan, sans jargon technique", () => {
     const tasks = [
       { id: "t1", project_id: ID_A, status: "in_progress", claimed_by_agent_id: "agent-1" } as never,
       { id: "t2", project_id: ID_A, status: "in_progress", claimed_by_agent_id: "agent-2" } as never,
@@ -102,7 +109,9 @@ describe("santé en mots simples", () => {
     const html = projectsPageHtml({ projects: [all[0]!], state: blank, authed: true, tasks });
     expect(html).toContain("2 agents au travail");
     expect(html).toContain("Plan : 1 tâche terminée sur 3");
-    expect(html).toContain("100 premières tâches");
+    expect(html).toContain("<progress");
+    expect(html).not.toContain("100 premières tâches");
+    expect(html).not.toContain("déjà chargés");
     const idle = projectsPageHtml({
       projects: [all[0]!],
       state: blank,
@@ -114,34 +123,66 @@ describe("santé en mots simples", () => {
 });
 
 describe("projectsPageHtml nominal", () => {
-  const html = projectsPageHtml({ projects: all, state: blank, authed: true });
+  const nominalTasks = [
+    { id: "t1", project_id: ID_A, status: "in_progress" } as never,
+    { id: "t2", project_id: ID_A, status: "completed" } as never,
+  ];
+  const html = projectsPageHtml({ projects: all, state: blank, authed: true, tasks: nominalTasks });
 
-  it("affiche l'en-tête, l'action de création et la recherche locale", () => {
+  it("affiche l'en-tête, le sous-titre, l'action de création et la recherche locale", () => {
     expect(html).toContain("<h1>Projets</h1>");
+    expect(html).toContain("1 projet actif · 0 agent au travail.");
     expect(html).toContain("Nouveau projet");
     expect(html).toContain('role="search"');
-    expect(html).toContain("ce filtre ne porte que sur les projets déjà chargés");
-    expect(html).toContain("2 projets affichés sur 2 chargés");
+    expect(html).toContain("2 sur 2 projets");
+    expect(html).not.toContain("déjà chargés");
+    expect(html).not.toContain("100 premières tâches");
   });
 
-  it("présente des cartes (nom, description, état) sans tableau ni slug visible", () => {
+  it("sous-titre : projets actifs et agents au travail quand les tâches sont chargées", () => {
+    const withTasks = projectsPageHtml({
+      projects: all,
+      state: blank,
+      authed: true,
+      tasks: [{ id: "t1", project_id: ID_A, status: "in_progress", claimed_by_agent_id: "a1" } as never],
+    });
+    expect(withTasks).toContain("1 projet actif · 1 agent au travail.");
+  });
+
+  it("filtre d'état segmenté Actifs/Archivés/Tous, sans select", () => {
+    expect(html).toContain("ds-seg");
+    expect(html).toContain('name="projects-state"');
+    expect(html).toContain("Actifs");
+    expect(html).toContain("Archivés");
+    expect(html).toContain("Tous");
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("<option");
+  });
+
+  it("présente des cartes (tuile, nom, pastille, description, progression) sans tableau ni slug visible", () => {
     expect(html).toContain("Jeu Phare");
     expect(html).toContain("Le jeu principal du studio");
-    expect(html).toContain("Actif");
+    expect(html).toContain("Avance");
     expect(html).toContain("Archivé");
+    expect(html).toContain("project-card-tile");
+    expect(html).toContain("<progress");
     expect(html).toContain(`href="#/projets/${ID_A}"`);
     expect(html).not.toContain("<table");
     expect(html).not.toContain("<th>");
-    const [foreground] = html.split("Mode Expert");
-    expect(foreground).not.toContain("<code class=\"mono\">phare</code>");
+    expect(html).not.toContain("<code class=\"mono\">phare</code>");
+    expect(html).not.toContain(`>${ID_A}<`);
   });
 
-  it("relègue UUID/version/horodatages dans le Mode Expert", () => {
-    expect(html).toContain("Mode Expert");
-    expect(html).toContain("Adresse courte");
-    const [foreground] = html.split("Mode Expert");
+  it("en Simple : aucun bloc Mode Expert sur les cartes ; en Expert : détails techniques repliés", () => {
+    // La modale de création mentionne le mode Expert (maquette p34) : on ne
+    // vérifie que la liste des cartes, avant la modale.
+    const [foreground] = html.split('id="project-create-dialog"');
+    expect(foreground).not.toContain("Mode Expert");
     expect(foreground).not.toContain(`>${ID_A}<`);
-    expect(foreground).not.toMatch(/Version<\/|v3/);
+    const expert = projectsPageHtml({ projects: all, state: blank, authed: true, tasks: nominalTasks, mode: "expert" });
+    expect(expert).toContain("Mode Expert");
+    expect(expert).toContain("Adresse courte");
+    expect(expert).toContain(`>${ID_A}<`);
   });
 
   it("inclut la modale de création guidée cachée et accessible", () => {
@@ -172,7 +213,7 @@ describe("projectsPageHtml états et droits", () => {
   it("filtre sans résultat : distingue du vide réel", () => {
     const html = projectsPageHtml({ projects: all, state: { query: "zzz", stateFilter: "all" }, authed: true });
     expect(html).toContain("ne correspond à la recherche");
-    expect(html).toContain("0 projet affiché sur 2 chargés");
+    expect(html).toContain("0 sur 2 projets");
   });
 
   it("rôle sans droit : bouton masqué et raison donnée avant tout envoi", () => {

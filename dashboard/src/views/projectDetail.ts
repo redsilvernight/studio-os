@@ -1,28 +1,32 @@
 /**
- * Projet › Résumé et espace de travail (fiche 22).
+ * Projet › Résumé et espace de travail (fiche 22, maquette Atelier).
  *
- * Cadre stable : en-tête de projet + 5 onglets quotidiens (Résumé, Plan,
- * Tâches, Activité, Équipe) + menu « ⋯ Expert » qui garde les 10 deep links
- * historiques atteignables. Le rendu est piloté par le hash : back/forward,
+ * Cadre stable : fil « Projets › », nom + pastille de santé, bouton
+ * « + Nouvelle tâche » et menu « ··· » (deep links experts et détails
+ * techniques conservés) + 5 onglets quotidiens (Résumé, Plan, Tâches,
+ * Activité, Équipe). Le rendu est piloté par le hash : back/forward,
  * liens directs et flèches clavier restent fonctionnels.
  *
- * Le Résumé répond à « Où en est ce projet ? » : héros (objectif, santé,
- * étape, blocages actionnables), coordination, agents au travail,
- * consommation, 5 tâches et 5 fichiers occupés au plus, renvois vers
- * Activité et Décisions. Les blocs asynchrones ont une hauteur réservée :
+ * Le Résumé répond à « Où en est ce projet ? » en deux colonnes : à gauche
+ * la carte violette « Où on en est » (progression, « Ouvrir le plan »),
+ * « À débloquer » et « Tâches en cours » ; à droite « Agents au travail »,
+ * « À traiter » et « Consommation · 30 jours » (coût seul, détail complet
+ * en mode Expert). Les blocs asynchrones ont une hauteur réservée :
  * le contenu ne se décale pas pendant le chargement. Aucun endpoint ajouté.
  */
 import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
-import { dsBadge, dsEmptyState, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
+import { dsBadge, dsEmptyState, dsProgress, dsSectionHeader, dsSkeleton, dsTechDetails, type DsTone } from "../ds/ds";
 import { fetchProjectCoordination, intentLabel, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity } from "../identityApi";
 import { agentLabel, loadActorNames } from "../actorNames";
 import { ACTION_LABEL, UI_LABEL } from "../language";
+import { fetchUsageSummary } from "../usageApi";
+import { loadUiMode } from "../uiMode";
 import { renderActivityInto } from "./activity";
 import { renderConfigurationHistoryInto } from "./configurationHistory";
 import { renderAiIntegrationInto } from "./aiIntegration";
@@ -30,7 +34,7 @@ import { renderClaimsInto } from "./claims";
 import { renderDecisionsV2 as renderDecisions } from "./decisionsV2";
 import { renderMembersInto } from "./members";
 import { renderMissionInto, type LiveState } from "./mission";
-import { renderProjectUsageInto } from "./usage";
+import { costValueHtml, renderProjectUsageInto, usageSince } from "./usage";
 import { renderTasksInto } from "./tasks";
 import { isRoadmapManagerRole, renderRoadmapInto } from "./roadmap";
 import "./projectDetail.css";
@@ -39,7 +43,6 @@ import { sfx } from "../format";
 type Project = components["schemas"]["Project"];
 type ProjectState = components["schemas"]["ProjectState"];
 type Task = components["schemas"]["Task"];
-type ResourceClaim = components["schemas"]["ResourceClaim"];
 
 export type ProjectTab =
   | "overview"
@@ -95,8 +98,6 @@ const TASK_STATUS_LABEL: Record<string, string> = {
   abandoned: taskStatusLabel("abandoned"),
 };
 
-const RESOURCE_TYPE_LABEL: Record<string, string> = { file: "fichier", folder: "dossier" };
-
 export const OVERVIEW_PREVIEW_LIMIT = 5;
 const CLAIM_EXPIRY_SOON_MS = 24 * 60 * 60 * 1000;
 
@@ -104,39 +105,18 @@ function taskTone(status: string): "neutral" | "info" | "warning" | "success" {
   return taskStatusTone(status);
 }
 
-function projectTabLink(projectId: string, entry: (typeof PROJECT_TABS)[number], tab: ProjectTab, expert: boolean): string {
+function projectTabLink(projectId: string, entry: (typeof PROJECT_TABS)[number], tab: ProjectTab): string {
   const active = entry.id === tab;
-  const selected = expert
-    ? ` aria-selected="${active ? "true" : "false"}"`
-    : ` aria-selected="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}"`;
-  const current = active ? ` aria-current="page"` : "";
-  return `<a class="ds-tab"${expert ? "" : ' role="tab"'} id="ws-tab-${entry.id}" aria-controls="workspace-panel" href="#/projets/${esc(projectId)}${entry.suffix}"${selected}${current} data-ws-tab="${entry.id}">${esc(entry.label)}</a>`;
+  return `<a class="ds-tab" role="tab" id="ws-tab-${entry.id}" aria-controls="workspace-panel" href="#/projets/${esc(projectId)}${entry.suffix}" aria-selected="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}"${active ? ` aria-current="page"` : ""} data-ws-tab="${entry.id}">${esc(entry.label)}</a>`;
 }
 
-/** Navigation locale : 5 onglets + ⋯ Expert (tous les deep links conservés). */
-export function workspaceTabsHtml(projectId: string, tab: ProjectTab, project?: Project): string {
+/** Navigation locale : les 5 onglets du quotidien. Les sections expertes
+ *  (deep links conservés) vivent dans le menu « ··· » de l'en-tête. */
+export function workspaceTabsHtml(projectId: string, tab: ProjectTab): string {
   const visible = PROJECT_TABS.filter((entry) => PROJECT_TABS_VISIBLE.includes(entry.id))
-    .map((entry) => projectTabLink(projectId, entry, tab, false))
+    .map((entry) => projectTabLink(projectId, entry, tab))
     .join("");
-  const expert = PROJECT_TABS.filter((entry) => PROJECT_TABS_EXPERT.includes(entry.id))
-    .map((entry) => projectTabLink(projectId, entry, tab, true))
-    .join("");
-  const expertOpen = PROJECT_TABS_EXPERT.includes(tab) ? " open" : "";
-  const tech =
-    project === undefined
-      ? ""
-      : dsTechDetails(
-          [
-            { label: UI_LABEL.identifier, value: project.id, mono: true },
-            { label: "Version", value: String(project.version), mono: true },
-            { label: UI_LABEL.createdOn, value: fmtTime(project.created_at) },
-            { label: "Mis à jour le", value: fmtTime(project.updated_at) },
-          ],
-          "Expert · détails techniques",
-        );
-  return `<div class="workspace-nav"><nav class="ds-tabs" role="tablist" aria-label="Sections du projet" data-ws-tabs>${visible}</nav>` +
-    `<details class="workspace-more workspace-expert"${expertOpen}><summary class="ds-tab" aria-label="Ouvrir le menu Expert">⋯ Expert</summary>` +
-    `<nav class="workspace-more-list" aria-label="Sections expertes du projet">${expert}${tech}</nav></details></div>`;
+  return `<div class="workspace-nav"><nav class="ds-tabs" role="tablist" aria-label="Sections du projet" data-ws-tabs>${visible}</nav></div>`;
 }
 
 /** Flèches gauche/droite et Début/Fin entre les 5 onglets visibles. */
@@ -168,14 +148,43 @@ export function initWorkspaceTabs(root: ParentNode): void {
   }
 }
 
-export function workspaceHeaderHtml(project: Project): string {
+/**
+ * En-tête de projet (maquette Atelier) : fil « Projets › », nom + pastille
+ * de santé, description, bouton « + Nouvelle tâche » et menu « ··· » qui
+ * garde les deep links experts et les détails techniques atteignables.
+ */
+export function workspaceHeaderHtml(
+  project: Project,
+  health: { state: "warning" | "info" | "success"; label: string } | null = null,
+): string {
   const rawDesc = (project.description ?? "").trim();
   const desc =
     rawDesc === "" ? `<p class="ds-list-sub">Sans description.</p>` : `<p class="workspace-desc">${esc(rawDesc)}</p>`;
-  const badge = project.archived ? dsBadge(UI_LABEL.archived, "warning") : dsBadge(UI_LABEL.active, "success");
-  return `<div class="workspace-head"><p class="ds-list-sub workspace-back"><a href="#/projets">← Tous les projets</a></p>` +
-    `<div class="workspace-title-row"><h1>${esc(project.name)}</h1>${badge}` +
-    `<a class="ds-btn ds-btn--primary workspace-new-task" href="#/projets/${esc(project.id)}/taches">+ Nouvelle tâche</a></div>` +
+  const pill = project.archived
+    ? dsBadge(UI_LABEL.archived, "warning")
+    : health === null
+      ? dsBadge(UI_LABEL.active, "success")
+      : dsBadge(health.label, health.state === "success" ? "success" : health.state === "info" ? "info" : "warning");
+  const expertLinks = PROJECT_TABS.filter((entry) => PROJECT_TABS_EXPERT.includes(entry.id))
+    .map(
+      (entry) =>
+        `<a href="#/projets/${esc(project.id)}${entry.suffix}" data-ws-tab="${entry.id}">${esc(entry.label)}</a>`,
+    )
+    .join("");
+  const tech = dsTechDetails(
+    [
+      { label: UI_LABEL.identifier, value: project.id, mono: true },
+      { label: "Version", value: String(project.version), mono: true },
+      { label: UI_LABEL.createdOn, value: fmtTime(project.created_at) },
+      { label: "Mis à jour le", value: fmtTime(project.updated_at) },
+    ],
+    "Expert · détails techniques",
+  );
+  return `<div class="workspace-head"><p class="ds-list-sub workspace-crumb"><a href="#/projets">Projets</a> <span aria-hidden="true">›</span></p>` +
+    `<div class="workspace-title-row"><h1>${esc(project.name)}</h1>${pill}` +
+    `<span class="workspace-actions"><a class="ds-btn" href="#/projets/${esc(project.id)}/taches">+ Nouvelle tâche</a>` +
+    `<details class="workspace-more"><summary class="ds-btn" aria-label="Plus d'actions">···</summary>` +
+    `<nav class="workspace-more-list" aria-label="Sections expertes du projet">${expertLinks}</nav>${tech}</details></span></div>` +
     `${desc}</div>`;
 }
 
@@ -196,6 +205,8 @@ export interface CurrentStep {
   title: string;
   phaseTitle: string;
   progress: string | null;
+  done: number;
+  total: number;
 }
 
 /** Étape courante d'une roadmap active (null si aucune ou introuvable). */
@@ -205,8 +216,14 @@ export function currentRoadmapStep(roadmap: Roadmap | null): CurrentStep | null 
     const step = (phase.steps ?? []).find((entry) => entry.key === roadmap.current_step_key);
     if (step !== undefined) {
       const total = step.acceptance_criteria?.length ?? 0;
-      const checked = step.criteria_checked?.length ?? 0;
-      return { title: step.title, phaseTitle: phase.title, progress: total > 0 ? `${checked}/${total} critères` : null };
+      const done = step.criteria_checked?.length ?? 0;
+      return {
+        title: step.title,
+        phaseTitle: phase.title,
+        progress: total > 0 ? `${done}/${total} critères` : null,
+        done,
+        total,
+      };
     }
   }
   return null;
@@ -278,29 +295,27 @@ export function projectBlockersHtml(items: ProjectBlocker[]): string {
     (rest > 0 ? `<p class="ds-list-sub">+ ${rest} autre${sfx(rest)}.</p>` : "");
 }
 
-/** Héros du Résumé : objectif, santé, étape courante, blocages actionnables. */
-export function projectHeroHtml(
-  project: Project,
-  state: ProjectState,
-  step: CurrentStep | null,
-  now: number = Date.now(),
-  coordination: CoordinationItem[] | null = null,
-): string {
-  const health = projectHealthSummary(state, now);
-  const blockers = projectBlockerItems(project.id, state, now, coordination);
-  const objective = (project.description ?? "").trim();
-  const stepBody =
-    step === null
-      ? `<p class="ds-list-sub">Aucune étape courante : <a href="#/projets/${esc(project.id)}/plan">ouvrir le plan</a>.</p>`
-      : `<p class="workspace-step-title">${esc(step.title)}</p><p class="ds-list-sub">${esc(step.phaseTitle)}${step.progress === null ? "" : ` · ${esc(step.progress)}`} — <a href="#/projets/${esc(project.id)}/plan">voir le plan</a></p>`;
-  return `<section class="workspace-hero" aria-label="Situation du projet">` +
-    `<div class="workspace-hero-main"><p class="ds-hero-eyebrow">Objectif</p>` +
-    `<p class="workspace-objective">${objective === "" ? "Aucun objectif renseigné." : esc(objective)}</p>` +
-    `<p class="workspace-health">${dsStatus(health.state, health.label)}</p></div>` +
-    `<div class="workspace-hero-step"><p class="ds-hero-eyebrow">Étape courante</p>${stepBody}</div>` +
-    `<div class="workspace-hero-blockers"><p class="ds-hero-eyebrow">Blocages</p>` +
-    `<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></div>` +
-    `</section>`;
+/**
+ * Carte violette « Où on en est » : étape courante du plan, progression des
+ * critères et renvoi vers le plan. Aucun chiffre inventé : sans étape, la
+ * carte le dit et renvoie quand même vers le plan.
+ */
+export function projectWhereHtml(project: Project, step: CurrentStep | null): string {
+  if (step === null || step.total <= 0) {
+    const hint =
+      step === null ? "Le plan n'a pas encore d'étape à suivre." : `${esc(step.title)} · ${esc(step.phaseTitle)} : aucun critère à valider.`;
+    return `<section class="workspace-where" aria-label="Où on en est">` +
+      `<p class="ds-hero-eyebrow">Où on en est${step === null ? "" : ` · ${esc(step.phaseTitle)}`}</p>` +
+      `<h2>${step === null ? "Aucune étape courante" : esc(step.title)}</h2>` +
+      `<p class="workspace-where-sub">${hint}</p>` +
+      `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
+  }
+  const label = `${step.done} sur ${step.total} critère${sfx(step.total)} validé${sfx(step.done)}`;
+  return `<section class="workspace-where" aria-label="Où on en est">` +
+    `<p class="ds-hero-eyebrow">Où on en est · ${esc(step.phaseTitle)}</p>` +
+    `<h2>${esc(step.title)}</h2>` +
+    dsProgress(step.done, step.total, label) +
+    `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
 }
 
 function summarySlot(name: string, lines = 2): string {
@@ -308,9 +323,12 @@ function summarySlot(name: string, lines = 2): string {
 }
 
 /**
- * Résumé : cinq éléments max par liste + navigation vers les onglets.
+ * Résumé en deux colonnes (maquette Atelier) : à gauche « Où on en est »,
+ * « À débloquer » et « Tâches en cours » ; à droite « Agents au travail »,
+ * « À traiter » et « Consommation · 30 jours ». Cinq éléments max par liste.
  * Les trois emplacements asynchrones sont déjà dans le HTML (hauteur
- * réservée) : aucun décalage pendant le chargement.
+ * réservée) : aucun décalage pendant le chargement. Les fichiers occupés,
+ * l'historique et les décisions restent atteignables via le menu « ··· ».
  */
 export function projectOverviewHtml(
   project: Project,
@@ -320,10 +338,9 @@ export function projectOverviewHtml(
   coordination: CoordinationItem[] | null = null,
 ): string {
   const taskPreview = state.active_tasks.slice(0, OVERVIEW_PREVIEW_LIMIT);
-  const claimPreview = state.active_claims.slice(0, OVERVIEW_PREVIEW_LIMIT);
   const tasksBody =
     state.active_tasks.length === 0
-      ? `<p class="ds-list-sub">Aucune tâche active.</p>`
+      ? `<p class="ds-list-sub">Aucune tâche en cours.</p>`
       : `<ul class="ds-list">${taskPreview
           .map(
             (task: Task) =>
@@ -332,26 +349,17 @@ export function projectOverviewHtml(
           )
           .join("")}</ul>${state.active_tasks.length > taskPreview.length ? `<p class="ds-list-sub">+ ${state.active_tasks.length - taskPreview.length} autre${sfx(state.active_tasks.length - taskPreview.length)}.</p>` : ""}`;
 
-  const claimsBody =
-    state.active_claims.length === 0
-      ? `<p class="ds-list-sub">Aucun fichier occupé en ce moment.</p>`
-      : `<ul class="ds-list">${claimPreview
-          .map(
-            (claim: ResourceClaim) =>
-              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><code class="mono">${esc(claim.resource_path)}</code></div>` +
-              `<div class="ds-list-sub">${esc(RESOURCE_TYPE_LABEL[claim.resource_type] ?? claim.resource_type)} · expire ${esc(fmtTime(claim.expires_at))}</div></div></li>`,
-          )
-          .join("")}</ul>${state.active_claims.length > claimPreview.length ? `<p class="ds-list-sub">+ ${state.active_claims.length - claimPreview.length} autre${sfx(state.active_claims.length - claimPreview.length)}.</p>` : ""}`;
-
+  const blockers = projectBlockerItems(project.id, state, now, coordination);
   return `<div class="workspace-overview">` +
-    projectHeroHtml(project, state, step, now, coordination) +
-    summarySlot("coordination") +
+    `<div class="workspace-col-main">` +
+    projectWhereHtml(project, step) +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="À débloquer">${dsSectionHeader("À débloquer")}<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></section></div>` +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
+    `</div><div class="workspace-col-side">` +
     summarySlot("agents") +
+    summarySlot("coordination") +
     summarySlot("usage", 3) +
-    `<section class="workspace-section" aria-label="Tâches actives">${dsSectionHeader(`Tâches actives (${state.active_tasks.length})`, { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section>` +
-    `<section class="workspace-section" aria-label="Fichiers occupés en ce moment">${dsSectionHeader(`Fichiers occupés en ce moment (${state.active_claims.length})`, { label: "Voir les fichiers occupés", href: `#/projets/${esc(project.id)}/reservations` })}${claimsBody}</section>` +
-    `<section class="workspace-section" aria-label="Historique et décisions"><p class="ds-list-sub">L'historique complet vit dans <a href="#/projets/${esc(project.id)}/activite">Activité</a>, les décisions liées au projet dans <a href="#/projets/${esc(project.id)}/decisions">Décisions</a>.</p></section>` +
-    `</div>`;
+    `</div></div>`;
 }
 
 /** Teinte DS par intention : un blocage se voit, une question s'informe. */
@@ -388,13 +396,13 @@ function coordinationItemHtml(item: CoordinationItem, projectId: string): string
 export function projectCoordinationHtml(items: CoordinationItem[] | null, projectId = ""): string {
   const body =
     items === null
-      ? `<p class="ds-list-sub" data-coordination-unavailable>Coordination indisponible : les signaux entre postes ne sont pas affichés.</p>`
+      ? `<p class="ds-list-sub" data-coordination-unavailable>À traiter indisponible : les signaux entre postes ne sont pas affichés.</p>`
       : (() => {
           const pending = openItems(items);
           if (pending.length === 0) return `<p class="ds-list-sub">Rien à traiter.</p>`;
           return `<ul class="ds-list">${pending.map((item) => coordinationItemHtml(item, projectId)).join("")}</ul>`;
         })();
-  return `<section class="workspace-section" aria-label="Coordination à traiter">${dsSectionHeader("Coordination à traiter")}${body}</section>`;
+  return `<section class="workspace-section" aria-label="À traiter">${dsSectionHeader("À traiter")}${body}</section>`;
 }
 
 export interface CoordinationBoxContext {
@@ -413,7 +421,7 @@ export async function renderProjectCoordinationInto(
     root.removeAttribute("aria-busy");
     return [];
   }
-  root.innerHTML = `<section class="workspace-section" aria-label="Coordination à traiter">${dsSectionHeader("Coordination à traiter")}${dsSkeleton(2)}</section>`;
+  root.innerHTML = `<section class="workspace-section" aria-label="À traiter">${dsSectionHeader("À traiter")}${dsSkeleton(2)}</section>`;
   let items: CoordinationItem[] | null = null;
   try {
     items = await fetchProjectCoordination(ctx.client, ctx.projectId);
@@ -458,6 +466,53 @@ export async function renderAgentsSummaryInto(root: HTMLElement, ctx: AgentsSumm
   root.removeAttribute("aria-busy");
 }
 
+export interface UsageCompactContext {
+  client: StudioClient;
+  projectId: string;
+  authed: boolean;
+  /** Horloge injectable (tests). */
+  now?: () => number;
+}
+
+function usageCompactShell(inner: string): string {
+  return `<section class="workspace-section workspace-usage-compact" aria-label="Consommation · 30 jours">${dsSectionHeader("Consommation · 30 jours")}${inner}</section>`;
+}
+
+/**
+ * Carte compacte du Résumé : coût seul sur 30 jours, sans filtres ni
+ * formulaire d'abonnement. Le détail complet (période, regroupement,
+ * abonnement) reste accessible en mode Expert, via la même carte.
+ */
+export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompactContext): Promise<void> {
+  if (!ctx.authed) {
+    root.innerHTML = "";
+    root.removeAttribute("aria-busy");
+    return;
+  }
+  if (loadUiMode() === "expert") {
+    await renderProjectUsageInto(root, { client: ctx.client, projectId: ctx.projectId, authed: ctx.authed, now: ctx.now });
+    return;
+  }
+  root.innerHTML = usageCompactShell(dsSkeleton(1));
+  try {
+    const since = usageSince("30d", (ctx.now ?? Date.now)());
+    const summary = await fetchUsageSummary(ctx.client, {
+      projectId: ctx.projectId,
+      groupBy: "none",
+      ...(since === undefined ? {} : { since }),
+    });
+    root.innerHTML = usageCompactShell(
+      `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
+        `<p class="ds-list-sub">Le détail par période et l'abonnement sont disponibles en mode Expert.</p>`,
+    );
+  } catch (error) {
+    root.innerHTML = usageCompactShell(
+      `<p class="ds-list-sub" data-usage-unavailable>Consommation indisponible. ${esc(describeError(error))}</p>`,
+    );
+  }
+  root.removeAttribute("aria-busy");
+}
+
 async function fetchProject(client: StudioClient, id: string): Promise<Project> {
   const result = await client.GET("/api/v1/projects/{project_id}", { params: { path: { project_id: id } } });
   if (result.response.ok && result.data !== undefined) return result.data;
@@ -494,8 +549,28 @@ export async function renderProjectDetail(
     return;
   }
   root.innerHTML =
-    `<div class="workspace">${workspaceHeaderHtml(project)}${workspaceTabsHtml(project.id, tab, project)}<div class="workspace-panel" role="tabpanel" id="workspace-panel" aria-labelledby="ws-tab-${tab}"></div></div>`;
+    `<div class="workspace">${workspaceHeaderHtml(project, project.archived ? null : projectHealthSummary(state, Date.now()))}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel" aria-labelledby="ws-tab-${tab}"></div></div>`;
   initWorkspaceTabs(root);
+  // Le mode Simple/Expert change l'en-tête et la carte de consommation : on
+  // repeint la vue courante, sans recharger ni changer de route.
+  root.dataset["wsView"] = JSON.stringify({ projectId, tab, roadmapId });
+  if (root.dataset["wsModeWired"] !== "1") {
+    root.dataset["wsModeWired"] = "1";
+    document.addEventListener("ui-mode-change", () => {
+      if (!root.isConnected || root.querySelector(".workspace") === null) return;
+      try {
+        const view = JSON.parse(root.dataset["wsView"] ?? "") as {
+          projectId: string;
+          tab: ProjectTab;
+          roadmapId?: string;
+        };
+        if (typeof view.projectId !== "string") return;
+        void renderProjectDetail(root, ctx, view.projectId, view.tab, view.roadmapId);
+      } catch {
+        // Vue illisible : on ne repeint pas plutôt que d'afficher une erreur.
+      }
+    });
+  }
   const panel = root.querySelector<HTMLElement>("#workspace-panel");
   if (panel === null) return;
   if (tab === "overview") {
@@ -526,7 +601,7 @@ export async function renderProjectDetail(
           }),
       usageSlot === null
         ? Promise.resolve()
-        : renderProjectUsageInto(usageSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed })
+        : renderUsageCompactInto(usageSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed })
             .catch(() => {
               usageSlot.innerHTML = `<p class="ds-list-sub">Consommation indisponible pour le moment.</p>`;
             })
