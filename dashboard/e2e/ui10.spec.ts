@@ -240,10 +240,11 @@ test.describe("UI-10 page Fichiers", () => {
     await expect(view.locator("#transfers-tabs-panel-history .transfer-row")).toHaveCount(1);
     await expect(view.locator("#transfers-tabs-panel-history")).toContainText("vieux.log");
 
+    await view.locator("#transfers-search").fill("vieux");
     await view.locator("[data-reset]").click();
     await expect(view.locator(".transfer-row")).toHaveCount(3);
 
-    await view.locator('[data-transfers-category="build"]').click();
+    await view.locator("[data-transfers-category]").selectOption("build");
     await expect(view.locator("#transfers-tabs-panel-available .transfer-row")).toHaveCount(1);
     await expect(view).toContainText("build-studio-os.zip");
     await view.locator("[data-reset]").click();

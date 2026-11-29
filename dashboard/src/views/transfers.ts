@@ -315,10 +315,11 @@ export function transferCardHtml(
     ? `<button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-transfer-download="${esc(transfer.id)}">Télécharger</button>`
     : "";
   return (
-    `<li class="ds-list-item transfer-row"><span class="transfer-pastille">${transferStatusHtml(transfer, now)}</span><div class="grow">` +
+    `<li class="ds-list-item transfer-row"><div class="grow">` +
     `<h3 class="ds-list-title">${esc(transfer.filename)}</h3>` +
     `<div class="ds-list-sub">De ${esc(senderDisplayName(transfer, userNameById))} · Pour ${esc(recipientDisplayName(transfer, userNameById))}${projectLineHtml(transfer, info)}${taskLineHtml(transfer, info)} · ${esc(transfer.transfer_code)} · ${esc(transferCategoryLabel(transfer.category))} · ${esc(humanBytes(transfer.size_bytes))} · ${esc(when)}</div>` +
     `</div><div class="transfer-side">` +
+    `<span class="transfer-pastille">${transferStatusHtml(transfer, now)}</span>` +
     `<div class="transfer-actions">${download}` +
     `<button class="ds-btn ds-btn--sm" type="button" data-transfer-details="${esc(transfer.id)}">Détails</button>` +
     `</div><p class="ds-field-error" data-transfer-download-error role="alert"></p>` +
@@ -538,9 +539,10 @@ export function transfersTabsHtml(
   state: TransfersViewState,
   ctx: TransfersFilterContext,
   userNameById: ReadonlyMap<string, string>,
+  toolbar = "",
 ): string {
   const counts = countTransfersTabs(transfers, ctx.now);
-  return dsTabsHtml(
+  const tabs = dsTabsHtml(
     "transfers-tabs",
     TRANSFERS_TABS.map((tab) => ({
       id: tab.id,
@@ -553,38 +555,17 @@ export function transfersTabsHtml(
     state.tab,
     "Fichiers par état",
   );
+  // Maquette p71 : onglets, puis recherche et filtres, puis liste. Le premier
+  // </div> du composant ferme la barre d'onglets.
+  return tabs.replace("</div>", () => `</div>${toolbar}`);
 }
 
-function categoryChipsHtml(state: TransfersViewState): string {
-  const options: ReadonlyArray<{ value: "all" | TransferCategory; label: string }> = [
-    { value: "all", label: "Toutes catégories" },
-    ...CATEGORY_OPTIONS,
-  ];
-  const buttons = options
-    .map(
-      (option) =>
-        `<button class="${state.category === option.value ? "ds-btn ds-btn--primary ds-btn--sm" : "ds-btn ds-btn--sm"}" type="button" data-transfers-category="${option.value}" aria-pressed="${state.category === option.value ? "true" : "false"}">${esc(option.label)}</button>`,
-    )
+/** Filtre compact : une liste en forme de puce (maquette p71). */
+function filterSelectHtml(attr: string, label: string, options: ReadonlyArray<{ value: string; label: string }>, selected: string): string {
+  const html = options
+    .map((option) => `<option value="${esc(option.value)}"${option.value === selected ? " selected" : ""}>${esc(option.label)}</option>`)
     .join("");
-  return `<div class="transfer-chips" role="group" aria-label="Filtrer par catégorie">${buttons}</div>`;
-}
-
-function projectChipsHtml(
-  transfers: Transfer[],
-  state: TransfersViewState,
-  ctx: TransfersFilterContext,
-): string {
-  const ids = transferProjectIds(transfers);
-  const buttons =
-    `<button class="${state.projectId === "" ? "ds-btn ds-btn--primary ds-btn--sm" : "ds-btn ds-btn--sm"}" type="button" data-transfers-project="" aria-pressed="${state.projectId === "" ? "true" : "false"}">Tous les projets</button>` +
-    ids
-      .map((id) => {
-        const name = ctx.projectNameById?.get(id) ?? FALLBACK_LABEL.project;
-        const active = state.projectId === id;
-        return `<button class="${active ? "ds-btn ds-btn--primary ds-btn--sm" : "ds-btn ds-btn--sm"}" type="button" data-transfers-project="${esc(id)}" aria-pressed="${active ? "true" : "false"}">${esc(name)}</button>`;
-      })
-      .join("");
-  return `<div class="transfer-chips" role="group" aria-label="Filtrer par projet">${buttons}</div>`;
+  return `<select class="ds-select transfer-filter-select" ${attr} aria-label="${esc(label)}">${html}</select>`;
 }
 
 export function transfersToolbarHtml(
@@ -599,8 +580,13 @@ export function transfersToolbarHtml(
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="transfers-search">Rechercher parmi les fichiers chargés</label>` +
     `<input class="ds-input" type="search" id="transfers-search" value="${esc(state.query)}" placeholder="Rechercher un fichier…" autocomplete="off" /></div>` +
-    `${categoryChipsHtml(state)}` +
-    `${projectChipsHtml(transfers, state, ctx)}` +
+    filterSelectHtml("data-transfers-category", "Filtrer par catégorie", [{ value: "all", label: "Toutes catégories" }, ...CATEGORY_OPTIONS], state.category) +
+    filterSelectHtml(
+      "data-transfers-project",
+      "Filtrer par projet",
+      [{ value: "", label: "Tous les projets" }, ...transferProjectIds(transfers).map((id) => ({ value: id, label: ctx.projectNameById?.get(id) ?? FALLBACK_LABEL.project }))],
+      state.projectId,
+    ) +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isTransfersViewDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
     `</div>`
   );
@@ -817,7 +803,6 @@ export function uploadPageBodyHtml(
     dsField("page-transfer-category", "Conserver", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Version de test (Build) : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
     `</div>` +
     directoryNote +
-    `<p class="ds-list-sub" data-retention role="status" aria-live="polite"></p>` +
     `<button class="ds-btn ds-btn--primary" hidden type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
@@ -879,7 +864,7 @@ export function transfersPageHtml(data: TransfersPageData): string {
   const body =
     data.transfers.length === 0
       ? transfersEmptyHtml()
-      : transfersTabsHtml(data.transfers, data.state, data.ctx, data.userNameById) +
+      : transfersTabsHtml(data.transfers, data.state, data.ctx, data.userNameById, toolbar) +
         (visible.length === 0 ? transfersNoMatchHtml() : "") +
         `<p class="ds-list-sub">Un fichier temporaire est supprimé automatiquement au bout de 7 jours.</p>`;
   const drawer = dsDrawerHtml({
@@ -897,7 +882,6 @@ export function transfersPageHtml(data: TransfersPageData): string {
   return (
     `<div class="transfers">${header}${degraded}` +
     `${send}` +
-    `${toolbar}` +
     `<div id="transfers-list">${body}</div>` +
     `${drawer}${modal}</div>`
   );
@@ -1004,14 +988,13 @@ function refreshList(root: HTMLElement, ctx: TransfersContext, data: TransfersPa
     list.innerHTML =
       data.transfers.length === 0
         ? transfersEmptyHtml()
-        : transfersTabsHtml(data.transfers, data.state, data.ctx, data.userNameById) +
-          (visible.length === 0 ? transfersNoMatchHtml() : "");
-  }
-  const toolbar = root.querySelector(".transfers-toolbar");
-  if (toolbar !== null) {
-    const fresh = document.createElement("div");
-    fresh.innerHTML = transfersToolbarHtml(data.transfers, data.state, visible.length, data.ctx);
-    toolbar.replaceWith(...fresh.childNodes);
+        : transfersTabsHtml(
+            data.transfers,
+            data.state,
+            data.ctx,
+            data.userNameById,
+            transfersToolbarHtml(data.transfers, data.state, visible.length, data.ctx),
+          ) + (visible.length === 0 ? transfersNoMatchHtml() : "");
   }
   bindToolbar(root, ctx, data);
   bindListButtons(root, ctx, data);
@@ -1073,18 +1056,18 @@ function bindToolbar(root: HTMLElement, ctx: TransfersContext, data: TransfersPa
       again.setSelectionRange(again.value.length, again.value.length);
     }
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-transfers-category]").forEach((button) => {
-    button.addEventListener("click", () => {
-      data.state.category = (button.getAttribute("data-transfers-category") ?? "all") as TransfersViewState["category"];
-      refreshList(root, ctx, data);
-    });
+  const category = root.querySelector<HTMLSelectElement>("[data-transfers-category]");
+  category?.addEventListener("change", () => {
+    data.state.category = category.value as TransfersViewState["category"];
+    refreshList(root, ctx, data);
+    root.querySelector<HTMLElement>("[data-transfers-category]")?.focus();
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-transfers-project]").forEach((button) => {
-    button.addEventListener("click", () => {
-      data.state.projectId = button.getAttribute("data-transfers-project") ?? "";
-      refreshList(root, ctx, data);
-      void refreshPageQuota(root, ctx, data);
-    });
+  const project = root.querySelector<HTMLSelectElement>("[data-transfers-project]");
+  project?.addEventListener("change", () => {
+    data.state.projectId = project.value;
+    refreshList(root, ctx, data);
+    root.querySelector<HTMLElement>("[data-transfers-project]")?.focus();
+    void refreshPageQuota(root, ctx, data);
   });
   root.querySelector("[data-reset]")?.addEventListener("click", () => {
     data.state = initialTransfersViewState();

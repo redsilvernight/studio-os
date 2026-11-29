@@ -112,7 +112,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
     const html = vaultPageHtml(blank, [], [], { searching: false });
     for (const label of Object.values(VAULT_TYPE_LABEL)) expect(html).toContain(label);
     for (const label of Object.values(VAULT_STATUS_LABEL)) expect(html).toContain(label);
-    expect(html).toContain('id="vault-type"');
+    expect(html).toContain('data-vault-type="all" aria-pressed="true"');
     expect(html).toContain('id="vault-status"');
     expect(html).toContain('id="vault-query"');
     expect(html).toContain('id="vault-reset"');
@@ -125,7 +125,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
       [],
       { searching: false },
     );
-    expect(html).toContain('<option value="rule" selected>');
+    expect(html).toContain('data-vault-type="rule" aria-pressed="true"');
     expect(html).toContain('<option value="proposed" selected>');
   });
 

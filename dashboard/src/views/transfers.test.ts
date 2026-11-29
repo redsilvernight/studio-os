@@ -318,7 +318,7 @@ describe("noms des personnes", () => {
 });
 
 describe("toolbar", () => {
-  it("recherche et puces locales, options françaises, sans compteur", () => {
+  it("recherche et filtres locaux, options françaises, sans compteur", () => {
     const html = transfersToolbarHtml([transfer()], initialTransfersViewState(), 1, ctx);
     expect(html).toContain('role="search"');
     expect(html).toContain("Toutes catégories");
@@ -327,7 +327,7 @@ describe("toolbar", () => {
     expect(html).toContain("Jeu Phare");
     expect(html).not.toContain("affiché sur");
     expect(html).not.toContain("recherche et filtres locaux");
-    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('<option value="all" selected>');
   });
 });
 

@@ -173,9 +173,10 @@ describe("taskDetailHtml nominal", () => {
   });
 
   it("divulgation progressive : sessions, journaux et technique repliés fermés", () => {
-    // Deux blocs repliés, aucun ouvert, et les ancres du panneau de
+    // Trois blocs repliés (dont la gestion de la tâche), aucun ouvert, et les ancres du panneau de
     // lancement pointent toujours vers leurs sections.
-    expect(html.match(/<details/g)).toHaveLength(2);
+    expect(html.match(/<details/g)).toHaveLength(3);
+    expect(html).toContain('<details class="task-manage">');
     expect(html).not.toMatch(/<details[^>]*open/);
     expect(html).toContain('<details class="ds-tech task-detail-fold" id="task-mecanique">');
     expect(html).toContain('id="task-sessions"');
@@ -195,8 +196,9 @@ describe("taskDetailHtml nominal", () => {
     // Aucun identifiant ni date brute tant que le bloc reste fermé.
     expect(text).not.toContain("11111111-2222");
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
-    // Une seule mention légitime : la protection de version du formulaire.
-    expect(text.match(/version 4/g)).toHaveLength(1);
+    // La protection de version vit dans le formulaire, lui aussi replié.
+    expect(text).not.toContain("version 4");
+    expect(html.match(/version 4/g)?.length).toBeGreaterThan(0);
   });
 
   it("compteur de réservations best-effort : lien vers l'onglet Fichiers occupés", () => {

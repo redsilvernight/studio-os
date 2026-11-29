@@ -62,6 +62,7 @@ import {
 } from "../ds/ds";
 import { resolveReview } from "../reviewApi";
 import { agentLabel, projectLabel } from "../actorNames";
+import { formatRelative, plural } from "../format";
 import { describeError, esc, fmtTime, newUuid } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SOURCE, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
@@ -252,19 +253,27 @@ export function reviewCardTitle(card: ReviewCard): string {
   return `Proposition de plan « ${item.title} »`;
 }
 
-/** Une seule ligne de contexte : objet, provenance, moment. Jamais d'identifiant. */
-function reviewCardContextHtml(card: ReviewCard): string {
+/** Qui propose : nom de l'agent quand la décision chargée le donne. Jamais d'identifiant. */
+function reviewProposer(item: ReviewQueueItem & { kind: "decision_proposal" }, decision?: Decision): string {
+  if (item.proposed_by_type === "agent") return decision === undefined ? "un agent" : agentLabel(decision.proposed_by_id);
+  return item.proposed_by_type === "user" ? "un membre" : "le système";
+}
+
+/** Une seule ligne de contexte : provenance, objet, moment. Jamais d'identifiant. */
+function reviewCardContextHtml(card: ReviewCard, decision?: Decision): string {
   const item = card.item;
   const parts: string[] = [];
   if (card.channel === "decide" && item.project_id) {
     parts.push(`<a href="#/projets/${esc(item.project_id)}">${esc(projectLabel(item.project_id))}</a>`);
   }
-  parts.push(esc(reviewQueueItemDetail(item)));
+  if (item.kind === "decision_proposal") parts.unshift(esc(`Proposée par ${reviewProposer(item, decision)}`));
+  else if (item.kind !== "ai_work_review") parts.push(esc(reviewQueueItemDetail(item)));
   if (card.grouped > 1) parts.push(esc(`${card.grouped} propositions regroupées`));
   if (card.channel === "decide" && item.task_id) {
     parts.push(`<a href="#/taches/${esc(item.task_id)}">${esc(ACTION_LABEL.openTask)}</a>`);
   }
-  parts.push(`<time datetime="${esc(item.requested_at)}">${fmtTime(item.requested_at)}</time>`);
+  const when = formatRelative(item.requested_at, Date.now()) ?? fmtTime(item.requested_at);
+  parts.push(`<time datetime="${esc(item.requested_at)}" title="${esc(fmtTime(item.requested_at))}">${esc(when)}</time>`);
   return parts.join(`<span class="review-sep" aria-hidden="true">·</span>`);
 }
 
@@ -285,7 +294,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
     case "ai_work_review":
       return [
         { label: "Approuver", element: "button", attribute: `data-review-approve="${esc(item.id)}"`, variant: "primary", disabled: !authed },
-        { label: "Demander des modifications", element: "button", attribute: `data-review-changes="${esc(item.id)}"`, variant: "secondary", disabled: !authed },
+        { label: "Demander une retouche", element: "button", attribute: `data-review-changes="${esc(item.id)}"`, variant: "secondary", disabled: !authed },
       ];
     case "decision_proposal": {
       const allowed = authed && isAdmin;
@@ -400,7 +409,7 @@ export function reviewCardTechRows(card: ReviewCard): DsTechRow[] {
 }
 
 /** Carte d'inbox : structure identique pour les six types de la file. */
-export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean): string {
+export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision): string {
   const item = card.item;
   const tone = REVIEW_KIND_TONE[card.kind];
   return `<li class="ds-card review-card" data-kind="${esc(card.kind)}" data-id="${esc(item.id)}" data-channel="${card.channel}">` +
@@ -409,7 +418,7 @@ export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boole
     `<div class="grow">` +
     `<div class="review-card-head">${dsBadge(REVIEW_KIND_LABEL[card.kind], tone)}` +
     `<h3 class="review-card-title">${esc(reviewCardTitle(card))}</h3></div>` +
-    `<p class="review-card-context">${reviewCardContextHtml(card)}</p>` +
+    `<p class="review-card-context">${reviewCardContextHtml(card, decision)}</p>` +
     `<p class="review-card-impact">${esc(REVIEW_IMPACT[card.kind])}</p>` +
     `</div></div>` +
     `<div class="review-card-actions" role="group" aria-label="Actions pour ${esc(REVIEW_KIND_LABEL[card.kind])}">${reviewActionsHtml(reviewCardActions(card, authed, isAdmin), true)}</div>` +
@@ -449,11 +458,14 @@ export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boole
     ? REVIEW_KIND_LABEL[card.kind]
     : `${REVIEW_KIND_LABEL[card.kind]} · révision ${revision}`;
   return `<section class="ds-hero review-hero" aria-labelledby="review-hero-title">` +
-    `<p class="ds-hero-eyebrow">${esc(eyebrow)}</p>` +
+    `<p class="review-card-context"><span class="ds-hero-eyebrow">${esc(eyebrow)}</span><span class="review-sep" aria-hidden="true">·</span>${reviewCardContextHtml(card, decision)}</p>` +
     `<h2 id="review-hero-title">${esc(reviewHeroTitle(card))}</h2>` +
-    `<p class="review-card-context">${reviewCardContextHtml(card)}</p>` +
     (card.kind === "decision_proposal" ? `<div class="decision-item-body">${decision === undefined ? "Contenu indisponible. Actualisez la page pour recharger la décision." : esc(decision.body)}</div>` : "") +
-    `<p class="ds-hero-body">${esc(REVIEW_IMPACT[card.kind])}</p>` +
+    `<p class="ds-hero-body">${esc(
+      card.item.kind === "ai_work_review"
+        ? `Si vous approuvez, le travail est publié dans la tâche. Sinon, il retourne à ${agentLabel(card.item.agent_id)}.`
+        : REVIEW_IMPACT[card.kind],
+    )}</p>` +
     `<div class="ds-hero-actions">${reviewActionsHtml(actions, false)}</div>` +
     reviewCardNoteHtml(card, isAdmin) +
     dsTechDetails(reviewCardTechRows(card), "Détails techniques") +
@@ -465,6 +477,7 @@ export function reviewFiltersHtml(
   cards: readonly ReviewCard[],
   filter: ReviewFilter,
   seeAll?: { label: string; href: string },
+  projects?: { ids: string[]; selected: string },
 ): string {
   const counts = reviewCounts(cards);
   const count = (id: ReviewFilter): number => (id === "all" ? counts.total : id === "decide" ? counts.decide : counts.signal);
@@ -476,7 +489,15 @@ export function reviewFiltersHtml(
     })
     .join("");
   const link = seeAll === undefined ? "" : `<a class="review-see-all" href="${esc(seeAll.href)}">${esc(seeAll.label)}</a>`;
-  return `<div class="review-toolbar"><div class="review-filters" role="group" aria-label="Filtrer la file À valider">${buttons}</div>${link}</div>`;
+  const projectSelect = projects === undefined
+    ? ""
+    : `<select class="ds-select review-project" data-review-project aria-label="Filtrer par projet">` +
+      `<option value="">Projet : tous</option>` +
+      projects.ids
+        .map((id) => `<option value="${esc(id)}"${id === projects.selected ? " selected" : ""}>${esc(projectLabel(id))}</option>`)
+        .join("") +
+      `</select>`;
+  return `<div class="review-toolbar"><div class="review-filters" role="group" aria-label="Filtrer la file À valider">${buttons}</div>${link}${projectSelect}</div>`;
 }
 
 /** Charge la review queue (global ou project-scopé). */
@@ -576,6 +597,8 @@ export interface ReviewInboxOptions {
   error?: string;
   filter?: ReviewFilter;
   decisions?: Decision[];
+  /** Projet retenu par le sélecteur global ; vide = tous. */
+  project?: string;
 }
 
 /** Message d'un filtre sans résultat : honnête sur ce qui manque. */
@@ -602,7 +625,11 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
     return `${open}<div class="ds-notice ds-notice--danger" role="alert"><strong>File « À valider » indisponible.</strong>${esc(error)}</div></section>`;
   }
 
-  const cards = buildReviewCards(queue);
+  const all = buildReviewCards(queue);
+  const projectIds = [...new Set(all.flatMap((card) => (card.item.project_id ? [card.item.project_id] : [])))];
+  // Un projet disparu de la file (tout traité) ne doit pas laisser une liste vide.
+  const project = options.project !== undefined && projectIds.includes(options.project) ? options.project : "";
+  const cards = project === "" ? all : all.filter((card) => card.item.project_id === project);
   if (cards.length === 0) {
     return `${open}${dsEmptyState(
       UI_LABEL.nothingToReview,
@@ -616,16 +643,22 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
   // type ; il est retiré de la file pour qu'un objet n'apparaisse qu'une fois.
   const hero = visible.find((card) => card.channel === "decide") ?? null;
   const listed = hero === null ? visible : visible.filter((card) => card.key !== hero.key);
-  const filters = reviewFiltersHtml(cards, filter, seeAll);
+  const filters = reviewFiltersHtml(
+    cards,
+    filter,
+    seeAll,
+    projectId === undefined ? { ids: projectIds, selected: project } : undefined,
+  );
 
   if (visible.length === 0) {
     const empty = reviewFilterEmpty(filter);
     return `${open}${filters}${dsEmptyState(empty.title, empty.message)}</section>`;
   }
 
-  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin)).join("");
+  const decisionOf = (card: ReviewCard): Decision | undefined => options.decisions?.find((d) => d.id === card.item.id);
+  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin, decisionOf(card))).join("");
   return `${open}${filters}` +
-    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, options.decisions?.find((decision) => decision.id === hero.item.id))) +
+    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, decisionOf(hero))) +
     `<ul class="ds-list review-list" role="list">${rows}</ul></section>`;
 }
 
@@ -880,6 +913,7 @@ export function createDecisionFormHtml(
     `<input type="hidden" name="idempotency_key" value="${generateIdempotencyKey()}" />` +
     `<input type="hidden" name="proposed_by_type" value="user" />` +
     `<input type="hidden" name="proposed_by_id" value="${esc(proposerId)}" />` +
+    dsField("decision-title", UI_LABEL.title, `<input class="ds-input" id="FIELD" name="title" type="text" required />`, "Titre clair et concis de la décision.") +
     `${projectField}` +
     dsField(
       "decision-task-search",
@@ -894,7 +928,6 @@ export function createDecisionFormHtml(
         ? "Aucune tâche accessible pour le moment."
         : "Liez cette décision à une tâche si pertinent ; limitée au projet choisi.",
     ) +
-    `${dsField("decision-title", UI_LABEL.title, `<input class="ds-input" id="FIELD" name="title" type="text" required />`, "Titre clair et concis de la décision.")}` +
     `${dsField("decision-body", UI_LABEL.content, `<textarea class="ds-input" id="FIELD" name="body" rows="4" required></textarea>`, "Décrivez la décision, son contexte et ses implications.")}` +
     `<p class="ds-list-sub">Proposée par vous.</p>` +
     `<div class="decision-form-actions">` +
@@ -918,10 +951,14 @@ export function decisionsTabsHtml(activeTab: "review" | "decisions"): string {
  * Titre de page. Dans l'espace projet (`projectId`), la vue est un onglet du
  * workspace qui porte déjà le h1 : pas de second titre de page.
  */
-function decisionsPageHeader(projectId: string | undefined): string {
-  return projectId === undefined
-    ? dsPageHeader(UI_LABEL.toReview, "Ce qui attend votre validation, et l'historique des décisions.")
-    : "";
+function decisionsPageHeader(projectId: string | undefined, pending?: number, canCreate = false): string {
+  if (projectId !== undefined) return "";
+  const description = pending === undefined
+    ? "Ce qui attend votre validation, et l'historique des décisions."
+    : pending === 0
+      ? "Rien n'attend votre avis pour le moment."
+      : `${plural(pending, "élément attend", "éléments attendent")} votre avis ou votre attention.`;
+  return dsPageHeader(UI_LABEL.toReview, description, canCreate ? [{ label: "+ Nouvelle décision", id: "new-decision-btn" }] : []);
 }
 
 export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext): Promise<void> {
@@ -955,7 +992,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
 
   // Rendu initial avec onglets
   root.innerHTML =
-    decisionsPageHeader(projectId) +
+    decisionsPageHeader(projectId, reviewError === undefined ? buildReviewCards(reviewQueue).length : undefined, true) +
     decisionsTabsHtml("review") +
     `<div id="decision-modal-host"></div>`;
 
@@ -982,11 +1019,13 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
     const proposer = decodeJwtSubject(getToken()) ?? "";
     decisionModalHost.innerHTML = dsModalHtml({
       id: "create-decision-modal",
-      title: "Créer une décision",
+      title: "Nouvelle décision",
       body: createDecisionFormHtml(ctx.authed, projectId, proposer, formLists),
       actions: [],
     });
   }
+  const newDecision = root.querySelector<HTMLButtonElement>("#new-decision-btn");
+  newDecision?.addEventListener("click", () => openDsDialog(root, "create-decision-modal", newDecision));
 }
 
 /** Filtre courant du panneau : survit aux re-rendus (approbation, transition). */
@@ -1014,6 +1053,12 @@ function renderReviewInbox(
     error,
     filter,
     decisions,
+    project: panel.dataset["reviewProject"],
+  });
+  panel.querySelector<HTMLSelectElement>("[data-review-project]")?.addEventListener("change", (event) => {
+    panel.dataset["reviewProject"] = (event.target as HTMLSelectElement).value;
+    renderReviewInbox(root, panel, ctx, isAdmin, queue, error, decisions);
+    panel.querySelector<HTMLSelectElement>("[data-review-project]")?.focus();
   });
   bindReviewFilter(root, panel, ctx, isAdmin, queue, error, decisions);
   bindReviewActions(root, panel, ctx, isAdmin);

@@ -351,3 +351,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Maquette « Atelier » p65 : types en puces rondes, case conservée pour le clavier. */
+.vault-atlas-group {
+  border: 0;
+  padding-inline: 0;
+}
+
+.vault-atlas-group label {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  padding: var(--ds-space-1) var(--ds-space-3);
+}

@@ -164,10 +164,40 @@
   outline-offset: 2px;
 }
 
-/* Puces de filtre (catégorie, projet) : ds-btn + aria-pressed, jamais la couleur seule. */
-.transfer-chips {
+/* Filtres en puces rondes ; « Réinitialiser » seulement quand il sert. */
+.transfers .transfer-filter-select {
+  width: auto;
+  max-width: 100%;
+  border-radius: var(--ds-radius-pill);
+}
+
+.transfers-toolbar {
+  margin-block: var(--ds-space-3);
+}
+
+.transfers-toolbar [data-reset]:disabled {
+  display: none;
+}
+
+/* La disponibilité est déjà dite au-dessus de la barre. */
+.transfer-dropzone .ds-progress {
+  width: min(100%, 320px);
+}
+
+.transfer-dropzone .ds-progress-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.transfer-side {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--ds-space-2);
 }
 
@@ -234,3 +264,22 @@
   max-width: 320px;
 }
 
+
+/* Régions vives vides : hors du flux, sans quitter l'arbre d'accessibilité. */
+.transfer-send-form p:empty,
+.transfer-send-form div[role="status"]:empty {
+  position: absolute;
+  margin: 0;
+}
+
+/* Noms de projet longs : les colonnes et les listes cèdent avant la page. */
+.transfers,
+.transfers > * {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.transfers .transfer-filter-select {
+  min-width: 0;
+  max-width: min(100%, 320px);
+}

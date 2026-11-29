@@ -408,6 +408,8 @@ test.describe("UI-5 détail tâche", () => {
     await expect(view.locator('section[aria-label="Confier à un agent"]')).toBeVisible();
     await view.locator("#task-mecanique summary").click();
 
+    await expect(view.locator("details.task-manage")).not.toHaveAttribute("open", "");
+    await view.locator("details.task-manage > summary").click();
     await expect(view.locator("#task-edit-section")).toContainText("Modifier la tâche");
     await expect(view.locator('section[aria-label="Prise en charge"]')).toContainText(
       "À ne pas confondre avec les fichiers occupés",
@@ -464,6 +466,7 @@ test.describe("UI-5 détail tâche", () => {
     await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000002", captured, { patchConflict: true });
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
+    await view.locator("details.task-manage > summary").click();
     await view.locator("#task-edit-title").fill("Titre modifié en conflit");
     await view.locator("#task-edit-submit").click();
     await expect(view.locator(".ds-notice--danger")).toContainText("a changé ailleurs");

@@ -729,7 +729,11 @@ export function taskDetailHtml(data: TaskDetailData): string {
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
     `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
     launchSectionHtml(data) +
+    // Fiche 26 : modification, prise en charge et abandon restent repliés
+    // derrière « Modifier » ; la fiche se lit d'abord.
+    `<details class="task-manage"><summary>Modifier, libérer ou abandonner</summary>` +
     `${edit}${claimSectionHtml(task, data.authed, canRelease)}${isAbandonableStatus(task.status) ? abandonSectionHtml(task, data.authed) : ""}` +
+    `</details>` +
     `<div data-msg class="ds-list-sub" role="status" aria-live="polite"></div>` +
     `</div><div class="task-detail-side">${propsAsideHtml(task)}` +
     `${coordinationSectionHtml(data.coordination)}${taskUsageSectionHtml(data.usage)}` +
@@ -834,13 +838,16 @@ function revealFoldTarget(root: HTMLElement, id: string, event: Event): void {
   target.scrollIntoView({ block: "start" });
 }
 
+function openTaskEdit(root: HTMLElement): void {
+  const fold = root.querySelector<HTMLDetailsElement>("details.task-manage");
+  if (fold !== null) fold.open = true;
+  root.querySelector<HTMLElement>("#task-edit-section")?.scrollIntoView({ block: "start" });
+  root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+}
+
 function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
   const { task } = data;
-  root.querySelector<HTMLElement>("#task-head-edit")?.addEventListener("click", () => {
-    const section = root.querySelector<HTMLElement>("#task-edit-section");
-    section?.scrollIntoView({ block: "start" });
-    root.querySelector<HTMLElement>("#task-edit-title")?.focus();
-  });
+  root.querySelector<HTMLElement>("#task-head-edit")?.addEventListener("click", () => openTaskEdit(root));
   root.querySelector<HTMLElement>("#task-head-take")?.addEventListener("click", () => {
     void doClaim(root, ctx, task.id);
   });
@@ -922,11 +929,7 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
   });
 
   root.querySelectorAll<HTMLElement>("[data-next-edit]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const section = root.querySelector<HTMLElement>("#task-edit-section");
-      section?.scrollIntoView({ block: "start" });
-      root.querySelector<HTMLElement>("#task-edit-title")?.focus();
-    });
+    button.addEventListener("click", () => openTaskEdit(root));
   });
   root.querySelectorAll<HTMLElement>("[data-next-take]").forEach((button) => {
     button.addEventListener("click", () => {

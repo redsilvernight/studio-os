@@ -24,6 +24,7 @@ import { renderNoteMarkdown } from "../releaseNotes";
 import { closeDsDialog, dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, openDsDialog } from "../ds/ds";
 import { uiState } from "../store";
 import { describeError, esc, fmtTime } from "../ui";
+import { formatRelative } from "../format";
 import {
   getVaultNote,
   listVaultTree,
@@ -186,10 +187,10 @@ export function vaultItemHtml(note: VaultNoteSummary, projectNames?: ReadonlyMap
     `<span class="grow vault-item-main">` +
     `<span class="ds-list-title"><a href="${esc(noteHref(note.id))}">${esc(title)}</a></span>` +
     (excerpt === "" ? "" : `<p class="vault-item-excerpt">${esc(excerpt)}</p>`) +
-    `<span class="vault-item-meta"><span class="vault-zone" data-scope="${esc(note.scope)}">${esc(vaultZoneLabel(note, projectNames))}</span>` +
-    ` · <span class="vault-item-date">${esc(fmtTime(note.updated_at))}</span></span>` +
+    `<span class="vault-item-meta"><span class="vault-item-type">${esc(VAULT_TYPE_LABEL[note.note_type])}</span> · <span class="vault-zone" data-scope="${esc(note.scope)}">${esc(vaultZoneLabel(note, projectNames))}</span>` +
+    ` · <span class="vault-item-date" title="${esc(fmtTime(note.updated_at))}">${esc(formatRelative(note.updated_at, Date.now()) ?? fmtTime(note.updated_at))}</span></span>` +
     `<details class="vault-tech vault-tech--inline"><summary>Détails techniques</summary><p class="vault-item-tech">${tech}</p></details></span>` +
-    `<span class="vault-badges">${typeBadge(note.note_type)}${statusBadge(note.status)}</span></li>`;
+    `<span class="vault-badges">${statusBadge(note.status)}</span></li>`;
 }
 
 export function vaultListHtml(
@@ -216,7 +217,7 @@ export function vaultListHtml(
   }
   const shown = `${notes.length} note${sfx(notes.length)} affichée${sfx(notes.length)}`;
   const hint = opts.searching && opts.total !== undefined
-    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total} résultat${sfx(opts.total)}${opts.truncated === true ? " — liste tronquée, affinez la recherche ou affichez la suite" : ""}</p>`
+    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total} résultat${sfx(opts.total)}${opts.truncated === true ? " — liste tronquée, affinez la recherche ou affichez la suite" : ""} — recherche serveur</p>`
     : `<p class="ds-list-sub" role="status">${shown}${opts.hasMore === true ? " — suite disponible" : " — fin de la liste"}.</p>`;
   const typeHint = !opts.searching && opts.typeFiltered === true
     ? `<p class="ds-list-sub" role="status">Filtre de type appliqué aux notes chargées (l'arbre ne filtre pas par type) : affichez la suite pour en charger plus.</p>`
@@ -226,23 +227,21 @@ export function vaultListHtml(
   const more = opts.hasMore === true
     ? `<div class="vault-more"><button class="ds-btn" type="button" id="vault-more">Afficher la suite</button></div>`
     : "";
-  return `${hint}${typeHint}${list}${more}`;
+  return `${typeHint}${list}${hint}${more}`;
 }
 
 function vaultToolbarHtml(
   state: VaultListState,
   projects: Project[],
-  counts: { shown: number; searching: boolean },
 ): string {
   const scopeStudio = state.scope === "studio";
   const projectOptions = projects
     .map((project) => `<option value="${esc(project.id)}"${state.projectId === project.id ? " selected" : ""}>${esc(project.name)}</option>`)
     .join("");
-  const typeOptions = [`<option value="all"${state.noteType === "all" ? " selected" : ""}>Tous les types</option>`]
-    .concat(
-      (Object.keys(VAULT_TYPE_LABEL) as VaultNoteType[]).map(
-        (type) => `<option value="${esc(type)}"${state.noteType === type ? " selected" : ""}>${esc(VAULT_TYPE_LABEL[type])}</option>`,
-      ),
+  const typeChips = (["all", ...Object.keys(VAULT_TYPE_LABEL)] as VaultListState["noteType"][])
+    .map(
+      (type) =>
+        `<button class="ds-btn ds-btn--sm" type="button" data-vault-type="${esc(type)}" aria-pressed="${state.noteType === type}">${esc(type === "all" ? "Toutes" : VAULT_TYPE_LABEL[type])}</button>`,
     )
     .join("");
   const statusOptions = [`<option value="all"${state.status === "all" ? " selected" : ""}>Tous les statuts</option>`]
@@ -257,6 +256,9 @@ function vaultToolbarHtml(
     .map((key) => `<option value="${esc(key)}"${sort === key ? " selected" : ""}>${esc(VAULT_SORT_LABEL[key])}</option>`)
     .join("");
   return `<div class="vault-toolbar" role="search" aria-label="Filtrer le vault">` +
+    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
+    `<label class="ds-sr-only" for="vault-query">Rechercher dans le vault</label>` +
+    `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<div class="vault-scopes" role="group" aria-label="Portée">` +
     `<button class="${scopeStudio ? "ds-btn ds-btn--primary" : "ds-btn"}" type="button" data-vault-scope="studio" aria-pressed="${scopeStudio ? "true" : "false"}">Studio</button>` +
     `<button class="${scopeStudio ? "ds-btn" : "ds-btn ds-btn--primary"}" type="button" data-vault-scope="project" aria-pressed="${scopeStudio ? "false" : "true"}">Projet</button>` +
@@ -264,14 +266,10 @@ function vaultToolbarHtml(
     (scopeStudio
       ? ""
       : `<label class="vault-filter"><span>Projet</span><select class="ds-select" id="vault-project">${projectOptions === "" ? `<option value="">Aucun projet accessible</option>` : projectOptions}</select></label>`) +
-    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="vault-query">Rechercher dans le vault</label>` +
-    `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher (serveur)…" autocomplete="off" /></div>` +
-    `<label class="vault-filter"><span>Type</span><select class="ds-select" id="vault-type">${typeOptions}</select></label>` +
+    `<div class="vault-types" role="group" aria-label="Type">${typeChips}</div>` +
     `<label class="vault-filter"><span>Statut</span><select class="ds-select" id="vault-status">${statusOptions}</select></label>` +
     `<label class="vault-filter"><span>Tri</span><select class="ds-select" id="vault-sort">${sortOptions}</select></label>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="vault-reset">Réinitialiser</button>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${counts.shown} note${sfx(counts.shown)} affichée${sfx(counts.shown)}${counts.searching ? " — recherche serveur" : ""}.</p>` +
     `</div>`;
 }
 
@@ -302,7 +300,7 @@ export function vaultPageHtml(
   if (opts.error !== undefined) {
     return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Vault indisponible.</strong>${esc(opts.error)}</div>`;
   }
-  return `${header}${vaultToolbarHtml(state, projects, { shown: notes.length, searching: opts.searching })}` +
+  return `${header}${vaultToolbarHtml(state, projects)}` +
     vaultListHtml(notes, {
       searching: opts.searching,
       truncated: opts.truncated,
@@ -612,9 +610,12 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
         void paint();
       }
     });
-    root.querySelector("#vault-type")?.addEventListener("change", (event) => {
-      state.noteType = (event.target as HTMLSelectElement).value as VaultListState["noteType"];
-      void paint();
+    root.querySelectorAll<HTMLButtonElement>("[data-vault-type]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const type = button.dataset["vaultType"] as VaultListState["noteType"];
+        state.noteType = type;
+        void paint().then(() => root.querySelector<HTMLButtonElement>(`[data-vault-type="${type}"]`)?.focus());
+      });
     });
     root.querySelector("#vault-status")?.addEventListener("change", (event) => {
       state.status = (event.target as HTMLSelectElement).value as VaultListState["status"];

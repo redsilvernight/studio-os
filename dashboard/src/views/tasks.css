@@ -667,3 +667,33 @@
   color: var(--ds-action);
   border-color: var(--ds-surface);
 }
+
+/* Maquette « Atelier » : les gestes de gestion restent repliés. */
+.task-manage > summary {
+  cursor: pointer;
+  min-height: var(--ds-target-sm);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.task-manage[open] {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+/* Maquette « Atelier » p42 : filtres en puces rondes, active foncée. */
+.tasks-scope-tabs .ds-btn,
+.tasks-toolbar .ds-select {
+  border-radius: var(--ds-radius-pill);
+}
+
+.tasks-scope-tabs .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}
+
+.tasks-toolbar [data-reset]:disabled {
+  display: none;
+}

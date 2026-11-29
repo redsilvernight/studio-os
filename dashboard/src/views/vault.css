@@ -284,3 +284,26 @@
 .vault-motif textarea {
   resize: vertical;
 }
+
+/* Maquette « Atelier » p63 : recherche en tête, types en puces rondes. */
+.vault-toolbar .ds-search {
+  flex-basis: 100%;
+}
+
+.vault-types {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.vault-types .ds-btn,
+.vault-toolbar .ds-select {
+  border-radius: var(--ds-radius-pill);
+}
+
+.vault-types .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}

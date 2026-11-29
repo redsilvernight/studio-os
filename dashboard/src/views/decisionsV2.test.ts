@@ -380,7 +380,7 @@ describe("reviewCardActions — au plus deux actions par carte", () => {
 
   it("travail IA : Approuver / Demander des modifications", () => {
     const actions = reviewCardActions(firstCard(aiWorkItem()), true, true);
-    expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander des modifications"]);
+    expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander une retouche"]);
     expect(actions[0]!.attribute).toBe('data-review-approve="rw1"');
     expect(actions[1]!.attribute).toBe('data-review-changes="rw1"');
     expect(actions.every((action) => action.disabled === false)).toBe(true);
@@ -858,7 +858,7 @@ describe("confirmation sans saisie (refus, retouche)", () => {
 
   it("retouche IA : le bouton porte l'action, la modale annonce le renvoi à l'agent", () => {
     const actions = reviewCardActions(firstCard(aiWorkItem()), true, true);
-    expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander des modifications"]);
+    expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander une retouche"]);
     expect(confirmDialogBodyHtml({ effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
   });
 
