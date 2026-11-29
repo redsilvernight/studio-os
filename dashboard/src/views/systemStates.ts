@@ -102,7 +102,7 @@ export function planLimitFromError(error: unknown): PlanLimitInfo | null {
   };
 }
 
-export function planLimitLabel(limit: string): string {
+function planLimitLabel(limit: string): string {
   return LIMIT_LABEL[limit] ?? "Limite du plan";
 }
 

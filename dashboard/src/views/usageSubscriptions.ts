@@ -91,7 +91,6 @@ export function subscriptionsListHtml(subscriptions: ReadonlyArray<UsageSubscrip
 }
 
 /** Alias conservé : même liste, nom d'avant la refonte Atelier. */
-export const subscriptionsTableHtml = subscriptionsListHtml;
 
 function firstOfMonth(now: number): string {
   const date = new Date(now);

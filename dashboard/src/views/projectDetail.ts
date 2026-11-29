@@ -87,7 +87,6 @@ export const PROJECT_TABS_EXPERT: ReadonlyArray<ProjectTab> = [
   "ai-integration",
 ];
 /** Ancien nom conservé pour les appelants existants. */
-export const PROJECT_TABS_MORE = PROJECT_TABS_EXPERT;
 
 /** Libellés FR des statuts (source unique : taskStatus.ts, UI-5). */
 const TASK_STATUS_LABEL: Record<string, string> = {

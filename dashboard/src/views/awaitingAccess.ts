@@ -38,7 +38,7 @@ export async function probeProjectAccess(client: StudioClient): Promise<ProjectA
   }
 }
 
-export function awaitingAccessHtml(): string {
+function awaitingAccessHtml(): string {
   return dsSystemState({
     tone: "info",
     title: "En attente d'accès",

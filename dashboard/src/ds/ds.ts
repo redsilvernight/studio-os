@@ -481,7 +481,7 @@ export function dsStateHtml(state: DsSharedState, options: DsStateOptions): stri
   return `${dsEmptyState(options.title, options.message)}${dsStateActionsHtml(options)}${details}`;
 }
 
-export type DsSystemTone = "neutral" | "info" | "warning" | "danger" | "success";
+type DsSystemTone = "neutral" | "info" | "warning" | "danger" | "success";
 
 export interface DsSystemAction {
   label: string;

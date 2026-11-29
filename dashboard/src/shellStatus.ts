@@ -67,7 +67,7 @@ export function conditionLabel(condition: RuntimeServiceCondition): string {
 export const DAEMON_RECOVERING = "daemon_recovering";
 export const DAEMON_ABANDONED = "daemon_abandoned";
 
-export type StatusLevel = "ok" | "info" | "warn" | "error";
+type StatusLevel = "ok" | "info" | "warn" | "error";
 export type StatusReason =
   | "protocol_incompatible"
   | "server_unreachable"
@@ -208,7 +208,7 @@ export function statusAction(reason: StatusReason): ConnectionAction | null {
   }
 }
 
-export const SERVER_DOWN_NEXT_STEP =
+const SERVER_DOWN_NEXT_STEP =
   "Vérifiez votre connexion réseau puis réessayez. Si cela persiste, le serveur Studio OS est sans doute arrêté : prévenez la personne qui l'administre.";
 
 function serverErrorNextStep(detail: string | null): string {
