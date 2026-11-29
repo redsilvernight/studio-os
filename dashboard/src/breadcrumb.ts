@@ -63,11 +63,11 @@ function crumbs(route: Route): Crumb[] {
   }
 }
 
-/** Nom réel du projet ou de l'agent affiché, connu après chargement des données. */
-let named: { id: string; name: string } | null = null;
+/** Nom réel du projet ou de l'agent affiché (sur une tâche : son projet), connu après chargement. */
+let named: { id: string; name: string; href?: string } | null = null;
 
-export function setCrumbName(id: string, name: string): void {
-  named = { id, name };
+export function setCrumbName(id: string, name: string, href?: string): void {
+  named = { id, name, ...(href === undefined ? {} : { href }) };
   const route = parseRoute(location.hash);
   const slot = document.getElementById("breadcrumb-slot");
   if (slot !== null && "id" in route && route.id === id) slot.innerHTML = breadcrumbHtml(route);
@@ -79,6 +79,7 @@ export function breadcrumbHtml(route: Route): string {
       ? [named.name, href]
       : [label, href],
   );
+  if (route.name === "task" && named?.id === route.id) trail.splice(1, 0, [named.name, named.href]);
   if (trail.length === 0) return "";
   const items = trail
     .map(([label, href]) =>

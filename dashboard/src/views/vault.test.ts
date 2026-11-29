@@ -96,8 +96,9 @@ const blank: VaultListState = {
 describe("vaultPageHtml (page #/connaissances/notes)", () => {
   it("bascule entre les portées studio et projet", () => {
     const studio = vaultPageHtml(blank, [], [], { searching: false });
-    expect(studio).toContain('data-vault-scope="studio" aria-pressed="true"');
-    expect(studio).toContain('data-vault-scope="project" aria-pressed="false"');
+    expect(studio).toContain('data-vault-scope="studio" checked');
+    expect(studio).not.toContain('data-vault-scope="project" checked');
+    expect(studio).toContain("Pour tout le studio");
     expect(studio).not.toContain('id="vault-project"');
 
     const project = vaultPageHtml({ ...blank, scope: "project", projectId: PROJECT_ID }, [{ id: PROJECT_ID, name: "Studi'os" } as never], [], {
@@ -105,7 +106,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
     });
     expect(project).toContain('id="vault-project"');
     expect(project).toContain("Studi'os");
-    expect(project).toContain('data-vault-scope="project" aria-pressed="true"');
+    expect(project).toContain('data-vault-scope="project" checked');
   });
 
   it("filtre par type et par statut avec les libellés français réels", () => {

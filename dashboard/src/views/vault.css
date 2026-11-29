@@ -11,9 +11,34 @@
   margin-bottom: var(--ds-space-6);
 }
 
-.vault-scopes {
-  display: inline-flex;
-  gap: var(--ds-space-2);
+.vault-modes {
+  margin-bottom: var(--ds-space-4);
+}
+
+.vault-modes a[aria-current="page"] {
+  color: var(--ds-action);
+  border-bottom-color: var(--ds-action);
+}
+
+.vault-preview h2 a {
+  color: var(--ds-action);
+}
+
+.vault-preview {
+  min-width: 0;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+}
+
+@media (min-width: 1100px) {
+  .vault-split:has(.vault-preview:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ds-space-4);
+    align-items: start;
+  }
 }
 
 .vault-filter {

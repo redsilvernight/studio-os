@@ -36,6 +36,7 @@ import {
   getTransfer,
   listTransfers,
   uploadTransfer,
+  type ResumeState,
   type Transfer,
   type TransferCategory,
   type TransferConsumption,
@@ -1203,6 +1204,7 @@ interface PendingUpload {
   key: string;
   declared: Transfer | null;
   file: File;
+  resume?: ResumeState;
 }
 
 function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
@@ -1341,6 +1343,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
     void (async () => {
       const key = pending?.key ?? newIdempotencyKey();
       let declared = pending?.declared ?? null;
+      const resume: ResumeState = pending?.resume ?? {};
       try {
         if (declared === null) {
           declared = await createTransfer(ctx.client, {
@@ -1355,7 +1358,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         }
         const done = await uploadTransfer(ctx.client, declared, file, (state) => {
           if (progress !== null) progress.innerHTML = uploadProgressHtml(state);
-        });
+        }, resume);
         lastDraft = { recipientId, projectId, taskId, category, fileName: file.name };
         pending = null;
         if (form.closest("#transfer-upload") !== null) {
@@ -1371,7 +1374,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         if (declared !== null && file.size !== declared.size_bytes) {
           pending = { key: newIdempotencyKey(), declared: null, file };
         } else {
-          pending = { key, declared, file };
+          pending = { key, declared, file, resume };
         }
         const limited = setUploadLimit(form, error);
         setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis réessayez.`);

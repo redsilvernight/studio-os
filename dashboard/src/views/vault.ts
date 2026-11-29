@@ -192,7 +192,7 @@ export function vaultItemHtml(
     `<span class="grow vault-item-main">` +
     `<span class="ds-list-title"><a href="${esc(noteHref(note.id))}">${esc(title)}</a></span>` +
     (excerpt === "" ? "" : `<p class="vault-item-excerpt">${esc(excerpt)}</p>`) +
-    `<span class="vault-item-meta"><span class="vault-item-type">${esc(VAULT_TYPE_LABEL[note.note_type])}</span> · <span class="vault-zone" data-scope="${esc(note.scope)}">${esc(vaultZoneLabel(note, projectNames))}</span>` +
+    `<span class="vault-item-meta"><span class="vault-item-type">${typeBadge(note.note_type)}</span> <span class="vault-zone" data-scope="${esc(note.scope)}">${esc(vaultZoneLabel(note, projectNames))}</span>` +
     ` · <span class="vault-item-date" title="${esc(fmtTime(note.updated_at))}">${esc(formatRelative(note.updated_at, Date.now()) ?? fmtTime(note.updated_at))}</span></span>` +
     // Fiche 45 : slug et version passent en Expert.
     (expert
@@ -244,6 +244,9 @@ function vaultToolbarHtml(
   projects: Project[],
 ): string {
   const scopeStudio = state.scope === "studio";
+  const projectName = projects.find((project) => project.id === state.projectId)?.name;
+  const segment = (value: "studio" | "project", label: string): string =>
+    `<label class="ds-seg-item"><input type="radio" name="vault-scope" data-vault-scope="${value}"${state.scope === value ? " checked" : ""} /><span>${esc(label)}</span></label>`;
   const projectOptions = projects
     .map((project) => `<option value="${esc(project.id)}"${state.projectId === project.id ? " selected" : ""}>${esc(project.name)}</option>`)
     .join("");
@@ -268,10 +271,10 @@ function vaultToolbarHtml(
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="vault-query">Rechercher dans le vault</label>` +
     `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
-    `<div class="vault-scopes" role="group" aria-label="Portée">` +
-    `<button class="${scopeStudio ? "ds-btn ds-btn--primary" : "ds-btn"}" type="button" data-vault-scope="studio" aria-pressed="${scopeStudio ? "true" : "false"}">Studio</button>` +
-    `<button class="${scopeStudio ? "ds-btn" : "ds-btn ds-btn--primary"}" type="button" data-vault-scope="project" aria-pressed="${scopeStudio ? "false" : "true"}">Projet</button>` +
-    `</div>` +
+    `<fieldset class="ds-seg"><legend class="ds-sr-only">Portée</legend>` +
+    segment("studio", "Pour tout le studio") +
+    segment("project", projectName ?? "Ce projet") +
+    `</fieldset>` +
     (scopeStudio
       ? ""
       : `<label class="vault-filter"><span>Projet</span><select class="ds-select" id="vault-project">${projectOptions === "" ? `<option value="">Aucun projet accessible</option>` : projectOptions}</select></label>`) +
@@ -282,13 +285,14 @@ function vaultToolbarHtml(
     `</div>`;
 }
 
-/** Bascule Liste / Atlas : deux routes (`#/connaissances/notes`, `#/connaissances/carte`), un seul onglet Vault. */
+/** Onglets Notes / Carte / Savoir-faire : trois routes, une seule rubrique Connaissances. */
 export function vaultModeNavHtml(mode: "list" | "atlas"): string {
   const link = (href: string, label: string, current: boolean): string =>
-    `<a class="${current ? "ds-btn ds-btn--primary" : "ds-btn"}" href="${href}"${current ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav class="vault-modes" aria-label="Affichage du vault">` +
-    link("#/connaissances/notes", "Liste", mode === "list") +
+    `<a class="ds-tab" href="${href}"${current ? ' aria-current="page"' : ""}>${label}</a>`;
+  return `<nav class="vault-modes ds-tabs" aria-label="Connaissances">` +
+    link("#/connaissances/notes", "Notes", mode === "list") +
     link("#/connaissances/carte", "Carte", mode === "atlas") +
+    link("#/connaissances/savoir-faire", "Savoir-faire", false) +
     `</nav>`;
 }
 
@@ -309,7 +313,7 @@ export function vaultPageHtml(
   if (opts.error !== undefined) {
     return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Vault indisponible.</strong>${esc(opts.error)}</div>`;
   }
-  return `${header}${vaultToolbarHtml(state, projects)}` +
+  return `${header}${vaultToolbarHtml(state, projects)}<div class="vault-split"><div>` +
     vaultListHtml(notes, {
       searching: opts.searching,
       truncated: opts.truncated,
@@ -318,7 +322,8 @@ export function vaultPageHtml(
       projectNames: opts.projectNames,
       hasMore: opts.hasMore,
       typeFiltered: !opts.searching && state.noteType !== "all",
-    });
+    }) +
+    `</div><aside class="vault-preview" aria-label="Aperçu de la note" hidden></aside></div>`;
 }
 
 /** Ancre brute `task:<uuid>` / `path:<chemin>` : préfixe retiré, jamais affiché tel quel. */
@@ -411,17 +416,21 @@ export function vaultDecideDialogHtml(note: VaultNote): string {
 export function vaultDetailHtml(
   note: VaultNote,
   role: AuthRole | null,
-  opts: { versionsError?: string; message?: string } = {},
+  opts: { versionsError?: string; message?: string; preview?: boolean } = {},
 ): string {
   const title = note.title.trim() === "" ? note.slug : note.title;
   const readable = note.readable_id !== null && note.readable_id !== undefined
     ? ` · <code class="mono">${esc(note.readable_id)}</code>`
     : "";
-  return `<p><a href="#/connaissances/notes">← Retour au vault</a></p>` +
-    `<p class="ds-hero-eyebrow">Vault / ${esc(vaultScopeLabel(note.scope))}</p>` +
-    dsPageHeader(title, note.summary === "" ? "" : note.summary) +
+  // Aperçu (à côté de la liste ou de la carte) : pas de h1 ni de retour, le titre ouvre la page.
+  const head = opts.preview === true
+    ? `<h2><a href="${esc(noteHref(note.id))}">${esc(title)}</a></h2>` + (note.summary === "" ? "" : `<p>${esc(note.summary)}</p>`)
+    : `<p><a href="#/connaissances/notes">← Retour au vault</a></p>` +
+      `<p class="ds-hero-eyebrow">Vault / ${esc(vaultScopeLabel(note.scope))}</p>` +
+      dsPageHeader(title, note.summary === "" ? "" : note.summary);
+  return head +
     `<p class="vault-badges">${typeBadge(note.note_type)}${statusBadge(note.status)}` +
-    `<span class="ds-list-sub"><code class="mono">${esc(note.slug)}</code>${readable} · v${note.version}</span></p>` +
+    (loadUiMode() === "expert" ? `<span class="ds-list-sub"><code class="mono">${esc(note.slug)}</code>${readable} · v${note.version}</span>` : "") + `</p>` +
     vaultDecisionActionsHtml(note, role, opts.message) +
     vaultDecideDialogHtml(note) +
     `<section class="ds-panel" aria-label=UI_LABEL.content><header><h2>Contenu</h2></header><div class="body vault-prose">${renderNoteMarkdown(note.body)}</div></section>` +
@@ -587,16 +596,35 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
 
   let debounce: ReturnType<typeof setTimeout> | null = null;
   const bind = (): void => {
-    root.querySelectorAll<HTMLButtonElement>("[data-vault-scope]").forEach((button) => {
-      button.addEventListener("click", () => {
+    root.querySelectorAll<HTMLInputElement>("[data-vault-scope]").forEach((button) => {
+      button.addEventListener("change", () => {
         const scope = button.dataset["vaultScope"];
         if (scope !== "studio" && scope !== "project") return;
         state.scope = scope;
         if (scope === "project" && state.projectId === null) {
           state.projectId = projects[0]?.id ?? null;
         }
-        void paint();
+        void paint().then(() => root.querySelector<HTMLInputElement>(`[data-vault-scope="${scope}"]`)?.focus());
       });
+    });
+    // Grand écran : le titre ouvre l'aperçu à côté de la liste ; ailleurs, le lien mène à la page.
+    root.querySelector(".vault-list")?.addEventListener("click", (event) => {
+      const mouse = event as MouseEvent;
+      const link = (event.target as Element).closest(".ds-list-title a");
+      const id = link?.closest<HTMLElement>("[data-id]")?.dataset["id"];
+      const host = root.querySelector<HTMLElement>(".vault-preview");
+      if (id === undefined || host === null || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) return;
+      if (typeof matchMedia !== "function" || !matchMedia("(min-width: 1100px)").matches) return;
+      event.preventDefault();
+      root.querySelectorAll(".vault-item .ds-list-title a").forEach((other) => other.removeAttribute("aria-current"));
+      link?.setAttribute("aria-current", "true");
+      const refresh = (): void => {
+        void paint().then(() => {
+          const again = root.querySelector<HTMLElement>(".vault-preview");
+          if (again !== null) renderVaultPreview(again, ctx, id, refresh);
+        });
+      };
+      renderVaultPreview(host, ctx, id, refresh);
     });
     root.querySelector("#vault-project")?.addEventListener("change", (event) => {
       state.projectId = (event.target as HTMLSelectElement).value || null;
@@ -667,7 +695,20 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
   await paint();
 }
 
-export async function renderVaultDetail(root: HTMLElement, ctx: VaultContext, noteId: string): Promise<void> {
+/** Rend la note dans un conteneur neuf : une réponse tardive d'un clic précédent écrit dans un nœud détaché. */
+export function renderVaultPreview(host: HTMLElement, ctx: VaultContext, noteId: string, onDecided?: () => void): void {
+  const pane = document.createElement("div");
+  host.replaceChildren(pane);
+  host.hidden = false;
+  void renderVaultDetail(pane, ctx, noteId, { preview: true, onDecided });
+}
+
+export async function renderVaultDetail(
+  root: HTMLElement,
+  ctx: VaultContext,
+  noteId: string,
+  view: { preview?: boolean; onDecided?: () => void } = {},
+): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) +
       dsEmptyState(UI_LABEL.signIn, "Saisissez votre jeton machine pour lire cette note.");
@@ -688,7 +729,7 @@ export async function renderVaultDetail(root: HTMLElement, ctx: VaultContext, no
   let message: string | undefined;
 
   const paintDetail = (current: VaultNote): void => {
-    root.innerHTML = vaultDetailHtml(current, role, message === undefined ? {} : { message });
+    root.innerHTML = vaultDetailHtml(current, role, { preview: view.preview, ...(message === undefined ? {} : { message }) });
     bindDetail(current);
     void loadVersions(current.id);
     void loadLinkedTitles(current);
@@ -777,6 +818,7 @@ export async function renderVaultDetail(root: HTMLElement, ctx: VaultContext, no
           message = undefined;
           dsNotify(kind === "accept" ? "Note validée." : "Note archivée.", kind === "accept" ? "success" : "warning");
           paintDetail(updated);
+          view.onDecided?.();
         })
         .catch((error: unknown) => {
           if (error instanceof ApiError && error.status === 409) {

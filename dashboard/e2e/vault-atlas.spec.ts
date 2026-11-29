@@ -165,7 +165,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(page.locator("#atlas-hint")).not.toContainText("pivoter");
   expect(await page.evaluate(() => localStorage.getItem("studio.vault.atlas.mode"))).toBe("2d");
   await goHash(page, "#/connaissances/notes");
-  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Liste");
+  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Notes");
   await goHash(page, "#/connaissances/carte");
   await expect(page.locator("#atlas-projection")).toHaveText("Vue 2D");
   await page.locator("#atlas-projection").click();
@@ -225,9 +225,9 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(detail).not.toContainText("DEC-0002");
 
   /* 5. Bascule Liste. */
-  await page.locator(".vault-modes").getByRole("link", { name: "Liste" }).click();
+  await page.locator(".vault-modes").getByRole("link", { name: "Notes" }).click();
   await expect(page).toHaveURL(/#\/connaissances\/notes$/);
-  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Liste");
+  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Notes");
   await goHash(page, "#/connaissances/carte");
   await expect(page.locator("#atlas-canvas")).toBeVisible();
 
@@ -271,5 +271,26 @@ test("atlas: reduced motion and no external requests", async ({ page }) => {
   await page.locator("#atlas-list").getByRole("button", { name: "Jamais de secret en clair" }).click();
   await expect(page.locator("#atlas-detail")).toContainText("Jamais de secret en clair");
   expect(external).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("aperçu : la note s'ouvre à côté de la liste et de la carte, sans quitter la page", async ({ page }) => {
+  const errors = await login(page, "#/connaissances/notes", []);
+  await page.route(`**/api/v1/vault/notes/${DEC_NEW}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...NOTES[1], body: "Corps de la note.", links: [], anchors: [], tags: [] }) }),
+  );
+
+  await page.locator(".vault-list").getByRole("link", { name: "Stratégie de cache Redis" }).click();
+  const preview = page.locator(".vault-preview");
+  await expect(preview).toContainText("Corps de la note.");
+  await expect(page).toHaveURL(/#\/connaissances\/notes$/);
+
+  await goHash(page, "#/connaissances/carte");
+  await page.getByRole("button", { name: "Décisions", exact: true }).click();
+  await expect(page.locator("#atlas-list")).not.toContainText("Checklist de release");
+  await page.locator("#atlas-list").getByRole("button", { name: "Stratégie de cache Redis" }).click();
+  await page.locator("#atlas-detail").getByRole("link", { name: "Ouvrir la note" }).click();
+  await expect(page.locator("#atlas-note")).toContainText("Corps de la note.");
+  await expect(page).toHaveURL(/#\/connaissances\/carte$/);
   expect(errors).toEqual([]);
 });

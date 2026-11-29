@@ -31,6 +31,7 @@
  * - Le compteur de réservations liées n'apparaît que lorsque la donnée a
  *   pu être chargée ; sinon il est omis discrètement.
  */
+import { setCrumbName } from "../breadcrumb";
 import { confirmDs } from "../ds/confirm";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
@@ -687,7 +688,8 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
   return `<section class="ds-hero task-detail-hero" aria-label=UI_LABEL.task>` +
     `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
-    `<div class="ds-hero-actions"><button class="ds-btn ds-btn--sm${data.authed && held ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier</button></div></div>` +
+    `<div class="ds-hero-actions"><button class="ds-btn ds-btn--sm${data.authed && held ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier</button>` +
+    `<button class="ds-btn ds-btn--sm" type="button" id="task-head-more" aria-label="Libérer ou abandonner" aria-expanded="false" aria-controls="task-manage">⋯</button></div></div>` +
     `<h1>${esc(task.title)}</h1>` +
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
     `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTime(task.updated_at))}</span></p>` +
@@ -720,11 +722,11 @@ export function taskDetailHtml(data: TaskDetailData): string {
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
     `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
     launchSectionHtml(data) +
-    // Fiche 26 : modification, prise en charge et abandon restent repliés
-    // derrière « Modifier » ; la fiche se lit d'abord.
-    `<details class="task-manage"><summary>Modifier, libérer ou abandonner</summary>` +
+    // Fiche 26 : modification, prise en charge et abandon restent fermés
+    // jusqu'à « Modifier » ou « ⋯ » ; la fiche se lit d'abord.
+    `<div class="task-manage" id="task-manage" hidden>` +
     `${edit}${claimSectionHtml(task, data.authed, canRelease)}${isAbandonableStatus(task.status) ? abandonSectionHtml(task, data.authed) : ""}` +
-    `</details>` +
+    `</div>` +
     `<div data-msg class="ds-list-sub" role="status" aria-live="polite"></div>` +
     `</div><div class="task-detail-side">${propsAsideHtml(task)}` +
     `${coordinationSectionHtml(data.coordination)}${taskUsageSectionHtml(data.usage)}` +
@@ -767,6 +769,15 @@ export async function renderTaskDetail(root: HTMLElement, baseCtx: TaskDetailCon
     // Best-effort : sections « indisponible », compteur omis, page intacte.
   }
   const coordination = await coordinationRequest;
+
+  void ctx.client
+    .GET("/api/v1/projects/{project_id}", { params: { path: { project_id: task.project_id } } })
+    .then(({ data: project }) => {
+      if (project !== undefined) setCrumbName(task.id, project.name, `#/projets/${task.project_id}`);
+    })
+    .catch(() => {
+      /* fil d'Ariane sans nom de projet */
+    });
 
   const usage = await usageRequest;
   const launch = ctx.authed ? await loadLaunchData(ctx.client, task, sessions) : null;
@@ -829,9 +840,14 @@ function revealFoldTarget(root: HTMLElement, id: string, event: Event): void {
   target.scrollIntoView({ block: "start" });
 }
 
+function setTaskManageOpen(root: HTMLElement, open: boolean): void {
+  const panel = root.querySelector<HTMLElement>("#task-manage");
+  if (panel !== null) panel.hidden = !open;
+  root.querySelector("#task-head-more")?.setAttribute("aria-expanded", String(open));
+}
+
 function openTaskEdit(root: HTMLElement): void {
-  const fold = root.querySelector<HTMLDetailsElement>("details.task-manage");
-  if (fold !== null) fold.open = true;
+  setTaskManageOpen(root, true);
   root.querySelector<HTMLElement>("#task-edit-section")?.scrollIntoView({ block: "start" });
   root.querySelector<HTMLElement>("#task-edit-title")?.focus();
 }
@@ -839,6 +855,12 @@ function openTaskEdit(root: HTMLElement): void {
 function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
   const { task } = data;
   root.querySelector<HTMLElement>("#task-head-edit")?.addEventListener("click", () => openTaskEdit(root));
+  root.querySelector<HTMLElement>("#task-head-more")?.addEventListener("click", () => {
+    const panel = root.querySelector<HTMLElement>("#task-manage");
+    if (panel === null) return;
+    setTaskManageOpen(root, panel.hidden);
+    if (!panel.hidden) panel.querySelector<HTMLElement>('[aria-label="Prise en charge"]')?.scrollIntoView({ block: "nearest" });
+  });
   root.querySelector<HTMLElement>("#task-head-take")?.addEventListener("click", () => {
     void doClaim(root, ctx, task.id);
   });

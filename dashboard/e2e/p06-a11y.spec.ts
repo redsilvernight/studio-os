@@ -148,3 +148,19 @@ test.describe("P06 Accessibilité — pages principales", () => {
     });
   }
 });
+
+test("Accès refusé à un projet : une phrase, deux issues, axe propre", async ({ page }) => {
+  await page.setViewportSize(DESKTOP_VIEWPORT);
+  const watch = watchErrors(page);
+  await login(page, "#/projets", newCaptured());
+  await page.route(`**/api/v1/projects/${P1}`, (route) =>
+    route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error_code: "forbidden", message: "forbidden" }) }),
+  );
+  await page.evaluate((hash) => (location.hash = hash), `#/projets/${P1}`);
+  const screen = page.getByTestId("no-access");
+  await expect(screen).toBeVisible();
+  await expect(screen.getByRole("link", { name: "Retour aux projets" })).toBeVisible();
+  await expect(screen.getByRole("link", { name: "Retour à Aujourd'hui" })).toBeVisible();
+  expect(await axeBlocking(page)).toEqual([]);
+  expectClean(watch);
+});

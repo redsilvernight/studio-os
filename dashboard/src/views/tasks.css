@@ -659,16 +659,8 @@
   border-color: var(--ds-surface);
 }
 
-/* Maquette « Atelier » : les gestes de gestion restent repliés. */
-.task-manage > summary {
-  cursor: pointer;
-  min-height: var(--ds-target-sm);
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-}
-
-.task-manage[open] {
+/* Maquette « Atelier » : les gestes de gestion restent fermés (Modifier, ⋯). */
+.task-manage:not([hidden]) {
   display: grid;
   gap: var(--ds-space-4);
 }

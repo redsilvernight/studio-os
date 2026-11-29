@@ -261,3 +261,8 @@ body:has(.workspace-crumb) #breadcrumb-slot {
     order: 1;
   }
 }
+
+/* Fiche 22 : « À débloquer » reçoit la coordination après coup — hauteur réservée pour trois lignes. */
+[data-hero-blockers] {
+  min-height: 10rem;
+}
