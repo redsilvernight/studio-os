@@ -243,6 +243,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
     await page.setViewportSize({ width: 768, height: 900 });
     await withData(page, "#/taches");
     await page.locator('#view [data-scope="all"]').first().click();
+    await page.locator("#view [data-completed]").click(); // terminées à la demande
     await expect(page.locator("#view .task-row")).toHaveCount(4);
     const badges = await page.locator("#view .task-row .ds-badge").allInnerTexts();
     expect(badges.length).toBe(4);
