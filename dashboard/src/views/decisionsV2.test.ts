@@ -25,10 +25,8 @@ import {
   reviewHeroHtml,
   reviewFiltersHtml,
   reviewQueueHtml,
-  validateReason,
-  REASON_REQUIRED_MESSAGE,
-  reasonDialogBodyHtml,
   filterOptionVisible,
+  confirmDialogBodyHtml,
   decisionHtml,
   decisionsHtml,
   sortDecisions,
@@ -844,36 +842,31 @@ describe("decisionsTabsHtml", () => {
   });
 });
 
-describe("motif obligatoire (GATE fiche 27)", () => {
-  it("validateReason : vide ou blanc refusé, phrase acceptée", () => {
-    expect(validateReason("")).toBe(REASON_REQUIRED_MESSAGE);
-    expect(validateReason("   ")).toBe(REASON_REQUIRED_MESSAGE);
-    expect(validateReason("Le plan manque de cas limites.")).toBeNull();
-  });
-
-  it("reasonDialogBodyHtml : champ requis, erreur d'annonce, pas de popup native", () => {
-    const html = reasonDialogBodyHtml({ intro: "Pourquoi ?", fieldId: "reason-test", confirmLabel: "Confirmer" });
-    expect(html).toContain('name="reason"');
-    expect(html).toContain("required");
-    expect(html).toContain("Motif");
+describe("confirmation sans saisie (refus, retouche)", () => {
+  it("confirmDialogBodyHtml : effet réel, erreur d'annonce, pas de popup native", () => {
+    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée.", confirmLabel: "Confirmer" });
+    expect(html).toContain("La proposition sera écartée.");
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain('name="reason"');
     expect(html).toContain("Confirmer");
     expect(html).toContain("Annuler");
-    expect(html).toContain('data-reason-error');
+    expect(html).toContain("data-confirm-error");
     expect(html).toContain('role="alert"');
     expect(html).not.toContain("prompt(");
     expect(html).not.toContain("confirm(");
   });
 
-  it("retouche IA : le bouton porte l'action, la modale porte le motif", () => {
+  it("retouche IA : le bouton porte l'action, la modale annonce le renvoi à l'agent", () => {
     const actions = reviewCardActions(firstCard(aiWorkItem()), true, true);
     expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander des modifications"]);
-    expect(reasonDialogBodyHtml({ intro: "x", fieldId: "f", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
+    expect(confirmDialogBodyHtml({ effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
   });
 
-  it("refus décision : libellé Refuser, statut final Remplacée documenté", () => {
+  it("refus décision : libellé Refuser, effet réel = statut Remplacée sans remplacement", () => {
     expect(DECISION_STATUS_LABEL.superseded).toBe("Remplacée");
-    const html = reasonDialogBodyHtml({ intro: "x", fieldId: "f", confirmLabel: "Confirmer le refus" });
-    expect(html).toContain("Écart contrat");
+    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée et passera au statut « Remplacée », sans décision de remplacement enregistrée.", confirmLabel: "Confirmer le refus" });
+    expect(html).toContain("Remplacée");
+    expect(html).not.toContain("<textarea");
   });
 });
 

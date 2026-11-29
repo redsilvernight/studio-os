@@ -21,12 +21,13 @@
  *     est l'utilisateur courant.
  *
  * Refus et retouches : « Refuser » (proposition de décision) et « Demander
- * une retouche » (travail IA) exigent un motif écrit saisi dans une modale
- * accessible (ds, focus piégé, Échap = annuler). ÉCART CONTRAT (fiches 27) :
- * ni POST /decisions/{id}/supersede ni PATCH /ai-work/{id} ne prévoient un
- * champ motif, et aucun statut « Refusée » n'existe côté serveur (seuls
- * proposed/accepted/superseded) : le motif est donc exigé côté UI mais n'est
- * ni transmis ni persisté ; le refus reste enregistré comme « Remplacée ».
+ * une retouche » (travail IA) passent par une modale de confirmation
+ * accessible (ds, focus piégé, Échap = annuler) qui annonce l'effet réel —
+ * jamais de popup native, et aucun champ motif : ni
+ * POST /decisions/{id}/supersede ni PATCH /ai-work/{id} n'en prévoient, et
+ * aucun statut « Refusée » n'existe côté serveur (seuls
+ * proposed/accepted/superseded) ; le refus reste enregistré comme
+ * « Remplacée ».
  *
  * Liens vers Agents (#/equipe-ia/<id>), Tâches (#/taches/<id>), Projets
  * (#/projets/<id>) et Roadmap quand les IDs sont fiables. Aucun bouton
@@ -1063,15 +1064,14 @@ function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: Decisions
   changesButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const id = button.dataset.reviewChanges ?? "";
-      openReasonDialog(root, button, {
+      openConfirmDialog(root, button, {
         id: "review-changes-modal",
         title: "Demander une retouche",
         body: {
-          intro: "Expliquez ce qui doit changer : le motif est obligatoire pour renvoyer le travail à l'agent.",
-          fieldId: "review-changes-reason",
+          effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.",
           confirmLabel: "Envoyer la retouche",
         },
-      }, async (_reason) => {
+      }, async () => {
         await resolveReview(ctx.client, id, "changes_requested");
         dsNotify("Travail IA renvoyé à l'agent.", "success");
         await refreshDecisionsAndReview(root, ctx, isAdmin);
@@ -1106,15 +1106,14 @@ function bindDecisionTransitionButtons(
         return;
       }
       if (!isAccept) {
-        openReasonDialog(root, button, {
+        openConfirmDialog(root, button, {
           id: "decision-refuse-modal",
           title: "Refuser la proposition",
           body: {
-            intro: "Écrivez pourquoi cette proposition est refusée : le motif est obligatoire.",
-            fieldId: "decision-refuse-reason",
+            effect: "La proposition sera écartée et passera au statut « Remplacée », sans décision de remplacement enregistrée.",
             confirmLabel: "Confirmer le refus",
           },
-        }, async (_reason) => {
+        }, async () => {
           await supersedeDecision(ctx.client, id);
           dsNotify("Décision refusée.", "success");
           await refreshDecisionsAndReview(root, ctx, isAdmin);
@@ -1141,49 +1140,34 @@ function bindDecisionTransitionButtons(
   });
 }
 
-/** ------------------- MODALE MOTIF (refus, retouche) ------------------- */
+/** ------------------- MODALE CONFIRMATION (refus, retouche) ------------------- */
 
 /**
- * Motif obligatoire (GATE fiche 27) : refus d'une décision proposée et
- * retouche d'un travail IA partent avec un motif écrit, saisi dans une
- * modale accessible (ds, focus piégé, Échap = annuler) — jamais de popup
- * native. ÉCART CONTRAT : aucun endpoint ne prévoit de champ motif, le motif
- * est donc exigé côté UI mais n'est ni transmis ni persisté.
+ * Refus d'une décision proposée et retouche d'un travail IA : confirmation
+ * explicite dans une modale accessible (ds, focus piégé, Échap = annuler) —
+ * jamais de popup native. Le texte annonce l'effet réel de la transition.
+ * Aucun champ motif : aucun endpoint n'en prévoit (ni `supersede`, ni
+ * `PATCH /ai-work`), et rien n'est inventé côté API.
  */
-export const REASON_REQUIRED_MESSAGE = "Le motif est obligatoire : écrivez en une phrase ce qui doit changer.";
-
-/** Le motif est valide quand il contient au moins une phrase non vide. */
-export function validateReason(value: string): string | null {
-  return value.trim() === "" ? REASON_REQUIRED_MESSAGE : null;
-}
-
-export interface ReasonDialogBody {
-  intro: string;
-  fieldId: string;
+export interface ConfirmDialogBody {
+  effect: string;
   confirmLabel: string;
 }
 
-/** Corps de la modale motif : explication, champ requis, erreur, actions. */
-export function reasonDialogBodyHtml(body: ReasonDialogBody): string {
-  return `<form data-reason-form>` +
-    `<p class="ds-list-sub">${esc(body.intro)}</p>` +
-    dsField(body.fieldId, "Motif", `<textarea class="ds-textarea" id="FIELD" name="reason" rows="3" required></textarea>`, "Une phrase suffit ; elle sera lue par le destinataire (agent ou proposant).") +
-    `<p class="ds-field-error" data-reason-error role="alert" hidden></p>` +
-    `<p class="ds-list-sub">Écart contrat : l'API ne prévoit pas de champ motif — il est exigé ici mais n'est ni transmis ni enregistré.</p>` +
+/** Corps de la modale : effet réel, erreur d'annonce, actions. */
+export function confirmDialogBodyHtml(body: ConfirmDialogBody): string {
+  return `<form data-confirm-form>` +
+    `<p>${esc(body.effect)}</p>` +
+    `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit">${esc(body.confirmLabel)}</button></div></form>`;
 }
 
-/**
- * Ouvre la modale motif et exécute `onConfirm` avec le motif saisi.
- * Le motif est validé (non vide) avant tout appel ; l'erreur s'annonce et
- * reprend le focus. `_reason` n'est pas transmis : aucun endpoint ne
- * l'accepte (écart contrat documenté ci-dessus).
- */
-function openReasonDialog(
+/** Ouvre la modale de confirmation et exécute `onConfirm` une fois confirmée. */
+function openConfirmDialog(
   root: HTMLElement,
   opener: HTMLElement,
-  dialog: { id: string; title: string; body: ReasonDialogBody },
-  onConfirm: (reason: string) => Promise<void>,
+  dialog: { id: string; title: string; body: ConfirmDialogBody },
+  onConfirm: () => Promise<void>,
 ): void {
   const host = root.querySelector<HTMLElement>("#decision-modal-host");
   if (host === null) return;
@@ -1191,28 +1175,18 @@ function openReasonDialog(
   host.insertAdjacentHTML("beforeend", dsModalHtml({
     id: dialog.id,
     title: dialog.title,
-    body: reasonDialogBodyHtml(dialog.body),
+    body: confirmDialogBodyHtml(dialog.body),
   }));
   openDsDialog(root, dialog.id, opener);
-  const form = host.querySelector<HTMLFormElement>(`#${CSS.escape(dialog.id)} [data-reason-form]`);
+  const form = host.querySelector<HTMLFormElement>(`#${CSS.escape(dialog.id)} [data-confirm-form]`);
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
-    const reason = String(new FormData(form).get("reason") ?? "");
-    const invalid = validateReason(reason);
-    const notice = form.querySelector<HTMLElement>("[data-reason-error]");
-    if (invalid !== null) {
-      if (notice !== null) {
-        notice.hidden = false;
-        notice.textContent = invalid;
-        focusDsErrorBox(notice);
-      }
-      return;
-    }
+    const notice = form.querySelector<HTMLElement>("[data-confirm-error]");
     const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (submit !== null) submit.disabled = true;
     void (async () => {
       try {
-        await onConfirm(reason.trim());
+        await onConfirm();
         closeDsDialog(root, dialog.id);
       } catch (error) {
         if (notice !== null) {
