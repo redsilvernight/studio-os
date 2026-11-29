@@ -456,12 +456,6 @@
   border-bottom: none;
 }
 
-.task-description {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 /* Coordination : le dernier passage de relais d'abord, puis ce qui reste à
    traiter, puis le fil. Les réponses sont indentées sous leur signal racine ;
    leur texte est échappé au rendu, il n'est jamais interprété. */
@@ -548,4 +542,88 @@
     flex: 1;
     width: auto;
   }
+}
+
+/* Filtre projet visible : remplace le projet « sélectionné » caché. */
+.tasks-project-filter .ds-select {
+  min-width: min(200px, 100%);
+}
+
+/* Création rapide en bas de page : titre + projet, Entrée pour créer. */
+.tasks-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-sm);
+}
+
+.tasks-quick-label {
+  font-weight: 600;
+  font-size: var(--ds-text-sm);
+  white-space: nowrap;
+}
+
+.tasks-quick .ds-input {
+  flex: 1;
+  min-width: min(220px, 100%);
+}
+
+.tasks-quick .ds-select {
+  flex: none;
+  min-width: min(180px, 100%);
+}
+
+#tasks-quick-error {
+  flex-basis: 100%;
+}
+
+/* Avatar de la carte : humain ou agent, jamais un identifiant. */
+.task-actor {
+  flex: none;
+  display: inline-flex;
+}
+
+.task-head .task-actor {
+  margin-top: var(--ds-space-half);
+}
+
+.task-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* Tête des blocs Objectif / Prochaine action : titre + action à côté. */
+.task-detail-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+/* Validation sur la fiche : décision par travail en relecture. */
+.task-review-item .task-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+}
+
+/* « Confier à un agent » : réglages avancés et expertise repliés. */
+.task-launch-form {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+
+.task-launch-advanced > div,
+.task-launch-expert > div {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-2);
 }

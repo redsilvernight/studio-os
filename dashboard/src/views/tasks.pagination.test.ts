@@ -35,7 +35,6 @@ describe("pagination des tâches actives", () => {
   it("accède aux actives anciennes au-delà de 100, puis charge les terminées explicitement", async () => {
     const { root, client, requests } = mount([...tasks(600, "completed"), ...tasks(225, "in_progress"), ...tasks(5, "created")]);
     await renderTasksInto(root, { client, authed: true, projectId, scopeLabel: "Projet" });
-    click(root, '.tasks-scope-tabs [data-scope="all"]');
     await vi.waitFor(() => expect(root.querySelectorAll(".task-row")).toHaveLength(105));
     expect(requests.every((query) => query.status.includes("completed") === false)).toBe(true);
     expect(requests.slice(-2).map((query) => query.status)).toEqual([["in_progress", "blocked", "abandoned"], ["created"]]);
@@ -58,7 +57,6 @@ describe("pagination des tâches actives", () => {
   it("conserve les tâches et le curseur lorsque la page suivante échoue", async () => {
     const { root, client, requests } = mount(tasks(125, "blocked"), true);
     await renderTasksInto(root, { client, authed: true, projectId, scopeLabel: "Projet" });
-    click(root, '.tasks-scope-tabs [data-scope="all"]');
     await vi.waitFor(() => expect(root.querySelectorAll(".task-row")).toHaveLength(100));
     click(root, "[data-more]");
     await vi.waitFor(() => expect(root.textContent).toContain("Les tâches déjà chargées sont conservées"));

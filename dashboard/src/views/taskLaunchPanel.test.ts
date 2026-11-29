@@ -254,8 +254,8 @@ describe("labels", () => {
     expect(taskLaunchStatusTone("failed")).toBe("danger");
   });
 
-  it("succeeded décrit le processus, jamais un travail validé", () => {
-    expect(taskLaunchStatusLabel("succeeded")).toBe("Processus terminé (code 0)");
+  it("succeeded décrit le processus terminé, jamais un travail validé", () => {
+    expect(taskLaunchStatusLabel("succeeded")).toBe("Terminée");
     expect(taskLaunchStatusTone("succeeded")).toBe("neutral");
     expect(taskLaunchStatusLabel("succeeded")).not.toContain("succès");
   });
@@ -281,7 +281,7 @@ describe("launchPanelHtml", () => {
 
   it("données indisponibles : avertissement, jamais d'état inventé", () => {
     const html = launchPanelHtml(state({ data: null }));
-    expect(html).toContain("Machines éligibles indisponibles");
+    expect(html).toContain("Appareils éligibles indisponibles");
     expect(html).toContain("Le lancement reste une demande");
   });
 
@@ -373,7 +373,7 @@ describe("previewLines / launchConfirmText", () => {
     expect(lines.join(" ")).not.toContain("Règles");
   });
 
-  it("confirmation nomme poste, harnais et agent", () => {
+  it("confirmation nomme appareil, outil IA et agent", () => {
     const text = launchConfirmText(machine(), "claude-code", "review-helper");
     expect(text).toContain("flo-laptop");
     expect(text).toContain("claude-code");
@@ -449,7 +449,7 @@ describe("suivi et annulation (AIB R4)", () => {
 
 /** Badge de protocole seul, extrait du HTML rendu (le statut a son propre badge). */
 const protocolBadge = (html: string): string | null => {
-  const match = html.match(/<span class="ds-badge[^"]*">(?:Protocole non vérifié|Handoff[^<]*)<\/span>/);
+  const match = html.match(/<span class="ds-badge[^"]*">(?:Protocole non vérifié|Compte rendu[^<]*)<\/span>/);
   return match === null ? null : match[0];
 };
 
@@ -461,28 +461,28 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
     expect(launchProtocolBadgeTone("unverified")).toBe("warning");
   });
 
-  it("handoff attendu : informatif, jamais un succès", () => {
-    expect(launchProtocolBadgeLabel({ status: "awaiting", session_id: "s1" })).toBe("Handoff attendu");
+  it("compte rendu attendu : informatif, jamais un succès", () => {
+    expect(launchProtocolBadgeLabel({ status: "awaiting", session_id: "s1" })).toBe("Compte rendu attendu");
     expect(launchProtocolBadgeTone("awaiting")).toBe("info");
   });
 
-  it("handoff reçu : qualifie la tâche sans la valider", () => {
+  it("compte rendu reçu : qualifie la tâche sans la valider", () => {
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "completed" })).toBe(
-      "Handoff reçu · tâche : à relire",
+      "Compte rendu reçu · tâche : à relire",
     );
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "in_progress" })).toBe(
-      "Handoff reçu · tâche : En cours",
+      "Compte rendu reçu · tâche : En cours",
     );
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "blocked" })).toBe(
-      "Handoff reçu · tâche : Bloqué",
+      "Compte rendu reçu · tâche : Bloquée",
     );
-    expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1" })).toBe("Handoff reçu");
+    expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1" })).toBe("Compte rendu reçu");
     expect(launchProtocolBadgeTone("handed_off")).toBe("neutral");
     expect(launchProtocolTaskLabel(null)).toBeNull();
     expect(launchProtocolTaskLabel("completed")).toBe("à relire");
   });
 
-  it("aucun libellé de handoff ne parle de validation", () => {
+  it("aucun libellé de compte rendu ne parle de validation", () => {
     const labels = (["completed", "in_progress", "blocked", "created"] as const)
       .map((task_status) => launchProtocolBadgeLabel({ status: "handed_off", task_status }) ?? "")
       .join(" ");
@@ -504,13 +504,13 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
         },
       }),
     );
-    expect(html).toContain("Processus terminé (code 0)");
+    expect(html).toContain("Terminée");
     expect(html).toContain("Protocole non vérifié");
     expect(html).not.toContain("ds-badge--success");
     expect(protocolBadge(html)).toContain("ds-badge--warning");
   });
 
-  it("failed + handed_off : le handoff neutralise l'erreur du protocole", () => {
+  it("failed + handed_off : le compte rendu neutralise l'erreur du protocole", () => {
     const html = latestHtml(
       state({
         data: {
@@ -521,12 +521,12 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
       }),
     );
     expect(html).toContain("Échec");
-    expect(protocolBadge(html)).toContain("Handoff reçu · tâche : Bloqué");
+    expect(protocolBadge(html)).toContain("Compte rendu reçu · tâche : Bloquée");
     expect(protocolBadge(html)).not.toContain("ds-badge--danger");
     expect(protocolBadge(html)).not.toContain("ds-badge--success");
   });
 
-  it("handoff attendu et not_applicable rendus à côté du statut", () => {
+  it("compte rendu attendu et not_applicable rendus à côté du statut", () => {
     const awaiting = latestHtml(
       state({
         data: {
@@ -536,7 +536,7 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
         },
       }),
     );
-    expect(protocolBadge(awaiting)).toContain("Handoff attendu");
+    expect(protocolBadge(awaiting)).toContain("Compte rendu attendu");
 
     const notApplicable = latestHtml(
       state({
@@ -581,7 +581,7 @@ describe("provenance (DEC-0199)", () => {
     expect(answerOf(facts, "code")).toContain("0f1e2d3");
     expect(answerOf(facts, "code")).toContain("worktree propre");
     expect(answerOf(facts, "when")).toContain("demandé le");
-    expect(answerOf(facts, "outcome")).toContain("Processus terminé (code 0)");
+    expect(answerOf(facts, "outcome")).toContain("Terminée");
     expect(answerOf(facts, "outcome")).toContain("à relire");
     expect(answerOf(facts, "capture")).toContain("capture complète");
   });

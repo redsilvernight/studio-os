@@ -133,11 +133,13 @@ async function renderRoute(
     }
     case "tasks": {
       const { renderTasksInto } = await load(() => import("./views/tasks"));
+      // Le périmètre projet se choisit dans le filtre visible de la page
+      // (fiche 25) : plus de projet « sélectionné » caché.
       await renderTasksInto(staging, {
         client,
         authed,
         projectId: uiState.selectedProjectId ?? undefined,
-        scopeLabel: uiState.selectedProjectId ? "Projet sélectionné (à changer dans Vue d'ensemble ou Projets)" : "Tous les projets",
+        scopeLabel: "Tous les projets",
       });
       break;
     }

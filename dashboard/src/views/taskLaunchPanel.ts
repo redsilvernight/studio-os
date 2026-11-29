@@ -1,15 +1,15 @@
 /**
- * AIB R4 — panneau « Lancer sur… » de la fiche tâche (HTML pur).
+ * AIB R4 — panneau « Confier à un agent » de la fiche tâche (HTML pur, fiche 26).
  *
- * Le rendu ne fabrique jamais d'état : la machine cible est la seule à
- * rapporter l'exécution, l'UI affiche le statut du serveur tel quel. Un poste
+ * Le rendu ne fabrique jamais d'état : l'appareil cible est le seul à
+ * rapporter l'exécution, l'UI affiche le statut du serveur tel quel. Un appareil
  * hors ligne ou inéligible reste visible mais non sélectionnable, avec sa
  * raison. Le suivi relit la même vérité serveur ; l'annulation n'est offerte
  * qu'au demandeur (ou à un administrateur), sur un lancement non terminal.
  *
  * Le statut du processus et la preuve de protocole sont deux faits distincts :
- * un code de sortie 0 décrit le processus, jamais le travail rendu. Un handoff
- * reçu est un résultat transmis, jamais une validation.
+ * un lancement « Terminée » décrit le processus, jamais le travail rendu. Un
+ * compte rendu reçu est un résultat transmis, jamais une validation.
  */
 import { dsBadge, dsEmptyState, dsField, dsSectionHeader, dsSkeleton, type DsTone } from "../ds/ds";
 import { machineLabel } from "../actorNames";
@@ -92,13 +92,13 @@ export interface LaunchPanelState {
 
 const LAUNCH_STATUS_FR: Record<TaskLaunchStatus, string> = {
   requested: "Demandé",
-  accepted: "Accepté par le poste",
+  accepted: "Accepté par l'appareil",
   preparing: "Préparation",
   running: UI_LABEL.inProgress,
-  succeeded: "Processus terminé (code 0)",
+  succeeded: "Terminée",
   failed: "Échec",
   cancelled: "Annulé",
-  rejected: "Refusé par le poste",
+  rejected: "Refusé par l'appareil",
   expired: "Expiré",
 };
 
@@ -132,8 +132,8 @@ export function canCancelLaunch(
 
 export function cancelLaunchConfirmText(launch: TaskLaunch): string {
   return (
-    `Annuler ce lancement sur le poste ${machineLabel(launch.machine_id)} ? ` +
-    `Le serveur marque la demande annulée ; seule la machine cible rapporte ensuite l'arrêt de son exécution.`
+    `Annuler ce lancement sur l'appareil ${machineLabel(launch.machine_id)} ? ` +
+    `Le serveur marque la demande annulée ; seul l'appareil cible rapporte ensuite l'arrêt de son exécution.`
   );
 }
 
@@ -183,10 +183,10 @@ export function launchProtocolTaskLabel(taskStatus: string | null | undefined): 
 export function launchProtocolBadgeLabel(protocol: TaskLaunchProtocol | null | undefined): string | null {
   const status = protocol?.status ?? "unverified";
   if (status === "not_applicable") return null;
-  if (status === "awaiting") return "Handoff attendu";
+  if (status === "awaiting") return "Compte rendu attendu";
   if (status === "unverified") return "Protocole non vérifié";
   const taskLabel = launchProtocolTaskLabel(protocol?.task_status);
-  return taskLabel === null ? "Handoff reçu" : `Handoff reçu · tâche : ${taskLabel}`;
+  return taskLabel === null ? "Compte rendu reçu" : `Compte rendu reçu · tâche : ${taskLabel}`;
 }
 
 /** Ton du badge : un handoff reçu n'est jamais un succès, donc jamais vert. */
@@ -214,16 +214,16 @@ const REASON_FR: Record<IneligibilityReason, string> = {
   no_capabilities_report: "aucun rapport de capacités",
   capabilities_stale: "rapport de capacités périmé",
   owner_no_project_access: "propriétaire sans accès au projet",
-  project_not_registered: "projet non enregistré sur le poste",
-  launches_not_accepted: "lancements non acceptés sur le poste",
-  launch_safety_unsupported: "mise à jour du poste requise pour les lancements protégés",
+  project_not_registered: "projet non enregistré sur l'appareil",
+  launches_not_accepted: "lancements non acceptés sur l'appareil",
+  launch_safety_unsupported: "mise à jour de l'appareil requise pour les lancements protégés",
   harness_incompatible: "harnais incompatible",
   at_capacity: "capacité atteinte",
 };
 
 const REASON_CODE_FR: Record<string, string> = {
   none: "aucun",
-  not_opted_in: "poste non opt-in",
+  not_opted_in: "appareil non opt-in",
   project_not_registered: "projet non enregistré sur le poste",
   harness_not_allowed: "harnais non autorisé",
   harness_not_found: "harnais introuvable",
@@ -262,13 +262,13 @@ function machineOptions(state: LaunchPanelState, data: LaunchPanelData): string 
     const disabled = machine.eligible ? "" : " disabled";
     return `<option value="${esc(machine.machine_id)}"${disabled}${selected}>${esc(machineOptionLabel(machine))}</option>`;
   });
-  return `<option value="">— Choisir un poste —</option>${rows.join("")}`;
+  return `<option value="">— Choisir un appareil —</option>${rows.join("")}`;
 }
 
 function harnessOptions(state: LaunchPanelState, machine: MachineEligibility | null): string {
   const harnesses: HarnessReport[] = machine?.harnesses ?? [];
   if (machine === null || harnesses.length === 0) {
-    return `<option value="">— Choisissez un poste, puis un mode d'exécution —</option>`;
+    return `<option value="">— Choisissez un appareil, puis un outil IA —</option>`;
   }
   const rows = harnesses.map((harness) => {
     const selected = harness.harness_id === state.selectedHarnessId ? " selected" : "";
@@ -318,7 +318,7 @@ function launchProfileHtml(state: LaunchPanelState): string {
     `<option value="${item.key}"${item.key === state.profileKey ? " selected" : ""}>${item.label}</option>`,
   ).join("");
   return dsField("launch-profile", "Profil de travail", `<select class="ds-select" id="FIELD">${options}</select>`) +
-    (profile ? `<p class="ds-list-sub">Permissions demandées : ${profile.permissions}. Le poste cible applique sa politique locale et peut refuser le lancement.</p>` : "") +
+    (profile ? `<p class="ds-list-sub">Permissions demandées : ${profile.permissions}. L'appareil cible applique sa politique locale et peut refuser le lancement.</p>` : "") +
     (state.profileKey && state.agentStableKey === "" ? `<p class="ds-notice ds-notice--warning" role="status">Choisissez un agent pour utiliser un profil.</p>` : "");
 }
 
@@ -356,7 +356,7 @@ function previewHtml(state: LaunchPanelState): string {
     return `<p class="ds-list-sub">Choisissez un agent puis affichez la configuration de lancement avant de lancer.</p>`;
   }
   const lines = previewLines(state.preview);
-  return `<p class="ds-list-sub">Résolution côté serveur. Les fichiers, hooks et serveurs MCP effectivement chargés dépendent du poste cible et ne sont pas vérifiés par cet aperçu.</p><ul class="ds-list" data-testid="launch-preview-list">${lines
+  return `<p class="ds-list-sub">Résolution côté serveur. Les fichiers, hooks et serveurs MCP effectivement chargés dépendent de l'appareil cible et ne sont pas vérifiés par cet aperçu.</p><ul class="ds-list" data-testid="launch-preview-list">${lines
     .map((line) => `<li class="ds-list-item"><div class="grow">${esc(line)}</div></li>`)
     .join("")}</ul>`;
 }
@@ -385,7 +385,7 @@ export function latestHtml(state: LaunchPanelState): string {
     return dsEmptyState("Aucun lancement", "Aucun lancement n'est enregistré pour cette tâche.");
   }
   const details = [
-    `Poste ${esc(latest.machine_id)}`,
+    `Appareil ${esc(machineLabel(latest.machine_id))}`,
     `Outil IA ${esc(latest.harness_id)}`,
     latest.allow_production ? "Production autorisée pour ce lancement" : "Mode protégé",
     latest.agent_stable_key ? `Agent ${esc(latest.agent_stable_key)}` : "Sans agent",
@@ -424,14 +424,14 @@ export function launchConfirmText(
   const agent = agentStableKey === "" ? "sans agent résolu" : `avec l'agent « ${agentStableKey} »`;
   const profile = LAUNCH_PROFILES.find((item) => item.key === profileKey);
   return (
-    `Lancer cette tâche sur « ${machine?.display_name ?? "?"} » (harnais ${harnessId || "?"}, ${agent}) ? ` +
+    `Confier cette tâche à « ${machine?.display_name ?? "?"} » (outil IA ${harnessId || "?"}, ${agent}) ? ` +
     (profile ? `Profil « ${profile.label} » : permissions demandées ${profile.permissions}. ` : "") +
     (profileKey === "architecture-read-only"
-      ? `Le profil demande uniquement la lecture ; les permissions effectives restent limitées par le poste cible. `
+      ? `Le profil demande uniquement la lecture ; les permissions effectives restent limitées par l'appareil cible. `
       : allowProduction
       ? `Vous autorisez explicitement les commandes et les actions de production pour ce lancement uniquement. `
       : `Mode protégé : édition locale uniquement, sans exécution de commandes. `) +
-    `Le poste cible décide localement (opt-in, projet enregistré) et rapporte l'exécution ; le statut affiché ne vient que de lui.`
+    `L'appareil cible décide localement (opt-in, projet enregistré) et rapporte l'exécution ; le statut affiché ne vient que de lui.`
   );
 }
 
@@ -671,7 +671,7 @@ export function provenanceFacts(
     {
       id: "where",
       question: "Où",
-      answer: `poste ${machine ?? unknown("poste non enregistré")} · branche ${branch ?? unknown("branche non capturée")}`,
+      answer: `appareil ${machine ?? unknown("appareil non enregistré")} · branche ${branch ?? unknown("branche non capturée")}`,
     },
     { id: "config", question: "Quelle configuration", answer: configurationText(payload) },
     { id: "context", question: "Quel contexte", answer: contextText(payload) },
@@ -690,11 +690,11 @@ function provenanceNotice(snapshot: ExecutionSnapshot | null | undefined): strin
   if (snapshot === null) {
     return (
       `<p class="ds-notice ds-notice--warning" role="status" data-testid="launch-provenance-notice">` +
-      `Cet lancement n'a aucun snapshot d'exécution enregistré : la machine cible ne l'a pas encore rapporté.</p>`
+      `Ce lancement n'a aucun snapshot d'exécution enregistré : l'appareil cible ne l'a pas encore rapporté.</p>`
     );
   }
   return (
-    `<p class="ds-list-sub">Ce que la machine a réellement appliqué, figé au moment du run. ` +
+    `<p class="ds-list-sub">Ce que l'appareil a réellement appliqué, figé au moment du run. ` +
     `Rien ici ne vient de la configuration courante ; les empreintes sont abrégées à l'affichage.</p>`
   );
 }
@@ -730,14 +730,14 @@ const REPLAY_LIMITATION_LABELS: Record<string, string> = {
   snapshot_missing: "aucun snapshot d'exécution enregistré",
   snapshot_capture_failed: "la capture du snapshot a échoué",
   not_authorized: "droits insuffisants pour relancer",
-  target_not_admissible: "poste ou politique non admissible aujourd'hui",
+  target_not_admissible: "appareil ou politique non admissible aujourd'hui",
   agent_unresolvable: "l'agent ne se résout plus",
   resolution_unrecorded: "la résolution d'origine n'a pas été enregistrée",
   library_version_unavailable: "une version Library enregistrée n'existe plus",
   source_worktree_dirty: "le worktree source contenait des changements non commités",
   source_git_unrecorded: "l'état Git d'origine n'a pas été enregistré",
   git_state_not_pinned: "la branche de tâche est reprise telle qu'elle est aujourd'hui",
-  profile_rechecked_on_machine: "le profil sera revérifié par le poste au démarrage",
+  profile_rechecked_on_machine: "le profil sera revérifié par l'appareil au démarrage",
   output_not_reproducible: "la sortie d'un agent n'est pas reproductible",
 };
 
@@ -790,18 +790,18 @@ export function replayPreviewHtml(replay: TaskLaunchReplayPreview | null | undef
     `<ul>${limits}</ul>${diffBlock}</div>`;
 }
 
-export function launchPanelHtml(state: LaunchPanelState): string {  const header = dsSectionHeader("Lancer sur…");
+export function launchPanelHtml(state: LaunchPanelState): string {  const header = dsSectionHeader("Confier à un agent");
   const intro =
-    `<p class="ds-list-sub">Le lancement reste une demande : le poste choisi la récupère dès qu'il est disponible, l'exécute localement, puis rapporte l'état réel.</p>`;
+    `<p class="ds-list-sub">Le lancement reste une demande : l'appareil choisi la récupère dès qu'il est disponible, l'exécute localement, puis rapporte l'état réel.</p>`;
 
   if (!state.authed) {
-    return `<section class="task-detail-section" aria-label="Lancer sur une machine">${header}${intro}` +
-      `<p class="ds-list-sub">Connectez-vous pour lancer cette tâche sur une machine.</p></section>`;
+    return `<section class="task-detail-section" aria-label="Confier à un agent">${header}${intro}` +
+      `<p class="ds-list-sub">Connectez-vous pour confier cette tâche à un agent sur un appareil.</p></section>`;
   }
 
   if (state.data === null) {
-    return `<section class="task-detail-section" aria-label="Lancer sur une machine">${header}${intro}` +
-      `<div class="ds-notice ds-notice--warning" role="status">Machines éligibles indisponibles pour le moment.</div></section>`;
+    return `<section class="task-detail-section" aria-label="Confier à un agent">${header}${intro}` +
+      `<div class="ds-notice ds-notice--warning" role="status">Appareils éligibles indisponibles pour le moment.</div></section>`;
   }
 
   const data = state.data;
@@ -811,11 +811,9 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
   const notice = state.notice === "" ? "" : `<p class="ds-notice ds-notice--info" role="status">${esc(state.notice)}</p>`;
   const error = state.error === "" ? "" : `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>`;
 
-  const form =
-    `<div class="task-launch-form">` +
-    dsField("launch-machine", "Poste cible", `<select class="ds-select" id="FIELD">${machineOptions(state, data)}</select>`) +
+  const advanced =
+    `<details class="ds-tech task-launch-advanced"><summary>Réglages avancés</summary><div>` +
     dsField("launch-harness", "Outil IA", `<select class="ds-select" id="FIELD">${harnessOptions(state, machine)}</select>`) +
-    dsField("launch-agent", "Agent à résoudre (facultatif)", `<select class="ds-select" id="FIELD">${agentOptions(state, data)}</select>`) +
     launchProfileHtml(state) +
     dsField("launch-ttl", "Délai avant expiration", `<select class="ds-select" id="FIELD">${launchTtlOptions(state)}</select>`) +
     `<p class="ds-list-sub">Passé ce délai sans activité de la session liée, le lancement expire et le serveur clôt la session et libère ses revendications.</p>` +
@@ -823,14 +821,21 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
     `<p class="ds-list-sub">Sans autorisation : édition locale uniquement, sans exécution de commandes. Un agent incompatible avec ce mode est refusé.</p>` +
     `<div class="tasks-footer">` +
     `<button class="ds-btn" type="button" data-action="launch-preview"${canPreview ? "" : " disabled"}>Afficher la configuration de lancement</button>` +
-    `<button class="ds-btn ds-btn--primary" type="button" data-action="launch-submit"${canLaunch ? "" : " disabled"}>Lancer sur cette machine</button>` +
+    `</div></div></details>`;
+
+  const form =
+    `<div class="task-launch-form">` +
+    dsField("launch-machine", "Appareil", `<select class="ds-select" id="FIELD">${machineOptions(state, data)}</select>`) +
+    dsField("launch-agent", "Agent", `<select class="ds-select" id="FIELD">${agentOptions(state, data)}</select>`) +
+    advanced +
+    `<div class="tasks-footer">` +
+    `<button class="ds-btn ds-btn--primary" type="button" data-action="launch-submit"${canLaunch ? "" : " disabled"}>Confier la tâche</button>` +
     `</div>` +
     `</div>`;
 
-  return `<section class="task-detail-section" aria-label="Lancer sur une machine" data-testid="launch-panel">` +
-    `${header}${intro}${notice}${error}${form}` +
-    `<div data-testid="launch-preview">${previewHtml(state)}</div>` +
-    `<p class="ds-list-sub"><strong>Dernier lancement</strong> — l'état affiché est celui rapporté par la machine cible.</p>` +
+  const expert =
+    `<details class="ds-tech task-launch-expert"><summary>Détails techniques (Expert)</summary><div>` +
+    `<p class="ds-list-sub"><strong>Dernier lancement</strong> — l'état affiché est celui rapporté par l'appareil cible.</p>` +
     latestHtml(state) +
     `<p class="ds-list-sub"><strong>Provenance</strong> — neuf questions sur ce qu'a été ce lancement, lues dans son enregistrement figé.</p>` +
     provenanceHtml(state.data.latest, state.data.snapshot, state.data.usage) +
@@ -838,5 +843,11 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
       ? ""
       : `<p class="ds-list-sub"><strong>Rejeu</strong> — ce qu'une nouvelle tentative utiliserait aujourd'hui, comparé au snapshot.</p>` +
         replayPreviewHtml(state.data.replay)) +
+    `</div></details>`;
+
+  return `<section class="task-detail-section" aria-label="Confier à un agent" data-testid="launch-panel">` +
+    `${header}${intro}${notice}${error}${form}` +
+    `<div data-testid="launch-preview">${previewHtml(state)}</div>` +
+    expert +
     `</section>`;
 }
