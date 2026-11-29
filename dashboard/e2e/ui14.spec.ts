@@ -286,7 +286,7 @@ test.describe("UI-14 landmarks et titres", () => {
       ["#/connaissances/savoir-faire", "Savoir-faire"],
       ["#/reglages/moteurs", "Réglages"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
-      ["#/route-inexistante-xyz", "Page introuvable"],
+      ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
     for (const [route, title] of routes) {
       await go(page, route);
@@ -303,7 +303,7 @@ test.describe("UI-14 landmarks et titres", () => {
     await expect(page.locator(".login-box h1")).toContainText("Studi'OS");
     await login(page, "#/route-inexistante-xyz");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Page introuvable");
+    await expect(view.locator("h1")).toContainText("Cette page n'existe pas");
     const back = view.getByRole("link", { name: "Retour à Aujourd'hui" });
     await expect(back).toBeVisible();
     await back.focus();
@@ -537,11 +537,11 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     await login(page, `#/projets/${P1}`);
     const view = page.locator("#view");
     const tabs = view.locator('[role="tab"]');
-    await expect(tabs).toHaveCount(10);
+    await expect(tabs).toHaveCount(5);
     const panel = view.locator("#workspace-panel");
     await expect(panel).toHaveAttribute("role", "tabpanel");
     await expect(panel).toHaveAttribute("aria-labelledby", "ws-tab-overview");
-    for (const [index, id] of ["overview", "mission", "roadmap", "tasks", "claims", "activity", "decisions", "history", "members", "ai-integration"].entries()) {
+    for (const [index, id] of ["overview", "roadmap", "tasks", "activity", "members"].entries()) {
       await expect(tabs.nth(index)).toHaveAttribute("id", `ws-tab-${id}`);
       await expect(tabs.nth(index)).toHaveAttribute("aria-controls", "workspace-panel");
     }
@@ -550,10 +550,9 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     await page.keyboard.press("ArrowRight");
     await expect(tabs.nth(1)).toBeFocused();
     await page.keyboard.press("End");
-    await expect(tabs.nth(6)).toBeFocused();
+    await expect(tabs.nth(4)).toBeFocused();
     await page.keyboard.press("Home");
     await expect(tabs.nth(0)).toBeFocused();
-    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
@@ -722,7 +721,7 @@ test.describe("UI-14 balayage automatisé axe", () => {
       ["#/fichiers", "Transferts"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
       ["#/reglages/moteurs", "Réglages"],
-      ["#/route-inexistante-xyz", "Page introuvable"],
+      ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
     for (const [route, title] of surfaces) {
       await go(page, route);
