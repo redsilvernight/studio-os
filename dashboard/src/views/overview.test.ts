@@ -298,7 +298,7 @@ describe("carte À reprendre (maquette)", () => {
 
   it("contexte « Projet · qui · où » sans identifiant", () => {
     expect(taskRowContext(task("t", "in_progress", "p1", "T", AGENT_ID), "Phare")).toBe(
-      "Phare · Agent sans nom · poste à définir",
+      "Phare · Agent sans nom",
     );
     expect(taskRowContext(task("t", "created", "p1", "T", null, "2026-09-10T10:00:00Z", "m1"), "Phare")).toBe(
       "Phare · Poste sans nom · Poste sans nom",

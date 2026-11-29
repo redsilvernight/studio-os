@@ -314,18 +314,18 @@ export function taskRowTile(task: Task): string {
     const name = machineLabel(task.claimed_by_machine_id);
     return `<span class="home-row-tile" role="img" aria-label="${esc(name)}">${esc(initials(name))}</span>`;
   }
-  return `<span class="home-row-tile home-row-tile--idle" role="img" aria-label="Personne pour l'instant">?</span>`;
+  return `<span class="home-row-tile home-row-tile--idle" role="img" aria-label="Personne pour l'instant">–</span>`;
 }
 
-/** « Projet · qui · où » d'une ligne : le poste n'est affiché que lorsqu'il est connu. */
+/** « Projet · qui · où » d'une ligne : les parties inconnues sont omises. */
 export function taskRowContext(task: Task, project: string): string {
   const who = task.claimed_by_agent_id
     ? agentLabel(task.claimed_by_agent_id)
     : task.claimed_by_machine_id
       ? machineLabel(task.claimed_by_machine_id)
-      : "personne";
-  const where = task.claimed_by_machine_id ? machineLabel(task.claimed_by_machine_id) : "poste à définir";
-  return `${project} · ${who} · ${where}`;
+      : null;
+  const where = task.claimed_by_machine_id ? machineLabel(task.claimed_by_machine_id) : null;
+  return [project, who, where].filter((part) => part !== null).join(" · ");
 }
 
 /** Qui s'occupe d'une tâche : agent (pastille violette), machine (avatar), ou personne. */
@@ -568,7 +568,8 @@ export function homeTasksHtml(
       ? ""
       : `<div class="ds-section-header home-next-header"><h3>Ensuite</h3><a href="#/taches">Toutes les tâches</a></div>` +
         `<ul class="ds-list ds-list--card">${items}</ul>`;
-  return `<section class="home-section home-section--work" aria-labelledby="home-travail"><div id="home-travail">${header}</div>${hero}${list}</section>`;
+  // Maquette : le sur-titre du héros suffit à l'œil ; le titre reste pour les lecteurs d'écran.
+  return `<section class="home-section home-section--work" aria-labelledby="home-travail"><h2 id="home-travail" class="ds-sr-only">À reprendre</h2>${hero}${list}</section>`;
 }
 
 export function reviewActionsHtml(item: ReviewQueueItem, authed: boolean): string {
