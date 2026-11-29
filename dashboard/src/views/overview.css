@@ -1,27 +1,133 @@
 /**
- * UI-3 / Visual Polish V2 — Accueil : calme, mais mieux structuré.
+ * Aujourd'hui — fiche Atelier 14.
  *
- * Résumé en trois tuiles sobres, puis Projets et Travail en cours côte à
- * côte sur écran large (une colonne sinon), puis À examiner pleine largeur.
- * Les groupes logiques sont des surfaces (liste en carte) ; aucune donnée
- * ni action ajoutée.
+ * En-tête + phrase du jour, puis deux colonnes : travail à gauche,
+ * validation et projets à droite. Sur écran étroit, une seule colonne.
+ * Aucune donnée ni action ajoutée : ce fichier ne fait que disposer le HTML
+ * produit par overview.ts avec les jetons du design system.
  */
 
 .home {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--ds-space-8) var(--ds-space-8);
+  gap: var(--ds-space-8);
   padding-bottom: var(--ds-space-12);
 }
 
-.home > * {
-  grid-column: 1 / -1;
+.home-head,
+.home-columns {
   min-width: 0;
 }
 
-/* État système : discret, rattaché à l'en-tête. */
-.home-health {
-  margin: calc(-1 * var(--ds-space-4)) 0 0;
+.home-head {
+  display: grid;
+  gap: var(--ds-space-1);
+}
+
+.home-head .ds-page-header {
+  margin-bottom: 0;
+}
+
+/* Phrase du jour : le seul résumé chiffré de l'écran. */
+.home-day {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-lg);
+}
+
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--ds-space-8);
+  align-items: start;
+}
+
+.home-column {
+  display: grid;
+  gap: var(--ds-space-6);
+  min-width: 0;
+}
+
+.home-column--left,
+.home-column--right {
+  min-width: 0;
+}
+
+.home-column-title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+}
+
+.home-subhead {
+  margin: var(--ds-space-4) 0 0;
+  font-size: var(--ds-text-base);
+}
+
+.home-next-header h3 {
+  margin: 0;
+  font-size: var(--ds-text-base);
+}
+
+/* Pastille carrée arrondie des lignes « Ensuite » : initiale, initiales ou « ! ». */
+.home-row-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ds-space-8);
+  height: var(--ds-space-8);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-neutral-soft);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.home-row-tile--agent {
+  border-color: var(--ds-ai-border);
+  background: var(--ds-ai-soft);
+  color: var(--ds-ai);
+}
+
+.home-row-tile--blocked {
+  border-color: var(--ds-warning-border);
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+}
+
+.home-row-tile--idle {
+  color: var(--ds-text-muted);
+}
+
+.home-review-kind {
+  font-weight: 600;
+}
+
+.home-review-when {
+  margin-top: var(--ds-space-1);
+}
+
+/* Tuile dossier des projets : icône DS dans un carré arrondi. */
+.home-project-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ds-space-8);
+  height: var(--ds-space-8);
+  border: 1px solid var(--ds-action);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-action-soft);
+  color: var(--ds-action);
+}
+
+.home-project-tile .app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.home-project-row > .ds-badge,
+.home-task-row > .ds-badge {
+  flex: none;
 }
 
 .home-section {
@@ -34,30 +140,95 @@
   margin-bottom: var(--ds-space-1);
 }
 
-.home-metrics {
+/* Carte « À reprendre » : aplat violet, action blanche (maquette fiche 14). */
+.home .ds-hero {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+}
+
+.home .ds-hero h2,
+.home .ds-hero-eyebrow,
+.home .ds-hero-body {
+  color: var(--ds-action-ink);
+}
+
+.home .ds-hero-eyebrow,
+.home .ds-hero-body {
+  opacity: 0.85;
+}
+
+.home .ds-hero .ds-btn--primary {
+  background: var(--ds-action-ink);
+  border-color: var(--ds-action-ink);
+  color: var(--ds-action);
+}
+
+.home .ds-hero .ds-btn--primary:hover {
+  background: var(--ds-action-ink);
+  border-color: var(--ds-action-ink);
+  color: var(--ds-action-hover);
+}
+
+.home .ds-hero .ds-badge {
+  background: color-mix(in srgb, var(--ds-action-ink) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ds-action-ink) 35%, transparent);
+  color: var(--ds-action-ink);
+}
+
+.home .ds-hero .ds-avatar {
+  border-color: color-mix(in srgb, var(--ds-action-ink) 60%, transparent);
+}
+
+.home .ds-hero .ds-hero-link {
+  color: var(--ds-action-ink);
+}
+
+/* Qui s'occupe d'une ligne : agent, machine ou personne. */
+.home-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: none;
+}
+
+.home-actor--none {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.home .ds-hero .home-actor--none {
+  color: var(--ds-action-ink);
+  opacity: 0.85;
+}
+
+/* Premier jour : 3 cartes guidées, puis la découverte Studi'OS. */
+.home-guided {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--ds-space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-/* Tuile statistique : un chiffre, un libellé. */
-.home-metrics .ds-metric {
-  padding: var(--ds-space-4) var(--ds-space-6);
-  background: var(--ds-surface);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-lg);
-  box-shadow: var(--ds-shadow-sm);
-  gap: var(--ds-space-1);
+.home-guided-card {
+  display: grid;
+  gap: var(--ds-space-2);
+  align-content: start;
 }
 
-.home-metrics .ds-metric-value {
-  font-size: var(--ds-text-3xl);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+.home-guided-card h3 {
+  margin: 0;
 }
 
-.home-metrics .ds-metric-label {
-  font-weight: 600;
+.home-guided-card .ds-btn {
+  justify-self: start;
+  margin-top: var(--ds-space-1);
+}
+
+.home-first-day-discovery {
+  margin-top: var(--ds-space-4);
 }
 
 .home .ds-list-title {
@@ -71,27 +242,15 @@
   flex: none;
 }
 
-/* Compteurs non actionnables : une ligne discrète, en bas. */
-.home-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-2) var(--ds-space-6);
-  margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--ds-text-sm);
-}
-
-.home-counts strong {
-  color: var(--ds-text);
-  font-weight: 600;
-}
-
-@media (min-width: 1100px) {
-  .home-section--work {
-    grid-column: 1 / span 7;
+@media (max-width: 1100px) {
+  .home-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .home-section--review {
-    grid-column: 8 / -1;
+}
+
+@media (max-width: 900px) {
+  .home-guided {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -99,24 +258,15 @@
   .home {
     gap: var(--ds-space-6);
   }
-  .home-health {
-    margin-top: calc(-1 * var(--ds-space-2));
+
+  .home-day {
+    font-size: var(--ds-text-base);
   }
-  .home-metrics {
-    gap: var(--ds-space-2);
-  }
-  .home-metrics .ds-metric {
-    padding: var(--ds-space-3);
-  }
-  .home-metrics .ds-metric-value {
-    font-size: var(--ds-text-2xl);
-  }
-  .home-metrics .ds-metric-label {
-    font-size: var(--ds-text-xs);
-  }
+
   .home .ds-list-item {
     flex-wrap: wrap;
   }
+
   .home-review-actions {
     flex-wrap: wrap;
     width: 100%;
