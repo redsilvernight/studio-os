@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api";
 import type { StudioClient } from "../api";
 import { clearToken, setToken } from "../auth";
 import { resetIdentityCache, type AuthIdentity } from "../identityApi";
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => { clearToken(); resetIdentityCache(); vi.restoreAllMocks(); });
 
-async function mount(status = 204) {
+async function mount(status = 204, downloadError: unknown = null) {
   const DELETE = vi.fn(async () => ({ response: new Response(null, { status }), error: status === 204 ? undefined : { detail: { error_code: status === 403 ? "forbidden" : "storage_unavailable" } } }));
   const GET = vi.fn(async (path: string) => ({
     response: new Response(null, { status: 200 }),
@@ -28,10 +29,19 @@ async function mount(status = 204) {
       : path === "/api/v1/transfers/{transfer_id}" ? { ...transfer, status: "deleted", deleted_at: "2026-10-20T12:10:00Z" }
         : path === "/api/v1/transfers/consumption" ? { consumed_bytes: 12, quota_bytes: 100, remaining_bytes: 88 } : [],
   }));
+  const POST = vi.fn(async () => {
+    if (downloadError !== null) throw downloadError;
+    return { response: new Response(null, { status: 200 }), data: { download_url: "https://stockage.test/fichier" } };
+  });
   const root = document.getElementById("root")!;
-  await renderTransfers(root, { client: { GET, DELETE } as unknown as StudioClient, authed: true });
-  root.querySelector<HTMLButtonElement>("[data-transfer-details]")!.click();
-  return { root, DELETE };
+  await renderTransfers(root, { client: { GET, DELETE, POST } as unknown as StudioClient, authed: true });
+  return { root, DELETE, POST };
+}
+
+async function mountDrawer(status = 204) {
+  const mounted = await mount(status);
+  mounted.root.querySelector<HTMLButtonElement>("[data-transfer-details]")!.click();
+  return mounted;
 }
 
 describe("suppression de transfert", () => {
@@ -45,7 +55,7 @@ describe("suppression de transfert", () => {
   });
 
   it("nomme le fichier et attend la confirmation ; annuler ne fait aucune requête", async () => {
-    const { root, DELETE } = await mount();
+    const { root, DELETE } = await mountDrawer();
     root.querySelector<HTMLButtonElement>("[data-transfer-delete]")!.click();
     const confirmation = root.querySelector<HTMLElement>("[data-transfer-delete-confirm]")!;
     expect(confirmation.hidden).toBe(false);
@@ -57,7 +67,7 @@ describe("suppression de transfert", () => {
   });
 
   it("supprime après confirmation et conserve une fiche historique sans bouton de suppression", async () => {
-    const { root, DELETE } = await mount();
+    const { root, DELETE } = await mountDrawer();
     root.querySelector<HTMLButtonElement>("[data-transfer-delete]")!.click();
     const submit = root.querySelector<HTMLButtonElement>("[data-transfer-delete-submit]")!;
     submit.click();
@@ -69,12 +79,49 @@ describe("suppression de transfert", () => {
   });
 
   it.each([403, 503])("affiche l'échec %s sans état ni notification de succès", async (status) => {
-    const { root, DELETE } = await mount(status);
+    const { root, DELETE } = await mountDrawer(status);
     root.querySelector<HTMLButtonElement>("[data-transfer-delete]")!.click();
     root.querySelector<HTMLButtonElement>("[data-transfer-delete-submit]")!.click();
     await vi.waitFor(() => expect(root.querySelector("[data-transfer-delete-error]")?.textContent).toContain(status === 403 ? "refusée" : "stockage est indisponible"));
     expect(DELETE).toHaveBeenCalledTimes(1);
     expect(root.querySelector<HTMLButtonElement>("[data-transfer-delete-submit]")!.disabled).toBe(false);
     expect(document.getElementById("ds-toast-region")?.textContent ?? "").not.toContain("supprimé");
+  });
+});
+
+describe("téléchargement", () => {
+  it("affiche l'échec à l'endroit du clic avec issue réessayer, sans popup", async () => {
+    const failure = new ApiError({ status: 503, errorCode: "storage_unavailable", message: "stockage indisponible", serverVersion: null });
+    const { root, POST } = await mount(204, failure);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      root.querySelector<HTMLButtonElement>("[data-transfer-download]")!.click();
+      await vi.waitFor(() => expect(POST).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(root.querySelector("[data-transfer-download-error]")?.textContent).toContain("réessayer"),
+      );
+      expect(root.querySelector("[data-transfer-download-error]")?.textContent).toContain("indisponible");
+      expect(document.getElementById("ds-toast-region")?.textContent).toContain("Échec du téléchargement");
+      expect(open).not.toHaveBeenCalled();
+      // Le bouton reste l'issue : un nouveau clic rejoue la demande.
+      expect(root.querySelector<HTMLButtonElement>("[data-transfer-download]")!.disabled).toBe(false);
+    } finally {
+      open.mockRestore();
+    }
+  });
+});
+
+describe("modale d'envoi", () => {
+  it("dropzone + bouton clavier, destinataire par nom, annuaire indisponible signalé", async () => {
+    const { root } = await mount();
+    root.querySelector<HTMLElement>("#transfer-upload-open")!.click();
+    const modal = root.querySelector("#transfer-upload")!;
+    expect(modal.hasAttribute("hidden")).toBe(false);
+    expect(modal.querySelector("[data-dropzone]")).not.toBeNull();
+    expect(modal.querySelector("[data-choose-file]")?.textContent).toContain("Choisissez un fichier");
+    const recipient = modal.querySelector<HTMLSelectElement>('select[name="recipient_user_id"]')!;
+    expect(recipient.querySelector("option")?.textContent).toBe("Toute l'équipe");
+    expect(modal.textContent).toContain("Choisissez une personne par son nom");
+    expect(modal.querySelector('select[name="task_id"]')).not.toBeNull();
   });
 });

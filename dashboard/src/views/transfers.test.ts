@@ -1,49 +1,88 @@
 /**
- * UI-10 — Transferts : surface Infrastructure (DOM-free).
+ * UI-10 — Fichiers (ex-Transferts) : maquette « Atelier » (DOM-free).
  *
- * Assertions sur les chaînes produites + lecture statique de transfers.css
- * pour le responsive. Le stockage (bucket, clé S3, URL signée) doit rester
- * invisible par défaut ; aucune action non adossée à un endpoint réel.
+ * GATE : un utilisateur envoie un fichier à une personne en le glissant puis
+ * en la choisissant par son nom, sans jamais voir ni saisir d'identifiant.
+ * Assertions sur les chaînes produites + lecture statique de transfers.css.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Transfer, TransferConsumption } from "../transfersApi";
-import { initialTransfersFilterState, type TransfersFilterContext } from "../transfersFormat";
+import type { TransfersFilterContext } from "../transfersFormat";
+import type { components } from "../openapi-schema";
 import {
-  transferDrawerBodyHtml,
+  countTransfersTabs,
+  initialTransfersViewState,
+  isTransfersViewDefaultState,
+  recipientDisplayName,
+  senderDisplayName,
+  transferCategoryLabel,
+  transferRetentionNote,
   transferStatusHtml,
+  transferTabOf,
   transfersLoadingHtml,
   transfersPageHtml,
   transfersToolbarHtml,
+  transferDrawerBodyHtml,
   uploadModalBodyHtml,
   uploadProgressHtml,
+  type StudioDirectory,
   type TransfersPageData,
+  type UploadDraft,
 } from "./transfers";
+
+type MemberRead = components["schemas"]["MemberRead"];
 
 const NOW = new Date("2026-09-15T12:00:00.000Z").getTime();
 const PROJECT_ID = "99999999-3333-4333-8333-000000000009";
 const TASK_ID = "88888888-4444-4444-8444-000000000008";
 const RECIPIENT_ID = "cccccccc-5555-4555-8555-000000000003";
+const SENDER_ID = "bbbbbbbb-2222-4222-8222-000000000002";
+
+function member(overrides: Partial<MemberRead> = {}): MemberRead {
+  return {
+    user_id: RECIPIENT_ID,
+    email: "sam@example.test",
+    display_name: "Sam",
+    role: "developer",
+    granted_by_user_id: null,
+    created_at: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const DIRECTORY: StudioDirectory = {
+  members: [
+    member(),
+    member({ user_id: SENDER_ID, email: "flo@example.test", display_name: "Flo" }),
+  ],
+  unavailable: null,
+};
+
+const NAMES = new Map([
+  [RECIPIENT_ID, "Sam"],
+  [SENDER_ID, "Flo"],
+]);
 
 function transfer(overrides: Partial<Transfer> = {}): Transfer {
   return {
     id: "aaaaaaaa-1111-4111-8111-000000000001",
     transfer_code: "TRF-ABCD1234",
-    sender_user_id: "bbbbbbbb-2222-4222-8222-000000000002",
+    sender_user_id: SENDER_ID,
     recipient_user_id: RECIPIENT_ID,
     project_id: PROJECT_ID,
     task_id: TASK_ID,
     build_id: null,
     category: "build",
-    filename: "build-studio-os.zip",
-    object_key: "studio/studio-os/2026/09/aaaa/build-studio-os.zip",
+    filename: "maquette-niveau-2.zip",
+    object_key: "studio/studio-os/2026/09/aaaa/maquette-niveau-2.zip",
     content_type: "application/zip",
-    size_bytes: 1536,
+    size_bytes: 48 * 1024 * 1024,
     sha256: "deadbeef",
     content_md5: "YWJjZA==",
     status: "ready",
-    expires_at: new Date(NOW + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    expires_at: new Date(NOW + 30 * 24 * 60 * 60 * 1000).toISOString(),
     created_at: new Date(NOW - 3600_000).toISOString(),
     uploaded_at: new Date(NOW - 3000_000).toISOString(),
     downloaded_at: null,
@@ -54,26 +93,32 @@ function transfer(overrides: Partial<Transfer> = {}): Transfer {
 
 const ctx: TransfersFilterContext = {
   now: NOW,
-  projectNameById: new Map([[PROJECT_ID, "Studio OS"]]),
+  projectNameById: new Map([[PROJECT_ID, "Jeu Phare"]]),
   taskTitleById: new Map([[TASK_ID, "Refonte UI"]]),
 };
 
 function pageData(overrides: Partial<TransfersPageData> = {}): TransfersPageData {
   return {
     transfers: [transfer()],
-    state: initialTransfersFilterState(),
+    state: initialTransfersViewState(),
     ctx,
-    projects: [{ id: PROJECT_ID, name: "Studio OS" } as TransfersPageData["projects"][number]],
+    userNameById: NAMES,
+    projects: [{ id: PROJECT_ID, name: "Jeu Phare" } as TransfersPageData["projects"][number]],
     consumption: { consumed_bytes: 512, quota_bytes: 1024, remaining_bytes: 512, project_id: null } as TransferConsumption,
+    tasks: [{ id: TASK_ID, title: "Refonte UI" } as TransfersPageData["tasks"][number]],
+    directory: DIRECTORY,
+    draft: null,
+    expert: false,
     problems: [],
     ...overrides,
   };
 }
 
 describe("transfersLoadingHtml", () => {
-  it("affiche un squelette accessible", () => {
+  it("affiche un squelette accessible, vocabulaire Fichiers", () => {
     const html = transfersLoadingHtml();
-    expect(html).toContain("Transferts");
+    expect(html).toContain("Fichiers");
+    expect(html).not.toContain("Transferts");
     expect(html).toContain('role="status"');
   });
 });
@@ -81,15 +126,35 @@ describe("transfersLoadingHtml", () => {
 describe("transfersPageHtml nominal", () => {
   const html = transfersPageHtml(pageData());
 
-  it("titre, fichier, état et action primaire d'envoi", () => {
-    expect(html).toContain("<h1>Transferts</h1>");
-    expect(html).toContain("build-studio-os.zip");
+  it("titre Fichiers, fichier, état et action primaire unique", () => {
+    expect(html).toContain("<h1>Fichiers</h1>");
+    expect(html).toContain("maquette-niveau-2.zip");
     expect(html).toContain("TRF-ABCD1234");
-    expect(html).toContain("Build");
-    expect(html).toContain("1,5 Ko");
+    expect(html).toContain("Version de test (Build)");
+    expect(html).toContain("48 Mo");
     expect(html).toContain("Disponible");
     expect(html).not.toContain("<table>");
     expect(html).toContain('id="transfer-upload-open"');
+  });
+
+  it("trois onglets En cours / Disponibles / Historique avec comptes", () => {
+    expect(html).toContain("En cours · 0");
+    expect(html).toContain("Disponibles · 1");
+    expect(html).toContain("Historique · 0");
+    expect(html).toContain('role="tablist"');
+    expect(html).not.toContain('id="transfers-status"');
+  });
+
+  it("expéditeur et destinataire nommés, aucun identifiant en texte visible", () => {
+    expect(html).toContain("De Flo");
+    expect(html).toContain("Pour Sam");
+    expect(html).not.toContain(`>${SENDER_ID}<`);
+    expect(html).not.toContain(`>${RECIPIENT_ID}<`);
+  });
+
+  it("quota en barre avec texte, pas en ligne seule", () => {
+    expect(html).toContain("<progress");
+    expect(html).toContain("disponibles");
   });
 
   it("chaque état est nommé (jamais la couleur seule)", () => {
@@ -124,83 +189,163 @@ describe("transfersPageHtml nominal", () => {
     expect(html).not.toContain("javascript:");
   });
 
-  it("propose une action de téléchargement adossée à l'endpoint réel", () => {
+  it("propose un téléchargement adossé à l'endpoint réel, erreur affichée à l'endroit du clic", () => {
     expect(html).toContain("data-transfer-download");
     expect(html).toContain("Télécharger");
+    expect(html).toContain("data-transfer-download-error");
   });
 
   it("n'expose aucune action de cycle de vie sans endpoint", () => {
-    for (const forbidden of ["Supprimer", "Réessayer", "Renvoyer", "Partager", "Prolonger", "Révoquer"]) {
+    for (const forbidden of ["Réessayer", "Renvoyer", "Partager", "Prolonger", "Révoquer"]) {
       expect(html).not.toContain(`>${forbidden}<`);
     }
-    expect(html).not.toMatch(/data-transfer-(delete|cancel|retry|share|revoke|extend)/);
+    expect(html).not.toMatch(/data-transfer-(cancel|retry|share|revoke|extend)/);
   });
 });
 
 describe("transfersPageHtml états", () => {
-  it("état vide : explication + CTA d'envoi uniquement", () => {
+  it("état vide : composant partagé + CTA d'envoi uniquement", () => {
     const html = transfersPageHtml(pageData({ transfers: [], projects: [] }));
-    expect(html).toContain("Les transferts permettent d'échanger des fichiers via Studi'OS.");
-    expect(html).toContain("data-transfer-upload-open");
+    expect(html).toContain("Aucun fichier");
+    expect(html).toContain('id="transfers-empty-upload"');
+    expect(html).toContain('role="status"');
     expect(html).not.toContain("transfers-toolbar");
   });
 
-  it("aucun résultat : état dédié, liste principale conservée", () => {
+  it("aucun résultat : état dédié, onglets conservés", () => {
     const html = transfersPageHtml(
-      pageData({ state: { ...initialTransfersFilterState(), query: "introuvable" } }),
+      pageData({ state: { ...initialTransfersViewState(), query: "introuvable" } }),
     );
-    expect(html).toContain("Aucun transfert ne correspond");
+    expect(html).toContain("Aucun fichier ne correspond");
+    expect(html).toContain('role="tablist"');
   });
 
   it("signale des données secondaires partielles sans casser la liste", () => {
     const html = transfersPageHtml(pageData({ problems: ["projets indisponibles (HTTP 500)"] }));
     expect(html).toContain("Données partielles");
-    expect(html).toContain("build-studio-os.zip");
+    expect(html).toContain("maquette-niveau-2.zip");
+  });
+
+  it("signale un annuaire ou un quota indisponible sans inventer", () => {
+    const html = transfersPageHtml(
+      pageData({
+        consumption: null,
+        directory: { members: [], unavailable: "Annuaire des membres indisponible." },
+        problems: ["quota indisponible (HTTP 500)", "Annuaire des membres indisponible."],
+      }),
+    );
+    expect(html).toContain("Quota indisponible pour le moment");
+    expect(html).toContain("Annuaire des membres indisponible");
+  });
+});
+
+describe("onglets", () => {
+  const all = [
+    transfer({ id: "a", status: "created", uploaded_at: null }),
+    transfer({ id: "b", status: "uploading", uploaded_at: null }),
+    transfer({ id: "c", status: "ready" }),
+    transfer({ id: "d", status: "downloaded" }),
+    transfer({ id: "e", status: "ready", expires_at: new Date(NOW - 1000).toISOString() }),
+    transfer({ id: "f", status: "deleted" }),
+  ];
+
+  it("répartit created/uploading, ready/downloaded, expirés/supprimés", () => {
+    expect(transferTabOf(all[0]!, NOW)).toBe("ongoing");
+    expect(transferTabOf(all[1]!, NOW)).toBe("ongoing");
+    expect(transferTabOf(all[2]!, NOW)).toBe("available");
+    expect(transferTabOf(all[3]!, NOW)).toBe("available");
+    expect(transferTabOf(all[4]!, NOW)).toBe("history");
+    expect(transferTabOf(all[5]!, NOW)).toBe("history");
+  });
+
+  it("compte chaque onglet", () => {
+    expect(countTransfersTabs(all, NOW)).toEqual({ ongoing: 2, available: 2, history: 2 });
+  });
+
+  it("l'état par défaut est Disponibles, réinitialisable", () => {
+    expect(initialTransfersViewState().tab).toBe("available");
+    expect(isTransfersViewDefaultState(initialTransfersViewState())).toBe(true);
+    expect(
+      isTransfersViewDefaultState({ ...initialTransfersViewState(), tab: "history" }),
+    ).toBe(false);
+  });
+});
+
+describe("noms des personnes", () => {
+  it("expéditeur nommé, inconnu = repli générique sans UUID", () => {
+    expect(senderDisplayName(transfer(), NAMES)).toBe("Flo");
+    expect(senderDisplayName(transfer(), new Map())).toBe("Un membre de l'équipe");
+  });
+
+  it("destinataire : Toute l'équipe par défaut, sinon un nom", () => {
+    expect(recipientDisplayName(transfer({ recipient_user_id: null }), NAMES)).toBe("Toute l'équipe");
+    expect(recipientDisplayName(transfer(), NAMES)).toBe("Sam");
+    expect(recipientDisplayName(transfer(), new Map())).toBe("Un membre de l'équipe");
+  });
+
+  it("vocabulaire des catégories et conservation", () => {
+    expect(transferCategoryLabel("build")).toBe("Version de test (Build)");
+    expect(transferCategoryLabel("temporary")).toBe("Temporaire");
+    expect(transferRetentionNote("temporary")).toContain("7 jours");
+    expect(transferRetentionNote("build")).toContain("30 jours");
   });
 });
 
 describe("toolbar", () => {
-  it("recherche et filtres locaux explicites, options françaises", () => {
-    const html = transfersToolbarHtml([transfer()], initialTransfersFilterState(), 1, ctx);
+  it("recherche et puces locales, options françaises", () => {
+    const html = transfersToolbarHtml([transfer()], initialTransfersViewState(), 1, ctx);
     expect(html).toContain('role="search"');
-    expect(html).toContain("Tous les états");
-    expect(html).toContain("Toutes les catégories");
+    expect(html).toContain("Toutes catégories");
+    expect(html).toContain("Version de test (Build, 30 jours)");
     expect(html).toContain("Tous les projets");
-    expect(html).toContain("Studio OS");
+    expect(html).toContain("Jeu Phare");
     expect(html).toContain("recherche et filtres locaux");
-    expect(html).toContain("1 transfert affiché sur 1 chargé");
+    expect(html).toContain("1 fichier affiché sur 1 chargé");
+    expect(html).toContain('aria-pressed="true"');
   });
 });
 
 describe("transferDrawerBodyHtml", () => {
-  const html = transferDrawerBodyHtml(transfer(), ctx);
+  const html = transferDrawerBodyHtml(transfer(), ctx, NAMES);
 
-  it("informations métier prioritaires, en français", () => {
-    expect(html).toContain("build-studio-os.zip");
+  it("informations métier prioritaires, en français, personnes nommées", () => {
+    expect(html).toContain("maquette-niveau-2.zip");
     expect(html).toContain("Catégorie");
-    expect(html).toContain("Expéditeur");
-    expect(html).toContain("Destinataire");
+    expect(html).toContain("Envoyé par");
+    expect(html).toContain("Flo");
+    expect(html).toContain("Pour");
+    expect(html).toContain("Sam");
     expect(html).toContain("Expiration");
   });
 
-  it("replie les informations techniques et n'expose aucun secret", () => {
-    expect(html).toContain("<details");
-    expect(html).toContain("Informations techniques");
-    expect(html).toContain("Référence de stockage");
-    expect(html).toContain("deadbeef");
-    expect(html).not.toContain("X-Amz");
-    expect(html).not.toContain("download_url");
-    expect(html).not.toContain("token");
+  it("mentionne la conservation du fichier", () => {
+    expect(transferDrawerBodyHtml(transfer({ category: "temporary" }), ctx, NAMES)).toContain(
+      "supprimé automatiquement au bout de 7 jours",
+    );
   });
 
-  it("rappelle les droits de suppression et les actions non disponibles", () => {
-    expect(html).toContain("La suppression est réservée à l'expéditeur et aux administrateurs");
-    expect(html).toContain("Annulation, prolongation et renvoi ne sont pas proposés");
+  it("mode Simple : aucune information technique, aucun identifiant", () => {
+    expect(html).not.toContain("<details");
+    expect(html).not.toContain("Informations techniques");
+    expect(html).not.toContain("studio/studio-os/2026/09");
+    expect(html).not.toContain("deadbeef");
+    expect(html).not.toContain(SENDER_ID);
+    expect(html).not.toContain(RECIPIENT_ID);
   });
 
-  it("n'expose le téléchargement que pour un objet disponible", () => {
+  it("mode Expert : détails techniques repliés, droits rappelés", () => {
+    const expert = transferDrawerBodyHtml(transfer(), ctx, NAMES, null, true);
+    expect(expert).toContain("<details");
+    expect(expert).toContain("Informations techniques");
+    expect(expert).toContain("Référence de stockage");
+    expect(expert).toContain("deadbeef");
+    expect(expert).toContain("La suppression est réservée à l'expéditeur et aux administrateurs");
+    expect(expert).toContain("Annulation, prolongation et renvoi ne sont pas proposés");
+  });
+
+  it("n'expose le téléchargement que pour un fichier disponible", () => {
     expect(html).toContain("data-transfer-download");
-    const draft = transferDrawerBodyHtml(transfer({ status: "created", uploaded_at: null }), ctx);
+    const draft = transferDrawerBodyHtml(transfer({ status: "created", uploaded_at: null }), ctx, NAMES);
     expect(draft).toContain("Téléchargement indisponible");
     expect(draft).not.toContain("data-transfer-download");
   });
@@ -210,27 +355,66 @@ describe("transferDrawerBodyHtml", () => {
       status: "downloaded",
       downloaded_at: new Date(NOW).toISOString(),
     });
-    expect(transferDrawerBodyHtml(stamped, ctx)).toContain("Téléchargé le");
-    expect(transferDrawerBodyHtml(stamped, ctx)).not.toContain("<dt>Téléchargé le</dt><dd>—</dd>");
-    expect(transferDrawerBodyHtml(transfer(), ctx)).toContain("<dt>Téléchargé le</dt><dd>—</dd>");
+    expect(transferDrawerBodyHtml(stamped, ctx, NAMES)).toContain("Téléchargé le");
+    expect(transferDrawerBodyHtml(stamped, ctx, NAMES)).not.toContain("<dt>Téléchargé le</dt><dd>—</dd>");
+    expect(transferDrawerBodyHtml(transfer(), ctx, NAMES)).toContain("<dt>Téléchargé le</dt><dd>—</dd>");
   });
 });
 
 describe("uploadModalBodyHtml", () => {
-  const html = uploadModalBodyHtml(pageData().projects, pageData().consumption);
+  const html = uploadModalBodyHtml(pageData().projects, pageData().consumption, DIRECTORY, pageData().tasks, null);
 
-  it("champ fichier labellisé, destinataire honnête, catégorie, quota advisory", () => {
+  it("glisser-déposer + bouton clavier, quota en barre", () => {
+    expect(html).toContain("data-dropzone");
+    expect(html).toContain("Glissez un fichier ici");
+    expect(html).toContain("Choisissez un fichier");
     expect(html).toContain('type="file"');
-    expect(html).toContain('for="transfer-file"');
-    expect(html).toContain("Destinataire");
-    expect(html).toContain("L'identifiant du compte");
-    expect(html).toContain("Quota :");
-    expect(html).toContain("512 octets restants");
+    expect(html).toContain("<progress");
+    expect(html).toContain("disponibles");
+  });
+
+  it("destinataire par nom, Toute l'équipe par défaut, aucun identifiant à saisir", () => {
+    expect(html).toContain("Pour qui ?");
+    expect(html).toContain("Toute l'équipe");
+    expect(html).toContain(">Sam<");
+    expect(html).toContain(">Flo<");
+    expect(html).not.toContain("Identifiant du compte");
+    expect(html).not.toContain(`>${RECIPIENT_ID}<`);
+    expect(html).not.toMatch(/name="recipient_user_id"[^>]*type="text"/);
+    expect(html).toContain('type="submit">Envoyer le fichier<');
+  });
+
+  it("tâche facultative et catégorie au vocabulaire Atelier", () => {
+    expect(html).toContain('name="task_id"');
+    expect(html).toContain("Aucune (ne pas lier de tâche)");
+    expect(html).toContain("Refonte UI");
+    expect(html).toContain("Version de test (Build, 30 jours)");
+  });
+
+  it("reprise : réessai prévu, brouillon restauré", () => {
+    expect(html).toContain("data-upload-retry");
+    const draft: UploadDraft = {
+      recipientId: RECIPIENT_ID,
+      projectId: PROJECT_ID,
+      taskId: TASK_ID,
+      category: "temporary",
+      fileName: "notes.pdf",
+    };
+    const resumed = uploadModalBodyHtml(pageData().projects, pageData().consumption, DIRECTORY, pageData().tasks, draft);
+    expect(resumed).toContain("Dernier fichier : notes.pdf");
+    expect(resumed).toContain("selected");
+  });
+
+  it("annuaire indisponible : signalé, diffusion conservée", () => {
+    const html = uploadModalBodyHtml(pageData().projects, null, { members: [], unavailable: "Annuaire indisponible." }, [], null);
+    expect(html).toContain("Annuaire indisponible");
+    expect(html).toContain("Toute l'équipe");
+    expect(html).toContain("Quota indisponible pour le moment");
   });
 
   it("gère l'absence de projets sans casser le formulaire", () => {
-    const html = uploadModalBodyHtml([], null);
-    expect(html).toContain("bucket partagé");
+    const html = uploadModalBodyHtml([], null, DIRECTORY, [], null);
+    expect(html).toContain("fichiers du studio");
     expect(html).toContain('type="file"');
   });
 });
@@ -251,15 +435,29 @@ describe("échappement", () => {
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
   });
+
+  it("échappe un nom de membre hostile", () => {
+    const hostile = new Map([[RECIPIENT_ID, "<img src=x onerror=alert(1)>"]]);
+    const html = transfersPageHtml(pageData({ userNameById: hostile }));
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img");
+  });
 });
 
 describe("transfers.css", () => {
   const css = readFileSync(join(__dirname, "transfers.css"), "utf-8");
 
-  it("prévoit le mobile 375, la réduction de mouvement et aucun global", () => {
+  it("prévoit dropzone, mobile 375, réduction de mouvement et aucun global", () => {
     expect(css).toContain("@media (max-width: 640px)");
     expect(css).toContain("prefers-reduced-motion");
-    expect(css).not.toContain("body {");
+    expect(css).toContain(".transfer-dropzone");
     expect(css).toContain(".transfer-row");
+    expect(css).not.toContain("body {");
+  });
+
+  it("aucune couleur ni radius en dur (tout vient de src/ds via var())", () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/border-radius\s*:\s*[^v\s]/);
+    expect(css).toContain("var(--ds-radius-");
   });
 });

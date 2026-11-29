@@ -137,3 +137,55 @@
   gap: var(--ds-space-2);
 }
 
+/* Zone de dépôt : geste principal, bouton « Choisir » comme équivalent clavier. */
+.transfer-dropzone {
+  border: 2px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  padding: var(--ds-space-6) var(--ds-space-4);
+  display: grid;
+  gap: var(--ds-space-2);
+  justify-items: center;
+  text-align: center;
+}
+
+.transfer-dropzone.is-dragover {
+  border-color: var(--ds-info);
+  background: var(--ds-info-soft);
+}
+
+.transfer-dropzone-title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+}
+
+.transfer-dropzone:focus-visible {
+  outline: 2px solid var(--ds-info);
+  outline-offset: 2px;
+}
+
+/* Puces de filtre (catégorie, projet) : ds-btn + aria-pressed, jamais la couleur seule. */
+.transfer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+/* Quota en barre DS, au-dessus de la liste comme dans la maquette. */
+.transfer-quota {
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+/* Erreur de téléchargement à l'endroit du clic : invisible quand vide. */
+.transfer-row [data-transfer-download-error]:empty,
+.transfer-drawer-summary [data-transfer-download-error]:empty {
+  display: none;
+}
+
+.transfer-row [data-transfer-download-error],
+.transfer-drawer-summary [data-transfer-download-error] {
+  margin: 0;
+  max-width: 320px;
+}
+
