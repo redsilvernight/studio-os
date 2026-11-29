@@ -25,6 +25,10 @@ import {
   reviewHeroHtml,
   reviewFiltersHtml,
   reviewQueueHtml,
+  validateReason,
+  REASON_REQUIRED_MESSAGE,
+  reasonDialogBodyHtml,
+  filterOptionVisible,
   decisionHtml,
   decisionsHtml,
   sortDecisions,
@@ -227,11 +231,12 @@ describe("Labels FR (source unique)", () => {
     expect(REVIEW_KIND_LABEL.roadmap_proposal).toBe("Proposition de plan");
   });
 
-  it("les six types partagent libellé et impact", () => {
+  it("les six types partagent libellé et phrase d'effet (sans préfixe générique)", () => {
     const kinds = Object.keys(REVIEW_KIND_LABEL) as Kind[];
     expect(kinds).toHaveLength(6);
     for (const kind of kinds) {
-      expect(REVIEW_IMPACT[kind]).toMatch(/^Impact : /);
+      expect(REVIEW_IMPACT[kind].length).toBeGreaterThan(10);
+      expect(REVIEW_IMPACT[kind]).not.toMatch(/^Impact : /);
       expect(["decide", "signal"]).toContain(REVIEW_CHANNEL[kind]);
     }
   });
@@ -390,9 +395,9 @@ describe("reviewCardActions — au plus deux actions par carte", () => {
     expect(html.match(/<button[^>]*disabled/g) ?? []).toHaveLength(2);
   });
 
-  it("décision : Accepter / Remplacer, réservé au rôle admin (DEC-0098)", () => {
+  it("décision : Accepter / Refuser, réservé au rôle admin (DEC-0098)", () => {
     const card = firstCard(decisionProposalItem());
-    expect(reviewCardActions(card, true, true).map((action) => action.label)).toEqual(["Accepter", "Écarter la proposition"]);
+    expect(reviewCardActions(card, true, true).map((action) => action.label)).toEqual(["Accepter", "Refuser"]);
     expect(reviewCardActions(card, true, true)[0]!.attribute).toBe('data-decision-accept="rw2"');
     expect(reviewCardActions(card, true, false).every((action) => action.disabled === true)).toBe(true);
     expect(reviewCardHtml(card, true, false)).toContain("Réservé au rôle admin");
@@ -430,14 +435,15 @@ describe("reviewCardActions — au plus deux actions par carte", () => {
 });
 
 describe("reviewCardHtml — une structure pour les six types", () => {
-  it.each(KIND_CASES)("$kind : libellé, point de couleur, contexte, impact, détails repliés", ({ kind, queue }) => {
+  it.each(KIND_CASES)("$kind : libellé, point de couleur, contexte, effet, détails repliés", ({ kind, queue }) => {
     const html = reviewCardHtml(firstCard(queue), true, true);
     expect(html).toContain('class="ds-card review-card"');
     expect(html).toContain(`data-kind="${kind}"`);
     expect(html).toContain(REVIEW_KIND_LABEL[kind]);
     expect(html).toMatch(/<span class="review-card-dot" data-tone="[a-z]+"/);
     expect(html).toContain('<p class="review-card-context">');
-    expect(html).toContain("Impact : ");
+    expect(html).toContain(REVIEW_IMPACT[kind]);
+    expect(html).not.toContain("Impact : ");
     expect(html).toContain("<summary>Détails techniques</summary>");
     expect(html).not.toMatch(/\sstyle\s*=/i);
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
@@ -485,7 +491,7 @@ describe("héros de la file", () => {
     expect(html).toContain("&lt;script&gt;interdit&lt;/script&gt;");
     expect(html).toContain('data-decision-accept="rw2"');
     expect(html).toContain('data-decision-supersede="rw2"');
-    expect(html).toContain("Écarter la proposition");
+    expect(html).toContain("Refuser");
     expect(html).toContain(`href="#/projets/${P1}"`);
     expect(html).not.toContain("Contenu indisponible");
   });
@@ -525,12 +531,15 @@ describe("reviewQueueHtml — boîte de réception", () => {
     expect(new Set(rendered).size).toBe(rendered.length);
   });
 
-  it("filtre À décider : seuls les objets résolubles ici", () => {
+  it("filtre À décider : seuls les objets résolubles ici, héros = le plus récent", () => {
     const html = reviewQueueHtml(inboxQueue(), { authed: true, isAdmin: true, filter: "decide" });
     const kinds = (html.match(/data-kind="[^"]+"/g) ?? []).map((match) => match.slice(11, -1));
-    expect(new Set(kinds)).toEqual(new Set(["ai_work_review", "roadmap_proposal"]));
+    expect(new Set(kinds)).toEqual(new Set(["ai_work_review", "decision_proposal"]));
+    // Le héros promeut le plus récent à décider (la révision de plan 10:00),
+    // pas systématiquement la proposition de décision.
+    expect(html).toContain("Approuver la révision 2 du plan");
     expect(html).toContain("Choisir le moteur de rendu");
-    expect(kinds).not.toContain("decision_proposal");
+    expect(kinds).not.toContain("roadmap_proposal");
     expect(html).toContain('data-review-filter="decide"');
   });
 
@@ -648,12 +657,12 @@ describe("decisionHtml", () => {
     expect(decisionHtml(decision(), true, true)).not.toContain("Dernière décision");
   });
 
-  it("proposed, admin : Accepter et Remplacer disponibles (DEC-0098)", () => {
+  it("proposed, admin : Accepter et Refuser disponibles (DEC-0098)", () => {
     const html = decisionHtml(decision("d1", "proposed"), true, true);
     expect(html).toContain('data-decision-accept="d1"');
     expect(html).toContain("Accepter");
     expect(html).toContain('data-decision-supersede="d1"');
-    expect(html).toContain("Écarter la proposition");
+    expect(html).toContain("Refuser");
     expect(html).not.toContain("disabled");
   });
 
@@ -762,29 +771,60 @@ describe("historique : tri, filtre, pagination", () => {
 });
 
 describe("createDecisionFormHtml", () => {
-  it("champs FR obligatoires + projet optionnel en global", () => {
-    const html = createDecisionFormHtml(true, undefined, "user-uuid");
+  const lists = {
+    projects: [{ id: P1, name: "Site vitrine" }],
+    tasks: [{ id: T1, project_id: P1, title: "Formulaire de contact" }],
+  };
+
+  it("champs FR : sélecteurs avec recherche, titre, contenu, proposée par vous", () => {
+    const html = createDecisionFormHtml(true, undefined, A1);
+    expect(html).toContain("Rechercher un projet");
     expect(html).toContain("Projet (facultatif)");
-    expect(html).toContain("Tâche (facultative)");
+    expect(html).toContain("Rechercher une tâche");
+    expect(html).toContain("Tâche liée (facultatif)");
     expect(html).toContain("Titre");
     expect(html).toContain("Contenu");
-    expect(html).toContain("Proposé par");
-    expect(html).toContain("Identifiant du proposant");
+    expect(html).toContain("Proposée par vous");
     expect(html).toContain("Créer la décision");
     expect(html).toContain("Annuler");
     expect(html).toContain("idempotency_key");
+    expect(html).toContain(`name="proposed_by_id" value="${A1}"`);
+  });
+  it("aucun champ UUID à saisir : ni texte d'identifiant, ni menu Proposé par", () => {
+    const html = createDecisionFormHtml(true, undefined, A1, lists);
+    expect(html).not.toContain("Collez l'identifiant");
+    expect(html).not.toContain("Identifiant du proposant");
+    expect(html).not.toContain("Proposé par");
+    expect(html).not.toMatch(/<select[^>]*name="proposed_by_type"/);
+    expect(html).toContain('type="hidden" name="proposed_by_type" value="user"');
+    expect(html).toContain(`<option value="${P1}">Site vitrine</option>`);
+    expect(html).toContain(`<option value="${T1}" data-project="${P1}">Formulaire de contact</option>`);
   });
 
-  it("projectId fixé : affiché, pas de champ input", () => {
-    const html = createDecisionFormHtml(true, P1, "user-uuid");
-    expect(html).toContain("Projet:");
-    expect(html).toContain(P1);
-    expect(html).not.toContain('name="project_id"');
+  it("projectId fixé : projet lié à la page, sans sélecteur de projet", () => {
+    const html = createDecisionFormHtml(true, P1, A1, lists);
+    expect(html).toContain("la page courante");
+    expect(html).toContain(`name="project_id" value="${P1}"`);
+    expect(html).not.toContain("Rechercher un projet");
+    expect(html).toContain(`data-project="${P1}"`);
+  });
+
+  it("proposant non identifiable : création impossible, sans formulaire", () => {
+    const html = createDecisionFormHtml(true, undefined, "not-a-uuid");
+    expect(html).toContain("Création impossible");
+    expect(html).not.toContain("Créer la décision");
   });
 
   it("lecture seule : bouton submit disabled", () => {
-    const html = createDecisionFormHtml(false, undefined, "user-uuid");
+    const html = createDecisionFormHtml(false, undefined, A1);
     expect(html).toContain("disabled");
+  });
+
+  it("filterOptionVisible : recherche insensible à la casse, vide = tout", () => {
+    expect(filterOptionVisible("Site vitrine", "")).toBe(true);
+    expect(filterOptionVisible("Site vitrine", "site")).toBe(true);
+    expect(filterOptionVisible("Site vitrine", "VITRINE")).toBe(true);
+    expect(filterOptionVisible("Site vitrine", "blog")).toBe(false);
   });
 });
 
@@ -795,10 +835,45 @@ describe("decisionsTabsHtml", () => {
     expect(html).toContain('role="tabpanel"');
     expect(html).toContain('id="decisions-main-tab-review"');
     expect(html).toContain('id="decisions-main-tab-decisions"');
-    expect(html).toContain("À valider");
+    expect(html).toContain("À traiter");
     expect(html).toContain("Historique des décisions");
+    // Un seul nom par contenu : l'onglet ne reprend pas le titre de page.
+    expect(html).not.toContain(">À valider<");
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(html).toContain("hidden");
+  });
+});
+
+describe("motif obligatoire (GATE fiche 27)", () => {
+  it("validateReason : vide ou blanc refusé, phrase acceptée", () => {
+    expect(validateReason("")).toBe(REASON_REQUIRED_MESSAGE);
+    expect(validateReason("   ")).toBe(REASON_REQUIRED_MESSAGE);
+    expect(validateReason("Le plan manque de cas limites.")).toBeNull();
+  });
+
+  it("reasonDialogBodyHtml : champ requis, erreur d'annonce, pas de popup native", () => {
+    const html = reasonDialogBodyHtml({ intro: "Pourquoi ?", fieldId: "reason-test", confirmLabel: "Confirmer" });
+    expect(html).toContain('name="reason"');
+    expect(html).toContain("required");
+    expect(html).toContain("Motif");
+    expect(html).toContain("Confirmer");
+    expect(html).toContain("Annuler");
+    expect(html).toContain('data-reason-error');
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain("prompt(");
+    expect(html).not.toContain("confirm(");
+  });
+
+  it("retouche IA : le bouton porte l'action, la modale porte le motif", () => {
+    const actions = reviewCardActions(firstCard(aiWorkItem()), true, true);
+    expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander des modifications"]);
+    expect(reasonDialogBodyHtml({ intro: "x", fieldId: "f", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
+  });
+
+  it("refus décision : libellé Refuser, statut final Remplacée documenté", () => {
+    expect(DECISION_STATUS_LABEL.superseded).toBe("Remplacée");
+    const html = reasonDialogBodyHtml({ intro: "x", fieldId: "f", confirmLabel: "Confirmer le refus" });
+    expect(html).toContain("Écart contrat");
   });
 });
 

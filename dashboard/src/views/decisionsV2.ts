@@ -3,17 +3,30 @@
  * (boîte de réception « À valider ») et l'historique des décisions durables.
  *
  * Deux onglets distincts :
- *   - "À valider" : boîte de réception de la file d'attente agrégée
+ *   - "À traiter" : boîte de réception de la file d'attente agrégée
  *     (ai_work_review, decision_proposal, roadmap_proposal, resource_conflict,
  *     build_failure, pr_ready). Les six types partagent UNE structure de carte :
- *     libellé humain, point de couleur, une ligne de contexte, un impact. Un
- *     objet n'apparaît qu'une fois (proposition + révisions d'un même plan
- *     regroupées sur une carte « Révision N du plan »), au plus deux actions par
- *     carte, et rien de technique visible par défaut (C2) : type brut, commit,
- *     branches et identifiants restent dans « Détails techniques » repliés.
- *     Filtres Tous / À décider / Signaux, tri requested_at décroissant.
- *   - "Décisions" : liste des décisions enregistrées (proposed/accepted/
- *     superseded) avec création en modale (POST /decisions + Idempotency-Key).
+ *     libellé humain, point de couleur, une ligne de contexte, une phrase
+ *     d'effet courte. Un objet n'apparaît qu'une fois (proposition +
+ *     révisions d'un même plan regroupées sur une carte « Révision N du plan »),
+ *     au plus deux actions par carte, et rien de technique visible par défaut
+ *     (C2) : type brut, commit, branches et identifiants restent dans
+ *     « Détails techniques » repliés. Filtres Tous / À décider / À surveiller,
+ *     tri requested_at décroissant. Le héros promeut l'objet à décider le plus
+ *     récent, quel que soit son type.
+ *   - "Historique des décisions" : liste des décisions enregistrées
+ *     (proposed/accepted/superseded) avec création en modale (POST /decisions
+ *     + Idempotency-Key). La création ne demande aucun identifiant : projet et
+ *     tâche se choisissent dans des sélecteurs avec recherche, le proposant
+ *     est l'utilisateur courant.
+ *
+ * Refus et retouches : « Refuser » (proposition de décision) et « Demander
+ * une retouche » (travail IA) exigent un motif écrit saisi dans une modale
+ * accessible (ds, focus piégé, Échap = annuler). ÉCART CONTRAT (fiches 27) :
+ * ni POST /decisions/{id}/supersede ni PATCH /ai-work/{id} ne prévoient un
+ * champ motif, et aucun statut « Refusée » n'existe côté serveur (seuls
+ * proposed/accepted/superseded) : le motif est donc exigé côté UI mais n'est
+ * ni transmis ni persisté ; le refus reste enregistré comme « Remplacée ».
  *
  * Liens vers Agents (#/equipe-ia/<id>), Tâches (#/taches/<id>), Projets
  * (#/projets/<id>) et Roadmap quand les IDs sont fiables. Aucun bouton
@@ -46,7 +59,7 @@ import {
   dsAgentBadge,
   type DsTechRow,
 } from "../ds/ds";
-import { resolveReview, type ReviewResolution } from "../reviewApi";
+import { resolveReview } from "../reviewApi";
 import { agentLabel, projectLabel } from "../actorNames";
 import { describeError, esc, fmtTime, newUuid } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SOURCE, UI_LABEL } from "../language";
@@ -153,14 +166,14 @@ export const REVIEW_FILTERS: ReadonlyArray<{ id: ReviewFilter; label: string }> 
   { id: "signal", label: "À surveiller" },
 ];
 
-/** Ce que la décision change, en une ligne, pour chaque type de la file. */
+/** Une phrase d'effet courte par carte : ce que l'action change, sans jargon. */
 export const REVIEW_IMPACT: Record<ReviewQueueItem["kind"], string> = {
-  ai_work_review: "Impact : approuver publie le travail dans la tâche liée ; demander des modifications le renvoie à l'agent.",
-  decision_proposal: "Impact : la décision devient la référence du dossier, et reste remplaçable ensuite.",
-  roadmap_proposal: "Impact : le plan attend une relecture ; aucune étape n'est modifiée avant approbation.",
-  resource_conflict: "Impact : risque d'écrasement sur le fichier partagé. Signal de 24 h, aucun état à trancher.",
-  build_failure: "Impact : la fusion reste bloquée tant que le build échoue. Aucun état de build à trancher ici.",
-  pr_ready: "Impact : à relire avant fusion. Le signal disparaît à la fusion, rien à trancher ici.",
+  ai_work_review: "Approuver publie le travail dans la tâche ; demander une retouche le renvoie à l'agent.",
+  decision_proposal: "Accepter en fait la référence du dossier ; refuser l'écarte.",
+  roadmap_proposal: "Le plan attend votre relecture ; rien ne change avant approbation.",
+  resource_conflict: "Deux personnes modifient le même fichier ; aucun état à trancher ici.",
+  build_failure: "La fusion reste bloquée tant que le build échoue.",
+  pr_ready: "À relire avant fusion ; le signal disparaît à la fusion.",
 };
 
 /** Où l'objet se résout réellement : honnête, jamais un bouton générique. */
@@ -277,7 +290,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
       const allowed = authed && isAdmin;
       return [
         { label: "Accepter", element: "button", attribute: `data-decision-accept="${esc(item.id)}"`, variant: "primary", disabled: !allowed },
-        { label: "Écarter la proposition", element: "button", attribute: `data-decision-supersede="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
+        { label: "Refuser", element: "button", attribute: `data-decision-supersede="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
       ];
     }
     case "roadmap_proposal": {
@@ -298,7 +311,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
       ];
     }
     default: {
-      // Signaux : aucune transition n'existe. On offre les deux sorties
+      // Signaux (« À surveiller ») : aucune transition n'existe. On offre les deux sorties
       // possibles (le projet, la tâche liée) et la carte le dit.
       const links: ReviewAction[] = [];
       if (item.project_id) {
@@ -446,7 +459,7 @@ export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boole
     `</section>`;
 }
 
-/** Filtres Tous / À décider / Signaux, avec le compte réel de chaque vue. */
+/** Filtres Tous / À décider / À surveiller, avec le compte réel de chaque vue. */
 export function reviewFiltersHtml(
   cards: readonly ReviewCard[],
   filter: ReviewFilter,
@@ -541,7 +554,7 @@ function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
       ? `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-decision-accept="${esc(decision.id)}"${disabled}>Accepter</button>`
       : "") +
     (canSupersede
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}" data-decision-current="${esc(decision.status)}"${disabled}>${decision.status === "proposed" ? "Écarter la proposition" : "Remplacer"}</button>`
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}" data-decision-current="${esc(decision.status)}"${disabled}>${decision.status === "proposed" ? "Refuser" : "Remplacer"}</button>`
       : "") +
     hint +
     `</div>`
@@ -569,7 +582,7 @@ function reviewFilterEmpty(filter: ReviewFilter): { title: string; message: stri
   if (filter === "decide") {
     return { title: "Rien à décider", message: "Aucun travail IA, aucune décision et aucun plan n'attend de validation." };
   }
-  return { title: "Aucun signal", message: "Aucun conflit, build en échec ou PR ouverte sur la fenêtre récente." };
+  return { title: "Rien à surveiller", message: "Aucun conflit, build en échec ou demande de fusion sur la fenêtre récente." };
 }
 
 /**
@@ -582,7 +595,7 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
   // Sur la page globale, un lien de sortie pointerait vers elle-même : il
   // n'existe que dans l'espace projet.
   const seeAll = projectId !== undefined ? { label: "Voir la file globale", href: "#/a-valider" } : undefined;
-  const open = `<section class="review-section review-inbox" aria-label=UI_LABEL.toReview>`;
+  const open = `<section class="review-section review-inbox" aria-label="À valider">`;
 
   if (error !== undefined) {
     return `${open}<div class="ds-notice ds-notice--danger" role="alert"><strong>File « À valider » indisponible.</strong>${esc(error)}</div></section>`;
@@ -598,9 +611,9 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
   }
 
   const visible = cards.filter((card) => filter === "all" || card.channel === filter);
-  // Le héros promeut le premier objet à décider ; il est retiré de la file
-  // pour qu'un objet n'apparaisse qu'une fois.
-  const hero = visible.find((card) => card.kind === "decision_proposal") ?? visible.find((card) => card.channel === "decide") ?? null;
+  // Le héros promeut l'objet à décider le plus récent, quel que soit son
+  // type ; il est retiré de la file pour qu'un objet n'apparaisse qu'une fois.
+  const hero = visible.find((card) => card.channel === "decide") ?? null;
   const listed = hero === null ? visible : visible.filter((card) => card.key !== hero.key);
   const filters = reviewFiltersHtml(cards, filter, seeAll);
 
@@ -773,24 +786,116 @@ export function decisionsHtml(
 
 /** ------------------- MODALE CRÉATION DECISION ------------------- */
 
+/** Option de sélecteur : projets et tâches se choisissent par nom, jamais par UUID. */
+export interface DecisionFormProject {
+  id: string;
+  name: string;
+}
+
+export interface DecisionFormTask {
+  id: string;
+  project_id: string;
+  title: string;
+}
+
+export interface DecisionFormLists {
+  projects: DecisionFormProject[];
+  tasks: DecisionFormTask[];
+}
+
+/** Projets et tâches pour les sélecteurs : best-effort, jamais bloquant. */
+async function fetchDecisionFormLists(client: StudioClient): Promise<DecisionFormLists> {
+  const empty: DecisionFormLists = { projects: [], tasks: [] };
+  try {
+    const [projectsResult, tasksResult] = await Promise.all([
+      client.GET("/api/v1/projects"),
+      client.GET("/api/v1/tasks", { params: { query: { limit: 100, offset: 0 } } }),
+    ]);
+    return {
+      projects:
+        projectsResult.response.ok && Array.isArray(projectsResult.data)
+          ? (projectsResult.data as DecisionFormProject[]).map((p) => ({ id: p.id, name: p.name }))
+          : [],
+      tasks:
+        tasksResult.response.ok && Array.isArray(tasksResult.data)
+          ? (tasksResult.data as DecisionFormTask[]).map((t) => ({ id: t.id, project_id: t.project_id, title: t.title }))
+          : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/** Une option reste visible quand son libellé contient la recherche (insensible à la casse). */
+export function filterOptionVisible(label: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return q === "" || label.toLowerCase().includes(q);
+}
+
+function decisionProjectOptions(projects: readonly DecisionFormProject[]): string {
+  return [...projects]
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`)
+    .join("");
+}
+
+function decisionTaskOptions(tasks: readonly DecisionFormTask[]): string {
+  return [...tasks]
+    .sort((a, b) => a.title.localeCompare(b.title, "fr"))
+    .map((task) => `<option value="${esc(task.id)}" data-project="${esc(task.project_id)}">${esc(task.title)}</option>`)
+    .join("");
+}
+
 export function createDecisionFormHtml(
   authed: boolean,
   projectId: string | undefined,
   proposerId: string,
+  lists: DecisionFormLists = { projects: [], tasks: [] },
 ): string {
+  // Le proposant est l'utilisateur courant : sans identifiant utilisable,
+  // aucune saisie manuelle n'est proposée (fini le champ UUID).
+  if (!isUuid(proposerId)) {
+    return `<div class="ds-notice ds-notice--danger" role="alert"><strong>Création impossible.</strong> Votre jeton ne porte pas d'identifiant utilisateur.</div>`;
+  }
   const projectField =
     projectId !== undefined
-      ? `<span class="meta">Projet: <code class="mono">${esc(projectId)}</code></span>`
-      : dsField("decision-project_id", "Projet (facultatif)", `<input class="ds-input" id="FIELD" name="project_id" type="text" placeholder="Collez l'identifiant du projet" />`, "Laissez vide pour une décision globale.");
+      ? `<input type="hidden" name="project_id" value="${esc(projectId)}" />` +
+        `<p class="ds-list-sub">Projet : la décision sera liée à la page courante.</p>`
+      : dsField(
+          "decision-project-search",
+          "Rechercher un projet",
+          `<input class="ds-input" id="FIELD" type="search" placeholder="Tapez pour filtrer la liste…" autocomplete="off" />`,
+        ) +
+        dsField(
+          "decision-project-id",
+          "Projet (facultatif)",
+          `<select class="ds-select" id="FIELD" name="project_id"><option value="">Aucun (décision globale)</option>${decisionProjectOptions(lists.projects)}</select>`,
+          lists.projects.length === 0
+            ? "Aucun projet accessible pour le moment ; laissez « Aucun » pour une décision globale."
+            : "Choisissez dans la liste ; la recherche ci-dessus filtre les options.",
+        );
 
   return `<form data-create-decision class="decision-form">` +
     `<input type="hidden" name="idempotency_key" value="${generateIdempotencyKey()}" />` +
+    `<input type="hidden" name="proposed_by_type" value="user" />` +
+    `<input type="hidden" name="proposed_by_id" value="${esc(proposerId)}" />` +
     `${projectField}` +
-    `${dsField("decision-task_id", "Tâche (facultative)", `<input class="ds-input" id="FIELD" name="task_id" type="text" placeholder="Collez l'identifiant de la tâche" />`, "Liez cette décision à une tâche si pertinent.")}` +
+    dsField(
+      "decision-task-search",
+      "Rechercher une tâche",
+      `<input class="ds-input" id="FIELD" type="search" placeholder="Tapez pour filtrer la liste…" autocomplete="off" />`,
+    ) +
+    dsField(
+      "decision-task-id",
+      "Tâche liée (facultatif)",
+      `<select class="ds-select" id="FIELD" name="task_id"><option value="">Aucune</option>${decisionTaskOptions(lists.tasks)}</select>`,
+      lists.tasks.length === 0
+        ? "Aucune tâche accessible pour le moment."
+        : "Liez cette décision à une tâche si pertinent ; limitée au projet choisi.",
+    ) +
     `${dsField("decision-title", UI_LABEL.title, `<input class="ds-input" id="FIELD" name="title" type="text" required />`, "Titre clair et concis de la décision.")}` +
     `${dsField("decision-body", UI_LABEL.content, `<textarea class="ds-input" id="FIELD" name="body" rows="4" required></textarea>`, "Décrivez la décision, son contexte et ses implications.")}` +
-    `${dsField("decision-proposed_by_type", "Proposé par", `<select class="ds-input" id="FIELD" name="proposed_by_type"><option value="user">Utilisateur</option><option value="agent">Agent</option><option value="system">Système</option></select>`)}` +
-    `${dsField("decision-proposed_by_id", "Identifiant du proposant", `<input class="ds-input" id="FIELD" name="proposed_by_id" type="text" value="${esc(proposerId)}" required />`, "Prérempli avec votre identifiant ; ne le changez que pour proposer au nom d'un agent ou du système.")}` +
+    `<p class="ds-list-sub">Proposée par vous.</p>` +
     `<div class="decision-form-actions">` +
     `<button class="ds-btn ds-btn--primary" type="submit" ${authed ? "" : "disabled"}>Créer la décision</button>` +
     `<button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
@@ -803,7 +908,7 @@ export function createDecisionFormHtml(
 
 export function decisionsTabsHtml(activeTab: "review" | "decisions"): string {
   return dsTabsHtml("decisions-main", [
-    { id: "review", label: UI_LABEL.toReview, panel: '<div id="review-panel"></div>' },
+    { id: "review", label: "À traiter", panel: '<div id="review-panel"></div>' },
     { id: "decisions", label: "Historique des décisions", panel: '<div id="decisions-panel"></div>' },
   ], activeTab, UI_LABEL.toReview);
 }
@@ -829,15 +934,22 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   const projectId = ctx.projectId;
   root.innerHTML = decisionsPageHeader(projectId) + dsSkeleton(4);
 
-  const [reviewResult, decisionsResult] = await Promise.allSettled([
-    fetchReviewQueue(ctx.client, projectId),
-    fetchDecisions(ctx.client, projectId),
+  const [reviewResult, decisionsResult, formLists] = await Promise.all([
+    fetchReviewQueue(ctx.client, projectId).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    fetchDecisions(ctx.client, projectId).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    fetchDecisionFormLists(ctx.client),
   ]);
 
-  const reviewQueue = reviewResult.status === "fulfilled" ? reviewResult.value : null;
-  const reviewError = reviewResult.status === "rejected" ? describeError(reviewResult.reason) : undefined;
-  const decisions = decisionsResult.status === "fulfilled" ? decisionsResult.value : [];
-  const decisionsError = decisionsResult.status === "rejected" ? describeError(decisionsResult.reason) : undefined;
+  const reviewQueue = reviewResult.ok ? reviewResult.value : null;
+  const reviewError = reviewResult.ok ? undefined : describeError(reviewResult.error);
+  const decisions = decisionsResult.ok ? decisionsResult.value : [];
+  const decisionsError = decisionsResult.ok ? undefined : describeError(decisionsResult.error);
   const isAdmin = await isAdminIdentity(ctx.client);
 
   // Rendu initial avec onglets
@@ -870,7 +982,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
     decisionModalHost.innerHTML = dsModalHtml({
       id: "create-decision-modal",
       title: "Créer une décision",
-      body: createDecisionFormHtml(ctx.authed, projectId, proposer),
+      body: createDecisionFormHtml(ctx.authed, projectId, proposer, formLists),
       actions: [],
     });
   }
@@ -906,7 +1018,7 @@ function renderReviewInbox(
   bindReviewActions(root, panel, ctx, isAdmin);
 }
 
-/** Filtres Tous / À décider / Signaux : re-paint local, aucun nouvel appel API. */
+/** Filtres Tous / À décider / À surveiller : re-paint local, aucun nouvel appel API. */
 function bindReviewFilter(
   root: HTMLElement,
   panel: HTMLElement,
@@ -929,27 +1041,41 @@ function bindReviewFilter(
 }
 
 function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: DecisionsContext, isAdmin: boolean): void {
-  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-review-approve], [data-review-changes]");
-  buttons.forEach((button) => {
+  const approveButtons = panel.querySelectorAll<HTMLButtonElement>("[data-review-approve]");
+  approveButtons.forEach((button) => {
     button.addEventListener("click", async () => {
-      const id = button.dataset.reviewApprove ?? button.dataset.reviewChanges ?? "";
-      const resolution: ReviewResolution = button.dataset.reviewApprove !== undefined ? "approved" : "changes_requested";
-      const label = resolution === "approved" ? "Approuver" : "Demander des modifications";
-
-      // Désactiver tous les boutons pendant l'action
-      buttons.forEach((b) => (b.disabled = true));
-      button.textContent = `${label}…`;
-
+      const id = button.dataset.reviewApprove ?? "";
+      approveButtons.forEach((b) => (b.disabled = true));
+      button.textContent = "Approuver…";
       try {
-        await resolveReview(ctx.client, id, resolution);
-        dsNotify(`Travail IA ${resolution === "approved" ? "approuvé" : "refusé (modifications demandées)"}.`, "success");
+        await resolveReview(ctx.client, id, "approved");
+        dsNotify("Travail IA approuvé.", "success");
         // Re-rendre la file « À valider » (le filtre courant est conservé)
         await refreshDecisionsAndReview(root, ctx, isAdmin);
       } catch (error) {
         dsNotify(describeError(error), "danger");
-        button.textContent = label;
-        buttons.forEach((b) => (b.disabled = false));
+        button.textContent = "Approuver";
+        approveButtons.forEach((b) => (b.disabled = false));
       }
+    });
+  });
+  const changesButtons = panel.querySelectorAll<HTMLButtonElement>("[data-review-changes]");
+  changesButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.reviewChanges ?? "";
+      openReasonDialog(root, button, {
+        id: "review-changes-modal",
+        title: "Demander une retouche",
+        body: {
+          intro: "Expliquez ce qui doit changer : le motif est obligatoire pour renvoyer le travail à l'agent.",
+          fieldId: "review-changes-reason",
+          confirmLabel: "Envoyer la retouche",
+        },
+      }, async (_reason) => {
+        await resolveReview(ctx.client, id, "changes_requested");
+        dsNotify("Travail IA renvoyé à l'agent.", "success");
+        await refreshDecisionsAndReview(root, ctx, isAdmin);
+      });
     });
   });
   bindDecisionTransitionButtons(root, panel, ctx, isAdmin);
@@ -972,28 +1098,131 @@ function bindDecisionTransitionButtons(
     "[data-decision-accept], [data-decision-supersede]",
   );
   buttons.forEach((button) => {
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", () => {
       const id = button.dataset.decisionAccept ?? button.dataset.decisionSupersede ?? "";
       const isAccept = button.dataset.decisionAccept !== undefined;
       if (!isAccept && button.dataset.decisionCurrent === "accepted") {
         openReplacementDialog(root, ctx, isAdmin, id, button);
         return;
       }
-      const label = isAccept ? "Accepter" : "Écarter la proposition";
+      if (!isAccept) {
+        openReasonDialog(root, button, {
+          id: "decision-refuse-modal",
+          title: "Refuser la proposition",
+          body: {
+            intro: "Écrivez pourquoi cette proposition est refusée : le motif est obligatoire.",
+            fieldId: "decision-refuse-reason",
+            confirmLabel: "Confirmer le refus",
+          },
+        }, async (_reason) => {
+          await supersedeDecision(ctx.client, id);
+          dsNotify("Décision refusée.", "success");
+          await refreshDecisionsAndReview(root, ctx, isAdmin);
+        });
+        return;
+      }
+      const label = "Accepter";
 
       buttons.forEach((b) => (b.disabled = true));
       button.textContent = `${label}…`;
 
-      try {
-        await (isAccept ? acceptDecision(ctx.client, id) : supersedeDecision(ctx.client, id));
-        dsNotify(`Décision ${isAccept ? "acceptée" : "écartée"}.`, "success");
-        await refreshDecisionsAndReview(root, ctx, isAdmin);
-      } catch (error) {
-        dsNotify(describeError(error), "danger");
-        button.textContent = label;
-        buttons.forEach((b) => (b.disabled = false));
-      }
+      void (async () => {
+        try {
+          await acceptDecision(ctx.client, id);
+          dsNotify("Décision acceptée.", "success");
+          await refreshDecisionsAndReview(root, ctx, isAdmin);
+        } catch (error) {
+          dsNotify(describeError(error), "danger");
+          button.textContent = label;
+          buttons.forEach((b) => (b.disabled = false));
+        }
+      })();
     });
+  });
+}
+
+/** ------------------- MODALE MOTIF (refus, retouche) ------------------- */
+
+/**
+ * Motif obligatoire (GATE fiche 27) : refus d'une décision proposée et
+ * retouche d'un travail IA partent avec un motif écrit, saisi dans une
+ * modale accessible (ds, focus piégé, Échap = annuler) — jamais de popup
+ * native. ÉCART CONTRAT : aucun endpoint ne prévoit de champ motif, le motif
+ * est donc exigé côté UI mais n'est ni transmis ni persisté.
+ */
+export const REASON_REQUIRED_MESSAGE = "Le motif est obligatoire : écrivez en une phrase ce qui doit changer.";
+
+/** Le motif est valide quand il contient au moins une phrase non vide. */
+export function validateReason(value: string): string | null {
+  return value.trim() === "" ? REASON_REQUIRED_MESSAGE : null;
+}
+
+export interface ReasonDialogBody {
+  intro: string;
+  fieldId: string;
+  confirmLabel: string;
+}
+
+/** Corps de la modale motif : explication, champ requis, erreur, actions. */
+export function reasonDialogBodyHtml(body: ReasonDialogBody): string {
+  return `<form data-reason-form>` +
+    `<p class="ds-list-sub">${esc(body.intro)}</p>` +
+    dsField(body.fieldId, "Motif", `<textarea class="ds-textarea" id="FIELD" name="reason" rows="3" required></textarea>`, "Une phrase suffit ; elle sera lue par le destinataire (agent ou proposant).") +
+    `<p class="ds-field-error" data-reason-error role="alert" hidden></p>` +
+    `<p class="ds-list-sub">Écart contrat : l'API ne prévoit pas de champ motif — il est exigé ici mais n'est ni transmis ni enregistré.</p>` +
+    `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit">${esc(body.confirmLabel)}</button></div></form>`;
+}
+
+/**
+ * Ouvre la modale motif et exécute `onConfirm` avec le motif saisi.
+ * Le motif est validé (non vide) avant tout appel ; l'erreur s'annonce et
+ * reprend le focus. `_reason` n'est pas transmis : aucun endpoint ne
+ * l'accepte (écart contrat documenté ci-dessus).
+ */
+function openReasonDialog(
+  root: HTMLElement,
+  opener: HTMLElement,
+  dialog: { id: string; title: string; body: ReasonDialogBody },
+  onConfirm: (reason: string) => Promise<void>,
+): void {
+  const host = root.querySelector<HTMLElement>("#decision-modal-host");
+  if (host === null) return;
+  host.querySelector(`#${CSS.escape(dialog.id)}`)?.remove();
+  host.insertAdjacentHTML("beforeend", dsModalHtml({
+    id: dialog.id,
+    title: dialog.title,
+    body: reasonDialogBodyHtml(dialog.body),
+  }));
+  openDsDialog(root, dialog.id, opener);
+  const form = host.querySelector<HTMLFormElement>(`#${CSS.escape(dialog.id)} [data-reason-form]`);
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const reason = String(new FormData(form).get("reason") ?? "");
+    const invalid = validateReason(reason);
+    const notice = form.querySelector<HTMLElement>("[data-reason-error]");
+    if (invalid !== null) {
+      if (notice !== null) {
+        notice.hidden = false;
+        notice.textContent = invalid;
+        focusDsErrorBox(notice);
+      }
+      return;
+    }
+    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (submit !== null) submit.disabled = true;
+    void (async () => {
+      try {
+        await onConfirm(reason.trim());
+        closeDsDialog(root, dialog.id);
+      } catch (error) {
+        if (notice !== null) {
+          notice.hidden = false;
+          notice.textContent = describeError(error);
+          focusDsErrorBox(notice);
+        }
+        if (submit !== null) submit.disabled = false;
+      }
+    })();
   });
 }
 
@@ -1104,6 +1333,23 @@ function paintDecisions(
   });
 }
 
+/** Recherche côté client : filtre les options d'un sélecteur par libellé. */
+function wireDecisionSelectSearch(form: HTMLFormElement, searchId: string, selectName: string): void {
+  const search = form.querySelector<HTMLInputElement>(`#${CSS.escape(searchId)}`);
+  const select = form.querySelector<HTMLSelectElement>(`select[name="${selectName}"]`);
+  if (search === null || select === null) return;
+  search.addEventListener("input", () => {
+    const query = search.value;
+    select.querySelectorAll("option").forEach((option) => {
+      if (option.value === "") {
+        option.hidden = false;
+        return;
+      }
+      option.hidden = !filterOptionVisible(option.textContent ?? "", query);
+    });
+  });
+}
+
 function bindDecisionForm(
   root: HTMLElement,
   ctx: DecisionsContext,
@@ -1113,17 +1359,36 @@ function bindDecisionForm(
   // Soumission du formulaire dans la modale
   const modalHost = root.querySelector<HTMLElement>("#decision-modal-host");
   const form = modalHost?.querySelector<HTMLFormElement>("[data-create-decision]");
-  form?.addEventListener("submit", async (event) => {
+  if (form === null || form === undefined) return;
+  wireDecisionSelectSearch(form, "decision-project-search", "project_id");
+  wireDecisionSelectSearch(form, "decision-task-search", "task_id");
+  // La liste des tâches suit le projet choisi (aucun filtre en global).
+  const projectSelect = form.querySelector<HTMLSelectElement>('select[name="project_id"]');
+  const taskSelect = form.querySelector<HTMLSelectElement>('select[name="task_id"]');
+  const applyTaskScope = (): void => {
+    if (taskSelect === null) return;
+    const scope = ctx.projectId ?? projectSelect?.value ?? "";
+    taskSelect.querySelectorAll("option").forEach((option) => {
+      if (option.value === "") {
+        option.hidden = false;
+        return;
+      }
+      option.hidden = scope !== "" && option.getAttribute("data-project") !== scope;
+    });
+    const selected = taskSelect.selectedOptions[0];
+    if (selected !== undefined && selected.hidden) taskSelect.value = "";
+  };
+  projectSelect?.addEventListener("change", applyTaskScope);
+  applyTaskScope();
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
     const msg = form.querySelector("[data-create-msg]");
     const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    const idempotencyKey = data.get("idempotency_key") as string;
 
-    const proposedById = String(data.get("proposed_by_id") ?? "").trim();
-    if (!isUuid(proposedById)) {
+    if (!isUuid(proposerId)) {
       if (msg !== null) {
-        msg.textContent = "L'identifiant du proposant doit être un UUID.";
+        msg.textContent = "Création impossible : votre jeton ne porte pas d'identifiant utilisateur.";
         if (msg instanceof HTMLElement) focusDsErrorBox(msg);
       }
       return;
@@ -1135,7 +1400,6 @@ function bindDecisionForm(
     const taskId = String(data.get("task_id") ?? "").trim();
     const title = String(data.get("title") ?? "").trim();
     const body = String(data.get("body") ?? "").trim();
-    const proposedByType = String(data.get("proposed_by_type") ?? "user");
 
     try {
       await createDecision(ctx.client, {
@@ -1143,9 +1407,9 @@ function bindDecisionForm(
         task_id: taskId === "" ? null : taskId,
         title,
         body,
-        proposed_by_type: proposedByType,
-        proposed_by_id: proposedById,
-      }, idempotencyKey);
+        proposed_by_type: "user",
+        proposed_by_id: proposerId,
+      }, String(data.get("idempotency_key") ?? ""));
 
       dsNotify("Décision créée.", "success");
       closeDsDialog(root, "create-decision-modal");
