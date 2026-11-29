@@ -119,14 +119,18 @@ async function blockingAxe(page: Page): Promise<string[]> {
 }
 
 test.describe("Visual Polish V2 — Accueil", () => {
-  test("desktop 1440 : travail et validation côte à côte, compteurs discrets", async ({ page }) => {
+  test("desktop 1440 : travail et validation côte à côte, phrase du jour", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, "#/", newCaptured());
-    await expect(page.locator("#view .home-counts")).toBeVisible();
+    // Maquette Atelier (fiche 14) : la phrase du jour remplace compteurs et
+    // ligne de santé ; deux colonnes, travail à gauche, validation à droite.
+    await expect(page.locator("#view .home-day")).toBeVisible();
+    await expect(page.locator("#view .home-day")).toContainText("au travail");
+    await expect(page.locator("#view .home-day")).toContainText("avis");
     const w = await page.locator("#view .home-section--work").boundingBox();
     const r = await page.locator("#view .home-section--review").boundingBox();
-    expect(w !== null && r !== null && Math.abs(w.y - r.y) < 2 && r.x > w.x + w.width - 1, "À faire maintenant | À valider").toBe(true);
+    expect(w !== null && r !== null && Math.abs(w.y - r.y) < 2 && r.x > w.x + w.width - 1, "À reprendre | À valider").toBe(true);
     await expect(page.locator("#view .home .ds-list--card").first()).toBeVisible();
     await expectNoOverflow(page, "home 1440");
     expectClean(watch);
@@ -145,11 +149,11 @@ test.describe("Visual Polish V2 — Accueil", () => {
     expectClean(watch);
   });
 
-  test("mobile 375 : compteurs en ligne, pas d'overflow", async ({ page }) => {
+  test("mobile 375 : phrase du jour lisible, pas d'overflow", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await login(page, "#/", newCaptured());
-    await expect(page.locator("#view .home-counts")).toBeVisible();
+    await expect(page.locator("#view .home-day")).toBeVisible();
     await expectNoOverflow(page, "home 375");
     expectClean(watch);
   });
@@ -281,16 +285,18 @@ test.describe("Visual Polish V2 — Tâches", () => {
 });
 
 test.describe("Visual Polish V2 — Projets", () => {
-  test("lignes compactes : liste empilée, noms longs sans overflow, 1440 → 375", async ({ page }) => {
+  test("cartes en grille : noms longs sans overflow, 1440 → 375", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await withData(page, "#/projets");
     const cards = page.locator("#view .project-card");
     await expect(cards).toHaveCount(2);
-    const tops = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(tops).size, "lignes empilées, une par projet").toBe(2);
+    // Maquette Atelier (fiche 21) : grille fluide, pas de liste empilée.
+    await expect(page.locator("#view .projects-grid")).toBeVisible();
+    await expect(cards.first()).toContainText("Jeu Phare");
+    await expect(cards.nth(1)).toContainText("Projet-avec-un-nom");
     const heights = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-    expect(Math.max(...heights), "ligne compacte").toBeLessThan(200);
+    expect(Math.max(...heights), "carte compacte").toBeLessThan(400);
     for (const [w, h] of [[1280, 800], [900, 800], [768, 900], [375, 812]] as const) {
       await page.setViewportSize({ width: w, height: h });
       await expectNoOverflow(page, `projects ${w}`);

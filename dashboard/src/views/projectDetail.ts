@@ -156,6 +156,7 @@ export function initWorkspaceTabs(root: ParentNode): void {
 export function workspaceHeaderHtml(
   project: Project,
   health: { state: "warning" | "info" | "success"; label: string } | null = null,
+  tab: ProjectTab = "overview",
 ): string {
   const rawDesc = (project.description ?? "").trim();
   const desc =
@@ -168,7 +169,7 @@ export function workspaceHeaderHtml(
   const expertLinks = PROJECT_TABS.filter((entry) => PROJECT_TABS_EXPERT.includes(entry.id))
     .map(
       (entry) =>
-        `<a href="#/projets/${esc(project.id)}${entry.suffix}" data-ws-tab="${entry.id}">${esc(entry.label)}</a>`,
+        `<a href="#/projets/${esc(project.id)}${entry.suffix}" data-ws-tab="${entry.id}"${entry.id === tab ? ' aria-current="page"' : ""}>${esc(entry.label)}</a>`,
     )
     .join("");
   const tech = dsTechDetails(
@@ -548,8 +549,13 @@ export async function renderProjectDetail(
     root.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Projet indisponible.</strong>${esc(describeError(error))}</div>`;
     return;
   }
+  // Les sections expertes n'ont pas d'onglet visible : leur panneau porte un
+  // libellé explicite plutôt qu'un `aria-labelledby` vers un id absent.
+  const panelLabelledBy = PROJECT_TABS_VISIBLE.includes(tab)
+    ? ` aria-labelledby="ws-tab-${tab}"`
+    : ` aria-label="${esc(PROJECT_TABS.find((entry) => entry.id === tab)?.label ?? tab)}"`;
   root.innerHTML =
-    `<div class="workspace">${workspaceHeaderHtml(project, project.archived ? null : projectHealthSummary(state, Date.now()))}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel" aria-labelledby="ws-tab-${tab}"></div></div>`;
+    `<div class="workspace">${workspaceHeaderHtml(project, project.archived ? null : projectHealthSummary(state, Date.now()), tab)}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel"${panelLabelledBy}></div></div>`;
   initWorkspaceTabs(root);
   // Le mode Simple/Expert change l'en-tête et la carte de consommation : on
   // repeint la vue courante, sans recharger ni changer de route.

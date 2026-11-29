@@ -1,7 +1,8 @@
 /**
  * UI-4 Projets & Workspace projet (browser, API stubbée déterministe) :
  * page Projets (cartes, filtre local clavier, ouverture), workspace
- * (header stable, 9 onglets, deep links, back/forward), overview résumée,
+ * (header stable, 5 onglets quotidiens + sections Expertes, deep links,
+ * back/forward), overview résumée,
  * activité lisible, claims soft-lock, décisions liées au projet.
  * Zéro violation CSP, zéro erreur page. Captures dans le dossier temp
  * (hors dépôt) pour la validation visuelle du rapport UI-4.
@@ -140,13 +141,26 @@ const DECISIONS = [
   },
 ];
 
-function apiStub() {
+function apiStub(role = "user") {
   return async (route: Route) => {
     const url = route.request().url();
     const json = (status: number, body: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) {
       await json(200, { access_token: "e2e-token", token_type: "bearer" });
+      return;
+    }
+    // Le bouton de création et les actions de décision dépendent du rôle.
+    if (url.endsWith("/api/v1/auth/me")) {
+      await json(200, {
+        user_id: "99999999-0000-1111-2222-333333333333",
+        display_name: "E2E",
+        email: "e2e@example.test",
+        role,
+        machine_id: null,
+        machine_name: null,
+        active: true,
+      });
       return;
     }
     if (url.includes("/state")) {
@@ -190,8 +204,8 @@ function apiStub() {
   };
 }
 
-async function login(page: Page, startHash: string): Promise<void> {
-  await page.route("**/api/**", apiStub());
+async function login(page: Page, startHash: string, role = "user"): Promise<void> {
+  await page.route("**/api/**", apiStub(role));
   await page.goto(`/${startHash}`);
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
@@ -216,6 +230,9 @@ test.describe("UI-4 projets et workspace", () => {
     await login(page, "#/projets");
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Projets");
+    // Fiche 21 : l'état « Actifs » est sélectionné par défaut ; « Tous »
+    // montre aussi les projets archivés sans quitter la page.
+    await view.locator('input[name="projects-state"][value="all"]').check();
     await expect(view).toContainText("Jeu Phare");
     await expect(view).toContainText("Digue");
     await expect(view.locator(".projects-grid .project-card")).toHaveCount(2);
@@ -248,14 +265,17 @@ test.describe("UI-4 projets et workspace", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("workspace : header stable, 10 onglets, deep links, back/forward", async ({ page }) => {
+  test("workspace : header stable, 5 onglets, deep links, back/forward", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page, `#/projets/${P1}`);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Jeu Phare");
 
+    // Fiche 22 : cinq onglets quotidiens ; les sections expertes restent
+    // joignables par leurs deep links dans le menu « ··· ».
     const tabs = view.locator('[role="tab"]');
-    await expect(tabs).toHaveCount(10);
+    await expect(tabs).toHaveCount(5);
+    await expect(tabs).toHaveText(["Résumé", "Plan", "Tâches", "Activité", "Équipe"]);
     await expect(view.locator('[data-ws-tab="overview"]')).toHaveAttribute("aria-selected", "true");
 
     // Overview résumée : pas de tableau complet.
@@ -264,23 +284,23 @@ test.describe("UI-4 projets et workspace", () => {
     await expect(view).toContainText("Caméra Android bloquée");
     await expect(view.locator(".workspace-overview table")).toHaveCount(0);
 
-    // Flèches clavier entre onglets.
+    // Flèches clavier entre les cinq onglets visibles.
     await view.locator('[data-ws-tab="overview"]').focus();
     await page.keyboard.press("ArrowRight");
-    await expect(view.locator('[data-ws-tab="mission"]')).toBeFocused();
+    await expect(view.locator('[data-ws-tab="roadmap"]')).toBeFocused();
 
-    // Deep links directs.
+    // Deep links directs (onglet visible ou Expert).
     await page.goto(`/#/projets/${P1}/taches`);
     await expect(view.locator('[data-ws-tab="tasks"]')).toHaveAttribute("aria-selected", "true");
     await expect(view.locator("h1")).toContainText("Jeu Phare");
     await page.goto(`/#/projets/${P1}/reservations`);
-    await expect(view.locator('[data-ws-tab="claims"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator('[data-ws-tab="claims"]')).toHaveAttribute("aria-current", "page");
 
     // Back/forward navigateur.
     await page.goBack();
     await expect(view.locator('[data-ws-tab="tasks"]')).toHaveAttribute("aria-selected", "true");
     await page.goForward();
-    await expect(view.locator('[data-ws-tab="claims"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator('[data-ws-tab="claims"]')).toHaveAttribute("aria-current", "page");
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/projets/${P1}`);
@@ -328,7 +348,7 @@ test.describe("UI-4 projets et workspace", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, `#/projets/${P1}/decisions`);
     const view = page.locator("#view");
-    await expect(view.locator('[data-ws-tab="decisions"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator('[data-ws-tab="decisions"]')).toHaveAttribute("aria-current", "page");
     await expect(view).toContainText("Choisir le moteur de rendu");
     await expect(view).toContainText("DEC-0049");
     await expect(view).toContainText("décisions globales");
@@ -352,12 +372,14 @@ test.describe("UI-4 projets et workspace", () => {
 
   test("création projet : modale accessible, focus, Escape, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/projets");
+    await login(page, "#/projets", "admin");
     const view = page.locator("#view");
     await view.locator("#project-new").click();
     const dialog = view.locator("#project-create-dialog");
     await expect(dialog).toBeVisible();
-    await expect(view.locator("#project-slug")).toBeFocused();
+    // Fiche 21 : l'assistant commence par le nom, pas par l'adresse courte.
+    await expect(view.locator("#project-name")).toBeFocused();
+    await expect(view.locator("[data-wizard-caption]")).toHaveText("Étape 1 sur 3 · Nom");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(view.locator("#project-new")).toBeFocused();
@@ -407,7 +429,7 @@ test.describe("UI-4 mobile 375", () => {
 
     await page.goto(`/#/projets/${P1}`);
     await expect(view.locator("h1")).toContainText("Jeu Phare");
-    await expect(view.locator('[role="tab"]')).toHaveCount(10);
+    await expect(view.locator('[role="tab"]')).toHaveCount(5);
     await page.screenshot({ path: `${SHOTS}/workspace-overview-mobile.png` });
 
     await page.goto(`/#/projets/${P1}/activite`);

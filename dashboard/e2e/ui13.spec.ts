@@ -363,7 +363,7 @@ test.describe("UI-13 auth et navigation", () => {
     const captured = newCaptured();
     await login(page, "#/route-inconnue", captured);
     const view = page.locator("#view");
-    await expect(view).toContainText("Page introuvable");
+    await expect(view).toContainText("Cette page n'existe pas");
     await view.locator('a[href="#/"]').click();
     await expect(view.locator("h1")).toContainText("Aujourd'hui");
     expect(csp).toEqual([]);

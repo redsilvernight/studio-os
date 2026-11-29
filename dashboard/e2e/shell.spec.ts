@@ -125,7 +125,7 @@ test.describe("appshell", () => {
 
   test("unknown hash shows an explicit 404 with a way home", async ({ page }) => {
     await login(page, "#/nope");
-    await expect(page.locator("#view")).toContainText("Page introuvable");
+    await expect(page.locator("#view")).toContainText("Cette page n'existe pas");
     await page.locator('#view a[href="#/"]').click();
     await expect(page.locator('.app-sidebar a[href="#/"]')).toHaveAttribute("aria-current", "page");
   });

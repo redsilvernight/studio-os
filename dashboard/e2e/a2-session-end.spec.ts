@@ -57,8 +57,9 @@ test("une session révoquée renvoie au login avec un message, sans boucle", asy
     location.hash = "#/reglages/appareils";
   });
 
-  await expect(page.getByTestId("login-notice")).toHaveText(
-    "Votre session a expiré ou a été révoquée. Reconnectez-vous pour continuer.",
+  await expect(page.locator("#login-session-slot")).toContainText("Session terminée");
+  await expect(page.locator("#login-session-slot")).toContainText(
+    "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.",
   );
   const refusedAtNotice = state.refused;
   await page.waitForTimeout(1500);

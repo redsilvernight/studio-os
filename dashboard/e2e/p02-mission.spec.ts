@@ -242,25 +242,31 @@ test("onglet : compteurs de fenêtre, verdict par run, résultat du handoff, ver
   expectClean(watch);
 });
 
-test("vue d'ensemble : section résumée, au plus 3 runs à regarder, lien vers l'onglet", async ({ page }) => {
+test("vue d'ensemble : agents au travail, lien Expert vers l'onglet Exécutions", async ({ page }) => {
   const watch = watchErrors(page);
   await loginMission(page, `#/projets/${P1}`);
 
-  const summary = page.locator("[data-mission-summary]");
-  await expect(summary).toBeVisible({ timeout: 15_000 });
+  // Fiche 22 : le Résumé « Agents au travail » remplace l'ancien résumé des
+  // exécutions. Le détail des runs reste joignable via le menu Expert.
+  const agents = page.locator('[data-slot="agents"]');
+  await expect(agents).toContainText("Agents au travail");
+  await expect(agents).toContainText("Personne au travail pour le moment.");
+  await page.locator(".workspace-more > summary").click();
+  await page.locator(`.workspace-more-list a[href="${MISSION_HASH}"]`).click();
 
-  const runs = summary.locator("[data-mission-run]");
+  const root = page.locator("[data-mission]");
+  await expect(root).toBeVisible({ timeout: 15_000 });
+  const runs = root.locator("[data-mission-run]");
   await expect(runs.first()).toBeVisible();
-  const count = await runs.count();
-  expect(count).toBeGreaterThanOrEqual(1);
-  expect(count).toBeLessThanOrEqual(3);
+  const verdicts = await runs.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-verdict")));
   const attention = new Set(["waiting_human", "needs_attention", "stale", "failed"]);
-  for (let index = 0; index < count; index += 1) {
-    const verdict = await runs.nth(index).getAttribute("data-verdict");
-    expect(attention.has(verdict ?? ""), `verdict à regarder attendu, reçu ${verdict}`).toBe(true);
-  }
+  expect(verdicts.some((verdict) => attention.has(verdict ?? "")), "au moins un run à regarder").toBe(true);
 
-  await expect(summary.locator(`a[href="${MISSION_HASH}"]`).first()).toBeVisible();
+  // Compteurs sur toute la fenêtre, pas sur la page.
+  const counts = page.locator("[data-mission-counts]").first();
+  await expect(counts).toContainText("23");
+  await expect(counts).toContainText("12");
+  await expect(counts).toContainText("9");
 
   expectClean(watch);
 });

@@ -390,6 +390,9 @@ a.app-connection:hover .app-connection-label {
 .app-col main {
   padding: var(--ds-space-8);
   width: 100%;
+  /* Grille : sans cette borne, la largeur intrinsèque d'une page (projets)
+     pousse la colonne et crée un défilement horizontal sous 900 px. */
+  min-width: 0;
   max-width: var(--ds-content-wide);
   /* Centré dans la colonne : sur grand écran l'espace vide se répartit des
      deux côtés au lieu de s'accumuler à droite. Chaque page borne sa propre
