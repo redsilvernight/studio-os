@@ -1,30 +1,67 @@
 /**
- * P05-agents — liste compacte : rôle, disponibilité et projet par ligne,
- * groupées par disponibilité, statut porté par un point de couleur.
- * Modèle, permissions et identifiants dorment en fiche (« Détails
- * techniques » repliés) ; l'administration vit dans sa propre section.
- * La liste ne remplit jamais artificiellement l'écran : une colonne
- * étroite, espacée.
+ * Équipe IA + fiche agent (maquette Atelier) : phrase de synthèse, cartes par
+ * projet, fiche en deux colonnes (travail actuel violet + colonne latérale).
+ * Colonnes aérées, grilles qui s'empilent sous 640px, reduced-motion.
  */
 
 .agents {
   display: grid;
   gap: var(--ds-space-6);
-  max-width: 860px;
+  max-width: 1120px;
   padding-bottom: var(--ds-space-12);
 }
 
-/* Barre d'outils : recherche locale seule, aucun panneau de filtres. */
+.agents-summary {
+  margin: 0;
+  color: var(--ds-text-muted);
+}
+
+/* Barre d'outils : recherche + bascule Par projet / Par état. */
 .agents-toolbar {
-  display: grid;
-  gap: var(--ds-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  align-items: center;
 }
 
 .agents-toolbar .ds-search {
-  max-width: 520px;
+  flex: 1 1 260px;
+  max-width: 560px;
 }
 
-/* Groupes de disponibilité : un titre discret, des lignes sobres. */
+/* Contrôle segmenté : même gabarit que les onglets, en boutons. */
+.seg {
+  display: inline-flex;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+}
+
+.seg-btn {
+  border: 0;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  cursor: pointer;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--ds-surface);
+  color: inherit;
+  font-weight: 600;
+  box-shadow: var(--ds-shadow-sm);
+}
+
+.seg-btn:focus-visible {
+  outline: 2px solid var(--ds-action);
+  outline-offset: 2px;
+}
+
+/* Sections par projet : titre + compteur, cartes en grille. */
 .agents-groups {
   display: grid;
   gap: var(--ds-space-6);
@@ -32,177 +69,245 @@
 
 .agents-group {
   display: grid;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-3);
 }
 
-.agents-group-title {
+.agents-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.agents-group-head h2 {
   margin: 0;
-  font-size: var(--ds-text-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ds-text-muted);
+  font-size: var(--ds-text-lg);
 }
 
-/* Lignes compactes : tout tient sur place, la fiche porte le détail. */
-.agents-list {
+.agents-cards {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  gap: var(--ds-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+/* Cartes : nom, rôle, pastille d'état, phrase d'activité. */
+.agent-card {
   background: var(--ds-surface);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-lg);
   overflow: hidden;
 }
 
-.agent-row + .agent-row {
-  border-top: 1px solid var(--ds-border);
-}
-
-.agent-row-link {
-  display: flex;
-  gap: var(--ds-space-3);
-  align-items: center;
-  padding: var(--ds-space-3) var(--ds-space-4);
+.agent-card-link {
+  display: grid;
+  gap: var(--ds-space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--ds-space-4);
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
 }
 
-.agent-row-link:hover {
+button.agent-card-link {
+  cursor: pointer;
+}
+
+a.agent-card-link:hover,
+button.agent-card-link:hover {
   background: var(--ds-surface-soft);
 }
 
-.agent-row-link:focus-visible {
+.agent-card-link:focus-visible {
   outline: 2px solid var(--ds-action);
   outline-offset: -2px;
 }
 
-.agent-row-link .grow {
+.agent-card-top {
+  display: flex;
+  gap: var(--ds-space-3);
+  align-items: flex-start;
+}
+
+.agent-card-top .grow {
   min-width: 0;
   flex: 1;
 }
 
-.agent-row-name {
+.agent-card-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--ds-ai-soft);
+  color: var(--ds-ai);
+  font-weight: 700;
+}
+
+.agent-card-name {
   display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.agent-row-link .ds-list-sub {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.agent-card-name--center {
+  text-align: center;
 }
 
-.agent-row-chev {
-  flex: none;
-  color: var(--ds-text-faint);
+.agent-card .ds-list-sub {
+  display: block;
+}
+
+.agent-card-sentence {
+  overflow-wrap: anywhere;
+}
+
+.agent-card--other .agent-card-link {
+  justify-items: center;
+  text-align: center;
+}
+
+/* Fiche : en-tête avec avatar, mention de prudence unique. */
+.agent-head {
+  display: flex;
+  gap: var(--ds-space-3);
+  align-items: flex-start;
+}
+
+.agent-head .grow {
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-head-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-head-avatar {
+  width: 2.75rem;
+  height: 2.75rem;
   font-size: var(--ds-text-lg);
 }
 
-/* Fiche : héros du travail actuel, administration séparée du quotidien. */
-.agent-hero {
-  margin-bottom: var(--ds-space-2);
+.agent-caveat {
+  margin: 0;
 }
 
-.agent-admin {
-  border-style: dashed;
+/* Fiche : colonne principale + colonne latérale. */
+.agent-grid {
+  display: grid;
+  gap: var(--ds-space-4);
+  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  align-items: start;
 }
 
-.agent-admin-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-2);
-  margin: var(--ds-space-3) 0 0;
-}
-
-/* Les résumés de travail sont des phrases potentiellement longues :
- * le `nowrap` DS de .ds-list-title déborderait à 375px. Surcharge
- * scopée (aucune modification du DS ni du CSS global). */
-.agents .ds-list-title {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.agents .ds-hero h2 {
-  overflow-wrap: anywhere;
-}
-
-/* Détails techniques : les valeurs mono (UUID, refs longues) doivent casser
- * pour éviter l'overflow global sur vues étroites. Scopé à .agents. */
-.agents .ds-tech-list dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-.agents .ds-tech-list code.mono {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  white-space: normal;
-}
-
-/* Sécurité : tout contenu dans .agents doit rester dans les limites.
- * La grille .ds-tech-list > div (140px 1fr) peut déborder si le 1fr
- * n'est pas borné par min-width: 0 sur le conteneur dd. */
-.agents .ds-tech-list > div {
+.agent-main {
+  display: grid;
+  gap: var(--ds-space-4);
   min-width: 0;
 }
 
-/* Les panneaux DS et le héros ne doivent pas forcer la largeur. */
-.agents .ds-panel,
-.agents .ds-hero,
-.agents .agent-admin {
-  max-width: 100%;
-  overflow-x: hidden;
+.agent-side {
+  display: grid;
+  gap: var(--ds-space-4);
+  min-width: 0;
 }
 
-@media (max-width: 640px) {
-  .agent-row-link {
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-2) var(--ds-space-3);
-  }
+/* Héros violet « Travail actuel ». */
+.agent-hero--current {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+  margin-bottom: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .agents * {
-    transition: none;
-  }
+.agent-hero--current .ds-hero-eyebrow {
+  color: inherit;
+  opacity: 0.85;
 }
 
-/* Inactifs : une carte repliable par projet. */
-.agents-projects {
+.agent-hero--current .ds-hero-body {
+  color: inherit;
+  opacity: 0.9;
+}
+
+.agent-hero-btn {
+  background: var(--ds-surface);
+  border-color: var(--ds-surface);
+  color: var(--ds-text);
+}
+
+.agent-hero-btn:hover {
+  background: var(--ds-surface-soft);
+  border-color: var(--ds-surface-soft);
+  color: var(--ds-text);
+}
+
+/* Cartes latérales : Moteur IA, Compétences. */
+.agent-side-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
   display: grid;
   gap: var(--ds-space-2);
 }
 
-.agents-project {
-  background: var(--ds-surface);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-lg);
-  overflow: hidden;
+.agent-side-card h2 {
+  margin: 0;
+  font-size: var(--ds-text-md, 1rem);
 }
 
-.agents-project > summary {
+.agent-side-card p {
+  margin: 0;
+}
+
+.agent-facts {
+  margin: 0;
+  display: grid;
+  gap: var(--ds-space-1);
+}
+
+.agent-facts > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--ds-space-2);
+}
+
+.agent-facts dt {
+  color: var(--ds-text-muted);
+}
+
+.agent-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.report-row .ds-list-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.work-origin {
+  margin-top: var(--ds-space-2);
+}
+
+.work-origin > summary {
   cursor: pointer;
-  padding: var(--ds-space-3) var(--ds-space-4);
-  font-weight: 600;
-}
-
-.agents-project > .agents-list {
-  border: 0;
-  border-top: 1px solid var(--ds-border);
-  border-radius: 0;
-}
-
-/* Travail réalisé : résumé tronqué, preuves repliées, anciennes entrées à la demande. */
-.work-summary > summary {
-  cursor: pointer;
-}
-
-.work-summary p {
-  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-text-muted);
 }
 
 .work-evidence {
@@ -226,4 +331,58 @@
   cursor: pointer;
   padding: var(--ds-space-3) 0;
   color: var(--ds-text-muted);
+}
+
+/* Les panneaux DS et le héros ne doivent pas forcer la largeur. */
+.agents .ds-panel,
+.agents .ds-hero,
+.agents .ds-tech {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Détails techniques : les valeurs mono (UUID, refs longues) doivent casser
+ * pour éviter l'overflow global sur vues étroites. Scopé à .agents. */
+.agents .ds-tech-list dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.agents .ds-tech-list code.mono {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.agents .ds-tech-list > div {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .agent-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .agents-toolbar .ds-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .agents-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .agent-facts > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agents * {
+    transition: none;
+  }
 }

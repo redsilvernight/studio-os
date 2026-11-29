@@ -5,16 +5,20 @@
  * - Liste, ajout, modification (version optimiste : un conflit est affiché,
  *   jamais écrasé) et suppression confirmée. Après chaque écriture la liste
  *   et la consommation sont relues : le serveur reste la vérité.
- * - Aucun UUID visible.
+ * - Outils et fournisseurs couverts : cases à cocher parmi ceux déjà
+ *   observés (regroupement par moteur), saisie libre en complément.
+ * - Aucun UUID visible. Suppression par dialogue du design system.
  */
 import type { StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
-import { dsField, dsSectionHeader, dsSkeleton, focusDsErrorBox } from "../ds/ds";
+import { dsBadge, dsField, dsSkeleton, focusDsErrorBox } from "../ds/ds";
+import { currencySymbol } from "./usage";
 import { formatDay } from "../format";
 import { describeError, esc } from "../ui";
 import {
   createUsageSubscription,
   deleteUsageSubscription,
+  fetchUsageSummary,
   listUsageSubscriptions,
   updateUsageSubscription,
   type UsageSubscription,
@@ -30,9 +34,30 @@ export interface UsageSubscriptionsContext {
   now?: () => number;
 }
 
+/** Outils et fournisseurs déjà observés dans la consommation du projet. */
+export interface ObservedCoverage {
+  harnesses: string[];
+  providers: string[];
+}
+
+export function observedCoverageOf(groups: ReadonlyArray<{ key?: Record<string, unknown> }>): ObservedCoverage {
+  const harnesses = new Set<string>();
+  const providers = new Set<string>();
+  for (const group of groups) {
+    const key = group.key ?? {};
+    if (typeof key.harness === "string" && key.harness.trim() !== "") harnesses.add(key.harness);
+    if (typeof key.provider === "string" && key.provider.trim() !== "") providers.add(key.provider);
+  }
+  return { harnesses: [...harnesses].sort(), providers: [...providers].sort() };
+}
+
 function coverageText(subscription: UsageSubscription): string {
   const parts = [...(subscription.harnesses ?? []), ...(subscription.providers ?? [])];
   return parts.length === 0 ? "—" : parts.join(", ");
+}
+
+function priceText(subscription: UsageSubscription): string {
+  return `${subscription.monthly_price.replace(".", ",")} ${currencySymbol(subscription.currency)} par mois`;
 }
 
 function periodText(subscription: UsageSubscription): string {
@@ -40,61 +65,83 @@ function periodText(subscription: UsageSubscription): string {
   return subscription.ends_on ? `${start} jusqu'au ${formatDay(subscription.ends_on)}` : `${start} (en cours)`;
 }
 
-export function subscriptionsTableHtml(subscriptions: ReadonlyArray<UsageSubscription>): string {
+export function subscriptionsListHtml(subscriptions: ReadonlyArray<UsageSubscription>): string {
   if (subscriptions.length === 0) {
     return `<p class="ds-list-sub" data-subscriptions-empty>Aucun abonnement déclaré : seuls les coûts équivalent API sont affichés.</p>`;
   }
   const rows = subscriptions
     .map(
-      (subscription, index) =>
-        `<tr data-subscription-row><th scope="row">${esc(subscription.label)}</th>` +
-        `<td>${esc(`${subscription.monthly_price.replace(".", ",")} ${subscription.currency}`)}</td>` +
-        `<td>${esc(coverageText(subscription))}</td><td>${esc(periodText(subscription))}</td>` +
-        `<td><button type="button" class="ds-btn" data-subscription-edit="${index}" aria-label="Modifier ${esc(subscription.label)}">Modifier</button> ` +
-        `<button type="button" class="ds-btn" data-subscription-delete="${index}" aria-label="Supprimer ${esc(subscription.label)}">Supprimer</button></td></tr>`,
+      (subscription, index) => {
+        const ongoing = !subscription.ends_on;
+        return (
+          `<li class="subs-card" data-subscription-row>` +
+          `<div class="subs-card-head"><span class="ds-list-title">${esc(subscription.label)}</span>` +
+          (ongoing ? dsBadge("En cours", "success") : "") +
+          `</div>` +
+          `<span class="ds-list-sub">${esc(priceText(subscription))}</span>` +
+          `<span class="ds-list-sub">${esc(periodText(subscription))}</span>` +
+          `<span class="ds-list-sub">Couvre : ${esc(coverageText(subscription))}</span>` +
+          `<div class="subs-card-actions"><button type="button" class="ds-btn" data-subscription-edit="${index}" aria-label="Modifier ${esc(subscription.label)}">Modifier</button> ` +
+          `<button type="button" class="ds-btn" data-subscription-delete="${index}" aria-label="Supprimer ${esc(subscription.label)}">Supprimer</button></div></li>`
+        );
+      },
     )
     .join("");
-  return (
-    `<div class="ds-table-wrap"><table class="ds-table usage-table" data-subscriptions><caption>Abonnements déclarés</caption>` +
-    `<thead><tr><th scope="col">Abonnement</th><th scope="col">Prix mensuel</th><th scope="col">Couvre</th><th scope="col">Période</th><th scope="col">Actions</th></tr></thead>` +
-    `<tbody>${rows}</tbody></table></div>`
-  );
+  return `<ul class="subs-list">${rows}</ul>`;
 }
+
+/** Alias conservé : même liste, nom d'avant la refonte Atelier. */
+export const subscriptionsTableHtml = subscriptionsListHtml;
 
 function firstOfMonth(now: number): string {
   const date = new Date(now);
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
-export function subscriptionFormHtml(editing: UsageSubscription | null, now: number): string {
+export function subscriptionFormHtml(
+  editing: UsageSubscription | null,
+  now: number,
+  observed: ObservedCoverage = { harnesses: [], providers: [] },
+): string {
   const value = (raw: string | null | undefined): string => (raw === null || raw === undefined ? "" : ` value="${esc(raw)}"`);
   const currency = editing?.currency ?? "EUR";
   const currencies = ["EUR", "USD"]
     .map((code) => `<option value="${code}"${code === currency ? " selected" : ""}>${code}</option>`)
     .join("");
+  const editingValues = (kind: "harnesses" | "providers"): Set<string> =>
+    new Set(editing?.[kind] ?? []);
+  const checkObserved = (kind: "harness" | "provider", values: string[]): string =>
+    values
+      .map(
+        (option) =>
+          `<label class="subs-check"><input type="checkbox" name="${kind}" value="${esc(option)}"${editingValues(kind === "harness" ? "harnesses" : "providers").has(option) ? " checked" : ""} /> ${esc(option)}</label>`,
+      )
+      .join("");
+  const freeValues = (kind: "harnesses" | "providers"): string => {
+    const known = new Set(kind === "harnesses" ? observed.harnesses : observed.providers);
+    return (editing?.[kind] ?? []).filter((item) => !known.has(item)).join(", ");
+  };
   return (
     `<form data-subscription-form class="claims-form" novalidate>` +
     `<h3>${editing ? `Modifier « ${esc(editing.label)} »` : "Déclarer un abonnement"}</h3>` +
     dsField("subscription-label", "Libellé", `<input class="ds-input" id="FIELD" name="label" required maxlength="120" autocomplete="off"${value(editing?.label)} />`) +
-    dsField("subscription-price", "Prix mensuel", `<input class="ds-input" id="FIELD" name="monthly_price" type="number" min="0" step="0.01" required${value(editing?.monthly_price)} />`) +
+    dsField(
+      "subscription-price",
+      "Prix mensuel",
+      `<input class="ds-input" id="FIELD" name="monthly_price" inputmode="decimal" required${value(editing?.monthly_price.replace(".", ","))} />`,
+      "Virgule ou point acceptés, par exemple 19,99.",
+    ) +
     dsField("subscription-currency", "Devise", `<select class="ds-select" id="FIELD" name="currency">${currencies}</select>`) +
-    dsField(
-      "subscription-harnesses",
-      "Outils couverts",
-      `<input class="ds-input" id="FIELD" name="harnesses" autocomplete="off"${value(editing?.harnesses?.join(", "))} />`,
-      "Identifiants d'outil tels qu'affichés dans le regroupement par configuration, séparés par des virgules.",
-    ) +
-    dsField(
-      "subscription-providers",
-      "Fournisseurs couverts",
-      `<input class="ds-input" id="FIELD" name="providers" autocomplete="off"${value(editing?.providers?.join(", "))} />`,
-      "Facultatif si un outil est indiqué ; mêmes identifiants que la consommation.",
-    ) +
+    `<fieldset class="subs-fieldset"><legend>Outils couverts</legend>${checkObserved("harness", observed.harnesses)}` +
+    `<label class="subs-check subs-check-free">Autres : <input class="ds-input" name="free_harness" autocomplete="off" placeholder="séparés par des virgules"${value(freeValues("harnesses") === "" ? undefined : freeValues("harnesses"))} /></label></fieldset>` +
+    `<fieldset class="subs-fieldset"><legend>Fournisseurs couverts</legend>${checkObserved("provider", observed.providers)}` +
+    `<label class="subs-check subs-check-free">Autres : <input class="ds-input" name="free_provider" autocomplete="off" placeholder="séparés par des virgules"${value(freeValues("providers") === "" ? undefined : freeValues("providers"))} /></label></fieldset>` +
+    `<p class="ds-list-sub">Cochez les outils et fournisseurs déjà observés, ou saisissez-les en toutes lettres.</p>` +
     dsField("subscription-start", "Début", `<input class="ds-input" id="FIELD" name="starts_on" type="date" required${value(editing?.starts_on ?? firstOfMonth(now))} />`) +
     dsField("subscription-end", "Fin (incluse, facultative)", `<input class="ds-input" id="FIELD" name="ends_on" type="date"${value(editing?.ends_on)} />`) +
-    `<p class="ds-list-sub">Le prix mensuel complet est réparti chaque mois sur la consommation couverte, au prorata de son coût équivalent API. Le mois en cours reste provisoire.</p>` +
+    `<p class="ds-list-sub">Le prix du mois est réparti sur le travail qu'il couvre. Le mois en cours reste provisoire.</p>` +
     `<button type="submit" class="ds-btn ds-btn--primary">${editing ? "Enregistrer" : "Ajouter l'abonnement"}</button>` +
-    (editing ? ` <button type="button" class="ds-btn" data-subscription-cancel>Annuler</button>` : "") +
+    ` <button type="button" class="ds-btn" data-subscription-cancel>Annuler</button>` +
     `<div data-subscription-msg class="ds-list-sub" role="status"></div></form>`
   );
 }
@@ -106,15 +153,21 @@ function splitList(raw: FormDataEntryValue | null): string[] {
     .filter((part) => part !== "");
 }
 
+function checkedValues(form: HTMLFormElement, name: string): string[] {
+  return [...form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((input) => input.value.trim()).filter(
+    (item) => item !== "",
+  );
+}
+
 /** Termes saisis, ou un message d'erreur lisible (le serveur revalide tout). */
 export function readSubscriptionTerms(form: HTMLFormElement): UsageSubscriptionTerms | string {
   const data = new FormData(form);
   const label = String(data.get("label") ?? "").trim();
-  const price = String(data.get("monthly_price") ?? "").trim();
+  const price = String(data.get("monthly_price") ?? "").trim().replace(",", ".");
   const startsOn = String(data.get("starts_on") ?? "");
   const endsOn = String(data.get("ends_on") ?? "");
-  const harnesses = splitList(data.get("harnesses"));
-  const providers = splitList(data.get("providers"));
+  const harnesses = [...checkedValues(form, "harness"), ...splitList(data.get("free_harness"))];
+  const providers = [...checkedValues(form, "provider"), ...splitList(data.get("free_provider"))];
   if (label === "") return "Indiquez un libellé.";
   if (!/^\d+(\.\d{1,2})?$/.test(price)) return "Indiquez un prix mensuel positif (deux décimales au plus).";
   if (harnesses.length === 0 && providers.length === 0) return "Indiquez au moins un outil ou un fournisseur couvert.";
@@ -135,7 +188,9 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
   const now = ctx.now ?? Date.now;
   let subscriptions: UsageSubscription[] = [];
   let editing: UsageSubscription | null = null;
-  root.innerHTML = `<section aria-label="Abonnements" data-usage-subscriptions-panel>${dsSectionHeader("Abonnements")}<div data-subscriptions-body>${dsSkeleton(2)}</div></section>`;
+  let adding = false;
+  let observed: ObservedCoverage = { harnesses: [], providers: [] };
+  root.innerHTML = `<section aria-label="Abonnements" data-usage-subscriptions-panel><div data-subscriptions-body>${dsSkeleton(2)}</div></section>`;
   const body = root.querySelector<HTMLElement>("[data-subscriptions-body]");
   if (body === null) return;
 
@@ -147,13 +202,29 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
   };
 
   const render = (): void => {
-    body.innerHTML = subscriptionsTableHtml(subscriptions) + subscriptionFormHtml(editing, now());
+    const head =
+      `<div class="subs-head"><h3 class="subs-title">Abonnements</h3>` +
+      (adding || editing
+        ? ""
+        : `<button type="button" class="ds-btn" data-subscription-add>+ Ajouter</button>`) +
+      `</div>`;
+    body.innerHTML =
+      head +
+      subscriptionsListHtml(subscriptions) +
+      `<p class="ds-list-sub">Le prix du mois est réparti sur le travail qu'il couvre. Le mois en cours reste provisoire. ` +
+      `Modifier · Supprimer : une confirmation précise l'effet sur les mois passés.</p>` +
+      (adding || editing ? subscriptionFormHtml(editing, now(), observed) : "");
     bind();
   };
 
   const reload = async (changed: boolean): Promise<void> => {
     try {
-      subscriptions = await listUsageSubscriptions(ctx.client, ctx.projectId);
+      const [list, summary] = await Promise.all([
+        listUsageSubscriptions(ctx.client, ctx.projectId),
+        fetchUsageSummary(ctx.client, { projectId: ctx.projectId, groupBy: "configuration" }).catch(() => null),
+      ]);
+      subscriptions = list;
+      if (summary?.groups) observed = observedCoverageOf(summary.groups);
       render();
     } catch (error) {
       body.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Abonnements indisponibles.</strong> ${esc(describeError(error))}</div>`;
@@ -162,9 +233,16 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
   };
 
   const bind = (): void => {
+    body.querySelector<HTMLButtonElement>("[data-subscription-add]")?.addEventListener("click", () => {
+      adding = true;
+      editing = null;
+      render();
+      body.querySelector<HTMLInputElement>("[name=label]")?.focus();
+    });
     body.querySelectorAll<HTMLButtonElement>("[data-subscription-edit]").forEach((button) => {
       button.addEventListener("click", () => {
         editing = subscriptions[Number(button.dataset["subscriptionEdit"])] ?? null;
+        adding = false;
         render();
         body.querySelector<HTMLInputElement>("[name=label]")?.focus();
       });
@@ -173,11 +251,19 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
       button.addEventListener("click", async () => {
         const subscription = subscriptions[Number(button.dataset["subscriptionDelete"])];
         if (subscription === undefined) return;
-        if (!(await confirmDs(`Supprimer l'abonnement « ${subscription.label} » ? Sa part ne sera plus répartie, y compris sur les mois passés.`))) return;
+        if (
+          !(await confirmDs(`Supprimer l'abonnement « ${subscription.label} » ? Sa part ne sera plus répartie, y compris sur les mois passés.`, {
+            title: "Supprimer cet abonnement ?",
+            confirmLabel: "Supprimer",
+            danger: true,
+          }))
+        )
+          return;
         button.disabled = true;
         deleteUsageSubscription(ctx.client, subscription)
           .then(() => {
             if (editing?.id === subscription.id) editing = null;
+            adding = false;
             return reload(true);
           })
           .catch((error: unknown) => {
@@ -188,6 +274,7 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
     });
     body.querySelector<HTMLButtonElement>("[data-subscription-cancel]")?.addEventListener("click", () => {
       editing = null;
+      adding = false;
       render();
     });
     const form = body.querySelector<HTMLFormElement>("[data-subscription-form]");
@@ -204,6 +291,7 @@ export async function renderUsageSubscriptionsInto(root: HTMLElement, ctx: Usage
       write
         .then(() => {
           editing = null;
+          adding = false;
           return reload(true);
         })
         .catch((error: unknown) => {
