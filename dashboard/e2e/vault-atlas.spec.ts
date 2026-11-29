@@ -173,11 +173,12 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
 
   /* 3. Recherche multi-mots : chaque mot doit apparaître (accents ignorés). */
   await page.fill("#atlas-query", "strategie redis");
-  await expect(page.locator("#atlas-status")).toContainText("1 correspondance");
+  await expect(page.locator("#atlas-expert")).toContainText("1 correspondance");
   await expect(list.locator("[data-atlas-pick]").first()).toHaveText("Stratégie de cache Redis");
   await page.fill("#atlas-query", "");
 
   /* Filtre de portée : décocher Projet masque la procédure projet. */
+  await page.locator(".vault-atlas-more > summary").click();
   await page.locator('[data-atlas-scope="project"]').uncheck();
   await expect(list).not.toContainText("Checklist de release");
   await page.locator('[data-atlas-scope="project"]').check();
@@ -194,7 +195,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(detail).toContainText("DEC-0002");
   await expect(detail).toContainText("Jamais de secret en clair");
   await expect(detail).toContainText("remplace");
-  await expect(detail.getByRole("link", { name: "Ouvrir dans la liste" })).toHaveAttribute("href", `#/connaissances/notes/${DEC_NEW}`);
+  await expect(detail.getByRole("link", { name: "Ouvrir la note" })).toHaveAttribute("href", `#/connaissances/notes/${DEC_NEW}`);
 
   /* Échap sur le canevas efface la sélection. */
   await page.locator("#atlas-canvas").focus();
@@ -216,7 +217,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   }
   await expect(current).toContainText("Stratégie de cache Redis");
   await expect(detail).toContainText("DEC-0002");
-  await expect(page.locator("#atlas-status")).toContainText("surligné");
+  await expect(page.locator("#atlas-expert")).toContainText("reliée");
   await expect(page.locator("#atlas-list .is-neighbor").first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(detail).toContainText("DEC-0002");
