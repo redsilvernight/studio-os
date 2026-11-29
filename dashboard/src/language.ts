@@ -23,7 +23,7 @@ export const ACTION_LABEL = {
 } as const;
 
 /** Libellés lisibles des types d'éléments « À valider » (formes courtes, pour l'Accueil). */
-export const REVIEW_KIND_SHORT_LABEL = {
+const REVIEW_KIND_SHORT_LABEL = {
   ai_work_review: "Travail IA",
   decision_proposal: "Décision",
   resource_conflict: "Conflit",

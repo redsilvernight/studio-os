@@ -245,3 +245,65 @@
   gap: var(--ds-space-2);
   margin-bottom: var(--ds-space-4);
 }
+
+/* Pagination réelle : compteur explicite + bouton de suite, jamais de troncature silencieuse. */
+.vault-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-4);
+}
+
+/* Détails techniques repliés dans une ligne de liste. */
+.vault-tech--inline {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.vault-tech--inline summary {
+  min-height: var(--ds-target-sm);
+  display: inline-flex;
+  align-items: center;
+}
+
+.vault-item-tech {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-3);
+}
+
+/* Motif facultatif du dialogue Refuser. */
+.vault-motif {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-3);
+  font-weight: 600;
+}
+
+.vault-motif textarea {
+  resize: vertical;
+}
+
+/* Maquette « Atelier » p63 : recherche en tête, types en puces rondes. */
+.vault-toolbar .ds-search {
+  flex-basis: 100%;
+}
+
+.vault-types {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.vault-types .ds-btn,
+.vault-toolbar .ds-select {
+  border-radius: var(--ds-radius-pill);
+}
+
+.vault-types .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}

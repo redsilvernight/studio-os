@@ -17,6 +17,7 @@ import {
   dsStateHtml,
   dsStatus,
   dsStatusDot,
+  dsSystemState,
   dsTabsHtml,
   dsTechDetails,
 } from "./ds";
@@ -366,5 +367,49 @@ describe("dsStateHtml (les cinq états transverses)", () => {
     expect(html).not.toContain("<script>");
     expect(html).not.toMatch(/<[^>]*\sstyle\s*=/i);
     expect(html).not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+  });
+});
+
+describe("dsSystemState (cartes d'état système, fiche 16)", () => {
+  const base = {
+    title: "Cette page n'existe pas",
+    message: "Le lien est peut-être ancien.",
+    primary: { label: "Retour à Aujourd'hui", href: "#/" },
+  };
+
+  it("renders a centred card with tinted tile, coral dot and two actions", () => {
+    const html = dsSystemState({ ...base, secondary: { label: "Rechercher…", id: "search" } });
+    expect(html).toContain("ds-statecard");
+    expect(html).toContain("ds-statecard-tile");
+    expect(html).toContain("ds-statecard-dot");
+    expect(html).toContain("<h2 class=\"ds-statecard-title\">Cette page n'existe pas</h2>");
+    expect(html).toContain(`<a class="ds-btn ds-btn--primary" href="#/">Retour à Aujourd'hui</a>`);
+    expect(html).toContain('<button class="ds-btn" type="button" id="search">Rechercher…</button>');
+    expect(html).toContain('role="status"');
+  });
+
+  it("uses h1 when the state is the page itself", () => {
+    expect(dsSystemState({ ...base, heading: "h1" })).toContain('<h1 class="ds-statecard-title">');
+  });
+
+  it("tints the tile for warning and danger, names the title for a dialog", () => {
+    const html = dsSystemState({ ...base, tone: "warning", titleId: "title-id", role: "alert" });
+    expect(html).toContain("ds-statecard--warning");
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('id="title-id"');
+  });
+
+  it("never allows a state without a primary action and escapes content", () => {
+    const html = dsSystemState({ title: "<script>", message: "<b>x</b>", primary: { label: "Réessayer", id: "retry" } });
+    expect(html).toContain('class="ds-btn ds-btn--primary"');
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).not.toMatch(/<[^>]*\sstyle\s*=/i);
+  });
+
+  it("keeps technical detail folded in a details block", () => {
+    const html = dsSystemState({ ...base, details: [{ label: "Adresse", value: "#/x", mono: true }] });
+    expect(html).toContain("<details");
+    expect(html).toContain('<code class="mono">#/x</code>');
   });
 });

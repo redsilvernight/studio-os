@@ -105,7 +105,7 @@ test.describe("A0 isolation projet", () => {
     const stub: Stub = { projects: [], denyProject: false, streamCalls: 0 };
     await login(page, "#/projets", stub);
     await expect(page.locator("#view")).toContainText("Aucun projet accessible");
-    await expect(page.locator("#view")).toContainText("demandez à un administrateur");
+    await expect(page.locator("#view")).toContainText("Demandez à un administrateur");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });

@@ -7,7 +7,7 @@
  *   Ctrl K reflète désormais les 10 entrées de la coque, pas les routes
  *   historiques ; l'accès rapide passe par Réglages.
  * - Liens profonds : chaque variante de route (y compris l'alias #/reglages)
- *   s'ouvre sans « Page introuvable » ni erreur console / CSP.
+ *   s'ouvre sans « Cette page n'existe pas » ni erreur console / CSP.
  * - Activation progressive : le mode de navigation « complet » se mémorise sur
  *   le poste et se quitte sans perte — même coque, même route, même contenu de
  *   page, aucun secret stocké.
@@ -53,7 +53,7 @@ const PALETTE_TARGETS: readonly LegacyTarget[] = [
 const UI_MODE_KEY = "studio-os.ui-mode";
 
 async function expectRealPage(page: Page): Promise<void> {
-  await expect(page.locator("#view")).not.toContainText("Page introuvable");
+  await expect(page.locator("#view")).not.toContainText("Cette page n'existe pas");
   await expect(page.locator("#view h1, #view h2").first()).toBeVisible();
 }
 
@@ -154,7 +154,7 @@ test("every route variant opens as a real page (deep links kept)", async ({ page
   await login(page, "#/", newCaptured());
   for (const hash of DEEP_LINKS) {
     await go(page, hash);
-    await expect(page.locator("#view"), hash).not.toContainText("Page introuvable");
+    await expect(page.locator("#view"), hash).not.toContainText("Cette page n'existe pas");
   }
   // Anciennes adresses (favoris, liens partagés) : réécrites puis ouvertes.
   for (const [old, next] of [
@@ -165,11 +165,11 @@ test("every route variant opens as a real page (deep links kept)", async ({ page
   ] as const) {
     await page.evaluate((hash) => (location.hash = hash), old);
     await expect.poll(() => page.evaluate(() => location.hash), old).toBe(next);
-    await expect(page.locator("#view"), old).not.toContainText("Page introuvable");
+    await expect(page.locator("#view"), old).not.toContainText("Cette page n'existe pas");
   }
   // Un hash inconnu reste une 404 explicite (jamais un repli silencieux).
   await go(page, "#/ancienne-page-disparue");
-  await expect(page.locator("#view")).toContainText("Page introuvable");
+  await expect(page.locator("#view")).toContainText("Cette page n'existe pas");
   expectClean(watch, [/graph|knowledge|inspector/i]);
 });
 

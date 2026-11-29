@@ -146,6 +146,7 @@ test.describe("abandon de tâche", () => {
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
 
     // Section d'abandon proposée sur une tâche active.
+    await view.locator("details.task-manage > summary").click();
     const open = view.locator("#task-abandon-open");
     await expect(open).toBeVisible();
     await open.click();
@@ -192,6 +193,7 @@ test.describe("abandon de tâche", () => {
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
 
+    await view.locator("details.task-manage > summary").click();
     await view.locator("#task-abandon-open").click();
     await view.locator("#task-abandon-reason").fill("Devenue inutile");
     await view.locator("#task-abandon-submit").click();

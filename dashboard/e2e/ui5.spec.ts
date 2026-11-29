@@ -232,11 +232,11 @@ test.describe("UI-5 liste des tâches", () => {
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
     await login(page, "#/taches", captured);
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     await expect(view.locator("h1")).toBeVisible();
-    // Vue « Maintenant » par défaut : liste groupée, pas de kanban ni de menu par ligne.
-    await expect(view.locator('[data-scope="now"]')).toHaveAttribute("aria-pressed", "true");
-    await expect(view.locator("[data-view]")).toHaveCount(0);
+    // « Toutes » par défaut, en liste : pas de kanban ni de menu par ligne.
+    await expect(view.locator('[data-scope="all"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(view.locator('[data-view="list"]')).toHaveAttribute("aria-pressed", "true");
     await expect(view.locator(".tasks-list").first()).toBeVisible();
     await expect(view.locator(".kanban")).toHaveCount(0);
     await expect(view.locator(".tasks-list [data-move]")).toHaveCount(0);
@@ -246,7 +246,7 @@ test.describe("UI-5 liste des tâches", () => {
     await expect(view).toContainText("En cours");
     await expect(view).toContainText("Bloqué");
     await expect(view.locator("#tasks-status")).toHaveCount(0);
-    await expect(view.locator("#tasks-search")).toHaveAttribute("placeholder", /Filtrer par titre/);
+    await expect(view.locator("#tasks-search")).toHaveAttribute("placeholder", /Rechercher une tâche/);
     await expect(view).not.toContainText("TODO");
     await expect(view).not.toContainText("IN PROGRESS");
     await expect(view).not.toContainText("Load more");
@@ -383,7 +383,7 @@ test.describe("UI-5 détail tâche", () => {
     await expect(view.locator('section[aria-label="Validation"]')).toContainText("En relecture");
 
     // Propriétés : colonne latérale ≥ 1600 px, ligne de métadonnées en dessous.
-    await expect(view.locator(".task-detail-props")).toContainText("Responsable");
+    await expect(view.locator(".task-detail-props")).toContainText("Prise par");
     await page.setViewportSize({ width: 1600, height: 900 });
     const props = await view.locator(".task-detail-props").boundingBox();
     const main = await view.locator(".task-detail-main").boundingBox();
@@ -394,7 +394,7 @@ test.describe("UI-5 détail tâche", () => {
     // avant que l'on ouvre le repli.
     const folds = view.locator("details.ds-tech");
     await expect(folds).toHaveCount(2);
-    for (const label of ["Sessions, journaux et automatisations", "Détails techniques"]) {
+    for (const label of ["Sessions et journaux", "Détails techniques"]) {
       await expect(view.locator("details summary", { hasText: label })).toBeVisible();
       await expect(view.locator("details", { hasText: label })).not.toHaveAttribute("open", "");
     }
@@ -405,10 +405,11 @@ test.describe("UI-5 détail tâche", () => {
     await expect(view.locator("#task-sessions")).toContainText("Sessions (1)");
     await expect(view.locator("#task-ai-work")).toContainText("Travail IA (1)");
     await expect(view.locator("#task-ai-work")).toContainText("En relecture");
-    await expect(view.locator("#task-automatisations")).toBeVisible();
-    await expect(view.locator("#task-automatisations")).toContainText("Automatisations");
+    await expect(view.locator('section[aria-label="Confier à un agent"]')).toBeVisible();
     await view.locator("#task-mecanique summary").click();
 
+    await expect(view.locator("details.task-manage")).not.toHaveAttribute("open", "");
+    await view.locator("details.task-manage > summary").click();
     await expect(view.locator("#task-edit-section")).toContainText("Modifier la tâche");
     await expect(view.locator('section[aria-label="Prise en charge"]')).toContainText(
       "À ne pas confondre avec les fichiers occupés",
@@ -419,7 +420,7 @@ test.describe("UI-5 détail tâche", () => {
     // Libérer : confirmation nommant la machine détentrice, POST release,
     // statut conservé, message explicite.
     await view.locator("[data-release]").click();
-    expect(await answerConfirm(page, true)).toContain("prise par la machine");
+    expect(await answerConfirm(page, true)).toContain("prise par l'appareil");
     await expect(view.locator(".ds-notice--info")).toContainText("Le statut reste inchangé");
     // Libération versionnée : la version lue part en If-Match-Version.
     expect(captured.releaseVersions).toEqual([String(TASKS[1]?.version)]);
@@ -465,6 +466,7 @@ test.describe("UI-5 détail tâche", () => {
     await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000002", captured, { patchConflict: true });
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
+    await view.locator("details.task-manage > summary").click();
     await view.locator("#task-edit-title").fill("Titre modifié en conflit");
     await view.locator("#task-edit-submit").click();
     await expect(view.locator(".ds-notice--danger")).toContainText("a changé ailleurs");

@@ -24,8 +24,6 @@
  */
 import type { StudioClient } from "../api";
 import {
-  aiWorkStatusLabel,
-  aiWorkStatusTone,
   deriveAgentActivity,
   fetchAgentEvents,
   fetchAgentProjects,
@@ -46,18 +44,21 @@ import {
 import {
   dsBadge,
   dsEmptyState,
+  dsModalHtml,
   dsPageHeader,
   dsSkeleton,
   dsStatus,
   dsStatusDot,
   dsTechDetails,
+  openDsDialog,
+  type DsTone,
 } from "../ds/ds";
-import { machineName, machineRef } from "../actorNames";
+import { machineLabel } from "../actorNames";
 import { describeError, esc, fmtTime } from "../ui";
-import { FALLBACK_LABEL, UI_LABEL } from "../language";
+import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 // Styles colocalisés : la page reste autonome sans toucher au CSS global.
 import "./agents.css";
-import { sfx } from "../format";
+import { plural, sfx } from "../format";
 
 export interface AgentsContext {
   client: StudioClient;
@@ -110,12 +111,11 @@ function taskLinkHtml(task: AgentTask | undefined, fallbackId: string): string {
   return `<a href="#/taches/${esc(task.id)}">« ${esc(task.title)} »</a>`;
 }
 
-function projectSuffixHtml(names: AgentNames, projectId: string | null | undefined): string {
-  if (projectId === null || projectId === undefined) return "";
-  const name = projectName(names, projectId);
-  if (name === null) return "";
-  return ` — <a href="#/projets/${esc(projectId)}">${esc(name)}</a>`;
-}
+/* ------------------------------------------------------------------ */
+/* Cartes agent : nom + rôle + projet, point de couleur pour la         */
+/* disponibilité (le groupe porte le libellé, la pastille est le seul  */
+/* rappel visuel par carte). Technique et IDs : en fiche uniquement.   */
+/* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
 /* Identité humaine : nom et rôle, jamais d'identifiant (C2).          */
@@ -227,33 +227,38 @@ export function agentPrimaryProject(
 /* rappel visuel par ligne). Technique et IDs : en fiche uniquement.   */
 /* ------------------------------------------------------------------ */
 
-export type AgentAvailabilityGroup = "active" | "recent" | "inactive";
+export type AgentAvailabilityGroup = "working" | "available" | "asleep";
+
+/** Libellés maquette Atelier : trois états lisibles en 5 s. */
+export const AGENT_GROUP_LABEL: Record<AgentAvailabilityGroup, string> = {
+  working: "Au travail",
+  available: "Disponible",
+  asleep: "Endormi",
+};
 
 /** Projection lisible des 5 signaux en 3 groupes (les signaux exacts restent en fiche). */
 export function agentAvailabilityGroup(signal: AgentSignal): AgentAvailabilityGroup {
   switch (signal) {
     case "open-session":
-      return "active";
+      return "working";
     case "recent":
-      return "recent";
+      return "available";
     default:
-      return "inactive";
+      return "asleep";
   }
 }
 
 function agentDotLabel(activity: AgentActivity): string {
   switch (activity.signal) {
     case "open-session":
-      return "Session de travail ouverte";
+      return AGENT_GROUP_LABEL.working;
     case "recent":
-      return "Actif récemment";
+      return AGENT_GROUP_LABEL.available;
     case "past":
-      return `Dernière activité le ${fmtTime(activity.lastActivityAt)}`;
     case "unknown":
-      return "Activité inconnue";
     case "none":
     default:
-      return "Aucune activité observée";
+      return AGENT_GROUP_LABEL.asleep;
   }
 }
 
@@ -268,24 +273,139 @@ function agentDotState(activity: AgentActivity): "info" | "success" | "idle" {
   }
 }
 
-export function agentRowHtml(
+/* ------------------------------------------------------------------ */
+/* Cartes agent (maquette Atelier) : avatar carré, nom, rôle, pastille */
+/* d'état et une phrase d'activité. Technique et identifiants : fiche */
+/* uniquement.                                                         */
+/* ------------------------------------------------------------------ */
+
+/** « depuis 12 min », « depuis 3 h » — pastille d'une session ouverte. */
+export function activitySinceText(iso: string | null | undefined, now: number): string | null {
+  if (iso === null || iso === undefined || iso === "") return null;
+  const time = new Date(iso).getTime();
+  if (Number.isNaN(time)) return null;
+  const seconds = Math.max(Math.floor((now - time) / 1000), 0);
+  if (seconds < 60) return "vient de commencer";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `depuis ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `depuis ${hours} h`;
+  return `depuis ${plural(Math.floor(hours / 24), "jour")}`;
+}
+
+/** « il y a 3 h », « il y a 9 jours » — dernier signe d'activité. */
+export function activityAgoText(iso: string | null | undefined, now: number): string | null {
+  const since = activitySinceText(iso, now);
+  if (since === null) return null;
+  if (since === "vient de commencer") return "à l'instant";
+  return since.replace(/^depuis /, "il y a ");
+}
+
+/** Initiales d'un nom pour l'avatar carré (jamais d'identifiant). */
+export function agentInitials(name: string): string {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part.slice(0, 1))
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return initials === "" ? "?" : initials;
+}
+
+export interface AgentCardFacts {
+  sentence: string;
+  project: AgentPrimaryProject | null;
+  latestAt: string | null;
+}
+
+/** Une phrase d'activité honnête : session ouverte > dernier travail > tâche prise. */
+export function agentCardFacts(
   agent: Agent,
   activity: AgentActivity,
-  primaryProject: AgentPrimaryProject | null,
-  identityNote: string | null = null,
+  sessions: WorkSession[],
+  aiWork: AIWorkLog[],
+  tasks: AgentTask[],
+  names: AgentNames,
+  now: number,
+): AgentCardFacts {
+  if (activity.openSession !== null) {
+    const task = names.tasksById.get(activity.openSession.task_id);
+    const title = task?.title ?? FALLBACK_LABEL.task;
+    const projectId = task?.project_id;
+    const project = projectId === null || projectId === undefined
+      ? null
+      : projectName(names, projectId) === null
+        ? null
+        : { id: projectId, name: projectName(names, projectId) as string };
+    const since = activitySinceText(activity.openSession.started_at, now);
+    return {
+      sentence: since === null ? `Travaille sur « ${title} »` : `Travaille sur « ${title} » ${since}`,
+      project,
+      latestAt: activity.openSession.started_at,
+    };
+  }
+  const ownWork = aiWork
+    .filter((work) => work.agent_id === agent.id)
+    .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
+  const latest = ownWork[0];
+  if (latest !== undefined) {
+    const at = latest.ended_at ?? latest.started_at;
+    const ago = activityAgoText(at, now);
+    const task = latest.task_id !== null && latest.task_id !== undefined
+      ? names.tasksById.get(latest.task_id)
+      : undefined;
+    const projectId = task?.project_id ?? latest.project_id ?? null;
+    const name = projectId === null || projectId === undefined ? null : projectName(names, projectId);
+    const project = projectId === null || projectId === undefined || name === null ? null : { id: projectId, name };
+    const when = ago === null ? "" : `${ago} · `;
+    return {
+      sentence: task !== undefined ? `Dernier travail ${when}« ${task.title} »` : `Dernier travail ${ago ?? "date inconnue"}`,
+      project,
+      latestAt: at,
+    };
+  }
+  const claimed = tasks
+    .filter((task) => task.claimed_by_agent_id === agent.id)
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0];
+  if (claimed !== undefined) {
+    const ago = activityAgoText(claimed.updated_at, now);
+    const name = claimed.project_id === null || claimed.project_id === undefined
+      ? null
+      : projectName(names, claimed.project_id);
+    const project = claimed.project_id === null || claimed.project_id === undefined || name === null
+      ? null
+      : { id: claimed.project_id, name };
+    const when = ago === null ? "" : `${ago} · `;
+    return { sentence: `Tâche prise ${when}« ${claimed.title} »`, project, latestAt: claimed.updated_at };
+  }
+  if (activity.signal === "unknown") {
+    return { sentence: "Activité inconnue — sources indisponibles.", project: null, latestAt: null };
+  }
+  const ago = activityAgoText(activity.lastActivityAt, now);
+  return {
+    sentence: ago === null ? "Aucune activité observée." : `Dernière activité ${ago}.`,
+    project: null,
+    latestAt: activity.lastActivityAt,
+  };
+}
+
+export function agentCardHtml(
+  agent: Agent,
+  activity: AgentActivity,
+  facts: AgentCardFacts,
+  showProject: boolean,
 ): string {
   const name = agentDisplayName(agent);
-  const role = agentRoleLabel(agent);
-  const base = role !== null
-    ? (primaryProject !== null ? `${role} · ${primaryProject.name}` : role)
-    : (primaryProject !== null ? `Rôle non renseigné · ${primaryProject.name}` : "Rôle non renseigné · aucun projet");
-  const sub = identityNote !== null ? `${base} · ${identityNote}` : base;
+  const role = agentRoleLabel(agent) ?? "Rôle à préciser";
+  const sub = showProject && facts.project !== null ? `${role} · ${facts.project.name}` : role;
   return (
-    `<li class="agent-row"><a class="agent-row-link" href="#/equipe-ia/${esc(agent.id)}">` +
-    `${dsStatusDot(agentDotState(activity), agentDotLabel(activity), true)}` +
-    `<span class="grow"><span class="agent-row-name">${esc(name)}</span>` +
+    `<li class="agent-card"><a class="agent-card-link" href="#/equipe-ia/${esc(agent.id)}">` +
+    `<span class="agent-card-top"><span class="agent-card-avatar" aria-hidden="true">${esc(agentInitials(name))}</span>` +
+    `<span class="grow"><span class="agent-card-name">${esc(name)}</span>` +
     `<span class="ds-list-sub">${esc(sub)}</span></span>` +
-    `<span class="agent-row-chev" aria-hidden="true">›</span></a></li>`
+    `${dsStatusDot(agentDotState(activity), agentDotLabel(activity), false)}</span>` +
+    `<span class="ds-list-sub agent-card-sentence">${esc(facts.sentence)}</span></a></li>`
   );
 }
 
@@ -296,7 +416,9 @@ export function agentRowHtml(
 /* ------------------------------------------------------------------ */
 
 export interface AgentHeroTarget {
+  /** Titre du héros : nom de la tâche en cours, ou repli honnête. */
   title: string;
+  /** « Jeu Phare · session ouverte depuis 12 min » — jamais de clé=valeur. */
   body: string;
   taskId: string | null;
   taskTitle: string | null;
@@ -311,6 +433,7 @@ export function agentHeroTarget(
   aiWork: AIWorkLog[],
   tasks: AgentTask[],
   names: AgentNames,
+  now: number = Date.now(),
 ): AgentHeroTarget {
   const secondaryDown = activity.signal === "unknown";
   if (activity.openSession !== null) {
@@ -319,11 +442,11 @@ export function agentHeroTarget(
     const taskTitle = task?.title ?? FALLBACK_LABEL.task;
     const projectId = task?.project_id ?? null;
     const name = projectId !== null && projectId !== undefined ? projectName(names, projectId) : null;
+    const since = activitySinceText(activity.openSession.started_at, now);
+    const where = name !== null ? `${name} · ` : "";
     return {
-      title: `Travaille sur « ${taskTitle} »`,
-      body: name !== null
-        ? `${name} · session de travail ouverte : signal d'activité, pas preuve de connexion.`
-        : "Session de travail ouverte : signal d'activité, pas preuve de connexion.",
+      title: taskTitle,
+      body: since === null ? `${where}session ouverte` : `${where}session ouverte ${since}`,
       taskId,
       taskTitle,
       projectId: projectId ?? null,
@@ -340,11 +463,11 @@ export function agentHeroTarget(
     const taskTitle = task?.title ?? (latest.task_id === null || latest.task_id === undefined ? null : FALLBACK_LABEL.task);
     const projectId = task?.project_id ?? latest.project_id ?? null;
     const name = projectId !== null && projectId !== undefined ? projectName(names, projectId) : null;
-    const where = taskTitle !== null ? ` sur « ${taskTitle} »` : "";
-    const projectPart = name !== null ? ` · ${name}` : "";
+    const ago = activityAgoText(latest.ended_at ?? latest.started_at, now);
+    const where = name !== null ? ` · ${name}` : "";
     return {
-      title: `Dernier travail : ${latest.summary}`,
-      body: `${aiWorkStatusLabel(latest.status)}${where}${projectPart} · ${fmtTime(latest.started_at)}.`,
+      title: taskTitle ?? "Dernier travail sans tâche liée",
+      body: `Dernier travail${ago === null ? "" : ` ${ago}`}${where}.`,
       taskId: latest.task_id ?? null,
       taskTitle,
       projectId,
@@ -359,8 +482,8 @@ export function agentHeroTarget(
       ? projectName(names, claimed.project_id)
       : null;
     return {
-      title: `Tâche prise : « ${claimed.title} »`,
-      body: name !== null ? `${name} · prise par cet agent.` : "Prise par cet agent.",
+      title: claimed.title,
+      body: name !== null ? `Tâche prise · ${name}.` : "Tâche prise par cet agent.",
       taskId: claimed.id,
       taskTitle: claimed.title,
       projectId: claimed.project_id ?? null,
@@ -370,7 +493,7 @@ export function agentHeroTarget(
   if (secondaryDown) {
     return {
       title: "Travail inconnu",
-      body: "Sources secondaires indisponibles — aucun travail affirmé.",
+      body: "Sources indisponibles — aucun travail affirmé.",
       taskId: null,
       taskTitle: null,
       projectId: null,
@@ -387,40 +510,155 @@ export function agentHeroTarget(
   };
 }
 
-/** Héros : une seule action primaire « verbe + objet » vers la tâche (C1), projet en secondaire. */
+/** Héros violet « Travail actuel » : une seule action primaire « Ouvrir la tâche ». */
 export function agentHeroHtml(target: AgentHeroTarget): string {
-  let actions = "";
-  if (target.taskId !== null) {
-    const primaryLabel = target.taskTitle !== null
-      ? `Ouvrir le travail « ${target.taskTitle} »`
-      : "Ouvrir le travail";
-    const secondary = target.projectId !== null && target.projectName !== null
-      ? `<a class="ds-hero-link" href="#/projets/${esc(target.projectId)}">Ouvrir le projet « ${esc(target.projectName)} »</a>`
-      : "";
-    actions =
-      `<div class="ds-hero-actions"><a class="ds-btn ds-btn--primary" href="#/taches/${esc(target.taskId)}">${esc(primaryLabel)}</a>${secondary}</div>`;
-  } else if (target.projectId !== null && target.projectName !== null) {
-    actions =
-      `<div class="ds-hero-actions"><a class="ds-btn ds-btn--primary" href="#/projets/${esc(target.projectId)}">Ouvrir le projet « ${esc(target.projectName)} »</a></div>`;
-  }
+  const action = target.taskId !== null
+    ? `<div class="ds-hero-actions"><a class="ds-btn agent-hero-btn" href="#/taches/${esc(target.taskId)}">${esc(ACTION_LABEL.openTask)}</a></div>`
+    : "";
   return (
-    `<section class="ds-hero agent-hero" aria-label="Travail actuel">` +
+    `<section class="ds-hero agent-hero agent-hero--current" aria-label="Travail actuel">` +
     `<p class="ds-hero-eyebrow">Travail actuel</p><h2>${esc(target.title)}</h2>` +
-    `<p class="ds-hero-body">${esc(target.body)}</p>${actions}</section>`
+    `<p class="ds-hero-body">${esc(target.body)}</p>${action}</section>`
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Page liste.                                                          */
+/* Page liste (maquette Atelier) : phrase de synthèse, recherche,      */
+/* bascule Par projet / Par état, sections par projet avec cartes.     */
 /* ------------------------------------------------------------------ */
 
 const NO_PROJECT_LABEL = "Sans projet";
 
-const AGENT_GROUPS: Array<{ key: AgentAvailabilityGroup; title: string }> = [
-  { key: "active", title: "En activité" },
-  { key: "recent", title: "Actifs récemment" },
-  { key: "inactive", title: "Inactifs" },
-];
+export type AgentsGrouping = "project" | "state";
+
+export interface AgentsListOptions {
+  query?: string;
+  grouping?: AgentsGrouping;
+  now?: number;
+}
+
+/** « 1 agent au travail, 1 disponible, 1 endormi. » — synthèse en 5 s. */
+export function agentsSummaryText(counts: Record<AgentAvailabilityGroup, number>): string {
+  const working = counts.working ?? 0;
+  const available = counts.available ?? 0;
+  const asleep = counts.asleep ?? 0;
+  return `${plural(working, "agent")} au travail, ${available} disponible${sfx(available)}, ${asleep} endormi${sfx(asleep)}.`;
+}
+
+function agentsToolbarHtml(query: string, grouping: AgentsGrouping): string {
+  const pressed = (value: AgentsGrouping): string => (value === grouping ? "true" : "false");
+  return (
+    `<div class="agents-toolbar" role="search" aria-label="Rechercher parmi les agents chargés">` +
+    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
+    `<label class="ds-sr-only" for="agents-search">Rechercher un agent déjà chargé</label>` +
+    `<input class="ds-input" type="search" id="agents-search" value="${esc(query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
+    `<div class="seg" role="group" aria-label="Regrouper les agents">` +
+    `<button type="button" class="seg-btn" data-agents-grouping="project" aria-pressed="${pressed("project")}">Par projet</button>` +
+    `<button type="button" class="seg-btn" data-agents-grouping="state" aria-pressed="${pressed("state")}">Par état</button>` +
+    `</div></div>`
+  );
+}
+
+function agentOtherCardHtml(): string {
+  return (
+    `<li class="agent-card agent-card--other"><button type="button" class="agent-card-link" data-agents-add>` +
+    `<span class="agent-card-name agent-card-name--center">Un autre agent ?</span>` +
+    `<span class="ds-list-sub">Il s'ajoute depuis l'appareil où il travaille.</span></button></li>`
+  );
+}
+
+function agentsProjectSectionsHtml(
+  visible: Agent[],
+  activities: Map<string, AgentActivity>,
+  evidence: { sessions: WorkSession[]; aiWork: AIWorkLog[]; tasks: AgentTask[] },
+  names: AgentNames,
+  query: string,
+  now: number,
+): string {
+  const byProject = new Map<string, { name: string; cards: string[] }>();
+  for (const agent of visible) {
+    const activity = activities.get(agent.id);
+    if (activity === undefined) continue;
+    const facts = agentCardFacts(agent, activity, evidence.sessions, evidence.aiWork, evidence.tasks, names, now);
+    const key = facts.project?.name ?? facts.project?.id ?? NO_PROJECT_LABEL;
+    const label = facts.project?.name ?? NO_PROJECT_LABEL;
+    const group = byProject.get(key) ?? { name: label, cards: [] };
+    group.cards.push(agentCardHtml(agent, activity, facts, false));
+    byProject.set(key, group);
+  }
+  const ordered = [...byProject.values()].sort((a, b) =>
+    a.name === NO_PROJECT_LABEL ? 1 : b.name === NO_PROJECT_LABEL ? -1 : b.cards.length - a.cards.length || a.name.localeCompare(b.name, "fr"),
+  );
+  return ordered
+    .map((group, index) => {
+      const extra = index === ordered.length - 1 ? agentOtherCardHtml() : "";
+      return (
+        `<section class="agents-group" aria-label="${esc(group.name)}">` +
+        `<div class="agents-group-head"><h2>${esc(group.name)}</h2>` +
+        `<span class="ds-list-sub">${plural(group.cards.length, "agent")}</span></div>` +
+        `<ul class="agents-cards">${group.cards.join("")}${extra}</ul></section>`
+      );
+    })
+    .join("");
+}
+
+function agentsStateSectionsHtml(
+  visible: Agent[],
+  activities: Map<string, AgentActivity>,
+  evidence: { sessions: WorkSession[]; aiWork: AIWorkLog[]; tasks: AgentTask[] },
+  names: AgentNames,
+  now: number,
+): string {
+  const groups: AgentAvailabilityGroup[] = ["working", "available", "asleep"];
+  return groups
+    .map((group) => {
+      const members = visible.filter((agent) => {
+        const activity = activities.get(agent.id);
+        return activity !== undefined && agentAvailabilityGroup(activity.signal) === group;
+      });
+      if (members.length === 0) return "";
+      const cards = members
+        .map((agent) => {
+          const activity = activities.get(agent.id);
+          if (activity === undefined) return "";
+          const facts = agentCardFacts(agent, activity, evidence.sessions, evidence.aiWork, evidence.tasks, names, now);
+          const card: AgentCardFacts = facts.project === null
+            ? { sentence: facts.sentence, project: { id: "", name: NO_PROJECT_LABEL }, latestAt: facts.latestAt }
+            : facts;
+          return agentCardHtml(agent, activity, card, true);
+        })
+        .join("");
+      const extra = group === "asleep" ? agentOtherCardHtml() : "";
+      return (
+        `<section class="agents-group" aria-label="${esc(AGENT_GROUP_LABEL[group])}">` +
+        `<div class="agents-group-head"><h2>${esc(AGENT_GROUP_LABEL[group])}</h2>` +
+        `<span class="ds-list-sub">${plural(members.length, "agent")}</span></div>` +
+        `<ul class="agents-cards">${cards}${extra}</ul></section>`
+      );
+    })
+    .join("");
+}
+
+function activitiesOf(
+  agents: Agent[],
+  evidence: { sessions: WorkSession[]; aiWork: AIWorkLog[]; tasks: AgentTask[]; events: AgentEvent[]; secondaryOk: boolean },
+): Map<string, AgentActivity> {
+  const activities = new Map<string, AgentActivity>();
+  for (const agent of agents) {
+    activities.set(agent.id, deriveAgentActivity(agent.id, { ...evidence }));
+  }
+  return activities;
+}
+
+function agentsCounts(agents: Agent[], activities: Map<string, AgentActivity>): Record<AgentAvailabilityGroup, number> {
+  const counts: Record<AgentAvailabilityGroup, number> = { working: 0, available: 0, asleep: 0 };
+  for (const agent of agents) {
+    const activity = activities.get(agent.id);
+    if (activity === undefined) continue;
+    counts[agentAvailabilityGroup(activity.signal)] += 1;
+  }
+  return counts;
+}
 
 export function agentsListHtml(
   agents: Agent[],
@@ -429,14 +667,16 @@ export function agentsListHtml(
   names: AgentNames,
   query: string,
   secondaryOk: boolean,
+  options: AgentsListOptions = {},
 ): string {
+  const grouping = options.grouping ?? "project";
+  const now = options.now ?? Date.now();
   const visible = filterAgents(agents, query);
-  const toolbar =
-    `<div class="agents-toolbar" role="search" aria-label="Rechercher parmi les agents chargés">` +
-    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="agents-search">Rechercher un agent déjà chargé</label>` +
-    `<input class="ds-input" type="search" id="agents-search" value="${esc(query)}" placeholder="Rechercher par nom ou rôle…" autocomplete="off" /></div>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${visible.length} agent${sfx(visible.length)} affiché${sfx(visible.length)} sur ${agents.length} chargé${sfx(agents.length)} — recherche locale.</p></div>`;
+  const summary = agentsSummaryText(agentsCounts(agents, activities));
+  const toolbar = agentsToolbarHtml(query, grouping);
+  const countLine = query === ""
+    ? ""
+    : `<p class="ds-list-sub" role="status" aria-live="polite">${plural(visible.length, "agent")} affiché${sfx(visible.length)} sur ${agents.length} — recherche locale.</p>`;
   const notice = secondaryOk
     ? ""
     : `<div class="ds-notice ds-notice--warning" role="note"><strong>Activité inconnue.</strong> Les sources secondaires (sessions, travail, tâches, événements) sont indisponibles : la liste ci-dessous n'affirme aucune activité.</div>`;
@@ -444,7 +684,8 @@ export function agentsListHtml(
   if (agents.length === 0) {
     body = dsEmptyState(
       "Aucun agent enregistré",
-      "Un agent est une identité de travail attachée à une machine : c'est ce qui permet d'attribuer à qui de droit le travail produit (sessions, AI work, événements). Aucun agent n'est encore enregistré pour ce compte — l'enregistrement se fait depuis chaque machine, il n'y a donc rien à créer ici.",
+      "Un agent est une identité de travail attachée à un appareil : c'est ce qui permet d'attribuer à qui de droit le travail produit. Aucun agent n'est encore enregistré pour ce compte — l'enregistrement se fait depuis chaque appareil.",
+      { label: "Voir les appareils", href: "#/reglages/appareils" },
     );
   } else if (visible.length === 0) {
     body = dsEmptyState(
@@ -452,53 +693,29 @@ export function agentsListHtml(
       "Modifiez la recherche pour retrouver vos agents déjà chargés.",
     );
   } else {
-    const activityOf = (agent: Agent): AgentActivity =>
-      activities.get(agent.id) ?? {
-        signal: secondaryOk ? ("none" as const) : ("unknown" as const),
-        openSession: null,
-        lastActivityAt: null,
-        lastActivitySource: null,
-        workCount: 0,
-        sessionCount: 0,
-      };
-    const sections = AGENT_GROUPS.map((group) => {
-      const members = visible.filter((agent) => agentAvailabilityGroup(activityOf(agent).signal) === group.key);
-      if (members.length === 0) return "";
-      const entries = members.map((agent) => {
-        const activity = activityOf(agent);
-        const project = agentPrimaryProject(agent, activity, evidence.aiWork, evidence.tasks, names);
-        return { project: project?.name ?? NO_PROJECT_LABEL, html: agentRowHtml(agent, activity, project, agentIdentityNote(agent, agents)) };
-      });
-      if (group.key === "inactive") {
-        const byProject = new Map<string, string[]>();
-        for (const entry of entries) byProject.set(entry.project, [...(byProject.get(entry.project) ?? []), entry.html]);
-        const cards = [...byProject.entries()]
-          .sort(([a], [b]) => (a === NO_PROJECT_LABEL ? 1 : b === NO_PROJECT_LABEL ? -1 : a.localeCompare(b, "fr")))
-          .map(
-            ([project, rows]) =>
-              `<details class="agents-project"${query !== "" ? " open" : ""}><summary><span class="agents-project-name">${esc(project)}</span> ` +
-              `<span class="ds-list-sub">(${rows.length})</span></summary><ul class="agents-list">${rows.join("")}</ul></details>`,
-          )
-          .join("");
-        return (
-          `<section class="agents-group" aria-label="${esc(group.title)}">` +
-          `<h2 class="agents-group-title">${esc(group.title)} <span class="ds-list-sub">(${members.length})</span></h2>` +
-          `<div class="agents-projects">${cards}</div></section>`
-        );
-      }
-      const rows = entries.map((entry) => entry.html).join("");
-      return (
-        `<section class="agents-group" aria-label="${esc(group.title)}">` +
-        `<h2 class="agents-group-title">${esc(group.title)} <span class="ds-list-sub">(${members.length})</span></h2>` +
-        `<ul class="agents-list">${rows}</ul></section>`
-      );
-    }).join("");
-    body = `<div class="agents-groups">${sections}</div>`;
+    body = grouping === "project"
+      ? agentsProjectSectionsHtml(visible, activities, evidence, names, query, now)
+      : agentsStateSectionsHtml(visible, activities, evidence, names, now);
   }
   return (
-    `${dsPageHeader("Équipe IA", "Rôle, disponibilité et projet visibles d'un coup d'œil. Le reste dort dans la fiche.")}` +
-    `${notice}${toolbar}${body}`
+    `${dsPageHeader("Équipe IA", summary, [{ label: "+ Ajouter un agent", id: "agents-add", variant: "primary" }])}` +
+    `${notice}${toolbar}${countLine}<div class="agents-groups">${body}</div>${agentsAddDialogHtml()}`
   );
+}
+
+function agentsAddDialogHtml(): string {
+  return dsModalHtml({
+    id: "agents-add-dialog",
+    title: "Ajouter un agent",
+    body:
+      `<p>Un agent s'ajoute depuis l'appareil où il travaille : installez l'application Studi'OS sur cet appareil et connectez ses outils IA. Aucune création n'est possible depuis cette page.</p>` +
+      `<p><a href="#/reglages/appareils">Voir les appareils</a></p>`,
+    actions: [{ label: "Compris", id: "agents-add-dialog-ok", variant: "primary" }],
+  });
+}
+
+function openAgentsAddDialog(root: HTMLElement, trigger: HTMLElement | null): void {
+  openDsDialog(root, "agents-add-dialog", trigger);
 }
 
 export function agentsLoadingHtml(): string {
@@ -541,15 +758,10 @@ export async function renderAgents(root: HTMLElement, ctx: AgentsContext): Promi
   const names = buildAgentNames(tasks, projects);
 
   let query = "";
+  let grouping: AgentsGrouping = "project";
   const paint = (): void => {
-    const activities = new Map<string, AgentActivity>();
-    for (const agent of agents) {
-      activities.set(
-        agent.id,
-        deriveAgentActivity(agent.id, { sessions, aiWork, tasks, events, secondaryOk }),
-      );
-    }
-    root.innerHTML = `<div class="agents">${agentsListHtml(agents, activities, { sessions, aiWork, tasks }, names, query, secondaryOk)}</div>`;
+    const activities = activitiesOf(agents, { sessions, aiWork, tasks, events, secondaryOk });
+    root.innerHTML = `<div class="agents">${agentsListHtml(agents, activities, { sessions, aiWork, tasks }, names, query, secondaryOk, { grouping })}</div>`;
     const search = root.querySelector<HTMLInputElement>("#agents-search");
     search?.addEventListener("input", () => {
       query = search.value;
@@ -560,6 +772,19 @@ export async function renderAgents(root: HTMLElement, ctx: AgentsContext): Promi
         next.setSelectionRange(next.value.length, next.value.length);
       }
     });
+    root.querySelectorAll<HTMLButtonElement>("[data-agents-grouping]").forEach((button) => {
+      button.addEventListener("click", () => {
+        grouping = button.dataset["agentsGrouping"] === "state" ? "state" : "project";
+        paint();
+      });
+    });
+    const wireAdd = (selector: string): void => {
+      root.querySelectorAll<HTMLElement>(selector).forEach((trigger) => {
+        trigger.addEventListener("click", () => openAgentsAddDialog(root, trigger));
+      });
+    };
+    wireAdd("#agents-add");
+    wireAdd("[data-agents-add]");
   };
   paint();
 }
@@ -578,46 +803,88 @@ export function agentNotFoundHtml(id: string): string {
   );
 }
 
-const WORK_SUMMARY_MAX = 200;
 const WORK_PAGE_SIZE = 10;
 const EVIDENCE_MARKER = "COMPLETION_EVIDENCE";
+const REPORT_TITLE_MAX = 140;
 
-/** Résumé lisible : début tronqué, texte complet et preuves JSON repliés. */
-export function workSummaryHtml(summary: string): string {
-  const cut = summary.indexOf(EVIDENCE_MARKER);
-  const head = (cut >= 0 ? summary.slice(0, cut) : summary).trim();
-  const proof = cut >= 0 ? summary.slice(cut + EVIDENCE_MARKER.length).trim() : "";
-  if (head.length <= WORK_SUMMARY_MAX && proof === "") return `<span class="ds-list-title">${esc(head)}</span>`;
-  const long = head.length > WORK_SUMMARY_MAX;
-  const short = long ? `${head.slice(0, WORK_SUMMARY_MAX).trimEnd()}…` : head;
-  return (
-    `<details class="work-summary"><summary class="ds-list-title">${esc(short)}</summary>` +
-    (long ? `<p>${esc(head)}</p>` : "") +
-    (proof !== "" ? `<p class="ds-list-sub">Preuves techniques</p><pre class="work-evidence">${esc(proof)}</pre>` : "") +
-    `</details>`
-  );
+/**
+ * Pastille d'un compte rendu : les statuts bruts de l'API deviennent des
+ * phrases (« Terminé », « À corriger », « Abandonné », « En cours »).
+ * Correspondance produit : `failed` vaut « Abandonné » (travail non livré),
+ * `started` vaut « En cours » — aucun autre statut n'existe côté API.
+ */
+export interface ReportStatus {
+  label: string;
+  tone: DsTone;
 }
 
-/** Premières entrées visibles, le reste dans un volet « Afficher les autres ». */
-function pagedListHtml(items: string[], label: string): string {
+export function reportStatus(status: string): ReportStatus {
+  switch (status) {
+    case "completed":
+    case "approved":
+      return { label: "Terminé", tone: "success" };
+    case "changes_requested":
+    case "review_requested":
+      return { label: "À corriger", tone: "warning" };
+    case "failed":
+      return { label: "Abandonné", tone: "danger" };
+    case "started":
+      return { label: "En cours", tone: "info" };
+    default:
+      return { label: status, tone: "neutral" };
+  }
+}
+
+/**
+ * Titre lisible d'un compte rendu : le texte brut est converti en phrase.
+ * Les lignes techniques (`COMPLETION …`, `clé=valeur`) et le marqueur de
+ * preuves sont retirés du titre ; le texte d'origine reste en Expert.
+ */
+export function reportTitle(summary: string): string {
+  const cut = summary.indexOf(EVIDENCE_MARKER);
+  const head = (cut >= 0 ? summary.slice(0, cut) : summary).trim();
+  const phrase = head
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.includes("COMPLETION") && !/^[A-Za-z_][\w.-]*=/.test(line))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const clean = phrase === "" ? "Compte rendu sans titre lisible" : phrase;
+  return clean.length <= REPORT_TITLE_MAX ? clean : `${clean.slice(0, REPORT_TITLE_MAX).trimEnd()}…`;
+}
+
+/** Premières entrées visibles, le reste dans un volet « Afficher les … ». */
+function pagedListHtml(items: string[], label: string, more: string = "plus anciennes"): string {
   const first = items.slice(0, WORK_PAGE_SIZE).join("");
   const rest = items.slice(WORK_PAGE_SIZE);
   return (
     `<ul class="ds-list">${first}</ul>` +
     (rest.length > 0
-      ? `<details class="paged-more"><summary>Afficher les ${rest.length} ${esc(label)} plus anciennes</summary><ul class="ds-list">${rest.join("")}</ul></details>`
+      ? `<details class="paged-more"><summary>Afficher les ${rest.length} ${esc(label)} ${more}</summary><ul class="ds-list">${rest.join("")}</ul></details>`
       : "")
   );
 }
 
-function workRowHtml(work: AIWorkLog, names: AgentNames): string {
+/** Ligne de compte rendu : phrase + pastille + date, projet et contrôle. */
+export function reportRowHtml(work: AIWorkLog, names: AgentNames, now: number): string {
+  const status = reportStatus(work.status);
+  const title = reportTitle(work.summary);
   const task = work.task_id !== null && work.task_id !== undefined ? names.tasksById.get(work.task_id) : undefined;
-  const taskPart = work.task_id === null || work.task_id === undefined ? "" : ` · sur ${taskLinkHtml(task, work.task_id)}`;
-  const projectPart = task !== undefined ? projectSuffixHtml(names, task.project_id) : projectSuffixHtml(names, work.project_id);
+  const projectId = task?.project_id ?? work.project_id ?? null;
+  const project = projectId === null || projectId === undefined ? null : projectName(names, projectId);
+  const ago = activityAgoText(work.ended_at ?? work.started_at, now);
+  const raw = work.summary.trim();
+  const origin = raw === title
+    ? ""
+    : `<details class="work-origin"><summary>Voir le texte d'origine</summary><pre class="work-evidence">${esc(raw)}</pre></details>`;
+  const control = status.label === "À corriger"
+    ? ` · <a href="#/a-valider">Voir le détail du contrôle</a>`
+    : "";
   return (
-    `<li class="ds-list-item"><span class="grow">${workSummaryHtml(work.summary)}` +
-    `<span class="ds-list-sub work-meta">${fmtTime(work.started_at)}${work.ended_at !== null ? ` → ${fmtTime(work.ended_at)}` : ""}${taskPart}${projectPart}</span></span>` +
-    `${dsBadge(aiWorkStatusLabel(work.status), aiWorkStatusTone(work.status))}</li>`
+    `<li class="ds-list-item report-row"><span class="grow"><span class="ds-list-title">${esc(title)}</span>` +
+    `<span class="ds-list-sub work-meta">${ago === null ? fmtTime(work.started_at) : esc(ago)}${project === null ? "" : ` · ${esc(project)}`}${control}</span>${origin}</span>` +
+    `${dsBadge(status.label, status.tone)}</li>`
   );
 }
 
@@ -628,7 +895,47 @@ function sessionRowHtml(session: WorkSession, names: AgentNames): string {
     : dsBadge(UI_LABEL.done, "neutral");
   return (
     `<li class="ds-list-item"><span class="grow"><span class="ds-list-title">Session sur ${taskLinkHtml(task, session.task_id)}</span>` +
-    `<br /><span class="ds-list-sub">Depuis le ${fmtTime(session.started_at)}${session.ended_at ? ` → ${fmtTime(session.ended_at)}` : " (toujours ouverte : signal d'activité, pas preuve de connexion)"}</span></span>${state}</li>`
+    `<br /><span class="ds-list-sub">Depuis le ${fmtTime(session.started_at)}${session.ended_at ? ` → ${fmtTime(session.ended_at)}` : " (toujours ouverte)"}</span></span>${state}</li>`
+  );
+}
+
+export interface AgentDetailOptions {
+  now?: number;
+  /** Tous les agents chargés : doublons de modèle sur le même poste (Expert). */
+  all?: Agent[];
+}
+
+/** Carte « Moteur IA » : valeurs déclarées par l'agent, appareil d'exécution. */
+export function agentEngineCardHtml(agent: Agent): string {
+  const rows: Array<{ label: string; value: string }> = [];
+  const push = (label: string, value: string | null | undefined): void => {
+    if (value !== null && value !== undefined && value.trim() !== "") rows.push({ label, value: value.trim() });
+  };
+  push("Modèle", agent.model);
+  push("Fournisseur", agent.provider);
+  push("Outil IA", (agent.harness ?? "").trim() === "" && agentModelName(agent) !== null
+    ? "Tous les outils de ce poste — l'outil est attribué à chaque exécution"
+    : agent.harness);
+  push("Appareil", machineLabel(agent.machine_id));
+  const facts = rows.length === 0
+    ? `<p class="ds-list-sub">Non déclaré par l'agent.</p>`
+    : `<dl class="agent-facts">${rows.map((row) => `<div><dt>${esc(row.label)}</dt><dd>${esc(row.value)}</dd></div>`).join("")}</dl>`;
+  return (
+    `<section class="agent-side-card" aria-label="Moteur IA"><h2>Moteur IA</h2>${facts}` +
+    `<p class="ds-list-sub agent-side-links"><a href="#/reglages/moteurs">Voir les moteurs IA</a>` +
+    `<a href="#/reglages/appareils">Gérer sur l'appareil</a></p></section>`
+  );
+}
+
+/**
+ * Carte « Compétences » : l'API n'expose aucune relation agent ↔ savoir-faire
+ * (ni définition liée, ni compétence déclarée) — la carte reste, sans donnée
+ * inventée, et le signale.
+ */
+export function agentSkillsCardHtml(): string {
+  return (
+    `<section class="agent-side-card" aria-label="Compétences"><h2>Compétences</h2>` +
+    `<p class="ds-list-sub">Aucune compétence renseignée pour le moment.</p></section>`
   );
 }
 
@@ -638,74 +945,67 @@ export function agentDetailHtml(
   sessions: WorkSession[],
   aiWork: AIWorkLog[],
   names: AgentNames,
+  options: AgentDetailOptions = {},
 ): string {
+  const now = options.now ?? Date.now();
+  const all = options.all ?? [];
   const name = agentDisplayName(agent);
-  const role = agentRoleLabel(agent);
-  const hero = agentHeroTarget(agent, activity, sessions, aiWork, [...names.tasksById.values()], names);
-  const subtitle = `${role ?? "Rôle non renseigné"} · ${hero.projectName ?? "aucun projet"}`;
+  const role = agentRoleLabel(agent) ?? "Rôle à préciser";
+  const hero = agentHeroTarget(agent, activity, sessions, aiWork, [...names.tasksById.values()], names, now);
+  const group = agentAvailabilityGroup(activity.signal);
+  const subtitle = `${role} · ${hero.projectName ?? "aucun projet"}`;
+  const identityNote = agentIdentityNote(agent, all);
+  const expertRows = [
+    { label: "Modèle déclaré", value: agent.model?.trim() === "" || agent.model == null ? "—" : agent.model },
+    { label: "Fournisseur déclaré", value: agent.provider?.trim() === "" || agent.provider == null ? "—" : agent.provider },
+    { label: "Outil IA déclaré", value: agent.harness?.trim() === "" || agent.harness == null ? "—" : agent.harness },
+    { label: "Permissions", value: "Aucune permission déclarée par l'agent" },
+    { label: "Définition liée", value: "Aucune définition associée — l'API n'expose pas ce lien" },
+    { label: "Compétences", value: "Non exposées par l'API (aucune relation agent ↔ savoir-faire)" },
+    ...(identityNote === null ? [] : [{ label: "Note d'identité", value: identityNote }]),
+    { label: "Identifiant agent", value: agent.id, mono: true as const },
+    {
+      label: "Identifiant machine",
+      value: agent.machine_id ? agent.machine_id : "—",
+      mono: agent.machine_id ? (true as const) : undefined,
+    },
+    { label: UI_LABEL.revision, value: `v${agent.version}`, mono: true as const },
+    { label: UI_LABEL.createdOn, value: fmtTime(agent.created_at) },
+    { label: "Mis à jour le", value: fmtTime(agent.updated_at) },
+  ];
   const ownWork = aiWork
     .filter((work) => work.agent_id === agent.id)
     .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
   const ownSessions = sessions
     .filter((session) => session.agent_id === agent.id)
     .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
-  const declaredOrDash = (value: string | null | undefined): string =>
-    value !== null && value !== undefined && value.trim() !== "" ? value : "—";
 
   return (
-    `<p><a href="#/equipe-ia">← Retour aux agents</a></p>` +
-    `${dsPageHeader(name, subtitle)}` +
+    `<div class="agent-head"><span class="agent-card-avatar agent-head-avatar" aria-hidden="true">${esc(agentInitials(name))}</span>` +
+    `<span class="grow"><h1 class="agent-head-name">${esc(name)}</h1>` +
+    `<span class="ds-list-sub">${esc(subtitle)}</span></span>` +
+    `${dsStatus(agentDotState(activity), agentDotLabel(activity))}</div>` +
+    `<div class="agent-grid"><div class="agent-main">` +
     `${agentHeroHtml(hero)}` +
-    `<section class="ds-panel" aria-label="Activité"><header><h2>Activité</h2></header><div class="body" role="status">${agentSignalHtml(activity)}</div></section>` +
-    `<section class="ds-panel" aria-label="Travail réalisé"><header><h2>Travail réalisé</h2><span class="ds-list-sub">${ownWork.length} entrée${sfx(ownWork.length)} — la relecture détaillée se fait dans Décisions, onglet À valider</span></header><div class="body">` +
+    `<section class="ds-panel" aria-label="Comptes rendus"><header><h2>Comptes rendus</h2><span class="ds-list-sub">${plural(ownWork.length, "compte rendu")}</span></header><div class="body">` +
     (ownWork.length === 0
       ? `<p class="ds-list-sub">Aucun travail attribué à cet agent.</p>`
-      : pagedListHtml(ownWork.map((work) => workRowHtml(work, names)), "entrées")) +
+      : pagedListHtml(ownWork.map((work) => reportRowHtml(work, names, now)), "comptes rendus", "plus anciens")) +
     `</div></section>` +
-    `<section class="ds-panel" aria-label="Sessions"><header><h2>Sessions</h2><span class="ds-list-sub">${ownSessions.length} session${sfx(ownSessions.length)} — une session ouverte est un signal, pas une preuve de connexion</span></header><div class="body">` +
+    `<section class="ds-panel" aria-label="Sessions"><header><h2>Sessions</h2><span class="ds-list-sub">${plural(ownSessions.length, "session")}</span></header><div class="body">` +
+    `<p class="ds-list-sub agent-caveat">Activité observée via sessions et travaux — pas une preuve de connexion.</p>` +
     (ownSessions.length === 0
       ? `<p class="ds-list-sub">Aucune session attribuée à cet agent.</p>`
       : pagedListHtml(ownSessions.map((session) => sessionRowHtml(session, names)), "sessions")) +
     `</div></section>` +
-    `<section class="ds-panel" aria-label="Environnement"><header><h2>Environnement</h2></header><div class="body">` +
-    (agent.owner_user_id
-      ? `<p>Identité réutilisable sur les postes autorisés de cet utilisateur. La machine d'exécution figure dans chaque session.</p>`
-      : `<p>Exécuté sur la machine <a href="#/reglages/appareils">${machineRef(agent.machine_id)}</a>.</p>`) +
-    `<p class="ds-list-sub">${machineName(agent.machine_id) === undefined ? "Le nom de cette machine n'est pas connu du tableau de bord. " : ""}L'agent n'est pas une sous-catégorie de la machine — voir <a href="#/reglages/appareils">Machines</a> pour l'environnement d'exécution.</p>` +
-    `<p class="ds-list-sub">Aucun profil d'agent n'est associé : la nature déclarée est une simple étiquette libre, sans lien avec la <a href="#/connaissances/savoir-faire/agent-definitions">Savoir-faire</a>. Aucune réglage détaillé de moteur IA ici : voir <a href="#/reglages/moteurs">Paramètres</a>.</p>` +
-    `</div></section>` +
+    `</div><aside class="agent-side">` +
+    `${agentEngineCardHtml(agent)}` +
+    `${agentSkillsCardHtml()}` +
     dsTechDetails(
-      [
-        { label: "Modèle déclaré", value: declaredOrDash(agent.model) },
-        { label: "Fournisseur déclaré", value: declaredOrDash(agent.provider) },
-        {
-          label: "Outil IA déclaré",
-          value:
-            (agent.harness ?? "").trim() === "" && agentModelName(agent) !== null
-              ? "Tous les outils de ce poste — l'outil est attribué à chaque exécution"
-              : declaredOrDash(agent.harness),
-        },
-        {
-          label: "Permissions",
-          value: "Aucune permission déclarée par l'agent — voir Paramètres d'exécution",
-        },
-        { label: "Définition liée", value: "Aucune définition associée" },
-        { label: "Identifiant agent", value: agent.id, mono: true },
-        {
-          label: "Identifiant machine",
-          value: agent.machine_id ? agent.machine_id : "—",
-          mono: agent.machine_id ? true : undefined,
-        },
-        { label: UI_LABEL.revision, value: `v${agent.version}`, mono: true },
-        { label: UI_LABEL.createdOn, value: fmtTime(agent.created_at) },
-        { label: "Mis à jour le", value: fmtTime(agent.updated_at) },
-      ],
-      "Détails techniques · modèle, permissions, identifiants",
+      expertRows,
+      "Expert : identifiants, révision, dates et permissions déclarées",
     ) +
-    `<section class="ds-panel agent-admin" aria-label="${UI_LABEL.administration}"><header><h2>Réglages</h2><span class="ds-list-sub">séparée du quotidien</span></header><div class="body">` +
-    `<p class="ds-list-sub">Réglages sensibles : ils ne changent pas le statut du jour et restent ici, hors du flux de travail. Renommer et révoquer se font depuis la machine d'exécution — il n'y a aucune action à distance ici.</p>` +
-    `<p class="agent-admin-actions"><a class="ds-btn" href="#/reglages/appareils">Voir la machine</a> <a class="ds-btn" href="#/reglages/moteurs">Paramètres d'exécution</a></p>` +
-    `</div></section>`
+    `</aside></div>`
   );
 }
 
@@ -752,5 +1052,5 @@ export async function renderAgentDetail(root: HTMLElement, ctx: AgentsContext, i
   const notice = secondaryOk
     ? ""
     : `<div class="ds-notice ds-notice--warning" role="note"><strong>Activité partielle.</strong> Certaines sources secondaires sont indisponibles : ce qui suit peut être incomplet.</div>`;
-  root.innerHTML = `<div class="agents">${notice}${agentDetailHtml(agent, activity, sessions, aiWork, names)}</div>`;
+  root.innerHTML = `<div class="agents">${notice}${agentDetailHtml(agent, activity, sessions, aiWork, names, { all: agents })}</div>`;
 }

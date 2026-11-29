@@ -77,7 +77,7 @@ test.describe("appshell", () => {
     page.on("pageerror", (error) => pageErrors.push(error));
 
     await login(page, "#/taches");
-    await expect(page.locator("#view")).toContainText("Travail");
+    await expect(page.locator("#view")).toContainText("Tâches");
     await expect(page).toHaveURL(/#\/taches$/);
 
     // Marque le nœud #view courant : tout render() parasite le remplacerait
@@ -102,7 +102,7 @@ test.describe("appshell", () => {
       );
       expect(sameNode).toBe(true);
       // Le contenu reste celui de la route courante, pas un 404 "#view".
-      await expect(page.locator("#view")).toContainText("Travail");
+      await expect(page.locator("#view")).toContainText("Tâches");
     };
 
     // Premier arrêt Tab naturel depuis le chargement : le skip-link.
@@ -125,7 +125,7 @@ test.describe("appshell", () => {
 
   test("unknown hash shows an explicit 404 with a way home", async ({ page }) => {
     await login(page, "#/nope");
-    await expect(page.locator("#view")).toContainText("Page introuvable");
+    await expect(page.locator("#view")).toContainText("Cette page n'existe pas");
     await page.locator('#view a[href="#/"]').click();
     await expect(page.locator('.app-sidebar a[href="#/"]')).toHaveAttribute("aria-current", "page");
   });

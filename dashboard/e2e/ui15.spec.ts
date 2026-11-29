@@ -570,9 +570,9 @@ test.describe("UI-15 matrice sans overflow global (données longues)", () => {
     const routes: Array<[string, string]> = [
       ["#/", "Aujourd'hui"],
       ["#/projets", "Projets"],
-      ["#/taches", "Travail"],
+      ["#/taches", "Tâches"],
       ["#/connaissances/savoir-faire", "Savoir-faire"],
-      ["#/fichiers", "Transferts"],
+      ["#/fichiers", "Fichiers"],
       ["#/reglages/appareils", "Postes"],
       ["#/a-valider", "À valider"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
@@ -825,27 +825,27 @@ test.describe("UI-15 en-têtes et hiérarchie", () => {
     expectClean(watch);
   });
 
-  test("Workspace tabs à 375 : 7 onglets + Plus, ARIA, flèches, deep links", async ({ page }) => {
+  test("Workspace tabs à 375 : 5 onglets, ARIA, flèches, deep links", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 800 });
     await login(page, `#/projets/${P1}`, false);
     const tablist = page.locator('[data-ws-tabs][role="tablist"]');
     await expect(tablist).toBeVisible();
     const tabs = tablist.locator('[role="tab"]');
-    await expect(tabs).toHaveCount(7);
+    await expect(tabs).toHaveCount(5);
     await expectNoGlobalOverflow(page, "workspace tabs @375");
     // Roving tabindex + flèches (invariant UI-14).
     await tabs.nth(0).focus();
     await page.keyboard.press("ArrowRight");
     await expect(tabs.nth(1)).toBeFocused();
     await page.keyboard.press("End");
-    await expect(tabs.nth(6)).toBeFocused();
+    await expect(tabs.nth(4)).toBeFocused();
     await page.keyboard.press("Home");
     await expect(tabs.nth(0)).toBeFocused();
     // Activation = deep link réel.
-    await tabs.nth(4).focus();
+    await tabs.nth(2).focus();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new RegExp(`/projets/${P1}/reservations`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${P1}/taches`));
     await expect(page.locator("#view h1").first()).toContainText("Jeu Phare", { timeout: 10_000 });
     expectClean(watch);
   });
@@ -856,7 +856,7 @@ test.describe("UI-15 tâches : liste et kanban étroits", () => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 800 });
     await login(page, "#/taches", true);
-    await expect(page.locator("#view h1").first()).toContainText("Travail");
+    await expect(page.locator("#view h1").first()).toContainText("Tâches");
     await expect(page.locator("#view .task-row").first()).toBeVisible({ timeout: 10_000 });
     await expectNoGlobalOverflow(page, "task list @375 long");
     // L'information principale (titre) précède les métadonnées dans le DOM.
@@ -886,7 +886,7 @@ test.describe("UI-15 tâches : liste et kanban étroits", () => {
     // Les 5 statuts restent présents, aucun masqué.
     await expect(board.locator(".task-col")).toHaveCount(5);
     const titles = board.locator(".task-col-title");
-    for (const name of ["À faire", "En cours", "Bloqué", "Terminé", "Abandonnée"]) {
+    for (const name of ["À faire", "En cours", "Bloquée", "Terminée", "Abandonnée"]) {
       await expect(titles.getByText(name, { exact: false }).first()).toBeVisible();
     }
     // Scroll horizontal LOCAL, pas global.
@@ -1062,7 +1062,7 @@ test.describe("UI-15 contextes particuliers", () => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 667, height: 375 });
     await login(page, "#/taches", false);
-    await expect(page.locator("#view h1").first()).toContainText("Travail");
+    await expect(page.locator("#view h1").first()).toContainText("Tâches");
     await expectNoGlobalOverflow(page, "tasks paysage 667×375");
     await expect(page.locator("#nav-open")).toBeVisible();
     await page.locator("#nav-open").click();
@@ -1087,7 +1087,7 @@ test.describe("UI-15 contextes particuliers", () => {
     // Reflow extrême : une surface représentative reste fonctionnelle.
     await page.setViewportSize({ width: 360, height: 800 });
     await go(page, "#/taches");
-    await expect(page.locator("#view h1").first()).toContainText("Travail");
+    await expect(page.locator("#view h1").first()).toContainText("Tâches");
     await expectNoGlobalOverflow(page, "tasks @360 (reflow extrême)");
     expectClean(watch);
   });

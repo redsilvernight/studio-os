@@ -231,15 +231,17 @@ export function invitationAcceptHtml(info: InvitationAcceptInfo = {}): string {
 /** État « Acceptation · lien expiré » (410 invitation_expired). */
 export function invitationExpiredHtml(inviterName?: string): string {
   const who = inviterName === undefined || inviterName === "" ? "la personne qui vous a invité" : esc(inviterName);
-  const action =
-    inviterName === undefined || inviterName === ""
-      ? ""
-      : `<div class="studio-actions"><button type="button" class="ds-btn ds-btn--primary" data-write-inviter>Écrire à ${who}</button></div>`;
+  const known = inviterName !== undefined && inviterName !== "";
+  const primary = known
+    ? `<button type="button" class="ds-btn ds-btn--primary" data-write-inviter>Écrire à ${who}</button>`
+    : `<a class="ds-btn ds-btn--primary" href="#/">Retour à Aujourd'hui</a>`;
+  const secondary = known ? `<a class="ds-btn" href="#/">Retour à Aujourd'hui</a>` : "";
   return acceptSolo(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
       `<h3>Cette invitation a expiré</h3>` +
-      `<p>Elle n'était valable que 7 jours. Demandez à ${who} de vous en envoyer une nouvelle.</p>${action}</div>`,
+      `<p>Elle n'était valable que 7 jours. Demandez à ${who} de vous en envoyer une nouvelle.</p>` +
+      `<div class="studio-actions">${primary}${secondary}</div></div>`,
   );
 }
 
@@ -324,7 +326,8 @@ function wireInviteForm(root: HTMLElement, ctx: StudioInvitationsContext, state:
       });
   });
   form.querySelector("[data-invite-limit-subscribe]")?.addEventListener("click", () => {
-    dsNotify("Passer à Pro n'est pas encore disponible depuis cette page.", "info");
+    closeDsDialog(root, INVITE_DIALOG_ID);
+    location.hash = "#/abonnement";
   });
   form.querySelector("[data-invite-manage-members]")?.addEventListener("click", () => {
     closeDsDialog(root, INVITE_DIALOG_ID);
@@ -485,7 +488,9 @@ export function invitationUnknownHtml(): string {
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
       `<h3>Invitation inconnue</h3>` +
-      `<p>Ce lien ne correspond à aucune invitation. Demandez une nouvelle invitation à la personne qui vous a invité.</p></div>`,
+      `<p>Ce lien ne correspond à aucune invitation. Demandez une nouvelle invitation à la personne qui vous a invité.</p>` +
+      `<div class="studio-actions"><a class="ds-btn ds-btn--primary" href="#/">Retour à Aujourd'hui</a>` +
+      `<a class="ds-btn" href="#/studios">Voir mes studios</a></div></div>`,
   );
 }
 

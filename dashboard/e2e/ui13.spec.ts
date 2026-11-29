@@ -203,7 +203,7 @@ test.describe("UI-13 navigation et shell", () => {
     await go(page, "#/equipe-ia");
     await expect(view.locator("h1")).toContainText("Équipe IA");
     await page.goBack();
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     await page.goForward();
     await expect(view.locator("h1")).toContainText("Équipe IA");
     expect(await page.locator(".app-shell").count()).toBe(1);
@@ -217,7 +217,7 @@ test.describe("UI-13 navigation et shell", () => {
     await login(page, "#/projets", captured);
     const routes: [string, string][] = [
       ["#/projets", "Projets"],
-      ["#/taches", "Travail"],
+      ["#/taches", "Tâches"],
       ["#/equipe-ia", "Équipe IA"],
       ["#/reglages/moteurs", "Réglages"],
     ];
@@ -363,7 +363,7 @@ test.describe("UI-13 auth et navigation", () => {
     const captured = newCaptured();
     await login(page, "#/route-inconnue", captured);
     const view = page.locator("#view");
-    await expect(view).toContainText("Page introuvable");
+    await expect(view).toContainText("Cette page n'existe pas");
     await view.locator('a[href="#/"]').click();
     await expect(view.locator("h1")).toContainText("Aujourd'hui");
     expect(csp).toEqual([]);

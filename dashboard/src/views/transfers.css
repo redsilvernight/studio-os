@@ -1,7 +1,7 @@
 /**
- * UI-10 — Transferts : liste calme de cartes, tiroir de détail DS, envoi en
- * modale. Le stockage (bucket, clé S3, URL signée) reste invisible par défaut.
- * Mobile : une seule colonne, actions tactiles, aucun scroll global.
+ * UI-10 — Fichiers : liste compacte, tiroir de détail DS, envoi sur la
+ * page et en modale. Le stockage (bucket, clé S3, URL signée) reste invisible
+ * par défaut. Mobile : une seule colonne, actions tactiles, aucun scroll global.
  */
 
 .transfers {
@@ -137,3 +137,149 @@
   gap: var(--ds-space-2);
 }
 
+/* Zone de dépôt : geste principal, bouton « Choisir » comme équivalent clavier. */
+.transfer-dropzone {
+  border: 2px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in srgb, var(--ds-action) 7%, var(--ds-surface));
+  padding: var(--ds-space-4);
+  display: grid;
+  gap: var(--ds-space-2);
+  justify-items: center;
+  text-align: center;
+}
+
+.transfer-dropzone.is-dragover {
+  border-color: var(--ds-info);
+  background: var(--ds-info-soft);
+}
+
+.transfer-dropzone-title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+}
+
+.transfer-dropzone:focus-visible {
+  outline: 2px solid var(--ds-info);
+  outline-offset: 2px;
+}
+
+/* Filtres en puces rondes ; « Réinitialiser » seulement quand il sert. */
+.transfers .transfer-filter-select {
+  width: auto;
+  max-width: 100%;
+  border-radius: var(--ds-radius-pill);
+}
+
+.transfers-toolbar {
+  margin-block: var(--ds-space-3);
+}
+
+.transfers-toolbar [data-reset]:disabled {
+  display: none;
+}
+
+/* La disponibilité est déjà dite au-dessus de la barre. */
+.transfer-dropzone .ds-progress {
+  width: min(100%, 320px);
+}
+
+.transfer-dropzone .ds-progress-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.transfer-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+}
+
+/* Envoi sur la page (maquette « Atelier ») : dépôt puis carte des choix. */
+.transfer-send {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.transfer-send-form {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.transfer-send-card {
+  display: grid;
+  gap: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  padding: var(--ds-space-4);
+}
+
+.transfer-send-card .ds-field {
+  min-width: 0;
+}
+
+.transfer-send-form input[type="file"] {
+  max-width: 100%;
+}
+
+.transfer-pastille {
+  flex-shrink: 0;
+}
+
+@media (min-width: 900px) {
+  .transfer-send-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+
+@media (max-width: 640px) {
+  .transfer-send-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Quota en barre DS, au-dessus de la liste comme dans la maquette. */
+.transfer-quota {
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+/* Erreur de téléchargement à l'endroit du clic : invisible quand vide. */
+.transfer-row [data-transfer-download-error]:empty,
+.transfer-drawer-summary [data-transfer-download-error]:empty {
+  display: none;
+}
+
+.transfer-row [data-transfer-download-error],
+.transfer-drawer-summary [data-transfer-download-error] {
+  margin: 0;
+  max-width: 320px;
+}
+
+
+/* Régions vives vides : hors du flux, sans quitter l'arbre d'accessibilité. */
+.transfer-send-form p:empty,
+.transfer-send-form div[role="status"]:empty {
+  position: absolute;
+  margin: 0;
+}
+
+/* Noms de projet longs : les colonnes et les listes cèdent avant la page. */
+.transfers,
+.transfers > * {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.transfers .transfer-filter-select {
+  min-width: 0;
+  max-width: min(100%, 320px);
+}

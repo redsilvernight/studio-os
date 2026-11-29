@@ -1,7 +1,7 @@
 /**
- * UI-5 / P04-work — Travail : vues nommées (Maintenant, Mon travail,
- * Toutes), liste groupée par statut sans menu par ligne, Tableau dans
- * « Toutes », création en modale, statuts traduits sans toucher aux clés.
+ * UI-5 / P04-work — Tâches (refonte « Atelier », fiche 25) : quatre filtres
+ * (Toutes, Mes tâches, Prises par un agent, Abandonnées), Liste et Tableau
+ * partout, création rapide, statuts traduits sans toucher aux clés.
  *
  * DOM-free (vitest, environnement node) : assertions sur les chaînes
  * produites + lecture statique de tasks.css pour le responsive.
@@ -15,15 +15,16 @@ import {
   isTasksDefaultState,
   taskCreateFormHtml,
   taskMoveControlHtml,
+  taskQuickCreateHtml,
   tasksBoardHtml,
   tasksListHtml,
   tasksLoadingHtml,
+  tasksMsgHtml,
   tasksPageHtml,
+  tasksProjectFilterHtml,
   tasksScopeRequests,
   tasksScopeTabsHtml,
   tasksToolbarHtml,
-  NOW_ACTIVE_LIMIT,
-  NOW_UPCOMING_LIMIT,
   type TasksPageState,
 } from "./tasks";
 
@@ -56,6 +57,10 @@ const t2 = task("t2", "in_progress", "Optimiser les éclairages", {
   description: "Revoir les sampler densities",
   claimed_by_machine_id: "abcdef12-3456-7890-abcd-ef1234567890",
 });
+const t2agent = task("t2a", "in_progress", "Relire les textes", {
+  claimed_by_machine_id: "abcdef12-3456-7890-abcd-ef1234567890",
+  claimed_by_agent_id: "00000000-0000-4000-8000-000000000001",
+});
 const t3 = task("t3", "blocked", "Corriger le build", { project_id: P2 });
 const t4 = task("t4", "completed", "Livrer la démo");
 const t5 = task("t5", "abandoned", "Ancienne piste écartée");
@@ -78,27 +83,22 @@ const pageData = (state: TasksPageState, tasks: typeof all = all) => ({
 });
 
 describe("initialTasksState / isTasksDefaultState", () => {
-  it("démarre sur Maintenant, en Liste, sans recherche", () => {
-    expect(blank).toEqual({ scope: "now", view: "list", query: "" });
+  it("démarre sur Toutes, en Liste, sans recherche ni projet", () => {
+    expect(blank).toEqual({ scope: "all", view: "list", query: "", projectId: "" });
     expect(isTasksDefaultState(blank)).toBe(true);
     expect(isTasksDefaultState({ ...blank, view: "board" })).toBe(true);
-    expect(isTasksDefaultState({ ...blank, scope: "all" })).toBe(true);
+    expect(isTasksDefaultState({ ...blank, scope: "mine" })).toBe(true);
     expect(isTasksDefaultState({ ...blank, query: "cam" })).toBe(false);
+    expect(isTasksDefaultState({ ...blank, projectId: P1 })).toBe(false);
+  });
+
+  it("pré-remplit le périmètre en onglet projet", () => {
+    expect(initialTasksState(P1).projectId).toBe(P1);
   });
 });
 
 describe("tasksScopeRequests (filtres serveur DEC-0185)", () => {
-  it("Maintenant : en cours + bloquées bornées, quelques tâches à démarrer, jamais 100 brutes", () => {
-    const requests = tasksScopeRequests("now", 100);
-    expect(requests).toEqual([
-      { status: ["in_progress", "blocked"], limit: NOW_ACTIVE_LIMIT },
-      { status: ["created"], limit: NOW_UPCOMING_LIMIT },
-    ]);
-    expect(requests.every((request) => request.status !== undefined)).toBe(true);
-    expect(requests.reduce((sum, request) => sum + request.limit, 0)).toBeLessThan(100);
-  });
-
-  it("Mon travail : tâches prises par mes postes, non terminées, paginées", () => {
+  it("Mes tâches : prises par mes postes, non terminées, paginées", () => {
     expect(tasksScopeRequests("mine", 200)).toEqual([
       { mine: true, status: ["in_progress", "blocked", "created"], limit: 100 },
     ]);
@@ -110,6 +110,14 @@ describe("tasksScopeRequests (filtres serveur DEC-0185)", () => {
       { status: ["created"], limit: 100 },
     ]);
   });
+
+  it("Prises par un agent : mêmes requêtes que Toutes (filtre local, sans filtre serveur)", () => {
+    expect(tasksScopeRequests("agent", 100)).toEqual(tasksScopeRequests("all", 100));
+  });
+
+  it("Abandonnées : un seul filtre serveur", () => {
+    expect(tasksScopeRequests("abandoned", 100)).toEqual([{ status: ["abandoned"], limit: 100 }]);
+  });
 });
 
 describe("filterTasks (client-side, données déjà chargées)", () => {
@@ -117,14 +125,23 @@ describe("filterTasks (client-side, données déjà chargées)", () => {
     expect(filterTasks(all, blank, names)).toEqual(all);
   });
 
-  it("garde-fou : Maintenant écarte les terminées et les abandonnées, Toutes les garde", () => {
+  it("garde-fou : Abandonnées écarte tout le reste, les autres filtres gardent les abandonnées chargées", () => {
     const loaded = [...all, t4, t5] as never[];
-    expect(filterTasks(loaded, blank, names).map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
+    expect(filterTasks(loaded, { ...blank, scope: "abandoned" }, names).map((t) => t.id)).toEqual(["t5"]);
     expect(filterTasks(loaded, everything, names).map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
   });
 
-  it("garde-fou : Mon travail écarte les tâches non prises", () => {
+  it("garde-fou : Mes tâches écarte les tâches non prises", () => {
     expect(filterTasks(all, { ...blank, scope: "mine" }, names).map((t) => t.id)).toEqual(["t2"]);
+  });
+
+  it("Prises par un agent : seules les tâches à claimed_by_agent_id", () => {
+    const loaded = [...all, t2agent] as never[];
+    expect(filterTasks(loaded, { ...blank, scope: "agent" }, names).map((t) => t.id)).toEqual(["t2a"]);
+  });
+
+  it("périmètre projet : filtre local sur les tâches chargées", () => {
+    expect(filterTasks(all, { ...blank, projectId: P2 }, names).map((t) => t.id)).toEqual(["t3"]);
   });
 
   it("recherche locale titre + description + projet, insensible à la casse", () => {
@@ -134,7 +151,7 @@ describe("filterTasks (client-side, données déjà chargées)", () => {
     expect(filterTasks(all, { ...blank, query: "  caméra  " }, names).map((t) => t.id)).toEqual(["t1"]);
   });
 
-  it("combine vue et recherche, sans réordonner", () => {
+  it("combine filtre et recherche, sans réordonner", () => {
     expect(filterTasks(all, { ...blank, scope: "mine", query: "caméra" }, names)).toEqual([]);
     expect(filterTasks(all, { ...blank, query: "zzz" }, names)).toEqual([]);
   });
@@ -145,16 +162,18 @@ describe("filterTasks (client-side, données déjà chargées)", () => {
   });
 });
 
-describe("tasksScopeTabsHtml (vues nommées)", () => {
-  it("trois vues FR, l'active marquée par aria-pressed, pas par la couleur seule", () => {
-    const html = tasksScopeTabsHtml("now", 3);
-    expect(html).toContain('aria-label="Vues du travail"');
-    expect(html).toContain('data-scope="now" aria-pressed="true"');
+describe("tasksScopeTabsHtml (quatre filtres)", () => {
+  it("quatre filtres FR, l'actif marqué par aria-pressed, pas par la couleur seule", () => {
+    const html = tasksScopeTabsHtml("all", 3);
+    expect(html).toContain('aria-label="Filtres des tâches"');
+    expect(html).toContain('data-scope="all" aria-pressed="true"');
     expect(html).toContain('data-scope="mine" aria-pressed="false"');
-    expect(html).toContain('data-scope="all" aria-pressed="false"');
-    expect(html).toContain("Maintenant");
-    expect(html).toContain("Mon travail");
+    expect(html).toContain('data-scope="agent" aria-pressed="false"');
+    expect(html).toContain('data-scope="abandoned" aria-pressed="false"');
     expect(html).toContain("Toutes");
+    expect(html).toContain("Mes tâches");
+    expect(html).toContain("Prises par un agent");
+    expect(html).toContain("Abandonnées");
     expect(html).toContain('<span class="tasks-scope-count">3</span>');
   });
 
@@ -165,27 +184,26 @@ describe("tasksScopeTabsHtml (vues nommées)", () => {
 
 describe("tasksToolbarHtml", () => {
   const html = tasksToolbarHtml(everything, 3, 3);
+  const page = (scope: "all" | "mine" | "abandoned") =>
+    tasksPageHtml({ tasks: [], state: { ...everything, scope }, limit: 50, exhausted: true, authed: true, scopeLabel: "Tous les projets", projects: [], projectNames: {}, msg: { human: "" } });
 
-  it("Toutes : propose Liste/Tableau avec état explicite, pas de couleur seule", () => {
-    expect(html).toContain('role="group"');
-    expect(html).toContain("Présentation des tâches");
-    expect(html).toContain(">Liste</button>");
-    expect(html).toContain(">Kanban</button>");
-    expect(html).toContain('data-view="list" aria-pressed="true"');
-    expect(html).toContain('data-view="board" aria-pressed="false"');
+  it("Liste/Tableau partout avec état explicite, pas de couleur seule", () => {
+    const header = page("all");
+    expect(header).toContain('role="group"');
+    expect(header).toContain("Présentation des tâches, liste ou tableau");
+    expect(header).toContain(">Liste</button>");
+    expect(header).toContain(">Tableau</button>");
+    expect(header).toContain('data-view="list" aria-pressed="true"');
+    expect(header).toContain('data-view="board" aria-pressed="false"');
+    expect(page("mine")).toContain("data-view");
+    expect(page("abandoned")).toContain("data-view");
   });
 
-  it("Maintenant et Mon travail : pas de Tableau", () => {
-    expect(tasksToolbarHtml(blank, 3, 3)).not.toContain("data-view");
-    expect(tasksToolbarHtml({ ...blank, scope: "mine" }, 3, 3)).not.toContain("data-view");
-  });
-
-  it("filtres exprimés comme vues : plus de sélecteur de statut ; recherche locale + réinitialisation", () => {
-    expect(html).not.toContain("<select");
-    expect(html).not.toContain("Tous les statuts");
+  it("filtres exprimés comme boutons : plus de sélecteur de statut ; recherche locale + réinitialisation", () => {
     expect(html).toContain('type="search"');
-    expect(html).toContain("déjà chargées");
+    expect(html).toContain("Rechercher une tâche");
     expect(html).toContain("Réinitialiser");
+    expect(html).not.toContain("Tous les statuts");
     expect(html).not.toContain("TODO");
     expect(html).not.toContain("IN PROGRESS");
   });
@@ -193,6 +211,23 @@ describe("tasksToolbarHtml", () => {
   it("CSP : aucun handler inline ni style", () => {
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
     expect(html).not.toMatch(/\sstyle\s*=/i);
+  });
+});
+
+describe("tasksProjectFilterHtml", () => {
+  it("sélecteur visible en page globale, noms de projets sans slug", () => {
+    const html = tasksProjectFilterHtml(
+      [{ id: P1, name: "Jeu Phare", slug: "phare" }] as never,
+      "",
+      undefined,
+    );
+    expect(html).toContain("Tous les projets");
+    expect(html).toContain("Jeu Phare");
+    expect(html).not.toContain("phare");
+  });
+
+  it("aucun sélecteur en onglet projet (périmètre fixé)", () => {
+    expect(tasksProjectFilterHtml([], P1, P1)).toBe("");
   });
 });
 
@@ -205,10 +240,18 @@ describe("tasksListHtml (vue par défaut)", () => {
     expect(html).toContain("Digue");
     expect(html).toContain("À faire");
     expect(html).toContain("En cours");
-    expect(html).toContain("Bloqué");
+    expect(html).toContain("Bloquée");
     expect(html).toContain("Disponible");
     expect(html).toContain("Prise sur Poste sans nom");
     expect(html).toContain("Revoir les sampler densities");
+  });
+
+  it("avatar humain ou agent sur les cartes prises, jamais d'identifiant", () => {
+    const taken = tasksListHtml([t2, t2agent] as never[], { authed: true, showProject: false });
+    const text = taken.replace(/<[^>]*>/g, " ");
+    expect(text).not.toContain("abcdef12-3456");
+    expect(text).not.toContain("00000000-0000");
+    expect(taken).toContain("task-actor");
   });
 
   it("ne met ni UUID ni version ni horodatage au premier plan", () => {
@@ -224,7 +267,6 @@ describe("tasksListHtml (vue par défaut)", () => {
   it("chaque ligne ouvre le détail ; aucun menu de statut répété par ligne", () => {
     expect(html).toContain('href="#/taches/t1"');
     expect(html).not.toContain("Déplacer vers…");
-    expect(html).not.toContain("<select");
     expect(html).not.toContain("data-move");
   });
 
@@ -234,19 +276,25 @@ describe("tasksListHtml (vue par défaut)", () => {
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).not.toContain("Terminées");
-    expect(html).not.toContain("Abandonnées");
+    expect(html).not.toContain('aria-labelledby="tasks-group-completed"');
     expect(html).toContain('aria-labelledby="tasks-group-blocked"');
-    expect(tasksListHtml([...all, t4] as never[], { authed: true, showProject: true })).toContain("Terminées");
-    expect(tasksListHtml([...all, t5] as never[], { authed: true, showProject: true })).toContain("Abandonnées");
+    expect(tasksListHtml([...all, t4] as never[], { authed: true, showProject: true }, "all", true)).toContain("Terminées");
+    expect(tasksListHtml([...all, t4] as never[], { authed: true, showProject: true }, "all", false)).not.toContain("Terminées");
+    expect(tasksListHtml([...all, t5] as never[], { authed: true, showProject: true }, "all", true)).toContain("Abandonnées");
+  });
+
+  it("filtre Abandonnées : un seul groupe", () => {
+    const htmlAbandoned = tasksListHtml([...all, t5] as never[], { authed: true, showProject: false }, "abandoned", true);
+    expect(htmlAbandoned).toContain("Abandonnées");
+    expect(htmlAbandoned).not.toContain("À faire");
+    expect(htmlAbandoned).not.toContain("Bloquées");
   });
 
   it("abandonnée : badge neutre « Abandonnée », pas de fusion avec Terminées", () => {
-    const text = tasksListHtml([t5] as never[], { authed: true, showProject: false });
+    const text = tasksListHtml([t5] as never[], { authed: true, showProject: false }, "abandoned", false);
     expect(text).toContain("Abandonnées");
     expect(text).toContain("Abandonnée");
     expect(text).not.toContain("Terminée");
-    const row = tasksListHtml([...all, t4, t5] as never[], { authed: true, showProject: false }).replace(/<[^>]*>/g, " ");
-    expect(row.indexOf("Terminées")).toBeLessThan(row.indexOf("Abandonnées"));
   });
 
   it("n'affiche ni priorité ni assigné inventés", () => {
@@ -261,8 +309,8 @@ describe("tasksBoardHtml", () => {
   it("cinq colonnes FR avec comptes, cartes épurées", () => {
     expect(html).toContain("À faire");
     expect(html).toContain("En cours");
-    expect(html).toContain("Bloqué");
-    expect(html).toContain("Terminé");
+    expect(html).toContain("Bloquée");
+    expect(html).toContain("Terminée");
     expect(html).toContain("Abandonnée");
     expect(html).toContain('data-column="TODO"');
     expect(html).toContain('data-column="IN PROGRESS"');
@@ -296,7 +344,7 @@ describe("tasksBoardHtml", () => {
   });
 });
 
-describe("taskMoveControlHtml (alternative clavier au drag & drop)", () => {
+describe("taskMoveControlHtml (alternative clavier au drag & drop, PATCH versionné)", () => {
   it("libellé explicite, options FR, statut courant présélectionné", () => {
     const html = taskMoveControlHtml(t2 as never, true);
     expect(html).toContain("Déplacer vers…");
@@ -313,12 +361,13 @@ describe("taskMoveControlHtml (alternative clavier au drag & drop)", () => {
 });
 
 describe("taskCreateFormHtml (modale, Idempotency-Key préservée)", () => {
-  it("champs FR + sélecteur de projet en contexte global", () => {
+  it("champs FR + sélecteur de projet en contexte global, nom sans slug", () => {
     const html = taskCreateFormHtml(undefined, [{ id: P1, name: "Jeu Phare", slug: "phare" }] as never, "Tous les projets");
     expect(html).toContain("Projet");
     expect(html).toContain("Titre");
     expect(html).toContain("Description (facultative)");
     expect(html).toContain("Jeu Phare");
+    expect(html).not.toContain("phare");
     expect(html).toContain("Créer la tâche");
     expect(html).toContain("Annuler");
     expect(html).toContain("Un envoi répété ne crée pas de doublon.");
@@ -337,21 +386,54 @@ describe("taskCreateFormHtml (modale, Idempotency-Key préservée)", () => {
   });
 });
 
+describe("taskQuickCreateHtml (barre rapide, GATE < 10 s)", () => {
+  it("titre + projet + création, erreur alertée", () => {
+    const html = taskQuickCreateHtml(undefined, [{ id: P1, name: "Jeu Phare", slug: "phare" }] as never, "Tous les projets");
+    expect(html).toContain("Nouvelle tâche");
+    expect(html).toContain("Saisissez un titre puis Entrée");
+    expect(html).toContain('name="project_id"');
+    expect(html).toContain("Créer");
+    expect(html).toContain('role="alert"');
+  });
+
+  it("projet fixé en contexte scopé", () => {
+    const html = taskQuickCreateHtml(P1, [], "Projet phare");
+    expect(html).not.toContain("<select");
+    expect(html).toContain("Projet phare");
+  });
+});
+
+describe("tasksMsgHtml (erreurs humaines, technique en Expert)", () => {
+  it("vide : statut poli vide, sans jargon", () => {
+    const html = tasksMsgHtml({ human: "" });
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain("Détails techniques");
+  });
+
+  it("humain d'abord, technique repliée", () => {
+    const html = tasksMsgHtml({ human: "Déplacement impossible.", technical: "409 version_conflict" });
+    expect(html).toContain("Déplacement impossible.");
+    expect(html).not.toContain("<span class=\"tasks-msg-tech\">");
+    expect(html).toContain("Détails techniques (Expert)");
+    expect(html).toContain("409 version_conflict");
+  });
+});
+
 describe("tasksPageHtml nominal", () => {
-  it("en-tête FR, action de création, Maintenant par défaut : pas d'anglais résiduel", () => {
+  it("en-tête FR, action de création, Toutes par défaut : pas d'anglais résiduel", () => {
     const html = tasksPageHtml(pageData(blank));
-    expect(html).toContain("<h1>Travail</h1>");
-    expect(html).toContain('data-scope="now" aria-pressed="true"');
+    expect(html).toContain("<h1>Tâches</h1>");
+    expect(html).toContain('data-scope="all" aria-pressed="true"');
     expect(html).toContain("Nouvelle tâche");
     expect(html).toContain("Actualiser");
-    expect(html).toContain("Voir toutes les tâches");
+    expect(html).toContain("Saisissez un titre puis Entrée");
     expect(html).not.toContain("data-more");
     for (const word of ["Reload", "Load more", "Move", "Create", "New task", "Open", "unclaimed"]) {
       expect(html).not.toContain(word);
     }
   });
 
-  it("Toutes et Mon travail : pagination honnête", () => {
+  it("pagination honnête sur Tous les filtres chargés en plusieurs fois", () => {
     const loaded = tasksPageHtml(pageData(everything));
     expect(loaded).not.toContain("data-more");
     const more = tasksPageHtml({ ...pageData({ ...blank, scope: "mine" }), exhausted: false });
@@ -359,24 +441,27 @@ describe("tasksPageHtml nominal", () => {
     expect(more).not.toContain("tasks-scope-count");
   });
 
-  it("Tableau sur demande dans Toutes, avec aide drag & drop + clavier", () => {
+  it("Tableau partout, avec aide drag & drop + clavier", () => {
     const html = tasksPageHtml(pageData({ ...everything, view: "board" }));
     expect(html).toContain('data-view="board" aria-pressed="true"');
     expect(html).toContain("Glissez une carte");
     expect(html).toContain("Déplacer vers…");
-    expect(tasksPageHtml(pageData({ ...blank, view: "board" }))).not.toContain("Glissez une carte");
+    const mineBoard = tasksPageHtml(pageData({ ...blank, scope: "mine", view: "board" }));
+    expect(mineBoard).toContain("tasks-board");
+    expect(mineBoard).toContain("Glissez une carte");
   });
 
-  it("changement de vue : squelette plutôt qu'un vide trompeur", () => {
+  it("changement de filtre : squelette plutôt qu'un vide trompeur", () => {
     const html = tasksPageHtml({ ...pageData(blank, []), loading: true });
     expect(html).toContain("Chargement en cours");
-    expect(html).not.toContain("Rien en cours");
+    expect(html).not.toContain("Aucune tâche");
   });
 
-  it("vides propres à chaque vue, avec un chemin vers Toutes", () => {
-    expect(tasksPageHtml(pageData(blank, []))).toContain("Rien en cours");
+  it("vides propres à chaque filtre", () => {
     expect(tasksPageHtml(pageData({ ...blank, scope: "mine" }, []))).toContain("Aucune tâche prise par vos postes");
-    expect(tasksPageHtml(pageData(blank, []))).toContain('data-scope="all"');
+    expect(tasksPageHtml(pageData({ ...blank, scope: "agent" }, []))).toContain("Aucune tâche prise par un agent");
+    expect(tasksPageHtml(pageData({ ...blank, scope: "abandoned" }, []))).toContain("Aucune tâche abandonnée");
+    expect(tasksPageHtml(pageData(everything, []))).toContain("Aucune tâche");
   });
 
   it("vide global vs vide après filtre : deux messages distincts", () => {
@@ -401,15 +486,15 @@ describe("tasksPageHtml nominal", () => {
 
   it("chargement : squelette DS, pas de jargon", () => {
     const html = tasksLoadingHtml("Tous les projets");
-    expect(html).toContain("<h1>Travail</h1>");
+    expect(html).toContain("<h1>Tâches</h1>");
     expect(html).toContain("Chargement en cours");
     expect(html).not.toMatch(/GET \//);
   });
 
-  it("embarqué workspace : titre en h2, un seul h1 par page", () => {
+  it("embarqué workspace : titre masqué, un seul h1 par page", () => {
     const html = tasksPageHtml({ ...pageData(blank), projectId: P1, headingLevel: 2 });
     expect(html).not.toContain("<h1>");
-    expect(html).not.toContain("<h2>");
+    expect(html).toContain("data-quick");
     expect(html).toContain("Nouvelle tâche");
   });
 
@@ -435,5 +520,11 @@ describe("tasks.css responsive", () => {
 
   it("aucun scroll horizontal global imposé par les tâches", () => {
     expect(css).not.toMatch(/body\s*\{[^}]*overflow-x/s);
+  });
+
+  it("aucune couleur ni radius en dur (DS uniquement)", () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+    expect(css).not.toContain("border-radius: 0");
   });
 });

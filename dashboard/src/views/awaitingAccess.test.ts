@@ -53,14 +53,28 @@ describe("probeProjectAccess", () => {
 });
 
 describe("renderAwaitingAccess", () => {
-  it("explains the wait and re-checks on demand", () => {
+  it("explains the wait and offers a real way out", () => {
     const view = document.createElement("main");
     const onRecheck = vi.fn();
     renderAwaitingAccess(view, onRecheck);
     expect(view.querySelector("h1")?.textContent).toContain("En attente d'accès");
-    const button = view.querySelector<HTMLButtonElement>("[data-testid=awaiting-access-recheck]")!;
+    expect(view.textContent).toContain(
+      "Votre compte est actif, mais aucun projet ne vous est encore attribué. Les administrateurs de votre studio peuvent vous ajouter.",
+    );
+    expect(view.querySelector("#awaiting-access-request")?.textContent).toContain("Demander l'accès");
+    expect(view.querySelector(".ds-statecard-dot")).not.toBeNull();
+    const button = view.querySelector<HTMLButtonElement>("#awaiting-access-recheck")!;
     button.click();
     expect(onRecheck).toHaveBeenCalledTimes(1);
     expect(button.disabled).toBe(true);
+  });
+
+  it("opens an honest access dialog without inventing an administrator", () => {
+    const view = document.createElement("main");
+    renderAwaitingAccess(view, () => {});
+    view.querySelector<HTMLButtonElement>("#awaiting-access-request")?.click();
+    expect(view.querySelector("#awaiting-access-dialog")?.hasAttribute("hidden")).toBe(false);
+    expect(view.querySelector("[data-admin-contacts]")?.textContent).toContain("Choisir un studio");
+    expect(view.querySelector("[data-admin-contacts] a[href='#/studios']")).not.toBeNull();
   });
 });

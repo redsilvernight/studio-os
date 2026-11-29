@@ -27,6 +27,6 @@ test("P11 web: unknown onboarding sub-routes stay explicit 404s", async ({ page 
   const watch = watchErrors(page);
   await login(page, "#/", captured);
   await go(page, "#/bienvenue/extra");
-  await expect(page.locator("#view")).toContainText("Page introuvable");
+  await expect(page.locator("#view")).toContainText("Cette page n'existe pas");
   expectClean(watch);
 });

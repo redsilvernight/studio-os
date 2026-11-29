@@ -147,7 +147,7 @@ test.describe("A5 onboarding Web", () => {
 
     // Accès attribué côté serveur : « Vérifier à nouveau » ouvre le tableau de bord.
     stub.projects = [PROJECT];
-    await page.locator("[data-testid=awaiting-access-recheck]").click();
+    await page.locator("#awaiting-access-recheck").click();
     await expect(page.locator("[data-testid=awaiting-access]")).toHaveCount(0);
     await expect(page.locator("#view")).toContainText("Jeu Phare");
 

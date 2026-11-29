@@ -233,6 +233,7 @@ test("vault journey: scope, search, safe detail, decision and history", async ({
   await expect(page.locator("#view h1")).toHaveText("Convention de nommage");
   await expect(page.locator("#view")).toContainText("Proposée");
   await page.locator("[data-vault-accept]").click();
+  await page.locator('[data-vault-confirm="accept"]').click();
   await expect(page.locator("#view")).toContainText("Validée");
   expect(state.calls).toContain("patch expected_version=1 status=validated");
 
@@ -245,6 +246,7 @@ test("a 409 on acceptance explains itself and reloads the server version", async
 
   await goHash(page, `#/connaissances/notes/${PROPOSED_NOTE.id}`);
   await page.locator("[data-vault-reject]").click();
+  await page.locator('[data-vault-confirm="reject"]').click();
   await expect(page.locator("[data-vault-msg]")).toContainText("modifié ailleurs");
   // The page reloads the note rather than keeping the stale one.
   await expect(page.locator("#view")).toContainText("Proposée");

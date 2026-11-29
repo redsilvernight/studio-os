@@ -207,9 +207,9 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
         if (msg !== null) msg.textContent = describeError(error);
       });
   });
-  // Limite : les deux portes de sortie sont hors de ce lot (N3, archivage).
+  // Limite : « Voir l'abonnement » mène à la page réelle (fiche N3).
   root.querySelector("[data-studio-limit-subscribe]")?.addEventListener("click", () => {
-    dsNotify("Passer à Pro n'est pas encore disponible depuis cette page.", "info");
+    location.hash = "#/abonnement";
   });
   root.querySelector("[data-studio-limit-archive]")?.addEventListener("click", () => {
     dsNotify("L'archivage d'un studio n'est pas encore disponible.", "info");

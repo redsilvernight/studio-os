@@ -104,6 +104,8 @@ test("Ctrl K opens the « Aller à… » palette and navigates to the Studio gro
   await expect(page.locator("#view h1")).toContainText("Réglages");
   await page.locator('#view .admin-fams a[href="#/reglages/moteurs"]').click();
   await expect(page).toHaveURL(/#\/reglages\/moteurs$/);
+  // La reprise de focus de la route arrive après le rendu : l'attendre, sinon elle vole celui du bouton.
+  await expect(page.locator("#view")).toBeFocused();
 
   await page.locator("#palette-open").click();
   await expect(input).toBeFocused();

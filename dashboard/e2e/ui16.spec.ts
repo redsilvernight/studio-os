@@ -80,7 +80,7 @@ test.describe("UI-16 copy, routes et liens", () => {
       ["endpoint HTTP", /\b(GET|POST|PATCH|PUT|DELETE) \/[a-z]/],
       ["jargon idempotence", /idempot/i],
       ["ancien titre", /Décisions & Review/],
-      ["libellé Recharger", /Recharger/],
+      ["libellé Recharger", /Recharger(?! la page)/],
       ["code de phase", /\bUI-\d+\b/],
       ["jargon claim", /\bclaims?\b/i],
       ["valeur brute", /\bundefined\b|\[object |\bNaN\b|\bnull\b/],
@@ -91,7 +91,7 @@ test.describe("UI-16 copy, routes et liens", () => {
       const view = page.locator("#view");
       await expect(view.locator("h1"), `${hash} : exactement un h1`).toHaveCount(1);
       const text = await view.innerText();
-      expect(text, `${hash} : pas de page introuvable`).not.toContain("Page introuvable");
+      expect(text, `${hash} : pas de page introuvable`).not.toContain("Cette page n'existe pas");
       for (const [label, re] of forbidden) {
         // L'Inspecteur est la surface technique : son pied de formulaire cite l'endpoint.
         if (label === "endpoint HTTP" && hash === "#/reglages/avance/inspecteur") continue;
@@ -122,7 +122,7 @@ test.describe("UI-16 copy, routes et liens", () => {
       if (href === current) continue;
       await go(page, href);
       current = href;
-      await expect(page.locator("#view"), `${href} : route fictive`).not.toContainText("Page introuvable");
+      await expect(page.locator("#view"), `${href} : route fictive`).not.toContainText("Cette page n'existe pas");
     }
     expectClean(watch);
   });
@@ -131,7 +131,7 @@ test.describe("UI-16 copy, routes et liens", () => {
     const watch = watchErrors(page);
     await login(page, "#/", newCaptured());
     await go(page, "#/nimportequoi");
-    await expect(page.locator("#view h1")).toContainText("Page introuvable");
+    await expect(page.locator("#view h1")).toContainText("Cette page n'existe pas");
     await page.locator("#view").getByRole("link", { name: /Retour à Aujourd'hui/ }).click();
     await expect(page.locator("#view h1")).toContainText("Aujourd'hui");
     expectClean(watch);
@@ -140,17 +140,16 @@ test.describe("UI-16 copy, routes et liens", () => {
   test("statuts cohérents : français partout, jamais la clé brute du contrat", async ({ page }) => {
     const watch = watchErrors(page);
     await login(page, "#/", newCaptured());
-    const home = await page.locator("#view").innerText();
-    for (const label of ["Bloqué", "En cours", "À faire"]) expect(home).toContain(label);
     await go(page, "#/taches");
-    // Les terminées ne figurent que dans la vue « Toutes ».
+    // Les terminées ne figurent que dans la vue « Toutes », chargées à la demande.
     await page.locator('#view [data-scope="all"]').first().click();
     await expect(page.locator('#view [data-scope="all"]').first()).toHaveAttribute("aria-pressed", "true");
+    await page.locator('#view [data-completed]').click();
     await expect(page.locator("#view .tasks-group-title").last()).toContainText("Terminées");
     const tasks = await page.locator("#view").innerText();
-    for (const label of ["Bloqué", "En cours", "À faire", "Terminé"]) expect(tasks).toContain(label);
+    for (const label of ["Bloquée", "En cours", "À faire", "Terminée"]) expect(tasks).toContain(label);
     await go(page, `#/taches/${T1}`);
-    await expect(page.locator("#view")).toContainText("Bloqué");
+    await expect(page.locator("#view")).toContainText("Bloquée");
     await go(page, "#/connaissances/savoir-faire/rules");
     const library = await page.locator("#view").innerText();
     expect(library).toContain("Actif");
@@ -171,10 +170,11 @@ test.describe("UI-16 copy, routes et liens", () => {
 test.describe("UI-16 erreurs, confirmations, formulaires", () => {
   test("erreur humaine : phrase d'abord, code technique ensuite (403 création de projet)", async ({ page }) => {
     const watch = watchErrors(page);
-    await login(page, "#/projets", newCaptured(), { createProjectStatus: 403, createProjectError: { detail: { error_code: "forbidden" } } });
+    await login(page, "#/projets", newCaptured(), { role: "developer", createProjectStatus: 403, createProjectError: { detail: { error_code: "forbidden" } } });
     await page.locator("#project-new").click();
-    await page.locator("#project-slug").fill("nouveau");
     await page.locator("#project-name").fill("Nouveau projet");
+    await page.locator("[data-wizard-next]:visible").click();
+    await page.locator("[data-wizard-next]:visible").click();
     await page.locator("#project-create-submit").click();
     const error = page.locator("#project-create-error");
     await expect(error).toBeVisible();
@@ -190,7 +190,7 @@ test.describe("UI-16 erreurs, confirmations, formulaires", () => {
     await page.evaluate(() => {
       location.hash = "#/taches";
     });
-    await expect(page.getByTestId("login-notice")).toContainText("Votre session a expiré ou a été révoquée");
+    await expect(page.getByTestId("login-session-ended").first()).toContainText("Session terminée");
     await expect(page.locator("#login-form")).toBeVisible();
     expectClean(watch);
   });
@@ -248,10 +248,13 @@ test.describe("UI-16 erreurs, confirmations, formulaires", () => {
     await page.locator("#transfer-upload-open, #view [data-transfer-upload-open]").first().click();
     const dialog = page.locator("[role=dialog]:visible");
     await expect(dialog).toBeVisible();
-    const input = dialog.locator('input[type="file"]');
+    // Un seul input ciblé : le choix natif de la modale (id stable).
+    const input = dialog.locator("#transfer-file");
     await expect(input).toHaveCount(1);
     expect(await input.getAttribute("multiple")).toBeNull();
-    await expect(dialog.getByLabel("Fichier")).toHaveCount(1);
+    // Libellé « Fichier » : le champ miroir qui affiche le nom choisi.
+    await expect(dialog.locator('label[for="transfer-file-label"]')).toContainText("Fichier");
+    await expect(dialog.locator("#transfer-file-label")).toHaveCount(1);
     await input.focus();
     await expect(input).toBeFocused();
     await input.setInputFiles({ name: "rapport-de-build.zip", mimeType: "application/zip", buffer: Buffer.from("contenu") });
@@ -318,7 +321,7 @@ test.describe("UI-16 navigation, focus et stress", () => {
     test.setTimeout(120_000);
     await installListenerProbe(page);
     const watch = watchErrors(page);
-    await login(page, "#/projets", newCaptured());
+    await login(page, "#/projets", newCaptured(), { role: "developer" });
     const trigger = page.locator("#project-new");
     const dialog = page.locator("#project-create-dialog");
     let baseline: Record<string, number> | null = null;
@@ -391,7 +394,7 @@ test.describe("UI-16 navigation, focus et stress", () => {
 
   test("clavier : skip-link, navigation, onglets, formulaire, action destructive", async ({ page }) => {
     const watch = watchErrors(page);
-    await login(page, "#/", newCaptured());
+    await login(page, "#/", newCaptured(), { role: "developer" });
     // Le jeton n'est gardé qu'en mémoire : pas de rechargement, on repart du haut de page.
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur();
@@ -469,7 +472,7 @@ test.describe("UI-16 responsive et accessibilité finales", () => {
 
   test("mouvement réduit : aucune animation ni transition longue", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await login(page, "#/", newCaptured());
+    await login(page, "#/", newCaptured(), { role: "developer" });
     await go(page, "#/projets");
     await page.locator("#project-new").click();
     const dialog = page.locator("#project-create-dialog");

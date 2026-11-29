@@ -16,9 +16,7 @@
  * retour à l'écran de connexion.
  */
 import { apiBaseUrl, createApiClient } from "./api";
-import { showClientUpdateAdvisory, showClientUpgradeRequired as showUpgradeRequired } from "./clientUpgradeUi";
 import { checkUpdateAtStart, paintUpdateBanner } from "./updateAtStart";
-import { checkWhatsNewAtStart } from "./releaseNotes";
 import { loadActorNames } from "./actorNames";
 import { resolveApiUrl } from "./config";
 import { clearToken, getToken, hasToken, setToken } from "./auth";
@@ -135,11 +133,13 @@ async function renderRoute(
     }
     case "tasks": {
       const { renderTasksInto } = await load(() => import("./views/tasks"));
+      // Le périmètre projet se choisit dans le filtre visible de la page
+      // (fiche 25) : plus de projet « sélectionné » caché.
       await renderTasksInto(staging, {
         client,
         authed,
         projectId: uiState.selectedProjectId ?? undefined,
-        scopeLabel: uiState.selectedProjectId ? "Projet sélectionné (à changer dans Vue d'ensemble ou Projets)" : "Tous les projets",
+        scopeLabel: "Tous les projets",
       });
       break;
     }
@@ -279,7 +279,7 @@ async function render(): Promise<void> {
   // vide explicite A0).
   const awaiting = authed && route.name === "dashboard" && (await projectAccess(client)) === "none";
   if (awaiting) {
-    renderAwaitingAccess(staging, () => void render());
+    renderAwaitingAccess(staging, () => void render(), client);
   } else {
     try {
       // Le chunk arrive après un délai : une navigation plus récente ou une
@@ -335,7 +335,9 @@ function showStreamDeniedBanner(): void {
     clearTimeout(conflictBannerTimer);
     conflictBannerTimer = null;
   }
-  banner.textContent = "Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.";
+  banner.innerHTML =
+    `<span>Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.</span>` +
+    `<button type="button" class="ds-btn ds-btn--sm" data-stream-retry>Réessayer</button>`;
   banner.hidden = false;
   streamDeniedShown = true;
 }
@@ -478,8 +480,27 @@ function paintNavAndConnection(route: Route, authed: boolean): void {
     // Route relue à l'arrivée du chunk : une navigation entre-temps l'emporte.
     void import("./breadcrumb").then((m) => (crumbSlot.innerHTML = m.breadcrumbHtml(parseRoute(location.hash))), () => {});
   }
-  if (getDesktopShell() === null) paintConnection(webConnectionView(authed), document);
-  else syncAuthState(authed, document);
+  if (getDesktopShell() === null) {
+    paintConnection(webConnectionView(authed), document);
+    paintWebOffline();
+  } else {
+    syncAuthState(authed, document);
+  }
+}
+
+/**
+ * Bandeau hors ligne unique (fiche 16) : même état que l'indicateur, une
+ * seule surface persistante, un « Réessayer » qui re-sonde sans recharger.
+ * Chargé à part pour ne pas alourdir le chunk d'entrée.
+ */
+function paintWebOffline(): void {
+  if (getDesktopShell() !== null) return;
+  const offline = hasToken() && webReachable === false;
+  void import("./views/systemStates").then((module) =>
+    module.paintOfflineBanner(document, offline, () => {
+      void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken());
+    }),
+  );
 }
 
 /** Sonde /healthz puis repeint l'unique indicateur (web uniquement). */
@@ -489,6 +510,7 @@ async function probeWebServer(baseUrl: string, authed: boolean): Promise<void> {
   paintConnection(webConnectionView(true), document);
   webReachable = await probeServer(baseUrl);
   paintConnection(webConnectionView(true), document);
+  paintWebOffline();
 }
 
 /** Menu du sélecteur : Entrée/flèches/Échap (E1), choix sans rechargement. */
@@ -667,6 +689,12 @@ function mountShell(): void {
       if (getDesktopShell() !== null) return;
       void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken());
     });
+    // « Réessayer » du flux refusé (403) : rouvre une connexion, sans recharger.
+    document.addEventListener("click", (event) => {
+      if ((event.target as Element | null)?.closest("[data-stream-retry]") === null) return;
+      realtimeKey = null;
+      syncRealtimeConnection();
+    });
     // Changement de studio (sélecteur) : repeint la vue courante, sans recharger.
     window.addEventListener(STUDIO_CHANGE_EVENT, () => {
       void render();
@@ -710,7 +738,7 @@ function mountShell(): void {
   void render();
 }
 
-function mountLogin(notice?: string): void {
+function mountLogin(notice?: string, sessionEnded = false): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   app.innerHTML = loginOverlayHtml();
@@ -728,6 +756,7 @@ function mountLogin(notice?: string): void {
     },
     {
       notice,
+      sessionEnded,
       desktop: getDesktopShell() !== null,
       onServerChange: () => void mountLogin(),
       onAccountAction: (action) => {
@@ -799,12 +828,18 @@ export function boot(): void {
     setApiObserver({
       unauthorized: createSessionEndHandler((notice) => {
         syncRealtimeConnection();
-        mountLogin(notice);
+        mountLogin(notice, true);
       }),
       // Web Dashboard: no connection monitor, but the C1 compatibility surfaces
       // must still work (advisory banner, blocking screen on 426).
-      clientUpdate: (latest) => showClientUpdateAdvisory(latest),
-      upgradeRequired: (info) => showUpgradeRequired(info),
+      // C1 compatibility surfaces chargées à part : l'écran bloquant n'entre
+      // pas dans le budget du chunk initial.
+      clientUpdate: (latest) => {
+        void import("./clientUpgradeUi").then((module) => module.showClientUpdateAdvisory(latest));
+      },
+      upgradeRequired: (info) => {
+        void import("./clientUpgradeUi").then((module) => module.showClientUpgradeRequired(info));
+      },
     });
     start();
     return;
@@ -828,7 +863,7 @@ export function boot(): void {
           clearToken();
           resetIdentityCache();
           syncRealtimeConnection();
-          mountLogin(SESSION_ENDED_NOTICE);
+          mountLogin(SESSION_ENDED_NOTICE, true);
         });
       },
     });
@@ -836,7 +871,9 @@ export function boot(): void {
     await resumeSession();
     start();
     void checkUpdateAtStart(platform);
-    void checkWhatsNewAtStart(platform);
+    // Notes de version (grosses, statiques) hors du chunk initial : elles ne
+    // servent qu'après le démarrage, une fois la session reprise.
+    void import("./releaseNotes").then((module) => module.checkWhatsNewAtStart(platform));
   });
 }
 

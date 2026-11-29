@@ -303,7 +303,8 @@ async function checkC1(page: Page, scenario: Scenario, viewport: Viewport): Prom
     await expect(page).toHaveURL(/#\/taches\/[^/]+$/);
     reportClicks(1);
   } else if (scenario.id === "S2") {
-    await expect(page.locator('#view [data-scope="now"]')).toHaveAttribute("aria-pressed", "true");
+    // Vue par défaut « Toutes » (fiche 25).
+      await expect(page.locator('#view [data-filter="all"], #view [data-scope="all"]').first()).toHaveAttribute("aria-pressed", "true");
     const link = page.locator('#view .task-row a[href^="#/taches/"]').first();
     if ((await link.count()) === 0) {
       failures.push(`C1 échec ${where} : aucune tâche dans la vue « Maintenant » (sélecteur #view .task-row a[href^="#/taches/"])`);
