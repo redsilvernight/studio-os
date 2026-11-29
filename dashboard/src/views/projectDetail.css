@@ -1,3 +1,42 @@
+.workspace-head {
+  display: grid;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+.workspace-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.workspace-title-row h1 {
+  margin: 0;
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-new-task {
+  flex: none;
+}
+
+/* Hauteur réservée : les blocs asynchrones ne décalent pas le Résumé. */
+.workspace-summary-slot {
+  min-height: 11rem;
+}
+
+.workspace-blocker--warning {
+  border-inline-start: 3px solid var(--ds-warning);
+  padding-inline-start: var(--ds-space-3);
+}
+
+.workspace-blocker--info {
+  border-inline-start: 3px solid var(--ds-info);
+  padding-inline-start: var(--ds-space-3);
+}
+
 .workspace-summary-card {
   min-width: 0;
   padding: var(--ds-space-5);

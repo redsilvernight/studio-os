@@ -56,6 +56,8 @@ export interface StudioSummary {
 /** Réponse de GET /studios/{id} : le détail ajoute l'échéance de suppression. */
 export interface Studio extends StudioSummary {
   deletion_scheduled_at: string | null;
+  /** Motif de suspension fourni par le serveur (facultatif, jamais inventé). */
+  suspension_reason?: string | null;
 }
 
 export interface StudioInvitation {

@@ -6,8 +6,13 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
+import { resetActorNames } from "../actorNames";
 import type { CoordinationItem } from "../coordination";
-import { projectCoordinationHtml, renderProjectCoordinationInto } from "./projectDetail";
+import {
+  projectCoordinationHtml,
+  renderAgentsSummaryInto,
+  renderProjectCoordinationInto,
+} from "./projectDetail";
 
 const TASK_ID = "bbbbbbbb-1111-4222-8333-444444444444";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -146,5 +151,60 @@ describe("renderProjectCoordinationInto", () => {
     await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: false });
     expect(root.innerHTML).toBe("");
     expect(client.GET).not.toHaveBeenCalled();
+  });
+
+  it("l'emplacement cesse d'être « en chargement » après le rendu", async () => {
+    const root = mount();
+    root.setAttribute("aria-busy", "true");
+    await renderProjectCoordinationInto(root, { client: fakeClient({ status: 200, data: [] }), projectId: "p1", authed: true });
+    expect(root.hasAttribute("aria-busy")).toBe(false);
+  });
+});
+
+describe("actions des signaux de coordination", () => {
+  it("question : lien de réponse vers la tâche ; blocage : lien de décision", () => {
+    const question = projectCoordinationHtml([item({ intent: "question" })]);
+    const blocked = projectCoordinationHtml([item({ eventId: "e2", intent: "blocked_by" })]);
+    expect(question).toContain("Répondre");
+    expect(question).toContain(`href="#/taches/${TASK_ID}"`);
+    expect(blocked).toContain("Décider");
+  });
+});
+
+describe("renderAgentsSummaryInto", () => {
+  it("agents au travail dérivés des tâches, jamais de présence inventée", async () => {
+    resetActorNames();
+    const get = vi.fn(async (path: string) => ({
+      data: path === "/api/v1/agents" ? [{ id: "a1", display_name: "Claude" }] : [],
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    }));
+    const root = mount();
+    root.setAttribute("aria-busy", "true");
+    await renderAgentsSummaryInto(root, {
+      client: { GET: get } as unknown as StudioClient,
+      projectId: "p1",
+      authed: true,
+      state: {
+        active_tasks: [{ id: "t1", title: "Intégrer la page contact", status: "in_progress", claimed_by_agent_id: "a1" }],
+        active_claims: [],
+      } as never,
+    });
+    expect(root.innerHTML).toContain("Agents au travail");
+    expect(root.innerHTML).toContain("Claude");
+    expect(root.innerHTML).toContain("Intégrer la page contact");
+    expect(root.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("personne au travail : état explicite, aucun appel réseau superflu", async () => {
+    const get = vi.fn(async () => ({ data: [], error: undefined, response: new Response(null, { status: 200 }) }));
+    const root = mount();
+    await renderAgentsSummaryInto(root, {
+      client: { GET: get } as unknown as StudioClient,
+      projectId: "p1",
+      authed: true,
+      state: { active_tasks: [], active_claims: [] } as never,
+    });
+    expect(root.innerHTML).toContain("Personne au travail pour le moment");
   });
 });

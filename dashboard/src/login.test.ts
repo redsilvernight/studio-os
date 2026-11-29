@@ -97,6 +97,16 @@ describe("login", () => {
     const root = mount({ notice: "Votre session a expiré." });
     expect(root.querySelector("[data-testid=login-notice]")?.textContent).toBe("Votre session a expiré.");
   });
+
+  it("renders « Session terminée » as a centred card with a real way back", async () => {
+    const root = mount({ notice: "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.", sessionEnded: true });
+    expect(root.querySelector("[data-testid=login-session-ended]")?.textContent).toContain("Votre travail en attente est conservé.");
+    await flush();
+    expect(root.querySelector("[data-testid=login-session-ended]")?.textContent).toContain("Session terminée");
+    expect(root.querySelector(".ds-statecard-dot")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>("#login-reconnect")!.click();
+    expect(document.activeElement).toBe(root.querySelector("#login-email"));
+  });
 });
 
 describe("login (Desktop)", () => {

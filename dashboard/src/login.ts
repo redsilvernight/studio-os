@@ -17,6 +17,8 @@ type LoginResult = { ok: true } | { ok: false; error: string };
 export interface LoginOptions {
   /** Why the user is here (e.g. the session expired). */
   notice?: string;
+  /** Session ended (401): render the centred « Session terminée » card. */
+  sessionEnded?: boolean;
   /** Desktop only: show the server address and let the user change it. */
   desktop?: boolean;
   onServerChange?: () => void;
@@ -102,10 +104,18 @@ function bindServerLine(container: HTMLElement, options: LoginOptions): void {
 }
 
 export function renderLogin(container: HTMLElement, onLogin: () => void, options: LoginOptions = {}): void {
+  const sessionCard =
+    options.sessionEnded === true
+      ? `<div id="login-session-slot" data-testid="login-session-ended"><p class="state" role="status">${esc(
+          options.notice ?? "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.",
+        )}</p></div>`
+      : options.notice
+        ? `<p class="state" role="status" data-testid="login-notice">${esc(options.notice)}</p>`
+        : "";
   container.innerHTML = `
     <div class="login-box">
       <h1>Studi'OS</h1>
-      ${options.notice ? `<p class="state" role="status" data-testid="login-notice">${esc(options.notice)}</p>` : ""}
+      ${sessionCard}
       <p class="meta">Connectez-vous avec votre compte Studio OS.</p>
       <form id="login-form">
         <label>Email
@@ -129,6 +139,30 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
   const errorBox = container.querySelector<HTMLDivElement>("#login-error");
   const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]") ?? null;
   if (options.desktop) bindServerLine(container, options);
+  // Carte « Session terminée » (fiche 16) chargée à part : l'écran de
+  // connexion reste dans le chunk d'entrée, le design system non.
+  const sessionSlot = container.querySelector<HTMLElement>("#login-session-slot");
+  if (sessionSlot !== null) {
+    const notice =
+      options.notice ?? "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.";
+    void import("./ds/ds").then(
+      ({ dsSystemState }) => {
+        sessionSlot.innerHTML = dsSystemState({
+          tone: "warning",
+          title: "Session terminée",
+          message: notice,
+          primary: { label: "Se reconnecter", id: "login-reconnect" },
+          testId: "login-session-ended",
+        });
+        sessionSlot.querySelector<HTMLButtonElement>("#login-reconnect")?.addEventListener("click", () => {
+          emailInput?.focus();
+        });
+      },
+      () => {
+        /* le paragraphe de repli reste lisible */
+      },
+    );
+  }
   container.querySelectorAll<HTMLAnchorElement>("a[data-account-action]").forEach((link) =>
     link.addEventListener("click", (event) => {
       event.preventDefault();

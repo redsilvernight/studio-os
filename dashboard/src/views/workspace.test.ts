@@ -1,13 +1,16 @@
 /**
- * UI-4 — Workspace projet : cadre stable, navigation locale à deep links,
- * vue d'ensemble résumée. DOM-free : chaînes pures.
+ * Projet › Résumé — cadre stable, 5 onglets + Expert, blocages actionnables.
+ * DOM-free : chaînes pures.
  */
 import { describe, expect, it } from "vitest";
 import {
   OVERVIEW_PREVIEW_LIMIT,
   PROJECT_TABS,
+  PROJECT_TABS_EXPERT,
+  PROJECT_TABS_VISIBLE,
   currentRoadmapStep,
   projectAttentionItems,
+  projectBlockerItems,
   projectHeroHtml,
   projectOverviewHtml,
   workspaceHeaderHtml,
@@ -56,7 +59,7 @@ const claim = (resource_path: string, expires_at: string) =>
 const NOW = new Date("2026-09-12T10:00:00Z").getTime();
 
 describe("PROJECT_TABS", () => {
-  it("dix onglets adossés à des capacités réelles, jamais décoratifs", () => {
+  it("dix onglets adossés aux capacités réelles, jamais décoratifs", () => {
     expect(PROJECT_TABS.map((t) => t.id)).toEqual([
       "overview",
       "mission",
@@ -70,12 +73,29 @@ describe("PROJECT_TABS", () => {
       "ai-integration",
     ]);
   });
+
+  it("cinq onglets visibles, cinq sous Expert, tous les deep links conservés", () => {
+    expect(PROJECT_TABS_VISIBLE).toEqual(["overview", "roadmap", "tasks", "activity", "members"]);
+    expect(PROJECT_TABS_EXPERT).toEqual(["mission", "claims", "history", "decisions", "ai-integration"]);
+    expect(PROJECT_TABS.map((t) => t.suffix)).toEqual([
+      "",
+      "/executions",
+      "/plan",
+      "/taches",
+      "/reservations",
+      "/activite",
+      "/historique",
+      "/decisions",
+      "/equipe",
+      "/integration-ia",
+    ]);
+  });
 });
 
 describe("workspaceTabsHtml", () => {
   const html = workspaceTabsHtml(ID, "activity");
 
-  it("rend les deep links de chaque section", () => {
+  it("rend les dix deep links, dont ceux du menu Expert", () => {
     expect(html).toContain(`href="#/projets/${ID}"`);
     expect(html).toContain(`href="#/projets/${ID}/taches"`);
     expect(html).toContain(`href="#/projets/${ID}/executions"`);
@@ -84,16 +104,31 @@ describe("workspaceTabsHtml", () => {
     expect(html).toContain(`href="#/projets/${ID}/activite"`);
     expect(html).toContain(`href="#/projets/${ID}/historique"`);
     expect(html).toContain(`href="#/projets/${ID}/decisions"`);
+    expect(html).toContain(`href="#/projets/${ID}/equipe"`);
     expect(html).toContain(`href="#/projets/${ID}/integration-ia"`);
   });
 
-  it("onglets accessibles : tablist, sélection unique, page courante", () => {
+  it("tablist des 5 onglets du quotidien + menu Expert séparé", () => {
     expect(html).toContain('role="tablist"');
-    expect(html).toContain('role="tab"');
+    expect(html.match(/role="tab"/g)).toHaveLength(5);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(html).toContain('aria-current="page"');
     expect(html).toContain("Activité");
     expect(html).toContain("data-ws-tabs");
+    expect(html).toContain("⋯ Expert");
+  });
+
+  it("libellés grand public : Résumé, Plan, Équipe, Fichiers occupés", () => {
+    expect(html).toContain("Résumé");
+    expect(html).toContain("Plan");
+    expect(html).toContain("Équipe");
+    expect(html).toContain("Fichiers occupés");
+    expect(html).not.toContain("Vue d'ensemble");
+  });
+
+  it("détails techniques dans le menu Expert, pas dans les onglets", () => {
+    const withProject = workspaceTabsHtml(ID, "overview", project);
+    expect(withProject).toContain("Expert · détails techniques");
+    expect(withProject).toContain(ID);
   });
 
   it("CSP : aucun handler inline", () => {
@@ -105,25 +140,25 @@ describe("workspaceTabsHtml", () => {
 describe("workspaceHeaderHtml", () => {
   const html = workspaceHeaderHtml(project);
 
-  it("identifie clairement le projet : nom, description, état, retour", () => {
+  it("identifie le projet et propose une action de création de tâche", () => {
     expect(html).toContain("<h1>Jeu Phare</h1>");
     expect(html).toContain("Le jeu principal du studio");
     expect(html).toContain("Actif");
     expect(html).toContain('href="#/projets"');
-    expect(html).not.toContain("phare");
+    expect(html).toContain("Nouvelle tâche");
+    expect(html).toContain(`href="#/projets/${ID}/taches"`);
+    expect(html).not.toContain("phare</code>");
   });
 
-  it("technique secondaire : UUID/version/dates dans le détail replié", () => {
-    expect(html).toContain("Détails techniques");
-    expect(html).toContain(ID);
-    const [foreground] = html.split("Détails techniques");
-    expect(foreground).not.toContain(ID);
-    expect(foreground).not.toContain(">7<");
+  it("les détails techniques ne sont plus dans l'en-tête (l'ID ne sert que de route)", () => {
+    expect(html).not.toContain("Détails techniques");
+    expect(html).not.toContain("<code");
+    expect(html).not.toContain("Version");
   });
 });
 
 describe("projectAttentionItems", () => {
-  it("remonte bloquées et expirations proches, ignore le reste", () => {
+  it("remonte les blocages et transforme l'expiration proche en avertissement", () => {
     const state = {
       active_tasks: [task("t1", "blocked"), task("t2", "in_progress")],
       active_claims: [
@@ -134,6 +169,7 @@ describe("projectAttentionItems", () => {
     const items = projectAttentionItems(state, NOW);
     expect(items).toHaveLength(2);
     expect(items[0]).toContain("bloquée");
+    expect(items[1]).toContain("Avertissement");
     expect(items[1]).toContain("bientôt.tscn");
   });
 
@@ -143,6 +179,28 @@ describe("projectAttentionItems", () => {
       active_claims: [claim("loin.tscn", "2026-10-12T10:00:00Z")],
     } as never;
     expect(projectAttentionItems(state, NOW)).toEqual([]);
+  });
+});
+
+describe("projectBlockerItems", () => {
+  it("chaque blocage porte sa propre action par lien", () => {
+    const state = {
+      active_tasks: [task("t1", "blocked", "Caméra")],
+      active_claims: [claim("accueil.psd", "2026-09-12T20:00:00Z")],
+    } as never;
+    const items = projectBlockerItems(ID, state, NOW);
+    expect(items[0]).toMatchObject({ actionLabel: "Lire et décider", href: `#/taches/t1`, tone: "warning" });
+    expect(items[1]).toMatchObject({ actionLabel: "Voir le fichier", href: `#/projets/${ID}/reservations`, tone: "info" });
+  });
+
+  it("une question ouverte devient un blocage actionnable « Répondre »", () => {
+    const state = { active_tasks: [], active_claims: [] } as never;
+    const coordination = [
+      { eventId: "e1", intent: "question", text: "Quelle charte ?", taskId: "t9", inReplyTo: null, at: "2026-09-12T09:00:00Z" },
+    ] as never[];
+    const items = projectBlockerItems(ID, state, NOW, coordination);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ actionLabel: "Répondre", href: "#/taches/t9", tone: "info" });
   });
 });
 
@@ -174,8 +232,18 @@ describe("projectOverviewHtml", () => {
     const html = projectOverviewHtml(project, state, NOW);
     expect(html.match(/ds-list-title/g)?.length).toBeLessThanOrEqual(OVERVIEW_PREVIEW_LIMIT + 1);
     expect(html).toContain("+ 2 autres");
-    expect(html).toContain("Blocage à lever");
+    expect(html).toContain("À débloquer");
+    expect(html).toContain("Lire et décider");
     expect(OVERVIEW_PREVIEW_LIMIT).toBe(5);
+  });
+
+  it("réserve la place des blocs asynchrones pour éviter tout décalage", () => {
+    const html = projectOverviewHtml(project, { active_tasks: [], active_claims: [] } as never, NOW);
+    expect(html).toContain('data-slot="coordination"');
+    expect(html).toContain('data-slot="agents"');
+    expect(html).toContain('data-slot="usage"');
+    expect(html).toContain("workspace-summary-slot");
+    expect(html).toContain('aria-busy="true"');
   });
 
   it("états vides contextualisés, jamais de jargon endpoint", () => {
@@ -190,7 +258,7 @@ describe("projectOverviewHtml", () => {
 describe("héros du projet (objectif, santé, étape, blocages)", () => {
   const calm = { active_tasks: [], active_claims: [] } as never;
 
-  it("objectif, santé et étape courante en tête de la vue d'ensemble", () => {
+  it("objectif, santé et étape courante en tête du Résumé", () => {
     const step = { title: "Simplifier Accueil", phaseTitle: "P05", progress: "1/3 critères" };
     const html = projectOverviewHtml(project, calm, NOW, step);
     expect(html.indexOf("workspace-hero")).toBeLessThan(html.indexOf("Tâches actives"));
@@ -201,12 +269,14 @@ describe("héros du projet (objectif, santé, étape, blocages)", () => {
     expect(html).toContain("1/3 critères");
   });
 
-  it("sans étape : renvoie vers la roadmap ; blocage visible dans le héros", () => {
+  it("sans étape : renvoie vers le plan ; blocage visible et actionnable", () => {
     const state = { active_tasks: [task("t1", "blocked", "Caméra")], active_claims: [] } as never;
     const html = projectHeroHtml(project, state, null, NOW);
     expect(html).toContain(`href="#/projets/${ID}/plan"`);
-    expect(html).toContain("Blocage à lever");
+    expect(html).toContain("À débloquer");
     expect(html).toContain("Tâche bloquée : Caméra");
+    expect(html).toContain(`href="#/taches/t1"`);
+    expect(html).toContain("Lire et décider");
   });
 
   it("currentRoadmapStep : seulement pour une roadmap active avec étape courante", () => {
@@ -221,16 +291,18 @@ describe("héros du projet (objectif, santé, étape, blocages)", () => {
   });
 });
 
-describe("onglets : 6 visibles + Plus", () => {
-  it("Membres et Intégration IA sous « Plus », ouverts si actifs", () => {
+describe("onglets : 5 visibles + Expert", () => {
+  it("Expert regroupe les cinq sections avancées et s'ouvre si l'une est active", () => {
     const html = workspaceTabsHtml(ID, "overview");
     const cut = html.indexOf("<details");
     const visible = html.slice(0, cut);
-    const more = html.slice(cut);
-    expect(visible).not.toContain("data-ws-tab=\"members\"");
-    expect(more).toContain("data-ws-tab=\"members\"");
-    expect(more).toContain("data-ws-tab=\"ai-integration\"");
-    expect(html).not.toMatch(/<details class="workspace-more" open/);
-    expect(workspaceTabsHtml(ID, "members")).toMatch(/<details class="workspace-more" open/);
+    const expert = html.slice(cut);
+    expect(visible).toContain('data-ws-tab="members"');
+    expect(visible).not.toContain('data-ws-tab="decisions"');
+    for (const id of ["mission", "claims", "history", "decisions", "ai-integration"]) {
+      expect(expert).toContain(`data-ws-tab="${id}"`);
+    }
+    expect(html).not.toMatch(/<details class="workspace-more workspace-expert" open/);
+    expect(workspaceTabsHtml(ID, "decisions")).toMatch(/<details class="workspace-more workspace-expert" open/);
   });
 });

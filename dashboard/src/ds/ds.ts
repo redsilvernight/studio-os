@@ -481,6 +481,68 @@ export function dsStateHtml(state: DsSharedState, options: DsStateOptions): stri
   return `${dsEmptyState(options.title, options.message)}${dsStateActionsHtml(options)}${details}`;
 }
 
+export type DsSystemTone = "neutral" | "info" | "warning" | "danger" | "success";
+
+export interface DsSystemAction {
+  label: string;
+  href?: string;
+  id?: string;
+}
+
+export interface DsSystemStateOptions {
+  /** Teinte de la tuile : ambre = mise à jour, danger = suspension, etc. */
+  tone?: DsSystemTone;
+  /** `alert` pour un blocage, `status` pour une explication calme. */
+  role?: "status" | "alert";
+  title: string;
+  message: string;
+  primary: DsSystemAction;
+  secondary?: DsSystemAction;
+  details?: DsTechRow[];
+  detailsSummary?: string;
+  testId?: string;
+  /** Identifiant du titre (aria-labelledby d'un dialogue qui l'englobe). */
+  titleId?: string;
+  /** `h1` pour un état qui EST la page (404, attente d'accès), `h2` sinon. */
+  heading?: "h1" | "h2";
+}
+
+function dsSystemActionHtml(action: DsSystemAction, variant: "primary" | "secondary"): string {
+  const cls = variant === "primary" ? "ds-btn ds-btn--primary" : "ds-btn";
+  const id = action.id !== undefined ? ` id="${esc(action.id)}"` : "";
+  if (action.href !== undefined) {
+    return `<a class="${cls}" href="${esc(action.href)}"${id}>${esc(action.label)}</a>`;
+  }
+  return `<button class="${cls}" type="button"${id}>${esc(action.label)}</button>`;
+}
+
+/**
+ * Carte d'état système centrée (fiche 16, maquette Atelier) : tuile arrondie
+ * teintée avec un petit point corail, titre, phrase, puis une action primaire
+ * et une secondaire. Un état n'existe jamais sans issue : `primary` est
+ * obligatoire. Même gabarit pour introuvable, mise à jour requise, session
+ * terminée, hors ligne, sans droit, en attente d'accès, limite du plan et
+ * studio suspendu. `tone` ne fait que teinter la tuile (ambre, danger…).
+ */
+export function dsSystemState(options: DsSystemStateOptions): string {
+  const tone = options.tone ?? "neutral";
+  const role = options.role ?? "status";
+  const testId = options.testId === undefined ? "" : ` data-testid="${esc(options.testId)}"`;
+  const secondary = options.secondary === undefined ? "" : dsSystemActionHtml(options.secondary, "secondary");
+  const details = dsTechDetails(options.details ?? [], options.detailsSummary);
+  const titleId = options.titleId === undefined ? "" : ` id="${esc(options.titleId)}"`;
+  const heading = options.heading ?? "h2";
+  return (
+    `<div class="ds-statecard ds-statecard--${tone}" role="${role}"${testId}>` +
+    `<span class="ds-statecard-tile" aria-hidden="true"><span class="ds-statecard-dot"></span></span>` +
+    `<${heading} class="ds-statecard-title"${titleId}>${esc(options.title)}</${heading}>` +
+    `<p class="ds-statecard-message">${esc(options.message)}</p>` +
+    `<div class="ds-statecard-actions">${dsSystemActionHtml(options.primary, "primary")}${secondary}</div>` +
+    details +
+    `</div>`
+  );
+}
+
 export type DsToastTone = "success" | "warning" | "danger" | "info";
 
 /**

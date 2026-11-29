@@ -25,6 +25,7 @@ import {
   dsStateHtml,
   dsStatus,
   dsStatusDot,
+  dsSystemState,
   dsTabsHtml,
   dsTechDetails,
   initDsTabs,
@@ -311,6 +312,26 @@ export function designSystemHtml(): string {
     ${demoCard("États et divulgation", "Cinq états transverses, un seul composant partagé, le technique replié.", [
       demoSection("États", "Vide = explication + action. Chargement = squelette silencieux.", states),
       `<section class="ds-demo-section" id="ds-demo-etats" aria-label="Cinq états transverses">${dsSectionHeader("Cinq états, une seule langue")}<p>Introuvable, vide, chargement, erreur et hors ligne : même gabarit, une seule action primaire, détails repliés.</p>${sharedStates()}</section>`,
+      demoSection(
+        "États système centrés (fiche 16)",
+        "Tuile teintée avec point corail, titre, phrase, puis une issue : aucun état bloquant ou explicatif ne laisse sans bouton.",
+        `<div class="state-grid">` +
+          dsSystemState({
+            tone: "warning",
+            title: "Mise à jour nécessaire",
+            message: "Cette version de Studi'OS n'est plus acceptée par le serveur. Mettez-la à jour pour continuer.",
+            primary: { label: "Recharger la page", href: "#/reglages/avance/design-system" },
+            secondary: { label: "Voir ce qui change", href: "#/reglages/avance/design-system" },
+          }) +
+          dsSystemState({
+            tone: "danger",
+            title: "Studio suspendu",
+            message: "Lecture seule : vous pouvez consulter et exporter, mais plus rien ne peut être modifié ni envoyé.",
+            primary: { label: "Exporter mes données", href: "#/reglages/avance/design-system" },
+            secondary: { label: "Voir l'abonnement", href: "#/abonnement" },
+          }) +
+          `</div>`,
+      ),
       demoSection("Divulgation progressive", "L'essentiel d'abord, le technique replié sur place : héros à action unique, pastille de statut, détails repliés, erreur cohérente avec le vide et le chargement.", progressive),
       demoSection("Indicateurs", "Un chiffre fort, une progression expliquée, des identités lisibles.", indicators),
     ])}

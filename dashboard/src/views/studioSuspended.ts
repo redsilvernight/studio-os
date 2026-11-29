@@ -6,12 +6,11 @@
  * jamais de suppression de données (DEC-0385). L'entrée « Exporter mes
  * données » reste toujours accessible (fiche N7 : export permis même suspendu).
  *
- * L'API n'expose que `status: "suspended"`, sans motif (S3b) : le motif et le
- * contact sont rendus en texte fixe, tels que la fiche les montre — variant
- * « propriétaire » (impayé) pour le propriétaire, « membre » (explication sans
- * reproche) pour les autres rôles. Le variant « suspendu par l'administration »
- * et les états erreur/limite restent disponibles (builders + tests) pour le
- * jour où le motif sera exposé côté API.
+ * Le motif (`suspension_reason`) est affiché quand le serveur le fournit ; à
+ * défaut, le texte fixe de la fiche reste utilisé — jamais un motif inventé.
+ * Le variant « propriétaire » (impayé) garde son guide de régularisation. Le
+ * variant « suspendu par l'administration » et les états erreur/limite restent
+ * disponibles (builders + tests) pour les autres origines de suspension.
  */
 import { describeError, esc } from "../ui";
 import { dsBadge, dsEmptyState, dsErrorState, dsNotify, dsSkeleton } from "../ds/ds";
@@ -72,11 +71,16 @@ export function studioSuspendedOwnerHtml(
   studioName: string,
   rows: SuspendedContentRow[] = [],
   exportHref = "#/studios",
+  reason?: string | null,
 ): string {
+  const why =
+    reason !== undefined && reason !== null && reason.trim() !== ""
+      ? `Motif : ${esc(reason)}. Régularisez la situation pour rouvrir l'écriture immédiatement.`
+      : esc(SUSPENDED_OWNER_REASON);
   return suspendedPage(
     dangerBanner(
       "Ce studio est suspendu",
-      `${esc(SUSPENDED_OWNER_REASON)}` +
+      `${why}` +
         `<div class="studio-banner-actions"><a class="ds-btn" href="${esc(exportHref)}">Exporter mes données</a>` +
         `<button type="button" class="ds-btn ds-btn--primary" data-regularize-payment>Régulariser le paiement</button></div>`,
     ),
@@ -198,13 +202,13 @@ export async function renderStudioSuspended(
   const exportHref = `#/studios/${encodeURIComponent(studio.id)}/data`;
   root.innerHTML =
     studio.role === "owner"
-      ? studioSuspendedOwnerHtml(studio.name, [], exportHref)
+      ? studioSuspendedOwnerHtml(studio.name, [], exportHref, studio.suspension_reason)
       : studioSuspendedMemberHtml(studio.name, undefined, [], exportHref);
-  // Le paiement en ligne (fiche N3) et la messagerie ne font pas de ce lot :
-  // on le dit honnêtement plutôt que de simuler une régularisation.
+  // Le paiement en ligne vit sur la page Abonnement (fiche N3) : on y mène
+  // plutôt que d'annoncer une régularisation impossible.
   root.querySelectorAll<HTMLElement>("[data-regularize-payment]").forEach((button) => {
     button.addEventListener("click", () => {
-      dsNotify("Le paiement en ligne n'est pas encore disponible depuis cette page.", "info");
+      location.hash = "#/abonnement";
     });
   });
   root.querySelector("[data-notify-owner]")?.addEventListener("click", () => {

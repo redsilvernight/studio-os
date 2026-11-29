@@ -170,6 +170,12 @@ function openPalette(entries: PaletteEntry[], trigger: HTMLElement | null): void
   }
 }
 
+/** Ouvre la palette depuis une autre surface (ex. « Rechercher… » du 404). */
+export function openPaletteNow(trigger: HTMLElement | null = null): void {
+  if (source === null) return;
+  openPalette(source(), trigger);
+}
+
 /**
  * Câble la palette sur un shell fraîchement monté. `entries` est relu à
  * chaque ouverture (la route courante change l'état actif, pas la liste).

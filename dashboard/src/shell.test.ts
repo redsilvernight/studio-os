@@ -299,16 +299,23 @@ describe("parseRoute (R2-coque)", () => {
   });
 });
 
-describe("notFoundHtml (UI-2)", () => {
-  it("explains in French and links back home", () => {
+describe("notFoundHtml (fiche 16)", () => {
+  it("explains in French, offers home and search", () => {
     const html = notFoundHtml("#/nope");
-    expect(html).toContain("Page introuvable");
+    expect(html).toContain("Cette page n'existe pas");
+    expect(html).toContain("Le lien est peut-être ancien ou la page a été déplacée.");
     expect(html).toContain('href="#/"');
-    expect(html).toContain("#/nope");
+    expect(html).toContain("Rechercher…");
+    expect(html).toContain("ds-statecard-dot");
+  });
+
+  it("keeps the faulty address for the Expert mode only", () => {
+    expect(notFoundHtml("#/nope")).not.toContain("#/nope");
+    expect(notFoundHtml("#/nope", true)).toContain("#/nope");
   });
 
   it("escapes the hash", () => {
-    expect(notFoundHtml('#/"<x>')).not.toContain("<x>");
+    expect(notFoundHtml('#/"<x>', true)).not.toContain("<x>");
   });
 });
 

@@ -75,6 +75,7 @@ import { describeError, esc, fmtTime } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
+import { planLimitFromError, planLimitHtml } from "./systemStates";
 import "./listRows.css";
 import "./transfers.css";
 import { sfx } from "../format";
@@ -398,6 +399,7 @@ export function uploadModalBodyHtml(projects: Project[], consumption: TransferCo
     `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
+    `<div data-upload-limit></div>` +
     `</form>`
   );
 }
@@ -555,6 +557,25 @@ function setUploadError(root: HTMLElement, message: string): void {
   if (node === null) return;
   node.textContent = message;
   if (message !== "" && node instanceof HTMLElement) focusDsErrorBox(node);
+}
+
+/**
+ * Fiche 16 / N4 : une limite du plan n'est pas une simple ligne d'erreur —
+ * la carte dit ce qui est bloqué, ce qui reste possible et ouvre l'abonnement.
+ */
+function setUploadLimit(root: HTMLElement, error: unknown): boolean {
+  const limit = planLimitFromError(error);
+  const host = root.querySelector<HTMLElement>("[data-upload-limit]");
+  if (host === null) return false;
+  if (limit === null) {
+    host.innerHTML = "";
+    return false;
+  }
+  host.innerHTML = planLimitHtml(limit);
+  host.querySelector("#plan-limit-close")?.addEventListener("click", () => {
+    closeDsDialog(root, "transfer-upload");
+  });
+  return true;
 }
 
 function bindToolbar(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
@@ -720,6 +741,7 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext): void {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     setUploadError(root, "");
+    setUploadLimit(root, null);
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     const progress = form.querySelector<HTMLElement>("[data-upload-progress]");
     const file = fileInput?.files?.[0];
@@ -760,7 +782,9 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext): void {
         // La liste est repeinte : refocaliser l'envoi, jamais <body>.
         root.querySelector<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open")?.focus();
       } catch (error) {
-        setUploadError(root, transferErrorMessage(error));
+        // Une limite de plan (402) a sa propre carte avec « Voir l'abonnement ».
+        const limited = setUploadLimit(root, error);
+        setUploadError(root, limited ? "" : transferErrorMessage(error));
         if (progress !== null) progress.innerHTML = "";
         if (submit !== null) submit.disabled = false;
       }
