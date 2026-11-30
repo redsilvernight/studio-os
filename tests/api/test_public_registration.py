@@ -694,3 +694,29 @@ async def test_file_backend_writes_eml(tmp_path: Path) -> None:
     assert len(files) == 1
     content = files[0].read_text(encoding="utf-8")
     assert "To: ada@example.test" in content and "Corps" in content
+
+
+@pytest.mark.parametrize("accept_terms", [True, False])
+async def test_verify_records_the_terms_acceptance(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    open_instance: Settings,
+    outbox: Outbox,
+    accept_terms: bool,
+) -> None:
+    email = _email()
+    await _register(client, email)
+    response = await client.post(
+        "/api/v1/auth/verify-email",
+        json={
+            "token": outbox.last_secret(email),
+            "password": "correct horse battery",
+            "display_name": "Ada",
+            "accept_terms": accept_terms,
+        },
+    )
+    assert response.status_code == 200, response.text
+    accepted_at = await db_session.scalar(
+        select(UserModel.terms_accepted_at).where(UserModel.email == email)
+    )
+    assert (accepted_at is not None) is accept_terms

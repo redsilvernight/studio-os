@@ -20,7 +20,7 @@ import {
   type AccountOutcome,
   type EmailFlow,
 } from "../publicAccountApi";
-import { bindReveal, REVEAL_BUTTON } from "../login";
+import { bindReveal, REVEAL_BUTTON, supportLinkHtml } from "../login";
 import { esc } from "../ui";
 
 export type TerminalKind = "registration_unavailable" | "password_recovery_unavailable" | "invalid_or_expired_token";
@@ -35,6 +35,12 @@ export type PublicScreen =
   | { name: "verified" }
   | { name: "resetDone" }
   | { name: "failure"; kind: TerminalKind; flow: "verify" | "reset" | EmailFlow };
+
+/** Adresse donnée par l'invitation ouverte : l'inscription la reprend, verrouillée. */
+let invitedEmail: string | null = null;
+export function setInvitedEmail(email: string | null): void {
+  invitedEmail = email;
+}
 
 export interface PublicAccountDeps {
   client: StudioClient;
@@ -117,6 +123,7 @@ function box(screen: string, title: string, body: string, back = "Retour à la c
       <h2 class="account-title">${esc(title)}</h2>
       ${body}
       <p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>
+      ${supportLinkHtml()}
     </main>`;
 }
 
@@ -165,9 +172,9 @@ function screenHtml(screen: PublicScreen): string {
       <p class="meta">${esc(form.intro)}</p>
       <form data-form="email" novalidate>
         <label>Adresse e-mail
-          <input name="email" type="email" autocomplete="email" required />
+          <input name="email" type="email" autocomplete="email" required ${screen.name === "register" && invitedEmail !== null ? `value="${esc(invitedEmail)}" readonly` : ""} />
         </label>
-        ${screen.name === "register" ? termsHtml() : ""}
+        ${screen.name === "register" && invitedEmail !== null ? `<p class="meta">Adresse de votre invitation : vous rejoindrez le studio dès sa vérification.</p>` : ""}
         <button type="submit">${esc(form.submit)}</button>
       </form>
       ${ALERT}
@@ -203,6 +210,7 @@ function screenHtml(screen: PublicScreen): string {
           <input name="display_name" type="text" autocomplete="name" maxlength="100" required />
         </label>
         ${passwordFields("Mot de passe")}
+        ${termsHtml()}
         <button type="submit">Activer mon compte</button>
       </form>
       ${ALERT}`,
@@ -336,10 +344,6 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
         showAlert(container, null, "Saisissez une adresse e-mail valide.");
         return;
       }
-      if (flow === "register" && form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked !== true) {
-        showAlert(container, null, "Cochez la case pour accepter les conditions.");
-        return;
-      }
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {
         if (outcome.ok) deps.go({ name: "sent", flow, email });
         else fail(outcome.kind, flow);
@@ -377,8 +381,12 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
         showAlert(container, null, problem);
         return;
       }
+      if (form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked !== true) {
+        showAlert(container, null, "Cochez la case pour accepter les conditions.");
+        return;
+      }
       void submitting(form, "Activation…", () =>
-        verifyEmail(deps.client, { token: screen.token, password, display_name: displayName }),
+        verifyEmail(deps.client, { token: screen.token, password, display_name: displayName, accept_terms: true }),
       ).then((outcome) => {
         if (outcome.ok) deps.go({ name: "verified" });
         else fail(outcome.kind, "verify");

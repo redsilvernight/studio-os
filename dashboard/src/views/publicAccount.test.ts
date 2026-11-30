@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import type { AccountErrorKind } from "../publicAccountApi";
-import { ACCOUNT_MESSAGES, renderPublicAccount, type PublicScreen, type TerminalKind } from "./publicAccount";
+import { ACCOUNT_MESSAGES, renderPublicAccount, setInvitedEmail, type PublicScreen, type TerminalKind } from "./publicAccount";
 
 const SECRET = "s3cr3t-verification-token-0123456789";
 
@@ -64,9 +64,17 @@ afterEach(() => {
 });
 
 describe("conditions d'utilisation", () => {
-  it("refuses to register until the box is ticked", () => {
-    const h = mount({ name: "register" });
-    h.root.querySelector<HTMLInputElement>('input[name="email"]')!.value = "ada@example.com";
+  it("locks the address given by the invitation", () => {
+    setInvitedEmail("lucie@example.com");
+    const input = mount({ name: "register" }).root.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect([input.value, input.readOnly]).toEqual(["lucie@example.com", true]);
+    setInvitedEmail(null);
+  });
+
+  it("refuses to activate the account until the box is ticked", () => {
+    const h = mount({ name: "verify", token: SECRET });
+    fill(h.root, { display_name: "Ada", password: STRONG, confirmation: STRONG });
+    h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
     h.root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.root.querySelector("[data-testid=account-error]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
     expect(h.POST).not.toHaveBeenCalled();
@@ -131,7 +139,7 @@ describe("vérification", () => {
     fill(h.root, { display_name: "  Ada  ", password: STRONG, confirmation: STRONG });
     await submit(h.root);
     expect(h.POST).toHaveBeenCalledWith("/api/v1/auth/verify-email", {
-      body: { token: SECRET, password: STRONG, display_name: "Ada" },
+      body: { token: SECRET, password: STRONG, display_name: "Ada", accept_terms: true },
     });
     expect(screenOf(h.root)).toBe("verified");
   });

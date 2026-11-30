@@ -206,6 +206,7 @@ async def test_invitation_is_single_use_and_lists_members(
     assert preview_body["studio_name"] == studio["name"]
     assert preview_body["role"] == "member"
     assert preview_body["inviter_display_name"] is not None
+    assert preview_body["email"] == invitee.email
 
     accepted = await client.post(
         "/api/v1/invitations/accept", json={"token": secret}, headers=invitee_headers
@@ -222,6 +223,7 @@ async def test_invitation_is_single_use_and_lists_members(
 
     used = await client.post("/api/v1/invitations/preview", json={"token": secret})
     assert used.json()["state"] == "used"
+    assert used.json()["email"] is None
 
     members = await client.get(f"/api/v1/studios/{studio['id']}/members", headers=invitee_headers)
     assert members.status_code == 200
@@ -337,6 +339,7 @@ async def test_preview_is_public_and_unknown_is_empty(
         "studio_name": None,
         "role": None,
         "inviter_display_name": None,
+        "email": None,
     }
 
 

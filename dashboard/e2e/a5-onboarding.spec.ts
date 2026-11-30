@@ -116,7 +116,6 @@ test.describe("A5 onboarding Web", () => {
     await expect(screen(page, "register")).toBeVisible();
     expect(new URL(page.url()).hash).toBe("#/inscription");
     await page.fill("input[name=email]", "ada@example.test");
-    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "sent")).toContainText("Si une inscription est possible pour « ada@example.test »");
     const register = stub.requests.find((r) => r.url().endsWith("/api/v1/auth/register"))!;
@@ -133,10 +132,11 @@ test.describe("A5 onboarding Web", () => {
     await page.fill("input[name=display_name]", "Ada");
     await page.fill("input[name=password]", PASSWORD);
     await page.fill("input[name=confirmation]", PASSWORD);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "verified")).toContainText("Votre compte est actif");
     const verify = stub.requests.find((r) => r.url().endsWith("/api/v1/auth/verify-email"))!;
-    expect(verify.postDataJSON()).toEqual({ token: SECRET, password: PASSWORD, display_name: "Ada" });
+    expect(verify.postDataJSON()).toEqual({ token: SECRET, password: PASSWORD, display_name: "Ada", accept_terms: true });
 
     // Connexion : compte actif sans projet → attente d'accès.
     await submitAccountForm(page);
@@ -167,7 +167,7 @@ test.describe("A5 onboarding Web", () => {
   test("scan axe : connexion, inscription, étapes, vérification, invitation", async ({ page }) => {
     await page.route("**/api/**", apiStub(newStub()));
     await page.route("**/api/v1/invitations/preview", (route) =>
-      route.fulfill({ status: 200, json: { state: "valid", studio_name: "Atelier Phare", role: "member", inviter_display_name: "Marie" } }),
+      route.fulfill({ status: 200, json: { state: "valid", studio_name: "Atelier Phare", role: "member", inviter_display_name: "Marie", email: "lucie@example.test" } }),
     );
     const scan = async (label: string) =>
       expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${label} ${v.id}`)).toEqual([]);
@@ -178,7 +178,6 @@ test.describe("A5 onboarding Web", () => {
     await page.locator("a[data-account-action=register]").click();
     await scan("inscription");
     await page.fill("input[name=email]", "ada@example.test");
-    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "sent")).toBeVisible();
     await scan("lien envoyé");
@@ -196,7 +195,6 @@ test.describe("A5 onboarding Web", () => {
     await page.route("**/api/**", apiStub(newStub({ registration: "closed" })));
     await page.goto("/#/inscription");
     await page.fill("input[name=email]", "ada@example.test");
-    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "failure-registration_unavailable")).toContainText("Inscriptions fermées");
     expect(seen.fatal).toEqual([]);
@@ -216,6 +214,7 @@ test.describe("A5 onboarding Web", () => {
     await page.fill("input[name=display_name]", "Ada");
     await page.fill("input[name=password]", PASSWORD);
     await page.fill("input[name=confirmation]", PASSWORD);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "failure-invalid_or_expired_token")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(SECRET);

@@ -6413,6 +6413,8 @@ export interface components {
             role?: string | null;
             /** Inviter Display Name */
             inviter_display_name?: string | null;
+            /** Email */
+            email?: string | null;
         };
         /** InvitationRead */
         InvitationRead: {
@@ -11871,6 +11873,11 @@ export interface components {
             password: string;
             /** Display Name */
             display_name: string;
+            /**
+             * Accept Terms
+             * @default false
+             */
+            accept_terms: boolean;
         };
         /** VersionInfo */
         VersionInfo: {

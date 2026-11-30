@@ -74,6 +74,12 @@ function accountLinksHtml(): string {
     </p>`;
 }
 
+/** « Nous écrire » : affiché quand l'instance fournit son adresse de contact. */
+export function supportLinkHtml(): string {
+  const email = import.meta.env.VITE_SUPPORT_EMAIL as string | undefined;
+  return email ? `<p class="meta login-links"><a href="mailto:${esc(email)}">Nous écrire</a></p>` : "";
+}
+
 /** The Desktop server line: the address in use and an explicit « Modifier ». */
 function serverLineHtml(): string {
   const shown = apiBaseUrl() || "Studi'OS (adresse par défaut)";
@@ -161,6 +167,7 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       </form>
       <div id="login-error" class="error" role="alert" hidden></div>
       ${options.onAccountAction ? accountLinksHtml() : ""}
+      ${supportLinkHtml()}
       ${options.desktop ? serverLineHtml() : ""}
       ${loadUiMode() === "expert" ? deviceCodeHtml() : ""}
     </main>

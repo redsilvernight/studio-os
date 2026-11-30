@@ -27112,6 +27112,17 @@
        }
       ],
       "title": "Inviter Display Name"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
      }
     },
     "type": "object",
@@ -39614,6 +39625,11 @@
       "maxLength": 100,
       "minLength": 1,
       "title": "Display Name"
+     },
+     "accept_terms": {
+      "type": "boolean",
+      "title": "Accept Terms",
+      "default": false
      }
     },
     "type": "object",

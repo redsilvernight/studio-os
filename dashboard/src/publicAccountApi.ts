@@ -92,7 +92,7 @@ export function requestEmailFlow(client: StudioClient, flow: EmailFlow, email: s
 
 export function verifyEmail(
   client: StudioClient,
-  input: { token: string; password: string; display_name: string },
+  input: { token: string; password: string; display_name: string; accept_terms: boolean },
 ): Promise<AccountOutcome> {
   return settle(() => client.POST("/api/v1/auth/verify-email", { body: input }));
 }

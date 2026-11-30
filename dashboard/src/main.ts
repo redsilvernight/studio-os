@@ -24,7 +24,7 @@ import { selectProject, subscribe, uiState } from "./store";
 import { loadOnboardingState, onboardingRedirect } from "./onboarding/state";
 import { loginOverlayHtml, renderLogin } from "./login";
 import { PUBLIC_HASH, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
-import { renderPublicAccount, type PublicScreen } from "./views/publicAccount";
+import { renderPublicAccount, setInvitedEmail, type PublicScreen } from "./views/publicAccount";
 import { probeProjectAccess, renderAwaitingAccess, type ProjectAccess } from "./views/awaitingAccess";
 import { lazyView, renderViewLoadError, ViewLoadError } from "./lazyView";
 import { forgetLocalIdentity } from "./localIdentity";
@@ -43,6 +43,7 @@ import {
   getActiveStudio,
   selectStudio,
   setStudios,
+  forgetStudioChoice,
 } from "./studioStore";
 import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
@@ -569,12 +570,18 @@ function wirePalette(): void {
   );
 }
 
+let chooseStudioAfterLogin = false;
+
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
   void listStudios(client as unknown as StudiosClient).then(
     (result) => {
       setStudios(result.studios);
+      if (chooseStudioAfterLogin && result.studios.length > 1 && parseRoute(location.hash).name === "dashboard") {
+        location.hash = "#/studios";
+      }
+      chooseStudioAfterLogin = false;
       if (followActiveStudio()) void render();
       const active = getActiveStudio();
       if (active === null) {
@@ -750,6 +757,7 @@ function mountShell(): void {
     void endPersistentSession();
     void forgetLocalIdentity(getPlatform());
     clearToken();
+    forgetStudioChoice();
     syncRealtimeConnection();
     getDesktopShell()?.monitor.clearAuthExpired();
     mountLogin();
@@ -776,6 +784,8 @@ function mountLogin(notice?: string, sessionEnded = false): void {
         void desktop.monitor.check();
       }
       syncRealtimeConnection();
+      // Fiche N1 : le choix n'est demandé que si aucun studio n'est mémorisé.
+      chooseStudioAfterLogin = getActiveStudioId() === null;
       mountShell();
     },
     {
@@ -804,8 +814,12 @@ async function announceInvitation(app: HTMLElement): Promise<void> {
   notice.className = "state";
   notice.setAttribute("role", "status");
   notice.dataset["testid"] = "login-invitation";
-  notice.textContent = `${preview.inviter_display_name ?? "Un membre"} vous invite dans ${preview.studio_name ?? "un studio"}. Connectez-vous pour accepter. Pas encore de compte ? Créez-le avec l'adresse invitée, puis rouvrez ce lien d'invitation.`;
+  notice.textContent = `${preview.inviter_display_name ?? "Un membre"} vous invite dans ${preview.studio_name ?? "un studio"}. Connectez-vous pour accepter. Pas encore de compte ? Créez-le avec ${preview.email ?? "l'adresse invitée"} : vous rejoindrez ce studio dès la vérification de votre e-mail.`;
   title.after(notice);
+  const email = preview.email ?? null;
+  setInvitedEmail(email);
+  const input = app.querySelector<HTMLInputElement>("#login-email");
+  if (email !== null && input !== null && input.value === "") input.value = email;
 }
 
 /** A5 : écrans publics (inscription, vérification, récupération), sans token. */

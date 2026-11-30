@@ -76,6 +76,7 @@ class InvitationPreview:
     studio_name: str | None = None
     role: str | None = None
     inviter_display_name: str | None = None
+    email: str | None = None
 
 
 def new_invitation_secret() -> str:
@@ -446,6 +447,8 @@ async def preview_invitation(session: AsyncSession, secret: str) -> InvitationPr
         studio_name=studio_name,
         role=invitation.role,
         inviter_display_name=inviter.display_name if inviter is not None else None,
+        # Only a usable link reveals its address, so sign-up can fill it in.
+        email=invitation.email if state == "valid" else None,
     )
 
 

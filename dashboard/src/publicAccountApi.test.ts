@@ -76,7 +76,7 @@ describe("account calls", () => {
 
   it("reports a network failure", async () => {
     const client = { POST: vi.fn(async () => Promise.reject(new TypeError("offline"))) } as unknown as StudioClient;
-    await expect(verifyEmail(client, { token: "t", password: "p", display_name: "n" })).resolves.toEqual({
+    await expect(verifyEmail(client, { token: "t", password: "p", display_name: "n", accept_terms: true })).resolves.toEqual({
       ok: false,
       kind: "network",
     });

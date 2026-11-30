@@ -508,3 +508,7 @@ _.SUPPORT  # studio_api/db/models/break_glass.py
 _.past_due_since  # studio_api/services/billing.py
 _.grace_ends_at  # studio_api/services/billing.py
 _.trial_ends_at  # studio_api/services/billing.py
+
+# Preuve de consentement aux CGU : écrite à la vérification, relue en base (audit).
+
+_.terms_accepted_at  # studio_api/services/accounts.py

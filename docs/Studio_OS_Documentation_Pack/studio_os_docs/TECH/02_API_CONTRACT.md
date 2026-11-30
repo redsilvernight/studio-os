@@ -197,7 +197,8 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   obligatoire. Nouveau lien pour un compte `pending` ; les liens precedents
   expirent.
 - POST /auth/verify-email — body `token`, `password` (12 caracteres a 72
-  octets UTF-8), `display_name` ; `200 {"status": "verified"}`, le compte
+  octets UTF-8), `display_name`, `accept_terms` (facultatif, defaut false :
+  enregistre `users.terms_accepted_at`) ; `200 {"status": "verified"}`, le compte
   `pending` devient `active` et ses autres liens de verification expirent.
   Secret inconnu, expire, deja consomme ou compte non `pending` :
   `400 invalid_or_expired_token`.
@@ -236,7 +237,7 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
 | `POST/GET /studios/{id}/invitations` | 201, 200, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu |
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
-| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` |
+| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
 | `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus |
 | `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |

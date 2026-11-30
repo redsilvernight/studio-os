@@ -228,7 +228,11 @@ async def resend_verification(
 
 
 async def verify_email(
-    session: AsyncSession, secret: str, password: str, display_name: str
+    session: AsyncSession,
+    secret: str,
+    password: str,
+    display_name: str,
+    accept_terms: bool = False,
 ) -> dict[str, str]:
     """Consumes the secret and activates the still-pending account with the
     password and display name chosen now. Every other verification link of
@@ -243,6 +247,8 @@ async def verify_email(
     user.email_verified_at = datetime.now(UTC)
     user.password_hash = password_hash
     user.display_name = display_name
+    if accept_terms:
+        user.terms_accepted_at = user.email_verified_at
     user.version += 1
     await studios_service.provision_verified_account(session, user)
     await _expire_outstanding(session, user.id, AccountTokenPurpose.EMAIL_VERIFICATION)

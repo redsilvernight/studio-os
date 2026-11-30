@@ -115,7 +115,6 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     await page.goto("/");
     await page.locator("a[data-account-action=register]").click();
     await page.fill("input[name=email]", email);
-    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "sent")).toContainText(email);
 
@@ -127,6 +126,7 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     await page.fill("input[name=display_name]", "Ada C2");
     await page.fill("input[name=password]", password);
     await page.fill("input[name=confirmation]", password);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "verified")).toContainText("Votre compte est actif");
 
