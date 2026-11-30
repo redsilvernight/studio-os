@@ -80,7 +80,7 @@ export function studioChoiceHtml(studios: StudioSummary[], pendingInvitations?: 
 
 export function limitTitle(limit: StudioLimitInfo): string {
   return limit.used !== undefined && limit.total !== undefined
-    ? `Limite atteinte : ${limit.used} studios sur ${limit.total} avec le plan ${limit.planLabel}`
+    ? `Limite atteinte : ${limit.used} studio${limit.total > 1 ? "s" : ""} sur ${limit.total} avec le plan ${limit.planLabel}`
     : `Limite de studios atteinte avec le plan ${limit.planLabel}`;
 }
 

@@ -57,6 +57,7 @@ describe("N5 · suspendu par l'administration", () => {
     expect(html).toContain("Votre studio a été suspendu par l'équipe Studi'OS.");
     expect(html).toContain("aucun contenu n'a été supprimé");
     expect(html).toContain("Contacter le support");
+    expect(html).toContain('href="mailto:contact@binaweb.fr?subject=');
   });
 });
 

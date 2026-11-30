@@ -29,6 +29,8 @@ export interface SuspendedContentRow {
   lastActivity: string;
 }
 
+const SUPPORT_EMAIL = "contact@binaweb.fr";
+
 /** Texte fixe (S3b) : motif du propriétaire, tel que la fiche le montre. */
 export const SUSPENDED_OWNER_REASON =
   "Ce studio est suspendu. Régularisez la situation pour rouvrir l'écriture immédiatement.";
@@ -131,7 +133,7 @@ export function studioSuspendedAdminHtml(
       "Ce studio est suspendu",
       `Votre studio a été suspendu par l'équipe Studi'OS. Écrivez-nous pour en comprendre la raison ; aucun contenu n'a été supprimé.` +
         `<div class="studio-banner-actions"><a class="ds-btn ds-btn--primary" href="${esc(exportHref)}">Exporter mes données</a>` +
-        `<button type="button" class="ds-btn" data-contact-support>Contacter le support</button></div>`,
+        `<a class="ds-btn" data-contact-support href="mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Studio suspendu : ${studioName}`)}">Contacter le support</a></div>`,
     ),
     studioName,
     rows,
@@ -175,17 +177,24 @@ export function studioSuspendedBlockedHtml(studioName: string): string {
 }
 
 /** Projets du studio, si c'est bien le studio actif du serveur ; sinon null. */
-async function loadContentRows(baseUrl: string, studioId: string): Promise<SuspendedContentRow[] | null> {
+/** Seul `GET /studio` porte le motif ; `X-Studio-Id` vise ce studio. */
+async function loadStudioDetails(
+  baseUrl: string,
+  studioId: string,
+): Promise<{ rows: SuspendedContentRow[] | null; reason: string | null }> {
+  let reason: string | null = null;
   try {
-    const active = await request<{ id: string }>(baseUrl, "/studio", "GET");
-    if (active.id !== studioId) return null;
-    const projects = await request<{ name: string; updated_at: string }[]>(baseUrl, "/projects", "GET");
-    return projects.map((project) => ({
+    const scoped = await request<{ id: string; suspension_reason?: string | null }>(baseUrl, "/studio", "GET", undefined, studioId);
+    if (scoped.id !== studioId) return { rows: null, reason };
+    reason = scoped.suspension_reason ?? null;
+    const projects = await request<{ name: string; updated_at: string }[]>(baseUrl, "/projects", "GET", undefined, studioId);
+    const rows = projects.map((project) => ({
       name: project.name,
       lastActivity: `Dernière modification le ${new Date(project.updated_at).toLocaleDateString("fr-FR")}`,
     }));
+    return { rows, reason };
   } catch {
-    return null;
+    return { rows: null, reason };
   }
 }
 
@@ -225,7 +234,7 @@ export async function renderStudioSuspended(
     return;
   }
   const exportHref = `#/studios/${encodeURIComponent(studio.id)}/data`;
-  const rows = await loadContentRows(ctx.baseUrl, studio.id);
+  const { rows, reason } = await loadStudioDetails(ctx.baseUrl, studio.id);
   let owner: StudioMember | undefined;
   if (studio.role !== "owner") {
     owner = await listStudioMembers(ctx.baseUrl, studio.id).then(
@@ -235,7 +244,7 @@ export async function renderStudioSuspended(
   }
   root.innerHTML =
     studio.role === "owner"
-      ? studioSuspendedOwnerHtml(studio.name, rows, exportHref, studio.suspension_reason)
+      ? studioSuspendedOwnerHtml(studio.name, rows, exportHref, reason ?? studio.suspension_reason)
       : studioSuspendedMemberHtml(studio.name, owner?.display_name || owner?.email, rows, exportHref, owner?.email);
   // Le paiement en ligne vit sur la page Abonnement (fiche N3) : on y mène
   // plutôt que d'annoncer une régularisation impossible.

@@ -97,8 +97,8 @@ export function planLimitFromError(error: unknown): PlanLimitInfo | null {
   if (limit === null) return null;
   return {
     limit,
-    used: num(details?.["used"]),
-    max: num(details?.["max"]),
+    used: num(details?.["current"]),
+    max: num(details?.["max_value"]),
     upgradeUrl: str(details?.["upgrade_url"]),
   };
 }
