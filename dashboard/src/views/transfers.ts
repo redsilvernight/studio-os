@@ -1358,9 +1358,15 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           if (progress !== null) progress.innerHTML = `<p class="ds-list-sub" role="status">Vérification de l'espace disponible…</p>`;
           try {
             await getConsumption(ctx.client, projectId === "" ? undefined : projectId);
-          } catch {
+          } catch (error) {
             if (progress !== null) progress.innerHTML = "";
-            setUploadError(form, "Impossible de vérifier l'espace disponible. Par prudence, l'envoi n'est pas lancé. Réessayez dans un instant.");
+            // 403 = droit d'accès (DEC-0103), pas une panne : le dire, la déclaration serait refusée aussi.
+            setUploadError(
+              form,
+              error instanceof ApiError && error.status === 403
+                ? `Envoi impossible : vous n'avez accès à ${projectId === "" ? "aucun projet de ce studio" : "ce projet"}. Demandez à un administrateur du studio de vous y ajouter, puis réessayez.`
+                : "Impossible de vérifier l'espace disponible. Par prudence, l'envoi n'est pas lancé. Réessayez dans un instant.",
+            );
             if (retry !== null) {
               retry.hidden = false;
               retry.disabled = false;
