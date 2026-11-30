@@ -17,10 +17,10 @@
  */
 import { apiBaseUrl, createApiClient } from "./api";
 import { checkUpdateAtStart, paintUpdateBanner } from "./updateAtStart";
-import { loadActorNames } from "./actorNames";
+import { loadActorNames, resetActorNames } from "./actorNames";
 import { resolveApiUrl } from "./config";
 import { clearToken, getToken, hasToken, setToken } from "./auth";
-import { subscribe, uiState } from "./store";
+import { selectProject, subscribe, uiState } from "./store";
 import { loadOnboardingState, onboardingRedirect } from "./onboarding/state";
 import { loginOverlayHtml, renderLogin } from "./login";
 import { PUBLIC_HASH, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
@@ -49,6 +49,7 @@ import { syncSuspendedBanner } from "./studioSuspendedBanner";
 import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
 import { setApiObserver } from "./apiEvents";
+import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
 import { resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
 import { configurePersistentSession, endPersistentSession, refreshSession, resumeSession } from "./persistentSession";
@@ -362,7 +363,7 @@ let displayedProjectId: string | null = null;
 function syncRealtimeConnection(): void {
   const token = getToken();
   const projectId = displayedProjectId ?? uiState.selectedProjectId;
-  const key = token !== null && projectId !== null ? `${projectId}::${token}` : null;
+  const key = token !== null && projectId !== null ? `${getActiveStudioId()}::${projectId}::${token}` : null;
   if (key === realtimeKey) return;
   clearStreamDeniedBanner();
   realtimeConnection?.close();
@@ -394,6 +395,24 @@ function syncRealtimeConnection(): void {
       },
     },
   );
+}
+
+let followedStudio: string | null | undefined;
+
+/** Changement de studio : rien de l'ancien (noms, sélection, flux) ne survit. */
+function followActiveStudio(): boolean {
+  const studio = getActiveStudioId();
+  if (studio === followedStudio) return false;
+  const previous = followedStudio;
+  followedStudio = studio;
+  if (previous === undefined) return false;
+  resetActorNames();
+  displayedProjectId = null;
+  const route = parseRoute(location.hash).name;
+  if (previous !== null && (route === "project" || route === "task")) history.replaceState(null, "", "#/");
+  selectProject(null);
+  syncRealtimeConnection();
+  return true;
 }
 
 /**
@@ -556,6 +575,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   void listStudios(client as unknown as StudiosClient).then(
     (result) => {
       setStudios(result.studios);
+      if (followActiveStudio()) void render();
       const active = getActiveStudio();
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
@@ -635,6 +655,7 @@ function mountShell(): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   applyUiMode(loadUiMode());
+  followActiveStudio();
   app.innerHTML = shellHtml(
     parseRoute(location.hash),
     hasToken(),
@@ -698,7 +719,10 @@ function mountShell(): void {
     window.addEventListener(STUDIO_CHANGE_EVENT, () => {
       void render();
     });
+    window.addEventListener(STUDIO_STALE_EVENT, () => mountShell());
     window.addEventListener("hashchange", () => {
+      // Studio choisi depuis une page (sélecteur, invitation) : coquille repeinte.
+      if (getActiveStudioId() !== followedStudio) mountShell();
       if (isDrawerOpen()) closeDrawer(false);
       if (isPaletteOpen()) closePalette(false);
       // Le rendu est asynchrone (chunk de vue + API) : si l'utilisateur a rouvert

@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearToken, setToken } from "./auth";
 import { observedFetch, setApiObserver } from "./apiEvents";
+import { getActiveStudioId, setActiveStudioId } from "./studioContext";
 
 const realFetch = globalThis.fetch;
 
@@ -115,5 +117,57 @@ describe("observedFetch", () => {
     expect((seen[0] as { client: string }).client).toBe("dashboard");
     // The caller can still read the body: the signal used a clone.
     expect((await response.json()).detail.error_code).toBe("client_upgrade_required");
+  });
+});
+
+describe("X-Studio-Id", () => {
+  const bearer: RequestInit = { headers: { Authorization: "Bearer t" } };
+  const stale = { detail: { error_code: "forbidden", resource: "studio", action: "read" } };
+  let sent: (string | null)[];
+
+  function answer(status: number, body: unknown = {}): void {
+    sent = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      sent.push(headers.get("X-Studio-Id"));
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+  }
+
+  beforeEach(() => setActiveStudioId("s2"));
+  afterEach(() => setActiveStudioId(null));
+
+  it("is carried by authenticated studio-scoped reads, writes and streams", async () => {
+    answer(200);
+    await observedFetch("https://x.example/api/v1/projects", bearer);
+    await observedFetch(new Request("https://x.example/api/v1/projects", { method: "POST", ...bearer }));
+    await observedFetch("https://x.example/api/v1/events/stream?project=p", bearer);
+    await observedFetch("https://x.example/api/v1/studio", bearer);
+    expect(sent).toEqual(["s2", "s2", "s2", "s2"]);
+  });
+
+  it("is left off session, studio list, invitation and anonymous calls", async () => {
+    answer(200);
+    for (const path of ["auth/me", "studios", "studios/s1/members", "invitations/x"]) {
+      await observedFetch(`https://x.example/api/v1/${path}`, bearer);
+    }
+    await observedFetch("https://x.example/api/v1/projects");
+    expect(sent).toEqual([null, null, null, null, null]);
+  });
+
+  it("forgets a studio the server refuses, and only then", async () => {
+    const seen = vi.fn();
+    const target = new EventTarget();
+    vi.stubGlobal("dispatchEvent", (event: Event) => target.dispatchEvent(event));
+    target.addEventListener("studio-stale", seen);
+    answer(403, { detail: { error_code: "forbidden", resource: "project", action: "read" } });
+    await observedFetch("https://x.example/api/v1/projects", bearer);
+    expect(getActiveStudioId()).toBe("s2");
+    answer(403, stale);
+    const response = await observedFetch("https://x.example/api/v1/projects", bearer);
+    expect(await response.json()).toEqual(stale);
+    expect(getActiveStudioId()).toBeNull();
+    expect(seen).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });
