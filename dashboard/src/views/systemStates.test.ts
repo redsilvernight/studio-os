@@ -62,7 +62,7 @@ describe("hors ligne (fiche 16)", () => {
 describe("limite du plan (N4)", () => {
   it("lit l'erreur canonique 402, jamais un statut seul", () => {
     const info = planLimitFromError(
-      planLimitError({ limit: "storage_bytes", used: 2147483648, max: 2147483648, upgrade_url: "#/abonnement" }),
+      planLimitError({ limit: "storage_bytes", current: 2147483648, max_value: 2147483648, upgrade_url: "#/abonnement" }),
     );
     expect(info).toEqual({ limit: "storage_bytes", used: 2147483648, max: 2147483648, upgradeUrl: "#/abonnement" });
     expect(planLimitFromError(new ApiError({ status: 402, errorCode: "other", message: "", serverVersion: null }))).toBeNull();
