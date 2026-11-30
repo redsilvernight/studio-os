@@ -20,6 +20,11 @@ PENDING_DELETION_STATUS = "pending_deletion"
 Never gates reads or the export/cancel routes; every other write is refused."""
 
 
+SUSPENDED_STATUS = "suspended"
+"""Read-only state set and lifted by an instance operator. Same refusals as
+`pending_deletion`."""
+
+
 class StudioRole(StrEnum):
     """A User's role inside one studio (0046 `studio_memberships.role`), weakest
     to strongest. It decides studio management and project reach; the account

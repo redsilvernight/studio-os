@@ -17,6 +17,7 @@ from studio_api.services.authz import (
     Principal,
     ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_studio_writable,
     forbidden,
     is_studio_manager,
     project_not_found,
@@ -123,6 +124,7 @@ async def link_repository(
     created it: re-linking the same URL to the same project is a no-op (like
     `grant_member`), while a URL owned by another project is a 409
     `repository_already_linked` — never silently moved."""
+    ensure_studio_writable(principal)
     authorize_repositories_write(principal, project_id)
     await ensure_optional_project_in_studio(session, principal, project_id, "write")
     await _ensure_project(session, principal, project_id)
@@ -159,6 +161,7 @@ async def unlink_repository(
     """Idempotent removal of one linked remote. Returns whether a link was
     removed. The path value is re-normalized when possible so equivalent
     spellings of the same remote resolve to the stored canonical URL."""
+    ensure_studio_writable(principal)
     authorize_repositories_write(principal, project_id)
     await ensure_optional_project_in_studio(session, principal, project_id, "write")
     await _ensure_project(session, principal, project_id)
