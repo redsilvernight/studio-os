@@ -13,9 +13,9 @@
  * disponibles (builders + tests) pour les autres origines de suspension.
  */
 import { describeError, esc } from "../ui";
-import { dsBadge, dsEmptyState, dsErrorState, dsNotify, dsSkeleton } from "../ds/ds";
+import { dsBadge, dsEmptyState, dsErrorState, dsSkeleton } from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
-import { getStudio, type Studio } from "../studioLifecycleApi";
+import { getStudio, listStudioMembers, request, type Studio, type StudioMember } from "../studioLifecycleApi";
 import "./studioLifecycle.css";
 
 export interface StudioSuspendedContext {
@@ -45,7 +45,7 @@ function dangerBanner(title: string, bodyHtml: string): string {
 }
 
 function contentRowsHtml(rows: SuspendedContentRow[]): string {
-  if (rows.length === 0) return "";
+  if (rows.length === 0) return EMPTY_CARD;
   const items = rows
     .map(
       (row) =>
@@ -56,20 +56,26 @@ function contentRowsHtml(rows: SuspendedContentRow[]): string {
   return `<section class="ds-card" aria-label="Contenu du studio"><ul class="ds-list">${items}</ul></section>`;
 }
 
-function suspendedPage(banner: string, studioName: string, rows: SuspendedContentRow[]): string {
+/** `rows` null : contenu non lu, rien n'est affirmé ; vide : studio sans projet. */
+function suspendedPage(banner: string, studioName: string, rows: SuspendedContentRow[] | null): string {
   return (
     banner +
     `<div class="studio-sections"><div><h1>${esc(studioName)}</h1>` +
     `<p class="ds-list-sub">${esc(READ_ONLY_SUB)}</p></div>` +
-    contentRowsHtml(rows) +
+    (rows === null ? "" : contentRowsHtml(rows)) +
     `</div>`
   );
 }
 
+const EMPTY_CARD =
+  `<section class="ds-card"><div class="ds-empty ds-empty--illustrated" role="status">` +
+  `<span class="ds-empty-art" aria-hidden="true">${dsIcon("inbox", 40)}</span>` +
+  `<h3>Rien à consulter pour l'instant</h3><p>Ce studio ne contient encore aucun projet.</p></div></section>`;
+
 /** Variant « Propriétaire · impayé » : régulariser rouvre l'écriture. */
 export function studioSuspendedOwnerHtml(
   studioName: string,
-  rows: SuspendedContentRow[] = [],
+  rows: SuspendedContentRow[] | null = null,
   exportHref = "#/studios",
   reason?: string | null,
 ): string {
@@ -93,15 +99,21 @@ export function studioSuspendedOwnerHtml(
 export function studioSuspendedMemberHtml(
   studioName: string,
   ownerName?: string,
-  rows: SuspendedContentRow[] = [],
+  rows: SuspendedContentRow[] | null = null,
   exportHref = "#/studios",
+  ownerEmail?: string,
 ): string {
+  const who = ownerName === undefined ? "Le propriétaire" : `Le propriétaire (${esc(ownerName)})`;
+  // Sans adresse connue, pas de bouton « Prévenir » : il ne ferait rien.
+  const notify =
+    ownerEmail === undefined
+      ? ""
+      : `<a class="ds-btn" data-notify-owner href="mailto:${esc(ownerEmail)}?subject=${encodeURIComponent(`Studio suspendu : ${studioName}`)}">Prévenir ${ownerName === undefined ? "le propriétaire" : esc(ownerName)}</a>`;
   return suspendedPage(
     dangerBanner(
       "Ce studio est suspendu",
-      `${ownerName === undefined ? "Le propriétaire" : `Le propriétaire (${esc(ownerName)})`} a été prévenu. En attendant, vous gardez la lecture et l'export de vos contributions.` +
-        `<div class="studio-banner-actions"><a class="ds-btn ds-btn--primary" href="${esc(exportHref)}">Exporter mes données</a>` +
-        `<button type="button" class="ds-btn ds-btn--primary" data-notify-owner>Prévenir ${ownerName === undefined ? "le propriétaire" : esc(ownerName)}</button></div>`,
+      `${who} peut le rouvrir. En attendant, vous gardez la lecture et l'export de vos contributions.` +
+        `<div class="studio-banner-actions"><a class="ds-btn ds-btn--primary" href="${esc(exportHref)}">Exporter mes données</a>${notify}</div>`,
     ),
     studioName,
     rows,
@@ -111,7 +123,7 @@ export function studioSuspendedMemberHtml(
 /** Variant « Suspendu par l'administration » (motif non exposé par l'API). */
 export function studioSuspendedAdminHtml(
   studioName: string,
-  rows: SuspendedContentRow[] = [],
+  rows: SuspendedContentRow[] | null = null,
   exportHref = "#/studios",
 ): string {
   return suspendedPage(
@@ -145,9 +157,7 @@ export function studioSuspendedPaymentErrorHtml(): string {
 export function studioSuspendedEmptyHtml(): string {
   return (
     dangerBanner("Ce studio est suspendu", "Lecture seule.") +
-    `<div class="studio-sections"><section class="ds-card"><div class="ds-empty ds-empty--illustrated" role="status">` +
-    `<span class="ds-empty-art" aria-hidden="true">${dsIcon("inbox", 40)}</span>` +
-    `<h3>Rien à consulter pour l'instant</h3><p>Ce studio ne contient encore aucun projet.</p></div></section></div>`
+    `<div class="studio-sections">${EMPTY_CARD}</div>`
   );
 }
 
@@ -164,6 +174,21 @@ export function studioSuspendedBlockedHtml(studioName: string): string {
   );
 }
 
+/** Projets du studio, si c'est bien le studio actif du serveur ; sinon null. */
+async function loadContentRows(baseUrl: string, studioId: string): Promise<SuspendedContentRow[] | null> {
+  try {
+    const active = await request<{ id: string }>(baseUrl, "/studio", "GET");
+    if (active.id !== studioId) return null;
+    const projects = await request<{ name: string; updated_at: string }[]>(baseUrl, "/projects", "GET");
+    return projects.map((project) => ({
+      name: project.name,
+      lastActivity: `Dernière modification le ${new Date(project.updated_at).toLocaleDateString("fr-FR")}`,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Rendu de l'écran « studio suspendu » : lecture du statut (GET /studios/{id})
  * puis variant selon le rôle. Un studio actif n'a rien à faire ici : message
@@ -178,7 +203,7 @@ export async function renderStudioSuspended(
     root.innerHTML = dsErrorState("Session requise", "Ouvrez une session pour voir l'état de ce studio.");
     return;
   }
-  root.innerHTML = studioSuspendedLoadingHtml();
+  root.innerHTML = `<h1>Chargement du studio…</h1>${dsSkeleton(3)}`;
   let studio: Studio;
   try {
     studio = await getStudio(ctx.baseUrl, studioId);
@@ -200,21 +225,23 @@ export async function renderStudioSuspended(
     return;
   }
   const exportHref = `#/studios/${encodeURIComponent(studio.id)}/data`;
+  const rows = await loadContentRows(ctx.baseUrl, studio.id);
+  let owner: StudioMember | undefined;
+  if (studio.role !== "owner") {
+    owner = await listStudioMembers(ctx.baseUrl, studio.id).then(
+      (members) => members.find((member) => member.role === "owner"),
+      () => undefined,
+    );
+  }
   root.innerHTML =
     studio.role === "owner"
-      ? studioSuspendedOwnerHtml(studio.name, [], exportHref, studio.suspension_reason)
-      : studioSuspendedMemberHtml(studio.name, undefined, [], exportHref);
+      ? studioSuspendedOwnerHtml(studio.name, rows, exportHref, studio.suspension_reason)
+      : studioSuspendedMemberHtml(studio.name, owner?.display_name || owner?.email, rows, exportHref, owner?.email);
   // Le paiement en ligne vit sur la page Abonnement (fiche N3) : on y mène
   // plutôt que d'annoncer une régularisation impossible.
   root.querySelectorAll<HTMLElement>("[data-regularize-payment]").forEach((button) => {
     button.addEventListener("click", () => {
       location.hash = "#/abonnement";
     });
-  });
-  root.querySelector("[data-notify-owner]")?.addEventListener("click", () => {
-    dsNotify("Le propriétaire a déjà été prévenu par e-mail.", "info");
-  });
-  root.querySelector("[data-contact-support]")?.addEventListener("click", () => {
-    dsNotify("Écrivez à support@studio-os.test depuis votre messagerie.", "info");
   });
 }

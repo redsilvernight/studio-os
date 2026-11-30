@@ -468,7 +468,7 @@ describe("uploadPageBodyHtml", () => {
   });
 
   it("quota indisponible : signalé, jamais deviné", () => {
-    expect(quotaAvailabilityLine(null)).toContain("Quota indisponible");
+    expect(quotaAvailabilityLine(null)).toContain("sera revérifié avant l'envoi");
     expect(quotaAvailabilityLine(pageData().consumption)).toContain("disponibles sur");
     const degraded = uploadPageBodyHtml(pageData().projects, null, DIRECTORY, null);
     expect(degraded).toContain("Quota indisponible pour le moment");
