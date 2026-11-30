@@ -10,7 +10,7 @@
  */
 export const ACTIVE_STUDIO_STORAGE_KEY = "studio-os.active-studio";
 /** Dernier choix, conservé d'une session à l'autre (localStorage). */
-export const LAST_STUDIO_STORAGE_KEY = "studios.selected";
+const LAST_STUDIO_STORAGE_KEY = "studios.selected";
 /** Le serveur a refusé le studio envoyé : la coquille doit en reprendre un. */
 export const STUDIO_STALE_EVENT = "studio-stale";
 

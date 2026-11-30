@@ -56,7 +56,7 @@ function refusedCurrentSession(input: RequestInfo | URL, init?: RequestInit): bo
   return token !== null && authorizationOf(input, init) === `Bearer ${token}`;
 }
 
-export const STUDIO_HEADER = "X-Studio-Id";
+const STUDIO_HEADER = "X-Studio-Id";
 
 /** Routes non liées au studio actif : session, liste des studios, invitations. */
 const UNSCOPED_PATH = /\/api\/v1\/(auth|studios|invitations)(\/|$)/;
