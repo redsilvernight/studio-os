@@ -41,6 +41,8 @@ from studio_api.security import hash_token
 from studio_api.services import entitlements as entitlements_service
 from studio_api.services.authz import (
     Principal,
+    ensure_studio_status_writable,
+    ensure_studio_writable,
     forbidden,
     is_studio_manager,
     studio_role_for_user,
@@ -172,7 +174,16 @@ async def studio_principal(
     role = await studio_role_for_user(session, principal.user.id, studio_id)
     if role is None:
         raise forbidden("studio", "read")
-    return replace(principal, studio_id=studio_id, studio_role=role, project_scope=frozenset())
+    studio_status = await session.scalar(
+        select(StudioModel.status).where(StudioModel.id == studio_id)
+    )
+    return replace(
+        principal,
+        studio_id=studio_id,
+        studio_role=role,
+        studio_status=studio_status or "active",
+        project_scope=frozenset(),
+    )
 
 
 async def _pending_invitation(session: AsyncSession, email: str) -> StudioInvitationModel | None:
@@ -315,6 +326,7 @@ async def invite(
     depends on whether the address already has an account."""
     if not is_studio_manager(principal):
         raise forbidden("studio_invitation", "write")
+    ensure_studio_writable(principal)
     try:
         invited_role = StudioRole(role)
     except ValueError:
@@ -458,6 +470,11 @@ async def accept_invitation(
                 "message": "this invitation was issued for another address",
             },
         )
+    ensure_studio_status_writable(
+        await session.scalar(
+            select(StudioModel.status).where(StudioModel.id == invitation.studio_id)
+        )
+    )
     # Joining is a member write: the plan's ceiling is checked before the secret
     # is consumed, so a refused join leaves the invitation usable.
     await entitlements_service.enforce_capacity(
@@ -528,6 +545,7 @@ async def update_member_role(
 ) -> StudioMembershipModel:
     if not is_studio_manager(principal):
         raise forbidden("studio_member", "write")
+    ensure_studio_writable(principal)
     try:
         new_role = StudioRole(role)
     except ValueError:
@@ -562,6 +580,7 @@ async def transfer_ownership(
     same commit: the studio never has zero owners."""
     if principal.studio_role is not StudioRole.OWNER:
         raise owner_required()
+    ensure_studio_writable(principal)
     ensure_not_self(principal.user, user_id, "transfer_ownership")
     target = await _membership(session, principal.studio_id, user_id)
     if target.role != StudioRole.OWNER.value:

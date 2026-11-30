@@ -3623,7 +3623,7 @@ export interface paths {
         post: operations["request_deletion_api_v1_studios__studio_id__deletion_post"];
         /**
          * Cancel Deletion
-         * @description Cancel a deletion during the grace window: the schedule is cleared and the studio returns to `active`. `owner` only; idempotent when nothing is scheduled.
+         * @description Cancel a deletion during the grace window: the schedule is cleared and the studio returns to `active`, or stays `suspended` if an operator suspension is in force. `owner` only; idempotent when nothing is scheduled.
          */
         delete: operations["cancel_deletion_api_v1_studios__studio_id__deletion_delete"];
         options?: never;

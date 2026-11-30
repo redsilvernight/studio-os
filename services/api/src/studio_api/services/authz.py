@@ -16,6 +16,7 @@ from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.studio import (
     INTERNAL_STUDIO_ID,
     PENDING_DELETION_STATUS,
+    SUSPENDED_STATUS,
     StudioMembershipModel,
     StudioModel,
     StudioRole,
@@ -200,7 +201,7 @@ async def load_principal(
         )
         studio_id, studio_role = active.studio_id, active.role
         project_scope = await load_project_scope(session, user.id, studio_id, studio_role)
-    # Studio lifecycle (0051): a studio scheduled for deletion is read-only
+    # Studio lifecycle: a suspended or to-be-deleted studio is read-only
     # everywhere `ensure_can_write` / `ensure_can_provision` gates a write.
     studio_status = await session.scalar(
         select(StudioModel.status).where(StudioModel.id == studio_id)
@@ -446,18 +447,30 @@ def ensure_operator(principal: Principal) -> None:
         raise forbidden("instance", "operate")
 
 
-def ensure_studio_writable(principal: Principal) -> None:
-    """A studio scheduled for deletion is read-only until its purge or its
-    cancellation (0051). Reads and the export/cancel routes never call this.
-    `409` rather than `403`: the refusal is temporary and reversible."""
-    if principal.studio_status == PENDING_DELETION_STATUS:
+_READ_ONLY_STUDIO_ERRORS = {
+    PENDING_DELETION_STATUS: (
+        "studio_pending_deletion",
+        "studio is read-only pending its deletion",
+    ),
+    SUSPENDED_STATUS: ("studio_suspended", "studio is read-only while suspended"),
+}
+
+
+def ensure_studio_status_writable(studio_status: str | None) -> None:
+    """A suspended studio, or one scheduled for deletion (0051), is read-only.
+    Reads and the export/billing/cancel routes never call this. `409` rather
+    than `403`: the refusal is temporary and reversible."""
+    refusal = _READ_ONLY_STUDIO_ERRORS.get(studio_status or "")
+    if refusal is not None:
+        error_code, message = refusal
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            detail={
-                "error_code": "studio_pending_deletion",
-                "message": "studio is read-only pending its deletion",
-            },
+            detail={"error_code": error_code, "message": message},
         )
+
+
+def ensure_studio_writable(principal: Principal) -> None:
+    ensure_studio_status_writable(principal.studio_status)
 
 
 def ensure_can_write(principal: Principal, resource: str) -> None:

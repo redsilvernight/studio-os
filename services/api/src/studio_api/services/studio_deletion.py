@@ -31,7 +31,11 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from studio_api.db.models.studio import PENDING_DELETION_STATUS, StudioModel
+from studio_api.db.models.studio import (
+    PENDING_DELETION_STATUS,
+    SUSPENDED_STATUS,
+    StudioModel,
+)
 from studio_api.db.models.transfer import TransferModel
 from studio_api.services.authz import Principal
 from studio_api.services.studio_export import get_owned_studio
@@ -258,12 +262,13 @@ async def cancel_deletion(
     session: AsyncSession, principal: Principal, studio_id: uuid.UUID
 ) -> StudioModel:
     """Cancel during the grace window: clears the schedule and returns the
-    studio to `active`. Idempotent when nothing is scheduled."""
+    studio to `active`, or to `suspended` while an operator suspension reason
+    is set. Idempotent when nothing is scheduled."""
     studio = await get_owned_studio(session, principal, studio_id)
     if studio.deletion_scheduled_at is not None:
         studio.deletion_requested_at = None
         studio.deletion_scheduled_at = None
-        studio.status = "active"
+        studio.status = SUSPENDED_STATUS if studio.suspension_reason else "active"
         studio.version += 1
         await session.commit()
         await session.refresh(studio)

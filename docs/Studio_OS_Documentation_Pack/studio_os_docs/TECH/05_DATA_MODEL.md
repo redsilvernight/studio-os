@@ -254,7 +254,10 @@ demandee. Une demande pose `deletion_requested_at = now`,
 `status = pending_deletion` : le studio est **en lecture seule** (`409
 studio_pending_deletion` sur toute ecriture via `ensure_can_write` /
 `ensure_can_provision`), la lecture, l'export et l'annulation restant ouverts.
-L'annulation efface les deux dates et repasse `status` a `active`.
+L'annulation efface les deux dates et repasse `status` a `active`, ou a
+`suspended` si `suspension_reason` est renseigne. `status = suspended` (pose et
+leve par la console operateur) met le studio dans la meme lecture seule, avec
+`409 studio_suspended`.
 
 `studio_exports` : `id`, `studio_id` (FK Studio, `ON DELETE CASCADE`),
 `requested_by_user_id` (FK User, nullable, `ON DELETE SET NULL` : supprimer le

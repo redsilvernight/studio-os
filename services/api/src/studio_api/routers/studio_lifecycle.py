@@ -116,7 +116,8 @@ async def request_deletion(
     status_code=status.HTTP_204_NO_CONTENT,
     description=(
         "Cancel a deletion during the grace window: the schedule is cleared "
-        "and the studio returns to `active`. `owner` only; idempotent when "
+        "and the studio returns to `active`, or stays `suspended` if an "
+        "operator suspension is in force. `owner` only; idempotent when "
         "nothing is scheduled."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
