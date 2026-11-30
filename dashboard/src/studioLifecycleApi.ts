@@ -121,8 +121,10 @@ export async function request<T>(
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  studioId?: string,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...clientNegotiationHeaders() };
+  if (studioId !== undefined) headers["X-Studio-Id"] = studioId;
   const token = getToken();
   if (token !== null) headers["Authorization"] = `Bearer ${token}`;
   const init: RequestInit = { method, headers };
