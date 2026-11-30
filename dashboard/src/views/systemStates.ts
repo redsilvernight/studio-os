@@ -11,6 +11,7 @@
 import { ApiError, type StudioClient } from "../api";
 import { dsSystemState, type DsSystemAction } from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
+import { getEntitlements } from "../billingApi";
 import { UI_LABEL } from "../language";
 import { getActiveStudioId } from "../studioContext";
 import { humanBytes } from "../transfersFormat";
@@ -153,6 +154,46 @@ export function planLimitHtml(
       { label: "upgrade_url", value: info.upgradeUrl ?? "—" },
     ],
   });
+}
+
+export type CapacityKey = "members" | "machines";
+
+/** N4 « en ligne » : plafond déjà atteint, annoncé avant toute tentative. */
+export function capacityLimitHtml(key: CapacityKey, used: number, max: number): string {
+  return dsSystemState({
+    tone: "warning",
+    title:
+      key === "members"
+        ? `Toutes les places sont prises : ${used} sur ${max}`
+        : `Plafond atteint : ${used} appareils sur ${max}`,
+    message:
+      key === "members"
+        ? "Retirez un membre ou passez à Pro pour inviter quelqu'un."
+        : "Retirez un appareil que vous n'utilisez plus ou passez à Pro.",
+    primary: { label: "Voir l'abonnement", href: "#/abonnement", id: "plan-limit-subscribe" },
+    testId: `capacity-limit-${key}`,
+  });
+}
+
+/** Compteur du studio actif ; lecture impossible : rien n'est affirmé. */
+export async function showCapacityLimit(
+  host: HTMLElement,
+  key: CapacityKey,
+  baseUrl: string,
+  client: StudioClient,
+): Promise<void> {
+  try {
+    const studioId = getActiveStudioId() ?? (await client.GET("/api/v1/studios")).data?.[0]?.id;
+    if (studioId === undefined) return;
+    const { counters, limits } = await getEntitlements(baseUrl, studioId);
+    const used = counters.find((counter) => counter.key === key)?.value;
+    const max = limits.find((limit) => limit.key === key)?.max_value;
+    if (used === undefined || max === undefined || max === null || used < max) return;
+    host.innerHTML = capacityLimitHtml(key, used, max);
+    await addPlanOwnerContact(host, client);
+  } catch {
+    // Sans compteur, le serveur reste seul juge à l'écriture.
+  }
 }
 
 /**

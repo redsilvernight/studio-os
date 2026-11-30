@@ -18,9 +18,9 @@
  * Le lien d'acceptation ne porte aucune information en query : tout est lu
  * via /invitations/preview avant l'acceptation.
  */
-import { planLimitFromError } from "./systemStates";
+import { planLimitFromError, showCapacityLimit } from "./systemStates";
 import { describeError, esc } from "../ui";
-import { ApiError } from "../api";
+import { ApiError, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
 import {
   closeDsDialog,
@@ -59,6 +59,8 @@ import "./studioLifecycle.css";
 
 export interface StudioInvitationsContext {
   baseUrl: string;
+  /** Absent (tests) : la limite de places n'est pas vérifiée à l'ouverture. */
+  client?: StudioClient;
   authed: boolean;
 }
 
@@ -182,7 +184,7 @@ export function pendingInvitationsHtml(invitations: StudioInvitation[]): string 
 export function studioInvitationsPageHtml(dialog: InviteDialogOptions, invitations: StudioInvitation[]): string {
   return (
     dsPageHeader("Équipe et accès", "", [{ label: "Inviter quelqu'un", variant: "primary", id: "invite-open" }]) +
-    `<div class="studio-sections">${pendingInvitationsHtml(invitations)}</div>` +
+    `<div class="studio-sections"><div data-capacity-limit></div>${pendingInvitationsHtml(invitations)}</div>` +
     inviteDialogHtml(dialog)
   );
 }
@@ -472,6 +474,8 @@ export async function renderStudioInvitations(root: HTMLElement, ctx: StudioInvi
   }
   wireInviteForm(root, ctx, state);
   wirePendingRows(root, ctx, state);
+  const capacity = root.querySelector<HTMLElement>("[data-capacity-limit]");
+  if (capacity !== null && ctx.client !== undefined) void showCapacityLimit(capacity, "members", ctx.baseUrl, ctx.client);
 }
 
 export interface InvitationAcceptRoute {

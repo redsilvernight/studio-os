@@ -53,6 +53,7 @@ import {
   type WorkSession,
 } from "../machinesApi";
 import { listRuntimes, type RuntimeRegistration } from "../runtimesApi";
+import { showCapacityLimit } from "./systemStates";
 import {
   dsBadge,
   dsDrawerHtml,
@@ -402,7 +403,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
     body = machinesListHtml(visible, infos, data.now);
   }
   return (
-    `<div class="machines">${header}${notice}${degraded}` +
+    `<div class="machines">${header}<div data-capacity-limit></div>${notice}${degraded}` +
     (data.rows.length === 0 ? "" : machinesToolbarHtml(data.state, visible.length, data.rows.length)) +
     `<div id="machines-list">${body}</div>` +
     `${dsDrawerHtml({ id: "machine-drawer", title: "Détails de la machine", body: `<div id="machine-drawer-body"></div>`, actions: [{ label: UI_LABEL.close, variant: "primary" }] })}` +
@@ -489,6 +490,8 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   };
   root.innerHTML = machinesPageHtml(data);
   bindMachines(root, ctx, data);
+  const capacity = root.querySelector<HTMLElement>("[data-capacity-limit]");
+  if (capacity !== null) void showCapacityLimit(capacity, "machines", ctx.baseUrl, ctx.client);
 }
 
 function refreshList(root: HTMLElement, data: MachinesPageData): void {

@@ -1026,14 +1026,26 @@ function setUploadLimit(root: HTMLElement, error: unknown, client?: StudioClient
     return false;
   }
   const storage = limit.limit === "storage_bytes";
-  host.innerHTML = planLimitHtml(limit, storage ? { secondary: { label: "Libérer de l'espace", id: "plan-limit-free" } } : {});
-  // La carte se retire aussi : sur la page (hors modale), le bouton reste utile.
-  host.querySelector("#plan-limit-close")?.addEventListener("click", () => {
-    closeDsDialog(root, "transfer-upload");
+  // `root` est le formulaire : la modale d'envoi est son ancêtre.
+  const modal = root.closest<HTMLElement>("#transfer-upload");
+  const card = planLimitHtml(limit, storage ? { secondary: { label: "Libérer de l'espace", id: "plan-limit-free" } } : {});
+  // N4 « Stockage · dialogue à l'envoi » : depuis la page, la carte s'ouvre en dialogue.
+  const dialog = storage && modal === null;
+  host.innerHTML = dialog
+    ? `<div class="ds-overlay" id="transfer-limit" hidden><div class="ds-modal" role="dialog" aria-modal="true" aria-label="Stockage plein">${card}` +
+      `<div class="ds-dialog-actions"><button class="ds-btn" type="button" id="plan-limit-close">${UI_LABEL.close}</button></div></div></div>`
+    : card;
+  if (dialog) {
+    openDsDialog(host, "transfer-limit");
+    host.querySelector<HTMLElement>("#plan-limit-subscribe")?.focus();
+  }
+  const dismiss = (): void => {
+    if (modal?.parentElement) closeDsDialog(modal.parentElement, "transfer-upload");
     host.innerHTML = "";
-  });
+  };
+  host.querySelector("#plan-limit-close")?.addEventListener("click", dismiss);
   host.querySelector("#plan-limit-free")?.addEventListener("click", () => {
-    closeDsDialog(root, "transfer-upload");
+    dismiss();
     location.hash = "#/transfers";
   });
   if (client !== undefined) void addPlanOwnerContact(host, client);
