@@ -16,7 +16,7 @@
  * - Filtre CLIENT-SIDE sur les projets déjà chargés (nom, description, slug)
  *   + filtre d'état, avec message de résultat.
  */
-import { planLimitFromError, planLimitHtml } from "./systemStates";
+import { addPlanOwnerContact, planLimitFromError, planLimitHtml } from "./systemStates";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { createProject, type Project, type ProjectCreate } from "../creationsApi";
@@ -343,7 +343,7 @@ function setCreateError(root: HTMLElement, message: string): void {
 }
 
 /** Fiche 16 / N4 : la limite du plan est une carte avec issue, pas une ligne d'erreur. */
-function setCreateLimit(root: HTMLElement, error: unknown, onClose: () => void): boolean {
+function setCreateLimit(root: HTMLElement, error: unknown, onClose: () => void, client: StudioClient): boolean {
   const limit = planLimitFromError(error);
   const node = root.querySelector<HTMLElement>("#project-create-error");
   if (limit === null || node === null) return false;
@@ -352,6 +352,7 @@ function setCreateLimit(root: HTMLElement, error: unknown, onClose: () => void):
   node.innerHTML = planLimitHtml(limit);
   node.querySelector("#plan-limit-close")?.addEventListener("click", onClose);
   node.querySelector("#plan-limit-subscribe")?.addEventListener("click", onClose);
+  void addPlanOwnerContact(node, client);
   return true;
 }
 
@@ -487,7 +488,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
         }
         const hint =
           error instanceof ApiError && error.status === 409 ? "Ouvrez le Mode Expert pour choisir une autre adresse. " : "";
-        if (!setCreateLimit(root, error, () => closeDsDialog(root, dialogId))) {
+        if (!setCreateLimit(root, error, () => closeDsDialog(root, dialogId), client)) {
           setCreateError(root, hint + createErrorMessage(error));
         }
         if (submit !== null) {

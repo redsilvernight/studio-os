@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import {
   OFFLINE_BANNER_ID,
   OFFLINE_MESSAGE,
+  addPlanOwnerContact,
   noAccessHtml,
   offlineBannerHtml,
   paintOfflineBanner,
@@ -83,5 +84,33 @@ describe("limite du plan (N4)", () => {
     expect(planLimitTitle({ limit: "members", used: 5, max: 5, upgradeUrl: null })).toBe("Limite atteinte : Places 5 sur 5");
     expect(planLimitTitle({ limit: "machines", used: 3, max: 3, upgradeUrl: null })).toBe("Limite atteinte : Appareils 3 sur 3");
     expect(planLimitUpgradeHref({ limit: "projects", used: null, max: null, upgradeUrl: "https://x" })).toBe("#/abonnement");
+  });
+});
+
+describe("N4 · non-propriétaire", () => {
+  async function paint(role: string): Promise<HTMLElement> {
+    const host = document.createElement("div");
+    host.innerHTML = planLimitHtml({ limit: "storage_bytes", used: 2, max: 2, upgradeUrl: null });
+    const GET = vi.fn(async (path: string) =>
+      path === "/api/v1/studios"
+        ? { data: [{ id: "s1", role }] }
+        : { data: [{ role: "owner", display_name: "Flo", email: "flo@example.test" }] },
+    );
+    await addPlanOwnerContact(host, { GET } as never);
+    return host;
+  }
+
+  it("remplace l'abonnement par un e-mail au propriétaire, sans prétendre l'avoir prévenu", async () => {
+    const host = await paint("member");
+    const action = host.querySelector<HTMLAnchorElement>("#plan-limit-subscribe");
+    expect(action?.textContent).toBe("Prévenir Flo");
+    expect(action?.getAttribute("href")).toContain("mailto:flo@example.test");
+    expect(host.textContent).toContain("Seul Flo, propriétaire du studio, peut changer de plan.");
+    expect(host.textContent).not.toContain("notifié");
+  });
+
+  it("garde « Voir l'abonnement » pour le propriétaire", async () => {
+    const host = await paint("owner");
+    expect(host.querySelector("#plan-limit-subscribe")?.textContent).toBe("Voir l'abonnement");
   });
 });

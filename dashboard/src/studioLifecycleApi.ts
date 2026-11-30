@@ -77,8 +77,8 @@ export interface StudioMember {
   role: StudioRole;
   granted_by_user_id: string | null;
   created_at: string;
-  user_display_name: string | null;
-  user_email: string | null;
+  display_name: string;
+  email: string;
 }
 
 export interface InvitationAcceptance {

@@ -43,8 +43,8 @@ describe("N5 · propriétaire", () => {
 
 describe("N5 · membre", () => {
   it("explique sans reproche et propose de prévenir le propriétaire", () => {
-    const html = studioSuspendedMemberHtml("Atelier Phare", "Flo", ROWS);
-    expect(html).toContain("Le propriétaire (Flo) a été prévenu.");
+    const html = studioSuspendedMemberHtml("Atelier Phare", "Flo", ROWS, "#/studios", "flo@example.test");
+    expect(html).toContain("Le propriétaire (Flo) peut le rouvrir.");
     expect(html).toContain("En attendant, vous gardez la lecture et l'export de vos contributions.");
     expect(html).toContain("Prévenir Flo");
     expect(html).toContain("Exporter mes données");
@@ -109,16 +109,26 @@ describe("N5 · accessibilité", () => {
 
   it("nomme chaque action du bandeau", () => {
     expect(studioSuspendedOwnerHtml("Atelier Phare", ROWS)).toContain("Exporter mes données");
-    expect(studioSuspendedMemberHtml("Atelier Phare", "Flo", ROWS)).toContain("Prévenir Flo");
+    expect(studioSuspendedMemberHtml("Atelier Phare", "Flo", ROWS, "#/studios", "flo@example.test")).toContain("Prévenir Flo");
   });
 });
 
 describe("N5 · aucune donnée inventée", () => {
   it("n'invente ni nom de propriétaire ni durée d'impayé", () => {
     const html = studioSuspendedMemberHtml("Atelier Phare");
-    expect(html).toContain("Le propriétaire a été prévenu.");
-    expect(html).toContain("Prévenir le propriétaire");
+    expect(html).toContain("Le propriétaire peut le rouvrir.");
+    expect(html).not.toContain("Prévenir");
     expect(html).not.toContain("Flo");
     expect(SUSPENDED_OWNER_REASON).not.toContain("21 jours");
+  });
+});
+
+describe("N5 · contenu inconnu ou vide", () => {
+  it("n'affirme rien quand le contenu n'a pas été lu", () => {
+    expect(studioSuspendedOwnerHtml("Atelier Phare")).not.toContain("Rien à consulter");
+  });
+
+  it("dit qu'un studio sans projet n'a rien à consulter", () => {
+    expect(studioSuspendedOwnerHtml("Atelier Phare", [])).toContain("Rien à consulter pour l'instant");
   });
 });

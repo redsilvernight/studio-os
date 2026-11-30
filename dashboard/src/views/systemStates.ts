@@ -8,10 +8,11 @@
  *   places, appareils, studios…). Il dit ce qui est bloqué, ce qui reste
  *   possible (lecture et export) et propose toujours « Voir l'abonnement ».
  */
-import { ApiError } from "../api";
+import { ApiError, type StudioClient } from "../api";
 import { dsSystemState, type DsSystemAction } from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
 import { UI_LABEL } from "../language";
+import { getActiveStudioId } from "../studioContext";
 import { humanBytes } from "../transfersFormat";
 
 /* ------------------------------------------------------------------ */
@@ -143,7 +144,39 @@ export function planLimitHtml(
     primary: { label: "Voir l'abonnement", href: planLimitUpgradeHref(info), id: "plan-limit-subscribe" },
     secondary: options.secondary ?? { label: UI_LABEL.close, id: "plan-limit-close" },
     testId: options.testId ?? "plan-limit",
+    detailsSummary: "Réponse du serveur",
+    details: [
+      { label: "Code", value: "HTTP 402 / plan_limit_reached" },
+      { label: "limit", value: info.limit },
+      { label: "used", value: String(info.used ?? "—") },
+      { label: "max", value: String(info.max ?? "—") },
+      { label: "upgrade_url", value: info.upgradeUrl ?? "—" },
+    ],
   });
+}
+
+/**
+ * N4, variante non-propriétaire : seul le propriétaire change de plan. La carte
+ * peinte remplace « Voir l'abonnement » par un e-mail réel (l'API n'envoie pas
+ * de notification : on ne l'annonce jamais). Lecture impossible : carte inchangée.
+ */
+export async function addPlanOwnerContact(host: HTMLElement, client: StudioClient): Promise<void> {
+  try {
+    const studios = (await client.GET("/api/v1/studios")).data ?? [];
+    const studio = studios.find((item) => item.id === getActiveStudioId()) ?? studios[0];
+    if (studio === undefined || studio.role === "owner") return;
+    const members = (await client.GET("/api/v1/studios/{studio_id}/members", { params: { path: { studio_id: studio.id } } })).data;
+    const owner = members?.find((member) => member.role === "owner");
+    const action = host.querySelector<HTMLAnchorElement>("#plan-limit-subscribe");
+    const message = host.querySelector(".ds-statecard-message");
+    if (owner === undefined || action === null || message === null) return;
+    const name = owner.display_name || owner.email;
+    message.append(` Seul ${name}, propriétaire du studio, peut changer de plan.`);
+    action.href = `mailto:${owner.email}?subject=${encodeURIComponent("Limite du plan atteinte dans Studi'OS")}`;
+    action.textContent = `Prévenir ${name}`;
+  } catch {
+    // La carte garde « Voir l'abonnement ».
+  }
 }
 
 /* ------------------------------------------------------------------ */

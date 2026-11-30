@@ -80,7 +80,7 @@ import type { components } from "../openapi-schema";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
 import { loadUiMode } from "../uiMode";
-import { planLimitFromError, planLimitHtml } from "./systemStates";
+import { addPlanOwnerContact, planLimitFromError, planLimitHtml } from "./systemStates";
 import "./listRows.css";
 import "./transfers.css";
 
@@ -747,7 +747,7 @@ export function uploadModalBodyHtml(
 /** Ligne de quota de la zone de dépôt : « X disponibles sur Y », jamais deviné. */
 export function quotaAvailabilityLine(consumption: TransferConsumption | null): string {
   if (consumption === null) {
-    return "Quota indisponible pour le moment : la limite sera vérifiée par le serveur à l'envoi.";
+    return "Quota indisponible pour le moment : l'espace sera revérifié avant l'envoi.";
   }
   return `${humanBytes(consumption.remaining_bytes)} disponibles sur ${humanBytes(consumption.quota_bytes)}`;
 }
@@ -1017,7 +1017,7 @@ function setUploadError(root: HTMLElement, message: string): void {
  * Fiche 16 / N4 : une limite du plan n'est pas une simple ligne d'erreur —
  * la carte dit ce qui est bloqué, ce qui reste possible et ouvre l'abonnement.
  */
-function setUploadLimit(root: HTMLElement, error: unknown): boolean {
+function setUploadLimit(root: HTMLElement, error: unknown, client?: StudioClient): boolean {
   const limit = planLimitFromError(error);
   const host = root.querySelector<HTMLElement>("[data-upload-limit]");
   if (host === null) return false;
@@ -1025,10 +1025,18 @@ function setUploadLimit(root: HTMLElement, error: unknown): boolean {
     host.innerHTML = "";
     return false;
   }
-  host.innerHTML = planLimitHtml(limit);
+  const storage = limit.limit === "storage_bytes";
+  host.innerHTML = planLimitHtml(limit, storage ? { secondary: { label: "Libérer de l'espace", id: "plan-limit-free" } } : {});
+  // La carte se retire aussi : sur la page (hors modale), le bouton reste utile.
   host.querySelector("#plan-limit-close")?.addEventListener("click", () => {
     closeDsDialog(root, "transfer-upload");
+    host.innerHTML = "";
   });
+  host.querySelector("#plan-limit-free")?.addEventListener("click", () => {
+    closeDsDialog(root, "transfer-upload");
+    location.hash = "#/transfers";
+  });
+  if (client !== undefined) void addPlanOwnerContact(host, client);
   return true;
 }
 
@@ -1346,6 +1354,20 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       const resume: ResumeState = pending?.resume ?? {};
       try {
         if (declared === null) {
+          // N4 : sans vérification de l'espace, par prudence, rien n'est lancé.
+          if (progress !== null) progress.innerHTML = `<p class="ds-list-sub" role="status">Vérification de l'espace disponible…</p>`;
+          try {
+            await getConsumption(ctx.client, projectId === "" ? undefined : projectId);
+          } catch {
+            if (progress !== null) progress.innerHTML = "";
+            setUploadError(form, "Impossible de vérifier l'espace disponible. Par prudence, l'envoi n'est pas lancé. Réessayez dans un instant.");
+            if (retry !== null) {
+              retry.hidden = false;
+              retry.disabled = false;
+            }
+            if (submit !== null) submit.disabled = false;
+            return;
+          }
           declared = await createTransfer(ctx.client, {
             project_id: projectId === "" ? null : projectId,
             task_id: taskId === "" ? null : taskId,
@@ -1376,7 +1398,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         } else {
           pending = { key, declared, file, resume };
         }
-        const limited = setUploadLimit(form, error);
+        const limited = setUploadLimit(form, error, ctx.client);
         setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis réessayez.`);
         if (progress !== null) progress.innerHTML = "";
         if (retry !== null) {
