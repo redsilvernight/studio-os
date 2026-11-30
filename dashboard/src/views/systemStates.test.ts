@@ -5,6 +5,7 @@ import {
   OFFLINE_BANNER_ID,
   OFFLINE_MESSAGE,
   addPlanOwnerContact,
+  capacityLimitHtml,
   noAccessHtml,
   offlineBannerHtml,
   paintOfflineBanner,
@@ -112,5 +113,14 @@ describe("N4 · non-propriétaire", () => {
   it("garde « Voir l'abonnement » pour le propriétaire", async () => {
     const host = await paint("owner");
     expect(host.querySelector("#plan-limit-subscribe")?.textContent).toBe("Voir l'abonnement");
+  });
+});
+
+describe("N4 · plafonds en ligne", () => {
+  it("annonce les places puis les appareils avec le lien d'abonnement", () => {
+    const seats = capacityLimitHtml("members", 5, 5);
+    expect(seats).toContain("Toutes les places sont prises : 5 sur 5");
+    expect(seats).toContain('href="#/abonnement"');
+    expect(capacityLimitHtml("machines", 3, 3)).toContain("Plafond atteint : 3 appareils sur 3");
   });
 });

@@ -213,7 +213,7 @@ async function renderRoute(
       await (await load(() => import("./views/studioPicker"))).renderStudioPicker(staging, { baseUrl, authed }, route.create === true);
       break;
     case "studioInvitations":
-      await (await load(() => import("./views/studioInvitations"))).renderStudioInvitations(staging, { baseUrl, authed });
+      await (await load(() => import("./views/studioInvitations"))).renderStudioInvitations(staging, { client, baseUrl, authed });
       break;
     case "invitationAccept":
       await (await load(() => import("./views/studioInvitations"))).renderInvitationAccept(staging, { baseUrl }, route);
