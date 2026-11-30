@@ -800,7 +800,7 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
     root.innerHTML =
       `<div class="library">${libraryTabsHtml(meta.slug)}` +
       `${dsPageHeader(fr.plural, fr.description)}` +
-      dsEmptyState("Connectez-vous pour voir la bibliothèque", "Saisissez votre jeton machine pour charger les ressources.") +
+      dsEmptyState("Connectez-vous pour voir la bibliothèque", "Connectez-vous pour charger les ressources.") +
       `</div>`;
     return;
   }
@@ -1132,7 +1132,7 @@ export async function renderLibraryDetail(
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="library">${libraryTabsHtml(meta.slug)}` +
-      dsEmptyState("Connectez-vous pour lire cette ressource", "Saisissez votre jeton machine pour charger son contenu.") +
+      dsEmptyState("Connectez-vous pour lire cette ressource", "Connectez-vous pour charger son contenu.") +
       `</div>`;
     return;
   }

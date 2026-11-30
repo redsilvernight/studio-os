@@ -385,7 +385,7 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
   if (!ctx.authed) {
     root.innerHTML = dsEmptyState(
       "Connectez-vous pour voir l'activité",
-      "Saisissez votre jeton machine pour charger l'historique du projet.",
+      "Connectez-vous pour charger l'historique du projet.",
     );
     return;
   }

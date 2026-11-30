@@ -63,7 +63,7 @@ export function commandEntries(ctx: CommandContext): PaletteEntry[] {
   entries.push(
     ctx.authed
       ? action("Changer de compte (se déconnecter)", click("token-clear"), "logout", "se connecter connexion")
-      : action("Se connecter", () => document.getElementById("token-input")?.focus(), "logout", "connexion jeton"),
+      : action("Se connecter", () => (document.getElementById("token-input") ?? document.getElementById("shell-login"))?.focus(), "logout", "connexion code appareil"),
   );
   for (const mode of THEME_MODES) {
     entries.push({ href: "", label: `Thème : ${THEME_LABELS[mode]}`, group: "Affichage", icon: "settings", run: () => (ctx.theme ?? selectTheme)(mode) });

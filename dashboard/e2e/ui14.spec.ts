@@ -394,6 +394,7 @@ test.describe("UI-14 clavier et focus", () => {
     expect(await activeId(page)).toBe("#login-password");
     await page.keyboard.type("e2e-secret");
     await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab"); // après « Afficher le mot de passe »
     await page.keyboard.press("Enter");
     await expect(page.locator(".app-sidebar")).toBeVisible();
     await expect(page.locator("#view .task-row")).toHaveCount(1);

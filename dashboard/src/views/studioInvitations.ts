@@ -483,6 +483,10 @@ export interface InvitationAcceptRoute {
 }
 
 function wireAcceptFallbacks(root: HTMLElement): void {
+  // Déconnexion réelle : le lien reste dans l'adresse, repris après reconnexion.
+  root.querySelector("[data-switch-account]")?.addEventListener("click", () => {
+    document.getElementById("token-clear")?.click();
+  });
   const openButton = root.querySelector<HTMLButtonElement>("[data-open-accepted-studio]");
   openButton?.addEventListener("click", () => {
     const studioId = openButton.dataset["openAcceptedStudio"];
@@ -522,7 +526,7 @@ export function invitationWrongAccountHtml(emails?: { invitedEmail?: string; cur
       "warning",
       "Cette invitation est destinée à une autre adresse",
       detail +
-        `<div class="studio-banner-actions"><a class="ds-btn ds-btn--primary" href="#/reglages/equipe-acces">Changer de compte</a></div>`,
+        `<div class="studio-banner-actions"><button type="button" class="ds-btn ds-btn--primary" data-switch-account>Changer de compte</button></div>`,
     ),
   );
 }

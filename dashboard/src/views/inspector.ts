@@ -310,7 +310,7 @@ export function resolutionFailureHtml(view: ResolutionErrorView, resolved: Resol
   if (view.notFound) {
     return (
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Non trouvé · ${esc(view.code ?? "HTTP 404")}</strong>` +
-      `<div>La ressource n'existe pas, ou elle n'est pas visible pour ce jeton. Le serveur ne révèle jamais laquelle.</div></div>`
+      `<div>La ressource n'existe pas, ou elle n'est pas visible pour votre compte. Le serveur ne révèle jamais laquelle.</div></div>`
     );
   }
   if (view.projectAccessDenied) {
@@ -455,7 +455,7 @@ export async function renderInspector(root: HTMLElement, ctx: InspectorContext):
       dsPageHeader(title, subtitle) +
       dsStateHtml("empty", {
         title: "Non connecté",
-        message: "Saisissez un jeton machine sur l'accueil pour lancer une inspection.",
+        message: "Connectez-vous pour lancer une inspection.",
         action: { label: "Aller à l'accueil", href: "#/" },
       });
     return;

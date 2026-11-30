@@ -20,6 +20,7 @@ import {
   type AccountOutcome,
   type EmailFlow,
 } from "../publicAccountApi";
+import { bindReveal, REVEAL_BUTTON } from "../login";
 import { esc } from "../ui";
 
 export type TerminalKind = "registration_unavailable" | "password_recovery_unavailable" | "invalid_or_expired_token";
@@ -81,21 +82,50 @@ function isTerminal(kind: AccountErrorKind): kind is TerminalKind {
   return kind === "registration_unavailable" || kind === "password_recovery_unavailable" || kind === "invalid_or_expired_token";
 }
 
-function box(screen: string, title: string, body: string): string {
-  return `<div class="login-box" data-testid="account-screen" data-screen="${screen}">
+type Journey = "signup" | "recovery";
+
+/** Frise en 3 étapes, présente sur tous les écrans du parcours. */
+function stepsHtml(journey: Journey, current: 1 | 2 | 3): string {
+  const last = journey === "signup" ? "Nom et mot de passe" : "Nouveau mot de passe";
+  const items = ["Votre e-mail", "Ouvrir le lien reçu", last]
+    .map((label, index) => `<li${index + 1 === current ? ` aria-current="step"` : ""}>${esc(label)}</li>`)
+    .join("");
+  return `<ol class="login-steps" data-testid="account-steps" aria-label="Étapes">${items}</ol>`;
+}
+
+const journeyOf = (flow: EmailFlow): Journey => (flow === "forgot" ? "recovery" : "signup");
+
+/**
+ * Pages légales publiées par le propriétaire de l'instance. Les textes du dépôt
+ * (docs/legal) sont des brouillons non publiables : pas de lien tant que les
+ * adresses ne sont pas fournies à la construction.
+ */
+function legalLink(url: string | undefined, label: string): string {
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+}
+
+function termsHtml(): string {
+  const terms = legalLink(import.meta.env.VITE_TERMS_URL as string | undefined, "conditions d'utilisation");
+  const privacy = legalLink(import.meta.env.VITE_PRIVACY_URL as string | undefined, "politique de confidentialité");
+  return `<label class="login-check"><input name="terms" type="checkbox" required />
+          <span>J'accepte les ${terms} et la ${privacy}.</span></label>`;
+}
+
+function box(screen: string, title: string, body: string, back = "Retour à la connexion"): string {
+  return `<main class="login-box" data-testid="account-screen" data-screen="${screen}">
       <h1>Studi'OS</h1>
       <h2 class="account-title">${esc(title)}</h2>
       ${body}
-      <p class="meta login-links"><a href="#" data-action="login">Retour à la connexion</a></p>
-    </div>`;
+      <p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>
+    </main>`;
 }
 
 const ALERT = `<div class="error" role="alert" data-testid="account-error" hidden></div>`;
 
 const EMAIL_FORMS: Record<EmailFlow, { title: string; intro: string; submit: string }> = {
   register: {
-    title: "Créer un compte",
-    intro: "Indiquez votre adresse email. Vous choisirez votre nom et votre mot de passe en ouvrant le lien de vérification reçu.",
+    title: "Créer votre compte",
+    intro: "Gratuit, sans carte bancaire. Indiquez votre adresse e-mail : vous choisirez votre nom et votre mot de passe en ouvrant le lien reçu, puis votre studio.",
     submit: "Recevoir le lien",
   },
   resend: {
@@ -114,10 +144,12 @@ function passwordFields(label: string): string {
   return `<label>${esc(label)}
           <input name="password" type="password" autocomplete="new-password" minlength="12" required />
         </label>
+        ${REVEAL_BUTTON}
+        <p class="meta" data-testid="password-rule" aria-live="polite">12 caractères minimum, sans règle compliquée.</p>
         <label>Confirmer le mot de passe
           <input name="confirmation" type="password" autocomplete="new-password" minlength="12" required />
         </label>
-        <p class="meta">12 caractères minimum.</p>`;
+        ${REVEAL_BUTTON}`;
 }
 
 function screenHtml(screen: PublicScreen): string {
@@ -129,15 +161,18 @@ function screenHtml(screen: PublicScreen): string {
       return box(
         screen.name,
         form.title,
-        `<p class="meta">${esc(form.intro)}</p>
+        `${stepsHtml(journeyOf(screen.name), 1)}
+      <p class="meta">${esc(form.intro)}</p>
       <form data-form="email" novalidate>
-        <label>Email
+        <label>Adresse e-mail
           <input name="email" type="email" autocomplete="email" required />
         </label>
+        ${screen.name === "register" ? termsHtml() : ""}
         <button type="submit">${esc(form.submit)}</button>
       </form>
       ${ALERT}
       ${screen.name === "register" ? `<p class="meta login-links"><a href="#" data-go="resend">Lien non reçu ou expiré ?</a></p>` : ""}`,
+        screen.name === "register" ? "Déjà un compte ? Se connecter" : undefined,
       );
     }
     case "sent": {
@@ -148,10 +183,12 @@ function screenHtml(screen: PublicScreen): string {
       return box(
         "sent",
         "Vérifiez votre boîte mail",
-        `<p class="state" role="status">${text}</p>
+        `${stepsHtml(journeyOf(screen.flow), 2)}
+      <p class="state" role="status">${text}</p>
       <p class="meta">Le lien expire après un délai limité. Pensez à vérifier les courriers indésirables.</p>
       <form data-form="again"><button type="submit">Renvoyer le lien</button></form>
       <p class="meta" role="status" data-testid="account-notice" hidden></p>
+      <p class="meta login-links"><a href="#" data-go="change">Changer d'adresse</a></p>
       ${ALERT}`,
       );
     }
@@ -159,7 +196,8 @@ function screenHtml(screen: PublicScreen): string {
       return box(
         "verify",
         "Finaliser votre inscription",
-        `<p class="meta">Choisissez le nom affiché à votre équipe et votre mot de passe.</p>
+        `${stepsHtml("signup", 3)}
+      <p class="meta">Choisissez le nom affiché à votre équipe et votre mot de passe.</p>
       <form data-form="verify" novalidate>
         <label>Nom affiché
           <input name="display_name" type="text" autocomplete="name" maxlength="100" required />
@@ -173,7 +211,8 @@ function screenHtml(screen: PublicScreen): string {
       return box(
         "reset",
         "Nouveau mot de passe",
-        `<p class="meta">Toutes vos sessions ouvertes seront fermées.</p>
+        `${stepsHtml("recovery", 3)}
+      <p class="meta">Toutes vos sessions ouvertes seront fermées.</p>
       <form data-form="reset" novalidate>
         ${passwordFields("Nouveau mot de passe")}
         <button type="submit">Enregistrer le mot de passe</button>
@@ -184,7 +223,7 @@ function screenHtml(screen: PublicScreen): string {
       return box(
         "verified",
         "Adresse vérifiée",
-        `<p class="state" role="status">Votre compte est actif. Connectez-vous : un administrateur doit encore vous donner accès à un projet.</p>
+        `<p class="state" role="status">Votre compte est actif. Connectez-vous pour créer votre studio ou rejoindre celui qui vous invite.</p>
       <form data-form="login"><button type="submit">Se connecter</button></form>`,
       );
     case "resetDone":
@@ -262,6 +301,19 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     deps.go({ name: "resend" });
   });
 
+  container.querySelector<HTMLAnchorElement>("a[data-go=change]")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (screen.name === "sent") deps.go({ name: screen.flow });
+  });
+  bindReveal(container);
+  const rule = container.querySelector<HTMLElement>("[data-testid=password-rule]");
+  const passwordInput = container.querySelector<HTMLInputElement>('input[name="password"]');
+  passwordInput?.addEventListener("input", () => {
+    if (rule === null) return;
+    const missing = 12 - [...passwordInput.value].length;
+    rule.textContent = missing > 0 ? `12 caractères minimum (il en manque ${missing}).` : "12 caractères minimum : c'est bon.";
+  });
+
   const form = container.querySelector<HTMLFormElement>("form[data-form]");
   if (form === null) return;
   const kind = form.dataset["form"];
@@ -281,7 +333,11 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
       const flow = screen.name;
       const email = field(form, "email").trim();
       if (!/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 254) {
-        showAlert(container, null, "Saisissez une adresse email valide.");
+        showAlert(container, null, "Saisissez une adresse e-mail valide.");
+        return;
+      }
+      if (flow === "register" && form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked !== true) {
+        showAlert(container, null, "Cochez la case pour accepter les conditions.");
         return;
       }
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {

@@ -41,6 +41,8 @@ function fill(root: HTMLElement, values: Record<string, string>): void {
     if (input === null) throw new Error(`missing input ${name}`);
     input.value = value;
   }
+  const terms = root.querySelector<HTMLInputElement>('input[name="terms"]');
+  if (terms !== null) terms.checked = true;
 }
 
 async function submit(root: HTMLElement): Promise<void> {
@@ -59,6 +61,16 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("conditions d'utilisation", () => {
+  it("refuses to register until the box is ticked", () => {
+    const h = mount({ name: "register" });
+    h.root.querySelector<HTMLInputElement>('input[name="email"]')!.value = "ada@example.com";
+    h.root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(h.root.querySelector("[data-testid=account-error]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
+    expect(h.POST).not.toHaveBeenCalled();
+  });
 });
 
 describe("inscription", () => {
@@ -80,7 +92,7 @@ describe("inscription", () => {
     fill(h.root, { email: "pas-une-adresse" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toBe("Saisissez une adresse email valide.");
+    expect(alertText(h.root)).toBe("Saisissez une adresse e-mail valide.");
   });
 
   it("replays the same key on retry after a network error", async () => {

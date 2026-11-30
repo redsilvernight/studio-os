@@ -742,6 +742,7 @@ function mountShell(): void {
     mountShell();
   };
   document.getElementById("token-set")?.addEventListener("click", applyInputToken);
+  document.getElementById("shell-login")?.addEventListener("click", () => mountLogin());
   input?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") applyInputToken();
   });
@@ -788,6 +789,23 @@ function mountLogin(notice?: string, sessionEnded = false): void {
       },
     },
   );
+  void announceInvitation(app);
+}
+
+/** Arrivée par un lien d'invitation sans session : dire qui invite, et quoi faire. */
+async function announceInvitation(app: HTMLElement): Promise<void> {
+  const route = parseRoute(location.hash);
+  if (route.name !== "invitationAccept" || route.token === null) return;
+  const { previewInvitation } = await import("./studioLifecycleApi");
+  const preview = await previewInvitation(resolveApiUrl(apiBaseUrl()), route.token).catch(() => null);
+  const title = app.querySelector(".login-box h1");
+  if (preview?.state !== "valid" || title === null) return;
+  const notice = document.createElement("p");
+  notice.className = "state";
+  notice.setAttribute("role", "status");
+  notice.dataset["testid"] = "login-invitation";
+  notice.textContent = `${preview.inviter_display_name ?? "Un membre"} vous invite dans ${preview.studio_name ?? "un studio"}. Connectez-vous pour accepter. Pas encore de compte ? Créez-le avec l'adresse invitée, puis rouvrez ce lien d'invitation.`;
+  title.after(notice);
 }
 
 /** A5 : écrans publics (inscription, vérification, récupération), sans token. */
