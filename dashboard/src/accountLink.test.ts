@@ -3,11 +3,11 @@ import { invitationHash, invitationNotice, publicHashScreen, readAccountLink, sc
 
 describe("readAccountLink", () => {
   it("reads the verification secret from the fragment", () => {
-    expect(readAccountLink("/verify-email", "#token=abc123")).toEqual({ kind: "verify", token: "abc123" });
+    expect(readAccountLink("/verify-email", "#token=abc123-0123456789")).toEqual({ kind: "verify", token: "abc123-0123456789" });
   });
 
   it("reads the reset secret under a sub-path", () => {
-    expect(readAccountLink("/studio/reset-password/", "#token=xyz")).toEqual({ kind: "reset", token: "xyz" });
+    expect(readAccountLink("/studio/reset-password/", "#token=xyz-0123456789abc")).toEqual({ kind: "reset", token: "xyz-0123456789abc" });
   });
 
   it("flags a link without secret", () => {

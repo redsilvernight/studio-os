@@ -20,6 +20,7 @@ import {
   type AccountOutcome,
   type EmailFlow,
 } from "../publicAccountApi";
+import { emailProblem, showFieldErrors, type FieldError } from "../fieldErrors";
 import { bindReveal, REVEAL_BUTTON, supportLinkHtml } from "../login";
 import { esc } from "../ui";
 
@@ -52,11 +53,11 @@ export interface PublicAccountDeps {
 export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message: string }> = {
   registration_unavailable: {
     title: "Inscriptions fermées",
-    message: "Ce serveur n'accepte pas de nouvelles inscriptions. Demandez un compte à l'administrateur de votre studio.",
+    message: "Les nouvelles inscriptions sont fermées ici. Demandez un compte à l'administrateur de votre studio.",
   },
   password_recovery_unavailable: {
     title: "Récupération indisponible",
-    message: "La réinitialisation par email n'est pas activée sur ce serveur. Contactez l'administrateur de votre studio.",
+    message: "La réinitialisation par e-mail n'est pas disponible ici. Contactez l'administrateur de votre studio.",
   },
   invalid_or_expired_token: {
     title: "Lien invalide ou expiré",
@@ -72,19 +73,23 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
   },
   invalid_input: {
     title: "Informations refusées",
-    message: "Le serveur a refusé ces informations. Vérifiez l'adresse email, le nom et le mot de passe (12 caractères minimum).",
+    message: "Ces informations ont été refusées. Vérifiez l'adresse e-mail, le nom et le mot de passe (12 caractères minimum).",
+  },
+  email_domain_not_allowed: {
+    title: "Adresse non acceptée",
+    message: "Les adresses temporaires ne sont pas acceptées. Utilisez une autre adresse.",
   },
   conflict: {
     title: "Demande déjà en cours",
     message: "Une demande identique est déjà en cours de traitement. Patientez quelques secondes puis réessayez.",
   },
   network: {
-    title: "Serveur injoignable",
-    message: "Serveur injoignable. Vérifiez votre connexion et l'adresse du serveur, puis réessayez.",
+    title: "Connexion impossible",
+    message: "Studi'OS est injoignable. Vérifiez votre connexion, puis réessayez.",
   },
   server: {
-    title: "Erreur du serveur",
-    message: "Le serveur n'a pas pu traiter la demande. Réessayez dans quelques instants.",
+    title: "Un problème est survenu",
+    message: "La demande n'a pas pu être traitée. Réessayez dans quelques instants.",
   },
 };
 
@@ -121,12 +126,12 @@ function termsHtml(): string {
           <span>J'accepte les ${terms} et la ${privacy}.</span></label>`;
 }
 
-function box(screen: string, title: string, body: string, back = "Retour à la connexion"): string {
+function box(screen: string, title: string, body: string, back: string | null = "Retour à la connexion"): string {
   return `<main class="login-box" data-testid="account-screen" data-screen="${screen}">
-      <h1>Studi'OS</h1>
-      <h2 class="account-title">${esc(title)}</h2>
+      <p class="login-logo">Studi'OS</p>
+      <h1 class="account-title">${esc(title)}</h1>
       ${body}
-      <p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>
+      ${back === null ? "" : `<p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>`}
       ${supportLinkHtml()}
     </main>`;
 }
@@ -237,6 +242,7 @@ function screenHtml(screen: PublicScreen): string {
         "Adresse vérifiée",
         `<p class="state" role="status">Votre compte est actif. Connectez-vous pour créer votre studio ou rejoindre celui qui vous invite.</p>
       <form data-form="login"><button type="submit">Se connecter</button></form>`,
+        null,
       );
     case "resetDone":
       return box(
@@ -244,6 +250,7 @@ function screenHtml(screen: PublicScreen): string {
         "Mot de passe modifié",
         `<p class="state" role="status">Toutes vos sessions ont été fermées. Connectez-vous avec le nouveau mot de passe.</p>
       <form data-form="login"><button type="submit">Se connecter</button></form>`,
+        null,
       );
     case "failure": {
       const text = ACCOUNT_MESSAGES[screen.kind];
@@ -267,6 +274,16 @@ function showAlert(container: HTMLElement, kind: AccountErrorKind | null, text?:
   alert.hidden = alert.textContent === "";
 }
 
+function passwordChecks(form: HTMLFormElement): FieldError[] {
+  const password = field(form, "password");
+  const confirmation = field(form, "confirmation");
+  const mismatch = confirmation === password ? null : "Les deux mots de passe ne correspondent pas.";
+  return [
+    ["password", passwordProblem(password)],
+    ["confirmation", confirmation === "" ? "Confirmez votre mot de passe." : mismatch],
+  ];
+}
+
 /** Run a submit with the button busy; terminal outcomes switch screen. */
 async function submitting(
   form: HTMLFormElement,
@@ -285,6 +302,8 @@ async function submitting(
     if (button !== null) {
       button.disabled = false;
       button.textContent = label;
+      // Disabling the focused button drops focus on the page: give it back.
+      if (document.activeElement === document.body) button.focus();
     }
   }
 }
@@ -344,13 +363,12 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     if (kind === "email" && (screen.name === "register" || screen.name === "resend" || screen.name === "forgot")) {
       const flow = screen.name;
       const email = field(form, "email").trim();
-      if (!/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 254) {
-        showAlert(container, null, "Saisissez une adresse e-mail valide.");
-        return;
-      }
+      if (showFieldErrors(form, [["email", emailProblem(email)]])) return;
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {
         if (outcome.ok) deps.go({ name: "sent", flow, email });
-        else fail(outcome.kind, flow);
+        else if (outcome.kind === "email_domain_not_allowed") {
+          showFieldErrors(form, [["email", ACCOUNT_MESSAGES.email_domain_not_allowed.message]]);
+        } else fail(outcome.kind, flow);
       });
       return;
     }
@@ -375,20 +393,15 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     }
     if (kind === "verify" && screen.name === "verify") {
       const displayName = field(form, "display_name").trim();
-      if (displayName === "" || displayName.length > 100) {
-        showAlert(container, null, "Indiquez un nom affiché (100 caractères maximum).");
-        return;
-      }
+      const nameValid = displayName !== "" && displayName.length <= 100;
+      const accepted = form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked === true;
+      const invalid = showFieldErrors(form, [
+        ["display_name", nameValid ? null : "Indiquez un nom affiché (100 caractères maximum)."],
+        ...passwordChecks(form),
+        ["terms", accepted ? null : "Cochez la case pour accepter les conditions."],
+      ]);
+      if (invalid) return;
       const password = field(form, "password");
-      const problem = passwordProblem(password, field(form, "confirmation"));
-      if (problem !== null) {
-        showAlert(container, null, problem);
-        return;
-      }
-      if (form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked !== true) {
-        showAlert(container, null, "Cochez la case pour accepter les conditions.");
-        return;
-      }
       void submitting(form, "Activation…", () =>
         verifyEmail(deps.client, { token: screen.token, password, display_name: displayName, accept_terms: true }),
       ).then((outcome) => {
@@ -398,12 +411,8 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
       return;
     }
     if (kind === "reset" && screen.name === "reset") {
+      if (showFieldErrors(form, passwordChecks(form))) return;
       const password = field(form, "password");
-      const problem = passwordProblem(password, field(form, "confirmation"));
-      if (problem !== null) {
-        showAlert(container, null, problem);
-        return;
-      }
       void submitting(form, "Enregistrement…", () => resetPassword(deps.client, { token: screen.token, new_password: password })).then(
         (outcome) => {
           if (outcome.ok) deps.go({ name: "resetDone" });

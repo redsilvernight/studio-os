@@ -16,6 +16,7 @@ export type AccountErrorKind =
   | "rate_limited"
   | "registration_quota"
   | "invalid_input"
+  | "email_domain_not_allowed"
   | "conflict"
   | "network"
   | "server";
@@ -32,7 +33,7 @@ function errorCode(body: unknown): string | null {
 
 export function classifyAccountError(status: number, body: unknown): AccountErrorKind {
   const code = errorCode(body);
-  if (code === "registration_unavailable" || code === "password_recovery_unavailable" || code === "invalid_or_expired_token") {
+  if (code === "registration_unavailable" || code === "password_recovery_unavailable" || code === "invalid_or_expired_token" || code === "email_domain_not_allowed") {
     return code;
   }
   // A reused emailed link replayed with other values: the link is spent.
@@ -106,9 +107,9 @@ export function resetPassword(client: StudioClient, input: { token: string; new_
 }
 
 /** Server rule (TECH/02): 12 characters minimum, 72 UTF-8 bytes maximum. */
-export function passwordProblem(password: string, confirmation: string): string | null {
+export function passwordProblem(password: string, confirmation = password): string | null {
   if ([...password].length < 12) return "Le mot de passe doit contenir au moins 12 caractères.";
-  if (new TextEncoder().encode(password).length > 72) return "Le mot de passe est trop long (72 octets maximum).";
+  if (new TextEncoder().encode(password).length > 72) return "Mot de passe trop long : raccourcissez-le.";
   if (password !== confirmation) return "Les deux mots de passe ne correspondent pas.";
   return null;
 }

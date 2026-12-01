@@ -10,6 +10,7 @@ import { acceptTokens, persistentSessionAvailable, type TokenBody } from "./pers
 import { joinUrl } from "./config";
 import { getPlatform } from "./platform";
 import { esc } from "./ui";
+import { emailProblem, showFieldErrors } from "./fieldErrors";
 import { originRefusalMessage } from "./originRefusal";
 import { setToken } from "./auth";
 import { loadUiMode } from "./uiMode";
@@ -31,11 +32,12 @@ export interface LoginOptions {
 /** Fixed French messages (A5): the server's text is never shown. */
 export const LOGIN_MESSAGES = {
   invalid:
-    "Adresse ou mot de passe incorrect. Si vous venez de vous inscrire, ouvrez d'abord le lien reçu par e-mail.",
+    "Adresse ou mot de passe incorrect. Si vous venez de vous inscrire, ouvrez d'abord le lien reçu par e-mail. Vérifiez-les puis réessayez.",
   rateLimited: "Trop de tentatives depuis cette connexion. Patientez une minute puis réessayez.",
   unreachable: "Serveur injoignable. Vérifiez votre connexion et l'adresse du serveur, puis réessayez.",
+  unreachableWeb: "Studi'OS est injoignable. Vérifiez votre connexion, puis réessayez.",
   failed: "Échec de la connexion. Réessayez dans quelques instants.",
-  unexpected: "Réponse inattendue du serveur. Réessayez dans quelques instants.",
+  unexpected: "Réponse inattendue. Réessayez dans quelques instants.",
 } as const;
 
 /** Bouton « Afficher » placé juste après le label d'un champ mot de passe. */
@@ -151,16 +153,16 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
         : "";
   container.innerHTML = `
     <main class="login-box">
-      <h1>Studi'OS</h1>
+      <p class="login-logo">Studi'OS</p>
       ${sessionCard}
-      <h2 class="account-title">Content de vous revoir</h2>
+      <h1 class="account-title">Content de vous revoir</h1>
       <p class="meta">Connectez-vous pour retrouver vos projets et votre équipe IA.</p>
-      <form id="login-form">
+      <form id="login-form" novalidate>
         <label>Adresse e-mail
-          <input id="login-email" type="email" autocomplete="email" placeholder="vous@exemple.fr" required />
+          <input id="login-email" name="email" type="email" autocomplete="email" placeholder="vous@exemple.fr" required />
         </label>
         <label>Mot de passe
-          <input id="login-password" type="password" autocomplete="current-password" required />
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required />
         </label>
         ${REVEAL_BUTTON}
         <button type="submit">Se connecter</button>
@@ -232,6 +234,11 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
 
     const email = emailInput?.value.trim() ?? "";
     const password = passwordInput?.value ?? "";
+    const invalid = showFieldErrors(form, [
+      ["email", emailProblem(email)],
+      ["password", password === "" ? "Saisissez votre mot de passe." : null],
+    ]);
+    if (invalid) return;
     if (submit !== null) {
       submit.disabled = true;
       submit.textContent = "Connexion en cours…";
@@ -243,9 +250,15 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       if (submit !== null) {
         submit.disabled = false;
         submit.textContent = "Se connecter";
+        if (document.activeElement === document.body) submit.focus();
       }
       if (errorBox !== null) {
-        errorBox.textContent = result.error;
+        const text = document.createElement("span");
+        text.id = "login-error-text";
+        // Only Desktop lets the user change the server address.
+        text.textContent =
+          result.error === LOGIN_MESSAGES.unreachable && !options.desktop ? LOGIN_MESSAGES.unreachableWeb : result.error;
+        errorBox.replaceChildren(text);
         // Même offre quel que soit le cas réel : rien n'est révélé sur le compte.
         if (result.error === LOGIN_MESSAGES.invalid && options.onAccountAction) {
           const resend = document.createElement("button");
@@ -256,6 +269,13 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
           errorBox.append(" ", resend);
         }
         errorBox.hidden = false;
+        if (result.error === LOGIN_MESSAGES.invalid) {
+          for (const input of [emailInput, passwordInput]) {
+            input?.setAttribute("aria-invalid", "true");
+            input?.setAttribute("aria-describedby", "login-error-text");
+          }
+          emailInput?.focus();
+        }
       }
     }
   });

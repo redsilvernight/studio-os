@@ -43,7 +43,7 @@ describe("passwordProblem", () => {
   it("enforces 12 characters, 72 UTF-8 bytes and confirmation", () => {
     expect(passwordProblem("court", "court")).toMatch(/12 caractères/);
     const long = "é".repeat(37); // 37 characters, 74 bytes
-    expect(passwordProblem(long, long)).toMatch(/72 octets/);
+    expect(passwordProblem(long, long)).toMatch(/raccourcissez/);
     expect(passwordProblem("correct-horse-1", "correct-horse-2")).toMatch(/correspondent pas/);
     expect(passwordProblem("correct-horse-1", "correct-horse-1")).toBeNull();
   });

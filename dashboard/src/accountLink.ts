@@ -28,7 +28,10 @@ export function readAccountLink(pathname: string, hash: string): AccountLink | n
   if (match === null) return null;
   const kind = LINK_KINDS[match[1] as string] as AccountLinkKind;
   const token = new URLSearchParams(hash.replace(/^#/, "")).get("token");
-  return { kind, token: token !== null && token.trim() !== "" ? token.trim() : null };
+  const value = token?.trim() ?? "";
+  // A verify/reset secret under 16 characters (API TokenBody) is a cut link.
+  const min = kind === "invitation" ? 1 : 16;
+  return { kind, token: value.length >= min ? value : null };
 }
 
 /** The application root the link was served under, without secret. */
