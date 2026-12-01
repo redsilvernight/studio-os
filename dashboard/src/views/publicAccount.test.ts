@@ -167,6 +167,14 @@ describe("vérification", () => {
     expect(document.activeElement?.getAttribute("name")).toBe("display_name");
   });
 
+  it("puts a refused disposable address under the e-mail field", async () => {
+    const h = mount({ name: "register" }, reply(400, { detail: { error_code: "email_domain_not_allowed" } }));
+    fill(h.root, { email: "jetable@mailinator.com" });
+    await submit(h.root);
+    expect(fieldError(h.root, "email")).toBe(ACCOUNT_MESSAGES.email_domain_not_allowed.message);
+    expect(document.activeElement?.getAttribute("name")).toBe("email");
+  });
+
   it("flags an empty confirmation together with the password", async () => {
     const h = mount({ name: "reset", token: SECRET });
     await submit(h.root);

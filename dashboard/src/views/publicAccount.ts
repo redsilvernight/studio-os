@@ -53,11 +53,11 @@ export interface PublicAccountDeps {
 export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message: string }> = {
   registration_unavailable: {
     title: "Inscriptions fermées",
-    message: "Ce serveur n'accepte pas de nouvelles inscriptions. Demandez un compte à l'administrateur de votre studio.",
+    message: "Les nouvelles inscriptions sont fermées ici. Demandez un compte à l'administrateur de votre studio.",
   },
   password_recovery_unavailable: {
     title: "Récupération indisponible",
-    message: "La réinitialisation par e-mail n'est pas activée sur ce serveur. Contactez l'administrateur de votre studio.",
+    message: "La réinitialisation par e-mail n'est pas disponible ici. Contactez l'administrateur de votre studio.",
   },
   invalid_or_expired_token: {
     title: "Lien invalide ou expiré",
@@ -73,19 +73,23 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
   },
   invalid_input: {
     title: "Informations refusées",
-    message: "Le serveur a refusé ces informations. Vérifiez l'adresse e-mail, le nom et le mot de passe (12 caractères minimum).",
+    message: "Ces informations ont été refusées. Vérifiez l'adresse e-mail, le nom et le mot de passe (12 caractères minimum).",
+  },
+  email_domain_not_allowed: {
+    title: "Adresse non acceptée",
+    message: "Les adresses temporaires ne sont pas acceptées. Utilisez une autre adresse.",
   },
   conflict: {
     title: "Demande déjà en cours",
     message: "Une demande identique est déjà en cours de traitement. Patientez quelques secondes puis réessayez.",
   },
   network: {
-    title: "Serveur injoignable",
-    message: "Serveur injoignable. Vérifiez votre connexion et l'adresse du serveur, puis réessayez.",
+    title: "Connexion impossible",
+    message: "Studi'OS est injoignable. Vérifiez votre connexion, puis réessayez.",
   },
   server: {
-    title: "Erreur du serveur",
-    message: "Le serveur n'a pas pu traiter la demande. Réessayez dans quelques instants.",
+    title: "Un problème est survenu",
+    message: "La demande n'a pas pu être traitée. Réessayez dans quelques instants.",
   },
 };
 
@@ -298,6 +302,8 @@ async function submitting(
     if (button !== null) {
       button.disabled = false;
       button.textContent = label;
+      // Disabling the focused button drops focus on the page: give it back.
+      if (document.activeElement === document.body) button.focus();
     }
   }
 }
@@ -360,7 +366,9 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
       if (showFieldErrors(form, [["email", emailProblem(email)]])) return;
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {
         if (outcome.ok) deps.go({ name: "sent", flow, email });
-        else fail(outcome.kind, flow);
+        else if (outcome.kind === "email_domain_not_allowed") {
+          showFieldErrors(form, [["email", ACCOUNT_MESSAGES.email_domain_not_allowed.message]]);
+        } else fail(outcome.kind, flow);
       });
       return;
     }

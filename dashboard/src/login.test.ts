@@ -65,7 +65,7 @@ describe("login", () => {
     await flush();
     const error = root.querySelector<HTMLElement>("#login-error")!;
     expect(error.hidden).toBe(false);
-    expect(error.textContent).toContain("Serveur injoignable");
+    expect(error.textContent).toBe(LOGIN_MESSAGES.unreachableWeb);
     const button = root.querySelector<HTMLButtonElement>("#login-form button[type=submit]")!;
     expect(button.disabled).toBe(false);
     expect(getToken()).toBeNull();

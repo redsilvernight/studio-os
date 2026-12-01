@@ -16,6 +16,7 @@ export type AccountErrorKind =
   | "rate_limited"
   | "registration_quota"
   | "invalid_input"
+  | "email_domain_not_allowed"
   | "conflict"
   | "network"
   | "server";
@@ -32,7 +33,7 @@ function errorCode(body: unknown): string | null {
 
 export function classifyAccountError(status: number, body: unknown): AccountErrorKind {
   const code = errorCode(body);
-  if (code === "registration_unavailable" || code === "password_recovery_unavailable" || code === "invalid_or_expired_token") {
+  if (code === "registration_unavailable" || code === "password_recovery_unavailable" || code === "invalid_or_expired_token" || code === "email_domain_not_allowed") {
     return code;
   }
   // A reused emailed link replayed with other values: the link is spent.

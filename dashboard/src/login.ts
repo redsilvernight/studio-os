@@ -35,8 +35,9 @@ export const LOGIN_MESSAGES = {
     "Adresse ou mot de passe incorrect. Si vous venez de vous inscrire, ouvrez d'abord le lien reçu par e-mail. Vérifiez-les puis réessayez.",
   rateLimited: "Trop de tentatives depuis cette connexion. Patientez une minute puis réessayez.",
   unreachable: "Serveur injoignable. Vérifiez votre connexion et l'adresse du serveur, puis réessayez.",
+  unreachableWeb: "Studi'OS est injoignable. Vérifiez votre connexion, puis réessayez.",
   failed: "Échec de la connexion. Réessayez dans quelques instants.",
-  unexpected: "Réponse inattendue du serveur. Réessayez dans quelques instants.",
+  unexpected: "Réponse inattendue. Réessayez dans quelques instants.",
 } as const;
 
 /** Bouton « Afficher » placé juste après le label d'un champ mot de passe. */
@@ -253,7 +254,9 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       if (errorBox !== null) {
         const text = document.createElement("span");
         text.id = "login-error-text";
-        text.textContent = result.error;
+        // Only Desktop lets the user change the server address.
+        text.textContent =
+          result.error === LOGIN_MESSAGES.unreachable && !options.desktop ? LOGIN_MESSAGES.unreachableWeb : result.error;
         errorBox.replaceChildren(text);
         // Même offre quel que soit le cas réel : rien n'est révélé sur le compte.
         if (result.error === LOGIN_MESSAGES.invalid && options.onAccountAction) {

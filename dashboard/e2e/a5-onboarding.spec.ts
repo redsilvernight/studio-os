@@ -249,7 +249,7 @@ test.describe("A5 onboarding Web", () => {
 
     await page.route("**/api/v1/auth/forgot-password", (route) => route.abort("connectionrefused"));
     await submitAccountForm(page);
-    await expect(page.locator("[data-testid=account-error]")).toContainText("Serveur injoignable");
+    await expect(page.locator("[data-testid=account-error]")).toContainText("Studi'OS est injoignable");
     await expect(page.locator("input[name=email]")).toHaveValue("ada@example.test");
   });
 
