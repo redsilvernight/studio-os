@@ -12,7 +12,7 @@
  * (studioContext) puis retourne à l'accueil.
  */
 import { planLimitFromError } from "./systemStates";
-import { describeError, esc } from "../ui";
+import { userError, esc } from "../ui";
 import { ApiError } from "../api";
 import { dsErrorState, dsField, dsNotify, dsSkeleton } from "../ds/ds";
 import { dsActorAvatar, dsIcon } from "../ds/lot1";
@@ -157,7 +157,9 @@ export function studioPickerLoadingHtml(): string {
 /** Erreur de chargement de la liste (gabarit d'erreur standard du DS). */
 export function studioPickerErrorHtml(message: string): string {
   return soloCard(
-    dsErrorState("Impossible de charger vos studios", message, { label: "Réessayer", id: STUDIO_PICKER_RETRY_ID }),
+      dsErrorState("Impossible de charger vos studios", message, { label: "Réessayer", id: STUDIO_PICKER_RETRY_ID })
+      .replace("<h3>", "<h1>")
+      .replace("</h3>", "</h1>"),
   );
 }
 
@@ -211,7 +213,7 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
           return;
         }
         if (submit !== null) submit.disabled = false;
-        if (msg !== null) msg.textContent = describeError(error);
+        if (msg !== null) msg.textContent = userError(error);
       });
   });
   // Limite : « Voir l'abonnement » mène à la page réelle (fiche N3).
@@ -270,7 +272,7 @@ export async function renderStudioPicker(
     const studios = await listStudios(ctx.baseUrl);
     root.innerHTML = studios.length === 0 ? studioPickerEmptyHtml() : studioChoiceHtml(studios);
   } catch (error) {
-    root.innerHTML = studioPickerErrorHtml(describeError(error));
+    root.innerHTML = studioPickerErrorHtml(userError(error));
     root.querySelector(`#${STUDIO_PICKER_RETRY_ID}`)?.addEventListener("click", () => void reload());
     return;
   }

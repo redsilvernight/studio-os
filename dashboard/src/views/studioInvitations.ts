@@ -19,7 +19,7 @@
  * via /invitations/preview avant l'acceptation.
  */
 import { planLimitFromError, showCapacityLimit } from "./systemStates";
-import { describeError, esc } from "../ui";
+import { userError, esc } from "../ui";
 import { ApiError, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
 import {
@@ -203,6 +203,10 @@ function acceptSolo(inner: string): string {
   return `<div class="studio-solo"><section class="ds-card studio-solo-card studio-solo-card--accept" aria-label="Invitation">${inner}</section></div>`;
 }
 
+function acceptErrorHtml(title: string, message: string, action?: Parameters<typeof dsErrorState>[2]): string {
+  return acceptSolo(dsErrorState(title, message, action).replace("<h3>", "<h1>").replace("</h3>", "</h1>"));
+}
+
 /** État « Acceptation · chargement ». */
 export function invitationAcceptLoadingHtml(): string {
   return acceptSolo(`<h1>Vérification de l'invitation…</h1>${dsSkeleton(3)}`);
@@ -332,7 +336,7 @@ function wireInviteForm(root: HTMLElement, ctx: StudioInvitationsContext, state:
         }
         const msg = form.querySelector<HTMLElement>("[data-invite-msg]");
         if (send !== null) send.disabled = false;
-        if (msg !== null) msg.textContent = describeError(error);
+        if (msg !== null) msg.textContent = userError(error);
       });
   });
   form.querySelector("[data-invite-limit-subscribe]")?.addEventListener("click", () => {
@@ -381,7 +385,7 @@ function wirePendingRows(root: HTMLElement, ctx: StudioInvitationsContext, state
         await reloadPending(root, ctx, state);
       } catch (error) {
         button.disabled = false;
-        dsNotify(describeError(error), "danger");
+        dsNotify(userError(error), "danger");
       }
     });
   });
@@ -397,7 +401,7 @@ function wirePendingRows(root: HTMLElement, ctx: StudioInvitationsContext, state
         })
         .catch((error: unknown) => {
           button.disabled = false;
-          dsNotify(describeError(error), "danger");
+          dsNotify(userError(error), "danger");
         });
     });
   });
@@ -438,7 +442,7 @@ export async function renderStudioInvitations(root: HTMLElement, ctx: StudioInvi
   try {
     resolved = await resolveInvitationStudio(ctx.baseUrl);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitations indisponibles", describeError(error), { label: "Réessayer", href: "#/studios/invitations" });
+    root.innerHTML = dsErrorState("Invitations indisponibles", userError(error), { label: "Réessayer", href: "#/studios/invitations" });
     return;
   }
   if (resolved === null) {
@@ -451,7 +455,7 @@ export async function renderStudioInvitations(root: HTMLElement, ctx: StudioInvi
   try {
     invitations = await listStudioInvitations(ctx.baseUrl, resolved.studioId);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitations indisponibles", describeError(error), { label: "Réessayer", href: "#/studios/invitations" });
+    root.innerHTML = dsErrorState("Invitations indisponibles", userError(error), { label: "Réessayer", href: "#/studios/invitations" });
     return;
   }
   const state: InvitePageState = {
@@ -546,7 +550,10 @@ function stringDetail(error: ApiError, key: string): string | undefined {
 export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: string }, route: InvitationAcceptRoute): Promise<void> {
   root.innerHTML = invitationAcceptLoadingHtml();
   if (route.token === null || route.token === "") {
-    root.innerHTML = dsErrorState("Lien d'invitation incomplet", "Ouvrez le lien reçu par e-mail : il contient votre invitation.");
+    root.innerHTML = acceptErrorHtml("Lien d'invitation incomplet", "Ouvrez le lien reçu par e-mail : il contient votre invitation.", {
+      label: "Voir mes studios",
+      href: "#/studios",
+    });
     return;
   }
   const token = route.token;
@@ -554,7 +561,7 @@ export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: 
   try {
     preview = await previewInvitation(ctx.baseUrl, token);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitation impossible", describeError(error), {
+    root.innerHTML = acceptErrorHtml("Invitation impossible", userError(error), {
       label: "Réessayer",
       id: "invitation-accept-retry",
     });
@@ -614,7 +621,7 @@ export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: 
           return;
         }
         acceptButton.disabled = false;
-        root.innerHTML = dsErrorState("Invitation impossible", describeError(error), {
+        root.innerHTML = acceptErrorHtml("Invitation impossible", userError(error), {
           label: "Réessayer",
           id: "invitation-accept-retry",
         });

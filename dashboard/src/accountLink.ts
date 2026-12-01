@@ -4,7 +4,9 @@
  * Emailed links are `<base>/verify-email#token=…`, `<base>/reset-password#token=…`
  * (services/accounts.py) and `<base>/invitations#token=…` (services/studios.py):
  * the secret lives in the fragment, never sent to a server. The caller reads it once, then
- * replaces the URL with `scrubbedPath()` so it never stays in history.
+ * replaces the URL with `scrubbedPath()` so it never stays in history. Exception:
+ * an invitation secret moves to the in-app `#/invitations/accept/…` route, which
+ * has to survive the login.
  */
 type AccountLinkKind = "verify" | "reset" | "invitation";
 

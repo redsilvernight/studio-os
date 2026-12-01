@@ -68,7 +68,7 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
   },
   registration_quota: {
     title: "Trop de demandes",
-    message: "La limite d'inscriptions depuis cette connexion est atteinte. Réessayez plus tard : l'attente peut durer jusqu'à une heure.",
+    message: "La limite d'inscriptions est atteinte. Réessayez plus tard : l'attente peut durer jusqu'à une heure.",
   },
   invalid_input: {
     title: "Informations refusées",

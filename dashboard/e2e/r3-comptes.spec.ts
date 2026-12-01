@@ -25,12 +25,15 @@ async function login(page: Page): Promise<void> {
   await page.locator("#login-form button[type=submit]").click();
 }
 
-test("lien d'invitation reçu par e-mail : secret retiré, message et action", async ({ page }) => {
+test("lien d'invitation reçu par e-mail : adresse interne, contexte conservé, message", async ({ page }) => {
   await stub(page, [], "used");
   await page.goto("/invitations#token=secret-e2e");
   await expect(page.getByTestId("login-invitation")).toContainText("déjà été utilisée");
   expect(page.url()).toMatch(/\/#\/invitations\/accept\/secret-e2e$/);
   expect(await violations(page)).toEqual([]);
+  await page.getByRole("link", { name: "Créer un compte" }).click();
+  await page.getByRole("link", { name: "Déjà un compte ? Se connecter" }).click();
+  await expect(page.getByTestId("login-invitation")).toContainText("déjà été utilisée");
   await login(page);
   await expect(page.locator("#view")).toContainText("Cette invitation a déjà été utilisée");
   expect(await violations(page)).toEqual([]);
@@ -59,5 +62,17 @@ test("écrans studio à 375 px : pas de débordement, axe sans violation", async
   await expect(page.locator("[data-studio-create-form]")).toBeVisible();
   await expect(page.locator("#view")).not.toContainText("slug");
   expect(await overflow()).toBeLessThanOrEqual(0);
+  expect(await violations(page)).toEqual([]);
+});
+
+test("serveur injoignable après connexion : aucun détail technique, titre et action", async ({ page }) => {
+  await stub(page, [], "valid");
+  await page.route("**/api/v1/invitations/preview", (route) => route.abort());
+  await page.goto("/#/invitations/accept/secret-e2e");
+  await login(page);
+  const view = page.locator("#view");
+  await expect(view).toContainText("Impossible de joindre le serveur");
+  await expect(view).not.toContainText("fetch");
+  await expect(view.getByRole("button", { name: "Réessayer" })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });

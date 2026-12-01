@@ -770,6 +770,9 @@ function mountShell(): void {
   void render();
 }
 
+/** Invitation à reprendre au retour d'un écran public (inscription, récupération). */
+let pendingInvitationHash: string | null = null;
+
 function mountLogin(notice?: string, sessionEnded = false): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
@@ -795,6 +798,7 @@ function mountLogin(notice?: string, sessionEnded = false): void {
       desktop: getDesktopShell() !== null,
       onServerChange: () => void mountLogin(),
       onAccountAction: (action) => {
+        pendingInvitationHash = parseRoute(location.hash).name === "invitationAccept" ? location.hash : null;
         history.replaceState(null, "", PUBLIC_HASH[action]);
         mountPublic({ name: action });
       },
@@ -826,7 +830,10 @@ async function announceInvitation(app: HTMLElement): Promise<void> {
     button.type = "button";
     button.className = "login-reveal";
     button.textContent = "Réessayer";
-    button.addEventListener("click", () => mountLogin());
+    button.addEventListener("click", () => {
+      notice.remove();
+      void announceInvitation(app);
+    });
     notice.append(" ", button);
   }
   title.after(notice);
@@ -845,7 +852,9 @@ function mountPublic(screen: PublicScreen): void {
     client: createApiClient(resolveApiUrl(apiBaseUrl())),
     go: mountPublic,
     toLogin: () => {
-      if (publicHashScreen(location.hash) !== null) history.replaceState(null, "", location.pathname);
+      if (publicHashScreen(location.hash) !== null) {
+        history.replaceState(null, "", location.pathname + (pendingInvitationHash ?? ""));
+      }
       mountLogin();
     },
   });
