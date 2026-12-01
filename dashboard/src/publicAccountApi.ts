@@ -14,6 +14,7 @@ export type AccountErrorKind =
   | "password_recovery_unavailable"
   | "invalid_or_expired_token"
   | "rate_limited"
+  | "registration_quota"
   | "invalid_input"
   | "conflict"
   | "network"
@@ -34,6 +35,9 @@ export function classifyAccountError(status: number, body: unknown): AccountErro
   if (code === "registration_unavailable" || code === "password_recovery_unavailable" || code === "invalid_or_expired_token") {
     return code;
   }
+  // A reused emailed link replayed with other values: the link is spent.
+  if (code === "idempotency_key_payload_mismatch") return "invalid_or_expired_token";
+  if (code === "registration_rate_limited") return "registration_quota";
   if (status === 429) return "rate_limited";
   if (status === 409) return "conflict";
   if (status === 422) return "invalid_input";

@@ -242,7 +242,7 @@ export function invitationExpiredHtml(inviterName?: string): string {
   return acceptSolo(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
-      `<h3>Cette invitation a expiré</h3>` +
+      `<h1>Cette invitation a expiré</h1>` +
       `<p>Elle n'était valable que 7 jours. Demandez à ${who} de vous en envoyer une nouvelle.</p>` +
       `<div class="studio-actions">${primary}${secondary}</div></div>`,
   );
@@ -258,7 +258,7 @@ export function invitationUsedHtml(studioName?: string, studioId?: string): stri
       ? `<a class="ds-btn ds-btn--primary" href="#/studios">Voir mes studios</a>`
       : `<button type="button" class="ds-btn ds-btn--primary" data-open-accepted-studio="${esc(studioId)}">Ouvrir ${name}</button>`;
   return acceptSolo(
-    bannerHtml(
+    `<h1 class="ds-sr-only">Invitation</h1>` + bannerHtml(
       "info",
       "Cette invitation a déjà été utilisée",
       `${studioId === undefined || studioId === "" ? "Vous en êtes déjà membre" : `Vous êtes déjà membre de ${name}`} : rien d'autre à faire.` +
@@ -503,7 +503,7 @@ export function invitationUnknownHtml(): string {
   return acceptSolo(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
-      `<h3>Invitation inconnue</h3>` +
+      `<h1>Invitation inconnue</h1>` +
       `<p>Ce lien ne correspond à aucune invitation. Demandez une nouvelle invitation à la personne qui vous a invité.</p>` +
       `<div class="studio-actions"><a class="ds-btn ds-btn--primary" href="#/">Retour à Aujourd'hui</a>` +
       `<a class="ds-btn" href="#/studios">Voir mes studios</a></div></div>`,
@@ -522,7 +522,7 @@ export function invitationWrongAccountHtml(emails?: { invitedEmail?: string; cur
       ? `Cette invitation est destinée à ${esc(invitedEmail)}. Vous êtes connecté avec ${esc(currentEmail)}.`
       : `Vous êtes connecté avec un autre compte que celui visé par l'invitation.`;
   return acceptSolo(
-    bannerHtml(
+    `<h1 class="ds-sr-only">Invitation</h1>` + bannerHtml(
       "warning",
       "Cette invitation est destinée à une autre adresse",
       detail +

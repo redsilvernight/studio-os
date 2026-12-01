@@ -23,7 +23,7 @@ import { clearToken, getToken, hasToken, setToken } from "./auth";
 import { selectProject, subscribe, uiState } from "./store";
 import { loadOnboardingState, onboardingRedirect } from "./onboarding/state";
 import { loginOverlayHtml, renderLogin } from "./login";
-import { PUBLIC_HASH, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
+import { PUBLIC_HASH, invitationHash, invitationNotice, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
 import { renderPublicAccount, setInvitedEmail, type PublicScreen } from "./views/publicAccount";
 import { probeProjectAccess, renderAwaitingAccess, type ProjectAccess } from "./views/awaitingAccess";
 import { lazyView, renderViewLoadError, ViewLoadError } from "./lazyView";
@@ -773,6 +773,7 @@ function mountShell(): void {
 function mountLogin(notice?: string, sessionEnded = false): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
+  setInvitedEmail(null);
   app.innerHTML = loginOverlayHtml();
   bindShortcut();
   renderLogin(
@@ -805,17 +806,31 @@ function mountLogin(notice?: string, sessionEnded = false): void {
 /** Arrivée par un lien d'invitation sans session : dire qui invite, et quoi faire. */
 async function announceInvitation(app: HTMLElement): Promise<void> {
   const route = parseRoute(location.hash);
-  if (route.name !== "invitationAccept" || route.token === null) return;
-  const { previewInvitation } = await import("./studioLifecycleApi");
-  const preview = await previewInvitation(resolveApiUrl(apiBaseUrl()), route.token).catch(() => null);
-  const title = app.querySelector(".login-box h1");
-  if (preview?.state !== "valid" || title === null) return;
+  if (route.name !== "invitationAccept") return;
+  const box = app.querySelector(".login-box");
+  let preview: Parameters<typeof invitationNotice>[0] = { state: "incomplete" };
+  if (route.token !== null) {
+    const { previewInvitation } = await import("./studioLifecycleApi");
+    preview = await previewInvitation(resolveApiUrl(apiBaseUrl()), route.token).catch(() => null);
+  }
+  const title = box?.querySelector("h1");
+  if (box?.isConnected !== true || !title) return;
+  const { text, retry } = invitationNotice(preview);
   const notice = document.createElement("p");
   notice.className = "state";
   notice.setAttribute("role", "status");
   notice.dataset["testid"] = "login-invitation";
-  notice.textContent = `${preview.inviter_display_name ?? "Un membre"} vous invite dans ${preview.studio_name ?? "un studio"}. Connectez-vous pour accepter. Pas encore de compte ? Créez-le avec ${preview.email ?? "l'adresse invitée"} : vous rejoindrez ce studio dès la vérification de votre e-mail.`;
+  notice.textContent = text;
+  if (retry) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "login-reveal";
+    button.textContent = "Réessayer";
+    button.addEventListener("click", () => mountLogin());
+    notice.append(" ", button);
+  }
   title.after(notice);
+  if (preview?.state !== "valid") return;
   const email = preview.email ?? null;
   setInvitedEmail(email);
   const input = app.querySelector<HTMLInputElement>("#login-email");
@@ -839,6 +854,10 @@ function mountPublic(screen: PublicScreen): void {
 /** Emailed link or shareable pre-login address: mounted instead of the login. */
 function publicEntry(): PublicScreen | null {
   const link = readAccountLink(location.pathname, location.hash);
+  if (link?.kind === "invitation") {
+    history.replaceState(null, "", scrubbedPath(location.pathname) + invitationHash(link.token));
+    return null;
+  }
   if (link !== null) {
     // The secret leaves the address bar and history before anything else.
     history.replaceState(null, "", scrubbedPath(location.pathname));

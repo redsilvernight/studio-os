@@ -90,3 +90,10 @@ describe("account calls", () => {
     });
   });
 });
+
+describe("classifyAccountError: spent link and signup quota", () => {
+  it("tells them apart from a pending request and a short throttle", () => {
+    expect(classifyAccountError(409, { detail: { error_code: "idempotency_key_payload_mismatch" } })).toBe("invalid_or_expired_token");
+    expect(classifyAccountError(429, { detail: { error_code: "registration_rate_limited" } })).toBe("registration_quota");
+  });
+});

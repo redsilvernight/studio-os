@@ -24,6 +24,7 @@ import {
   validateStudioName,
 } from "../studioLifecycleFormat";
 import { setActiveStudioId } from "../studioContext";
+import { loadUiMode } from "../uiMode";
 import "./studioLifecycle.css";
 
 export interface StudioPickerContext {
@@ -41,7 +42,7 @@ export interface StudioLimitInfo {
 export const STUDIO_PICKER_RETRY_ID = "studio-picker-retry";
 
 function soloCard(inner: string): string {
-  return `<div class="studio-solo"><section class="ds-card studio-solo-card" aria-label="Studio">${inner}</section></div>`;
+  return `<div class="studio-solo"><section class="ds-card studio-solo-card" aria-label="Mes studios">${inner}</section></div>`;
 }
 
 function studioRowHtml(studio: StudioSummary): string {
@@ -72,7 +73,7 @@ export function studioChoiceHtml(studios: StudioSummary[], pendingInvitations?: 
       : `<a class="ds-btn ds-btn--ghost" href="#/studios/invitations">Voir mes invitations (${esc(String(pendingInvitations))})</a>`;
   return soloCard(
     `<h1>Choisissez un studio</h1>` +
-      `<p class="ds-list-sub">Vous appartenez à ${esc(String(studios.length))} studios.</p>` +
+      `<p class="ds-list-sub">Vous appartenez à ${esc(String(studios.length))} studio${studios.length > 1 ? "s" : ""}.</p>` +
       `<ul class="ds-list studio-rows" aria-label="Vos studios">${rows}</ul>` +
       `<div class="studio-actions"><button type="button" class="ds-btn" data-studio-create>＋ Créer un studio</button>${invitations}</div>`,
   );
@@ -128,7 +129,9 @@ export function studioCreateFormHtml(
       `<p class="ds-list-sub">Un studio réunit votre équipe, ses projets et ses fichiers. Vous en êtes propriétaire.</p>` +
       (limit !== null ? limitBannerHtml(limit) : "") +
       `<form data-studio-create-form>${nameField}${roleField}` +
-      `<p class="ds-list-sub mono studio-tech-line" data-studio-slug-preview>slug: ${esc(slug)} · plan initial: free</p>` +
+      (loadUiMode() === "expert"
+        ? `<p class="ds-list-sub mono studio-tech-line" data-studio-slug-preview>slug: ${esc(slug)} · plan initial: free</p>`
+        : "") +
       `${actions}` +
       `<div data-studio-create-msg class="ds-list-sub" role="status"></div></form>`,
   );
@@ -139,7 +142,7 @@ export function studioPickerEmptyHtml(): string {
   return soloCard(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("inbox", 40)}</span>` +
-      `<h3>Vous n'avez pas encore de studio</h3>` +
+      `<h1>Vous n'avez pas encore de studio</h1>` +
       `<p>Créez le vôtre, ou demandez à quelqu'un de vous inviter dans le sien.</p>` +
       `<div class="studio-actions"><button type="button" class="ds-btn ds-btn--primary" data-studio-create>Créer un studio</button>` +
       `<button type="button" class="ds-btn ds-btn--ghost" data-studio-invitation-link>J'ai reçu un lien d'invitation</button></div></div>`,

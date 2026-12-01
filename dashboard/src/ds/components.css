@@ -538,6 +538,7 @@ summary:focus-visible,
   font-size: var(--ds-text-2xl);
   color: var(--ds-text-faint);
 }
+.ds-empty h1,
 .ds-empty h3 {
   margin: 0;
   font-size: var(--ds-text-lg);
