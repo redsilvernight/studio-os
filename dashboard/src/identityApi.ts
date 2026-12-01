@@ -7,6 +7,7 @@
 import type { StudioClient } from "./api";
 import { getToken } from "./auth";
 import type { components } from "./openapi-schema";
+import { getActiveStudioId } from "./studioContext";
 
 export type AuthIdentity = components["schemas"]["AuthIdentity"];
 
@@ -26,6 +27,19 @@ export function fetchIdentity(client: StudioClient): Promise<AuthIdentity | null
 
 export async function isAdminIdentity(client: StudioClient): Promise<boolean> {
   return (await fetchIdentity(client))?.role === "admin";
+}
+
+/** UI hint mirroring `require_project_provisioner`: account admin/developer, or owner/admin of the active studio. */
+export async function canProvisionProjects(client: StudioClient): Promise<boolean> {
+  const role = (await fetchIdentity(client))?.role;
+  if (role === "admin" || role === "developer") return true;
+  try {
+    const { data } = await client.GET("/api/v1/studios");
+    const active = data?.find((studio) => studio.id === getActiveStudioId()) ?? data?.[0];
+    return active?.role === "owner" || active?.role === "admin";
+  } catch {
+    return false;
+  }
 }
 
 export function resetIdentityCache(): void {

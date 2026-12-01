@@ -39,7 +39,7 @@ import { dsSegmented } from "../ds/lot1";
 import { homeProjectHealth } from "./overview";
 import { loadUiMode, type UiMode } from "../uiMode";
 import { icon } from "../shell";
-import { fetchIdentity } from "../identityApi";
+import { canProvisionProjects } from "../identityApi";
 import { selectProject } from "../store";
 import { describeError, esc, fmtTime } from "../ui";
 import { sfx } from "../format";
@@ -520,8 +520,7 @@ export async function renderProjects(root: HTMLElement, ctx: { client: StudioCli
   }
   const state: ProjectsPageState = { query: "", stateFilter: "active" };
   let tasks: Task[] | null = await fetchTasks(ctx.client);
-  const identity = await fetchIdentity(ctx.client);
-  const canCreate = identity?.role === "admin" || identity?.role === "developer";
+  const canCreate = await canProvisionProjects(ctx.client);
 
   const paint = (): void => {
     root.innerHTML = projectsPageHtml({ projects, state, authed: ctx.authed, tasks, canCreate, mode: loadUiMode() });

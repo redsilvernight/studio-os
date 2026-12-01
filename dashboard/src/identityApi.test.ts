@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "./api";
 import { clearToken, setToken } from "./auth";
-import { fetchIdentity, isAdminIdentity, resetIdentityCache } from "./identityApi";
+import { canProvisionProjects, fetchIdentity, isAdminIdentity, resetIdentityCache } from "./identityApi";
 
 const identity = {
   user_id: "u1",
@@ -55,5 +55,26 @@ describe("fetchIdentity", () => {
     setToken("jwt-1");
     const { client } = clientReturning({ ok: true, data: { ...identity, role: "developer" } });
     expect(await isAdminIdentity(client)).toBe(false);
+  });
+});
+
+describe("canProvisionProjects", () => {
+  const readonly = { ...identity, role: "readonly" };
+
+  function client(studioRole: string): StudioClient {
+    const GET = vi.fn((path: string) =>
+      Promise.resolve({
+        data: path === "/api/v1/auth/me" ? readonly : [{ id: "s1", role: studioRole }],
+        response: { ok: true } as Response,
+      }),
+    );
+    return { GET } as unknown as StudioClient;
+  }
+
+  it("allows a self-registered owner of the active studio, not a member", async () => {
+    setToken("jwt-1");
+    expect(await canProvisionProjects(client("owner"))).toBe(true);
+    resetIdentityCache();
+    expect(await canProvisionProjects(client("member"))).toBe(false);
   });
 });

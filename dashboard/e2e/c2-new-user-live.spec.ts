@@ -139,9 +139,10 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     await expect(page.locator("[data-testid=awaiting-access]")).toHaveCount(0);
     await page.goto("/#/projets");
     await page.locator("#project-new").click();
-    const firstSlug = `c2-first-${randomUUID().slice(0, 6)}`;
-    await page.fill("#project-slug", firstSlug);
     await page.fill("#project-name", "C2 premier projet");
+    await page.locator('[data-wizard-pane="1"] [data-wizard-next]').click();
+    await page.locator('[data-wizard-pane="2"] [data-wizard-next]').click();
+    await page.getByRole("radio", { name: "Plus tard" }).check();
     await page.locator("#project-create-submit").click();
     await expect(page.locator("#view")).toContainText("C2 premier projet");
 
@@ -164,5 +165,6 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     expect(seen.console.join("\n")).not.toMatch(JWT_RE);
     expect(seen.csp).toEqual([]);
     expect(seen.fatal).toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
