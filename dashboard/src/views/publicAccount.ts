@@ -121,12 +121,12 @@ function termsHtml(): string {
           <span>J'accepte les ${terms} et la ${privacy}.</span></label>`;
 }
 
-function box(screen: string, title: string, body: string, back = "Retour à la connexion"): string {
+function box(screen: string, title: string, body: string, back: string | null = "Retour à la connexion"): string {
   return `<main class="login-box" data-testid="account-screen" data-screen="${screen}">
-      <h1>Studi'OS</h1>
-      <h2 class="account-title">${esc(title)}</h2>
+      <p class="login-logo">Studi'OS</p>
+      <h1 class="account-title">${esc(title)}</h1>
       ${body}
-      <p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>
+      ${back === null ? "" : `<p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>`}
       ${supportLinkHtml()}
     </main>`;
 }
@@ -237,6 +237,7 @@ function screenHtml(screen: PublicScreen): string {
         "Adresse vérifiée",
         `<p class="state" role="status">Votre compte est actif. Connectez-vous pour créer votre studio ou rejoindre celui qui vous invite.</p>
       <form data-form="login"><button type="submit">Se connecter</button></form>`,
+        null,
       );
     case "resetDone":
       return box(
@@ -244,6 +245,7 @@ function screenHtml(screen: PublicScreen): string {
         "Mot de passe modifié",
         `<p class="state" role="status">Toutes vos sessions ont été fermées. Connectez-vous avec le nouveau mot de passe.</p>
       <form data-form="login"><button type="submit">Se connecter</button></form>`,
+        null,
       );
     case "failure": {
       const text = ACCOUNT_MESSAGES[screen.kind];
@@ -265,6 +267,44 @@ function showAlert(container: HTMLElement, kind: AccountErrorKind | null, text?:
   if (alert === null) return;
   alert.textContent = text ?? (kind !== null ? ACCOUNT_MESSAGES[kind].message : "");
   alert.hidden = alert.textContent === "";
+}
+
+type FieldError = [name: string, message: string | null];
+
+/** Every invalid field gets its own message; focus goes to the first one. */
+function showFieldErrors(form: HTMLFormElement, checks: FieldError[]): boolean {
+  form.querySelectorAll("[data-field-error]").forEach((node) => node.remove());
+  form.querySelectorAll("input[aria-invalid]").forEach((input) => {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-describedby");
+  });
+  let first: HTMLInputElement | null = null;
+  for (const [name, message] of checks) {
+    const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    if (message === null || input === null) continue;
+    const error = document.createElement("p");
+    error.className = "error";
+    error.id = `account-${name}-error`;
+    error.dataset["fieldError"] = name;
+    error.textContent = message;
+    const label = input.closest("label") ?? input;
+    // The reveal button must stay right after its label.
+    const next = label.nextElementSibling;
+    (next?.matches("[data-reveal]") ? next : label).after(error);
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", error.id);
+    first ??= input;
+  }
+  first?.focus();
+  return first !== null;
+}
+
+function passwordChecks(form: HTMLFormElement): FieldError[] {
+  const password = field(form, "password");
+  return [
+    ["password", passwordProblem(password, password)],
+    ["confirmation", field(form, "confirmation") === password ? null : "Les deux mots de passe ne correspondent pas."],
+  ];
 }
 
 /** Run a submit with the button busy; terminal outcomes switch screen. */
@@ -344,10 +384,8 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     if (kind === "email" && (screen.name === "register" || screen.name === "resend" || screen.name === "forgot")) {
       const flow = screen.name;
       const email = field(form, "email").trim();
-      if (!/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 254) {
-        showAlert(container, null, "Saisissez une adresse e-mail valide.");
-        return;
-      }
+      const valid = /^[^@\s]+@[^@\s]+$/.test(email) && email.length <= 254;
+      if (showFieldErrors(form, [["email", valid ? null : "Saisissez une adresse e-mail valide."]])) return;
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {
         if (outcome.ok) deps.go({ name: "sent", flow, email });
         else fail(outcome.kind, flow);
@@ -375,20 +413,15 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     }
     if (kind === "verify" && screen.name === "verify") {
       const displayName = field(form, "display_name").trim();
-      if (displayName === "" || displayName.length > 100) {
-        showAlert(container, null, "Indiquez un nom affiché (100 caractères maximum).");
-        return;
-      }
+      const nameValid = displayName !== "" && displayName.length <= 100;
+      const accepted = form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked === true;
+      const invalid = showFieldErrors(form, [
+        ["display_name", nameValid ? null : "Indiquez un nom affiché (100 caractères maximum)."],
+        ...passwordChecks(form),
+        ["terms", accepted ? null : "Cochez la case pour accepter les conditions."],
+      ]);
+      if (invalid) return;
       const password = field(form, "password");
-      const problem = passwordProblem(password, field(form, "confirmation"));
-      if (problem !== null) {
-        showAlert(container, null, problem);
-        return;
-      }
-      if (form.querySelector<HTMLInputElement>('input[name="terms"]')?.checked !== true) {
-        showAlert(container, null, "Cochez la case pour accepter les conditions.");
-        return;
-      }
       void submitting(form, "Activation…", () =>
         verifyEmail(deps.client, { token: screen.token, password, display_name: displayName, accept_terms: true }),
       ).then((outcome) => {
@@ -398,12 +431,8 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
       return;
     }
     if (kind === "reset" && screen.name === "reset") {
+      if (showFieldErrors(form, passwordChecks(form))) return;
       const password = field(form, "password");
-      const problem = passwordProblem(password, field(form, "confirmation"));
-      if (problem !== null) {
-        showAlert(container, null, problem);
-        return;
-      }
       void submitting(form, "Enregistrement…", () => resetPassword(deps.client, { token: screen.token, new_password: password })).then(
         (outcome) => {
           if (outcome.ok) deps.go({ name: "resetDone" });

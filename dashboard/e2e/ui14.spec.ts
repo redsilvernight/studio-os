@@ -300,7 +300,7 @@ test.describe("UI-14 landmarks et titres", () => {
     const { csp, fatal } = watchErrors(page);
     await page.route("**/api/**", apiStub());
     await page.goto("/");
-    await expect(page.locator(".login-box h1")).toContainText("Studi'OS");
+    await expect(page.locator(".login-box h1")).toContainText("Content de vous revoir");
     await login(page, "#/route-inexistante-xyz");
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Cette page n'existe pas");

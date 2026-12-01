@@ -151,9 +151,9 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
         : "";
   container.innerHTML = `
     <main class="login-box">
-      <h1>Studi'OS</h1>
+      <p class="login-logo">Studi'OS</p>
       ${sessionCard}
-      <h2 class="account-title">Content de vous revoir</h2>
+      <h1 class="account-title">Content de vous revoir</h1>
       <p class="meta">Connectez-vous pour retrouver vos projets et votre équipe IA.</p>
       <form id="login-form">
         <label>Adresse e-mail
@@ -229,6 +229,10 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (errorBox !== null) errorBox.hidden = true;
+    for (const input of [emailInput, passwordInput]) {
+      input?.removeAttribute("aria-invalid");
+      input?.removeAttribute("aria-describedby");
+    }
 
     const email = emailInput?.value.trim() ?? "";
     const password = passwordInput?.value ?? "";
@@ -256,6 +260,13 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
           errorBox.append(" ", resend);
         }
         errorBox.hidden = false;
+        if (result.error === LOGIN_MESSAGES.invalid) {
+          for (const input of [emailInput, passwordInput]) {
+            input?.setAttribute("aria-invalid", "true");
+            input?.setAttribute("aria-describedby", errorBox.id);
+          }
+          emailInput?.focus();
+        }
       }
     }
   });

@@ -51,6 +51,7 @@ async function submit(root: HTMLElement): Promise<void> {
 }
 
 const screenOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-testid=account-screen]")?.dataset["screen"];
+const fieldError = (root: HTMLElement, name: string) => root.querySelector(`[data-field-error="${name}"]`)?.textContent;
 const alertText = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-testid=account-error]")?.textContent;
 const STRONG = "correct-horse-battery";
 
@@ -76,7 +77,7 @@ describe("conditions d'utilisation", () => {
     fill(h.root, { display_name: "Ada", password: STRONG, confirmation: STRONG });
     h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
     h.root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(h.root.querySelector("[data-testid=account-error]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
+    expect(h.root.querySelector("[data-field-error=terms]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
     expect(h.POST).not.toHaveBeenCalled();
   });
 });
@@ -100,7 +101,7 @@ describe("inscription", () => {
     fill(h.root, { email: "pas-une-adresse" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toBe("Saisissez une adresse e-mail valide.");
+    expect(fieldError(h.root, "email")).toBe("Saisissez une adresse e-mail valide.");
   });
 
   it("replays the same key on retry after a network error", async () => {
@@ -149,7 +150,21 @@ describe("vérification", () => {
     fill(h.root, { display_name: "Ada", password: "court", confirmation: "court" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toContain("12 caractères");
+    expect(fieldError(h.root, "password")).toContain("12 caractères");
+  });
+
+  it("shows every field error at once, linked to its field, and focuses the first", async () => {
+    const h = mount({ name: "verify", token: SECRET });
+    fill(h.root, { display_name: "", password: "court", confirmation: "autre" });
+    h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
+    await submit(h.root);
+    for (const name of ["display_name", "password", "confirmation", "terms"]) {
+      const input = h.root.querySelector(`input[name="${name}"]`)!;
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(input.getAttribute("aria-describedby")).toBe(`account-${name}-error`);
+      expect(fieldError(h.root, name)).toBeTruthy();
+    }
+    expect(document.activeElement?.getAttribute("name")).toBe("display_name");
   });
 
   it("never exposes the secret in the page, storage or console", async () => {
@@ -201,7 +216,7 @@ describe("chaque état d'erreur a un écran explicite", () => {
     fill(h.root, values);
     await submit(h.root);
     expect(screenOf(h.root)).toBe(`failure-${kind}`);
-    expect(h.root.querySelector("h2")?.textContent).toBe(ACCOUNT_MESSAGES[kind].title);
+    expect(h.root.querySelector("h1")?.textContent).toBe(ACCOUNT_MESSAGES[kind].title);
     expect(h.root.querySelector("[data-testid=account-failure]")?.textContent).toBe(ACCOUNT_MESSAGES[kind].message);
   });
 
