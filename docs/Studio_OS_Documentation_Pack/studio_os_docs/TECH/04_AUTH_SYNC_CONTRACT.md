@@ -332,9 +332,12 @@ du studio. Le `Role.ADMIN` global ne donne plus aucune portee implicite ;
 - **`is_operator`** : ouvre les seules operations d'instance (`403 resource=instance` sinon) ; jamais consulte par une clause de lecture de
   contenu (un operateur sans adhesion ne lit rien).
 - **Ecriture/provisioning** : `viewer` (ou compte `readonly`) n'ecrit jamais ;
-  creer projets/machines/users (`authz.can_provision`) : `owner`/`admin` du
-  studio actif ; le raccourci compte `developer` ne vaut que dans le studio
-  interne (un `developer` invite `member` ailleurs ne provisionne pas).
+  provisionner (`authz.can_provision` : projets, machines, users, liens de
+  depot, grilles de prix, approbation et transitions de roadmap, runtime
+  bindings `studio_default`, integration GitHub, initialisation de projet) :
+  `owner`/`admin` du studio actif ; le raccourci compte `developer` ne vaut
+  que pour un membre non `viewer` du studio interne (un `developer` invite
+  `member` ailleurs ne provisionne pas).
 - **Nouveaux comptes** (S2) : a la verification de l'e-mail, le compte
   rejoint le studio qui a invite son adresse (invitation valide en attente), sinon cree son propre studio dont
   il est `owner` (il y provisionne son premier projet sans operateur). Avant

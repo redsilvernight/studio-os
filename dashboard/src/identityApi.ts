@@ -31,14 +31,14 @@ export async function isAdminIdentity(client: StudioClient): Promise<boolean> {
 
 const INTERNAL_STUDIO_ID = "00000000-0000-0000-0000-000000000001";
 
-/** UI hint mirroring `authz.can_provision`: owner/admin of the active studio, or account developer inside the internal studio only. A suspended studio is left to the server's 409. */
+/** UI hint mirroring `authz.can_provision`: owner/admin of the active studio, or non-viewer account developer inside the internal studio only. A suspended studio is left to the server's 409. */
 export async function canProvisionProjects(client: StudioClient): Promise<boolean> {
   const role = (await fetchIdentity(client))?.role;
   try {
     const { data } = await client.GET("/api/v1/studios");
     const activeId = resolveActiveStudioId(data ?? []);
     const active = data?.find((studio) => studio.id === activeId);
-    if (role === "developer" && active?.id === INTERNAL_STUDIO_ID) return true;
+    if (role === "developer" && active?.id === INTERNAL_STUDIO_ID && active.role !== "viewer") return true;
     return active?.role === "owner" || active?.role === "admin";
   } catch {
     return false;

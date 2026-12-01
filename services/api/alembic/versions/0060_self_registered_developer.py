@@ -8,6 +8,11 @@ internal studio (since S2 sign-up never joins it, while every provisioned
 account does). Accounts registered before S2 sit in the internal studio and
 stay `readonly`.
 
+Known limit: a provisioned `readonly` account an admin removed from the
+internal studio matches the same rule and is promoted too; downgrade also
+demotes a provisioned `developer` who left the internal studio. Count the
+matching rows before applying on a populated database.
+
 Writes stay bounded by the studio role (`viewer` never writes) and provisioning
 outside the internal studio needs `owner`/`admin` (`authz.can_provision`).
 

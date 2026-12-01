@@ -273,7 +273,10 @@ async def discover_product(
         write_allowed = writer
         if spec.key == "projects":
             write_allowed = can_provision(principal)
-            restrictions.append("La création d'un projet exige un rôle owner ou admin du studio.")
+            restrictions.append(
+                "La création d'un projet exige un rôle owner ou admin du studio "
+                "(ou developer membre du studio interne)."
+            )
         if spec.key == "decisions":
             restrictions.append(
                 "Seul un admin peut accepter ou remplacer une DEC ; un agent peut proposer."

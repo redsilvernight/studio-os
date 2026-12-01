@@ -25,8 +25,8 @@ from studio_api.services.authz import (
 
 def authorize_repositories_write(principal: Principal, project_id: uuid.UUID) -> None:
     """Project then role check of a repository-link write, run ahead of any
-    lookup (DEC-0103 §12): link management is `admin`/`developer` only — a
-    `viewer` (readonly, agent) gets the same 403 for any project id."""
+    lookup (DEC-0103 §12): link management follows `can_provision` — anyone
+    else gets the same 403 for any project id."""
     ensure_project_access(principal, project_id, "write")
     if not can_provision(principal):
         raise forbidden("project_repository", "write")

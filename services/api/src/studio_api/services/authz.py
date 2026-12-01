@@ -45,12 +45,15 @@ def is_studio_manager(principal: Principal) -> bool:
 
 def can_provision(principal: Principal) -> bool:
     """Who may provision (projects, machines, users, repository links, price
-    lists): an `owner`/`admin` of the active studio. The account `developer`
-    shortcut (DEC-0012) only holds inside the internal studio: anywhere else
-    the studio role alone decides, so a self-registered `developer` invited as
-    `member` never provisions in the inviting studio (DEC-0109 amended)."""
+    lists, roadmap approval, studio runtime bindings, GitHub integration,
+    project initialization): an `owner`/`admin` of the active studio. The
+    account `developer` shortcut (DEC-0012) only holds for a non-`viewer`
+    member of the internal studio: anywhere else the studio role alone decides
+    (DEC-0442)."""
     return is_studio_manager(principal) or (
-        principal.role == Role.DEVELOPER and principal.studio_id == INTERNAL_STUDIO_ID
+        principal.role == Role.DEVELOPER
+        and principal.studio_id == INTERNAL_STUDIO_ID
+        and principal.studio_role != StudioRole.VIEWER
     )
 
 

@@ -90,6 +90,7 @@ export function dsErrorState(
   title: string,
   message: string,
   retry?: { label: string; href?: string; id?: string },
+  heading: "h1" | "h3" = "h3",
 ): string {
   let action = "";
   if (retry !== undefined) {
@@ -99,7 +100,7 @@ export function dsErrorState(
         ? `<a class="ds-btn ds-btn--primary" href="${esc(retry.href)}"${id}>${esc(retry.label)}</a>`
         : `<button class="ds-btn ds-btn--primary" type="button"${id}>${esc(retry.label)}</button>`;
   }
-  return `<div class="ds-empty ds-empty--error" role="alert"><span class="ds-empty-icon" aria-hidden="true">△</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${action}</div>`;
+  return `<div class="ds-empty ds-empty--error" role="alert"><span class="ds-empty-icon" aria-hidden="true">△</span><${heading}>${esc(title)}</${heading}><p>${esc(message)}</p>${action}</div>`;
 }
 
 /** Statut compact ou étendu : même contrat que dsStatus, point + libellé. */

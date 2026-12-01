@@ -204,7 +204,7 @@ function acceptSolo(inner: string): string {
 }
 
 function acceptErrorHtml(title: string, message: string, action?: Parameters<typeof dsErrorState>[2]): string {
-  return acceptSolo(dsErrorState(title, message, action).replace("<h3>", "<h1>").replace("</h3>", "</h1>"));
+  return acceptSolo(dsErrorState(title, message, action, "h1"));
 }
 
 /** État « Acceptation · chargement ». */

@@ -157,9 +157,7 @@ export function studioPickerLoadingHtml(): string {
 /** Erreur de chargement de la liste (gabarit d'erreur standard du DS). */
 export function studioPickerErrorHtml(message: string): string {
   return soloCard(
-      dsErrorState("Impossible de charger vos studios", message, { label: "Réessayer", id: STUDIO_PICKER_RETRY_ID })
-      .replace("<h3>", "<h1>")
-      .replace("</h3>", "</h1>"),
+    dsErrorState("Impossible de charger vos studios", message, { label: "Réessayer", id: STUDIO_PICKER_RETRY_ID }, "h1"),
   );
 }
 

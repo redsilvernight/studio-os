@@ -38,8 +38,8 @@ from studio_api.services import studios as studios_service
 from studio_api.settings import Settings
 
 SELF_REGISTERED_ROLE = "developer"
-"""DEC-0109: a self-registered User can never hold a privileged role; access
-to a project only ever comes from an admin-granted membership."""
+"""DEC-0442 (amends DEC-0109): a self-registered User writes in its studios,
+bounded by its studio role; provisioning follows `authz.can_provision`."""
 
 
 @dataclass(frozen=True)
