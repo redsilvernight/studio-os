@@ -212,6 +212,9 @@ export function apiStub(captured: Captured, options: StubOptions = {}) {
     if (url.includes("/api/v1/agents")) return json(200, d.agents);
     if (url.includes("/api/v1/sessions")) return json(200, d.sessions);
     if (url.includes("/api/v1/events")) return json(200, [d.envelope]);
+    if (method === "GET" && /\/api\/v1\/studios\/?$/.test(url)) {
+      return json(200, [{ id: "00000000-0000-0000-0000-000000000001", name: "Studio OS", slug: "studio-os", plan: "free", status: "active", role: "owner" }]);
+    }
     return json(200, []);
   };
 }

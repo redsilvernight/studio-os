@@ -332,12 +332,15 @@ du studio. Le `Role.ADMIN` global ne donne plus aucune portee implicite ;
 - **`is_operator`** : ouvre les seules operations d'instance (`403 resource=instance` sinon) ; jamais consulte par une clause de lecture de
   contenu (un operateur sans adhesion ne lit rien).
 - **Ecriture/provisioning** : `viewer` (ou compte `readonly`) n'ecrit jamais ;
-  creer projets/machines/users : `owner`/`admin` de studio ou compte
-  `developer`.
+  creer projets/machines/users (`authz.can_provision`) : `owner`/`admin` du
+  studio actif ; le raccourci compte `developer` ne vaut que dans le studio
+  interne (un `developer` invite `member` ailleurs ne provisionne pas).
 - **Nouveaux comptes** (S2) : a la verification de l'e-mail, le compte
   rejoint le studio qui a invite son adresse (invitation valide en attente), sinon cree son propre studio dont
   il est `owner` (il y provisionne son premier projet sans operateur). Avant
-  verification, aucune appartenance. Les comptes anterieurs au studio restent
+  verification, aucune appartenance. Un compte auto-inscrit est `developer`
+  (il ecrit dans ses studios, borne par son role de studio ; migration 0060
+  pour les comptes S2 existants). Les comptes anterieurs au studio restent
   rattaches au studio interne (backfill 0046).
 - **Isolation** (`ensure_project_in_studio`) : un projet/une ressource d'un
   autre studio repond `404 not_found` (comme un id inconnu) a un `owner`/

@@ -169,8 +169,6 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
             # Grant itself a project, or remove someone else from one.
             ("PUT", f"/api/v1/projects/{theirs.id}/members/{user_id}", None),
             ("DELETE", f"/api/v1/projects/{mine.id}/members/{admin_id}", None),
-            # Create a project (it would become a member of it).
-            ("POST", "/api/v1/projects", {"slug": f"c2-x-{uuid.uuid4().hex[:8]}", "name": "x"}),
             # User administration: directory, creation, state of the admin.
             ("GET", "/api/v1/users", None),
             (
@@ -185,8 +183,6 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
             # or revoking the admin's machine.
             ("POST", "/api/v1/machines", {"display_name": "x", "owner_user_id": admin_id}),
             ("POST", f"/api/v1/machines/{admin_machine_id}/revoke", None),
-            # A readonly member does not write in its own project.
-            ("POST", "/api/v1/tasks", {"project_id": str(mine.id), "title": "x"}),
         ]
         for method, path, body in attempts:
             response = await client.request(
@@ -199,7 +195,7 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
 
     # Nothing changed: same role, same single project, the admin untouched.
     me = (await client.get("/api/v1/auth/me", headers=session)).json()
-    assert me["role"] == "readonly"
+    assert me["role"] == "developer"
     projects = await client.get("/api/v1/projects", headers=session)
     assert [p["id"] for p in projects.json()] == [str(mine.id)]
     assert await _me_status(client, admin_auth_headers) == 200

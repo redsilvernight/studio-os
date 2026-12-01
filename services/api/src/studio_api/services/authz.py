@@ -43,6 +43,17 @@ def is_studio_manager(principal: Principal) -> bool:
     return principal.studio_role in STUDIO_MANAGER_ROLES
 
 
+def can_provision(principal: Principal) -> bool:
+    """Who may provision (projects, machines, users, repository links, price
+    lists): an `owner`/`admin` of the active studio. The account `developer`
+    shortcut (DEC-0012) only holds inside the internal studio: anywhere else
+    the studio role alone decides, so a self-registered `developer` invited as
+    `member` never provisions in the inviting studio (DEC-0109 amended)."""
+    return is_studio_manager(principal) or (
+        principal.role == Role.DEVELOPER and principal.studio_id == INTERNAL_STUDIO_ID
+    )
+
+
 def owns_agent(agent: AgentModel | None, machine: MachineModel) -> TypeGuard[AgentModel]:
     if agent is None:
         return False
@@ -484,10 +495,9 @@ def ensure_can_write(principal: Principal, resource: str) -> None:
 
 def ensure_can_provision(principal: Principal, resource: str) -> None:
     """`agent` gets every `developer` write except provisioning (new projects,
-    machines, users). A studio `owner`/`admin` may provision; `member` and
-    `viewer` may not."""
+    machines, users). See `can_provision`."""
     ensure_studio_writable(principal)
-    if is_studio_manager(principal) or principal.role == Role.DEVELOPER:
+    if can_provision(principal):
         return
     raise forbidden(resource, "provision")
 

@@ -52,7 +52,7 @@ async def test_self_registered_user_reaches_only_its_projects_through_its_own_ma
     session = await _jwt(client, email, PASSWORD)
 
     me = (await client.get("/api/v1/auth/me", headers=session)).json()
-    assert me["role"] == "readonly"
+    assert me["role"] == "developer"
     # « En attente d'accès » : active, but no project yet.
     assert await _project_ids(client, session) == []
 

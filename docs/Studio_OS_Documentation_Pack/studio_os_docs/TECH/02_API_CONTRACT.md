@@ -185,7 +185,7 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   `404 {"detail": {"error_code": "registration_unavailable"}}` ; les comptes
   existants ne sont pas affectes.
 - POST /auth/register — body `email` seul ; `Idempotency-Key` obligatoire
-  (`400 idempotency_key_required`). Cree un User `readonly`, `pending`, sans
+  (`400 idempotency_key_required`). Cree un User `developer`, `pending`, sans
   mot de passe ni membership ; tout autre champ (mot de passe, role, etat,
   projet, membership) est ignore. Une adresse deja `active` ou `disabled` ne
   recoit rien ; une adresse encore `pending` recoit un nouveau lien (les

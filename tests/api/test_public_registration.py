@@ -259,7 +259,7 @@ async def test_register_verify_then_login(
 
     user = await provisioning_service.get_user_by_email(db_session, email)
     assert user is not None
-    assert (user.role, user.status, user.password_hash) == ("readonly", "pending", None)
+    assert (user.role, user.status, user.password_hash) == ("developer", "pending", None)
     assert await _login(client, email, PASSWORD) == 401
 
     secret = outbox.last_secret(email)
@@ -311,7 +311,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     assert status_code == 202
     user = await provisioning_service.get_user_by_email(db_session, email)
     assert user is not None
-    assert (user.role, user.status, user.auth_version) == ("readonly", "pending", 0)
+    assert (user.role, user.status, user.auth_version) == ("developer", "pending", 0)
     assert user.password_hash is None
     injected = await client.post(
         "/api/v1/auth/verify-email",
@@ -325,7 +325,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     )
     assert injected.status_code == 200
     await db_session.refresh(user)
-    assert (user.role, user.status) == ("readonly", "active")
+    assert (user.role, user.status) == ("developer", "active")
     memberships = await db_session.execute(
         select(func.count())
         .select_from(ProjectMembershipModel)
@@ -334,7 +334,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     assert memberships.scalar_one() == 0
     headers = await _jwt(client, email, PASSWORD)
     me = await client.get("/api/v1/auth/me", headers=headers)
-    assert me.json()["role"] == "readonly"
+    assert me.json()["role"] == "developer"
     denied = await client.post(
         "/api/v1/users",
         json={"display_name": "X", "email": _email(), "role": "admin"},

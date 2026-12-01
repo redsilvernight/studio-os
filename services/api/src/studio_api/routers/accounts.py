@@ -213,7 +213,7 @@ _ABUSE_ERRORS: ErrorResponses = {
     status_code=status.HTTP_202_ACCEPTED,
     description=(
         "Public self-registration, only when the instance enables it. Body: the "
-        "address only. Creates a `pending` `readonly` User without password nor "
+        "address only. Creates a `pending` `developer` User without password nor "
         "project membership and e-mails a single-use verification link; the "
         "password and display name are chosen when that link is consumed. The "
         "answer is identical whether or not the address already has an account. "
