@@ -68,6 +68,7 @@ describe("login", () => {
     expect(error.textContent).toBe(LOGIN_MESSAGES.unreachableWeb);
     const button = root.querySelector<HTMLButtonElement>("#login-form button[type=submit]")!;
     expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
     expect(getToken()).toBeNull();
   });
 

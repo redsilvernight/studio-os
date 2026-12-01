@@ -250,6 +250,7 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       if (submit !== null) {
         submit.disabled = false;
         submit.textContent = "Se connecter";
+        if (document.activeElement === document.body) submit.focus();
       }
       if (errorBox !== null) {
         const text = document.createElement("span");
