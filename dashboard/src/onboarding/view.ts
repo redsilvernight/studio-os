@@ -274,10 +274,12 @@ async function paintBienvenue(
   root.innerHTML = layout(session, step, "bienvenue", body);
   root.querySelector<HTMLButtonElement>("[data-action=start]")?.addEventListener("click", (event) => {
     if (!lockButton(event.currentTarget as HTMLButtonElement, "Vérification…")) return;
-    void posteReady(platform).then((ready) => {
-      go(session, ready ? "studio" : "connexion");
-      return again();
-    });
+    void posteReady(platform)
+      .catch(() => false)
+      .then((ready) => {
+        go(session, ready ? "studio" : "connexion");
+        return again();
+      });
   });
   root.querySelector("[data-action=explore]")?.addEventListener("click", () => {
     session.state = { ...session.state, status: "skipped" };
@@ -664,6 +666,7 @@ async function paintStudio(
   root.innerHTML = layout(session, step, "studio", body);
   const input = root.querySelector<HTMLInputElement>("#studio-name-input");
   input?.addEventListener("input", () => {
+    input.removeAttribute("aria-invalid");
     const slug = root.querySelector("[data-testid=studio-slug]");
     if (slug) slug.textContent = `adresse : #/studios/${studioSlugify(input.value)}`;
   });
@@ -674,7 +677,7 @@ async function paintStudio(
     void again();
   });
   root.querySelector("[data-action=prev]")?.addEventListener("click", () => {
-    go(session, previousStep("studio") ?? "connexion");
+    go(session, "bienvenue");
     void again();
   });
   root.querySelector<HTMLFormElement>("[data-testid=studio-form]")?.addEventListener("submit", (event) => {
@@ -784,7 +787,7 @@ async function paintInviter(
     if (!lockButton(submit, "Envoi…")) return;
     field?.removeAttribute("aria-invalid");
     const failed: string[] = [];
-    let reason = "";
+    const reasons = new Set<string>();
     void emails
       .reduce(
         (chain, email) =>
@@ -793,7 +796,7 @@ async function paintInviter(
               () => undefined,
               (error: unknown) => {
                 failed.push(email);
-                reason = planLimitFromError(error) !== null ? "plus de place libre dans ce studio." : userError(error);
+                reasons.add(planLimitFromError(error) !== null ? "plus de place libre dans ce studio." : userError(error));
               },
             ),
           ),
@@ -809,7 +812,7 @@ async function paintInviter(
         const plural = failed.length > 1 ? "s" : "";
         setFeedback(
           root,
-          `<p class="ds-field-error">${esc(`${failed.length} invitation${plural} non envoyée${plural} : ${reason}`)}</p>`,
+          `<p class="ds-field-error">${esc(`${failed.length} invitation${plural} non envoyée${plural} : ${[...reasons].join(" ; ")}`)}</p>`,
         );
       });
   });
