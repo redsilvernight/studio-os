@@ -57,9 +57,9 @@ describe("onboarding view", () => {
   it("marks progress without relying on color alone", async () => {
     const { platform } = rig();
     const root = document.createElement("main");
-    await renderOnboarding(root, platform, emptySession({ schema: 1, status: "in_progress", current: "verification" }));
+    await renderOnboarding(root, platform, emptySession({ schema: 1, status: "in_progress", current: "studio" }));
     const current = root.querySelector('[aria-current="step"]');
-    expect(current?.textContent).toContain("Vérification");
+    expect(current?.textContent).toContain("Créer votre studio");
     expect(root.querySelector("[data-testid=onboarding-progress]")).not.toBeNull();
     expect(root.textContent).not.toMatch(/Projet|Dossier|Mémoire|Assistant IA/);
   });
@@ -103,7 +103,7 @@ describe("onboarding view", () => {
     const root = document.createElement("main");
     document.body.append(root);
     await renderOnboarding(root, platform, emptySession({ schema: 1, status: "in_progress", current: "final" }));
-    expect(root.textContent).toContain("Votre poste est prêt");
+    expect(root.textContent).toContain("Votre studio est prêt");
     expect(root.querySelector("[data-testid=onboarding-error]")).toBeNull();
     // No obligation: finish is enabled with no folder, and Workspaces is one click away.
     expect(root.querySelector<HTMLButtonElement>("[data-action=finish]")!.disabled).toBe(false);
