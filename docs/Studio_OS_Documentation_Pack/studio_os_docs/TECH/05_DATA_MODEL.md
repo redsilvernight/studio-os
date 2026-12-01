@@ -213,7 +213,8 @@ invitation pour la meme adresse expire la precedente.
 
 `POST /invitations/preview` (public, non consommante) ne renvoie que
 `state` (`valid|expired|used|unknown`), le nom du studio, le role invite et le
-nom d'affichage de l'inviteur — tous nuls si le secret est inconnu. Les
+nom d'affichage de l'inviteur — tous nuls si le secret est inconnu — ainsi que
+l'adresse invitee (`email`), uniquement quand `state` vaut `valid`. Les
 gestionnaires du studio (`owner`/`admin`) invitent et listent/revoquent les
 invitations ; seul `owner` transfere la propriete (le cede en `admin` dans le
 meme commit, donc jamais zero owner). `GET /studios/{id}/members` est lisible
@@ -935,3 +936,8 @@ phase/etape/lien est celle de sa **creation** (une edition est attribuee par la 
 Fixé à la création par une session utilisateur JWT ; attribution via
 `requested_by_user_id` et `created_at`. Une nouvelle tentative repart à false.
 La migration est réversible ; aucune donnée existante n’est autorisée par défaut.
+
+## Acceptation des conditions (migration Alembic `0059`)
+
+`users.terms_accepted_at` : horodatage nullable, pose par `verify-email` quand
+`accept_terms` vaut true. Aucune valeur retroactive. Reversible.

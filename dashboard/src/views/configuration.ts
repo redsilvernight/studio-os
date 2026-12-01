@@ -369,7 +369,7 @@ function runtimesEmptyHtml(): string {
   return dsEmptyState(
     "Aucun moteur IA enregistré",
     "Un moteur IA décrit comment exécuter un modèle : outil, fournisseur et modèle, éventuellement sur un poste. " +
-      "Aucun n'est encore déclaré pour ce jeton — utilisez « Déclarer un moteur IA » ci-dessous.",
+      "Aucun n'est encore déclaré pour votre compte — utilisez « Déclarer un moteur IA » ci-dessous.",
   );
 }
 
@@ -407,7 +407,7 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour lire et configurer vos moteurs IA.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos moteurs IA.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
@@ -637,7 +637,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour consulter ce moteur IA.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour consulter ce moteur IA.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
@@ -904,7 +904,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour lire et configurer vos bindings.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos bindings.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
@@ -1119,7 +1119,7 @@ export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationC
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour lire la configuration de projet.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire la configuration de projet.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}${dsSkeleton(3)}</div>`;
@@ -1264,7 +1264,7 @@ async function projectOverridesHtml(ctx: ConfigurationContext, projectId: string
   return (
     section("Versions personnalisées de projet", "Épinglage explicite pour ce projet.", overrides, "Aucun override de projet.") +
     section("Défauts de projet", "Repli pour ce projet, distinct d'un override.", defaults, "Aucun défaut de projet.") +
-    section("Défauts de studio", "Affichés uniquement si le serveur les renvoie pour ce jeton.", studioDefaults, "Aucun défaut de studio visible.") +
+    section("Défauts de studio", "Affichés uniquement si le serveur les renvoie pour votre compte.", studioDefaults, "Aucun défaut de studio visible.") +
     `<p><a href="#/reglages/avance/inspecteur">Ouvrir l'Diagnostic</a> pour voir quel niveau gagne réellement pour une AgentDefinition donnée.</p>`
   );
 }

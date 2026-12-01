@@ -965,7 +965,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   if (!ctx.authed) {
     root.innerHTML =
       decisionsPageHeader(ctx.projectId) +
-      dsEmptyState(UI_LABEL.signIn, "Saisissez votre jeton machine pour charger la file d'examen et les décisions.");
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger la file d'examen et les décisions.");
     return;
   }
 
@@ -1407,7 +1407,7 @@ function bindDecisionForm(
 
     if (!isUuid(proposerId)) {
       if (msg !== null) {
-        msg.textContent = "Création impossible : votre jeton ne porte pas d'identifiant utilisateur.";
+        msg.textContent = "Création impossible : cette connexion n'est pas liée à un compte utilisateur.";
         if (msg instanceof HTMLElement) focusDsErrorBox(msg);
       }
       return;

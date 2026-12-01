@@ -727,7 +727,7 @@ export async function renderAgents(root: HTMLElement, ctx: AgentsContext): Promi
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="agents">${dsPageHeader("Équipe IA", "Vos collaborateurs logiciels.")}` +
-      dsEmptyState("Connectez-vous pour voir les agents", "Saisissez votre jeton machine pour charger les agents.") +
+      dsEmptyState("Connectez-vous pour voir les agents", "Connectez-vous pour charger les agents.") +
       `</div>`;
     return;
   }
@@ -800,7 +800,7 @@ export function agentNotFoundHtml(id: string): string {
   return (
     `${dsPageHeader("Agent introuvable", "")}` +
     `<p><a href="#/equipe-ia">← Retour aux agents</a></p>` +
-    dsEmptyState("Agent introuvable", `Cet agent n'apparaît pas parmi les agents chargés. Il a peut-être été révoqué, ou votre jeton ne le voit pas.`)
+    dsEmptyState("Agent introuvable", `Cet agent n'apparaît pas parmi les agents chargés. Il a peut-être été révoqué, ou votre compte ne le voit pas.`)
   );
 }
 
@@ -1014,7 +1014,7 @@ export async function renderAgentDetail(root: HTMLElement, ctx: AgentsContext, i
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="agents">${dsPageHeader(UI_LABEL.agent, "")}` +
-      dsEmptyState("Connectez-vous pour voir cet agent", "Saisissez votre jeton machine pour charger les agents.") +
+      dsEmptyState("Connectez-vous pour voir cet agent", "Connectez-vous pour charger les agents.") +
       `</div>`;
     return;
   }

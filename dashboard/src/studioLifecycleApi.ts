@@ -99,6 +99,8 @@ export interface InvitationPreview {
   studio_name: string | null;
   role: StudioRole | null;
   inviter_display_name: string | null;
+  /** Adresse invitée, fournie seulement tant que le lien est valide. */
+  email?: string | null;
 }
 
 /** POST /studios/{id}/exports : l'export démarre, le lien arrive plus tard. */

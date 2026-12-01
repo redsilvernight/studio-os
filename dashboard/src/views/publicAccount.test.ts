@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import type { AccountErrorKind } from "../publicAccountApi";
-import { ACCOUNT_MESSAGES, renderPublicAccount, type PublicScreen, type TerminalKind } from "./publicAccount";
+import { ACCOUNT_MESSAGES, renderPublicAccount, setInvitedEmail, type PublicScreen, type TerminalKind } from "./publicAccount";
 
 const SECRET = "s3cr3t-verification-token-0123456789";
 
@@ -41,6 +41,8 @@ function fill(root: HTMLElement, values: Record<string, string>): void {
     if (input === null) throw new Error(`missing input ${name}`);
     input.value = value;
   }
+  const terms = root.querySelector<HTMLInputElement>('input[name="terms"]');
+  if (terms !== null) terms.checked = true;
 }
 
 async function submit(root: HTMLElement): Promise<void> {
@@ -59,6 +61,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("conditions d'utilisation", () => {
+  it("locks the address given by the invitation", () => {
+    setInvitedEmail("lucie@example.com");
+    const input = mount({ name: "register" }).root.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect([input.value, input.readOnly]).toEqual(["lucie@example.com", true]);
+    setInvitedEmail(null);
+  });
+
+  it("refuses to activate the account until the box is ticked", () => {
+    const h = mount({ name: "verify", token: SECRET });
+    fill(h.root, { display_name: "Ada", password: STRONG, confirmation: STRONG });
+    h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
+    h.root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(h.root.querySelector("[data-testid=account-error]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
+    expect(h.POST).not.toHaveBeenCalled();
+  });
 });
 
 describe("inscription", () => {
@@ -80,7 +100,7 @@ describe("inscription", () => {
     fill(h.root, { email: "pas-une-adresse" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toBe("Saisissez une adresse email valide.");
+    expect(alertText(h.root)).toBe("Saisissez une adresse e-mail valide.");
   });
 
   it("replays the same key on retry after a network error", async () => {
@@ -119,7 +139,7 @@ describe("vérification", () => {
     fill(h.root, { display_name: "  Ada  ", password: STRONG, confirmation: STRONG });
     await submit(h.root);
     expect(h.POST).toHaveBeenCalledWith("/api/v1/auth/verify-email", {
-      body: { token: SECRET, password: STRONG, display_name: "Ada" },
+      body: { token: SECRET, password: STRONG, display_name: "Ada", accept_terms: true },
     });
     expect(screenOf(h.root)).toBe("verified");
   });

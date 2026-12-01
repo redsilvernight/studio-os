@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getActiveStudio,
   getStudios,
+  forgetStudioChoice,
   resetStudioStoreForTests,
   selectStudio,
   setStudios,
@@ -72,6 +73,14 @@ describe("sélection unique", () => {
     setStudios([A, B]);
     expect(getActiveStudioId()).toBe("a");
     setStudios([SINGLE_STUDIO_FALLBACK]);
+    expect(getActiveStudioId()).toBeNull();
+  });
+});
+
+describe("forgetStudioChoice", () => {
+  it("forgets the studio so the next login asks again", () => {
+    setActiveStudioId("studio-a");
+    forgetStudioChoice();
     expect(getActiveStudioId()).toBeNull();
   });
 });

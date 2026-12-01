@@ -250,7 +250,10 @@ describe("shellHtml (P03-shell)", () => {
     expect(parse(shellHtml(parseRoute("#/"), true)).querySelector(".app-me #token-clear")).not.toBeNull();
     const anon = parse(shellHtml(parseRoute("#/"), false));
     expect(anon.querySelector("#token-clear")).toBeNull();
-    expect(anon.querySelector(".app-me #token-input")).not.toBeNull();
+    expect(anon.querySelector(".app-me #shell-login")).not.toBeNull();
+    expect(anon.querySelector("#token-input")).toBeNull();
+    const expert = parse(shellHtml(parseRoute("#/"), false, false, "expert"));
+    expect(expert.querySelector(".app-me #token-input")).not.toBeNull();
   });
 
   it("repaints the status and its action in place, never duplicating them (P03-status)", () => {

@@ -485,7 +485,7 @@ async function fetchProjects(client: StudioClient): Promise<Project[]> {
 export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) +
-      dsEmptyState(UI_LABEL.signIn, "Saisissez votre jeton machine pour charger le vault.");
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger le vault.");
     return;
   }
   root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) + dsSkeleton(4);
@@ -711,7 +711,7 @@ export async function renderVaultDetail(
 ): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) +
-      dsEmptyState(UI_LABEL.signIn, "Saisissez votre jeton machine pour lire cette note.");
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour lire cette note.");
     return;
   }
   root.innerHTML = dsPageHeader(UI_LABEL.vault, "") + dsSkeleton(4);

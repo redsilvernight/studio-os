@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { UI_MODE_STORAGE_KEY } from "./uiMode";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToken, clearToken } from "./auth";
 import { LOGIN_MESSAGES, renderLogin } from "./login";
@@ -131,5 +132,23 @@ describe("login (Desktop)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(root.querySelector("#login-error")?.textContent).toContain("Serveur injoignable");
     expect(getToken()).toBeNull();
+  });
+});
+
+describe("code d'appareil (mode Expert)", () => {
+  afterEach(() => localStorage.clear());
+
+  it("is absent in Simple mode, and never names a machine token", () => {
+    const root = document.createElement("div");
+    renderLogin(root, () => {});
+    expect(root.querySelector("#login-device-toggle")).toBeNull();
+    expect(root.textContent).not.toMatch(/jeton/i);
+  });
+
+  it("is offered under the form in Expert mode", () => {
+    localStorage.setItem(UI_MODE_STORAGE_KEY, "expert");
+    const root = document.createElement("div");
+    renderLogin(root, () => {});
+    expect(root.querySelector("#login-device-toggle")).not.toBeNull();
   });
 });

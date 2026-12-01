@@ -71,6 +71,7 @@ class TokenBody(BaseModel):
 class VerifyEmailRequest(TokenBody):
     password: NewPassword
     display_name: str = Field(..., min_length=1, max_length=100)
+    accept_terms: bool = False
 
     @field_validator("display_name")
     @classmethod
@@ -313,7 +314,11 @@ async def verify_email(
         payload.token,
         "POST /auth/verify-email",
         lambda: accounts_service.verify_email(
-            session, payload.token, payload.password, payload.display_name
+            session,
+            payload.token,
+            payload.password,
+            payload.display_name,
+            payload.accept_terms,
         ),
     )
 

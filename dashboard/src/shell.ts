@@ -321,7 +321,9 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     .join("");
   const account = authed
     ? `<button class="app-iconbtn app-logout" type="button" id="token-clear" aria-label="Se déconnecter" title="Se déconnecter">${icon("logout")}</button>`
-    : `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Jeton machine</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Jeton machine (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`;
+    : mode === "expert"
+      ? `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Code d'appareil</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Code d'appareil (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`
+      : `<div class="app-tokenrow"><button class="app-tokenbtn" type="button" id="shell-login">Se connecter</button></div>`;
   return `<a class="ds-skip-link" href="#view">Aller au contenu</a>
 <div class="app-shell">
   <div class="app-scrim" id="app-scrim" hidden></div>

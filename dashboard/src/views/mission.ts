@@ -288,7 +288,7 @@ export async function renderMissionInto(root: HTMLElement, ctx: MissionViewConte
     root.innerHTML = panelHtml(
       dsStateHtml("empty", {
         title: "Connectez-vous pour voir les exécutions",
-        message: "Saisissez votre jeton machine pour charger les exécutions du projet.",
+        message: "Connectez-vous pour charger les exécutions du projet.",
       }),
     );
     return;

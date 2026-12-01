@@ -128,6 +128,7 @@ class InvitationPreviewResponse(BaseModel):
     studio_name: str | None = None
     role: str | None = None
     inviter_display_name: str | None = None
+    email: str | None = None
 
 
 class InvitationAcceptRequest(BaseModel):
@@ -449,6 +450,7 @@ async def preview_invitation(
         studio_name=preview.studio_name,
         role=preview.role,
         inviter_display_name=preview.inviter_display_name,
+        email=preview.email,
     )
 
 

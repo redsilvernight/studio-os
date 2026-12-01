@@ -371,3 +371,9 @@ table + form, .editor + form { margin-top: 12px; }
 .login-server { margin-top: 12px; }
 .login-server form { margin: 8px 0; }
 .login-server .ds-btn { width: auto; }
+
+.login-steps { display: grid; gap: 2px; margin: 8px 0; padding-left: 18px; font-size: 12px; color: var(--ds-text-muted); }
+.login-steps [aria-current="step"] { font-weight: 700; color: inherit; text-decoration: underline; }
+.login-box .login-reveal { justify-self: start; background: none; border: 0; padding: 4px 0; margin: 0; width: auto; min-height: 24px; color: inherit; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.login-box label.login-check { display: flex; gap: 8px; align-items: flex-start; }
+.login-box label.login-check input { width: auto; margin: 2px 0 0; }

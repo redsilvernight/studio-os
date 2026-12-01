@@ -49,6 +49,13 @@ export function subscribeStudios(listener: (active: Studio | null) => void): () 
   return () => listeners.delete(listener);
 }
 
+/** Déconnexion : la prochaine connexion redemandera le studio (fiche N1). */
+export function forgetStudioChoice(): void {
+  activeId = null;
+  setActiveStudioId(null);
+  setLastStudioId(null);
+}
+
 /** Remise à zéro pour les tests. */
 export function resetStudioStoreForTests(): void {
   studios = [];
