@@ -7,7 +7,7 @@
 import type { StudioClient } from "./api";
 import { getToken } from "./auth";
 import type { components } from "./openapi-schema";
-import { getActiveStudioId } from "./studioContext";
+import { resolveActiveStudioId } from "./studioContext";
 
 export type AuthIdentity = components["schemas"]["AuthIdentity"];
 
@@ -29,13 +29,14 @@ export async function isAdminIdentity(client: StudioClient): Promise<boolean> {
   return (await fetchIdentity(client))?.role === "admin";
 }
 
-/** UI hint mirroring `require_project_provisioner`: account admin/developer, or owner/admin of the active studio. */
+/** UI hint mirroring `require_project_provisioner`: account developer, or owner/admin of the active studio. A suspended studio is left to the server's 409. */
 export async function canProvisionProjects(client: StudioClient): Promise<boolean> {
   const role = (await fetchIdentity(client))?.role;
-  if (role === "admin" || role === "developer") return true;
+  if (role === "developer") return true;
   try {
     const { data } = await client.GET("/api/v1/studios");
-    const active = data?.find((studio) => studio.id === getActiveStudioId()) ?? data?.[0];
+    const activeId = resolveActiveStudioId(data ?? []);
+    const active = data?.find((studio) => studio.id === activeId);
     return active?.role === "owner" || active?.role === "admin";
   } catch {
     return false;

@@ -59,22 +59,26 @@ describe("fetchIdentity", () => {
 });
 
 describe("canProvisionProjects", () => {
-  const readonly = { ...identity, role: "readonly" };
-
-  function client(studioRole: string): StudioClient {
-    const GET = vi.fn((path: string) =>
-      Promise.resolve({
-        data: path === "/api/v1/auth/me" ? readonly : [{ id: "s1", role: studioRole }],
-        response: { ok: true } as Response,
-      }),
-    );
+  function client(accountRole: string, studioRole: string | null): StudioClient {
+    const GET = vi.fn((path: string) => {
+      if (path === "/api/v1/auth/me") {
+        return Promise.resolve({ data: { ...identity, role: accountRole }, response: { ok: true } as Response });
+      }
+      if (studioRole === null) return Promise.reject(new Error("offline"));
+      return Promise.resolve({ data: [{ id: "s1", role: studioRole }], response: { ok: true } as Response });
+    });
     return { GET } as unknown as StudioClient;
   }
 
-  it("allows a self-registered owner of the active studio, not a member", async () => {
+  it.each([
+    ["readonly", "owner", true],
+    ["readonly", "admin", true],
+    ["readonly", "member", false],
+    ["admin", "member", false],
+    ["developer", "viewer", true],
+    ["readonly", null, false],
+  ])("account %s, studio %s: %s", async (accountRole, studioRole, expected) => {
     setToken("jwt-1");
-    expect(await canProvisionProjects(client("owner"))).toBe(true);
-    resetIdentityCache();
-    expect(await canProvisionProjects(client("member"))).toBe(false);
+    expect(await canProvisionProjects(client(accountRole, studioRole))).toBe(expected);
   });
 });

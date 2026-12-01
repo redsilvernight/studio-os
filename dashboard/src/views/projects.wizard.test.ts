@@ -36,7 +36,7 @@ function conflictPost(): PostMock {
   }));
 }
 
-function fakeClient(post: PostMock = okPost(), role: string = "admin") {
+function fakeClient(post: PostMock = okPost(), role: string = "developer") {
   const get = vi.fn(async (path: string) => {
     const data =
       path === "/api/v1/auth/me"

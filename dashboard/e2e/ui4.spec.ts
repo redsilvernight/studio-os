@@ -372,7 +372,7 @@ test.describe("UI-4 projets et workspace", () => {
 
   test("création projet : modale accessible, focus, Escape, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/projets", "admin");
+    await login(page, "#/projets", "developer");
     const view = page.locator("#view");
     await view.locator("#project-new").click();
     const dialog = view.locator("#project-create-dialog");
