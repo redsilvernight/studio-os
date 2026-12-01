@@ -11,7 +11,7 @@ import { resolveActiveStudioId } from "./studioContext";
 
 export type AuthIdentity = components["schemas"]["AuthIdentity"];
 
-let cached: { token: string; identity: Promise<AuthIdentity | null>; role?: string } | null = null;
+let cached: { token: string; identity: Promise<AuthIdentity | null> } | null = null;
 
 export function fetchIdentity(client: StudioClient): Promise<AuthIdentity | null> {
   const token = getToken();
@@ -21,17 +21,8 @@ export function fetchIdentity(client: StudioClient): Promise<AuthIdentity | null
     .GET("/api/v1/auth/me")
     .then((result) => (result.response.ok && result.data !== undefined ? result.data : null))
     .catch(() => null);
-  const entry: NonNullable<typeof cached> = { token, identity };
-  cached = entry;
-  void identity.then((value) => {
-    entry.role = value?.role;
-  });
+  cached = { token, identity };
   return identity;
-}
-
-/** Rôle de compte déjà chargé pour le jeton courant, pour les vues synchrones. */
-export function peekAccountRole(): string | null {
-  return cached !== null && cached.token === getToken() ? (cached.role ?? null) : null;
 }
 
 export async function isAdminIdentity(client: StudioClient): Promise<boolean> {

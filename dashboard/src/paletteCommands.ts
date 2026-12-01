@@ -5,7 +5,7 @@
  */
 import type { createApiClient } from "./api";
 import type { PaletteEntry } from "./commandPalette";
-import { INTERNAL_STUDIO_ID, peekAccountRole } from "./identityApi";
+import { fetchIdentity, INTERNAL_STUDIO_ID } from "./identityApi";
 import type { StudioRole, Studio } from "./studiosApi";
 import { getActiveStudio, getStudios, selectStudio } from "./studioStore";
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
@@ -170,11 +170,17 @@ export async function findByName(client: ReturnType<typeof createApiClient>, rol
 }
 
 /** Contexte réel de la coquille ; `remount` la repeint après changement de studio. */
-export function shellCommands(authed: boolean, role: StudioRole, remount: () => void): PaletteEntry[] {
+export async function shellCommands(
+  client: ReturnType<typeof createApiClient>,
+  authed: boolean,
+  role: StudioRole,
+  remount: () => void,
+): Promise<PaletteEntry[]> {
+  const accountRole = authed ? (await fetchIdentity(client))?.role : null;
   return commandEntries({
     authed,
     role,
-    accountRole: peekAccountRole(),
+    accountRole,
     studios: getStudios(),
     activeStudioId: getActiveStudio()?.id ?? null,
     chooseStudio: (id) => {

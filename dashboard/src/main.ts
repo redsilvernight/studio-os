@@ -565,7 +565,7 @@ const loadCommands = (): Promise<typeof import("./paletteCommands")> => import("
 function wirePalette(): void {
   mountPalette(
     () => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
-    async () => (await loadCommands()).shellCommands(hasToken(), studioRole(), mountShell),
+    async () => (await loadCommands()).shellCommands(createApiClient(resolveApiUrl(apiBaseUrl())), hasToken(), studioRole(), mountShell),
     async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), studioRole()) : []),
   );
 }
