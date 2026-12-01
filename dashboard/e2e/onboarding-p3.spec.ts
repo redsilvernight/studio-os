@@ -143,6 +143,15 @@ test.describe("P3 onboarding Desktop : poste seul", () => {
     expectClean(watch);
   });
 
+  test("les liens de « Prêt » mènent à leur page sans repasser par l'assistant", async ({ page }) => {
+    await installDesktop(page, { schema: 1, status: "in_progress", current: "final" });
+    await stubServer(page);
+    await page.goto("/#/bienvenue");
+    await page.locator('[data-testid="onboarding-to-workspaces"]').click();
+    await expect(page).toHaveURL(/#\/reglages\/dossiers/);
+    await expect(page.locator('[data-testid="onboarding-step"]')).toHaveCount(0);
+  });
+
   test("état hérité sur une étape retirée : reprise sur l'étape valide suivante", async ({ page }) => {
     const watch = watchErrors(page);
     await installDesktop(page, { schema: 1, status: "in_progress", current: "assistant", workspaceId: LEGACY_WS, folderName: "Mon jeu" });

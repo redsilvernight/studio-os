@@ -154,6 +154,17 @@ describe("invite step", () => {
   });
 });
 
+describe("final step links", () => {
+  it("completes the wizard before following a link, so the app does not redirect back", async () => {
+    const root = mount();
+    await renderOnboarding(root, platform(), emptySession({ schema: 1, status: "in_progress", current: "final" }));
+    const link = root.querySelector<HTMLAnchorElement>("[data-testid=onboarding-to-projects]")!;
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.click();
+    expect(JSON.parse(globalThis.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({ status: "completed" });
+  });
+});
+
 describe("persisted state", () => {
   it("resumes a state saved before R3 (legacy step) on the final screen", async () => {
     globalThis.localStorage.setItem(

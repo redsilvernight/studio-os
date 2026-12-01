@@ -6,7 +6,7 @@
  * `views/workspaceFolderSetup`).
  * Vocabulaire utilisateur, aucun secret affiché ou stocké.
  */
-import { apiBaseUrl, createApiClient, type StudioClient } from "../api";
+import { ApiError, apiBaseUrl, createApiClient, type StudioClient } from "../api";
 import { createStudio, createStudioInvitation, listStudios, type StudioSummary } from "../studioLifecycleApi";
 import { INVITE_EMAIL_INVALID_MESSAGE, studioSlugify, validateInviteEmail, validateStudioName } from "../studioLifecycleFormat";
 import { setActiveStudioId } from "../studioContext";
@@ -52,7 +52,7 @@ export function onboardingWebHtml(): string {
 }
 
 /**
- * Version figéeille un bouton pendant une action asynchrone : empêche le double clic
+ * Verrouille un bouton pendant une action asynchrone : empêche le double clic
  * et annonce l'attente. Le rendu suivant (`again`) remplace le bouton, ce qui
  * lève le verrou. Faux = une action est déjà en cours.
  */
@@ -108,7 +108,7 @@ function layout(session: SessionData, step: OnboardingStep, current: OnboardingS
     dsPageHeader("Assistant de configuration", "Quatre étapes pour créer votre studio.") +
     progressHtml(current) +
     `<div class="tool-columns"><div class="tool-main"><section class="settings-domain" data-testid="onboarding-step" data-step="${esc(step.id)}">` +
-    `<h2>${esc(step.heading)}</h2><p class="settings-intro">${esc(step.intro)}</p>${body}</section></div>` +
+    `<h2 tabindex="-1">${esc(step.heading)}</h2><p class="settings-intro">${esc(step.intro)}</p>${body}</section></div>` +
     contextAside(session, context) +
     `</div>`
   );
@@ -210,7 +210,12 @@ export async function renderOnboarding(
     restartRequired: false,
   };
   if (data === null && session.state.status === "in_progress") await revalidate(session, platform);
-  const again = (): Promise<void> => renderOnboarding(root, platform, session);
+  const again = async (): Promise<void> => {
+    const before = root.querySelector("[data-testid=onboarding-step]")?.getAttribute("data-step");
+    await renderOnboarding(root, platform, session);
+    const area = root.querySelector("[data-testid=onboarding-step]");
+    if (area !== null && area.getAttribute("data-step") !== before) area.querySelector<HTMLElement>("h2")?.focus();
+  };
   const step = stepById(session.state.current);
 
   switch (session.state.current) {
@@ -796,7 +801,13 @@ async function paintInviter(
               () => undefined,
               (error: unknown) => {
                 failed.push(email);
-                reasons.add(planLimitFromError(error) !== null ? "plus de place libre dans ce studio." : userError(error));
+                reasons.add(
+                  planLimitFromError(error) !== null
+                    ? "plus de place libre dans ce studio."
+                    : error instanceof ApiError && error.status === 409
+                      ? "cette personne est déjà dans le studio ou déjà invitée."
+                      : userError(error),
+                );
               },
             ),
           ),
@@ -850,9 +861,14 @@ async function paintFinal(
     go(session, previousStep("final") ?? "inviter");
     void again();
   });
-  root.querySelector("[data-action=finish]")?.addEventListener("click", () => {
+  const complete = (): void => {
     session.state = { ...session.state, status: "completed", current: "termine", completedAt: utcNow() };
     persist(session);
+  };
+  // Tant que l'assistant est en cours, `main.ts` redirige hors de #/bienvenue : terminer avant de suivre un lien.
+  root.querySelectorAll("a[data-testid^=onboarding-to-]").forEach((link) => link.addEventListener("click", complete));
+  root.querySelector("[data-action=finish]")?.addEventListener("click", () => {
+    complete();
     location.hash = "#/";
   });
 }
