@@ -85,6 +85,34 @@ describe("login", () => {
     expect(root.querySelector("#login-error")?.textContent).toBe(message);
   });
 
+  it("empty or invalid fields: every error linked to its field, no request", () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const root = mount();
+    root.querySelector("#login-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    for (const name of ["email", "password"]) {
+      const input = root.querySelector(`input[name="${name}"]`)!;
+      expect(input.getAttribute("aria-describedby")).toBe(`account-${name}-error`);
+      expect(root.querySelector(`#account-${name}-error`)?.textContent).toBeTruthy();
+    }
+    expect(document.activeElement?.id).toBe("login-email");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refused credentials mark both fields, the next submit clears the marks", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    const root = mount({ onAccountAction: vi.fn() });
+    submit(root);
+    await flush();
+    const inputs = [...root.querySelectorAll("#login-form input")];
+    expect(inputs.map((i) => i.getAttribute("aria-describedby"))).toEqual(["login-error-text", "login-error-text"]);
+    expect(root.querySelector("#login-error-text")?.textContent).toBe(LOGIN_MESSAGES.invalid);
+    expect(document.activeElement?.id).toBe("login-email");
+    submit(root);
+    expect(inputs.some((i) => i.hasAttribute("aria-invalid"))).toBe(false);
+    await flush();
+  });
+
   it("offers account creation and recovery only when wired", () => {
     expect(mount().querySelector("[data-testid=login-account-links]")).toBeNull();
     const onAccountAction = vi.fn();

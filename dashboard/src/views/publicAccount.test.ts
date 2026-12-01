@@ -167,6 +167,13 @@ describe("vérification", () => {
     expect(document.activeElement?.getAttribute("name")).toBe("display_name");
   });
 
+  it("flags an empty confirmation together with the password", async () => {
+    const h = mount({ name: "reset", token: SECRET });
+    await submit(h.root);
+    expect(fieldError(h.root, "password")).toBeTruthy();
+    expect(fieldError(h.root, "confirmation")).toBe("Confirmez votre mot de passe.");
+  });
+
   it("never exposes the secret in the page, storage or console", async () => {
     const logs = vi.spyOn(console, "log");
     const errors = vi.spyOn(console, "error");

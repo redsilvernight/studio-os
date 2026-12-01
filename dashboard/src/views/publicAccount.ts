@@ -20,6 +20,7 @@ import {
   type AccountOutcome,
   type EmailFlow,
 } from "../publicAccountApi";
+import { emailProblem, showFieldErrors, type FieldError } from "../fieldErrors";
 import { bindReveal, REVEAL_BUTTON, supportLinkHtml } from "../login";
 import { esc } from "../ui";
 
@@ -56,7 +57,7 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
   },
   password_recovery_unavailable: {
     title: "Récupération indisponible",
-    message: "La réinitialisation par email n'est pas activée sur ce serveur. Contactez l'administrateur de votre studio.",
+    message: "La réinitialisation par e-mail n'est pas activée sur ce serveur. Contactez l'administrateur de votre studio.",
   },
   invalid_or_expired_token: {
     title: "Lien invalide ou expiré",
@@ -72,7 +73,7 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
   },
   invalid_input: {
     title: "Informations refusées",
-    message: "Le serveur a refusé ces informations. Vérifiez l'adresse email, le nom et le mot de passe (12 caractères minimum).",
+    message: "Le serveur a refusé ces informations. Vérifiez l'adresse e-mail, le nom et le mot de passe (12 caractères minimum).",
   },
   conflict: {
     title: "Demande déjà en cours",
@@ -269,41 +270,13 @@ function showAlert(container: HTMLElement, kind: AccountErrorKind | null, text?:
   alert.hidden = alert.textContent === "";
 }
 
-type FieldError = [name: string, message: string | null];
-
-/** Every invalid field gets its own message; focus goes to the first one. */
-function showFieldErrors(form: HTMLFormElement, checks: FieldError[]): boolean {
-  form.querySelectorAll("[data-field-error]").forEach((node) => node.remove());
-  form.querySelectorAll("input[aria-invalid]").forEach((input) => {
-    input.removeAttribute("aria-invalid");
-    input.removeAttribute("aria-describedby");
-  });
-  let first: HTMLInputElement | null = null;
-  for (const [name, message] of checks) {
-    const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-    if (message === null || input === null) continue;
-    const error = document.createElement("p");
-    error.className = "error";
-    error.id = `account-${name}-error`;
-    error.dataset["fieldError"] = name;
-    error.textContent = message;
-    const label = input.closest("label") ?? input;
-    // The reveal button must stay right after its label.
-    const next = label.nextElementSibling;
-    (next?.matches("[data-reveal]") ? next : label).after(error);
-    input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", error.id);
-    first ??= input;
-  }
-  first?.focus();
-  return first !== null;
-}
-
 function passwordChecks(form: HTMLFormElement): FieldError[] {
   const password = field(form, "password");
+  const confirmation = field(form, "confirmation");
+  const mismatch = confirmation === password ? null : "Les deux mots de passe ne correspondent pas.";
   return [
-    ["password", passwordProblem(password, password)],
-    ["confirmation", field(form, "confirmation") === password ? null : "Les deux mots de passe ne correspondent pas."],
+    ["password", passwordProblem(password)],
+    ["confirmation", confirmation === "" ? "Confirmez votre mot de passe." : mismatch],
   ];
 }
 
@@ -384,8 +357,7 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     if (kind === "email" && (screen.name === "register" || screen.name === "resend" || screen.name === "forgot")) {
       const flow = screen.name;
       const email = field(form, "email").trim();
-      const valid = /^[^@\s]+@[^@\s]+$/.test(email) && email.length <= 254;
-      if (showFieldErrors(form, [["email", valid ? null : "Saisissez une adresse e-mail valide."]])) return;
+      if (showFieldErrors(form, [["email", emailProblem(email)]])) return;
       void submitting(form, "Envoi…", () => requestEmailFlow(deps.client, flow, email, keyer.keyFor(email))).then((outcome) => {
         if (outcome.ok) deps.go({ name: "sent", flow, email });
         else fail(outcome.kind, flow);
