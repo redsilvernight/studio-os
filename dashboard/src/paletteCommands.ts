@@ -5,7 +5,7 @@
  */
 import type { createApiClient } from "./api";
 import type { PaletteEntry } from "./commandPalette";
-import { INTERNAL_STUDIO_ID } from "./identityApi";
+import { INTERNAL_STUDIO_ID, peekAccountRole } from "./identityApi";
 import type { StudioRole, Studio } from "./studiosApi";
 import { getActiveStudio, getStudios, selectStudio } from "./studioStore";
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
@@ -36,6 +36,7 @@ export interface PaletteTarget {
 export interface CommandContext {
   authed: boolean;
   role: StudioRole;
+  accountRole?: string | null;
   theme?: (mode: ThemeMode) => void;
   open?: (target: PaletteTarget) => void;
   studios: Studio[];
@@ -52,7 +53,7 @@ export function commandEntries(ctx: CommandContext): PaletteEntry[] {
 
   if (ctx.authed && ctx.role !== "viewer") {
     // Miroir de `authz.can_provision` (le serveur tranche).
-    if (ctx.role === "owner" || ctx.role === "admin" || ctx.activeStudioId === INTERNAL_STUDIO_ID) {
+    if (ctx.role === "owner" || ctx.role === "admin" || (ctx.activeStudioId === INTERNAL_STUDIO_ID && ctx.accountRole === "developer")) {
       entries.push(action("Créer un projet", open("#/projets", "#project-new"), "folder", "nouveau"));
     }
     entries.push(
@@ -173,6 +174,7 @@ export function shellCommands(authed: boolean, role: StudioRole, remount: () => 
   return commandEntries({
     authed,
     role,
+    accountRole: peekAccountRole(),
     studios: getStudios(),
     activeStudioId: getActiveStudio()?.id ?? null,
     chooseStudio: (id) => {

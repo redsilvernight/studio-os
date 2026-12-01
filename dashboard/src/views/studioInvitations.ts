@@ -225,7 +225,11 @@ export function invitationAcceptHtml(info: InvitationAcceptInfo = {}): string {
     ? `${esc(inviter)} vous invite dans ${esc(info.studioName as string)}`
     : "Vous êtes invité dans un studio";
   const role = info.roleLabel === undefined ? "membre" : esc(info.roleLabel);
-  const body = `Vous y serez ${role}. L'accès à chaque projet est ensuite donné par un administrateur.`;
+  const manager = info.roleLabel === studioRoleLabel("admin") || info.roleLabel === studioRoleLabel("owner");
+  const access = manager
+    ? "Vous aurez accès à tous les projets du studio."
+    : "L'accès à chaque projet est ensuite donné par un administrateur.";
+  const body = `Vous y serez ${role}. ${access}`;
   return acceptSolo(
     `<h1>${title}</h1><p class="ds-list-sub">${body}</p>` +
       `<div class="studio-actions"><button type="button" class="ds-btn ds-btn--primary" data-invitation-accept>Accepter et rejoindre</button>` +

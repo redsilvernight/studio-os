@@ -485,7 +485,9 @@ function scopeEmptyState(data: TasksPageData): string {
     data.completedVisible === false ? "Aucune tâche active" : "Aucune tâche",
     data.projectId === undefined && data.canWrite !== false
       ? "Créez une tâche ci-dessous pour commencer à travailler."
-      : data.completedVisible === false ? "Les tâches terminées restent accessibles à la demande." : "Ce projet ne contient aucune tâche pour le moment.",
+      : data.completedVisible === false
+        ? "Les tâches terminées restent accessibles à la demande."
+        : data.projectId === undefined ? "Les tâches de ce studio apparaîtront ici." : "Ce projet ne contient aucune tâche pour le moment.",
   );
 }
 
