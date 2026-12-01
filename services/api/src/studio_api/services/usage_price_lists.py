@@ -9,13 +9,13 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.auth import Role
 from studio_contracts.usage import UsagePriceList, UsagePriceListCreate
 
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.usage import UsagePriceListModel
 from studio_api.services.authz import (
     Principal,
+    can_provision,
     ensure_optional_project_in_studio,
     ensure_project_access,
     ensure_shared_access,
@@ -49,7 +49,7 @@ def _ensure_publisher(principal: Principal, project_id: uuid.UUID | None) -> Non
         if not is_studio_manager(principal):
             raise forbidden(_RESOURCE, "write")
         return
-    if not (is_studio_manager(principal) or principal.role == Role.DEVELOPER):
+    if not can_provision(principal):
         raise forbidden(_RESOURCE, "write")
     ensure_project_access(principal, project_id, "write")
 

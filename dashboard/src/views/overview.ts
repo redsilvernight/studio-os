@@ -31,7 +31,8 @@ import {
   dsSectionHeader,
   dsSkeleton,
 } from "../ds/ds";
-import { fetchIdentity } from "../identityApi";
+import { canProvisionProjects, fetchIdentity } from "../identityApi";
+import { getActiveStudio } from "../studioStore";
 import { resolveReview, type ReviewResolution } from "../reviewApi";
 import { describeError, esc } from "../ui";
 import { UI_LABEL } from "../language";
@@ -147,7 +148,7 @@ export async function renderOverview(root: HTMLElement, ctx: OverviewContext): P
     });
     return;
   }
-  const [projects, tasks, reviewQueue, transfers, identity] = await Promise.all([
+  const [projects, tasks, reviewQueue, transfers, identity, canCreateProject] = await Promise.all([
     settle(unwrap(ctx.client.GET("/api/v1/projects"))),
     settle(
       unwrap(
@@ -157,6 +158,7 @@ export async function renderOverview(root: HTMLElement, ctx: OverviewContext): P
     settle(unwrap(ctx.client.GET("/api/v1/review-queue"))),
     settle(unwrap(ctx.client.GET("/api/v1/transfers"))),
     fetchIdentity(ctx.client),
+    canProvisionProjects(ctx.client),
     // Noms lisibles des agents/machines : jamais bloquant (cache partagé).
     loadActorNames(ctx.client),
   ]);
@@ -168,6 +170,8 @@ export async function renderOverview(root: HTMLElement, ctx: OverviewContext): P
     authed: ctx.authed,
     mode,
     greetingName: identity?.display_name?.trim().split(/\s+/)[0] ?? null,
+    canCreateProject,
+    canWrite: getActiveStudio()?.role !== "viewer",
   });
   bindReviewActions(root, ctx);
   bindCreationActions(root);
@@ -184,6 +188,9 @@ export interface HomeData {
   mode?: UiMode;
   /** Prénom issu de GET /auth/me ; absent = en-tête « Bonjour » sans nom. */
   greetingName?: string | null;
+  /** Indices UI (le serveur tranche) : absent = autorisé. */
+  canCreateProject?: boolean;
+  canWrite?: boolean;
 }
 
 export function homeLoadingHtml(): string {
@@ -362,12 +369,14 @@ export function homePageHtml(data: HomeData, now: number = Date.now()): string {
   const header = dsPageHeader(
     title,
     "",
-    data.authed
-      ? [
-          { label: "+ Nouvelle tâche", id: "home-new-task", variant: "secondary" },
-          { label: "+ Nouveau projet", id: "home-new-project", variant: "primary" },
-        ]
-      : [],
+    [
+      ...(data.authed && data.canWrite !== false
+        ? [{ label: "+ Nouvelle tâche", id: "home-new-task", variant: "secondary" as const }]
+        : []),
+      ...(data.authed && data.canCreateProject !== false
+        ? [{ label: "+ Nouveau projet", id: "home-new-project", variant: "primary" as const }]
+        : []),
+    ],
   );
   if (!data.authed) {
     return `<div class="home">${header}${dsEmptyState(
@@ -375,7 +384,7 @@ export function homePageHtml(data: HomeData, now: number = Date.now()): string {
       "Vos projets, vos tâches et ce qui attend votre avis apparaîtront ici.",
     )}</div>`;
   }
-  const left = firstDay ? firstDayHtml() : homeTasksHtml(data.tasks, projectList, mode, now);
+  const left = firstDay ? firstDayHtml(data.canCreateProject !== false) : homeTasksHtml(data.tasks, projectList, mode, now);
   const right = [
     homeReviewHtml(data.reviewQueue, data.authed, mode, now),
     firstDay ? "" : homeProjectsHtml(data.projects, taskList, mode),
@@ -389,17 +398,19 @@ export function homePageHtml(data: HomeData, now: number = Date.now()): string {
 }
 
 /** Premier jour : 3 cartes guidées + la découverte Studi'OS dans cet état. */
-export function firstDayHtml(): string {
+export function firstDayHtml(canCreateProject = true): string {
   const card = (title: string, body: string, action: string): string =>
     `<li class="ds-card home-guided-card"><h3>${esc(title)}</h3><p class="ds-list-sub">${esc(body)}</p>${action}</li>`;
   return `<section class="home-section home-section--first-day" aria-labelledby="home-premier-jour">` +
     `<div id="home-premier-jour">${dsSectionHeader("Premier jour")}</div>` +
     `<ul class="home-guided">` +
-    card(
-      "Créer un projet",
-      "Un nom suffit pour commencer ; vous pourrez ajouter le dépôt ensuite.",
-      `<button class="ds-btn ds-btn--primary" type="button" data-home-create="project">Créer un projet</button>`,
-    ) +
+    (canCreateProject
+      ? card(
+          "Créer un projet",
+          "Un nom suffit pour commencer ; vous pourrez ajouter le dépôt ensuite.",
+          `<button class="ds-btn ds-btn--primary" type="button" data-home-create="project">Créer un projet</button>`,
+        )
+      : "") +
     card(
       "Inviter un agent",
       "Un agent IA peut prendre les tâches et vous montrer son travail.",

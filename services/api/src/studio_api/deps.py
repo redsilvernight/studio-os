@@ -10,7 +10,6 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.auth import Role
 
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.studio import StudioRole
@@ -24,11 +23,11 @@ from studio_api.security_log import security_event
 from studio_api.services import entitlements as entitlements_service
 from studio_api.services.authz import (
     Principal,
+    can_provision,
     ensure_operator,
     ensure_studio_role,
     ensure_studio_writable,
     forbidden,
-    is_studio_manager,
     load_principal,
 )
 from studio_api.services.launch_credentials import (
@@ -200,10 +199,10 @@ async def require_operator(principal: CurrentPrincipal) -> Principal:
 
 
 async def require_project_provisioner(principal: CurrentPrincipal) -> UserModel:
-    """Project creation gate (DEC-0012): an `owner`/`admin` of the active studio
-    or an account `developer`. Runs as a dependency so its 403 still precedes
+    """Project creation gate (DEC-0012): `authz.can_provision`. Runs as a
+    dependency so its 403 still precedes
     body validation. A studio scheduled for deletion is read-only (0051)."""
     ensure_studio_writable(principal)
-    if is_studio_manager(principal) or principal.role == Role.DEVELOPER:
+    if can_provision(principal):
         return principal.user
     raise HTTPException(status.HTTP_403_FORBIDDEN, "insufficient role")

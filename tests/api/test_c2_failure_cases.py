@@ -13,8 +13,10 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.project import ProjectModel
+from studio_api.db.models.studio import INTERNAL_STUDIO_ID, StudioMembershipModel
 from studio_api.jwt_auth import ALGORITHM
 from studio_api.services import projects as projects_service
 from studio_api.settings import Settings
@@ -169,8 +171,6 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
             # Grant itself a project, or remove someone else from one.
             ("PUT", f"/api/v1/projects/{theirs.id}/members/{user_id}", None),
             ("DELETE", f"/api/v1/projects/{mine.id}/members/{admin_id}", None),
-            # Create a project (it would become a member of it).
-            ("POST", "/api/v1/projects", {"slug": f"c2-x-{uuid.uuid4().hex[:8]}", "name": "x"}),
             # User administration: directory, creation, state of the admin.
             ("GET", "/api/v1/users", None),
             (
@@ -185,8 +185,6 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
             # or revoking the admin's machine.
             ("POST", "/api/v1/machines", {"display_name": "x", "owner_user_id": admin_id}),
             ("POST", f"/api/v1/machines/{admin_machine_id}/revoke", None),
-            # A readonly member does not write in its own project.
-            ("POST", "/api/v1/tasks", {"project_id": str(mine.id), "title": "x"}),
         ]
         for method, path, body in attempts:
             response = await client.request(
@@ -199,7 +197,7 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
 
     # Nothing changed: same role, same single project, the admin untouched.
     me = (await client.get("/api/v1/auth/me", headers=session)).json()
-    assert me["role"] == "readonly"
+    assert me["role"] == "developer"
     projects = await client.get("/api/v1/projects", headers=session)
     assert [p["id"] for p in projects.json()] == [str(mine.id)]
     assert await _me_status(client, admin_auth_headers) == 200
@@ -209,6 +207,40 @@ async def test_self_registered_user_cannot_gain_any_privilege_through_the_api(
         f"/api/v1/projects/{theirs.id}/members", headers=admin_auth_headers
     )
     assert theirs_members.json() == []
+
+
+async def test_self_registered_viewer_of_the_internal_studio_neither_writes_nor_provisions(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    outbox: Outbox,  # noqa: F811
+    admin_auth_headers: dict[str, str],
+) -> None:
+    _, session, user_id = await _new_user(client, outbox)
+    mine = await _project(db_session, "viewer")
+    assert (
+        await client.put(
+            f"/api/v1/projects/{mine.id}/members/{user_id}", headers=admin_auth_headers
+        )
+    ).status_code == 201
+    await db_session.execute(
+        update(StudioMembershipModel)
+        .where(
+            StudioMembershipModel.studio_id == INTERNAL_STUDIO_ID,
+            StudioMembershipModel.user_id == uuid.UUID(user_id),
+        )
+        .values(role="viewer")
+    )
+    await db_session.commit()
+    headers = {**session, "X-Studio-Id": str(INTERNAL_STUDIO_ID)}
+
+    for path, body in (
+        ("/api/v1/projects", {"slug": f"c2-v-{uuid.uuid4().hex[:8]}", "name": "x"}),
+        ("/api/v1/tasks", {"project_id": str(mine.id), "title": "x"}),
+    ):
+        response = await client.post(
+            path, headers={**headers, "Idempotency-Key": str(uuid.uuid4())}, json=body
+        )
+        assert response.status_code in DENIED, f"POST {path}: {response.text}"
 
 
 # --- Forbidden project ------------------------------------------------------

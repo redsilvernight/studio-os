@@ -25,6 +25,7 @@ import { fetchProjectCoordination, intentLabel, openItems, type CoordinationInte
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity } from "../identityApi";
+import { getActiveStudio } from "../studioStore";
 import { agentLabel, loadActorNames } from "../actorNames";
 import { ACTION_LABEL, UI_LABEL } from "../language";
 import { fetchUsageSummary } from "../usageApi";
@@ -184,7 +185,8 @@ export function workspaceHeaderHtml(
   );
   return `<div class="workspace-head"><p class="ds-list-sub workspace-crumb"><a href="#/projets">Projets</a> <span aria-hidden="true">›</span></p>` +
     `<div class="workspace-title-row"><h1>${esc(project.name)}</h1>${pill}` +
-    `<span class="workspace-actions"><a class="ds-btn" href="#/projets/${esc(project.id)}/taches">+ Nouvelle tâche</a>` +
+    `<span class="workspace-actions">` +
+    (getActiveStudio()?.role === "viewer" ? "" : `<a class="ds-btn" href="#/projets/${esc(project.id)}/taches">+ Nouvelle tâche</a>`) +
     `<details class="workspace-more"><summary class="ds-btn" aria-label="Plus d'actions">···</summary>` +
     `<nav class="workspace-more-list" aria-label="Sections expertes du projet">${expertLinks}</nav>${tech}</details></span></div>` +
     `${desc}</div>`;

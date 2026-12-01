@@ -128,6 +128,9 @@ describe("commandes (R2-recherche)", () => {
       expect(labels).toContain(label);
     }
     expect(commandEntries({ ...ctx, role: "viewer" }).some((e) => e.label === "Créer une tâche")).toBe(false);
+    const member = commandEntries({ ...ctx, role: "member" }).map((e) => e.label);
+    expect(member).toContain("Créer une tâche");
+    expect(member).not.toContain("Créer un projet");
   });
 
   it("finds by name only once something is typed, and never offers to delegate a closed task", () => {

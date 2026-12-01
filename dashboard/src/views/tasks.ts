@@ -56,6 +56,7 @@ import {
   type TaskStatus,
 } from "../taskStatus";
 import { agentLabel, machineLabel } from "../actorNames";
+import { getActiveStudio } from "../studioStore";
 import { describeError, esc } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 // Styles colocalisés : la page reste autonome sans toucher au bloc
@@ -452,6 +453,8 @@ export interface TasksPageData {
   limit: number;
   exhausted: boolean;
   authed: boolean;
+  /** Faux pour un lecteur de studio : aucune création proposée. */
+  canWrite?: boolean;
   scopeLabel: string;
   headingLevel?: 1 | 2;
   projectId?: string;
@@ -480,9 +483,11 @@ function scopeEmptyState(data: TasksPageData): string {
   }
   return dsEmptyState(
     data.completedVisible === false ? "Aucune tâche active" : "Aucune tâche",
-    data.projectId === undefined
+    data.projectId === undefined && data.canWrite !== false
       ? "Créez une tâche ci-dessous pour commencer à travailler."
-      : data.completedVisible === false ? "Les tâches terminées restent accessibles à la demande." : "Ce projet ne contient aucune tâche pour le moment.",
+      : data.completedVisible === false
+        ? "Les tâches terminées restent accessibles à la demande."
+        : data.projectId === undefined ? "Les tâches de ce studio apparaîtront ici." : "Ce projet ne contient aucune tâche pour le moment.",
   );
 }
 
@@ -540,15 +545,16 @@ export function tasksPageHtml(data: TasksPageData): string {
   const readonlyNote = data.authed
     ? ""
     : `<p class="ds-list-sub">Lecture seule : connectez-vous pour déplacer les cartes, modifier ou créer des tâches.</p>`;
-  const modal = data.authed
+  const canCreate = data.authed && data.canWrite !== false;
+  const modal = canCreate
     ? dsModalHtml({ id: "task-create-dialog", title: "Nouvelle tâche", body: taskCreateFormHtml(data.projectId, data.projects, data.scopeLabel) })
     : "";
   const boardHint =
     board && data.authed
       ? `<p class="ds-list-sub">Glissez une carte vers une colonne pour changer son statut, ou ouvrez la tâche pour le modifier.</p>`
       : "";
-  const create = data.authed ? `<button class="ds-btn ds-btn--primary" type="button" id="task-new">+ Nouvelle tâche</button>` : "";
-  const quick = data.authed ? taskQuickCreateHtml(data.projectId, data.projects, data.scopeLabel) : "";
+  const create = canCreate ? `<button class="ds-btn ds-btn--primary" type="button" id="task-new">+ Nouvelle tâche</button>` : "";
+  const quick = canCreate ? taskQuickCreateHtml(data.projectId, data.projects, data.scopeLabel) : "";
   return `<div class="tasks" aria-busy="${data.loading || data.moreLoading ? "true" : "false"}"><div class="tasks-top">${header}<div class="tasks-actions">${viewToggleHtml(data.state.view)}${create}</div></div>${toolbar}${readonlyNote}${boardHint}${body}${footer}${tasksMsgHtml(data.msg)}${quick}${modal}</div>`;
 }
 
@@ -640,6 +646,7 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       limit,
       exhausted,
       authed: ctx.authed,
+      canWrite: getActiveStudio()?.role !== "viewer",
       scopeLabel: ctx.scopeLabel,
       headingLevel,
       projectId: ctx.projectId,

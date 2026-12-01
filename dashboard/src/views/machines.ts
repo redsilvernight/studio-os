@@ -217,7 +217,7 @@ export function machinesEmptyHtml(): string {
   return dsEmptyState(
     "Aucun poste observé",
     "Un poste est l'environnement enregistré sur lequel le travail s'exécute — à distinguer des agents qui y travaillent. " +
-      "Chaque utilisateur enregistre ses propres postes (ou un administrateur) hors de cette interface : aucun n'a encore laissé de trace visible pour ce jeton.",
+      "Chaque utilisateur enregistre ses propres postes (ou un administrateur) hors de cette interface : aucun n'a encore laissé de trace visible pour ce compte.",
   );
 }
 
@@ -299,7 +299,7 @@ export function machineDrawerBodyHtml(
     `<div><dt>Identifiant complet</dt><dd><code class="mono">${esc(row.machineId)}</code></dd></div>` +
     `<div><dt>Nom enregistré</dt><dd>${row.displayName === null || row.displayName.trim() === "" ? "Non renseigné" : esc(row.displayName)}</dd></div>` +
     `<div><dt>Propriétaire</dt><dd>${row.ownerUserId === null ? "Inconnu — lecture canonique indisponible" : esc(FALLBACK_LABEL.user)}</dd></div>` +
-    `<div><dt>Dernier heartbeat serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
+    `<div><dt>Dernier signal reçu par le serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
     `<div><dt>Statut technique</dt><dd><code class="mono">${esc(row.status)}</code> (${row.statusSource === "canonical" ? "canonique" : "déduit"})</dd></div>` +
     `</dl>` +
     `<button class="ds-btn ds-btn--sm" type="button" data-machine-rename="${esc(row.machineId)}" data-machine-version="${esc(String(row.version ?? 0))}">Renommer</button>` +
@@ -385,7 +385,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
       ],
     );
   const notice = data.canonicalAvailable
-    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur (heartbeat).</div>`
+    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur.</div>`
     : `<div class="machines-notice" role="status">Présence déduite des agents, sessions et événements récents — <strong>pas un état de connexion garanti</strong>. ` +
       `Aucune mesure CPU, RAM ou disponibilité n'est collectée par Studi'OS.</div>`;
   const degraded =
@@ -436,7 +436,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="machines"><p class="ds-hero-eyebrow">Réglages / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton pour voir les postes visibles pour ce jeton.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir vos postes.")}</div>`;
     return;
   }
   root.innerHTML = machinesLoadingHtml();

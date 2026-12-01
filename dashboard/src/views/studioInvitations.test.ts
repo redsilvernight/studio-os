@@ -158,6 +158,8 @@ describe("N2 · acceptation", () => {
   });
 
   it("reste acceptable même sans informations lisibles", () => {
+    expect(invitationAcceptHtml({ roleLabel: "Administrateur" })).toContain("accès à tous les projets");
+    expect(invitationAcceptHtml({ roleLabel: "Membre" })).not.toContain("accès à tous les projets");
     const html = invitationAcceptHtml();
     expect(html).toContain("Accepter et rejoindre");
     expect(html).toContain("Vous êtes invité dans un studio");

@@ -36,14 +36,16 @@ function conflictPost(): PostMock {
   }));
 }
 
-function fakeClient(post: PostMock = okPost(), role: string = "admin") {
+function fakeClient(post: PostMock = okPost(), studioRole: string = "owner") {
   const get = vi.fn(async (path: string) => {
     const data =
       path === "/api/v1/auth/me"
-        ? { role, user_id: "u1" }
+        ? { role: "developer", user_id: "u1" }
         : path === "/api/v1/tasks"
           ? []
-          : [PROJECT];
+          : path === "/api/v1/studios"
+            ? [{ id: "s1", name: "Studio", role: studioRole }]
+            : [PROJECT];
     return { response: new Response(null, { status: 200 }), data, error: undefined };
   });
   return { client: { GET: get, POST: post } as unknown as StudioClient, get, post };
@@ -173,7 +175,7 @@ describe("création guidée (DOM réel)", () => {
 
     expect(root.querySelector("#project-new")).toBeNull();
     expect(root.querySelector("#project-create-dialog")).toBeNull();
-    expect(root.textContent).toContain("réservée aux administrateurs et aux développeurs");
+    expect(root.textContent).toContain("réservée aux propriétaires et administrateurs du studio");
     expect(post).not.toHaveBeenCalled();
   });
 });

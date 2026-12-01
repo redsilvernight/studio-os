@@ -19,7 +19,7 @@
  * via /invitations/preview avant l'acceptation.
  */
 import { planLimitFromError, showCapacityLimit } from "./systemStates";
-import { describeError, esc } from "../ui";
+import { userError, esc } from "../ui";
 import { ApiError, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
 import {
@@ -203,6 +203,10 @@ function acceptSolo(inner: string): string {
   return `<div class="studio-solo"><section class="ds-card studio-solo-card studio-solo-card--accept" aria-label="Invitation">${inner}</section></div>`;
 }
 
+function acceptErrorHtml(title: string, message: string, action?: Parameters<typeof dsErrorState>[2]): string {
+  return acceptSolo(dsErrorState(title, message, action, "h1"));
+}
+
 /** État « Acceptation · chargement ». */
 export function invitationAcceptLoadingHtml(): string {
   return acceptSolo(`<h1>Vérification de l'invitation…</h1>${dsSkeleton(3)}`);
@@ -221,9 +225,11 @@ export function invitationAcceptHtml(info: InvitationAcceptInfo = {}): string {
     ? `${esc(inviter)} vous invite dans ${esc(info.studioName as string)}`
     : "Vous êtes invité dans un studio";
   const role = info.roleLabel === undefined ? "membre" : esc(info.roleLabel);
-  const body = known
-    ? `Vous y serez ${role} : vous verrez ses projets et pourrez travailler avec son équipe et ses agents.`
-    : `Vous y serez ${role} : vous verrez les projets du studio et pourrez travailler avec son équipe et ses agents.`;
+  const manager = info.roleLabel === studioRoleLabel("admin") || info.roleLabel === studioRoleLabel("owner");
+  const access = manager
+    ? "Vous aurez accès à tous les projets du studio."
+    : "L'accès à chaque projet est ensuite donné par un administrateur.";
+  const body = `Vous y serez ${role}. ${access}`;
   return acceptSolo(
     `<h1>${title}</h1><p class="ds-list-sub">${body}</p>` +
       `<div class="studio-actions"><button type="button" class="ds-btn ds-btn--primary" data-invitation-accept>Accepter et rejoindre</button>` +
@@ -242,7 +248,7 @@ export function invitationExpiredHtml(inviterName?: string): string {
   return acceptSolo(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
-      `<h3>Cette invitation a expiré</h3>` +
+      `<h1>Cette invitation a expiré</h1>` +
       `<p>Elle n'était valable que 7 jours. Demandez à ${who} de vous en envoyer une nouvelle.</p>` +
       `<div class="studio-actions">${primary}${secondary}</div></div>`,
   );
@@ -258,7 +264,7 @@ export function invitationUsedHtml(studioName?: string, studioId?: string): stri
       ? `<a class="ds-btn ds-btn--primary" href="#/studios">Voir mes studios</a>`
       : `<button type="button" class="ds-btn ds-btn--primary" data-open-accepted-studio="${esc(studioId)}">Ouvrir ${name}</button>`;
   return acceptSolo(
-    bannerHtml(
+    `<h1 class="ds-sr-only">Invitation</h1>` + bannerHtml(
       "info",
       "Cette invitation a déjà été utilisée",
       `${studioId === undefined || studioId === "" ? "Vous en êtes déjà membre" : `Vous êtes déjà membre de ${name}`} : rien d'autre à faire.` +
@@ -332,7 +338,7 @@ function wireInviteForm(root: HTMLElement, ctx: StudioInvitationsContext, state:
         }
         const msg = form.querySelector<HTMLElement>("[data-invite-msg]");
         if (send !== null) send.disabled = false;
-        if (msg !== null) msg.textContent = describeError(error);
+        if (msg !== null) msg.textContent = userError(error);
       });
   });
   form.querySelector("[data-invite-limit-subscribe]")?.addEventListener("click", () => {
@@ -381,7 +387,7 @@ function wirePendingRows(root: HTMLElement, ctx: StudioInvitationsContext, state
         await reloadPending(root, ctx, state);
       } catch (error) {
         button.disabled = false;
-        dsNotify(describeError(error), "danger");
+        dsNotify(userError(error), "danger");
       }
     });
   });
@@ -397,7 +403,7 @@ function wirePendingRows(root: HTMLElement, ctx: StudioInvitationsContext, state
         })
         .catch((error: unknown) => {
           button.disabled = false;
-          dsNotify(describeError(error), "danger");
+          dsNotify(userError(error), "danger");
         });
     });
   });
@@ -438,7 +444,7 @@ export async function renderStudioInvitations(root: HTMLElement, ctx: StudioInvi
   try {
     resolved = await resolveInvitationStudio(ctx.baseUrl);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitations indisponibles", describeError(error), { label: "Réessayer", href: "#/studios/invitations" });
+    root.innerHTML = dsErrorState("Invitations indisponibles", userError(error), { label: "Réessayer", href: "#/studios/invitations" });
     return;
   }
   if (resolved === null) {
@@ -451,7 +457,7 @@ export async function renderStudioInvitations(root: HTMLElement, ctx: StudioInvi
   try {
     invitations = await listStudioInvitations(ctx.baseUrl, resolved.studioId);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitations indisponibles", describeError(error), { label: "Réessayer", href: "#/studios/invitations" });
+    root.innerHTML = dsErrorState("Invitations indisponibles", userError(error), { label: "Réessayer", href: "#/studios/invitations" });
     return;
   }
   const state: InvitePageState = {
@@ -503,7 +509,7 @@ export function invitationUnknownHtml(): string {
   return acceptSolo(
     `<div class="ds-empty ds-empty--illustrated" role="status">` +
       `<span class="ds-empty-art" aria-hidden="true">${dsIcon("alert-triangle", 40)}</span>` +
-      `<h3>Invitation inconnue</h3>` +
+      `<h1>Invitation inconnue</h1>` +
       `<p>Ce lien ne correspond à aucune invitation. Demandez une nouvelle invitation à la personne qui vous a invité.</p>` +
       `<div class="studio-actions"><a class="ds-btn ds-btn--primary" href="#/">Retour à Aujourd'hui</a>` +
       `<a class="ds-btn" href="#/studios">Voir mes studios</a></div></div>`,
@@ -522,7 +528,7 @@ export function invitationWrongAccountHtml(emails?: { invitedEmail?: string; cur
       ? `Cette invitation est destinée à ${esc(invitedEmail)}. Vous êtes connecté avec ${esc(currentEmail)}.`
       : `Vous êtes connecté avec un autre compte que celui visé par l'invitation.`;
   return acceptSolo(
-    bannerHtml(
+    `<h1 class="ds-sr-only">Invitation</h1>` + bannerHtml(
       "warning",
       "Cette invitation est destinée à une autre adresse",
       detail +
@@ -546,7 +552,10 @@ function stringDetail(error: ApiError, key: string): string | undefined {
 export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: string }, route: InvitationAcceptRoute): Promise<void> {
   root.innerHTML = invitationAcceptLoadingHtml();
   if (route.token === null || route.token === "") {
-    root.innerHTML = dsErrorState("Lien d'invitation incomplet", "Ouvrez le lien reçu par e-mail : il contient votre invitation.");
+    root.innerHTML = acceptErrorHtml("Lien d'invitation incomplet", "Ouvrez le lien reçu par e-mail : il contient votre invitation.", {
+      label: "Voir mes studios",
+      href: "#/studios",
+    });
     return;
   }
   const token = route.token;
@@ -554,7 +563,7 @@ export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: 
   try {
     preview = await previewInvitation(ctx.baseUrl, token);
   } catch (error) {
-    root.innerHTML = dsErrorState("Invitation impossible", describeError(error), {
+    root.innerHTML = acceptErrorHtml("Invitation impossible", userError(error), {
       label: "Réessayer",
       id: "invitation-accept-retry",
     });
@@ -614,7 +623,7 @@ export async function renderInvitationAccept(root: HTMLElement, ctx: { baseUrl: 
           return;
         }
         acceptButton.disabled = false;
-        root.innerHTML = dsErrorState("Invitation impossible", describeError(error), {
+        root.innerHTML = acceptErrorHtml("Invitation impossible", userError(error), {
           label: "Réessayer",
           id: "invitation-accept-retry",
         });

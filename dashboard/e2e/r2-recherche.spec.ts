@@ -9,9 +9,10 @@ async function apiStub(route: Route): Promise<void> {
   const json = (status: number, body: unknown): Promise<void> =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   if (path.endsWith("/api/v1/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
-  // Création de projet réservée aux rôles admin/developer (fiche 21) : le
-  // parcours R2 s'exécute avec un rôle autorisé.
-  if (path.endsWith("/api/v1/auth/me")) return json(200, { user_id: "00000000-0000-4000-8000-0000000000e2", display_name: "E2E", email: "e2e@example.test", role: "admin" });
+  // Création de projet : compte developer dans le studio interne ou gestionnaire du studio
+  // (authz.can_provision) ; le parcours R2 s'exécute avec un rôle autorisé.
+  if (path.endsWith("/api/v1/studios")) return json(200, [{ id: "00000000-0000-0000-0000-000000000001", name: "Studio OS", slug: "studio-os", plan: "free", status: "active", role: "member" }]);
+  if (path.endsWith("/api/v1/auth/me")) return json(200, { user_id: "00000000-0000-4000-8000-0000000000e2", display_name: "E2E", email: "e2e@example.test", role: "developer" });
   if (path.endsWith("/api/v1/review-queue")) return json(200, { items: [] });
   if (path.endsWith("/api/v1/transfers/consumption")) return json(200, { used_bytes: 0, remaining_bytes: 0, quota_bytes: 0 });
   if (path.endsWith("/api/v1/projects")) return json(200, [PROJECT]);

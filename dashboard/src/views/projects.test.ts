@@ -220,7 +220,7 @@ describe("projectsPageHtml états et droits", () => {
     const html = projectsPageHtml({ projects: all, state: blank, authed: true, canCreate: false });
     expect(html).not.toContain('id="project-new"');
     expect(html).not.toContain('id="project-create-dialog"');
-    expect(html).toContain("réservée aux administrateurs et aux développeurs");
+    expect(html).toContain("réservée aux propriétaires et administrateurs du studio");
   });
 
   it("chargement : squelette DS en français", () => {

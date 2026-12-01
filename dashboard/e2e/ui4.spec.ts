@@ -150,6 +150,10 @@ function apiStub(role = "user") {
       await json(200, { access_token: "e2e-token", token_type: "bearer" });
       return;
     }
+    if (url.endsWith("/api/v1/studios")) {
+      await json(200, [{ id: "00000000-0000-0000-0000-000000000001", name: "Studio OS", slug: "studio-os", plan: "free", status: "active", role: "member" }]);
+      return;
+    }
     // Le bouton de création et les actions de décision dépendent du rôle.
     if (url.endsWith("/api/v1/auth/me")) {
       await json(200, {
@@ -372,7 +376,7 @@ test.describe("UI-4 projets et workspace", () => {
 
   test("création projet : modale accessible, focus, Escape, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/projets", "admin");
+    await login(page, "#/projets", "developer");
     const view = page.locator("#view");
     await view.locator("#project-new").click();
     const dialog = view.locator("#project-create-dialog");

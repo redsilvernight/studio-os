@@ -1,6 +1,7 @@
 /** Tiny HTML helpers — no framework, escaped by default. French user-facing strings (DEC-0078). */
 
 import { ApiError } from "./api";
+import { loadUiMode } from "./uiMode";
 
 export function esc(value: unknown): string {
   return String(value ?? "")
@@ -113,6 +114,16 @@ export function isOfflineError(error: unknown): boolean {
   return error instanceof TypeError && /fetch|network|load failed|offline/i.test(error.message);
 }
 
+const NETWORK_MESSAGE = "Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.";
+
+/** `describeError` sans le détail technique hors mode Expert. */
+export function userError(error: unknown): string {
+  if (loadUiMode() === "expert") return describeError(error);
+  if (error instanceof ApiError) return humanMessage(error);
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return NETWORK_MESSAGE;
+  return describeError(error);
+}
+
 /**
  * Erreur de mutation lisible : un message humain d'abord, puis les détails
  * utiles au débogage entre parenthèses (statut, code métier, version serveur).
@@ -129,7 +140,7 @@ export function describeError(error: unknown): string {
     return `${humanMessage(error)} (${technical.join(" · ")})`;
   }
   if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) {
-    return `Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez. (${error.message})`;
+    return `${NETWORK_MESSAGE} (${error.message})`;
   }
   return error instanceof Error ? error.message : String(error);
 }

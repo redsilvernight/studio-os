@@ -83,7 +83,7 @@ stocke), `created_at`, `expires_at`, `consumed_at` (nullable). Index
 `(user_id, purpose)`. Emettre un secret fait expirer les secrets non consommes
 de meme usage ; la consommation est un `UPDATE` conditionnel
 (`consumed_at IS NULL AND expires_at > now()`). Un User auto-inscrit est cree
-`readonly`, `pending` (`email_verified_at` nul, `password_hash` nul,
+`developer`, `pending` (`email_verified_at` nul, `password_hash` nul,
 `display_name` provisoire = partie locale de l'adresse), sans membership ; mot
 de passe et nom sont poses a la verification.
 

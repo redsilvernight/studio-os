@@ -56,6 +56,7 @@ def _principal(
     studio_role: StudioRole = StudioRole.MEMBER,
     is_operator: bool = False,
     project_scope: frozenset[UUID] = frozenset(),
+    studio_id: UUID = INTERNAL_STUDIO_ID,
 ) -> Principal:
     user_id = uuid.uuid4()
     user = UserModel(
@@ -72,7 +73,7 @@ def _principal(
         machine=machine,
         user=user,
         role=role,
-        studio_id=INTERNAL_STUDIO_ID,
+        studio_id=studio_id,
         studio_role=studio_role,
         is_operator=is_operator,
         project_scope=project_scope,
@@ -127,12 +128,18 @@ def test_viewer_is_read_only_and_member_writes() -> None:
         }
 
 
-def test_provisioning_needs_a_studio_manager_or_a_developer() -> None:
+def test_provisioning_needs_a_studio_manager_or_an_internal_developer() -> None:
     ensure_can_provision(_principal(studio_role=StudioRole.ADMIN), "project")
     ensure_can_provision(_principal(role=Role.DEVELOPER, studio_role=StudioRole.MEMBER), "project")
+    ensure_can_provision(
+        _principal(role=Role.READONLY, studio_role=StudioRole.OWNER, studio_id=uuid.uuid4()),
+        "project",
+    )
     for principal in (
         _principal(role=Role.AGENT, studio_role=StudioRole.MEMBER),
         _principal(role=Role.READONLY, studio_role=StudioRole.VIEWER),
+        _principal(role=Role.DEVELOPER, studio_role=StudioRole.VIEWER),
+        _principal(role=Role.DEVELOPER, studio_role=StudioRole.MEMBER, studio_id=uuid.uuid4()),
     ):
         with pytest.raises(HTTPException):
             ensure_can_provision(principal, "project")

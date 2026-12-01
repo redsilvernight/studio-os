@@ -66,6 +66,10 @@ export const ACCOUNT_MESSAGES: Record<AccountErrorKind, { title: string; message
     title: "Trop de tentatives",
     message: "Trop de tentatives depuis cette connexion. Patientez une minute puis réessayez.",
   },
+  registration_quota: {
+    title: "Trop de demandes",
+    message: "La limite d'inscriptions est atteinte. Réessayez plus tard : l'attente peut durer jusqu'à une heure.",
+  },
   invalid_input: {
     title: "Informations refusées",
     message: "Le serveur a refusé ces informations. Vérifiez l'adresse email, le nom et le mot de passe (12 caractères minimum).",
