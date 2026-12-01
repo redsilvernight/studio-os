@@ -1,8 +1,8 @@
 /**
- * P3 — premier lancement Desktop (pont local stubbé) : le parcours complet
+ * P3/R3 — premiers pas Desktop (pont local stubbé) : le parcours complet
  * ne demande ni projet ni dossier (bienvenue → connexion → vérification →
- * prêt → terminé), un état persisté hérité reprend sur l'étape valide
- * suivante, et la page « Prêt » ne bloque jamais sur un dossier.
+ * studio → inviter → prêt → terminé), un état persisté hérité reprend sur
+ * l'étape valide suivante, et la page « Prêt » ne bloque jamais sur un dossier.
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -91,6 +91,15 @@ test.describe("P3 onboarding Desktop : poste seul", () => {
     const watch = watchErrors(page);
     await installDesktop(page, { schema: 1, status: "in_progress", current: "bienvenue" });
     await stubServer(page);
+    await page.route("**/api/v1/studios", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 201,
+            contentType: "application/json",
+            body: JSON.stringify({ id: "00000000-0000-0000-0000-0000000000b2", name: "Atelier", slug: "atelier", plan: "free", status: "active", role: "owner" }),
+          })
+        : route.fallback(),
+    );
     await page.goto("/#/bienvenue");
 
     const step = page.locator('[data-testid="onboarding-step"]');
@@ -111,9 +120,17 @@ test.describe("P3 onboarding Desktop : poste seul", () => {
     await expect(page.locator('[data-testid="onboarding-step"]')).toContainText("Reconnu");
     await page.locator('[data-testid="onboarding-step"] [data-action="next"]').click();
 
-    // Prêt : résumé du poste, lien Workspaces, fin sans obligation.
+    // Studio : première étape de création, puis invitations passables.
+    await expect(step).toHaveAttribute("data-step", "studio");
+    await page.fill("#studio-name-input", "Atelier");
+    await page.locator('[data-testid="studio-form"] button[type=submit]').click();
+    await expect(step).toHaveAttribute("data-step", "inviter");
+    await page.locator('[data-action="later"]').click();
+
+    // Prêt : résumé, lien Workspaces, fin sans obligation.
     await expect(step).toHaveAttribute("data-step", "final");
-    await expect(step).toContainText("Votre poste est prêt");
+    await expect(step).toContainText("Votre studio est prêt");
+    await expect(step).toContainText("Atelier");
     await expect(step).not.toContainText("Associez un dossier");
     await expect(page.locator('[data-testid="onboarding-to-workspaces"]')).toHaveAttribute("href", "#/reglages/dossiers");
     expect(await page.locator('[data-testid="onboarding-step"] [data-action="finish"]').isDisabled()).toBe(false);
