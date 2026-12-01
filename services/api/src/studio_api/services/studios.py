@@ -367,6 +367,14 @@ async def invite(
     return IssuedInvitation(invitation=invitation, secret=secret, studio_name=studio.name)
 
 
+ROLE_LABELS_FR = {
+    "owner": "propriétaire",
+    "admin": "administrateur",
+    "member": "membre",
+    "viewer": "lecture seule",
+}
+
+
 def invitation_email(
     settings: Settings, invitation: StudioInvitationModel, secret: str, studio_name: str
 ) -> OutgoingEmail:
@@ -377,7 +385,8 @@ def invitation_email(
         body=(
             "Bonjour,\n\n"
             f"Vous êtes invité·e à rejoindre le studio « {studio_name} » sur "
-            f"Studio OS avec le rôle {invitation.role}.\n\n"
+            "Studio OS avec le rôle "
+            f"{ROLE_LABELS_FR.get(invitation.role, invitation.role)}.\n\n"
             "Pour accepter, ouvrez ce lien :\n\n"
             f"{link}\n\n"
             f"Il expire dans {INVITATION_TTL.days} jours et ne fonctionne qu'une "

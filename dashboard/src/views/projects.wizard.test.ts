@@ -175,7 +175,7 @@ describe("création guidée (DOM réel)", () => {
 
     expect(root.querySelector("#project-new")).toBeNull();
     expect(root.querySelector("#project-create-dialog")).toBeNull();
-    expect(root.textContent).toContain("réservée aux administrateurs et aux développeurs");
+    expect(root.textContent).toContain("réservée aux propriétaires et administrateurs du studio");
     expect(post).not.toHaveBeenCalled();
   });
 });

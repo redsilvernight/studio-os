@@ -227,7 +227,7 @@ export function projectCreateFormHtml(): string {
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-wizard-back>Retour</button>` +
     `<button class="ds-btn ds-btn--primary" type="submit" id="project-create-submit">Créer le projet</button></div>` +
     `</section>` +
-    `<p class="ds-list-sub">Réservé aux administrateurs et aux développeurs. Un envoi répété ne crée pas de doublon.</p>` +
+    `<p class="ds-list-sub">Réservé aux propriétaires et administrateurs du studio. Un envoi répété ne crée pas de doublon.</p>` +
     `<div class="ds-field-error" id="project-create-error" role="alert" hidden></div>` +
     `</form>`;
 }
@@ -275,7 +275,7 @@ export function projectsPageHtml(data: ProjectsPageData): string {
   );
   const hint = canCreate
     ? ""
-    : `<p class="ds-list-sub">La création de projet est réservée aux administrateurs et aux développeurs.</p>`;
+    : `<p class="ds-list-sub">La création de projet est réservée aux propriétaires et administrateurs du studio.</p>`;
   const visible = filterProjects(data.projects, data.state);
   const toolbar = toolbarHtml(data.state, visible.length, data.projects.length);
   let body: string;

@@ -5,6 +5,7 @@
  */
 import type { createApiClient } from "./api";
 import type { PaletteEntry } from "./commandPalette";
+import { INTERNAL_STUDIO_ID } from "./identityApi";
 import type { StudioRole, Studio } from "./studiosApi";
 import { getActiveStudio, getStudios, selectStudio } from "./studioStore";
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
@@ -50,8 +51,11 @@ export function commandEntries(ctx: CommandContext): PaletteEntry[] {
   const entries: PaletteEntry[] = SECTIONS.map(([href, label, icon]) => ({ href, label, group: "Section", icon, searchOnly: true }));
 
   if (ctx.authed && ctx.role !== "viewer") {
+    // Miroir de `authz.can_provision` (le serveur tranche).
+    if (ctx.role === "owner" || ctx.role === "admin" || ctx.activeStudioId === INTERNAL_STUDIO_ID) {
+      entries.push(action("Créer un projet", open("#/projets", "#project-new"), "folder", "nouveau"));
+    }
     entries.push(
-      action("Créer un projet", open("#/projets", "#project-new"), "folder", "nouveau"),
       action("Créer une tâche", open("#/taches", "#task-new"), "tasks", "nouvelle"),
       { ...action("Confier une tâche à un agent", () => {}, "agents", "lancer ia"), prefill: "Confier à un agent " },
       action("Valider un travail", open("#/a-valider", "#view", "focus"), "decision", "approuver relire"),
