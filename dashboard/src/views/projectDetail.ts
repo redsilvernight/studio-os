@@ -19,8 +19,8 @@ import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
-import { dsBadge, dsEmptyState, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
-import { fetchProjectCoordination, intentLabel, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
+import { dsBadge, dsEmptyState, dsField, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
+import { COORDINATION_REPLY_MAX, fetchProjectCoordination, intentLabel, replyToCoordination, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity } from "../identityApi";
@@ -268,6 +268,18 @@ const COORDINATION_TONE: Record<CoordinationIntent, DsTone> = {
   heads_up: "neutral",
 };
 
+/** Réponse sur place : un blocage se traite sans quitter la page. */
+function coordinationReplyFormHtml(item: CoordinationItem): string {
+  const id = `coordination-reply-${esc(item.eventId)}`;
+  return (
+    `<form class="workspace-coordination-reply" data-coordination-reply="${esc(item.eventId)}">` +
+    dsField(id, "Votre réponse", `<textarea id="FIELD" name="text" rows="2" maxlength="${COORDINATION_REPLY_MAX}" required></textarea>`, `${COORDINATION_REPLY_MAX} caractères au plus.`) +
+    `<button type="submit" class="ds-btn">Répondre</button>` +
+    `<p class="ds-field-error" role="alert" data-coordination-reply-error hidden></p>` +
+    `</form>`
+  );
+}
+
 /** Un signal ouvert : intention, texte cité (donnée d'une autre session, échappé), heure, tâche liée. */
 function coordinationItemHtml(item: CoordinationItem): string {
   const link = item.taskId === null ? "" : ` · <a href="#/tasks/${esc(item.taskId)}">${esc(ACTION_LABEL.openTask)}</a>`;
@@ -276,6 +288,7 @@ function coordinationItemHtml(item: CoordinationItem): string {
     `<div class="ds-list-title">${dsBadge(intentLabel(item.intent), COORDINATION_TONE[item.intent])}</div>` +
     `<div class="workspace-coordination-text">${esc(item.text)}</div>` +
     `<div class="ds-list-sub"><time datetime="${esc(item.at)}">${esc(fmtTime(item.at))}</time>${link}</div>` +
+    coordinationReplyFormHtml(item) +
     `</div></li>`
   );
 }
@@ -313,6 +326,10 @@ export async function renderProjectCoordinationInto(root: HTMLElement, ctx: Coor
     return;
   }
   root.innerHTML = `<section class="workspace-section workspace-summary-card" aria-label="Coordination à traiter">${dsSectionHeader("Coordination à traiter")}${dsSkeleton(2)}</section>`;
+  await paintCoordination(root, ctx);
+}
+
+async function paintCoordination(root: HTMLElement, ctx: CoordinationBoxContext): Promise<void> {
   let items: CoordinationItem[] | null = null;
   try {
     items = await fetchProjectCoordination(ctx.client, ctx.projectId);
@@ -320,6 +337,31 @@ export async function renderProjectCoordinationInto(root: HTMLElement, ctx: Coor
     items = null;
   }
   root.innerHTML = projectCoordinationHtml(items);
+  root.querySelectorAll<HTMLFormElement>("form[data-coordination-reply]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitCoordinationReply(root, ctx, form);
+    });
+  });
+}
+
+async function submitCoordinationReply(root: HTMLElement, ctx: CoordinationBoxContext, form: HTMLFormElement): Promise<void> {
+  const field = form.querySelector<HTMLTextAreaElement>("textarea");
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+  const error = form.querySelector<HTMLElement>("[data-coordination-reply-error]");
+  const text = field?.value.trim() ?? "";
+  if (field === null || button === null || error === null || text === "") return;
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    await replyToCoordination(ctx.client, form.dataset.coordinationReply ?? "", text);
+  } catch (err) {
+    error.textContent = describeError(err);
+    error.hidden = false;
+    button.disabled = false;
+    return;
+  }
+  await paintCoordination(root, ctx);
 }
 
 async function fetchProject(client: StudioClient, id: string): Promise<Project> {

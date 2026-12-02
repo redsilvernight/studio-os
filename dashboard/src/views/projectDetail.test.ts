@@ -140,6 +140,45 @@ describe("renderProjectCoordinationInto", () => {
     });
   });
 
+  it("réponse sur place : POST /coordination/reply puis la boîte est relue", async () => {
+    const root = mount();
+    const post = vi.fn(async () => ({ data: {}, error: undefined, response: new Response(null, { status: 201 }) }));
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ event_id: "e1", event_type: "coordination.blocked_by", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "bloqué" } }],
+        response: new Response(null, { status: 200 }),
+      })
+      .mockResolvedValueOnce({ data: [], response: new Response(null, { status: 200 }) });
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    expect(form?.dataset.coordinationReply).toBe("e1");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "Option A";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.innerHTML).toContain("Rien à traiter."));
+    expect(post).toHaveBeenCalledWith("/api/v1/coordination/reply", {
+      body: expect.objectContaining({ in_reply_to: "e1", text: "Option A" }),
+    });
+  });
+
+  it("réponse refusée : message d'erreur dans le formulaire, saisie conservée", async () => {
+    const root = mount();
+    const post = vi.fn(async () => ({ data: undefined, error: { detail: { error_code: "task_closed" } }, response: new Response(null, { status: 409 }) }));
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "Oui";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLElement>("[data-coordination-reply-error]")?.hidden).toBe(false));
+    expect((root.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Oui");
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("non connecté : rien n'est rendu et aucun appel n'est fait", async () => {
     const root = mount();
     const client = fakeClient({ status: 200, data: [] });

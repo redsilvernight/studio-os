@@ -1004,6 +1004,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coordination/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply Coordination
+         * @description Answer a coordination signal as a signed-in human (dashboard), without a work session. `in_reply_to` names the question or blocker; the answer (`coordination.heads_up`, actor `user`, at most 280 characters) targets the asker's task, and its session while still live. Delivery is pull-only through `GET /sync`. Idempotent on the optional `event_id`. `403 reply_requires_user_session` for a machine token; `422 invalid_coordination`; `409 task_closed`.
+         */
+        post: operations["reply_coordination_api_v1_coordination_reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/handoff": {
         parameters: {
             query?: never;
@@ -4913,6 +4933,23 @@ export interface components {
             decision_ids?: string[];
             /** Paths */
             paths?: string[];
+        };
+        /**
+         * CoordinationReply
+         * @description Human answer to a coordination signal (dashboard, no work session):
+         *     `in_reply_to` names the question/blocker; the server derives the target
+         *     task/session from it. Emitted as a `coordination.heads_up` by the user.
+         */
+        CoordinationReply: {
+            /**
+             * In Reply To
+             * Format: uuid
+             */
+            in_reply_to: string;
+            /** Text */
+            text: string;
+            /** Event Id */
+            event_id?: string | null;
         };
         /**
          * CoordinationSignal
@@ -15790,6 +15827,85 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CoordinationEmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinationEmitted"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reply_coordination_api_v1_coordination_reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinationReply"];
             };
         };
         responses: {

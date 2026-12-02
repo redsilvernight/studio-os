@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, status
-from studio_contracts.coordination import CoordinationEmit, CoordinationEmitted
+from studio_contracts.coordination import (
+    CoordinationEmit,
+    CoordinationEmitted,
+    CoordinationReply,
+)
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
@@ -43,3 +47,26 @@ async def emit_coordination(
     principal: CurrentPrincipal,
 ) -> CoordinationEmitted:
     return await coordination_service.emit(session, principal, body)
+
+
+@router.post(
+    "/reply",
+    response_model=CoordinationEmitted,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Answer a coordination signal as a signed-in human (dashboard), "
+        "without a work session. `in_reply_to` names the question or "
+        "blocker; the answer (`coordination.heads_up`, actor `user`, at most "
+        "280 characters) targets the asker's task, and its session while "
+        "still live. Delivery is pull-only through `GET /sync`. Idempotent "
+        "on the optional `event_id`. `403 reply_requires_user_session` for "
+        "a machine token; `422 invalid_coordination`; `409 task_closed`."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def reply_coordination(
+    body: CoordinationReply,
+    session: DbSession,
+    principal: CurrentPrincipal,
+) -> CoordinationEmitted:
+    return await coordination_service.reply(session, principal, body)

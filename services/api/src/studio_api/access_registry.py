@@ -145,6 +145,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("POST", "/api/v1/handoff"): _P,
     ("GET", "/api/v1/sync"): _P,
     ("POST", "/api/v1/coordination"): _P,
+    ("POST", "/api/v1/coordination/reply"): _P,
     ("GET", "/api/v1/claims"): _P,
     ("POST", "/api/v1/claims"): _P,
     ("POST", "/api/v1/claims/{claim_id}/renew"): _P,

@@ -4954,6 +4954,87 @@
     ]
    }
   },
+  "/api/v1/coordination/reply": {
+   "post": {
+    "tags": [
+     "coordination"
+    ],
+    "summary": "Reply Coordination",
+    "description": "Answer a coordination signal as a signed-in human (dashboard), without a work session. `in_reply_to` names the question or blocker; the answer (`coordination.heads_up`, actor `user`, at most 280 characters) targets the asker's task, and its session while still live. Delivery is pull-only through `GET /sync`. Idempotent on the optional `event_id`. `403 reply_requires_user_session` for a machine token; `422 invalid_coordination`; `409 task_closed`.",
+    "operationId": "reply_coordination_api_v1_coordination_reply_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CoordinationReply"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CoordinationEmitted"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ]
+   }
+  },
   "/api/v1/handoff": {
    "post": {
     "tags": [
@@ -23287,6 +23368,41 @@
     "type": "object",
     "title": "CoordinationRefs",
     "description": "Structured references only (ids and repo-relative paths), each list\nbounded to `COORDINATION_REF_MAX` entries."
+   },
+   "CoordinationReply": {
+    "properties": {
+     "in_reply_to": {
+      "type": "string",
+      "format": "uuid",
+      "title": "In Reply To"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 280,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "event_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "in_reply_to",
+     "text"
+    ],
+    "title": "CoordinationReply",
+    "description": "Human answer to a coordination signal (dashboard, no work session):\n`in_reply_to` names the question/blocker; the server derives the target\ntask/session from it. Emitted as a `coordination.heads_up` by the user."
    },
    "CoordinationSignal": {
     "properties": {
