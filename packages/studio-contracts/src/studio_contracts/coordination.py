@@ -56,6 +56,16 @@ class CoordinationEmit(ContractModel):
     event_id: UUID | None = None
 
 
+class CoordinationReply(ContractModel):
+    """Human answer to a coordination signal (dashboard, no work session):
+    `in_reply_to` names the question/blocker; the server derives the target
+    task/session from it. Emitted as a `coordination.heads_up` by the user."""
+
+    in_reply_to: UUID
+    text: str = Field(min_length=1, max_length=COORDINATION_TEXT_MAX)
+    event_id: UUID | None = None
+
+
 class CoordinationEmitted(ContractModel):
     event_id: UUID
     event_type: str

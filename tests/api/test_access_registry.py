@@ -62,7 +62,7 @@ class Probe:
 
     path: str
     body: dict[str, Any] | None = None
-    expect: Literal["forbidden", "filtered", "role", "slug"] = "forbidden"
+    expect: Literal["forbidden", "filtered", "role", "human", "slug"] = "forbidden"
     headers: dict[str, str] = field(default_factory=dict)
 
 
@@ -171,6 +171,13 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
                 "text": "x",
             },
             expect="role",
+        ),
+    ),
+    ("POST", "/api/v1/coordination/reply"): (
+        Probe(
+            "/api/v1/coordination/reply",
+            {"in_reply_to": _UNKNOWN, "text": "x"},
+            expect="human",
         ),
     ),
     ("GET", "/api/v1/claims"): (
@@ -920,6 +927,10 @@ async def test_outsider_matrix(
             elif probe.expect == "role":
                 ok = response.status_code == 403 and (
                     response.json()["detail"].get("error_code") == "forbidden"
+                )
+            elif probe.expect == "human":
+                ok = response.status_code == 403 and (
+                    response.json()["detail"].get("error_code") == "reply_requires_user_session"
                 )
             else:  # slug
                 if method == "POST" and path.endswith("/apply"):

@@ -20,8 +20,8 @@ import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
-import { dsBadge, dsEmptyState, dsProgress, dsSectionHeader, dsSkeleton, dsTechDetails, type DsTone } from "../ds/ds";
-import { fetchProjectCoordination, intentLabel, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
+import { dsBadge, dsEmptyState, dsField, dsProgress, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
+import { COORDINATION_REPLY_MAX, fetchProjectCoordination, intentLabel, replyToCoordination, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity } from "../identityApi";
@@ -374,6 +374,18 @@ const COORDINATION_TONE: Record<CoordinationIntent, DsTone> = {
   heads_up: "neutral",
 };
 
+/** Réponse sur place : un blocage se traite sans quitter la page. */
+function coordinationReplyFormHtml(item: CoordinationItem): string {
+  const id = `coordination-reply-${esc(item.eventId)}`;
+  return (
+    `<form class="workspace-coordination-reply" data-coordination-reply="${esc(item.eventId)}">` +
+    dsField(id, "Votre réponse", `<textarea id="FIELD" name="text" rows="2" maxlength="${COORDINATION_REPLY_MAX}" required></textarea>`, `${COORDINATION_REPLY_MAX} caractères au plus.`) +
+    `<button type="submit" class="ds-btn">Répondre</button>` +
+    `<p class="ds-field-error" role="alert" data-coordination-reply-error hidden></p>` +
+    `</form>`
+  );
+}
+
 /** Signal ouvert : intention, texte échappé, heure, tâche liée et action par lien. */
 function coordinationItemHtml(item: CoordinationItem, projectId: string): string {
   const link = item.taskId === null ? "" : ` · <a href="#/taches/${esc(item.taskId)}">${esc(ACTION_LABEL.openTask)}</a>`;
@@ -389,6 +401,7 @@ function coordinationItemHtml(item: CoordinationItem, projectId: string): string
     `<div class="ds-list-title">${dsBadge(intentLabel(item.intent), COORDINATION_TONE[item.intent])}</div>` +
     `<div class="workspace-coordination-text">${esc(item.text)}</div>` +
     `<div class="ds-list-sub"><time datetime="${esc(item.at)}">${esc(fmtTime(item.at))}</time>${link} · <a href="${actionHref}">${actionLabel}</a></div>` +
+    coordinationReplyFormHtml(item) +
     `</div></li>`
   );
 }
@@ -434,8 +447,34 @@ export async function renderProjectCoordinationInto(
   }
   root.innerHTML = projectCoordinationHtml(items, ctx.projectId);
   root.removeAttribute("aria-busy");
+  root.querySelectorAll<HTMLFormElement>("form[data-coordination-reply]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitCoordinationReply(root, ctx, form);
+    });
+  });
   return items;
 }
+
+async function submitCoordinationReply(root: HTMLElement, ctx: CoordinationBoxContext, form: HTMLFormElement): Promise<void> {
+  const field = form.querySelector<HTMLTextAreaElement>("textarea");
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+  const error = form.querySelector<HTMLElement>("[data-coordination-reply-error]");
+  const text = field?.value.trim() ?? "";
+  if (field === null || button === null || error === null || text === "") return;
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    await replyToCoordination(ctx.client, form.dataset.coordinationReply ?? "", text);
+  } catch (err) {
+    error.textContent = describeError(err);
+    error.hidden = false;
+    button.disabled = false;
+    return;
+  }
+  await renderProjectCoordinationInto(root, ctx);
+}
+
 
 export interface AgentsSummaryContext {
   client: StudioClient;
