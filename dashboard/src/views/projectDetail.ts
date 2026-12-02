@@ -376,6 +376,7 @@ const COORDINATION_TONE: Record<CoordinationIntent, DsTone> = {
 
 /** Réponse sur place : un blocage se traite sans quitter la page. */
 function coordinationReplyFormHtml(item: CoordinationItem): string {
+  if (getActiveStudio()?.role === "viewer") return "";
   const id = `coordination-reply-${esc(item.eventId)}`;
   return (
     `<form class="workspace-coordination-reply" data-coordination-reply="${esc(item.eventId)}">` +
@@ -461,11 +462,18 @@ async function submitCoordinationReply(root: HTMLElement, ctx: CoordinationBoxCo
   const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
   const error = form.querySelector<HTMLElement>("[data-coordination-reply-error]");
   const text = field?.value.trim() ?? "";
-  if (field === null || button === null || error === null || text === "") return;
+  if (field === null || button === null || error === null) return;
+  if (text === "") {
+    error.textContent = "Saisissez une réponse.";
+    error.hidden = false;
+    return;
+  }
   button.disabled = true;
   error.hidden = true;
   try {
-    await replyToCoordination(ctx.client, form.dataset.coordinationReply ?? "", text);
+    // Même clé tant que le formulaire vit : un renvoi rapproché reste idempotent côté serveur.
+    form.dataset.replyKey ??= crypto.randomUUID();
+    await replyToCoordination(ctx.client, form.dataset.coordinationReply ?? "", text, form.dataset.replyKey);
   } catch (err) {
     error.textContent = describeError(err);
     error.hidden = false;
@@ -473,6 +481,7 @@ async function submitCoordinationReply(root: HTMLElement, ctx: CoordinationBoxCo
     return;
   }
   await renderProjectCoordinationInto(root, ctx);
+  root.insertAdjacentHTML("beforeend", `<p class="ds-list-sub" role="status">Réponse envoyée.</p>`);
 }
 
 

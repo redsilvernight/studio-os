@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { resetActorNames } from "../actorNames";
+import { resetStudioStoreForTests, setStudios } from "../studioStore";
 import type { CoordinationItem } from "../coordination";
 import {
   projectCoordinationHtml,
@@ -50,6 +51,7 @@ function mount(): HTMLElement {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  resetStudioStoreForTests();
 });
 
 describe("projectCoordinationHtml", () => {
@@ -165,6 +167,24 @@ describe("renderProjectCoordinationInto", () => {
     expect(post).toHaveBeenCalledWith("/api/v1/coordination/reply", {
       body: expect.objectContaining({ in_reply_to: "e1", text: "Option A" }),
     });
+    expect(root.querySelector("[role=status]")?.textContent).toBe("Réponse envoyée.");
+  });
+
+  it("réponse en espaces seuls : message, aucune requête", async () => {
+    const root = mount();
+    const post = vi.fn();
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "   ";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLElement>("[data-coordination-reply-error]")?.hidden).toBe(false));
+    expect(root.querySelector("[data-coordination-reply-error]")?.textContent).toBe("Saisissez une réponse.");
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("réponse refusée : message d'erreur dans le formulaire, saisie conservée", async () => {
@@ -182,6 +202,19 @@ describe("renderProjectCoordinationInto", () => {
     await vi.waitFor(() => expect(root.querySelector<HTMLElement>("[data-coordination-reply-error]")?.hidden).toBe(false));
     expect((root.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Oui");
     expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("lecteur seul : le signal est listé sans formulaire de réponse", async () => {
+    setStudios([{ id: "c", name: "Fork", slug: "fork", plan: "Gratuit", status: "active", role: "viewer" }]);
+    const root = mount();
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: vi.fn() } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    expect(root.querySelector(".workspace-coordination-item")).not.toBeNull();
+    expect(root.querySelector("form[data-coordination-reply]")).toBeNull();
   });
 
   it("non connecté : rien n'est rendu et aucun appel n'est fait", async () => {
