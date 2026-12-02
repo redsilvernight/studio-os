@@ -54,6 +54,7 @@ services:
       STUDIO_CORS_ORIGINS: http://localhost:${SANDBOX_PORT:?}
       STUDIO_PUBLIC_BASE_URL: http://localhost:${SANDBOX_PORT:?}
       STUDIO_EMAIL_BACKEND: disabled
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
       STUDIO_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     depends_on:
       postgres: { condition: service_healthy }
