@@ -376,6 +376,7 @@ const COORDINATION_TONE: Record<CoordinationIntent, DsTone> = {
 
 /** Réponse sur place : un blocage se traite sans quitter la page. */
 function coordinationReplyFormHtml(item: CoordinationItem): string {
+  if (getActiveStudio()?.role === "viewer") return "";
   const id = `coordination-reply-${esc(item.eventId)}`;
   return (
     `<form class="workspace-coordination-reply" data-coordination-reply="${esc(item.eventId)}">` +

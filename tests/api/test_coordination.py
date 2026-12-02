@@ -409,3 +409,78 @@ async def test_human_reply_targets_asker_session_and_refuses_machine_token(
     )
     assert unknown.status_code == 422
     assert unknown.json()["detail"]["error_code"] == "invalid_coordination"
+
+
+async def test_human_reply_edge_cases(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    task, _mine, theirs, second_headers = await _world(
+        client, auth_headers, machine, project, db_session
+    )
+    first = await _emit(
+        client,
+        second_headers,
+        from_session_id=theirs["id"],
+        intent="question",
+        task_id=task["id"],
+        text="which one?",
+    )
+    second = await _emit(
+        client,
+        second_headers,
+        from_session_id=theirs["id"],
+        intent="question",
+        task_id=task["id"],
+        text="and this one?",
+    )
+    first_id, second_id = first.json()["event_id"], second.json()["event_id"]
+    user = await db_session.get(UserModel, machine[0].owner_user_id)
+    assert user is not None
+    human = {"Authorization": f"Bearer {create_access_token(user, machine[0], get_settings())}"}
+
+    blank = await client.post(
+        f"{COORD}/reply", headers=human, json={"in_reply_to": first_id, "text": "   "}
+    )
+    assert blank.status_code == 422
+
+    not_signal = await client.post(
+        f"{COORD}/reply", headers=human, json={"in_reply_to": task["id"], "text": "x"}
+    )
+    assert not_signal.status_code == 422
+
+    key = str(uuid.uuid4())
+    sent = await client.post(
+        f"{COORD}/reply",
+        headers=human,
+        json={"in_reply_to": first_id, "text": "A", "event_id": key},
+    )
+    assert sent.status_code == 201, sent.text
+    other_parent = await client.post(
+        f"{COORD}/reply",
+        headers=human,
+        json={"in_reply_to": second_id, "text": "A", "event_id": key},
+    )
+    assert other_parent.status_code == 409
+    assert other_parent.json()["detail"]["error_code"] == "event_id_conflict"
+
+    row = await db_session.get(TaskModel, uuid.UUID(task["id"]))
+    assert row is not None
+    row.status = "completed"
+    await db_session.commit()
+
+    replay = await client.post(
+        f"{COORD}/reply",
+        headers=human,
+        json={"in_reply_to": first_id, "text": "A", "event_id": key},
+    )
+    assert replay.status_code == 201
+    assert replay.json()["seq"] == sent.json()["seq"]
+    closed = await client.post(
+        f"{COORD}/reply", headers=human, json={"in_reply_to": second_id, "text": "B"}
+    )
+    assert closed.status_code == 409
+    assert closed.json()["detail"]["error_code"] == "task_closed"
