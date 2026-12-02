@@ -1,9 +1,8 @@
 /**
- * UI-3 — Accueil : densité limite haute, sections résumées, 0 perte
- * fonctionnelle (actions ai_work_review conservées, discrètes).
+ * Aujourd'hui — fiche Atelier 14 (contrat validé, maquette visuelle incluse).
  *
- * DOM-free (suite vitest en environnement node) : assertions sur les
- * chaînes produites + lecture statique de overview.css pour le responsive.
+ * DOM-free (suite vitest en environnement node) : assertions sur les chaînes
+ * produites + lecture statique de overview.css pour le responsive.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -12,38 +11,71 @@ import {
   HOME_PROJECT_LIMIT,
   HOME_REVIEW_LIMIT,
   HOME_WORK_LIMIT,
-  checkHealth,
-  homeHealthHtml,
+  dayLabel,
+  daySentenceHtml,
+  firstDayHtml,
+  groupReviewItems,
   homeLoadingHtml,
-  homeMetricsHtml,
   homePageHtml,
+  homeProjectHealth,
   homeProjectsHtml,
   homeReviewHtml,
   homeTasksHtml,
   homeTransferSignalHtml,
+  isFirstDay,
   pickHomeProjects,
   pickNowTasks,
+  projectActorName,
   projectHealth,
   reviewActionsHtml,
   reviewQueueItemDetail,
+  reviewQueueItemExpertDetail,
+  sinceLabel,
+  taskRowContext,
+  taskRowTile,
+  taskWorkingSinceHtml,
+  workingAgentCount,
   type HomeData,
 } from "./overview";
+
+const AGENT_ID = "11111111-2222-4333-8444-555555555555";
+const NOW = new Date(2026, 10, 17, 12, 0, 0).getTime();
 
 const project = (id: string, name: string, archived = false, updated_at = "2026-09-10T10:00:00Z") =>
   ({ id, name, slug: `slug-${id}`, description: null, archived, created_at: updated_at, updated_at, version: 3 }) as never;
 
-const task = (id: string, status: string, project_id = "p1", title = `Tâche ${id}`) =>
-  ({ id, project_id, title, description: null, status, created_at: "2026-09-10T10:00:00Z", updated_at: "2026-09-10T10:00:00Z", version: 1 }) as never;
+const task = (
+  id: string,
+  status: string,
+  project_id = "p1",
+  title = `Tâche ${id}`,
+  claimed_by_agent_id: string | null = null,
+  updated_at = "2026-09-10T10:00:00Z",
+  claimed_by_machine_id: string | null = null,
+) =>
+  ({
+    id,
+    project_id,
+    title,
+    description: null,
+    status,
+    created_at: updated_at,
+    updated_at,
+    version: 1,
+    claimed_by_agent_id,
+    claimed_by_machine_id,
+    readable_id: `T-${id}`,
+  }) as never;
 
-const aiItem = (id: string, title = "Relire la sortie agent") =>
+const aiItem = (id: string, title = "Relire la sortie agent", requested_at = "2026-09-10T10:00:00Z") =>
   ({
     kind: "ai_work_review",
     id,
     project_id: "p1",
     task_id: "t1",
     title,
-    agent_id: "11111111-2222-4333-8444-555555555555",
-    requested_at: "2026-09-10T10:00:00Z",
+    agent_id: AGENT_ID,
+    requested_at,
   }) as never;
 
 const decisionItem = (id: string) =>
@@ -56,6 +88,21 @@ const decisionItem = (id: string) =>
     title: "Choisir le moteur de rendu",
     proposed_by_type: "agent",
     requested_at: "2026-09-10T10:00:00Z",
+  }) as never;
+
+const roadmapItem = (id: string, roadmap_id: string, requested_at: string, scope: "roadmap" | "revision" = "roadmap") =>
+  ({
+    kind: "roadmap_proposal",
+    id,
+    project_id: "p1",
+    task_id: null,
+    roadmap_id,
+    title: "Refonte du plan",
+    scope,
+    status: "proposed",
+    actor_type: "agent",
+    agent_id: AGENT_ID,
+    requested_at,
   }) as never;
 
 const transfer = (id: string, status: string) =>
@@ -74,12 +121,12 @@ const transfer = (id: string, status: string) =>
 
 function fullData(): HomeData {
   return {
-    health: { reachable: true },
     projects: { ok: true, value: [project("p1", "Phare"), project("p2", "Digue")] },
-    tasks: { ok: true, value: [task("t1", "in_progress", "p1", "Optimiser les éclairages")] },
+    tasks: { ok: true, value: [task("t1", "in_progress", "p1", "Optimiser les éclairages", AGENT_ID)] },
     reviewQueue: { ok: true, value: { items: [aiItem("a1")], generated_at: "2026-09-10T10:00:00Z" } as never },
     transfers: { ok: true, value: [] },
     authed: true,
+    greetingName: "Flo",
   };
 }
 
@@ -87,121 +134,180 @@ describe("homeLoadingHtml", () => {
   it("montre un squelette DS en français, jamais un texte brut", () => {
     const html = homeLoadingHtml();
     expect(html).toContain("ds-skeleton");
-    expect(html).toContain("Accueil");
+    expect(html).toContain("Aujourd'hui");
     expect(html).not.toContain("Loading");
   });
 });
 
-describe("homePageHtml nominal", () => {
-  it("rend les trois blocs prioritaires dans l'ordre, compteurs en dernier", () => {
-    const html = homePageHtml(fullData());
-    expect(html).toContain("<h1>Accueil</h1>");
-    const now = html.indexOf("À faire maintenant");
-    const review = html.indexOf("À valider");
-    const recent = html.indexOf("Projets récents");
-    const counts = html.indexOf("home-counts");
-    expect(now).toBeGreaterThan(-1);
-    expect(now).toBeLessThan(review);
-    expect(review).toBeLessThan(recent);
-    expect(recent).toBeLessThan(counts);
-    expect(html).toContain("Reprendre");
+describe("homePageHtml nominal (maquette fiche 14)", () => {
+  it("affiche Bonjour + prénom, les deux boutons de création et les deux colonnes", () => {
+    const html = homePageHtml(fullData(), NOW);
+    expect(html).toContain("<h1>Bonjour Flo</h1>");
+    expect(html).toContain('id="home-new-task"');
+    expect(html).toContain("+ Nouvelle tâche");
+    expect(html).toContain('id="home-new-project"');
+    expect(html).toContain("+ Nouveau projet");
+    expect(html).toContain("home-column--left");
+    expect(html).toContain("home-column--right");
+    expect(html).not.toContain("home-column-title");
+    const work = html.indexOf("À reprendre · Phare");
+    const review = html.indexOf('À valider <span class="ds-badge ds-badge--ai">1</span>');
+    const projects = html.indexOf("Vos projets");
+    expect(work).toBeGreaterThan(-1);
+    expect(work).toBeLessThan(review);
+    expect(review).toBeLessThan(projects);
+  });
+
+  it("remplace compteurs et santé par la phrase du jour", () => {
+    const html = homePageHtml(fullData(), NOW);
+    expect(html).toContain("Mardi 17 novembre · 1 agent au travail, 1 élément attend votre avis.");
+    expect(html).not.toContain("home-counts");
     expect(html).not.toContain("ds-metric");
-    expect(html).toContain("href=\"#/projects\"");
-    expect(html).toContain("href=\"#/tasks\"");
-    expect(html).toContain("href=\"#/decisions\"");
-    expect(html).toContain("Studio OS est joignable");
+    expect(html).not.toContain("Studio OS est joignable");
   });
 
-  it("ne rend aucun tableau : ni Kanban complet, ni table transferts", () => {
-    const html = homePageHtml(fullData());
+  it("ne rend aucun tableau ni handler inline (CSP DEC-0061)", () => {
+    const html = homePageHtml(fullData(), NOW);
     expect(html).not.toContain("<table");
-    expect(html).not.toContain("kanban");
     expect(html).not.toMatch(/TODO|IN PROGRESS|BLOCKED/);
-  });
-
-  it("ne fuit aucune information technique (endpoints, UUID, versions, horodatages)", () => {
-    const html = homePageHtml(fullData());
-    expect(html).not.toMatch(/GET \/healthz|GET \/projects|GET \/tasks|GET \/review-queue|GET \/transfers/);
-    expect(html).not.toContain("11111111-2222-4333-8444-555555555555");
-    expect(html).not.toMatch(/slug-p1|v3|version/i);
-    expect(html).not.toContain("Derived");
-  });
-
-  it("ne produit aucun style inline ni handler inline (CSP DEC-0061)", () => {
-    const html = homePageHtml(fullData());
     expect(html).not.toMatch(/\sstyle\s*=/i);
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
     expect(html).not.toContain("javascript:");
   });
-});
 
-describe("homeMetricsHtml", () => {
-  it("affiche les trois compteurs, tiret quand l'examen est inconnu", () => {
-    expect(homeMetricsHtml(2, 4, 5)).toContain("5");
-    expect(homeMetricsHtml(2, 4, null)).toContain("—");
+  it("ne fuit aucune référence technique en mode Simple", () => {
+    const html = homePageHtml(fullData(), NOW);
+    expect(html).not.toContain(AGENT_ID);
+    expect(html).not.toMatch(/slug-p1|T-t1|DEC-0049/);
+    expect(html).not.toContain("/api/v1/");
+    expect(html).not.toContain("Derived");
   });
 });
 
-describe("homeProjectsHtml", () => {
-  it("limite à 3 projets, non archivés d'abord", () => {
-    const projects = [
-      project("old", "Vieux", true, "2026-09-12T10:00:00Z"),
-      project("a", "A", false, "2026-09-08T10:00:00Z"),
-      project("b", "B", false, "2026-09-11T10:00:00Z"),
-      project("c", "C", false, "2026-09-09T10:00:00Z"),
-    ];
-    const html = homeProjectsHtml({ ok: true, value: projects as never });
-    expect(html).toContain("#/projects");
-    expect(html).toContain("B");
-    expect(html).toContain("C");
-    expect(html).toContain("A");
-    expect(html).not.toContain(">Vieux<");
-    expect(html.match(/ds-list-item/g)).toHaveLength(HOME_PROJECT_LIMIT);
+describe("phrase du jour", () => {
+  it("capitalise la date sans heure", () => {
+    expect(dayLabel(new Date(2026, 10, 17, 12, 0, 0))).toBe("Mardi 17 novembre");
   });
 
-  it("affiche la santé du projet (point + libellé), jamais de slug/UUID", () => {
-    const html = homeProjectsHtml(
-      { ok: true, value: [project("p1", "Phare"), project("p2", "Digue"), project("p3", "Quai", true)] as never },
-      [task("t1", "blocked", "p1", "Bloquée"), task("t2", "in_progress", "p2", "En cours")] as never,
+  it("accorde au singulier et au pluriel", () => {
+    expect(daySentenceHtml(fullData(), new Date(2026, 10, 17, 12, 0, 0))).toContain(
+      "Mardi 17 novembre · 1 agent au travail, 1 élément attend votre avis.",
     );
-    expect(html).toContain("Blocage à lever");
-    expect(html).toContain("Travail en cours");
-    expect(html).toContain("Archivé");
-    expect(html).toContain("ds-status--warning");
-    expect(html).not.toContain("slug-p1");
+    const many = fullData();
+    many.tasks = {
+      ok: true,
+      value: [task("t1", "in_progress", "p1", "A", AGENT_ID), task("t2", "in_progress", "p1", "B", AGENT_ID)] as never,
+    };
+    many.reviewQueue = {
+      ok: true,
+      value: { items: [aiItem("a1"), aiItem("a2"), decisionItem("d1")], generated_at: "" } as never,
+    };
+    expect(daySentenceHtml(many, new Date(2026, 10, 17, 12, 0, 0))).toContain(
+      "1 agent au travail, 3 éléments attendent votre avis.",
+    );
   });
 
-  it("projectHealth : bloquée > en cours > calme, terminées ignorées", () => {
-    const tasks = [task("a", "completed", "p1", "A"), task("b", "created", "p1", "B")] as never;
-    expect(projectHealth("p1", tasks).state).toBe("idle");
-    expect(projectHealth("p1", [...(tasks as never[]), task("c", "in_progress", "p1", "C")] as never).state).toBe("info");
-    expect(projectHealth("p1", [...(tasks as never[]), task("d", "blocked", "p1", "D")] as never).state).toBe("warning");
+  it("dit « aucun » à zéro, sans compteur de projets ni de tâches", () => {
+    const empty: HomeData = { ...fullData(), tasks: { ok: true, value: [] }, reviewQueue: { ok: true, value: null } };
+    const text = daySentenceHtml(empty, new Date(2026, 10, 17, 12, 0, 0));
+    expect(text).toContain("aucun agent au travail, aucun élément n'attend votre avis.");
+    expect(text).not.toMatch(/projet|tâche/);
   });
 
-  it("état vide contextualisé et erreur humaine discrète", () => {
-    expect(homeProjectsHtml({ ok: true, value: [] })).toContain("Aucun projet");
-    const err = homeProjectsHtml({ ok: false, message: "HTTP 500 · boom" });
-    expect(err).toContain("Projets indisponibles");
-    expect(err).not.toContain("Error 500");
+  it("dégrade seulement la source en échec", () => {
+    const broken: HomeData = { ...fullData(), tasks: { ok: false, message: "coupure" } };
+    expect(daySentenceHtml(broken, new Date(2026, 10, 17, 12, 0, 0))).toContain(
+      "agents au travail indisponibles, 1 élément attend votre avis.",
+    );
+  });
+
+  it("compte les agents distincts, pas les tâches", () => {
+    expect(
+      workingAgentCount([task("a", "in_progress", "p1", "A", AGENT_ID), task("b", "in_progress", "p1", "B", AGENT_ID)] as never),
+    ).toBe(1);
   });
 });
 
-describe("pickHomeProjects", () => {
-  it("3 max, non archivés d'abord puis updated_at décroissant", () => {
-    const picked = pickHomeProjects([
-      project("z", "Z", true, "2026-09-12T10:00:00Z"),
-      project("a", "A", false, "2026-09-08T10:00:00Z"),
-      project("b", "B", false, "2026-09-11T10:00:00Z"),
-    ] as never);
-    expect(picked.map((p) => p.id)).toEqual(["b", "a", "z"]);
-    expect(HOME_PROJECT_LIMIT).toBe(3);
+describe("groupement des éléments À valider", () => {
+  it("une proposition de plan et sa révision ne font qu'une ligne, la plus récente", () => {
+    const items = [
+      roadmapItem("r1", "road-1", "2026-09-10T10:00:00Z"),
+      roadmapItem("r2", "road-1", "2026-09-11T10:00:00Z", "revision"),
+      aiItem("a1"),
+    ];
+    const grouped = groupReviewItems(items as never);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]?.id).toBe("r2");
+    expect(grouped[1]?.id).toBe("a1");
   });
 });
 
-describe("homeTasksHtml", () => {
-  it("carte Reprendre + suites (3 max), exclut les terminées, projet et statut en français", () => {
+describe("premier jour", () => {
+  it("détecte l'absence de projet, de tâche ouverte et d'élément à valider", () => {
+    const empty: HomeData = {
+      ...fullData(),
+      projects: { ok: true, value: [] },
+      tasks: { ok: true, value: [task("done", "completed")] as never },
+      reviewQueue: { ok: true, value: null },
+    };
+    expect(isFirstDay(empty)).toBe(true);
+    expect(isFirstDay({ ...empty, projects: { ok: false, message: "coupure" } })).toBe(false);
+    expect(isFirstDay({ ...empty, authed: false })).toBe(false);
+  });
+
+  it("remplace la carte À reprendre par 3 cartes guidées et la découverte", () => {
+    const html = firstDayHtml();
+    expect(html).not.toContain("À reprendre");
+    expect(html.match(/home-guided-card/g)).toHaveLength(3);
+    expect(html).toContain("Créer un projet");
+    expect(html).toContain("Inviter un agent");
+    expect(html).toContain("Découvrir en 2 min");
+    expect(html).toContain("data-first-day-discovery");
+  });
+});
+
+describe("carte À reprendre (maquette)", () => {
+  it("carte violette, bouton Reprendre et « agent y travaille depuis … »", () => {
+    const html = homeTasksHtml(
+      { ok: true, value: [task("t1", "in_progress", "p1", "Optimiser les éclairages", AGENT_ID)] as never },
+      [project("p1", "Apotheosis")] as never,
+      "simple",
+      NOW,
+    );
+    expect(html).toContain("À reprendre · Apotheosis");
+    expect(html).toContain("ds-hero");
+    expect(html).toContain('ds-btn ds-btn--primary" href="#/taches/t1">Reprendre</a>');
+    expect(html).toContain("Agent sans nom y travaille depuis");
+  });
+
+  it("conversion relative sans heure UTC", () => {
+    expect(sinceLabel("2026-09-10T10:00:00Z", Date.parse("2026-09-10T10:05:00Z"))).toBe("depuis 5 min");
+    expect(sinceLabel("2026-09-10T10:00:00Z", Date.parse("2026-09-10T12:00:00Z"))).toBe("depuis 2 h");
+    expect(sinceLabel("", NOW)).toBe("");
+    expect(taskWorkingSinceHtml(task("t1", "in_progress", "p1", "A", AGENT_ID), Date.parse("2026-09-10T10:05:00Z"))).toContain(
+      "Agent sans nom y travaille depuis 5 min",
+    );
+  });
+
+  it("pastille carrée arrondie : initiale agent, initiales humain, « ! » bloquée", () => {
+    expect(taskRowTile(task("a", "in_progress", "p1", "A", AGENT_ID))).toContain('home-row-tile--agent" role="img" aria-label="Agent Agent sans nom">A');
+    expect(taskRowTile(task("m", "created", "p1", "M", null, "2026-09-10T10:00:00Z", "machine-1"))).toContain("PS");
+    expect(taskRowTile(task("b", "blocked"))).toContain('home-row-tile--blocked" role="img" aria-label="Tâche bloquée">!');
+    expect(taskRowTile(task("c", "created"))).toContain("home-row-tile--idle");
+  });
+
+  it("contexte « Projet · qui · où » sans identifiant", () => {
+    expect(taskRowContext(task("t", "in_progress", "p1", "T", AGENT_ID), "Phare")).toBe(
+      "Phare · Agent sans nom",
+    );
+    expect(taskRowContext(task("t", "created", "p1", "T", null, "2026-09-10T10:00:00Z", "m1"), "Phare")).toBe(
+      "Phare · Poste sans nom · Poste sans nom",
+    );
+  });
+
+  it("Ensuite : 3 tâches max, terminées exclues, lien Toutes les tâches", () => {
     const tasks = [
-      task("t1", "in_progress", "p1", "Optimiser les éclairages"),
+      task("t1", "in_progress", "p1", "Optimiser les éclairages", AGENT_ID),
       task("t2", "completed", "p1", "Finie"),
       task("t3", "blocked", "p2", "Caméra Android"),
       task("t4", "created", "p1", "T4"),
@@ -212,17 +318,22 @@ describe("homeTasksHtml", () => {
     const html = homeTasksHtml(
       { ok: true, value: tasks as never },
       [project("p1", "Apotheosis"), project("p2", "BLFinder")] as never,
+      "simple",
+      NOW,
     );
-    expect(html.match(/ds-hero"/g)).toHaveLength(1);
+    expect(html).toContain("<h3>Ensuite</h3><a href=\"#/taches\">Toutes les tâches</a>");
     expect(html.match(/ds-list-item/g)).toHaveLength(HOME_WORK_LIMIT - 1);
     expect(html).not.toContain("Finie");
     expect(html).not.toContain("T7");
-    expect(html).toContain("Apotheosis");
-    expect(html).toContain("En cours");
-    expect(html).toContain("Bloqué");
-    expect(html).toContain("href=\"#/tasks/t1\"");
-    expect(html).toContain("Reprendre");
-    expect(html).toContain("Voir toutes les tâches");
+    expect(html).toContain('href="#/taches/t1"');
+    expect(html).toContain("home-row-tile--blocked");
+    expect(html).not.toContain(AGENT_ID);
+  });
+
+  it("le mode Expert ajoute la référence lisible, pas le mode Simple", () => {
+    const result = { ok: true, value: [task("t1", "in_progress")] as never } as const;
+    expect(homeTasksHtml(result, [project("p1", "Phare")] as never, "simple", NOW)).not.toContain("T-t1");
+    expect(homeTasksHtml(result, [project("p1", "Phare")] as never, "expert", NOW)).toContain("T-t1");
   });
 
   it("pickNowTasks : en cours, puis bloquées, puis à démarrer (récentes en tête)", () => {
@@ -237,115 +348,128 @@ describe("homeTasksHtml", () => {
     expect(picked.map((t) => t.id)).toEqual(["i1", "b1", "n2"]);
   });
 
-  it("état vide contextualisé et erreur humaine", () => {
-    expect(homeTasksHtml({ ok: true, value: [] }, []).toString()).toContain("Rien à faire maintenant");
+  it("état vide et erreur humaine", () => {
+    expect(homeTasksHtml({ ok: true, value: [] }, [])).toContain("Rien à reprendre");
     expect(homeTasksHtml({ ok: false, message: "coupure" }, [])).toContain("Tâches indisponibles");
   });
 });
 
-describe("reviewQueueItemDetail", () => {
-  it("décrit honnêtement chaque kind sans inventer d'action", () => {
-    expect(reviewQueueItemDetail(aiItem("a1"))).toContain("Relire le travail de");
-    expect(reviewQueueItemDetail(decisionItem("d1"))).toBe("DEC-0049");
-    expect(
-      reviewQueueItemDetail({ kind: "resource_conflict", resource_path: "scenes/level_01.tscn" } as never),
-    ).toBe("scenes/level_01.tscn");
-    expect(
-      reviewQueueItemDetail({ kind: "build_failure", workflow_name: "ci", branch: "main" } as never),
-    ).toBe("ci sur main");
-    expect(
-      reviewQueueItemDetail({ kind: "pr_ready", pr_number: 7, head_branch: "feat", base_branch: "main" } as never),
-    ).toBe("Demande de fusion #7");
+describe("Vos projets (maquette)", () => {
+  it("limite à 3 projets, non archivés d'abord", () => {
+    const projects = [
+      project("old", "Vieux", true, "2026-09-12T10:00:00Z"),
+      project("a", "A", false, "2026-09-08T10:00:00Z"),
+      project("b", "B", false, "2026-09-11T10:00:00Z"),
+      project("c", "C", false, "2026-09-09T10:00:00Z"),
+    ];
+    const html = homeProjectsHtml({ ok: true, value: projects as never });
+    expect(html).toContain("Vos projets");
+    expect(html).toContain("#/projets");
+    expect(html).toContain("B");
+    expect(html).toContain("C");
+    expect(html).toContain("A");
+    expect(html).not.toContain(">Vieux<");
+    expect(html.match(/ds-list-item/g)).toHaveLength(HOME_PROJECT_LIMIT);
+  });
+
+  it("tuile dossier, sous-ligne lisible, pilule Avance / À débloquer / Calme", () => {
+    const html = homeProjectsHtml(
+      { ok: true, value: [project("p1", "Bloquée"), project("p2", "Avance"), project("p4", "Rien")] as never },
+      [task("b", "blocked", "p1"), task("a", "in_progress", "p2", "A", AGENT_ID)] as never,
+    );
+    expect(html.match(/home-project-tile/g)).toHaveLength(3);
+    expect(html).toContain('<svg class="app-icon"');
+    expect(html).toContain("1 tâche bloquée");
+    expect(html).toContain("ds-badge ds-badge--warning\">À débloquer");
+    expect(html).toContain("1 agent au travail");
+    expect(html).toContain('ds-badge ds-badge--success">Avance');
+    expect(html).toContain("Rien en cours");
+    expect(html).toContain('ds-badge">Calme');
+    expect(html).not.toContain(AGENT_ID);
+  });
+
+  it("trois états cohérents, projectHealth conservée, acteur lisible", () => {
+    const blocked = [task("b", "blocked", "p1")] as never;
+    expect(projectHealth("p1", blocked).state).toBe("warning");
+    expect(homeProjectHealth("p1", blocked)).toEqual({ state: "warning", label: "À débloquer", detail: "1 tâche bloquée" });
+    expect(homeProjectHealth("p1", [task("a", "in_progress", "p1")] as never)).toEqual({
+      state: "success",
+      label: "Avance",
+      detail: "1 machine au travail",
+    });
+    expect(homeProjectHealth("p1", [task("c", "created", "p1")] as never).label).toBe("Calme");
+    expect(homeProjectHealth("p1", []).detail).toBe("Rien en cours");
+    expect(projectActorName("p1", [task("a", "in_progress", "p1", "A", AGENT_ID)] as never)).toBe("Agent sans nom");
+    expect(projectActorName("p1", [])).toBe("personne");
+    expect(pickHomeProjects([project("z", "Z", true), project("a", "A")] as never).map((p) => p.id)).toEqual(["a", "z"]);
+  });
+
+  it("slug visible seulement en Expert ; erreur et vide restent humains", () => {
+    const result = { ok: true, value: [project("p1", "Phare")] as never } as const;
+    expect(homeProjectsHtml(result)).not.toContain("slug-p1");
+    expect(homeProjectsHtml(result, [], "expert")).toContain("slug-p1");
+    expect(homeProjectsHtml({ ok: true, value: [] })).toContain("Aucun projet");
+    const err = homeProjectsHtml({ ok: false, message: "HTTP 500 · boom" });
+    expect(err).toContain("Projets indisponibles");
+    expect(err).not.toContain("Error 500");
   });
 });
 
-describe("reviewActionsHtml (0 perte fonctionnelle)", () => {
-  it("conserve Approuver / Demander des modifications pour ai_work_review", () => {
+describe("À valider (maquette)", () => {
+  it("sous-titres humains en Simple, références techniques en Expert", () => {
+    expect(reviewQueueItemDetail(aiItem("a1"))).toContain("Travail de Agent sans nom à relire");
+    expect(reviewQueueItemDetail(decisionItem("d1"))).toBe("Décision proposée");
+    expect(reviewQueueItemDetail({ kind: "resource_conflict", resource_path: "scenes/level.tscn" } as never)).toBe(
+      "Un fichier est occupé par deux travaux",
+    );
+    expect(reviewQueueItemDetail({ kind: "build_failure", workflow_name: "ci", branch: "main" } as never)).toBe(
+      "La compilation a échoué",
+    );
+    expect(reviewQueueItemDetail({ kind: "pr_ready", pr_number: 7 } as never)).toBe("Une demande de fusion attend");
+    expect(reviewQueueItemDetail(roadmapItem("r1", "road", "2026-09-10T10:00:00Z") as never)).toBe("Un plan attend votre validation");
+    expect(reviewQueueItemExpertDetail(decisionItem("d1"))).toBe("DEC-0049");
+    expect(reviewQueueItemExpertDetail({ kind: "resource_conflict", resource_path: "scenes/level.tscn" } as never)).toBe(
+      "scenes/level.tscn",
+    );
+  });
+
+  it("Approuver primaire + Demander une retouche ; Lire et décider sinon", () => {
     const html = reviewActionsHtml(aiItem("a1"), true);
-    expect(html).toContain("data-review-approve");
+    expect(html).toContain('ds-btn ds-btn--primary ds-btn--sm" type="button" data-review-approve');
     expect(html).toContain("data-review-changes");
+    expect(html).toContain("Demander une retouche");
     expect(html).not.toContain("disabled");
-  });
-
-  it("désactive sans jeton et ne propose rien pour les autres kinds", () => {
     expect(reviewActionsHtml(aiItem("a1"), false)).toContain("disabled");
-    expect(reviewActionsHtml(decisionItem("d1"), true)).toBe("");
+    expect(reviewActionsHtml(decisionItem("d1"), true)).toContain("Lire et décider");
   });
-});
 
-describe("homeReviewHtml", () => {
-  it("affiche le total, 3 éléments max et le reliquat", () => {
-    const items = [aiItem("a1"), decisionItem("d1"), aiItem("a2"), decisionItem("d2")];
-    const html = homeReviewHtml({ ok: true, value: { items, generated_at: "" } as never }, true);
-    expect(html).toContain("4 éléments à valider");
+  it("badge nombre dans le titre, 3 éléments max et reliquat", () => {
+    const recent = new Date(NOW - 2 * 3_600_000).toISOString();
+    const items = [aiItem("a1", "Relire la sortie agent", recent), decisionItem("d1"), aiItem("a2"), decisionItem("d2")];
+    const html = homeReviewHtml({ ok: true, value: { items, generated_at: "" } as never }, true, "simple", NOW);
+    expect(html).toContain('À valider <span class="ds-badge ds-badge--ai">4</span>');
     expect(html.match(/ds-list-item/g)).toHaveLength(HOME_REVIEW_LIMIT);
     expect(html).toContain("+ 1 autre");
     expect(html).toContain("Voir la file complète");
+    expect(html).toContain("Travail de Agent sans nom à relire");
+    expect(html).toContain("il y a 2 h");
   });
 
-  it("état vide et erreur discrète", () => {
-    expect(homeReviewHtml({ ok: true, value: { items: [], generated_at: "" } as never }, true)).toContain(
-      "Rien à valider",
-    );
+  it("file vide : carte absente ; erreur : avis lisible", () => {
+    expect(homeReviewHtml({ ok: true, value: { items: [], generated_at: "" } as never }, true)).toBe("");
+    expect(homeReviewHtml({ ok: true, value: null }, true)).toBe("");
     expect(homeReviewHtml({ ok: false, message: "coupure" }, true)).toContain("File À valider indisponible");
   });
 });
 
-describe("homeHealthHtml", () => {
-  it("compacte : opérationnel ou indisponible, sans détail technique", () => {
-    expect(homeHealthHtml({ reachable: true })).toContain("Studio OS est joignable");
-    const down = homeHealthHtml({ reachable: false });
-    expect(down).toContain("Studio OS est injoignable");
-    expect(down).not.toContain("/healthz");
-    expect(down).not.toMatch(/HTTP|unreachable/i);
-  });
-
-  it("API hors service : une prochaine action lisible, aucune quand tout va bien", () => {
-    expect(homeHealthHtml({ reachable: false })).toContain('data-testid="health-next-step"');
-    expect(homeHealthHtml({ reachable: false })).toContain("Prochaine action");
-    expect(homeHealthHtml({ reachable: true })).not.toContain("health-next-step");
-  });
-
-  it("Desktop : reprend l'état dérivé du shell au lieu d'un second statut", () => {
-    const html = homeHealthHtml({
-      reachable: true,
-      shell: { level: "warn", label: "Assistant local indisponible", nextStep: "Redémarrez <l'application>." },
-    });
-    expect(html).toContain("Assistant local indisponible");
-    expect(html).not.toContain("Studio OS est joignable");
-    expect(html).toContain("Redémarrez &lt;l'application&gt;.");
-  });
-});
-
-describe("checkHealth", () => {
-  it("borne la sonde par un délai et ne transmet aucun jeton", async () => {
-    const calls: Array<RequestInit | undefined> = [];
-    const original = globalThis.fetch;
-    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push(init);
-      return new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-      });
-    }) as typeof fetch;
-    try {
-      await expect(checkHealth("https://studio.example.test", 10)).resolves.toEqual({ reachable: false });
-    } finally {
-      globalThis.fetch = original;
-    }
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
-    expect(new Headers(calls[0]?.headers).get("Authorization")).toBeNull();
-  });
-});
-
 describe("homeTransferSignalHtml", () => {
-  it("signale uniquement les envois réellement en cours, avec lien", () => {
+  it("signale uniquement les envois réellement en cours", () => {
     const html = homeTransferSignalHtml({
       ok: true,
       value: [transfer("a", "created"), transfer("b", "ready")] as never,
     });
     expect(html).toContain("Transfert en cours");
-    expect(html).toContain("href=\"#/transfers\"");
+    expect(html).toContain('href="#/fichiers"');
     expect(html).not.toContain("code-a");
     expect(html).not.toContain("<table");
   });
@@ -358,23 +482,34 @@ describe("homeTransferSignalHtml", () => {
 });
 
 describe("homePageHtml non authentifié", () => {
-  it("garde l'en-tête et la santé, propose la connexion sans jargon", () => {
-    const html = homePageHtml({ ...fullData(), authed: false });
-    expect(html).toContain("<h1>Accueil</h1>");
+  it("garde l'en-tête, sans boutons ni phrase, et propose la connexion", () => {
+    const html = homePageHtml({ ...fullData(), authed: false }, NOW);
+    expect(html).toContain("<h1>Aujourd'hui</h1>");
+    expect(html).not.toContain("home-new-project");
+    expect(html).not.toContain("home-day");
     expect(html).toContain("Connectez-vous");
     expect(html).not.toContain("machine token");
   });
 });
 
-describe("overview.css responsive", () => {
+describe("overview.css", () => {
   const css = readFileSync(join(__dirname, "overview.css"), "utf-8");
 
-  it("empile en une colonne sur mobile, sans grille 2x2 forcée", () => {
+  it("deux colonnes sur grand écran, une seule sur mobile", () => {
+    expect(css).toContain("home-column--left");
+    expect(css).toContain("home-column--right");
     expect(css).toMatch(/@media[^{]*max-width:\s*640px/);
     expect(css).not.toMatch(/repeat\s*\(\s*2/);
   });
 
-  it("aucun style inline attendu : classes seules", () => {
+  it("carte À reprendre sur aplat d'action, aucun style inline", () => {
+    expect(css).toMatch(/\.home\s+\.ds-hero\s*\{[^}]*background:\s*var\(--ds-action\)/s);
     expect(css).not.toContain("<style");
+  });
+
+  it("pastilles carrées arrondies et tuile dossier avec les tokens DS", () => {
+    expect(css).toMatch(/\.home-row-tile\s*\{[^}]*border-radius:\s*var\(--ds-radius-md\)/s);
+    expect(css).toMatch(/\.home-project-tile\s*\{[^}]*background:\s*var\(--ds-action-soft\)/s);
+    expect(css).toContain("home-next-header");
   });
 });

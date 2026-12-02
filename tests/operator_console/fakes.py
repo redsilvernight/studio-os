@@ -6,6 +6,12 @@ from datetime import UTC, datetime
 from studio_operator.repository import ProtectedStudioError
 from studio_operator.schemas import (
     Alert,
+    BillingCounts,
+    BillingEvent,
+    BillingReport,
+    BillingStudio,
+    BreakGlassRequest,
+    BreakGlassScope,
     CostTotal,
     Dashboard,
     ServiceHealth,
@@ -87,6 +93,58 @@ class FakeRepository:
         self.writes: list[tuple[uuid.UUID, str, str | None]] = []
         self.queries: list[str | None] = []
         self.days: list[int] = []
+        self.break_glass: list[BreakGlassRequest] = []
+
+    async def billing(self) -> BillingReport:
+        due = BillingStudio(
+            id=ATELIER,
+            name="Atelier Phare",
+            plan="pro",
+            status="past_due",
+            past_due_since=datetime(2026, 11, 18, tzinfo=UTC),
+            grace_ends_at=datetime(2026, 11, 25, tzinfo=UTC),
+        )
+        trial = BillingStudio(
+            id=BINAWEB,
+            name="Binaweb",
+            plan="pro",
+            status="trialing",
+            trial_ends_at=datetime(2026, 12, 5, tzinfo=UTC),
+        )
+        return BillingReport(
+            generated_at=datetime(2026, 11, 21, tzinfo=UTC),
+            grace_days=7,
+            counts=BillingCounts(pro=2, free=1, trialing=1, past_due=1),
+            past_due=[due],
+            trials=[trial],
+            recent_events=[
+                BillingEvent(
+                    type="invoice.payment_failed", processed_at=datetime(2026, 11, 18, tzinfo=UTC)
+                )
+            ],
+        )
+
+    async def break_glass_queue(self, *, limit: int = 100) -> list[BreakGlassRequest]:
+        return self.break_glass[:limit]
+
+    async def request_break_glass(
+        self, studio_id: uuid.UUID, operator_ref: str, reason: str, scope: BreakGlassScope
+    ) -> BreakGlassRequest | None:
+        studio = next((item for item in self.studios if item.id == studio_id), None)
+        if studio is None:
+            return None
+        created = BreakGlassRequest(
+            id=uuid.uuid4(),
+            studio_id=studio_id,
+            studio_name=studio.name,
+            operator_ref=operator_ref,
+            reason=reason,
+            scope=scope,
+            status="requested",
+            requested_at=datetime(2026, 11, 21, tzinfo=UTC),
+        )
+        self.break_glass.insert(0, created)
+        return created
 
     async def list_studios(self, query: str | None = None, *, limit: int = 100):
         self.queries.append(query)

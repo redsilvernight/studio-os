@@ -1,0 +1,103 @@
+/* Aide (fiche E7) : découverte, nouveautés et lexique. */
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ds-space-4);
+  margin-bottom: var(--ds-space-4);
+}
+
+.help-intentions {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: var(--ds-space-3) 0 0;
+  padding-left: var(--ds-space-5);
+  color: var(--ds-text);
+}
+
+.help-intentions b {
+  font-weight: 700;
+}
+
+.help-links {
+  margin: var(--ds-space-3) 0 0;
+  font-size: var(--ds-text-sm);
+}
+
+.help-news-entry + .help-news-entry {
+  margin-top: var(--ds-space-2);
+}
+
+.help-news-entry p {
+  margin: 0;
+}
+
+.help-news-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  margin: var(--ds-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-lexicon-search {
+  width: 100%;
+  margin-bottom: var(--ds-space-2);
+}
+
+.help-lexicon-count {
+  margin: 0 0 var(--ds-space-2);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.help-lexicon-list {
+  display: grid;
+}
+
+.help-lexicon-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ds-space-4);
+  align-items: baseline;
+  padding: var(--ds-space-3) 0;
+  border-top: 1px solid var(--ds-border);
+}
+
+.help-lexicon-row:first-child {
+  border-top: 0;
+}
+
+.help-lexicon-row[hidden],
+.help-lexicon .ds-empty[hidden] {
+  display: none;
+}
+
+.help-lexicon-text {
+  display: grid;
+  gap: var(--ds-space-1);
+}
+
+.help-lexicon-text b {
+  font-size: var(--ds-text-base);
+}
+
+.help-lexicon-text span {
+  color: var(--ds-text-muted);
+}
+
+/* Équivalent technique : visible en mode Expert uniquement (fiche E7). */
+.help-term-tech {
+  display: none;
+}
+
+[data-ui-mode="expert"] .help-term-tech {
+  display: inline;
+}
+
+.help-always {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}

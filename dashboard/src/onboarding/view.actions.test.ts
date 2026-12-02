@@ -114,7 +114,7 @@ describe("resume after an app restart", () => {
     await renderOnboarding(root, platform);
     expect(root.querySelector("[data-testid=onboarding-step]")?.getAttribute("data-step")).toBe("final");
     expect(root.querySelector("[data-testid=onboarding-error]")).toBeNull();
-    expect(root.textContent).toContain("Espaces de travail");
+    expect(root.textContent).toContain("Créer un projet");
   });
 });
 
@@ -132,6 +132,8 @@ describe("A5 — compte auto-inscrit dans l'assistant", () => {
     expect(host.querySelector("#server-origin-input, #login-server-input")).toBeNull();
 
     host.querySelector<HTMLInputElement>("input[name=email]")!.value = "ada@example.com";
+    const terms = host.querySelector<HTMLInputElement>("input[name=terms]");
+    if (terms !== null) terms.checked = true;
     host.querySelector<HTMLFormElement>("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     await tick(10);
     expect(api.POST.mock.calls[0]![0]).toBe("/api/v1/auth/register");
@@ -156,6 +158,8 @@ describe("A5 — compte auto-inscrit dans l'assistant", () => {
     const host = root.querySelector<HTMLElement>("[data-testid=onboarding-login]")!;
     host.querySelector<HTMLAnchorElement>("a[data-account-action=register]")!.click();
     host.querySelector<HTMLInputElement>("input[name=email]")!.value = "ada@example.com";
+    const terms = host.querySelector<HTMLInputElement>("input[name=terms]");
+    if (terms !== null) terms.checked = true;
     host.querySelector<HTMLFormElement>("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     await tick(10);
     expect(host.querySelector("[data-screen=failure-registration_unavailable]")?.textContent).toContain("Inscriptions fermées");

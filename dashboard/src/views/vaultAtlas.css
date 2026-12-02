@@ -30,6 +30,46 @@
   color: var(--ds-text-muted);
 }
 
+/* Filtres secondaires repliés : la carte s'ouvre sur recherche, projet et types. */
+.vault-atlas-more {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.vault-atlas-more summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ds-target-sm);
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-action);
+}
+
+.vault-atlas-more-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+}
+
+.vault-atlas-legend-title {
+  font-weight: 600;
+}
+
+.vault-atlas-expert {
+  margin: 0;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-text-muted);
+}
+
+.vault-atlas-expert summary {
+  cursor: pointer;
+  min-height: var(--ds-target-sm);
+  display: inline-flex;
+  align-items: center;
+}
+
 .vault-atlas-check {
   display: inline-flex;
   align-items: center;
@@ -310,4 +350,17 @@
   .vault-atlas {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Maquette « Atelier » p65 : types en puces rondes, case conservée pour le clavier. */
+.vault-atlas-group {
+  border: 0;
+  padding-inline: 0;
+}
+
+.vault-atlas-group label {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  padding: var(--ds-space-1) var(--ds-space-3);
 }

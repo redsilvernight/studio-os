@@ -66,8 +66,12 @@ function summary(groupBy: UsageSummary["group_by"], taskId: string | null): Usag
   };
 }
 
-async function loginUsage(page: Page, startHash: string): Promise<string[]> {
+async function loginUsage(page: Page, startHash: string, expert = false): Promise<string[]> {
   const urls: string[] = [];
+  if (expert) {
+    // Fiche 22 : le détail complet de la consommation est en Mode Expert.
+    await page.addInitScript(() => window.localStorage.setItem("studio-os.ui-mode", "expert"));
+  }
   await page.route("**/api/**", apiStub(newCaptured()));
   await page.route("**/healthz", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route(/\/api\/v1\/usage\/summary(\?|$)/, async (route: Route) => {
@@ -93,9 +97,20 @@ async function visibleText(page: Page, selector: string): Promise<string> {
   });
 }
 
-test("vue d'ensemble projet : durée, coût partiel et sources, valeurs serveur sans UUID visible", async ({ page }) => {
+test("vue d'ensemble projet Simple : « Voir le détail » ouvre coût, durée et volume", async ({ page }) => {
   const watch = watchErrors(page);
-  const urls = await loginUsage(page, `#/projects/${P1}`);
+  await loginUsage(page, `#/projets/${P1}`);
+  await page.locator("[data-usage-open]").click();
+  const total = page.locator("section[data-usage] [data-usage-total]");
+  for (const metric of ["cost", "duration"]) await expect(total.locator(`[data-usage-metric="${metric}"]`)).toBeVisible();
+  await expect(total).toContainText("Volume traité");
+  await expect(page.locator('[data-usage-period="30d"]')).toBeFocused();
+  expectClean(watch);
+});
+
+test("vue d'ensemble projet Expert : durée, coût partiel et sources, valeurs serveur sans UUID visible", async ({ page }) => {
+  const watch = watchErrors(page);
+  const urls = await loginUsage(page, `#/projets/${P1}`, true);
   const section = page.locator("section[data-usage]");
   await expect(section).toBeVisible({ timeout: 15_000 });
   const total = section.locator("[data-usage-total]");
@@ -103,7 +118,8 @@ test("vue d'ensemble projet : durée, coût partiel et sources, valeurs serveur 
   const cost = total.locator('[data-usage-metric="cost"]');
   await expect(cost).toHaveAttribute("data-usage-status", "partial");
   await expect(cost).toHaveAttribute("data-usage-value", "0.125");
-  await expect(cost).toContainText("au moins");
+  await expect(cost).toContainText("≈ 0,13 $");
+  await expect(section.locator(".usage-notice")).toContainText("au moins 0,13 $");
   await expect(total.locator("[data-usage-sources]")).toContainText("studio-claude-code (1) · studio-runner (1)");
 
   const groups = section.locator("[data-usage-group]");
@@ -114,18 +130,31 @@ test("vue d'ensemble projet : durée, coût partiel et sources, valeurs serveur 
   expect(await visibleText(page, "section[data-usage]")).not.toMatch(UUID_RE);
   expect(new URL(urls[0] ?? "").searchParams.get("group_by")).toBe("task");
 
-  await section.locator("[data-usage-period]").selectOption("all");
-  await expect.poll(() => urls.length).toBe(2);
-  expect(new URL(urls[1] ?? "").searchParams.has("since")).toBe(false);
+  // Période : boutons segmentés « Atelier », plus de sélecteur.
+  await section.locator('[data-usage-period="all"]').click();
+  await expect(section.locator('[data-usage-period="all"]')).toHaveAttribute("aria-pressed", "true");
+  // L'abonnement charge aussi un résumé (group_by=configuration) : on ne
+  // considère que les requêtes du détail par tâche.
+  const taskUrls = () => urls.map((url) => new URL(url)).filter((url) => url.searchParams.get("group_by") === "task");
+  await expect.poll(() => taskUrls().length).toBe(2);
+  expect(taskUrls()[1]?.searchParams.has("since")).toBe(false);
   expectClean(watch);
 });
 
 test("fiche tâche : section Consommation filtrée sur la tâche", async ({ page }) => {
   const watch = watchErrors(page);
-  const urls = await loginUsage(page, `#/tasks/${T1}`);
+  const urls = await loginUsage(page, `#/taches/${T1}`);
   const section = page.locator("section[data-usage]");
   await expect(section).toBeVisible({ timeout: 15_000 });
-  await expect(section.locator('[data-usage-metric="cost"]')).toContainText("au moins 0,125 USD");
+  const cost = section.locator('[data-usage-metric="cost"]').first();
+  await expect(cost).toHaveAttribute("data-usage-status", "partial");
+  await expect(cost).toHaveAttribute("data-usage-value", "0.125");
+  // Tuiles Atelier : arrondi à l'unité, qualité en mot ; le bandeau garde
+  // la valeur minimale et l'entrée inconnue (aucun total exact fabriqué).
+  await expect(cost).toContainText("≈ 0,13 $");
+  await expect(section).toContainText("partiel");
+  await expect(section).toContainText("au moins 0,13 $");
+  await expect(section).toContainText("Pour 1 mesure, le coût est inconnu");
   expect(await visibleText(page, "section[data-usage]")).not.toMatch(UUID_RE);
   const query = new URL(urls[0] ?? "").searchParams;
   expect(query.get("task_id")).toBe(T1);

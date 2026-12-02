@@ -56,6 +56,8 @@ export interface StudioSummary {
 /** Réponse de GET /studios/{id} : le détail ajoute l'échéance de suppression. */
 export interface Studio extends StudioSummary {
   deletion_scheduled_at: string | null;
+  /** Motif de suspension fourni par le serveur (facultatif, jamais inventé). */
+  suspension_reason?: string | null;
 }
 
 export interface StudioInvitation {
@@ -75,8 +77,8 @@ export interface StudioMember {
   role: StudioRole;
   granted_by_user_id: string | null;
   created_at: string;
-  user_display_name: string | null;
-  user_email: string | null;
+  display_name: string;
+  email: string;
 }
 
 export interface InvitationAcceptance {
@@ -97,6 +99,8 @@ export interface InvitationPreview {
   studio_name: string | null;
   role: StudioRole | null;
   inviter_display_name: string | null;
+  /** Adresse invitée, fournie seulement tant que le lien est valide. */
+  email?: string | null;
 }
 
 /** POST /studios/{id}/exports : l'export démarre, le lien arrive plus tard. */
@@ -114,13 +118,15 @@ export interface StudioDeletion {
   deletion_scheduled_at: string;
 }
 
-async function request<T>(
+export async function request<T>(
   baseUrl: string,
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  studioId?: string,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...clientNegotiationHeaders() };
+  if (studioId !== undefined) headers["X-Studio-Id"] = studioId;
   const token = getToken();
   if (token !== null) headers["Authorization"] = `Bearer ${token}`;
   const init: RequestInit = { method, headers };

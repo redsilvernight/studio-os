@@ -241,12 +241,6 @@ async def reply(
     target = await tasks_service.read_task(session, principal, target_task_id)
     if target is None or target.project_id != parent.project_id:
         raise _invalid("target task must exist in the signal's project")
-    if target.status in (TaskStatus.COMPLETED, TaskStatus.ABANDONED):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            detail={"error_code": "task_closed", "message": f"target task is {target.status}"},
-        )
-
     if body.event_id is not None:
         existing = await session.get(EventModel, body.event_id)
         if existing is not None:
@@ -263,6 +257,12 @@ async def reply(
                     },
                 )
             return _emitted(existing)
+
+    if target.status in (TaskStatus.COMPLETED, TaskStatus.ABANDONED):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"error_code": "task_closed", "message": f"target task is {target.status}"},
+        )
 
     payload: dict[str, object] = {
         "intent": "heads_up",

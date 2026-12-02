@@ -1,6 +1,7 @@
 /** Tiny HTML helpers — no framework, escaped by default. French user-facing strings (DEC-0078). */
 
 import { ApiError } from "./api";
+import { loadUiMode } from "./uiMode";
 
 export function esc(value: unknown): string {
   return String(value ?? "")
@@ -66,7 +67,7 @@ const CODE_MESSAGES: Record<string, string> = {
   invalid_state: "Cette action n'est pas possible dans l'état actuel. Rechargez pour voir le statut à jour.",
   active_roadmap_exists: "Une autre roadmap est déjà active dans ce projet. Clôturez-la ou archivez-la d'abord.",
   runtime_incompatible: "Le runtime retenu ne satisfait pas les exigences demandées.",
-  runtime_not_found: "Runtime introuvable.",
+  runtime_not_found: "Moteur IA introuvable.",
   definition_not_found: "Définition introuvable.",
   invalid_resolution_input: "La demande de résolution n'est pas valide. Vérifiez la clé stable et le projet.",
   invalid_binding: "Cette liaison n'est pas valide.",
@@ -113,6 +114,16 @@ export function isOfflineError(error: unknown): boolean {
   return error instanceof TypeError && /fetch|network|load failed|offline/i.test(error.message);
 }
 
+const NETWORK_MESSAGE = "Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.";
+
+/** `describeError` sans le détail technique hors mode Expert. */
+export function userError(error: unknown): string {
+  if (loadUiMode() === "expert") return describeError(error);
+  if (error instanceof ApiError) return humanMessage(error);
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return NETWORK_MESSAGE;
+  return describeError(error);
+}
+
 /**
  * Erreur de mutation lisible : un message humain d'abord, puis les détails
  * utiles au débogage entre parenthèses (statut, code métier, version serveur).
@@ -129,7 +140,7 @@ export function describeError(error: unknown): string {
     return `${humanMessage(error)} (${technical.join(" · ")})`;
   }
   if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) {
-    return `Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez. (${error.message})`;
+    return `${NETWORK_MESSAGE} (${error.message})`;
   }
   return error instanceof Error ? error.message : String(error);
 }

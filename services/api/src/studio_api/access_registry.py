@@ -49,6 +49,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("POST", "/api/v1/auth/reset-password"): "public",
     ("POST", "/api/v1/invitations/preview"): "public",
     ("POST", "/api/v1/github/webhook"): "public",
+    ("POST", "/api/v1/billing/stripe/webhook"): "public",
     ("GET", "/openapi.json"): "public",
     ("GET", "/docs"): "public",
     ("GET", "/docs/oauth2-redirect"): "public",
@@ -77,15 +78,28 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("PATCH", "/api/v1/studios/{studio_id}/members/{user_id}"): "instance",
     ("DELETE", "/api/v1/studios/{studio_id}/members/{user_id}"): "instance",
     ("POST", "/api/v1/studios/{studio_id}/transfer-ownership"): "instance",
+    ("GET", "/api/v1/studios/{studio_id}/billing"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/billing/checkout"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/billing/portal"): "instance",
     # Studio lifecycle (0051): owner-only, tenant-level, never a project's data.
     ("POST", "/api/v1/studios/{studio_id}/exports"): "instance",
     ("GET", "/api/v1/studios/{studio_id}/exports/{export_id}"): "instance",
     ("POST", "/api/v1/studios/{studio_id}/deletion"): "instance",
     ("DELETE", "/api/v1/studios/{studio_id}/deletion"): "instance",
+    # Break-glass (0055, DEC-0384): tenant-level request/decision/journal. The
+    # operator opens a request; the studio owner decides. Never project data,
+    # never content.
+    ("POST", "/api/v1/studios/{studio_id}/break-glass/requests"): "instance",
+    ("GET", "/api/v1/studios/{studio_id}/break-glass/requests"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/approve"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/deny"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/revoke"): "instance",
+    ("GET", "/api/v1/studios/{studio_id}/break-glass/audit"): "instance",
     # Own: the caller's machines (self-service, A5 — admin for any User),
     # agents and user-private runtimes. Studios are the caller's memberships:
     # listing them and reading one's own entitlements are never project data.
     ("GET", "/api/v1/studios/{studio_id}/entitlements"): "own",
+    ("GET", "/api/v1/studios/{studio_id}/retention"): "own",
     ("POST", "/api/v1/machines"): "own",
     ("POST", "/api/v1/machines/{machine_id}/adopt"): "own",
     ("PUT", "/api/v1/machines/{machine_id}/workstation"): "own",

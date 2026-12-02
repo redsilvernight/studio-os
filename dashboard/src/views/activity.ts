@@ -49,18 +49,18 @@ const EVENT_LABEL: Record<string, string> = {
   "session.started": "Session démarrée",
   "session.ended": "Session terminée",
   "resource.claimed": "Ressource réservée",
-  "resource.renewed": "Réservation renouvelée",
-  "resource.released": "Réservation libérée",
-  "resource.conflict": "Chevauchement de réservation",
+  "resource.renewed": "Fichier occupé renouvelé",
+  "resource.released": "Fichier libéré",
+  "resource.conflict": "Chevauchement de fichier occupé",
   "decision.proposed": "Décision proposée",
   "decision.created": "Décision créée",
   "decision.accepted": "Décision acceptée",
   "decision.superseded": "Décision remplacée",
-  "library.version.created": "Version de bibliothèque créée",
-  "library.version.activated": "Version de bibliothèque activée",
-  "library.resource.deprecated": "Ressource de bibliothèque dépréciée",
-  "library.lock.set": "Verrou posé",
-  "library.lock.released": "Verrou libéré",
+  "library.version.created": "Version de savoir-faire créée",
+  "library.version.activated": "Version de savoir-faire activée",
+  "library.resource.deprecated": "Ressource de savoir-faire dépréciée",
+  "library.lock.set": "Version figée posée",
+  "library.lock.released": "Version figée libérée",
   "agent.started": "Agent démarré",
   "agent.stopped": "Agent arrêté",
   "ai_work.started": "Travail IA démarré",
@@ -222,7 +222,7 @@ function eventHtml(event: TimelineEvent): string {
   const taskHtml =
     event.task_id === null || event.task_id === undefined
       ? ""
-      : `<a class="tl-task" href="#/tasks/${esc(event.task_id)}">Ouvrir la tâche</a>`;
+      : `<a class="tl-task" href="#/taches/${esc(event.task_id)}">Ouvrir la tâche</a>`;
   return `<li class="tl-item"><span class="tl-marker" aria-hidden="true"></span><div class="tl-card">` +
     `<div class="tl-title">${esc(timelineEventLabel(event.event_type))}</div>` +
     `${contextHtml}` +
@@ -254,7 +254,7 @@ function sessionsHtml(sessions: WorkSession[]): string {
     `<div class="tl-meta">${esc(machineLabel(session.machine_id))}${session.agent_id ? ` · ${esc(agentLabel(session.agent_id))}` : ""}</div>` +
     `<p>Début : <time datetime="${esc(session.started_at)}">${localTime(session.started_at)}</time>` +
     `${session.ended_at ? ` · Fin : <time datetime="${esc(session.ended_at)}">${localTime(session.ended_at)}</time>` : ""}</p>` +
-    `<a href="#/tasks/${esc(session.task_id)}">Ouvrir la tâche</a></div></li>`,
+    `<a href="#/taches/${esc(session.task_id)}">Ouvrir la tâche</a></div></li>`,
   ).join("") + `</ol></section>`;
 }
 
@@ -385,7 +385,7 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
   if (!ctx.authed) {
     root.innerHTML = dsEmptyState(
       "Connectez-vous pour voir l'activité",
-      "Saisissez votre jeton machine pour charger l'historique du projet.",
+      "Connectez-vous pour charger l'historique du projet.",
     );
     return;
   }

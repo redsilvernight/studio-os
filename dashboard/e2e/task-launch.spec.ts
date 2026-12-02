@@ -285,7 +285,7 @@ function apiStub(captured: Captured) {
 
 async function openTaskDetail(page: Page, captured: Captured): Promise<void> {
   await page.route("**/api/**", apiStub(captured));
-  await page.goto(`/#/tasks/${TASK_ID}`);
+  await page.goto(`/#/taches/${TASK_ID}`);
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
@@ -294,6 +294,8 @@ async function openTaskDetail(page: Page, captured: Captured): Promise<void> {
   // on ouvre le bloc avant de piloter le panneau.
   await page.locator("#task-mecanique summary").click();
   await expect(page.locator('[data-testid="launch-panel"]')).toBeVisible();
+  // Outil IA, délai et aperçu vivent sous « Réglages avancés » (fiche 26).
+  await page.locator(".task-launch-advanced > summary").click();
 }
 
 function watchErrors(page: Page): { csp: string[]; fatal: Error[] } {
@@ -364,7 +366,7 @@ test("suivi : l'actualisation relit l'état rapporté par le poste", async ({ pa
   await expect(page.locator('[data-testid="launch-latest"]')).toContainText("En cours");
   captured.launch = launchFixture({ status: "succeeded", version: 4, finished_at: "2026-10-01T10:05:00Z" });
   await page.locator('[data-action="launch-refresh"]').click();
-  await expect(page.locator('[data-testid="launch-latest"]')).toContainText("Processus terminé (code 0)");
+  await expect(page.locator('[data-testid="launch-latest"]')).toContainText("Terminée");
 
   expect(errors.fatal).toEqual([]);
   expect(errors.csp).toEqual([]);
@@ -442,17 +444,16 @@ test("divulgation progressive : repli fermé par défaut, ancre interne qui l'ou
   );
   const errors = watchErrors(page);
   await page.route("**/api/**", apiStub(captured));
-  await page.goto(`/#/tasks/${TASK_ID}`);
+  await page.goto(`/#/taches/${TASK_ID}`);
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
 
-  // À l'arrivée, la mécanique est repliée : pas de panneau, pas d'identifiant.
+  // À l'arrivée, la mécanique est repliée ; le lancement reste visible (fiche 26).
   const hero = page.locator(".task-detail-hero");
   await expect(hero.locator("h1")).toHaveText(TASK.title);
   await expect(page.locator("#task-mecanique")).not.toHaveAttribute("open", "");
-  await expect(page.locator('[data-testid="launch-panel"]')).toBeHidden();
   await expect(hero.locator(".ds-status")).toContainText("À faire");
   await expect(hero.locator(".ds-btn--primary")).toHaveCount(1);
 
@@ -464,7 +465,7 @@ test("divulgation progressive : repli fermé par défaut, ancre interne qui l'ou
   await expect(page.locator("#task-mecanique")).toHaveAttribute("open", "");
   await expect(page.locator("#task-sessions")).toBeVisible();
   await expect(page.locator("h1")).toHaveText(TASK.title);
-  await expect(page).toHaveURL(new RegExp(`#/tasks/${TASK_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`#/taches/${TASK_ID}$`));
 
   expect(errors.fatal).toEqual([]);
   expect(errors.csp).toEqual([]);
@@ -482,6 +483,7 @@ test("provenance : neuf questions lues dans le snapshot figé du lancement", asy
   const errors = watchErrors(page);
   await openTaskDetail(page, captured);
 
+  await page.locator(".task-launch-expert > summary").click();
   const provenance = page.locator('[data-testid="launch-provenance"]');
   await expect(provenance).toBeVisible();
   await expect(provenance.locator('[data-testid^="provenance-"]')).toHaveCount(9);

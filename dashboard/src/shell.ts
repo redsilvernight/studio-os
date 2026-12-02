@@ -11,7 +11,7 @@
  * (Ctrl K) sur ces mêmes destinations — pas de recherche globale : aucun
  * backend ne la supporte. Un seul statut de connexion, sous l'avatar (C4).
  */
-import type { NavMode } from "./navMode";
+import type { UiMode } from "./uiMode";
 import type { Route } from "./router";
 import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
 import { esc } from "./ui";
@@ -72,7 +72,7 @@ export function icon(name: string): string {
  * Connaissances, Fichiers — Réglages, Abonnement, Aide.
  *
  * Correspondances : Équipe IA → Agents (+ Inspecteur historique) ;
- * Connaissances → Bibliothèque ; Fichiers → Vault (+ atlas). Les routes
+ * Connaissances → Bibliothèque, Notes (+ carte) ; Fichiers → Transferts. Les routes
  * expertes et d'administration historiques restent routées (liens directs,
  * palette) et activent l'entrée Studio la plus proche — jamais de page sans
  * repère actif. `role` pilote l'entrée Abonnement (propriétaire seul, E1) ;
@@ -81,7 +81,7 @@ export function icon(name: string): string {
 export function shellNavGroups(
   route: Route,
   desktop = false,
-  mode: NavMode = "simple",
+  mode: UiMode = "simple",
   role: StudioRole = "owner",
   plan = "Gratuit",
 ): ShellNavGroup[] {
@@ -90,16 +90,16 @@ export function shellNavGroups(
   void mode;
   const main: ShellNavItem[] = [
     { href: "#/", label: "Aujourd'hui", short: "Auj.", icon: "home", active: is("dashboard") },
-    { href: "#/projects", label: "Projets", icon: "folder", active: is("projects", "project") },
-    { href: "#/tasks", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
-    { href: "#/decisions", label: "À valider", short: "Valider", icon: "decision", active: is("decisions") },
-    { href: "#/agents", label: "Équipe IA", short: "Équipe", icon: "agents", active: is("agents", "agent", "inspector") },
-    { href: "#/library", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail") },
-    { href: "#/vault", label: "Fichiers", icon: "file", active: is("vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/projets", label: "Projets", icon: "folder", active: is("projects", "project") },
+    { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
+    { href: "#/a-valider", label: "À valider", short: "Valider", icon: "decision", active: is("decisions") },
+    { href: "#/equipe-ia", label: "Équipe IA", short: "Équipe", icon: "agents", active: is("agents", "agent", "inspector") },
+    { href: "#/connaissances/savoir-faire", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },
   ];
   const studio: ShellNavItem[] = [
     {
-      href: "#/administration",
+      href: "#/reglages",
       label: "Réglages",
       icon: "settings",
       active: is(
@@ -107,7 +107,6 @@ export function shellNavGroups(
         "adminMeasures",
         "machines",
         "accounts",
-        "transfers",
         "configRuntimes",
         "configRuntime",
         "configBindings",
@@ -248,18 +247,6 @@ function themeSelectorHtml(mode: ThemeMode): string {
   );
 }
 
-/**
- * Bascule simple ↔ complet, pied de barre latérale. `aria-pressed` = mode
- * complet actif ; le libellé ne change pas (l'état porte l'information).
- */
-function navModeToggleHtml(mode: NavMode): string {
-  const pressed = mode === "complete";
-  return (
-    `<button class="app-navmode" type="button" id="nav-mode-toggle" data-testid="nav-mode-toggle" aria-pressed="${pressed}" ` +
-    `title="Afficher toutes les pages en permanence">${icon("menu")}${labelHtml("Navigation complète", "Tout")}</button>`
-  );
-}
-
 type ConnectionLevel = "ok" | "info" | "warn" | "error";
 
 export interface ConnectionView {
@@ -314,11 +301,11 @@ function paletteHtml(): string {
   return (
     `<div class="ds-overlay app-palette-overlay" id="app-palette" hidden>` +
     `<div class="app-palette" role="dialog" aria-modal="true" aria-labelledby="app-palette-title">` +
-    `<h2 id="app-palette-title" class="ds-sr-only">Aller à une page</h2>` +
-    `<label class="ds-sr-only" for="app-palette-input">Nom de la page</label>` +
+    `<h2 id="app-palette-title" class="ds-sr-only">Rechercher ou agir</h2>` +
+    `<label class="ds-sr-only" for="app-palette-input">Page, action ou nom</label>` +
     `<input id="app-palette-input" class="app-palette-input" type="text" autocomplete="off" spellcheck="false" ` +
-    `role="combobox" aria-expanded="true" aria-controls="app-palette-list" aria-autocomplete="list" placeholder="Aller à…" />` +
-    `<ul class="app-palette-list" id="app-palette-list" role="listbox" aria-label="Pages"></ul>` +
+    `role="combobox" aria-expanded="true" aria-controls="app-palette-list" aria-autocomplete="list" placeholder="Aller à, faire, trouver…" />` +
+    `<ul class="app-palette-list" id="app-palette-list" role="listbox" aria-label="Résultats"></ul>` +
     `<p class="app-palette-hint">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p>` +
     `</div></div>`
   );
@@ -328,13 +315,15 @@ function paletteHtml(): string {
  * Coquille complète. `authed` pilote le bloc compte (jamais de contenu
  * inventé : état jeton + déconnexion = mécanisme existant relocalisé).
  */
-export function shellHtml(route: Route, authed: boolean, desktop = false, mode: NavMode = "simple", theme: ThemeMode = "system"): string {
+export function shellHtml(route: Route, authed: boolean, desktop = false, mode: UiMode = "simple", theme: ThemeMode = "system"): string {
   const groups = shellNavGroups(route, desktop, mode)
     .map((group, index) => navGroupHtml(group, index))
     .join("");
   const account = authed
     ? `<button class="app-iconbtn app-logout" type="button" id="token-clear" aria-label="Se déconnecter" title="Se déconnecter">${icon("logout")}</button>`
-    : `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Jeton machine</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Jeton machine (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`;
+    : mode === "expert"
+      ? `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Code d'appareil</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Code d'appareil (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`
+      : `<div class="app-tokenrow"><button class="app-tokenbtn" type="button" id="shell-login">Se connecter</button></div>`;
   return `<a class="ds-skip-link" href="#view">Aller au contenu</a>
 <div class="app-shell">
   <div class="app-scrim" id="app-scrim" hidden></div>
@@ -344,7 +333,6 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Aller à… (Ctrl K)">${icon("goto")}<span class="app-lbl-full">Aller à…</span><kbd class="app-lbl-full" aria-hidden="true">Ctrl K</kbd></button>
     <nav class="app-nav" aria-label="Navigation principale">${groups}</nav>
     ${themeSelectorHtml(theme)}
-    ${navModeToggleHtml(mode)}
     <div class="app-me${authed ? "" : " app-me--guest"}">
       <span class="app-avatar" aria-hidden="true">${icon("person")}</span>
       ${connectionStatusHtml(webConnection(authed))}
@@ -360,6 +348,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <div id="studio-suspended-banner" class="studio-suspended-banner" hidden></div>
     <div id="client-update-banner" class="client-update-banner" role="status" aria-live="polite" hidden></div>
     <div id="desktop-update-banner" class="client-update-banner" role="status" aria-live="polite" hidden></div>
+    <div id="breadcrumb-slot"></div>
     <main id="view" tabindex="-1"></main>
   </div>
 </div>
@@ -372,7 +361,7 @@ export function syncNav(
   route: Route,
   root: ParentNode,
   desktop = false,
-  mode: NavMode = "simple",
+  mode: UiMode = "simple",
   role: StudioRole = "owner",
   plan = "Gratuit",
 ): void {

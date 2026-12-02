@@ -1,5 +1,5 @@
 /**
- * UI-6 Agents IA (browser, API stubbée déterministe) : route #/agents,
+ * UI-6 Agents IA (browser, API stubbée déterministe) : route #/equipe-ia,
  * nav sans « Bientôt », liste nominale, empty, erreur, secondaire
  * indisponible, recherche locale, travail actuel, sessions, AI work,
  * machine, runtime/model/binding déclarés, détail, deep links,
@@ -229,27 +229,34 @@ async function awaitDrawerSettled(page: Page): Promise<void> {
 test.describe("UI-6 page Agents", () => {
   test("liste nominale : nav réelle, cartes calmes, travail actuel honnête", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents");
+    await login(page, "#/equipe-ia");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Agents IA");
-    await expect(view.locator(".agents-list .agent-row")).toHaveCount(2);
+    await expect(view.locator("h1")).toContainText("Équipe IA");
+    // Maquette Atelier (fiches 41-42) : cartes par projet + carte « Un autre
+    // agent ? » ; les vraies fiches sont les liens vers #/equipe-ia/<id>.
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(2);
     // Nav : vraie route, sans « Bientôt », active ici.
-    await expect(page.locator('.app-sidebar a[href="#/agents"]')).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('.app-sidebar a[href="#/equipe-ia"]')).toHaveAttribute("aria-current", "page");
     await expect(page.locator(".app-sidebar")).toContainText("Équipe IA");
     await expect(page.locator(".app-sidebar")).not.toContainText("Bientôt");
-    // Agent actif : session ouverte + tâche + projet, vocabulaire DERIVED.
-    const first = view.locator(".agent-row", { hasText: "Claude Atlas" });
-    await expect(first).toContainText("Session de travail ouverte");
+    // Agent au travail : session ouverte, phrase honnête, pastille d'état.
+    const first = view.locator(".agent-card", { hasText: "Claude Atlas" });
+    await expect(first).toContainText("Au travail");
+    await expect(first).toContainText("Travaille sur");
+    await expect(first).toContainText("Corriger l'authentification");
     await expect(first).toContainText("Claude Atlas");
-    await expect(first).toContainText("code · Binding of Apotheosis");
+    await expect(first).toContainText("code");
     await expect(first).not.toContainText("En ligne");
-    // Agent sans activité récente : dernière activité, machine courte.
-    const second = view.locator(".agent-row", { hasText: "Kimi Scribe" });
+    // Regroupement par projet par défaut : le projet prioritaire en section.
+    await expect(view).toContainText("Binding of Apotheosis");
+    // Agent endormi : dernière activité, rôle affiché, pas de présence affirmée.
+    const second = view.locator(".agent-card", { hasText: "Kimi Scribe" });
+    await expect(second).toContainText("Endormi");
     await expect(second).toContainText("Dernière activité");
     await expect(second).toContainText("Kimi Scribe");
     await expect(second).toContainText("docs");
     // Deep link vers la fiche agent présent.
-    await expect(first.locator(`a[href="#/agents/${A1}"]`).first()).toBeVisible();
+    await expect(first.locator(`a[href="#/equipe-ia/${A1}"]`).first()).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}/agents-desktop.png` });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -259,19 +266,19 @@ test.describe("UI-6 page Agents", () => {
 
   test("recherche locale + clavier : filtre sans réseau, focus conservé", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents");
+    await login(page, "#/equipe-ia");
     const view = page.locator("#view");
     const search = view.locator("#agents-search");
-    await expect(view.locator(".agent-row")).toHaveCount(2);
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(2);
     await search.click();
     await search.pressSequentially("atlas", { delay: 10 });
-    await expect(view.locator(".agent-row")).toHaveCount(1);
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(1);
     await expect(view).toContainText("Claude Atlas");
     await expect(search).toBeFocused();
     await search.fill("");
-    await expect(view.locator(".agent-row")).toHaveCount(2);
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(2);
     // Navigation clavier : la fiche est atteignable au clavier.
-    await view.locator('.agent-row a[href="#/agents/aaaaaaaa-0000-4111-8111-000000000001"]').first().focus();
+    await view.locator('.agent-card a[href="#/equipe-ia/aaaaaaaa-0000-4111-8111-000000000001"]').first().focus();
     await page.keyboard.press("Enter");
     await expect(view.locator("h1")).toContainText("Claude Atlas");
     await expectClean(watched);
@@ -279,54 +286,58 @@ test.describe("UI-6 page Agents", () => {
 
   test("détail : sections utiles, technique repliée, back/forward", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, `#/agents/${A1}`);
+    await login(page, `#/equipe-ia/${A1}`);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Claude Atlas");
-    for (const section of ["Activité", "Travail réalisé", "Sessions", "Environnement", "Administration"]) {
+    // Maquette Atelier (fiche 42) : héros « Travail actuel », comptes rendus
+    // en phrases, sessions, moteur IA, compétences ; le technique dort en Expert.
+    await expect(view).toContainText("Travail actuel");
+    for (const section of ["Comptes rendus", "Sessions", "Moteur IA", "Compétences"]) {
       await expect(view.locator("h2", { hasText: section })).toBeVisible();
     }
-    // Détails techniques est un <details><summary>, pas un h2.
-    await expect(view.locator("details summary", { hasText: "Détails techniques" })).toBeVisible();
+    // L'Expert est un <details><summary>, pas un h2.
+    await expect(view.locator("details summary", { hasText: "Expert" })).toBeVisible();
     await expect(view).toContainText("Réécriture du sampler");
-    await expect(view).toContainText("Commencé");
+    await expect(view).toContainText("En cours");
     // Technique repliée par défaut.
     await expect(view.locator("details")).not.toHaveAttribute("open", "");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}/agent-detail-desktop.png` });
     // Retour liste puis avant : deep links + historique intacts.
-    await view.locator('a[href="#/agents"]').first().click();
-    await expect(view.locator("h1")).toContainText("Agents IA");
+    await page.locator('.app-sidebar a[href="#/equipe-ia"]').click();
+    await expect(view.locator("h1")).toContainText("Équipe IA");
     await page.goBack();
     await expect(view.locator("h1")).toContainText("Claude Atlas");
     await page.goForward();
-    await expect(view.locator("h1")).toContainText("Agents IA");
+    await expect(view.locator("h1")).toContainText("Équipe IA");
     await expectClean(watched);
   });
 
   test("agent introuvable : état explicite, pas de fiche vide", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents/00000000-0000-4000-8000-000000000000");
+    await login(page, "#/equipe-ia/00000000-0000-4000-8000-000000000000");
     const view = page.locator("#view");
     await expect(view).toContainText("Agent introuvable");
-    await expect(view.locator('a[href="#/agents"]').first()).toBeVisible();
+    await expect(view.locator('a[href="#/equipe-ia"]').first()).toBeVisible();
     await expectClean(watched);
   });
 
   test("empty : explique l'agent, sans bouton de création fictif", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents", { empty: true });
+    await login(page, "#/equipe-ia", { empty: true });
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Agents IA");
+    await expect(view.locator("h1")).toContainText("Équipe IA");
     await expect(view).toContainText("Aucun agent enregistré");
     await expect(view).toContainText("identité de travail");
     await expect(view).not.toContainText("Créer un agent");
+    await expect(view.locator("#agents-add")).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/agents-empty.png` });
     await expectClean(watched);
   });
 
   test("erreur liste : état danger, sans contenu inventé", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents", { agentsFail: true });
+    await login(page, "#/equipe-ia", { agentsFail: true });
     const view = page.locator("#view");
     await expect(view).toContainText("Agents indisponibles");
     await expect(view.locator(".agent-card")).toHaveCount(0);
@@ -335,28 +346,28 @@ test.describe("UI-6 page Agents", () => {
 
   test("secondaire indisponible : liste sans activité affirmée", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents", { secondaryFail: true });
+    await login(page, "#/equipe-ia", { secondaryFail: true });
     const view = page.locator("#view");
-    await expect(view.locator(".agent-row")).toHaveCount(2);
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(2);
     await expect(view).toContainText("Activité inconnue");
     await expect(view).toContainText("n'affirme aucune activité");
-    await expect(view).not.toContainText("Actif récemment");
-    await expect(view).not.toContainText("Session de travail ouverte");
+    await expect(view).not.toContainText("Travaille sur");
+    await expect(view).not.toContainText("Dernier travail");
     await expectClean(watched);
   });
 
   test("responsive 1280/768/375 : lisible, aucun overflow global", async ({ page }) => {
     const watched = watchErrors(page);
-    await login(page, "#/agents");
+    await login(page, "#/equipe-ia");
     const view = page.locator("#view");
-    await expect(view.locator(".agent-row")).toHaveCount(2);
+    await expect(view.locator('.agent-card a.agent-card-link[href^="#/equipe-ia/"]')).toHaveCount(2);
     for (const size of [
       { width: 1280, height: 800 },
       { width: 768, height: 1024 },
       { width: 375, height: 812 },
     ]) {
       await page.setViewportSize(size);
-      await expect(view.locator(".agent-row").first()).toBeVisible();
+      await expect(view.locator(".agent-card").first()).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(1);
     }
@@ -364,7 +375,7 @@ test.describe("UI-6 page Agents", () => {
     await awaitDrawerSettled(page);
     await page.screenshot({ path: `${SHOTS}/agents-mobile.png` });
     // Jeton déjà en mémoire : simple navigation, pas de second login.
-    await page.goto(`/#/agents/${A1}`);
+    await page.goto(`/#/equipe-ia/${A1}`);
     await expect(view.locator("h1")).toContainText("Claude Atlas");
     await awaitDrawerSettled(page);
     await page.screenshot({ path: `${SHOTS}/agent-detail-mobile.png` });

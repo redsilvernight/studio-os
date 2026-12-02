@@ -7,6 +7,7 @@
 import type { StudioClient } from "./api";
 import { getToken } from "./auth";
 import type { components } from "./openapi-schema";
+import { resolveActiveStudioId } from "./studioContext";
 
 export type AuthIdentity = components["schemas"]["AuthIdentity"];
 
@@ -26,6 +27,22 @@ export function fetchIdentity(client: StudioClient): Promise<AuthIdentity | null
 
 export async function isAdminIdentity(client: StudioClient): Promise<boolean> {
   return (await fetchIdentity(client))?.role === "admin";
+}
+
+export const INTERNAL_STUDIO_ID = "00000000-0000-0000-0000-000000000001";
+
+/** UI hint mirroring `authz.can_provision`: owner/admin of the active studio, or non-viewer account developer inside the internal studio only. A suspended studio is left to the server's 409. */
+export async function canProvisionProjects(client: StudioClient): Promise<boolean> {
+  const role = (await fetchIdentity(client))?.role;
+  try {
+    const { data } = await client.GET("/api/v1/studios");
+    const activeId = resolveActiveStudioId(data ?? []);
+    const active = data?.find((studio) => studio.id === activeId);
+    if (role === "developer" && active?.id === INTERNAL_STUDIO_ID && active.role !== "viewer") return true;
+    return active?.role === "owner" || active?.role === "admin";
+  } catch {
+    return false;
+  }
 }
 
 export function resetIdentityCache(): void {

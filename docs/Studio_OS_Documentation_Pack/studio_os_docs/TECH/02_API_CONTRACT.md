@@ -185,7 +185,7 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   `404 {"detail": {"error_code": "registration_unavailable"}}` ; les comptes
   existants ne sont pas affectes.
 - POST /auth/register — body `email` seul ; `Idempotency-Key` obligatoire
-  (`400 idempotency_key_required`). Cree un User `readonly`, `pending`, sans
+  (`400 idempotency_key_required`). Cree un User `developer`, `pending`, sans
   mot de passe ni membership ; tout autre champ (mot de passe, role, etat,
   projet, membership) est ignore. Une adresse deja `active` ou `disabled` ne
   recoit rien ; une adresse encore `pending` recoit un nouveau lien (les
@@ -197,7 +197,8 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   obligatoire. Nouveau lien pour un compte `pending` ; les liens precedents
   expirent.
 - POST /auth/verify-email — body `token`, `password` (12 caracteres a 72
-  octets UTF-8), `display_name` ; `200 {"status": "verified"}`, le compte
+  octets UTF-8), `display_name`, `accept_terms` (facultatif, defaut false :
+  enregistre `users.terms_accepted_at`) ; `200 {"status": "verified"}`, le compte
   `pending` devient `active` et ses autres liens de verification expirent.
   Secret inconnu, expire, deja consomme ou compte non `pending` :
   `400 invalid_or_expired_token`.
@@ -236,7 +237,7 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
 | `POST/GET /studios/{id}/invitations` | 201, 200, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu |
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
-| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` |
+| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
 | `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus |
 | `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |
@@ -245,8 +246,16 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios/{id}/exports/{export}` | 200, 404 | `owner` : lien presigne, 15 minutes au plus |
 | `POST /studios/{id}/deletion` | 200, 409 `invalid_confirmation` | `owner` : retaper le slug ; studio en lecture seule, purge apres `deletion_grace_days` |
 | `DELETE /studios/{id}/deletion` | 204 | `owner` : annule pendant le delai de grace |
+| `POST /studios/{id}/billing/checkout` | 200, 409 `already_subscribed`, 502 `billing_provider_error`, 503 `billing_unavailable` | `owner` : corps `{interval: month\|year}`, renvoie `{url}` Stripe Checkout heberge ; le plan ne change que par webhook signe |
+| `POST /billing/stripe/webhook` | 200, 400, 401, 413, 503 | public, signe `Stripe-Signature` (HMAC, tolerance 5 min) ; seul ecrivain du statut paye ; chaque event applique une fois (`duplicate` au rejeu) ; impaye : delai de grace puis plan `free`, donnees conservees |
+| `POST /studios/{id}/billing/portal` | 200, 409 `no_subscription`, 502, 503 | `owner` : renvoie `{url}` du portail client Stripe |
 
 Studio en cours de suppression (`status = pending_deletion`) : toute ecriture (dont `POST /projects`) repond `409 studio_pending_deletion` ; lecture et export restent permis. Evenements : aucun nouvel evenement (TECH/03 inchange).
+
+Studio suspendu par un operateur (`status = suspended`, additif) : memes refus, avec `409 studio_suspended` (REST et MCP). Restent permis : lecture, telechargement, export, facturation, demande et annulation de suppression, break-glass, retraits d'acces (invitation, membre du studio ou du projet). Dans les deux etats (suspendu, en cours de suppression), invitations, adhesions, changements de role, transfert de propriete, ajout d'acces projet et liens de depot sont refuses. Annuler une suppression ne leve pas une suspension.
+
+### Limites du plan (S3, additif, DEC-0387)
+Erreur unique, produite par `services/entitlements.py` : `402 {"detail": {"error_code": "plan_limit_reached", "limit", "upgrade_url", "max_value", "current", "requested"}}`. `limit` nomme le plafond, `upgrade_url` l'action humaine, `current` et `requested` expliquent le refus sans exposer un autre studio. Elle ne concerne que les ecritures (projets, studios par compte, machines, utilisateurs, vault, transferts, ouverture SSE) ; le debit ne vise que `POST/PUT/PATCH/DELETE`. Lecture, liste, telechargement et export ne sont jamais refuses. Aucun changement d'enveloppe d'evenement ; `Idempotency-Key` conserve (TECH/03 inchange).
 
 ### Projects
 - GET /projects — uniquement les projets accessibles (membership ou `admin`,
