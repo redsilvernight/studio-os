@@ -1,0 +1,12 @@
+# Recette Binaweb Sandbox (GATE humaine : projets, création guidée, Résumé).
+# Connexion : essai@example.com / essai-sandbox-2026 (compte d'essai local, jetable).
+type: compose
+fichiers: [compose.sandbox.yml]
+secrets:
+  POSTGRES_PASSWORD: mot_de_passe
+  MINIO_ROOT_PASSWORD: mot_de_passe
+  STUDIO_JWT_SECRET: cle
+initialisation:
+  - service: api
+    commande: [python, -m, studio_api.admin_cli, bootstrap-admin, --display-name, Essai, --email, essai@example.com, --password, essai-sandbox-2026]
+ouvrir: /
