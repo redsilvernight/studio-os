@@ -44,7 +44,7 @@
 .usage-tiles {
   display: grid;
   gap: var(--ds-space-3);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   margin-block: var(--ds-space-3);
 }
 
@@ -67,7 +67,7 @@
   font-size: var(--ds-text-2xl);
   font-weight: 700;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .usage-notice {
