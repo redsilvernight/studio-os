@@ -47,7 +47,7 @@ describe("timelineEventLabel", () => {
     expect(timelineEventLabel("task.created")).toBe("Tâche créée");
     expect(timelineEventLabel("task.blocked")).toBe("Tâche bloquée");
     expect(timelineEventLabel("resource.claimed")).toBe("Ressource réservée");
-    expect(timelineEventLabel("resource.conflict")).toBe("Chevauchement de réservation");
+    expect(timelineEventLabel("resource.conflict")).toBe("Chevauchement de fichier occupé");
     expect(timelineEventLabel("decision.created")).toBe("Décision créée");
     expect(timelineEventLabel("build.failed")).toBe("Build échoué");
     expect(timelineEventLabel("transfer.ready")).toBe("Transfert prêt");
@@ -146,7 +146,7 @@ describe("coordination.* dans la timeline", () => {
   it("la timeline n'est pas filtrée : un signal s'y affiche comme les autres", () => {
     expect(html).toContain("Question");
     expect(html).toContain("1 événement");
-    expect(html).toContain('href="#/tasks/t1"');
+    expect(html).toContain('href="#/taches/t1"');
     expect(html).not.toContain("coordination");
   });
 
@@ -214,7 +214,7 @@ describe("timelineHtml nominal", () => {
     expect(html).toContain('data-cal-day="2026-09-12"');
     expect(html).toContain('data-cal-day="2026-09-11"');
     expect(html).toContain("Tâche créée");
-    expect(html).toContain("Chevauchement de réservation");
+    expect(html).toContain("Chevauchement de fichier occupé");
     expect(html).not.toContain("Build échoué");
     const older = timelineHtml({ timeline: olderTimeline, limit: TIMELINE_LIMIT_DEFAULT, view: { month: "2026-09", selected: "2026-09-11" } });
     expect(older).toContain("Build échoué");
@@ -224,7 +224,7 @@ describe("timelineHtml nominal", () => {
     expect(html).toContain("utilisateur");
     expect(html).toContain("Optimiser les éclairages");
     expect(html).toContain("scenes/niveau.tscn");
-    expect(html).toContain('href="#/tasks/t1"');
+    expect(html).toContain('href="#/taches/t1"');
     expect(html).toContain("<time");
   });
 
@@ -358,7 +358,7 @@ describe("historique exhaustif et pagination par journée UTC", () => {
     await renderActivityInto(root, { client: { GET } as unknown as StudioClient, projectId: "p1", authed: true });
     expect(root.textContent).toContain("Session de travail terminée");
     expect(root.textContent).not.toContain("Aucune activité");
-    expect(root.querySelector('a[href="#/tasks/t1"]')).not.toBeNull();
+    expect(root.querySelector('a[href="#/taches/t1"]')).not.toBeNull();
     GET.mockRejectedValueOnce(new Error("réseau indisponible"));
     root.querySelector<HTMLButtonElement>("[data-cal-latest]")!.click();
     await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain("réseau indisponible"));
@@ -533,7 +533,7 @@ describe("withoutStudioActivation", () => {
       timeline: timeline({ date: "2026-09-12", events: [activated("project", "p-act")] }),
       limit: TIMELINE_LIMIT_DEFAULT,
     });
-    expect(html).toContain("Version de bibliothèque activée");
+    expect(html).toContain("Version de savoir-faire activée");
   });
 });
 

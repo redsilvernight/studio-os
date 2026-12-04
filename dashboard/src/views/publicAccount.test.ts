@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import type { AccountErrorKind } from "../publicAccountApi";
-import { ACCOUNT_MESSAGES, renderPublicAccount, type PublicScreen, type TerminalKind } from "./publicAccount";
+import { ACCOUNT_MESSAGES, renderPublicAccount, setInvitedEmail, type PublicScreen, type TerminalKind } from "./publicAccount";
 
 const SECRET = "s3cr3t-verification-token-0123456789";
 
@@ -41,6 +41,8 @@ function fill(root: HTMLElement, values: Record<string, string>): void {
     if (input === null) throw new Error(`missing input ${name}`);
     input.value = value;
   }
+  const terms = root.querySelector<HTMLInputElement>('input[name="terms"]');
+  if (terms !== null) terms.checked = true;
 }
 
 async function submit(root: HTMLElement): Promise<void> {
@@ -49,6 +51,7 @@ async function submit(root: HTMLElement): Promise<void> {
 }
 
 const screenOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-testid=account-screen]")?.dataset["screen"];
+const fieldError = (root: HTMLElement, name: string) => root.querySelector(`[data-field-error="${name}"]`)?.textContent;
 const alertText = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-testid=account-error]")?.textContent;
 const STRONG = "correct-horse-battery";
 
@@ -59,6 +62,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("conditions d'utilisation", () => {
+  it("locks the address given by the invitation", () => {
+    setInvitedEmail("lucie@example.com");
+    const input = mount({ name: "register" }).root.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect([input.value, input.readOnly]).toEqual(["lucie@example.com", true]);
+    setInvitedEmail(null);
+  });
+
+  it("refuses to activate the account until the box is ticked", () => {
+    const h = mount({ name: "verify", token: SECRET });
+    fill(h.root, { display_name: "Ada", password: STRONG, confirmation: STRONG });
+    h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
+    h.root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(h.root.querySelector("[data-field-error=terms]")?.textContent).toBe("Cochez la case pour accepter les conditions.");
+    expect(h.POST).not.toHaveBeenCalled();
+  });
 });
 
 describe("inscription", () => {
@@ -80,7 +101,7 @@ describe("inscription", () => {
     fill(h.root, { email: "pas-une-adresse" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toBe("Saisissez une adresse email valide.");
+    expect(fieldError(h.root, "email")).toBe("Saisissez une adresse e-mail valide.");
   });
 
   it("replays the same key on retry after a network error", async () => {
@@ -119,7 +140,7 @@ describe("vérification", () => {
     fill(h.root, { display_name: "  Ada  ", password: STRONG, confirmation: STRONG });
     await submit(h.root);
     expect(h.POST).toHaveBeenCalledWith("/api/v1/auth/verify-email", {
-      body: { token: SECRET, password: STRONG, display_name: "Ada" },
+      body: { token: SECRET, password: STRONG, display_name: "Ada", accept_terms: true },
     });
     expect(screenOf(h.root)).toBe("verified");
   });
@@ -129,7 +150,36 @@ describe("vérification", () => {
     fill(h.root, { display_name: "Ada", password: "court", confirmation: "court" });
     await submit(h.root);
     expect(h.POST).not.toHaveBeenCalled();
-    expect(alertText(h.root)).toContain("12 caractères");
+    expect(fieldError(h.root, "password")).toContain("12 caractères");
+  });
+
+  it("shows every field error at once, linked to its field, and focuses the first", async () => {
+    const h = mount({ name: "verify", token: SECRET });
+    fill(h.root, { display_name: "", password: "court", confirmation: "autre" });
+    h.root.querySelector<HTMLInputElement>('input[name="terms"]')!.checked = false;
+    await submit(h.root);
+    for (const name of ["display_name", "password", "confirmation", "terms"]) {
+      const input = h.root.querySelector(`input[name="${name}"]`)!;
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(input.getAttribute("aria-describedby")).toBe(`account-${name}-error`);
+      expect(fieldError(h.root, name)).toBeTruthy();
+    }
+    expect(document.activeElement?.getAttribute("name")).toBe("display_name");
+  });
+
+  it("puts a refused disposable address under the e-mail field", async () => {
+    const h = mount({ name: "register" }, reply(400, { detail: { error_code: "email_domain_not_allowed" } }));
+    fill(h.root, { email: "jetable@mailinator.com" });
+    await submit(h.root);
+    expect(fieldError(h.root, "email")).toBe(ACCOUNT_MESSAGES.email_domain_not_allowed.message);
+    expect(document.activeElement?.getAttribute("name")).toBe("email");
+  });
+
+  it("flags an empty confirmation together with the password", async () => {
+    const h = mount({ name: "reset", token: SECRET });
+    await submit(h.root);
+    expect(fieldError(h.root, "password")).toBeTruthy();
+    expect(fieldError(h.root, "confirmation")).toBe("Confirmez votre mot de passe.");
   });
 
   it("never exposes the secret in the page, storage or console", async () => {
@@ -181,7 +231,7 @@ describe("chaque état d'erreur a un écran explicite", () => {
     fill(h.root, values);
     await submit(h.root);
     expect(screenOf(h.root)).toBe(`failure-${kind}`);
-    expect(h.root.querySelector("h2")?.textContent).toBe(ACCOUNT_MESSAGES[kind].title);
+    expect(h.root.querySelector("h1")?.textContent).toBe(ACCOUNT_MESSAGES[kind].title);
     expect(h.root.querySelector("[data-testid=account-failure]")?.textContent).toBe(ACCOUNT_MESSAGES[kind].message);
   });
 

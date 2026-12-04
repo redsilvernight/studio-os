@@ -6,7 +6,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.auth import Role
 from studio_contracts.projects import ProjectRead, ResolveRepositoryResponse
 from studio_contracts.repositories import normalize_remote_url
 
@@ -15,20 +14,21 @@ from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.project_repository import ProjectRepositoryModel
 from studio_api.services.authz import (
     Principal,
+    can_provision,
     ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_studio_writable,
     forbidden,
-    is_studio_manager,
     project_not_found,
 )
 
 
 def authorize_repositories_write(principal: Principal, project_id: uuid.UUID) -> None:
     """Project then role check of a repository-link write, run ahead of any
-    lookup (DEC-0103 §12): link management is `admin`/`developer` only — a
-    `viewer` (readonly, agent) gets the same 403 for any project id."""
+    lookup (DEC-0103 §12): link management follows `can_provision` — anyone
+    else gets the same 403 for any project id."""
     ensure_project_access(principal, project_id, "write")
-    if not (is_studio_manager(principal) or principal.role == Role.DEVELOPER):
+    if not can_provision(principal):
         raise forbidden("project_repository", "write")
 
 
@@ -123,6 +123,7 @@ async def link_repository(
     created it: re-linking the same URL to the same project is a no-op (like
     `grant_member`), while a URL owned by another project is a 409
     `repository_already_linked` — never silently moved."""
+    ensure_studio_writable(principal)
     authorize_repositories_write(principal, project_id)
     await ensure_optional_project_in_studio(session, principal, project_id, "write")
     await _ensure_project(session, principal, project_id)
@@ -159,6 +160,7 @@ async def unlink_repository(
     """Idempotent removal of one linked remote. Returns whether a link was
     removed. The path value is re-normalized when possible so equivalent
     spellings of the same remote resolve to the stored canonical URL."""
+    ensure_studio_writable(principal)
     authorize_repositories_write(principal, project_id)
     await ensure_optional_project_in_studio(session, principal, project_id, "write")
     await _ensure_project(session, principal, project_id)

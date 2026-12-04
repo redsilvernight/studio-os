@@ -145,3 +145,13 @@ export function fetchTaskCoordination(client: StudioClient, taskId: string): Pro
 export function fetchProjectCoordination(client: StudioClient, projectId: string): Promise<CoordinationItem[]> {
   return fetchEvents(client, { project: projectId });
 }
+
+export const COORDINATION_REPLY_MAX = 280;
+
+/** Réponse humaine à un signal (POST /coordination/reply) : aucune session de travail requise. */
+export async function replyToCoordination(client: StudioClient, inReplyTo: string, text: string, eventId: string = crypto.randomUUID()): Promise<void> {
+  const result = await client.POST("/api/v1/coordination/reply", {
+    body: { in_reply_to: inReplyTo, text, event_id: eventId },
+  });
+  if (!result.response.ok) throw new ApiError(parseErrorBody(result.response.status, result.error));
+}

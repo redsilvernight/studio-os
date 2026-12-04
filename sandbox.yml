@@ -1,0 +1,16 @@
+# Recette Binaweb Sandbox (GATE humaine : projets, création guidée, Résumé).
+# Compte d'essai : le mot de passe est généré par la Sandbox et affiché à la sortie de l'initialisation.
+type: compose
+fichiers: [compose.sandbox.yml]
+secrets:
+  POSTGRES_PASSWORD: mot_de_passe
+  MINIO_ROOT_PASSWORD: mot_de_passe
+  STUDIO_JWT_SECRET: cle
+  ADMIN_PASSWORD: mot_de_passe
+initialisation:
+  - service: api
+    commande:
+      - sh
+      - -c
+      - 'python -m studio_api.admin_cli bootstrap-admin --display-name Essai --email essai@example.com --password "$ADMIN_PASSWORD" && echo "Connexion : essai@example.com / $ADMIN_PASSWORD"'
+ouvrir: /

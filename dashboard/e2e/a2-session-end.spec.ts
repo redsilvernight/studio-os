@@ -46,7 +46,7 @@ test("une session révoquée renvoie au login avec un message, sans boucle", asy
   const state: State = { revoked: false, logins: 0, refused: 0 };
   await page.route("**/api/**", apiStub(state));
 
-  await page.goto("/#/projects");
+  await page.goto("/#/projets");
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
@@ -54,11 +54,12 @@ test("une session révoquée renvoie au login avec un message, sans boucle", asy
 
   state.revoked = true;
   await page.evaluate(() => {
-    location.hash = "#/machines";
+    location.hash = "#/reglages/appareils";
   });
 
-  await expect(page.getByTestId("login-notice")).toHaveText(
-    "Votre session a expiré ou a été révoquée. Reconnectez-vous pour continuer.",
+  await expect(page.locator("#login-session-slot")).toContainText("Session terminée");
+  await expect(page.locator("#login-session-slot")).toContainText(
+    "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.",
   );
   const refusedAtNotice = state.refused;
   await page.waitForTimeout(1500);

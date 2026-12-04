@@ -211,27 +211,6 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.app-navmode {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ds-space-2);
-  min-height: var(--ds-target);
-  padding: var(--ds-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius-md);
-  background: none;
-  color: var(--ds-navy-muted);
-  font: inherit;
-  font-size: var(--ds-text-sm);
-  cursor: pointer;
-}
-.app-navmode:hover,
-.app-navmode[aria-pressed="true"] {
-  border-color: var(--ds-nav-line);
-  color: var(--ds-navy-active);
-}
-
 /* Sélecteur de thème (pied) : contrôle natif, lisible en rail comme en barre. */
 .app-theme {
   display: flex;
@@ -411,6 +390,9 @@ a.app-connection:hover .app-connection-label {
 .app-col main {
   padding: var(--ds-space-8);
   width: 100%;
+  /* Grille : sans cette borne, la largeur intrinsèque d'une page (projets)
+     pousse la colonne et crée un défilement horizontal sous 900 px. */
+  min-width: 0;
   max-width: var(--ds-content-wide);
   /* Centré dans la colonne : sur grand écran l'espace vide se répartit des
      deux côtés au lieu de s'accumuler à droite. Chaque page borne sa propre
@@ -422,6 +404,21 @@ a.app-connection:hover .app-connection-label {
   margin: var(--ds-space-4) auto 0;
   width: calc(100% - 2 * var(--ds-space-8));
   max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+}
+
+.app-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  list-style: none;
+  margin: var(--ds-space-4) auto 0;
+  padding: 0;
+  width: calc(100% - 2 * var(--ds-space-8));
+  max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+}
+.app-breadcrumb li + li::before {
+  content: "/";
+  margin-right: var(--ds-space-2);
 }
 
 /* Focus visible renforcé sur fond nuit. */
@@ -460,10 +457,6 @@ a.app-connection:hover .app-connection-label {
     display: none;
   }
   .app-cmdk,
-  .app-navmode {
-    justify-content: flex-start;
-    padding: var(--ds-space-2) var(--ds-space-3);
-  }
   .app-theme {
     justify-content: flex-start;
     padding: 0;
@@ -585,7 +578,8 @@ a.app-connection:hover .app-connection-label {
     scroll-margin-top: 60px;
   }
   .app-col .conflict-banner,
-  .app-col .studio-suspended-banner {
+  .app-col .studio-suspended-banner,
+  .app-breadcrumb ol {
     width: calc(100% - 2 * var(--ds-space-4));
   }
 }

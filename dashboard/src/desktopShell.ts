@@ -274,15 +274,6 @@ export function currentStatus(target: DesktopShell | null = shell): ShellStatus 
   });
 }
 
-/** The derived status with its human next step, for pages that echo it. */
-export function currentStatusWithNextStep(
-  target: DesktopShell | null = shell,
-): { status: ShellStatus; nextStep: string | null } | null {
-  const status = currentStatus(target);
-  if (!target || !status) return null;
-  return { status, nextStep: statusNextStep(status, target.monitor.snapshot(), target.daemon) };
-}
-
 /** (Re)paint the shell's single connection status (C4). Desktop only. */
 export function paintShellStatus(root: ParentNode = document): void {
   const target = shell;

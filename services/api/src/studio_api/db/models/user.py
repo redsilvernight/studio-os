@@ -21,6 +21,9 @@ class UserModel(UUIDPKMixin, TimestampMixin, VersionMixin, Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     @property
     def is_active(self) -> bool:

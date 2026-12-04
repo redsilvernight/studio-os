@@ -47,16 +47,15 @@ main { padding-top: 12px; display: grid; gap: 12px; }
   justify-content: center;
 }
 .client-upgrade-required-panel {
-  max-width: 440px;
-  padding: 24px;
-  border-radius: 8px;
-  background: var(--ds-surface);
+  max-width: 520px;
+  width: 100%;
+  padding: 0;
+  background: transparent;
   color: var(--ds-text);
   text-align: center;
 }
-.client-upgrade-required-panel h1 {
-  margin: 0 0 12px;
-  font-size: 18px;
+.client-upgrade-required-panel .ds-statecard {
+  margin: 0;
 }
 
 .health {
@@ -207,13 +206,14 @@ td.actions button { margin-right: 4px; }
 .login-box {
   width: 100%;
   max-width: 360px;
+  margin: clamp(16px, 8vh, 80px) auto;
   background: var(--ds-surface);
   border: 1px solid var(--ds-border);
   border-radius: 8px;
   padding: 24px;
 }
 
-.login-box h1 { margin: 0 0 4px; font-size: 21px; }
+.login-logo { margin: 0 0 4px; font-size: 21px; font-weight: 700; }
 
 .login-box form {
   display: grid;
@@ -221,7 +221,13 @@ td.actions button { margin-right: 4px; }
   margin: 16px 0;
 }
 
+.login-box form[hidden] { display: none; }
+
 .login-box label { display: grid; gap: 4px; font-size: 12px; color: var(--ds-text-muted); }
+
+[data-testid="onboarding-login"] .login-box { margin: 0; }
+
+.login-box input[aria-invalid="true"] { border-color: var(--ds-danger); }
 
 .login-box input {
   background: var(--ds-bg);
@@ -245,6 +251,7 @@ td.actions button { margin-right: 4px; }
 }
 
 .login-box .account-title { margin: 12px 0 4px; font-size: 16px; }
+.login-box form [data-field-error] { margin: -8px 0 0; }
 .login-links { margin: 8px 0 0; }
 .awaiting-access { display: grid; gap: 12px; justify-items: start; }
 
@@ -372,3 +379,9 @@ table + form, .editor + form { margin-top: 12px; }
 .login-server { margin-top: 12px; }
 .login-server form { margin: 8px 0; }
 .login-server .ds-btn { width: auto; }
+
+.login-steps { display: grid; gap: 2px; margin: 8px 0; padding-left: 18px; font-size: 12px; color: var(--ds-text-muted); }
+.login-steps [aria-current="step"] { font-weight: 700; color: inherit; text-decoration: underline; }
+.login-box .login-reveal { justify-self: start; background: none; border: 0; padding: 4px 0; margin: 0; width: auto; min-height: 24px; color: inherit; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.login-box label.login-check { display: flex; gap: 8px; align-items: flex-start; }
+.login-box label.login-check input { width: auto; margin: 2px 0 0; }

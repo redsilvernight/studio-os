@@ -18,7 +18,7 @@
  *   "Aucune activité récente connue"), jamais "En ligne"/UI_LABEL.offline.
  * - Aucune action machine exposée : création et révocation (propriétaire
  *   ou admin, A5) passent par l'API/CLI, pas de bouton dans cette vue.
- * - Pas de route détail `#/machines/<id>` (aucun endpoint) : liste de
+ * - Pas de route détail `#/reglages/appareils/<id>` (aucun endpoint) : liste de
  *   cartes + tiroir DS.
  */
 import type { StudioClient } from "../api";
@@ -53,6 +53,7 @@ import {
   type WorkSession,
 } from "../machinesApi";
 import { listRuntimes, type RuntimeRegistration } from "../runtimesApi";
+import { showCapacityLimit } from "./systemStates";
 import {
   dsBadge,
   dsDrawerHtml,
@@ -89,7 +90,7 @@ async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 export function machinesLoadingHtml(): string {
   return (
     `<div class="machines">` +
-    `<p class="ds-hero-eyebrow">Administration / Postes</p>` +
+    `<p class="ds-hero-eyebrow">Réglages / Postes</p>` +
     `${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
     `${dsSkeleton(4)}</div>`
   );
@@ -216,7 +217,7 @@ export function machinesEmptyHtml(): string {
   return dsEmptyState(
     "Aucun poste observé",
     "Un poste est l'environnement enregistré sur lequel le travail s'exécute — à distinguer des agents qui y travaillent. " +
-      "Chaque utilisateur enregistre ses propres postes (ou un administrateur) hors de cette interface : aucun n'a encore laissé de trace visible pour ce jeton.",
+      "Chaque utilisateur enregistre ses propres postes (ou un administrateur) hors de cette interface : aucun n'a encore laissé de trace visible pour ce compte.",
   );
 }
 
@@ -231,7 +232,7 @@ function runtimeSummary(runtime: RuntimeRegistration): string {
   const refs = [runtime.harness_ref, runtime.provider_ref, runtime.model_ref].filter(
     (ref): ref is string => ref !== null && ref !== undefined && ref !== "",
   );
-  return refs.length === 0 ? "Runtime sans référence déclarée" : refs.join(" · ");
+  return refs.length === 0 ? "Moteur IA sans référence déclarée" : refs.join(" · ");
 }
 
 export function machineDrawerBodyHtml(
@@ -252,16 +253,16 @@ export function machineDrawerBodyHtml(
   const linked = runtimes.filter((runtime) => runtime.machine_id === row.machineId);
 
   const sessionItem = (session: WorkSession): string =>
-    `<li><a href="#/tasks/${esc(session.task_id)}">${esc(ACTION_LABEL.openTask)}</a>` +
+    `<li><a href="#/taches/${esc(session.task_id)}">${esc(ACTION_LABEL.openTask)}</a>` +
     ` · démarrée le ${machineTimeHtml(session.started_at, now)}` +
     (session.agent_id !== null && session.agent_id !== undefined && agentById.has(session.agent_id)
-      ? ` · agent <a href="#/agents/${esc(session.agent_id)}">${esc(agentById.get(session.agent_id)?.display_name ?? FALLBACK_LABEL.agent)}</a>`
+      ? ` · agent <a href="#/equipe-ia/${esc(session.agent_id)}">${esc(agentById.get(session.agent_id)?.display_name ?? FALLBACK_LABEL.agent)}</a>`
       : "") +
     `</li>`;
 
   const observedAgents = agents
     .filter((agent) => agent.machine_id === row.machineId)
-    .map((agent) => `<a href="#/agents/${esc(agent.id)}">${esc(agent.display_name)}</a>`)
+    .map((agent) => `<a href="#/equipe-ia/${esc(agent.id)}">${esc(agent.display_name)}</a>`)
     .join(", ");
 
   const summary =
@@ -282,12 +283,12 @@ export function machineDrawerBodyHtml(
   const environment =
     `<h3>Environnement</h3>` +
     (linked.length === 0
-      ? `<p class="ds-list-sub">Aucun runtime rattaché à cette machine. La configuration des runtimes reste dans Configuration.</p>`
+      ? `<p class="ds-list-sub">Aucun runtime rattaché à cette machine. La configuration des moteurs IA reste dans Configuration.</p>`
       : `<ul class="machine-runtimes">` +
         linked
           .map(
             (runtime) =>
-              `<li><a href="#/configuration/runtimes/${esc(runtime.id)}">${esc(runtimeSummary(runtime))}</a> ` +
+              `<li><a href="#/reglages/moteurs/${esc(runtime.id)}">${esc(runtimeSummary(runtime))}</a> ` +
               `${runtime.status === "active" ? dsBadge(UI_LABEL.active, "success") : dsBadge("Révoqué", "neutral")}</li>`,
           )
           .join("") +
@@ -298,7 +299,7 @@ export function machineDrawerBodyHtml(
     `<div><dt>Identifiant complet</dt><dd><code class="mono">${esc(row.machineId)}</code></dd></div>` +
     `<div><dt>Nom enregistré</dt><dd>${row.displayName === null || row.displayName.trim() === "" ? "Non renseigné" : esc(row.displayName)}</dd></div>` +
     `<div><dt>Propriétaire</dt><dd>${row.ownerUserId === null ? "Inconnu — lecture canonique indisponible" : esc(FALLBACK_LABEL.user)}</dd></div>` +
-    `<div><dt>Dernier heartbeat serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
+    `<div><dt>Dernier signal reçu par le serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
     `<div><dt>Statut technique</dt><dd><code class="mono">${esc(row.status)}</code> (${row.statusSource === "canonical" ? "canonique" : "déduit"})</dd></div>` +
     `</dl>` +
     `<button class="ds-btn ds-btn--sm" type="button" data-machine-rename="${esc(row.machineId)}" data-machine-version="${esc(String(row.version ?? 0))}">Renommer</button>` +
@@ -374,7 +375,7 @@ export interface MachinesPageData {
 
 export function machinesPageHtml(data: MachinesPageData): string {
   const header =
-    `<p class="ds-hero-eyebrow">Administration / Postes</p>` +
+    `<p class="ds-hero-eyebrow">Réglages / Postes</p>` +
     dsPageHeader(
       UI_LABEL.machines,
       "Environnements enregistrés où le travail s'exécute — à distinguer des agents qui y travaillent.",
@@ -384,7 +385,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
       ],
     );
   const notice = data.canonicalAvailable
-    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur (heartbeat).</div>`
+    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur.</div>`
     : `<div class="machines-notice" role="status">Présence déduite des agents, sessions et événements récents — <strong>pas un état de connexion garanti</strong>. ` +
       `Aucune mesure CPU, RAM ou disponibilité n'est collectée par Studi'OS.</div>`;
   const degraded =
@@ -402,7 +403,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
     body = machinesListHtml(visible, infos, data.now);
   }
   return (
-    `<div class="machines">${header}${notice}${degraded}` +
+    `<div class="machines">${header}<div data-capacity-limit></div>${notice}${degraded}` +
     (data.rows.length === 0 ? "" : machinesToolbarHtml(data.state, visible.length, data.rows.length)) +
     `<div id="machines-list">${body}</div>` +
     `${dsDrawerHtml({ id: "machine-drawer", title: "Détails de la machine", body: `<div id="machine-drawer-body"></div>`, actions: [{ label: UI_LABEL.close, variant: "primary" }] })}` +
@@ -434,8 +435,8 @@ export function cardInfos(
 export async function renderMachines(root: HTMLElement, ctx: MachinesContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="machines"><p class="ds-hero-eyebrow">Administration / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton pour voir les postes visibles pour ce jeton.")}</div>`;
+      `<div class="machines"><p class="ds-hero-eyebrow">Réglages / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir vos postes.")}</div>`;
     return;
   }
   root.innerHTML = machinesLoadingHtml();
@@ -469,7 +470,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
-      `<div class="machines"><p class="ds-hero-eyebrow">Administration / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
+      `<div class="machines"><p class="ds-hero-eyebrow">Réglages / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
       `<div class="state error" role="alert">Impossible de charger les postes : ${esc(problems.join(" · "))}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);
@@ -489,6 +490,8 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   };
   root.innerHTML = machinesPageHtml(data);
   bindMachines(root, ctx, data);
+  const capacity = root.querySelector<HTMLElement>("[data-capacity-limit]");
+  if (capacity !== null) void showCapacityLimit(capacity, "machines", ctx.baseUrl, ctx.client);
 }
 
 function refreshList(root: HTMLElement, data: MachinesPageData): void {

@@ -1675,3 +1675,48 @@ async def test_hydration_failure_cancels_the_validation(
     retried = await transition(client, auth_headers, proposed, "approve", hydrate=True)
     assert retried.status_code == 200, retried.text
     assert await _task_count(db_session, project) == 2
+
+
+async def test_tasks_expose_roadmap_refs_and_filters(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel
+) -> None:
+    roadmap = await active_roadmap(client, auth_headers, project)
+    rid = roadmap["id"]
+    linked_id = await make_task(client, auth_headers, project)
+    free_id = await make_task(client, auth_headers, project)
+    link = await client.post(
+        f"/api/v1/roadmaps/{rid}/steps/S1/links", headers=auth_headers, json={"task_id": linked_id}
+    )
+    assert link.status_code == 201
+
+    def ids(response: Any) -> set[str]:
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()}
+
+    pid = {"project_id": str(project.id)}
+    listing = await client.get("/api/v1/tasks", headers=auth_headers, params=pid)
+    by_id = {t["id"]: t for t in listing.json()}
+    assert by_id[linked_id]["roadmap_refs"] == [
+        {"roadmap_id": rid, "step_key": "S1", "roadmap_status": "active"}
+    ]
+    assert by_id[free_id]["roadmap_refs"] == []
+
+    only_linked = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "linked": "true"}
+    )
+    assert ids(only_linked) == {linked_id}
+    only_free = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "linked": "false"}
+    )
+    assert linked_id not in ids(only_free) and free_id in ids(only_free)
+    by_roadmap = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "roadmap_id": rid}
+    )
+    assert ids(by_roadmap) == {linked_id}
+    other = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "roadmap_id": str(uuid.uuid4())}
+    )
+    assert ids(other) == set()
+
+    one = await client.get(f"/api/v1/tasks/{linked_id}", headers=auth_headers)
+    assert one.json()["roadmap_refs"][0]["step_key"] == "S1"

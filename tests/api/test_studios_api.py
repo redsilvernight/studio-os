@@ -206,6 +206,7 @@ async def test_invitation_is_single_use_and_lists_members(
     assert preview_body["studio_name"] == studio["name"]
     assert preview_body["role"] == "member"
     assert preview_body["inviter_display_name"] is not None
+    assert preview_body["email"] == invitee.email
 
     accepted = await client.post(
         "/api/v1/invitations/accept", json={"token": secret}, headers=invitee_headers
@@ -222,6 +223,7 @@ async def test_invitation_is_single_use_and_lists_members(
 
     used = await client.post("/api/v1/invitations/preview", json={"token": secret})
     assert used.json()["state"] == "used"
+    assert used.json()["email"] is None
 
     members = await client.get(f"/api/v1/studios/{studio['id']}/members", headers=invitee_headers)
     assert members.status_code == 200
@@ -337,6 +339,7 @@ async def test_preview_is_public_and_unknown_is_empty(
         "studio_name": None,
         "role": None,
         "inviter_display_name": None,
+        "email": None,
     }
 
 
@@ -530,6 +533,13 @@ async def test_verified_signup_gets_its_own_studio_and_creates_a_project(
         headers={**headers, "X-Studio-Id": owned[0]["id"]},
     )
     assert project.status_code == 201, project.text
+    # ...and work in it: the account role of a sign-up never blocks a write.
+    task = await client.post(
+        "/api/v1/tasks",
+        json={"project_id": project.json()["id"], "title": "First task"},
+        headers={**headers, "X-Studio-Id": owned[0]["id"]},
+    )
+    assert task.status_code == 201, task.text
 
 
 @pytest.mark.usefixtures("open_instance")
@@ -603,3 +613,32 @@ async def test_new_invitation_replaces_the_pending_one(
     )
     assert accepted.status_code == 200
     assert accepted.json()["role"] == "member"
+
+
+@pytest.mark.usefixtures("open_instance")
+async def test_signed_up_member_cannot_provision_in_the_inviting_studio(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
+) -> None:
+    _, owner = await _user_machine(db_session)
+    studio = await _studio(client, owner, "Member studio")
+    email = _email()
+    assert (await _invite(client, owner, str(studio["id"]), email, "member")).status_code == 201
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": email},
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
+    verified = await client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": outbox.last_secret(email), "password": PASSWORD, "display_name": "Mia"},
+    )
+    assert verified.status_code == 200, verified.text
+    login = await client.post("/api/v1/auth/token", json={"email": email, "password": PASSWORD})
+    headers = {**_bearer(login.json()["access_token"]), "X-Studio-Id": str(studio["id"])}
+
+    project = await client.post(
+        "/api/v1/projects",
+        json={"slug": f"no-{uuid.uuid4().hex[:8]}", "name": "Not allowed"},
+        headers=headers,
+    )
+    assert project.status_code == 403, project.text

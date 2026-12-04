@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import sqlalchemy as sa
 from fastapi import Depends
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.infra import InfraMeasurementsReport, InfraPoint, InfraSeries
@@ -15,6 +15,12 @@ from studio_contracts.infra import InfraMeasurementsReport, InfraPoint, InfraSer
 from studio_operator.db import get_session
 from studio_operator.schemas import (
     Alert,
+    BillingCounts,
+    BillingEvent,
+    BillingReport,
+    BillingStudio,
+    BreakGlassRequest,
+    BreakGlassScope,
     CostTotal,
     Dashboard,
     ServiceHealth,
@@ -43,9 +49,20 @@ studios = sa.Table(
     sa.Column("status", sa.String),
     sa.Column("is_internal", sa.Boolean),
     sa.Column("suspension_reason", sa.Text),
+    sa.Column("billing_status", sa.String),
+    sa.Column("billing_past_due_since", sa.DateTime(timezone=True)),
+    sa.Column("billing_trial_ends_at", sa.DateTime(timezone=True)),
     sa.Column("created_at", sa.DateTime(timezone=True)),
     sa.Column("updated_at", sa.DateTime(timezone=True)),
     sa.Column("version", sa.Integer),
+)
+
+stripe_events = sa.Table(
+    "stripe_events",
+    _metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("type", sa.String),
+    sa.Column("processed_at", sa.DateTime(timezone=True)),
 )
 
 studio_memberships = sa.Table(
@@ -94,8 +111,35 @@ usage_ledger_entries = sa.Table(
     sa.Column("duration_seconds", sa.Numeric(14, 3)),
 )
 
+break_glass_requests = sa.Table(
+    "break_glass_requests",
+    _metadata,
+    sa.Column("id", PGUUID(as_uuid=True), primary_key=True),
+    sa.Column("studio_id", PGUUID(as_uuid=True)),
+    sa.Column("operator_ref", sa.Text),
+    sa.Column("reason", sa.Text),
+    sa.Column("scope", sa.String),
+    sa.Column("requested_at", sa.DateTime(timezone=True)),
+    sa.Column("status", sa.String),
+    sa.Column("decided_by_user_id", PGUUID(as_uuid=True)),
+    sa.Column("decided_at", sa.DateTime(timezone=True)),
+    sa.Column("expires_at", sa.DateTime(timezone=True)),
+)
+
+break_glass_audit = sa.Table(
+    "break_glass_audit",
+    _metadata,
+    sa.Column("id", PGUUID(as_uuid=True), primary_key=True),
+    sa.Column("event", sa.String),
+    sa.Column("request_id", PGUUID(as_uuid=True)),
+    sa.Column("studio_id", PGUUID(as_uuid=True)),
+    sa.Column("actor", sa.Text),
+    sa.Column("at", sa.DateTime(timezone=True)),
+)
+
 SUSPENDED = "suspended"
 ACTIVE = "active"
+BREAK_GLASS_REQUEST_WINDOW = timedelta(hours=24)
 
 # Names written by `services/api/src/studio_api/services/http_metrics.py` into
 # `infra_measurements`; kept as literals so this separate app imports nothing
@@ -342,6 +386,64 @@ class OperatorRepository:
             for summary in summaries
         ]
 
+    async def billing(self, *, now: datetime | None = None, events: int = 20) -> BillingReport:
+        """Subscription aggregates and the latest webhook event types. Reads
+        no card, customer id, invoice or event payload (none is stored)."""
+        now = now or datetime.now(UTC)
+        grace = timedelta(days=self.settings.billing_grace_days)
+        rows = (
+            await self.session.execute(
+                select(
+                    studios.c.id,
+                    studios.c.name,
+                    studios.c.plan,
+                    studios.c.billing_status,
+                    studios.c.billing_past_due_since,
+                    studios.c.billing_trial_ends_at,
+                ).order_by(studios.c.name)
+            )
+        ).all()
+        lines = [
+            BillingStudio(
+                id=r[0],
+                name=r[1],
+                plan=r[2],
+                status=r[3],
+                past_due_since=r[4],
+                grace_ends_at=r[4] + grace if r[4] else None,
+                trial_ends_at=r[5],
+            )
+            for r in rows
+        ]
+        past_due = sorted(
+            (line for line in lines if line.past_due_since),
+            key=lambda line: line.past_due_since or now,
+        )
+        trials = sorted(
+            (line for line in lines if line.status == "trialing" and line.trial_ends_at),
+            key=lambda line: line.trial_ends_at or now,
+        )
+        recent = (
+            await self.session.execute(
+                select(stripe_events.c.type, stripe_events.c.processed_at)
+                .order_by(stripe_events.c.processed_at.desc())
+                .limit(events)
+            )
+        ).all()
+        return BillingReport(
+            generated_at=now,
+            grace_days=self.settings.billing_grace_days,
+            counts=BillingCounts(
+                pro=sum(1 for line in lines if line.plan == "pro"),
+                free=sum(1 for line in lines if line.plan == "free"),
+                trialing=len(trials),
+                past_due=len(past_due),
+            ),
+            past_due=past_due,
+            trials=trials,
+            recent_events=[BillingEvent(type=r[0], processed_at=r[1]) for r in recent],
+        )
+
     async def has_measures(self) -> bool:
         infra = await self.session.scalar(select(infra_measurements.c.value).limit(1))
         if infra is not None:
@@ -455,7 +557,14 @@ class OperatorRepository:
             storage=storage,
             error_rate_5xx_24h=error_rate,
             api_latency_p50_ms=latency_p50,
-            unpaid_in_grace=None,
+            unpaid_in_grace=int(
+                await self.session.scalar(
+                    select(func.count())
+                    .select_from(studios)
+                    .where(studios.c.billing_past_due_since.is_not(None))
+                )
+                or 0
+            ),
             services=services,
             alerts=alerts,
             has_measures=await self.has_measures(),
@@ -584,6 +693,138 @@ class OperatorRepository:
             )
         ]
         return InfraMeasurementsReport(window_days=days, generated_at=generated_at, series=series)
+
+    # -- break-glass (C5) ----------------------------------------------
+
+    async def _expire_due_break_glass(self, now: datetime) -> None:
+        rows = (
+            await self.session.execute(
+                select(break_glass_requests.c.id, break_glass_requests.c.studio_id)
+                .where(
+                    or_(
+                        (
+                            (break_glass_requests.c.status == "requested")
+                            & (
+                                break_glass_requests.c.requested_at
+                                <= now - BREAK_GLASS_REQUEST_WINDOW
+                            )
+                        ),
+                        (
+                            (break_glass_requests.c.status == "approved")
+                            & (break_glass_requests.c.expires_at <= now)
+                        ),
+                    )
+                )
+                .with_for_update()
+            )
+        ).all()
+        if not rows:
+            return
+        ids = [row[0] for row in rows]
+        await self.session.execute(
+            update(break_glass_requests)
+            .where(break_glass_requests.c.id.in_(ids))
+            .values(status="expired")
+        )
+        await self.session.execute(
+            insert(break_glass_audit),
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "event": "expired",
+                    "request_id": row[0],
+                    "studio_id": row[1],
+                    "actor": "system",
+                    "at": now,
+                }
+                for row in rows
+            ],
+        )
+        await self.session.commit()
+
+    async def break_glass_queue(self, *, limit: int = 100) -> list[BreakGlassRequest]:
+        now = datetime.now(UTC)
+        await self._expire_due_break_glass(now)
+        rows = (
+            await self.session.execute(
+                select(
+                    break_glass_requests.c.id,
+                    break_glass_requests.c.studio_id,
+                    studios.c.name,
+                    break_glass_requests.c.operator_ref,
+                    break_glass_requests.c.reason,
+                    break_glass_requests.c.scope,
+                    break_glass_requests.c.status,
+                    break_glass_requests.c.requested_at,
+                    break_glass_requests.c.decided_at,
+                    break_glass_requests.c.expires_at,
+                )
+                .join(studios, studios.c.id == break_glass_requests.c.studio_id)
+                .order_by(
+                    break_glass_requests.c.requested_at.desc(),
+                    break_glass_requests.c.id.desc(),
+                )
+                .limit(limit)
+            )
+        ).all()
+        return [
+            BreakGlassRequest(
+                id=row[0],
+                studio_id=row[1],
+                studio_name=row[2],
+                operator_ref=row[3],
+                reason=row[4],
+                scope=row[5],
+                status=row[6],
+                requested_at=row[7],
+                decided_at=row[8],
+                expires_at=row[9],
+            )
+            for row in rows
+        ]
+
+    async def request_break_glass(
+        self, studio_id: uuid.UUID, operator_ref: str, reason: str, scope: BreakGlassScope
+    ) -> BreakGlassRequest | None:
+        studio_name = await self.session.scalar(
+            select(studios.c.name).where(studios.c.id == studio_id)
+        )
+        if studio_name is None:
+            return None
+        now = datetime.now(UTC)
+        request_id = uuid.uuid4()
+        await self.session.execute(
+            insert(break_glass_requests).values(
+                id=request_id,
+                studio_id=studio_id,
+                operator_ref=operator_ref,
+                reason=reason,
+                scope=scope,
+                requested_at=now,
+                status="requested",
+            )
+        )
+        await self.session.execute(
+            insert(break_glass_audit).values(
+                id=uuid.uuid4(),
+                event="requested",
+                request_id=request_id,
+                studio_id=studio_id,
+                actor=f"operator:{operator_ref}",
+                at=now,
+            )
+        )
+        await self.session.commit()
+        return BreakGlassRequest(
+            id=request_id,
+            studio_id=studio_id,
+            studio_name=studio_name,
+            operator_ref=operator_ref,
+            reason=reason,
+            scope=scope,
+            status="requested",
+            requested_at=now,
+        )
 
     # -- the only write ------------------------------------------------
 

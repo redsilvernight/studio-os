@@ -257,7 +257,7 @@ async function activeId(page: Page): Promise<string> {
 test.describe("UI-14 landmarks et titres", () => {
   test("shell : un seul main, nav nommée, complementary sans nom trompeur", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     await expect(page.locator("#view .task-row")).toHaveCount(1);
     expect(await page.locator("main").count()).toBe(1);
     expect(await page.locator("main#view").count()).toBe(1);
@@ -274,19 +274,19 @@ test.describe("UI-14 landmarks et titres", () => {
     await login(page, "#/");
     const view = page.locator("#view");
     const routes: [string, string][] = [
-      ["#/", "Accueil"],
-      ["#/projects", "Projets"],
-      [`#/projects/${P1}`, "Jeu Phare"],
-      ["#/tasks", "Travail"],
-      [`#/tasks/${T1}`, "Caméra Android bloquée"],
-      ["#/agents", "Agents IA"],
-      ["#/machines", "Postes"],
-      ["#/transfers", "Transferts"],
-      ["#/decisions", "À valider"],
-      ["#/library", "Bibliothèque"],
-      ["#/configuration/runtimes", "Configuration"],
-      ["#/inspector", "Inspecteur de résolution"],
-      ["#/route-inexistante-xyz", "Page introuvable"],
+      ["#/", "Aujourd'hui"],
+      ["#/projets", "Projets"],
+      [`#/projets/${P1}`, "Jeu Phare"],
+      ["#/taches", "Tâches"],
+      [`#/taches/${T1}`, "Caméra Android bloquée"],
+      ["#/equipe-ia", "Équipe IA"],
+      ["#/reglages/appareils", "Postes"],
+      ["#/fichiers", "Fichiers"],
+      ["#/a-valider", "À valider"],
+      ["#/connaissances/savoir-faire", "Savoir-faire"],
+      ["#/reglages/moteurs", "Réglages"],
+      ["#/reglages/avance/inspecteur", "Diagnostic"],
+      ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
     for (const [route, title] of routes) {
       await go(page, route);
@@ -300,15 +300,15 @@ test.describe("UI-14 landmarks et titres", () => {
     const { csp, fatal } = watchErrors(page);
     await page.route("**/api/**", apiStub());
     await page.goto("/");
-    await expect(page.locator(".login-box h1")).toContainText("Studi'OS");
+    await expect(page.locator(".login-box h1")).toContainText("Content de vous revoir");
     await login(page, "#/route-inexistante-xyz");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Page introuvable");
-    const back = view.getByRole("link", { name: "Retour à l'Accueil" });
+    await expect(view.locator("h1")).toContainText("Cette page n'existe pas");
+    const back = view.getByRole("link", { name: "Retour à Aujourd'hui" });
     await expect(back).toBeVisible();
     await back.focus();
     await page.keyboard.press("Enter");
-    await expect(view.locator("h1")).toContainText("Accueil");
+    await expect(view.locator("h1")).toContainText("Aujourd'hui");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
@@ -317,7 +317,7 @@ test.describe("UI-14 landmarks et titres", () => {
 test.describe("UI-14 noms accessibles et formulaires", () => {
   test("contrôles interactifs nommés, champs labellisés", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     const unnamed = await page.evaluate(() => {
       const missing: string[] = [];
       const controls = [...document.querySelectorAll("button, a[href], input, select, textarea, [role=tab]")];
@@ -349,7 +349,7 @@ test.describe("UI-14 noms accessibles et formulaires", () => {
 
   test("recherche et filtres : nom, compteur annoncé, reset", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     const view = page.locator("#view");
     const search = view.locator("[role=search]");
     await expect(search).toHaveAttribute("aria-label", "Filtrer les tâches chargées");
@@ -365,16 +365,16 @@ test.describe("UI-14 noms accessibles et formulaires", () => {
 
   test("claims : français, table nommée avec scope, actions contextualisées", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, `#/projects/${P1}/claims`);
+    await login(page, `#/projets/${P1}/reservations`);
     const view = page.locator("#view");
-    await expect(view.locator("[data-ws-tab=claims]")).toContainText("Réservations");
-    await expect(view.locator("table caption")).toContainText("Réservations du projet");
+    await expect(view.locator("[data-ws-tab=claims]")).toContainText("Fichiers occupés");
+    await expect(view.locator("table caption")).toContainText("Fichiers occupés du projet");
     for (const header of ["Chemin", "Type", "Machine", "Tâche", "État", "Échéance", "Actions"]) {
       await expect(view.locator("table thead th", { hasText: header })).toHaveAttribute("scope", "col");
     }
     await expect(view.locator("table tbody")).toContainText("Active");
     await expect(view.locator("table tbody")).not.toContainText("Renew");
-    const renew = view.getByRole("button", { name: /renouveler la réservation/i });
+    const renew = view.getByRole("button", { name: /renouveler le fichier occupé/i });
     await expect(renew).toBeVisible();
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
@@ -385,7 +385,7 @@ test.describe("UI-14 clavier et focus", () => {
   test("parcours clavier complet : login, navigation, modale, skip-link", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await page.route("**/api/**", apiStub());
-    await page.goto("/#/tasks");
+    await page.goto("/#/taches");
     await expect(page.locator("#login-form")).toBeVisible();
     await page.keyboard.press("Tab");
     expect(await activeId(page)).toBe("#login-email");
@@ -394,16 +394,17 @@ test.describe("UI-14 clavier et focus", () => {
     expect(await activeId(page)).toBe("#login-password");
     await page.keyboard.type("e2e-secret");
     await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab"); // après « Afficher le mot de passe »
     await page.keyboard.press("Enter");
     await expect(page.locator(".app-sidebar")).toBeVisible();
     await expect(page.locator("#view .task-row")).toHaveCount(1);
 
-    await page.locator('.app-sidebar a[href="#/projects"]').focus();
+    await page.locator('.app-sidebar a[href="#/projets"]').focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#view h1")).toContainText("Projets");
     expect(await activeId(page)).toBe("#view");
 
-    await go(page, "#/tasks");
+    await go(page, "#/taches");
     await expect(page.locator("#view .task-row")).toHaveCount(1);
     await page.locator("#task-new").focus();
     await page.keyboard.press("Enter");
@@ -427,7 +428,7 @@ test.describe("UI-14 clavier et focus", () => {
 
   test("ordre de tabulation : skip-link puis liens nav dans l'ordre de lecture", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     await page.locator(".ds-skip-link").focus();
     const stops: string[] = [];
     for (let i = 0; i < 6; i += 1) {
@@ -443,7 +444,7 @@ test.describe("UI-14 clavier et focus", () => {
 
   test("focus visible : le lien d'évitement apparaît au focus clavier", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     await expect(page.locator("#view .task-row")).toHaveCount(1);
     const skip = page.locator(".ds-skip-link");
     const before = await skip.boundingBox();
@@ -466,9 +467,9 @@ test.describe("UI-14 clavier et focus", () => {
 
   test("focus après navigation : le repère principal reçoit le focus, sans vol temps réel", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/projects");
+    await login(page, "#/projets");
     await expect(page.locator("#view h1")).toContainText("Projets");
-    await go(page, "#/tasks");
+    await go(page, "#/taches");
     await expect(page.locator("#view .task-row")).toHaveCount(1);
     expect(await activeId(page)).toBe("#view");
     await page.evaluate(() => window.history.back());
@@ -482,7 +483,7 @@ test.describe("UI-14 clavier et focus", () => {
 test.describe("UI-14 modales, drawers, onglets", () => {
   test("modale : trap Tab, Shift+Tab cyclé, Échap, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     const view = page.locator("#view");
     const openButton = view.locator("#task-new");
     await openButton.click();
@@ -515,7 +516,7 @@ test.describe("UI-14 modales, drawers, onglets", () => {
 
   test("drawer machine : sémantique dialogue modal, Échap, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/machines");
+    await login(page, "#/reglages/appareils");
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Postes");
     const details = view.locator("[data-machine-details]").first();
@@ -534,14 +535,14 @@ test.describe("UI-14 modales, drawers, onglets", () => {
 
   test("onglets workspace : flèches déplacent le focus, Entrée active la vue", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, `#/projects/${P1}`);
+    await login(page, `#/projets/${P1}`);
     const view = page.locator("#view");
     const tabs = view.locator('[role="tab"]');
-    await expect(tabs).toHaveCount(10);
+    await expect(tabs).toHaveCount(5);
     const panel = view.locator("#workspace-panel");
     await expect(panel).toHaveAttribute("role", "tabpanel");
     await expect(panel).toHaveAttribute("aria-labelledby", "ws-tab-overview");
-    for (const [index, id] of ["overview", "mission", "roadmap", "tasks", "claims", "activity", "decisions", "history", "members", "ai-integration"].entries()) {
+    for (const [index, id] of ["overview", "roadmap", "tasks", "activity", "members"].entries()) {
       await expect(tabs.nth(index)).toHaveAttribute("id", `ws-tab-${id}`);
       await expect(tabs.nth(index)).toHaveAttribute("aria-controls", "workspace-panel");
     }
@@ -550,10 +551,9 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     await page.keyboard.press("ArrowRight");
     await expect(tabs.nth(1)).toBeFocused();
     await page.keyboard.press("End");
-    await expect(tabs.nth(6)).toBeFocused();
+    await expect(tabs.nth(4)).toBeFocused();
     await page.keyboard.press("Home");
     await expect(tabs.nth(0)).toBeFocused();
-    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
@@ -568,7 +568,7 @@ test.describe("UI-14 modales, drawers, onglets", () => {
 
   test("onglets décisions : flèches + Début/Fin, activation persistante", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/decisions");
+    await login(page, "#/a-valider");
     const view = page.locator("#view");
     const list = view.locator('[role="tablist"][aria-label="À valider"]');
     await expect(list).toBeVisible();
@@ -593,7 +593,7 @@ test.describe("UI-14 modales, drawers, onglets", () => {
 test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
   test("erreur de création : annoncée et focalisée dans la modale", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks", { failCreateTask: true });
+    await login(page, "#/taches", { failCreateTask: true });
     const view = page.locator("#view");
     await view.locator("#task-new").click();
     const dialog = view.locator("#task-create-dialog");
@@ -614,7 +614,7 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
 
   test("erreur inline : message de création runtime focalisé", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/configuration/runtimes");
+    await login(page, "#/reglages/moteurs");
     const view = page.locator("#view");
     await view.locator("details.editor > summary").click();
     const form = view.locator("[data-runtime-create]");
@@ -630,7 +630,7 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
 
   test("toast succès : annoncé via la région live, sans vol de focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     const view = page.locator("#view");
     await view.locator("#task-new").click();
     const dialog = view.locator("#task-create-dialog");
@@ -647,7 +647,7 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
   test("reduced motion : transitions neutralisées", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 900 });
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     await page.emulateMedia({ reducedMotion: "reduce" });
     const matches = await page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     expect(matches).toBe(true);
@@ -660,9 +660,9 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
   test("zoom 200 % : contenu utilisable, contrôles atteignables", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 900 });
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(view.locator("#task-new")).toBeVisible();
@@ -676,7 +676,7 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
 
   test("espacement du texte augmenté : contenu essentiel intact", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/tasks");
+    await login(page, "#/taches");
     // Feuille construite (CSSOM) : simule une feuille utilisateur WCAG 1.4.12
     // sans <style> inline, que la CSP appliquée bloquerait.
     await page.evaluate(() => {
@@ -711,25 +711,25 @@ test.describe("UI-14 balayage automatisé axe", () => {
     await login(page, "#/");
     const view = page.locator("#view");
     const surfaces: [string, string][] = [
-      ["#/", "Accueil"],
-      ["#/projects", "Projets"],
-      ["#/tasks", "Travail"],
-      [`#/tasks/${T1}`, "Caméra Android bloquée"],
-      ["#/agents", "Agents IA"],
-      ["#/library", "Bibliothèque"],
-      ["#/decisions", "À valider"],
-      ["#/machines", "Postes"],
-      ["#/transfers", "Transferts"],
-      ["#/inspector", "Inspecteur"],
-      ["#/configuration/runtimes", "Configuration"],
-      ["#/route-inexistante-xyz", "Page introuvable"],
+      ["#/", "Aujourd'hui"],
+      ["#/projets", "Projets"],
+      ["#/taches", "Tâches"],
+      [`#/taches/${T1}`, "Caméra Android bloquée"],
+      ["#/equipe-ia", "Équipe IA"],
+      ["#/connaissances/savoir-faire", "Savoir-faire"],
+      ["#/a-valider", "À valider"],
+      ["#/reglages/appareils", "Postes"],
+      ["#/fichiers", "Fichiers"],
+      ["#/reglages/avance/inspecteur", "Diagnostic"],
+      ["#/reglages/moteurs", "Réglages"],
+      ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
     for (const [route, title] of surfaces) {
       await go(page, route);
       await expect(view.locator("h1").first()).toContainText(title, { timeout: 10_000 });
       collectSerious(route, (await new AxeBuilder({ page }).analyze()).violations);
     }
-    await go(page, "#/tasks");
+    await go(page, "#/taches");
     await expect(view.locator(".task-row")).toHaveCount(1);
     await view.locator("#task-new").click();
     const dialog = view.locator("#task-create-dialog");

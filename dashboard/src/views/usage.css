@@ -1,4 +1,6 @@
-/* Consommation (P03-usage-ui) : contrôles période / regroupement, tableaux. */
+/* Consommation (maquette Atelier) : périodes segmentées, trois tuiles,
+ * bandeau ambre « équivalent API », détail compact, cartes d'abonnements. */
+
 .usage-controls {
   display: flex;
   flex-wrap: wrap;
@@ -6,10 +8,70 @@
   margin-block: var(--ds-space-2);
 }
 
-.usage-controls label {
+/* Contrôle segmenté : même gabarit que la page Équipe IA. */
+.seg {
   display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+}
+
+.seg-btn {
+  border: 0;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  cursor: pointer;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--ds-surface);
+  color: inherit;
+  font-weight: 600;
+  box-shadow: var(--ds-shadow-sm);
+}
+
+.seg-btn:focus-visible {
+  outline: 2px solid var(--ds-action);
+  outline-offset: 2px;
+}
+
+/* Trois chiffres en grand : coût, durée, volume. */
+.usage-tiles {
+  display: grid;
+  gap: var(--ds-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin-block: var(--ds-space-3);
+}
+
+.usage-tile {
+  display: grid;
+  gap: var(--ds-space-1);
+  align-content: start;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+}
+
+.usage-tile-label {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.usage-tile-value {
+  font-size: var(--ds-text-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.usage-notice {
+  margin-block: var(--ds-space-2);
 }
 
 .usage-currencies {
@@ -19,4 +81,143 @@
 
 .usage-table td {
   font-variant-numeric: tabular-nums;
+}
+
+/* Détail compact : une ligne par tâche / moteur / jour. */
+.usage-detail {
+  margin-top: var(--ds-space-4);
+}
+
+.usage-detail-title {
+  margin: 0 0 var(--ds-space-2);
+  font-size: var(--ds-text-md, 1rem);
+}
+
+.usage-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  overflow: hidden;
+}
+
+.usage-row {
+  display: flex;
+  gap: var(--ds-space-3);
+  align-items: baseline;
+  padding: var(--ds-space-3) var(--ds-space-4);
+}
+
+.usage-row + .usage-row {
+  border-top: 1px solid var(--ds-border);
+}
+
+.usage-row .grow {
+  min-width: 0;
+  flex: 1;
+}
+
+.usage-row-title {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.usage-row .ds-list-sub {
+  display: block;
+}
+
+.usage-row-cost {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Abonnements : cartes + ajout. */
+.subs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-2);
+}
+
+.subs-title {
+  margin: 0;
+  font-size: var(--ds-text-md, 1rem);
+}
+
+.subs-list {
+  list-style: none;
+  margin: 0 0 var(--ds-space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--ds-space-3);
+}
+
+.subs-card {
+  display: grid;
+  gap: var(--ds-space-1);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+}
+
+.subs-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.subs-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-1);
+}
+
+.subs-fieldset {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  margin: 0 0 var(--ds-space-3);
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.subs-fieldset > legend {
+  padding-inline: var(--ds-space-1);
+  font-weight: 600;
+}
+
+.subs-check {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.subs-check-free {
+  color: var(--ds-text-muted);
+}
+
+.subs-check-free .ds-input {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .usage-tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-usage] * {
+    transition: none;
+  }
 }

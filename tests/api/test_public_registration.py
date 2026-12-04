@@ -259,7 +259,7 @@ async def test_register_verify_then_login(
 
     user = await provisioning_service.get_user_by_email(db_session, email)
     assert user is not None
-    assert (user.role, user.status, user.password_hash) == ("readonly", "pending", None)
+    assert (user.role, user.status, user.password_hash) == ("developer", "pending", None)
     assert await _login(client, email, PASSWORD) == 401
 
     secret = outbox.last_secret(email)
@@ -311,7 +311,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     assert status_code == 202
     user = await provisioning_service.get_user_by_email(db_session, email)
     assert user is not None
-    assert (user.role, user.status, user.auth_version) == ("readonly", "pending", 0)
+    assert (user.role, user.status, user.auth_version) == ("developer", "pending", 0)
     assert user.password_hash is None
     injected = await client.post(
         "/api/v1/auth/verify-email",
@@ -325,7 +325,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     )
     assert injected.status_code == 200
     await db_session.refresh(user)
-    assert (user.role, user.status) == ("readonly", "active")
+    assert (user.role, user.status) == ("developer", "active")
     memberships = await db_session.execute(
         select(func.count())
         .select_from(ProjectMembershipModel)
@@ -334,7 +334,7 @@ async def test_self_registered_account_gets_no_privilege_by_field_injection(
     assert memberships.scalar_one() == 0
     headers = await _jwt(client, email, PASSWORD)
     me = await client.get("/api/v1/auth/me", headers=headers)
-    assert me.json()["role"] == "readonly"
+    assert me.json()["role"] == "developer"
     denied = await client.post(
         "/api/v1/users",
         json={"display_name": "X", "email": _email(), "role": "admin"},
@@ -694,3 +694,29 @@ async def test_file_backend_writes_eml(tmp_path: Path) -> None:
     assert len(files) == 1
     content = files[0].read_text(encoding="utf-8")
     assert "To: ada@example.test" in content and "Corps" in content
+
+
+@pytest.mark.parametrize("accept_terms", [True, False])
+async def test_verify_records_the_terms_acceptance(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    open_instance: Settings,
+    outbox: Outbox,
+    accept_terms: bool,
+) -> None:
+    email = _email()
+    await _register(client, email)
+    response = await client.post(
+        "/api/v1/auth/verify-email",
+        json={
+            "token": outbox.last_secret(email),
+            "password": "correct horse battery",
+            "display_name": "Ada",
+            "accept_terms": accept_terms,
+        },
+    )
+    assert response.status_code == 200, response.text
+    accepted_at = await db_session.scalar(
+        select(UserModel.terms_accepted_at).where(UserModel.email == email)
+    )
+    assert (accepted_at is not None) is accept_terms

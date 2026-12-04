@@ -3,11 +3,11 @@
  * (`vite preview`), API canonique stubée comme les autres e2e.
  *
  * Propriétés vérifiées :
- *   1. la nav n'a plus d'entrée Graph et `#/graphs/*` mène à l'atlas ;
+ *   1. la nav n'a plus d'entrée Graph et `#/connaissances/carte/*` mène à l'atlas ;
  *   2. l'atlas lit `GET /vault/tree` et dessine un canevas non vide ;
  *   3. la recherche multi-mots et les filtres réduisent les notes visibles ;
  *   4. la liste clavier sélectionne une note, ses voisins et « Ouvrir » ;
- *   5. la bascule Liste ramène à `#/vault` ;
+ *   5. la bascule Liste ramène à `#/connaissances/notes` ;
  *   6. la liste expose titres, zone, extrait et tri ;
  *   7. l'atlas affiche zones/communautés, bascule 2D/3D persistée,
  *      navigation aux flèches et mesure de rendu.
@@ -100,7 +100,7 @@ async function login(page: Page, hash: string, calls: string[]): Promise<Error[]
   await page.fill("#login-email", "ada@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
-  await expect(page.locator("#view h1")).toHaveText("Vault");
+  await expect(page.locator("#view h1")).toHaveText(/^(Notes|Carte des notes)$/);
   return errors;
 }
 
@@ -129,9 +129,9 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   const errors = await login(page, "#/graphs/old-view", calls);
 
   /* 1. Ancienne URL réécrite, nav sans Graph. */
-  await expect(page).toHaveURL(/#\/vault\/atlas$/);
+  await expect(page).toHaveURL(/#\/connaissances\/carte$/);
   await expect(page.locator('a[href^="#/graphs"]')).toHaveCount(0);
-  await expect(page.locator('.vault-modes a[aria-current="page"]')).toHaveText("Atlas");
+  await expect(page.locator('.vault-modes a[aria-current="page"]')).toHaveText("Carte");
 
   /* 2. Données réelles du tree, canevas dessiné. */
   await expect(page.locator("#atlas-canvas")).toBeVisible();
@@ -146,37 +146,39 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(list).not.toContainText("Cache mémoire locale");
 
   /* Zones et communautés étiquetées/colorées. */
-  await expect(page.locator("#atlas-status")).toContainText("zones");
-  await expect(page.locator("#atlas-status")).toContainText("communauté");
+  await expect(page.locator("#atlas-status")).toContainText("visibles");
   const regions = page.locator("#atlas-regions");
   await expect(regions).toContainText("Studio ·");
-  await expect(regions).toContainText("Communauté 1");
+  await expect(regions).toContainText("Regroupement par liens 1");
   await expect(regions.locator("[data-zone-color]").first()).toBeVisible();
-  await expect(page.locator(".vault-atlas-legend")).toContainText("Communauté de liens");
+  await expect(page.locator(".vault-atlas-legend")).toContainText(/liens/);
   await expect(page.locator("#atlas-perf")).toBeHidden();
 
   /* 6. Bascule 2D/3D persistée au remontage de la vue. */
   const projection = page.locator("#atlas-projection");
+  await expect(projection).toHaveText("Vue 2D"); // 2D par défaut (fiche 46)
+  await projection.click();
   await expect(projection).toHaveText("Vue 3D");
   await projection.click();
   await expect(projection).toHaveText("Vue 2D");
   await expect(projection).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#atlas-hint")).not.toContainText("pivoter");
   expect(await page.evaluate(() => localStorage.getItem("studio.vault.atlas.mode"))).toBe("2d");
-  await goHash(page, "#/vault");
-  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Liste");
-  await goHash(page, "#/vault/atlas");
+  await goHash(page, "#/connaissances/notes");
+  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Notes");
+  await goHash(page, "#/connaissances/carte");
   await expect(page.locator("#atlas-projection")).toHaveText("Vue 2D");
   await page.locator("#atlas-projection").click();
   await expect(page.locator("#atlas-projection")).toHaveText("Vue 3D");
 
   /* 3. Recherche multi-mots : chaque mot doit apparaître (accents ignorés). */
   await page.fill("#atlas-query", "strategie redis");
-  await expect(page.locator("#atlas-status")).toContainText("1 correspondance");
+  await expect(page.locator("#atlas-expert")).toContainText("1 correspondance");
   await expect(list.locator("[data-atlas-pick]").first()).toHaveText("Stratégie de cache Redis");
   await page.fill("#atlas-query", "");
 
   /* Filtre de portée : décocher Projet masque la procédure projet. */
+  await page.locator(".vault-atlas-more > summary").click();
   await page.locator('[data-atlas-scope="project"]').uncheck();
   await expect(list).not.toContainText("Checklist de release");
   await page.locator('[data-atlas-scope="project"]').check();
@@ -193,7 +195,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(detail).toContainText("DEC-0002");
   await expect(detail).toContainText("Jamais de secret en clair");
   await expect(detail).toContainText("remplace");
-  await expect(detail.getByRole("link", { name: "Ouvrir dans la liste" })).toHaveAttribute("href", `#/vault/${DEC_NEW}`);
+  await expect(detail.getByRole("link", { name: "Ouvrir la note" })).toHaveAttribute("href", `#/connaissances/notes/${DEC_NEW}`);
 
   /* Échap sur le canevas efface la sélection. */
   await page.locator("#atlas-canvas").focus();
@@ -215,7 +217,7 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   }
   await expect(current).toContainText("Stratégie de cache Redis");
   await expect(detail).toContainText("DEC-0002");
-  await expect(page.locator("#atlas-status")).toContainText("surligné");
+  await expect(page.locator("#atlas-expert")).toContainText("reliée");
   await expect(page.locator("#atlas-list .is-neighbor").first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(detail).toContainText("DEC-0002");
@@ -223,10 +225,10 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
   await expect(detail).not.toContainText("DEC-0002");
 
   /* 5. Bascule Liste. */
-  await page.locator(".vault-modes").getByRole("link", { name: "Liste" }).click();
-  await expect(page).toHaveURL(/#\/vault$/);
-  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Liste");
-  await goHash(page, "#/vault/atlas");
+  await page.locator(".vault-modes").getByRole("link", { name: "Notes" }).click();
+  await expect(page).toHaveURL(/#\/connaissances\/notes$/);
+  await expect(page.locator(".vault-modes a[aria-current=\"page\"]")).toHaveText("Notes");
+  await goHash(page, "#/connaissances/carte");
   await expect(page.locator("#atlas-canvas")).toBeVisible();
 
   expect(errors).toEqual([]);
@@ -234,16 +236,16 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
 
 test("vault list: titles, zone, excerpt and sort", async ({ page }) => {
   const calls: string[] = [];
-  const errors = await login(page, "#/vault", calls);
+  const errors = await login(page, "#/connaissances/notes", calls);
 
   const list = page.locator("#view .vault-list");
   await expect(list.locator(".vault-item")).toHaveCount(4);
   await expect(list).toContainText("Stratégie de cache Redis");
-  /* Extrait du résumé serveur, zone lisible, identifiant et version. */
+  /* Extrait et zone lisibles ; identifiant réservé au mode Expert (fiche 45). */
   await expect(list).toContainText("Redis avant PostgreSQL.");
   await expect(list.locator(".vault-zone").first()).toHaveText("Studio");
   await expect(list).toContainText("Projet · Studi'os");
-  await expect(list).toContainText("DEC-0002");
+  await expect(list).not.toContainText("DEC-0002");
 
   /* Tri alphabétique côté client, sans nouvelle requête serveur. */
   const before = calls.length;
@@ -263,11 +265,32 @@ test("atlas: reduced motion and no external requests", async ({ page }) => {
     const url = new URL(request.url());
     if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") external.push(request.url());
   });
-  const errors = await login(page, "#/vault/atlas", []);
+  const errors = await login(page, "#/connaissances/carte", []);
   await expect(page.locator("#atlas-canvas")).toBeVisible();
   await expect.poll(() => canvasHasInk(page)).toBe(true);
   await page.locator("#atlas-list").getByRole("button", { name: "Jamais de secret en clair" }).click();
   await expect(page.locator("#atlas-detail")).toContainText("Jamais de secret en clair");
   expect(external).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("aperçu : la note s'ouvre à côté de la liste et de la carte, sans quitter la page", async ({ page }) => {
+  const errors = await login(page, "#/connaissances/notes", []);
+  await page.route(`**/api/v1/vault/notes/${DEC_NEW}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...NOTES[1], body: "Corps de la note.", links: [], anchors: [], tags: [] }) }),
+  );
+
+  await page.locator(".vault-list").getByRole("link", { name: "Stratégie de cache Redis" }).click();
+  const preview = page.locator(".vault-preview");
+  await expect(preview).toContainText("Corps de la note.");
+  await expect(page).toHaveURL(/#\/connaissances\/notes$/);
+
+  await goHash(page, "#/connaissances/carte");
+  await page.getByRole("button", { name: "Décisions", exact: true }).click();
+  await expect(page.locator("#atlas-list")).not.toContainText("Checklist de release");
+  await page.locator("#atlas-list").getByRole("button", { name: "Stratégie de cache Redis" }).click();
+  await page.locator("#atlas-detail").getByRole("link", { name: "Ouvrir la note" }).click();
+  await expect(page.locator("#atlas-note")).toContainText("Corps de la note.");
+  await expect(page).toHaveURL(/#\/connaissances\/carte$/);
   expect(errors).toEqual([]);
 });

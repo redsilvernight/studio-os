@@ -126,6 +126,7 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     await page.fill("input[name=display_name]", "Ada C2");
     await page.fill("input[name=password]", password);
     await page.fill("input[name=confirmation]", password);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "verified")).toContainText("Votre compte est actif");
 
@@ -136,18 +137,19 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     await page.fill("#login-password", password);
     await page.locator("#login-form button[type=submit]").click();
     await expect(page.locator("[data-testid=awaiting-access]")).toHaveCount(0);
-    await page.goto("/#/projects");
+    await page.goto("/#/projets");
     await page.locator("#project-new").click();
-    const firstSlug = `c2-first-${randomUUID().slice(0, 6)}`;
-    await page.fill("#project-slug", firstSlug);
     await page.fill("#project-name", "C2 premier projet");
+    await page.locator('[data-wizard-pane="1"] [data-wizard-next]').click();
+    await page.locator('[data-wizard-pane="2"] [data-wizard-next]').click();
+    await page.getByRole("radio", { name: "Plus tard" }).check();
     await page.locator("#project-create-submit").click();
     await expect(page.locator("#view")).toContainText("C2 premier projet");
 
     // Isolation : rien des projets d'un autre studio n'apparaît.
     await expect(page.locator("#view")).not.toContainText(gate.name);
     await expect(page.locator("#view")).not.toContainText("C2 autre projet");
-    await page.goto("/#/tasks");
+    await page.goto("/#/taches");
     await expect(page.locator("body")).not.toContainText(TASK);
     await expect(page.locator("body")).not.toContainText(HIDDEN_TASK);
 
@@ -163,5 +165,6 @@ test.describe("C2 nouvel utilisateur Web (API réelle)", () => {
     expect(seen.console.join("\n")).not.toMatch(JWT_RE);
     expect(seen.csp).toEqual([]);
     expect(seen.fatal).toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

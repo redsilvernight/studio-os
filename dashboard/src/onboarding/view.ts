@@ -1,13 +1,16 @@
 /**
- * P3 — assistant de premier lancement de Studi'OS Desktop.
- *
- * Le premier lancement ne configure que le poste (connexion au serveur,
- * vérification locale), sans projet ni dossier. La mémoire, l'environnement
- * (Git, analyse du code) et l'assistant IA se configurent ensuite par
- * dossier depuis « Espaces de travail » (voir `views/workspaceFolderSetup`).
+ * R3 — premiers pas de Studi'OS Desktop : Bienvenue, création du studio,
+ * invitations (passable), Prêt. La connexion au serveur et la vérification
+ * du poste ne s'affichent que si le poste n'est pas déjà prêt. Projet,
+ * dossier, mémoire et outils IA sont proposés ensuite, en contexte (voir
+ * `views/workspaceFolderSetup`).
  * Vocabulaire utilisateur, aucun secret affiché ou stocké.
  */
-import { apiBaseUrl, createApiClient, type StudioClient } from "../api";
+import { ApiError, apiBaseUrl, createApiClient, type StudioClient } from "../api";
+import { createStudio, createStudioInvitation, listStudios, type StudioSummary } from "../studioLifecycleApi";
+import { INVITE_EMAIL_INVALID_MESSAGE, studioSlugify, validateInviteEmail, validateStudioName } from "../studioLifecycleFormat";
+import { setActiveStudioId } from "../studioContext";
+import { planLimitFromError } from "../views/systemStates";
 import { getToken, hasToken } from "../auth";
 import { joinUrl } from "../config";
 import { isDashboardIdentity } from "../machinesApi";
@@ -22,10 +25,10 @@ import type {
   IdentityView,
   LocalError,
 } from "../platform/generated/local-contracts.generated";
-import { esc } from "../ui";
+import { esc, userError } from "../ui";
 import { originRefusalMessage } from "../originRefusal";
 import { daemonGrantsEnroll } from "./enrollGrant";
-import { ONBOARDING_STEPS, nextStep, previousStep, stepById, type OnboardingStep } from "./steps";
+import { STEP_GROUPS, nextStep, previousStep, stepById, type OnboardingStep } from "./steps";
 import {
   loadOnboardingState,
   saveOnboardingState,
@@ -67,16 +70,13 @@ function utcNow(): string {
 }
 
 function progressHtml(current: OnboardingStepId): string {
-  const items = ONBOARDING_STEPS.filter((step) => step.id !== "termine")
-    .map((step) => {
-      const at = ONBOARDING_STEPS.findIndex((s) => s.id === current);
-      const mine = ONBOARDING_STEPS.findIndex((s) => s.id === step.id);
-      const state = step.id === current ? " (étape en cours)" : mine < at ? " (terminée)" : "";
-      const aria = step.id === current ? ' aria-current="step"' : "";
-      const pill = step.required ? dsBadge("requis") : dsBadge("optionnel", "info");
-      return `<li${aria}>${esc(step.title)} ${pill}<span class="ds-sr-only">${state}</span></li>`;
-    })
-    .join("");
+  const at = STEP_GROUPS.indexOf(stepById(current).group);
+  const items = STEP_GROUPS.map((group, index) => {
+    const state = index === at ? " (étape en cours)" : index < at ? " (terminée)" : "";
+    const aria = index === at ? ' aria-current="step"' : "";
+    const pill = group === "Inviter" ? dsBadge("passable", "info") : "";
+    return `<li${aria}>${esc(group)} ${pill}<span class="ds-sr-only">${state}</span></li>`;
+  }).join("");
   return `<nav aria-label="Progression de l'assistant"><ol class="onboarding-progress" data-testid="onboarding-progress">${items}</ol></nav>`;
 }
 
@@ -105,10 +105,10 @@ function contextAside(session: SessionData, extra = ""): string {
 function layout(session: SessionData, step: OnboardingStep, current: OnboardingStepId, body: string, context = ""): string {
   return (
     `<p class="ds-eyebrow">Premier lancement · Desktop uniquement</p>` +
-    dsPageHeader("Assistant de configuration", "4 étapes guidées, poste seul.") +
+    dsPageHeader("Assistant de configuration", "Quatre étapes pour créer votre studio.") +
     progressHtml(current) +
     `<div class="tool-columns"><div class="tool-main"><section class="settings-domain" data-testid="onboarding-step" data-step="${esc(step.id)}">` +
-    `<h2>${esc(step.heading)}</h2><p class="settings-intro">${esc(step.intro)}</p>${body}</section></div>` +
+    `<h2 tabindex="-1">${esc(step.heading)}</h2><p class="settings-intro">${esc(step.intro)}</p>${body}</section></div>` +
     contextAside(session, context) +
     `</div>`
   );
@@ -210,7 +210,12 @@ export async function renderOnboarding(
     restartRequired: false,
   };
   if (data === null && session.state.status === "in_progress") await revalidate(session, platform);
-  const again = (): Promise<void> => renderOnboarding(root, platform, session);
+  const again = async (): Promise<void> => {
+    const before = root.querySelector("[data-testid=onboarding-step]")?.getAttribute("data-step");
+    await renderOnboarding(root, platform, session);
+    const area = root.querySelector("[data-testid=onboarding-step]");
+    if (area !== null && area.getAttribute("data-step") !== before) area.querySelector<HTMLElement>("h2")?.focus();
+  };
   const step = stepById(session.state.current);
 
   switch (session.state.current) {
@@ -220,6 +225,10 @@ export async function renderOnboarding(
       return paintConnexion(root, platform, session, again);
     case "verification":
       return paintVerification(root, platform, session, again);
+    case "studio":
+      return paintStudio(root, platform, session, again);
+    case "inviter":
+      return paintInviter(root, platform, session, again);
     case "final":
       return paintFinal(root, platform, session, again);
     case "termine":
@@ -241,30 +250,46 @@ export function emptySession(state: OnboardingState): SessionData {
   };
 }
 
+/** Poste prêt : serveur joint, compte connecté, machine reconnue. Sinon l'assistant propose Connexion puis Vérification. */
+async function posteReady(platform: Platform): Promise<boolean> {
+  if (!hasToken() || !(await probeServer()).ok) return false;
+  return (await readIdentity(platform)).error === null;
+}
+
 async function paintBienvenue(
   root: HTMLElement,
-  _platform: Platform,
+  platform: Platform,
   session: SessionData,
   again: () => Promise<void>,
 ): Promise<void> {
-  void _platform;
   const step = stepById("bienvenue");
   const body =
     errorHtml(session.error) +
     `<section class="ds-hero" aria-label="Bienvenue">` +
     `<p class="ds-hero-eyebrow">Bienvenue dans Studi'OS</p>` +
-    `<h2>Configurez ce poste en quelques étapes</h2>` +
-    `<p class="ds-hero-body">Sans projet ni dossier : ils se configureront ensuite depuis « Espaces de travail », sans obligation.</p>` +
+    `<h2>Un studio, puis c'est parti</h2>` +
+    `<p class="ds-hero-body">Studi'OS réunit votre équipe et vos agents IA autour des mêmes projets. En trois minutes : un studio, puis c'est parti.</p>` +
     `<div class="ds-hero-actions">` +
-    `<button class="ds-btn ds-btn--primary" type="button" data-action="start">Commencer la configuration</button>` +
+    `<button class="ds-btn ds-btn--primary" type="button" data-action="start">Commencer</button>` +
+    `<button class="ds-btn" type="button" data-action="explore">Explorer d'abord</button>` +
     (session.state.status === "in_progress"
       ? `<button class="ds-btn ds-btn--ghost" type="button" data-action="resume">Reprendre où j'en étais</button>`
       : "") +
-    `</div></section>`;
+    `</div><p class="settings-intro">Explorer ne demande ni serveur ni dossier.</p></section>`;
   root.innerHTML = layout(session, step, "bienvenue", body);
-  root.querySelector("[data-action=start]")?.addEventListener("click", () => {
-    go(session, "connexion");
-    void again();
+  root.querySelector<HTMLButtonElement>("[data-action=start]")?.addEventListener("click", (event) => {
+    if (!lockButton(event.currentTarget as HTMLButtonElement, "Vérification…")) return;
+    void posteReady(platform)
+      .catch(() => false)
+      .then((ready) => {
+        go(session, ready ? "studio" : "connexion");
+        return again();
+      });
+  });
+  root.querySelector("[data-action=explore]")?.addEventListener("click", () => {
+    session.state = { ...session.state, status: "skipped" };
+    persist(session);
+    location.hash = "#/";
   });
   root.querySelector("[data-action=resume]")?.addEventListener("click", () => {
     go(session, session.state.current);
@@ -592,6 +617,218 @@ async function paintVerification(
   });
 }
 
+function adoptStudio(session: SessionData, studio: StudioSummary): void {
+  setActiveStudioId(studio.id);
+  session.state = { ...session.state, studioId: studio.id, studioName: studio.name, studioSlug: studio.slug };
+}
+
+/** Un studio existant se reprend tel quel ; seuls propriétaire et administrateur invitent. */
+function chooseExistingStudio(session: SessionData, studio: StudioSummary): void {
+  adoptStudio(session, studio);
+  go(session, studio.role === "owner" || studio.role === "admin" ? "inviter" : "final");
+}
+
+function setFeedback(root: HTMLElement, html: string): void {
+  const box = root.querySelector<HTMLElement>("#onboarding-feedback");
+  if (box) box.innerHTML = html;
+}
+
+function restoreButton(button: HTMLButtonElement | null, label: string): void {
+  if (!button) return;
+  button.disabled = false;
+  button.textContent = label;
+  button.removeAttribute("aria-busy");
+}
+
+async function paintStudio(
+  root: HTMLElement,
+  _platform: Platform,
+  session: SessionData,
+  again: () => Promise<void>,
+): Promise<void> {
+  void _platform;
+  const step = stepById("studio");
+  const baseUrl = apiBaseUrl();
+  let studios: StudioSummary[] = [];
+  let loadError: string | null = null;
+  try {
+    studios = await listStudios(baseUrl);
+  } catch (error) {
+    loadError = userError(error);
+  }
+  const name = session.state.studioName ?? "";
+  const body =
+    errorHtml(session.error ?? loadError) +
+    `<form data-testid="studio-form" novalidate>` +
+    `<label class="settings-field">Nom du studio` +
+    `<input id="studio-name-input" name="name" type="text" required maxlength="80" autocomplete="off" aria-describedby="studio-hint onboarding-feedback" value="${esc(name)}" /></label>` +
+    `<p class="settings-intro" id="studio-hint">Modifiable plus tard dans Réglages. <span data-testid="studio-slug">adresse : #/studios/${esc(studioSlugify(name))}</span></p>` +
+    `<div id="onboarding-feedback" data-testid="studio-feedback" role="alert"></div>` +
+    `<div class="settings-actions"><button class="ds-btn ds-btn--primary" type="submit">Créer le studio</button>` +
+    (studios.length > 0 ? `<button class="ds-btn" type="button" data-action="skip-studio">Passer</button>` : "") +
+    `</div></form>` +
+    navButtons({ prev: previousStep("studio") });
+  root.innerHTML = layout(session, step, "studio", body);
+  const input = root.querySelector<HTMLInputElement>("#studio-name-input");
+  input?.addEventListener("input", () => {
+    input.removeAttribute("aria-invalid");
+    const slug = root.querySelector("[data-testid=studio-slug]");
+    if (slug) slug.textContent = `adresse : #/studios/${studioSlugify(input.value)}`;
+  });
+  const existing = studios.find((studio) => studio.role === "owner") ?? studios[0];
+  root.querySelector("[data-action=skip-studio]")?.addEventListener("click", () => {
+    if (!existing) return;
+    chooseExistingStudio(session, existing);
+    void again();
+  });
+  root.querySelector("[data-action=prev]")?.addEventListener("click", () => {
+    go(session, "bienvenue");
+    void again();
+  });
+  root.querySelector<HTMLFormElement>("[data-testid=studio-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const typed = (input?.value ?? "").trim();
+    const invalid = validateStudioName(typed);
+    if (invalid !== null) {
+      input?.setAttribute("aria-invalid", "true");
+      setFeedback(root, `<p class="ds-field-error">${esc(invalid)}</p>`);
+      input?.focus();
+      return;
+    }
+    const same = studios.find((studio) => studio.name.trim().toLowerCase() === typed.toLowerCase());
+    if (same) {
+      input?.setAttribute("aria-invalid", "true");
+      setFeedback(
+        root,
+        `<p class="ds-field-error">Vous avez déjà un studio de ce nom. Choisissez-en un autre ou ouvrez l'existant.</p>` +
+          `<button class="ds-btn" type="button" data-action="open-existing">Ouvrir « ${esc(same.name)} »</button>`,
+      );
+      root.querySelector("[data-action=open-existing]")?.addEventListener("click", () => {
+        chooseExistingStudio(session, same);
+        void again();
+      });
+      return;
+    }
+    const submit = root.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (!lockButton(submit, "Création du studio…")) return;
+    input?.removeAttribute("aria-invalid");
+    setFeedback(root, "");
+    void createStudio(baseUrl, typed)
+      .then((studio) => {
+        adoptStudio(session, studio);
+        go(session, "inviter");
+        return again();
+      })
+      .catch((error: unknown) => {
+        restoreButton(submit, "Créer le studio");
+        const limit = planLimitFromError(error);
+        if (limit === null) {
+          setFeedback(root, `<p class="ds-field-error">${esc(userError(error))}</p>`);
+          return;
+        }
+        const counts = limit.used !== null && limit.max !== null ? `${limit.used} studios sur ${limit.max}` : "nombre de studios";
+        setFeedback(
+          root,
+          `<p class="ds-field-error" data-testid="studio-limit">Limite atteinte : ${esc(counts)} avec le plan Gratuit. ` +
+            `Vous pouvez rejoindre d'autres studios sans limite ; pour en créer un de plus, passez à Pro.</p>` +
+            `<a class="ds-btn" href="#/abonnement">Voir l'abonnement</a>`,
+        );
+      });
+  });
+}
+
+/** Adresses saisies, séparées par retour à la ligne, virgule, point-virgule ou espace ; sans doublon. */
+export function parseInviteEmails(raw: string): string[] {
+  return [...new Set(raw.split(/[\s,;]+/).filter((email) => email !== ""))];
+}
+
+async function paintInviter(
+  root: HTMLElement,
+  _platform: Platform,
+  session: SessionData,
+  again: () => Promise<void>,
+): Promise<void> {
+  void _platform;
+  const studioId = session.state.studioId;
+  if (studioId === undefined) {
+    go(session, "studio");
+    return again();
+  }
+  const step = stepById("inviter");
+  const body =
+    errorHtml(session.error) +
+    `<form data-testid="invite-form" novalidate>` +
+    `<label class="settings-field">Adresses e-mail` +
+    `<textarea id="invite-emails" name="emails" rows="3" autocomplete="off" spellcheck="false" placeholder="marie@exemple.fr, karim@exemple.fr" aria-describedby="onboarding-feedback"></textarea></label>` +
+    `<div id="onboarding-feedback" data-testid="invite-feedback" role="alert"></div>` +
+    `<div class="settings-actions"><button class="ds-btn ds-btn--primary" type="submit">Envoyer les invitations</button>` +
+    `<button class="ds-btn" type="button" data-action="later">Plus tard</button></div></form>` +
+    navButtons({ prev: previousStep("inviter") });
+  root.innerHTML = layout(session, step, "inviter", body);
+  const field = root.querySelector<HTMLTextAreaElement>("#invite-emails");
+  const next = (): void => {
+    go(session, nextStep("inviter") ?? "final");
+    void again();
+  };
+  root.querySelector("[data-action=later]")?.addEventListener("click", next);
+  root.querySelector("[data-action=prev]")?.addEventListener("click", () => {
+    go(session, previousStep("inviter") ?? "studio");
+    void again();
+  });
+  root.querySelector<HTMLFormElement>("[data-testid=invite-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const emails = parseInviteEmails(field?.value ?? "");
+    if (emails.length === 0) {
+      setFeedback(root, `<p class="ds-field-error">Indiquez au moins une adresse, ou choisissez « Plus tard ».</p>`);
+      return;
+    }
+    const bad = emails.filter((email) => validateInviteEmail(email) !== null);
+    if (bad.length > 0) {
+      setFeedback(root, `<p class="ds-field-error">${esc(INVITE_EMAIL_INVALID_MESSAGE)} ${esc(bad.join(", "))}</p>`);
+      field?.setAttribute("aria-invalid", "true");
+      return;
+    }
+    const submit = root.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (!lockButton(submit, "Envoi…")) return;
+    field?.removeAttribute("aria-invalid");
+    const failed: string[] = [];
+    const reasons = new Set<string>();
+    void emails
+      .reduce(
+        (chain, email) =>
+          chain.then(() =>
+            createStudioInvitation(apiBaseUrl(), studioId, email, "member").then(
+              () => undefined,
+              (error: unknown) => {
+                failed.push(email);
+                reasons.add(
+                  planLimitFromError(error) !== null
+                    ? "plus de place libre dans ce studio."
+                    : error instanceof ApiError && error.status === 409
+                      ? "cette personne est déjà dans le studio ou déjà invitée."
+                      : userError(error),
+                );
+              },
+            ),
+          ),
+        Promise.resolve(),
+      )
+      .then(() => {
+        if (failed.length === 0) {
+          next();
+          return;
+        }
+        restoreButton(submit, "Envoyer les invitations");
+        if (field) field.value = failed.join("\n");
+        const plural = failed.length > 1 ? "s" : "";
+        setFeedback(
+          root,
+          `<p class="ds-field-error">${esc(`${failed.length} invitation${plural} non envoyée${plural} : ${[...reasons].join(" ; ")}`)}</p>`,
+        );
+      });
+  });
+}
+
 async function paintFinal(
   root: HTMLElement,
   platform: Platform,
@@ -602,6 +839,7 @@ async function paintFinal(
   const serverOk = (await probeServer()).ok;
   const machine = (await readIdentity(platform)).error === null ? "Reconnu" : "À vérifier";
   const rows: Array<[string, string]> = [
+    ["Studio", session.state.studioName ?? "Aucun studio choisi"],
     ["Ce poste", machine],
     ["Serveur Studi'OS", serverOk ? "Connecté" : "Injoignable (réessayez ou modifiez l'adresse)"],
   ];
@@ -610,20 +848,27 @@ async function paintFinal(
     `<dl class="settings-rows">` +
     rows.map(([label, value]) => `<div class="settings-row"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("") +
     `</dl>` +
-    `<p class="settings-intro">Vos dossiers se configureront ensuite depuis « Espaces de travail » : mémoire, environnement et assistant IA, par dossier, sans obligation.</p>` +
-    `<p class="settings-actions"><a class="ds-btn" href="#/workspaces" data-testid="onboarding-to-workspaces">Configurer un dossier</a></p>` +
+    `<p class="settings-intro">Projet, dossier et outils IA se proposent ensuite, quand vous voudrez, sans obligation.</p>` +
+    `<p class="settings-actions"><a class="ds-btn" href="#/projects" data-testid="onboarding-to-projects">Créer un projet</a>` +
+    `<a class="ds-btn" href="#/reglages/dossiers" data-testid="onboarding-to-workspaces">Choisir un dossier</a>` +
+    `<a class="ds-btn" href="#/configuration/integrations" data-testid="onboarding-to-tools">Connecter vos outils IA</a></p>` +
     navButtons({
       prev: previousStep("final"),
-      extra: `<button class="ds-btn ds-btn--primary" type="button" data-action="finish">Terminer</button>`,
+      extra: `<button class="ds-btn ds-btn--primary" type="button" data-action="finish">Aller à Aujourd'hui</button>`,
     });
   root.innerHTML = layout(session, step, "final", body);
   root.querySelector("[data-action=prev]")?.addEventListener("click", () => {
-    go(session, previousStep("final") ?? "verification");
+    go(session, previousStep("final") ?? "inviter");
     void again();
   });
-  root.querySelector("[data-action=finish]")?.addEventListener("click", () => {
+  const complete = (): void => {
     session.state = { ...session.state, status: "completed", current: "termine", completedAt: utcNow() };
     persist(session);
+  };
+  // Tant que l'assistant est en cours, `main.ts` redirige hors de #/bienvenue : terminer avant de suivre un lien.
+  root.querySelectorAll("a[data-testid^=onboarding-to-]").forEach((link) => link.addEventListener("click", complete));
+  root.querySelector("[data-action=finish]")?.addEventListener("click", () => {
+    complete();
     location.hash = "#/";
   });
 }
@@ -641,8 +886,8 @@ async function paintTermine(
     session,
     step,
     "termine",
-    `<p class="settings-notice" role="status">Votre poste est prêt. Les dossiers se configurent depuis « Espaces de travail », sans obligation.</p>` +
+    `<p class="settings-notice" role="status">Votre poste est prêt. Les dossiers se configurent depuis « Dossiers du projet », sans obligation.</p>` +
       `<div class="settings-actions"><a class="ds-btn ds-btn--primary" href="#/">Ouvrir le tableau de bord</a> ` +
-      `<a class="ds-btn" href="#/workspaces">Aller aux espaces de travail</a></div>`,
+      `<a class="ds-btn" href="#/reglages/dossiers">Aller aux espaces de travail</a></div>`,
   );
 }

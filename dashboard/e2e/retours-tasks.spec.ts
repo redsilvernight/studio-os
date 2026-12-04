@@ -57,15 +57,15 @@ async function fixture(page: Page, hash: string, role = "admin", coordination = 
 
 test("Kanban exhaustif, terminées sur demande et actions alignées dans le projet", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const { queries, writes } = await fixture(page, `#/projects/${projectId}/tasks`);
+  const { queries, writes } = await fixture(page, `#/projets/${projectId}/taches`);
   await expect(page.locator("#view")).not.toContainText("même présentation");
   const create = page.locator("#task-new");
-  const scopes = page.locator(".tasks-scope-tabs");
+  const views = page.locator(".tasks-view-toggle");
   await expect(create).toBeVisible();
-  const [buttonBox, scopeBox] = await Promise.all([create.boundingBox(), scopes.boundingBox()]);
-  expect(Math.abs(buttonBox!.y - scopeBox!.y)).toBeLessThan(8);
+  const [buttonBox, viewBox] = await Promise.all([create.boundingBox(), views.boundingBox()]);
+  expect(Math.abs(buttonBox!.y - viewBox!.y)).toBeLessThan(8);
   await page.screenshot({ path: testInfo.outputPath("tasks-1280.png") });
-  await scopes.locator('[data-scope="all"]').click();
+  await page.locator(".tasks-scope-tabs").locator('[data-scope="all"]').click();
   await expect(page.locator(".task-row")).toHaveCount(105);
   await page.locator('[data-view="board"]').click();
   await expect(page.locator('[data-column="IN PROGRESS"] .task-col-title')).toContainText("100+");
@@ -91,10 +91,12 @@ test("Kanban exhaustif, terminées sur demande et actions alignées dans le proj
 });
 
 test("résumés projet cohérents : texte long, état vide et erreur restent lisibles", async ({ page }, testInfo) => {
-  const state = await fixture(page, `#/projects/${projectId}`, "admin", true);
-  await expect(page.locator(".workspace-summary-card")).toHaveCount(3);
+  const state = await fixture(page, `#/projets/${projectId}`, "admin", true);
+  // Résumé Atelier (fiche 22) : Où on en est + À débloquer + Tâches en cours
+  // à gauche, trois emplacements asynchrones à droite (5 cartes au total).
+  await expect(page.locator(".workspace-summary-card")).toHaveCount(5);
   await expect(page.locator("[data-coordination-intent]")).toContainText("Un blocage à traiter");
-  await expect(page.locator("[data-coordination-intent] a")).toHaveAttribute("href", "#/tasks/in_progress-224");
+  await expect(page.locator("[data-coordination-intent] a").first()).toHaveAttribute("href", "#/taches/in_progress-224");
   await expect(page.locator("[data-usage-unavailable]")).toContainText("Consommation indisponible");
   await page.setViewportSize({ width: 375, height: 812 });
   if ((await page.locator("#nav-open").getAttribute("aria-expanded")) === "true") await page.locator("#nav-close").click();
@@ -103,15 +105,16 @@ test("résumés projet cohérents : texte long, état vide et erreur restent lis
   state.clearCoordination();
   await page.locator('[data-ws-tab="tasks"]').click();
   await page.locator('[data-ws-tab="overview"]').click();
-  await expect(page.getByLabel("Coordination à traiter")).toContainText("Rien à traiter");
+  await expect(page.getByLabel("À traiter", { exact: true })).toContainText("Rien à traiter");
 });
 
-test("décision complète : écarter une proposition et lier un remplacement distinct", async ({ page }) => {
-  const { writes } = await fixture(page, "#/decisions");
+test("décision complète : refuser une proposition (confirmée) et lier un remplacement distinct", async ({ page }) => {
+  const { writes } = await fixture(page, "#/a-valider");
   await expect(page.locator(".review-hero h2")).toHaveText("Une proposition précise");
   await expect(page.locator(".review-hero .decision-item-body")).toContainText("Fin de la décision.");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeEnabled();
   await page.locator(".review-hero [data-decision-supersede]").click();
+  await page.getByRole("button", { name: "Confirmer le refus" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toEqual({ path: "/api/v1/decisions/d-proposed/supersede", body: null });
   await page.getByRole("tab", { name: "Historique des décisions" }).click();
@@ -124,7 +127,7 @@ test("décision complète : écarter une proposition et lier un remplacement dis
 });
 
 test("décisions : droits développeur conservés sur toutes les actions", async ({ page }) => {
-  await fixture(page, "#/decisions", "developer");
+  await fixture(page, "#/a-valider", "developer");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeDisabled();
   await expect(page.locator(".review-hero [data-decision-supersede]")).toBeDisabled();
   await expect(page.locator(".review-hero")).toContainText("Réservé au rôle admin");

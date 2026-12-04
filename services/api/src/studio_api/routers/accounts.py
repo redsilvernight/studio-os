@@ -71,6 +71,7 @@ class TokenBody(BaseModel):
 class VerifyEmailRequest(TokenBody):
     password: NewPassword
     display_name: str = Field(..., min_length=1, max_length=100)
+    accept_terms: bool = False
 
     @field_validator("display_name")
     @classmethod
@@ -212,7 +213,7 @@ _ABUSE_ERRORS: ErrorResponses = {
     status_code=status.HTTP_202_ACCEPTED,
     description=(
         "Public self-registration, only when the instance enables it. Body: the "
-        "address only. Creates a `pending` `readonly` User without password nor "
+        "address only. Creates a `pending` `developer` User without password nor "
         "project membership and e-mails a single-use verification link; the "
         "password and display name are chosen when that link is consumed. The "
         "answer is identical whether or not the address already has an account. "
@@ -313,7 +314,11 @@ async def verify_email(
         payload.token,
         "POST /auth/verify-email",
         lambda: accounts_service.verify_email(
-            session, payload.token, payload.password, payload.display_name
+            session,
+            payload.token,
+            payload.password,
+            payload.display_name,
+            payload.accept_terms,
         ),
     )
 

@@ -1,38 +1,43 @@
 /**
- * UI-4 — Workspace projet : surface de TRAVAIL (à distinguer de l'Accueil,
- * surface de synthèse). Cadre stable (header compact + navigation locale),
- * richesse distribuée par onglet : Vue d'ensemble (résumés), Tâches,
- * Claims, Activité, Décisions.
+ * Projet › Résumé et espace de travail (fiche 22, maquette Atelier).
  *
- * Chaque onglet est soutenu par une capacité réelle : GET /projects/{id} +
- * /state, GET /tasks?project_id, GET /claims?project_id,
- * GET /timeline?project_id, GET /decisions?project_id. Aucun onglet décoratif.
- * Les deep links (#/projects/<id>/<onglet>) représentent l'état et le
- * back/forward navigateur fonctionne (rendu piloté par le hash, sans état JS).
+ * Cadre stable : fil « Projets › », nom + pastille de santé, bouton
+ * « + Nouvelle tâche » et menu « ··· » (deep links experts et détails
+ * techniques conservés) + 5 onglets quotidiens (Résumé, Plan, Tâches,
+ * Activité, Équipe). Le rendu est piloté par le hash : back/forward,
+ * liens directs et flèches clavier restent fonctionnels.
  *
- * Boîte « Coordination à traiter » (vue d'ensemble) : lecture humaine des
- * signaux `coordination.*` déjà interprétés par `../coordination` (source
- * unique, module non modifié ici). Chargement au mieux : un échec laisse la
- * page intacte et n'affiche qu'un « indisponible », jamais une alerte bloquante.
+ * Le Résumé répond à « Où en est ce projet ? » en deux colonnes : à gauche
+ * la carte violette « Où on en est » (progression, « Ouvrir le plan »),
+ * « À débloquer » et « Tâches en cours » ; à droite « Agents au travail »,
+ * « À traiter » et « Consommation · 30 jours » (coût seul, détail complet
+ * en mode Expert). Les blocs asynchrones ont une hauteur réservée :
+ * le contenu ne se décale pas pendant le chargement. Aucun endpoint ajouté.
  */
+import { setCrumbName } from "../breadcrumb";
+import { noAccessHtml } from "./systemStates";
 import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
-import { dsBadge, dsEmptyState, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
-import { fetchProjectCoordination, intentLabel, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
+import { dsBadge, dsEmptyState, dsField, dsProgress, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
+import { COORDINATION_REPLY_MAX, fetchProjectCoordination, intentLabel, replyToCoordination, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity } from "../identityApi";
+import { getActiveStudio } from "../studioStore";
+import { agentLabel, loadActorNames } from "../actorNames";
 import { ACTION_LABEL, UI_LABEL } from "../language";
+import { fetchUsageSummary } from "../usageApi";
+import { loadUiMode } from "../uiMode";
 import { renderActivityInto } from "./activity";
 import { renderConfigurationHistoryInto } from "./configurationHistory";
 import { renderAiIntegrationInto } from "./aiIntegration";
 import { renderClaimsInto } from "./claims";
 import { renderDecisionsV2 as renderDecisions } from "./decisionsV2";
 import { renderMembersInto } from "./members";
-import { renderMissionInto, renderMissionSummaryInto, type LiveState } from "./mission";
-import { renderProjectUsageInto } from "./usage";
+import { renderMissionInto, type LiveState } from "./mission";
+import { costValueHtml, renderProjectUsageInto, usageSince } from "./usage";
 import { renderTasksInto } from "./tasks";
 import { isRoadmapManagerRole, renderRoadmapInto } from "./roadmap";
 import "./projectDetail.css";
@@ -41,7 +46,6 @@ import { sfx } from "../format";
 type Project = components["schemas"]["Project"];
 type ProjectState = components["schemas"]["ProjectState"];
 type Task = components["schemas"]["Task"];
-type ResourceClaim = components["schemas"]["ResourceClaim"];
 
 export type ProjectTab =
   | "overview"
@@ -62,18 +66,30 @@ export interface ProjectDetailContext {
   live?: () => LiveState;
 }
 
+/** Les 10 sections restent adossées aux mêmes deep links (aucune adresse changée). */
 export const PROJECT_TABS: ReadonlyArray<{ id: ProjectTab; label: string; suffix: string }> = [
-  { id: "overview", label: "Vue d'ensemble", suffix: "" },
-  { id: "mission", label: UI_LABEL.runs, suffix: "/mission" },
-  { id: "roadmap", label: UI_LABEL.roadmap, suffix: "/roadmap" },
-  { id: "tasks", label: "Tâches", suffix: "/tasks" },
-  { id: "claims", label: "Réservations", suffix: "/claims" },
-  { id: "activity", label: "Activité", suffix: "/activity" },
-  { id: "history", label: "Historique", suffix: "/history" },
+  { id: "overview", label: "Résumé", suffix: "" },
+  { id: "mission", label: UI_LABEL.runs, suffix: "/executions" },
+  { id: "roadmap", label: UI_LABEL.roadmap, suffix: "/plan" },
+  { id: "tasks", label: "Tâches", suffix: "/taches" },
+  { id: "claims", label: "Fichiers occupés", suffix: "/reservations" },
+  { id: "activity", label: "Activité", suffix: "/activite" },
+  { id: "history", label: "Historique", suffix: "/historique" },
   { id: "decisions", label: "Décisions", suffix: "/decisions" },
-  { id: "members", label: "Membres", suffix: "/members" },
-  { id: "ai-integration", label: "Intégration IA", suffix: "/ai-integration" },
+  { id: "members", label: "Équipe", suffix: "/equipe" },
+  { id: "ai-integration", label: "Intégration IA", suffix: "/integration-ia" },
 ];
+
+/** Cinq onglets visibles ; le reste reste accessible dans le menu Expert. */
+export const PROJECT_TABS_VISIBLE: ReadonlyArray<ProjectTab> = ["overview", "roadmap", "tasks", "activity", "members"];
+export const PROJECT_TABS_EXPERT: ReadonlyArray<ProjectTab> = [
+  "mission",
+  "claims",
+  "history",
+  "decisions",
+  "ai-integration",
+];
+/** Ancien nom conservé pour les appelants existants. */
 
 /** Libellés FR des statuts (source unique : taskStatus.ts, UI-5). */
 const TASK_STATUS_LABEL: Record<string, string> = {
@@ -87,33 +103,25 @@ const TASK_STATUS_LABEL: Record<string, string> = {
 export const OVERVIEW_PREVIEW_LIMIT = 5;
 const CLAIM_EXPIRY_SOON_MS = 24 * 60 * 60 * 1000;
 
-/** Teinte DS d'un statut de tâche (source unique : taskStatus.ts, UI-5). */
 function taskTone(status: string): "neutral" | "info" | "warning" | "success" {
   return taskStatusTone(status);
 }
 
-/** Onglets quotidiens ; les surfaces expertes (Membres, Intégration IA) vivent sous « Plus ». */
-export const PROJECT_TABS_MORE: ReadonlyArray<ProjectTab> = ["history", "members", "ai-integration"];
-
 function projectTabLink(projectId: string, entry: (typeof PROJECT_TABS)[number], tab: ProjectTab): string {
   const active = entry.id === tab;
-  const current = active ? ` aria-current="page"` : "";
-  return `<a class="ds-tab" role="tab" id="ws-tab-${entry.id}" aria-controls="workspace-panel" href="#/projects/${esc(projectId)}${entry.suffix}" aria-selected="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}" data-ws-tab="${entry.id}"${current}>${esc(entry.label)}</a>`;
+  return `<a class="ds-tab" role="tab" id="ws-tab-${entry.id}" aria-controls="workspace-panel" href="#/projets/${esc(projectId)}${entry.suffix}" aria-selected="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}"${active ? ` aria-current="page"` : ""} data-ws-tab="${entry.id}">${esc(entry.label)}</a>`;
 }
 
-/** Navigation locale : 6 onglets visibles + menu « Plus » (liens, deep links préservés). */
+/** Navigation locale : les 5 onglets du quotidien. Les sections expertes
+ *  (deep links conservés) vivent dans le menu « ··· » de l'en-tête. */
 export function workspaceTabsHtml(projectId: string, tab: ProjectTab): string {
-  const visible = PROJECT_TABS.filter((entry) => !PROJECT_TABS_MORE.includes(entry.id))
+  const visible = PROJECT_TABS.filter((entry) => PROJECT_TABS_VISIBLE.includes(entry.id))
     .map((entry) => projectTabLink(projectId, entry, tab))
     .join("");
-  const more = PROJECT_TABS.filter((entry) => PROJECT_TABS_MORE.includes(entry.id))
-    .map((entry) => projectTabLink(projectId, entry, tab))
-    .join("");
-  const moreOpen = PROJECT_TABS_MORE.includes(tab) ? " open" : "";
-  return `<div class="workspace-nav"><nav class="ds-tabs" role="tablist" aria-label="Sections du projet" data-ws-tabs>${visible}</nav>${more === "" ? "" : `<details class="workspace-more"${moreOpen}><summary class="ds-tab">Plus</summary><div class="workspace-more-list">${more}</div></details>`}</div>`;
+  return `<div class="workspace-nav"><nav class="ds-tabs" role="tablist" aria-label="Sections du projet" data-ws-tabs>${visible}</nav></div>`;
 }
 
-/** Flèches gauche/droite et Début/Fin entre onglets (activation au clavier via Entrée). */
+/** Flèches gauche/droite et Début/Fin entre les 5 onglets visibles. */
 export function initWorkspaceTabs(root: ParentNode): void {
   const group = root.querySelector("[data-ws-tabs]");
   if (group === null) return;
@@ -142,21 +150,46 @@ export function initWorkspaceTabs(root: ParentNode): void {
   }
 }
 
-export function workspaceHeaderHtml(project: Project): string {
+/**
+ * En-tête de projet (maquette Atelier) : fil « Projets › », nom + pastille
+ * de santé, description, bouton « + Nouvelle tâche » et menu « ··· » qui
+ * garde les deep links experts et les détails techniques atteignables.
+ */
+export function workspaceHeaderHtml(
+  project: Project,
+  health: { state: "warning" | "info" | "success"; label: string } | null = null,
+  tab: ProjectTab = "overview",
+): string {
   const rawDesc = (project.description ?? "").trim();
   const desc =
     rawDesc === "" ? `<p class="ds-list-sub">Sans description.</p>` : `<p class="workspace-desc">${esc(rawDesc)}</p>`;
-  const badge = project.archived ? dsBadge(UI_LABEL.archived, "warning") : dsBadge(UI_LABEL.active, "success");
-  return `<div class="workspace-head"><p class="ds-list-sub workspace-back"><a href="#/projects">← Tous les projets</a></p>` +
-    `<div class="workspace-title-row"><h1>${esc(project.name)}</h1>${badge}</div>` +
-    `${desc}` +
-    dsTechDetails([
+  const pill = project.archived
+    ? dsBadge(UI_LABEL.archived, "warning")
+    : health === null
+      ? dsBadge(UI_LABEL.active, "success")
+      : dsBadge(health.label, health.state === "success" ? "success" : health.state === "info" ? "info" : "warning");
+  const expertLinks = PROJECT_TABS.filter((entry) => PROJECT_TABS_EXPERT.includes(entry.id))
+    .map(
+      (entry) =>
+        `<a href="#/projets/${esc(project.id)}${entry.suffix}" data-ws-tab="${entry.id}"${entry.id === tab ? ' aria-current="page"' : ""}>${esc(entry.label)}</a>`,
+    )
+    .join("");
+  const tech = dsTechDetails(
+    [
       { label: UI_LABEL.identifier, value: project.id, mono: true },
       { label: "Version", value: String(project.version), mono: true },
       { label: UI_LABEL.createdOn, value: fmtTime(project.created_at) },
       { label: "Mis à jour le", value: fmtTime(project.updated_at) },
-    ]) +
-    `</div>`;
+    ],
+    "Expert · détails techniques",
+  );
+  return `<div class="workspace-head"><p class="ds-list-sub workspace-crumb"><a href="#/projets">Projets</a> <span aria-hidden="true">›</span></p>` +
+    `<div class="workspace-title-row"><h1>${esc(project.name)}</h1>${pill}` +
+    `<span class="workspace-actions">` +
+    (getActiveStudio()?.role === "viewer" ? "" : `<a class="ds-btn" href="#/projets/${esc(project.id)}/taches">+ Nouvelle tâche</a>`) +
+    `<details class="workspace-more"><summary class="ds-btn" aria-label="Plus d'actions">···</summary>` +
+    `<nav class="workspace-more-list" aria-label="Sections expertes du projet">${expertLinks}</nav>${tech}</details></span></div>` +
+    `${desc}</div>`;
 }
 
 /** Éléments demandant un regard : tâches bloquées + claims expirant sous 24 h. */
@@ -167,7 +200,7 @@ export function projectAttentionItems(state: ProjectState, now: number): string[
   }
   for (const claim of state.active_claims) {
     const remaining = new Date(claim.expires_at).getTime() - now;
-    if (remaining <= CLAIM_EXPIRY_SOON_MS) items.push(`Réservation expirant bientôt : ${claim.resource_path}`);
+    if (remaining <= CLAIM_EXPIRY_SOON_MS) items.push(`Avertissement : fichier occupé ${claim.resource_path}, libération proche`);
   }
   return items;
 }
@@ -176,6 +209,8 @@ export interface CurrentStep {
   title: string;
   phaseTitle: string;
   progress: string | null;
+  done: number;
+  total: number;
 }
 
 /** Étape courante d'une roadmap active (null si aucune ou introuvable). */
@@ -185,8 +220,14 @@ export function currentRoadmapStep(roadmap: Roadmap | null): CurrentStep | null 
     const step = (phase.steps ?? []).find((entry) => entry.key === roadmap.current_step_key);
     if (step !== undefined) {
       const total = step.acceptance_criteria?.length ?? 0;
-      const checked = step.criteria_checked?.length ?? 0;
-      return { title: step.title, phaseTitle: phase.title, progress: total > 0 ? `${checked}/${total} critères` : null };
+      const done = step.criteria_checked?.length ?? 0;
+      return {
+        title: step.title,
+        phaseTitle: phase.title,
+        progress: total > 0 ? `${done}/${total} critères` : null,
+        done,
+        total,
+      };
     }
   }
   return null;
@@ -195,69 +236,134 @@ export function currentRoadmapStep(roadmap: Roadmap | null): CurrentStep | null 
 /** Santé du projet : bloquée > à surveiller > en bonne voie (dérivée de l'état réel). */
 export function projectHealthSummary(state: ProjectState, now: number): { state: "warning" | "info" | "success"; label: string } {
   const attention = projectAttentionItems(state, now);
-  if (state.active_tasks.some((t) => t.status === "blocked")) return { state: "warning", label: "Blocage à lever" };
+  if (state.active_tasks.some((t) => t.status === "blocked")) return { state: "warning", label: "À débloquer" };
   if (attention.length > 0) return { state: "info", label: "À surveiller" };
   return { state: "success", label: "En bonne voie" };
 }
 
-/** Héros de la vue d'ensemble : objectif, santé, étape courante, blocages. */
-export function projectHeroHtml(project: Project, state: ProjectState, step: CurrentStep | null, now: number = Date.now()): string {
-  const health = projectHealthSummary(state, now);
-  const blockers = projectAttentionItems(state, now);
-  const objective = (project.description ?? "").trim();
-  const stepBody =
-    step === null
-      ? `<p class="ds-list-sub">Aucune étape courante : <a href="#/projects/${esc(project.id)}/roadmap">ouvrir la roadmap</a>.</p>`
-      : `<p class="workspace-step-title">${esc(step.title)}</p><p class="ds-list-sub">${esc(step.phaseTitle)}${step.progress === null ? "" : ` · ${esc(step.progress)}`} — <a href="#/projects/${esc(project.id)}/roadmap">voir la roadmap</a></p>`;
-  const blockersBody =
-    blockers.length === 0
-      ? `<p class="ds-list-sub">Aucun blocage.</p>`
-      : `<ul class="ds-list">${blockers.slice(0, 3).map((item) => `<li class="ds-list-item"><div class="grow">${esc(item)}</div></li>`).join("")}</ul>${blockers.length > 3 ? `<p class="ds-list-sub">+ ${blockers.length - 3} autre${sfx(blockers.length - 3)}.</p>` : ""}`;
-  return `<section class="workspace-hero" aria-label="Situation du projet">` +
-    `<div class="workspace-hero-main"><p class="ds-hero-eyebrow">Objectif</p>` +
-    `<p class="workspace-objective">${objective === "" ? "Aucun objectif renseigné." : esc(objective)}</p>` +
-    `<p class="workspace-health">${dsStatus(health.state, health.label)}</p></div>` +
-    `<div class="workspace-hero-step"><p class="ds-hero-eyebrow">Étape courante</p>${stepBody}</div>` +
-    `<div class="workspace-hero-blockers"><p class="ds-hero-eyebrow">Blocages</p>${blockersBody}</div>` +
-    `</section>`;
+/** Un blocage (ou avertissement) porte toujours sa propre action par lien. */
+export interface ProjectBlocker {
+  label: string;
+  actionLabel: string;
+  href: string;
+  tone: "warning" | "info";
+}
+
+export function projectBlockerItems(
+  projectId: string,
+  state: ProjectState,
+  now: number,
+  coordination: CoordinationItem[] | null = null,
+): ProjectBlocker[] {
+  const items: ProjectBlocker[] = [];
+  for (const task of state.active_tasks) {
+    if (task.status === "blocked") {
+      items.push({
+        label: `Tâche bloquée : ${task.title}`,
+        actionLabel: "Lire et décider",
+        href: `#/taches/${esc(task.id)}`,
+        tone: "warning",
+      });
+    }
+  }
+  for (const signal of coordination === null ? [] : openItems(coordination)) {
+    if (signal.intent !== "question" && signal.intent !== "blocked_by") continue;
+    items.push({
+      label: `${intentLabel(signal.intent)} : ${signal.text}`,
+      actionLabel: signal.intent === "question" ? "Répondre" : "Décider",
+      href: signal.taskId === null ? `#/projets/${esc(projectId)}/decisions` : `#/taches/${esc(signal.taskId)}`,
+      tone: signal.intent === "question" ? "info" : "warning",
+    });
+  }
+  for (const claim of state.active_claims) {
+    if (new Date(claim.expires_at).getTime() - now > CLAIM_EXPIRY_SOON_MS) continue;
+    items.push({
+      label: `Avertissement : fichier occupé ${claim.resource_path}, libération proche`,
+      actionLabel: "Voir le fichier",
+      href: `#/projets/${esc(projectId)}/reservations`,
+      tone: "info",
+    });
+  }
+  return items;
+}
+
+export function projectBlockersHtml(items: ProjectBlocker[]): string {
+  if (items.length === 0) return `<p class="ds-list-sub">Aucun blocage.</p>`;
+  const rows = items.slice(0, 3).map(
+    (item) =>
+      `<li class="ds-list-item workspace-blocker workspace-blocker--${item.tone}"><div class="grow">${esc(item.label)}</div>` +
+      `<a href="${item.href}">${esc(item.actionLabel)}</a></li>`,
+  );
+  const rest = items.length - 3;
+  return `<ul class="ds-list">${rows.join("")}</ul>` +
+    (rest > 0 ? `<p class="ds-list-sub">+ ${rest} autre${sfx(rest)}.</p>` : "");
 }
 
 /**
- * Vue d'ensemble : répond à « Où en est ce projet ? » avec des résumés
- * (5 max) + navigation vers les onglets. Jamais de Kanban, table claims,
- * timeline ou liste de décisions complets ici.
+ * Carte violette « Où on en est » : étape courante du plan, progression des
+ * critères et renvoi vers le plan. Aucun chiffre inventé : sans étape, la
+ * carte le dit et renvoie quand même vers le plan.
  */
-export function projectOverviewHtml(project: Project, state: ProjectState, now: number = Date.now(), step: CurrentStep | null = null): string {
+export function projectWhereHtml(project: Project, step: CurrentStep | null): string {
+  if (step === null || step.total <= 0) {
+    const hint =
+      step === null ? "Le plan n'a pas encore d'étape à suivre." : `${esc(step.title)} · ${esc(step.phaseTitle)} : aucun critère à valider.`;
+    return `<section class="workspace-where" aria-label="Où on en est">` +
+      `<p class="ds-hero-eyebrow">Où on en est${step === null ? "" : ` · ${esc(step.phaseTitle)}`}</p>` +
+      `<h2>${step === null ? "Aucune étape courante" : esc(step.title)}</h2>` +
+      `<p class="workspace-where-sub">${hint}</p>` +
+      `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
+  }
+  const label = `${step.done} sur ${step.total} critère${sfx(step.total)} validé${sfx(step.done)}`;
+  return `<section class="workspace-where" aria-label="Où on en est">` +
+    `<p class="ds-hero-eyebrow">Où on en est · ${esc(step.phaseTitle)}</p>` +
+    `<h2>${esc(step.title)}</h2>` +
+    dsProgress(step.done, step.total, label) +
+    `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
+}
+
+function summarySlot(name: string, lines = 2): string {
+  return `<div class="workspace-summary-card workspace-summary-slot" data-slot="${name}" aria-live="polite" aria-busy="true">${dsSkeleton(lines)}</div>`;
+}
+
+/**
+ * Résumé en deux colonnes (maquette Atelier) : à gauche « Où on en est »,
+ * « À débloquer » et « Tâches en cours » ; à droite « Agents au travail »,
+ * « À traiter » et « Consommation · 30 jours ». Cinq éléments max par liste.
+ * Les trois emplacements asynchrones sont déjà dans le HTML (hauteur
+ * réservée) : aucun décalage pendant le chargement. Les fichiers occupés,
+ * l'historique et les décisions restent atteignables via le menu « ··· ».
+ */
+export function projectOverviewHtml(
+  project: Project,
+  state: ProjectState,
+  now: number = Date.now(),
+  step: CurrentStep | null = null,
+  coordination: CoordinationItem[] | null = null,
+): string {
   const taskPreview = state.active_tasks.slice(0, OVERVIEW_PREVIEW_LIMIT);
-  const claimPreview = state.active_claims.slice(0, OVERVIEW_PREVIEW_LIMIT);
   const tasksBody =
     state.active_tasks.length === 0
-      ? `<p class="ds-list-sub">Aucune tâche active.</p>`
+      ? `<p class="ds-list-sub">Aucune tâche en cours.</p>`
       : `<ul class="ds-list">${taskPreview
           .map(
             (task: Task) =>
-              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><a href="#/tasks/${esc(task.id)}">${esc(task.title)}</a></div>` +
+              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div>` +
               `<div class="ds-list-sub">${esc(TASK_STATUS_LABEL[task.status] ?? task.status)}</div></div>${dsBadge(TASK_STATUS_LABEL[task.status] ?? task.status, taskTone(task.status))}</li>`,
           )
           .join("")}</ul>${state.active_tasks.length > taskPreview.length ? `<p class="ds-list-sub">+ ${state.active_tasks.length - taskPreview.length} autre${sfx(state.active_tasks.length - taskPreview.length)}.</p>` : ""}`;
 
-  const claimsBody =
-    state.active_claims.length === 0
-      ? `<p class="ds-list-sub">Aucune réservation active.</p>`
-      : `<ul class="ds-list">${claimPreview
-          .map(
-            (claim: ResourceClaim) =>
-              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><code class="mono">${esc(claim.resource_path)}</code></div>` +
-              `<div class="ds-list-sub">${esc(claim.resource_type)} · expire ${esc(fmtTime(claim.expires_at))}</div></div></li>`,
-          )
-          .join("")}</ul>${state.active_claims.length > claimPreview.length ? `<p class="ds-list-sub">+ ${state.active_claims.length - claimPreview.length} autre${sfx(state.active_claims.length - claimPreview.length)}.</p>` : ""}`;
-
+  const blockers = projectBlockerItems(project.id, state, now, coordination);
   return `<div class="workspace-overview">` +
-    projectHeroHtml(project, state, step, now) +
-    `<section class="workspace-section" aria-label="Tâches actives">${dsSectionHeader(`Tâches actives (${state.active_tasks.length})`, { label: "Voir les tâches", href: `#/projects/${esc(project.id)}/tasks` })}${tasksBody}</section>` +
-    `<section class="workspace-section" aria-label="Réservations actives">${dsSectionHeader(`Réservations actives (${state.active_claims.length})`, { label: "Voir les réservations", href: `#/projects/${esc(project.id)}/claims` })}${claimsBody}</section>` +
-    `<section class="workspace-section" aria-label="Historique et décisions"><p class="ds-list-sub">L'historique complet vit dans <a href="#/projects/${esc(project.id)}/activity">Activité</a>, les décisions liées au projet dans <a href="#/projects/${esc(project.id)}/decisions">Décisions</a>.</p></section>` +
-    `</div>`;
+    `<div class="workspace-col-main">` +
+    projectWhereHtml(project, step) +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="À débloquer">${dsSectionHeader("À débloquer")}<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></section></div>` +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
+    `</div><div class="workspace-col-side">` +
+    summarySlot("agents") +
+    summarySlot("coordination") +
+    summarySlot("usage", 3) +
+    `</div></div>`;
 }
 
 /** Teinte DS par intention : un blocage se voit, une question s'informe. */
@@ -268,33 +374,53 @@ const COORDINATION_TONE: Record<CoordinationIntent, DsTone> = {
   heads_up: "neutral",
 };
 
-/** Un signal ouvert : intention, texte cité (donnée d'une autre session, échappé), heure, tâche liée. */
-function coordinationItemHtml(item: CoordinationItem): string {
-  const link = item.taskId === null ? "" : ` · <a href="#/tasks/${esc(item.taskId)}">${esc(ACTION_LABEL.openTask)}</a>`;
+/** Réponse sur place : un blocage se traite sans quitter la page. */
+function coordinationReplyFormHtml(item: CoordinationItem): string {
+  if (getActiveStudio()?.role === "viewer") return "";
+  const id = `coordination-reply-${esc(item.eventId)}`;
+  return (
+    `<form class="workspace-coordination-reply" data-coordination-reply="${esc(item.eventId)}">` +
+    dsField(id, "Votre réponse", `<textarea id="FIELD" name="text" rows="2" maxlength="${COORDINATION_REPLY_MAX}" required></textarea>`, `${COORDINATION_REPLY_MAX} caractères au plus.`) +
+    `<button type="submit" class="ds-btn">Répondre</button>` +
+    `<p class="ds-field-error" role="alert" data-coordination-reply-error hidden></p>` +
+    `</form>`
+  );
+}
+
+/** Signal ouvert : intention, texte échappé, heure, tâche liée et action par lien. */
+function coordinationItemHtml(item: CoordinationItem, projectId: string): string {
+  const link = item.taskId === null ? "" : ` · <a href="#/taches/${esc(item.taskId)}">${esc(ACTION_LABEL.openTask)}</a>`;
+  const actionLabel = item.intent === "question" ? "Répondre" : item.intent === "blocked_by" ? "Décider" : "Lire";
+  const actionHref =
+    item.taskId !== null
+      ? `#/taches/${esc(item.taskId)}`
+      : projectId === ""
+        ? "#/taches"
+        : `#/projets/${esc(projectId)}/decisions`;
   return (
     `<li class="ds-list-item workspace-coordination-item" data-coordination-intent="${esc(item.intent)}"><div class="grow">` +
     `<div class="ds-list-title">${dsBadge(intentLabel(item.intent), COORDINATION_TONE[item.intent])}</div>` +
     `<div class="workspace-coordination-text">${esc(item.text)}</div>` +
-    `<div class="ds-list-sub"><time datetime="${esc(item.at)}">${esc(fmtTime(item.at))}</time>${link}</div>` +
+    `<div class="ds-list-sub"><time datetime="${esc(item.at)}">${esc(fmtTime(item.at))}</time>${link} · <a href="${actionHref}">${actionLabel}</a></div>` +
+    coordinationReplyFormHtml(item) +
     `</div></li>`
   );
 }
 
 /**
- * Boîte « Coordination à traiter » : seules les questions et blocages sans
- * réponse sont listés. `items === null` = chargement impossible, la page reste
- * utilisable. Aucun identifiant visible : le lien porte la tâche, pas son UUID.
+ * Boîte « À traiter » : seules les questions et blocages sans réponse sont
+ * listés. `items === null` = chargement impossible, la page reste utilisable.
  */
-export function projectCoordinationHtml(items: CoordinationItem[] | null): string {
+export function projectCoordinationHtml(items: CoordinationItem[] | null, projectId = ""): string {
   const body =
     items === null
-      ? `<p class="ds-list-sub" data-coordination-unavailable>Coordination indisponible : les signaux entre postes ne sont pas affichés.</p>`
+      ? `<p class="ds-list-sub" data-coordination-unavailable>À traiter indisponible : les signaux entre postes ne sont pas affichés.</p>`
       : (() => {
           const pending = openItems(items);
           if (pending.length === 0) return `<p class="ds-list-sub">Rien à traiter.</p>`;
-          return `<ul class="ds-list">${pending.map(coordinationItemHtml).join("")}</ul>`;
+          return `<ul class="ds-list">${pending.map((item) => coordinationItemHtml(item, projectId)).join("")}</ul>`;
         })();
-  return `<section class="workspace-section workspace-summary-card" aria-label="Coordination à traiter">${dsSectionHeader("Coordination à traiter")}${body}</section>`;
+  return `<section class="workspace-section" aria-label="À traiter">${dsSectionHeader("À traiter")}${body}</section>`;
 }
 
 export interface CoordinationBoxContext {
@@ -303,23 +429,151 @@ export interface CoordinationBoxContext {
   authed: boolean;
 }
 
-/**
- * Chargement au mieux : un échec (réseau, 403, 500) laisse la page intacte et
- * se limite à « indisponible » — jamais de relance ni d'alerte bloquante.
- */
-export async function renderProjectCoordinationInto(root: HTMLElement, ctx: CoordinationBoxContext): Promise<void> {
+/** Chargement au mieux : un échec laisse la page intacte et nomme l'état. */
+export async function renderProjectCoordinationInto(
+  root: HTMLElement,
+  ctx: CoordinationBoxContext,
+): Promise<CoordinationItem[] | null> {
   if (!ctx.authed) {
     root.innerHTML = "";
-    return;
+    root.removeAttribute("aria-busy");
+    return [];
   }
-  root.innerHTML = `<section class="workspace-section workspace-summary-card" aria-label="Coordination à traiter">${dsSectionHeader("Coordination à traiter")}${dsSkeleton(2)}</section>`;
+  root.innerHTML = `<section class="workspace-section" aria-label="À traiter">${dsSectionHeader("À traiter")}${dsSkeleton(2)}</section>`;
   let items: CoordinationItem[] | null = null;
   try {
     items = await fetchProjectCoordination(ctx.client, ctx.projectId);
   } catch {
     items = null;
   }
-  root.innerHTML = projectCoordinationHtml(items);
+  root.innerHTML = projectCoordinationHtml(items, ctx.projectId);
+  root.removeAttribute("aria-busy");
+  root.querySelectorAll<HTMLFormElement>("form[data-coordination-reply]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitCoordinationReply(root, ctx, form);
+    });
+  });
+  return items;
+}
+
+async function submitCoordinationReply(root: HTMLElement, ctx: CoordinationBoxContext, form: HTMLFormElement): Promise<void> {
+  const field = form.querySelector<HTMLTextAreaElement>("textarea");
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+  const error = form.querySelector<HTMLElement>("[data-coordination-reply-error]");
+  const text = field?.value.trim() ?? "";
+  if (field === null || button === null || error === null) return;
+  if (text === "") {
+    error.textContent = "Saisissez une réponse.";
+    error.hidden = false;
+    return;
+  }
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    // Même clé tant que le formulaire vit : un renvoi rapproché reste idempotent côté serveur.
+    form.dataset.replyKey ??= crypto.randomUUID();
+    await replyToCoordination(ctx.client, form.dataset.coordinationReply ?? "", text, form.dataset.replyKey);
+  } catch (err) {
+    error.textContent = describeError(err);
+    error.hidden = false;
+    button.disabled = false;
+    return;
+  }
+  await renderProjectCoordinationInto(root, ctx);
+  root.insertAdjacentHTML("beforeend", `<p class="ds-list-sub" role="status">Réponse envoyée.</p>`);
+}
+
+
+export interface AgentsSummaryContext {
+  client: StudioClient;
+  projectId: string;
+  state: ProjectState;
+  authed: boolean;
+}
+
+/** « Agents au travail » : dérivé des tâches actives, jamais une présence inventée. */
+export async function renderAgentsSummaryInto(root: HTMLElement, ctx: AgentsSummaryContext): Promise<void> {
+  if (!ctx.authed) {
+    root.innerHTML = "";
+    root.removeAttribute("aria-busy");
+    return;
+  }
+  const working = ctx.state.active_tasks.filter((task) => task.claimed_by_agent_id !== null && task.claimed_by_agent_id !== undefined);
+  await loadActorNames(ctx.client);
+  if (working.length === 0) {
+    root.innerHTML = `<section class="workspace-section" aria-label="Agents au travail">${dsSectionHeader("Agents au travail")}<p class="ds-list-sub">Personne au travail pour le moment.</p></section>`;
+  } else {
+    const rows = working.slice(0, OVERVIEW_PREVIEW_LIMIT).map(
+      (task) =>
+        `<li class="ds-list-item"><div class="grow"><div class="ds-list-title">${esc(agentLabel(task.claimed_by_agent_id))}</div>` +
+        `<div class="ds-list-sub"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a> · ${esc(taskStatusLabel(task.status))}</div></div></li>`,
+    );
+    root.innerHTML = `<section class="workspace-section" aria-label="Agents au travail">` +
+      dsSectionHeader("Agents au travail", { label: "Voir les tâches", href: `#/projets/${esc(ctx.projectId)}/taches` }) +
+      `<ul class="ds-list">${rows.join("")}</ul>` +
+      (working.length > rows.length ? `<p class="ds-list-sub">+ ${working.length - rows.length} autre${sfx(working.length - rows.length)}.</p>` : "") +
+      `</section>`;
+  }
+  root.removeAttribute("aria-busy");
+}
+
+export interface UsageCompactContext {
+  client: StudioClient;
+  projectId: string;
+  authed: boolean;
+  /** Horloge injectable (tests). */
+  now?: () => number;
+}
+
+function usageCompactShell(inner: string): string {
+  return `<section class="workspace-section workspace-usage-compact" aria-label="Consommation · 30 jours">${dsSectionHeader("Consommation · 30 jours")}${inner}</section>`;
+}
+
+/**
+ * Carte compacte du Résumé (fiche 22) : coût seul sur 30 jours. « Voir le
+ * détail » ouvre la carte complète (fiche 48) sur toute la largeur ; le mode
+ * Expert l'ouvre d'office.
+ */
+export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompactContext): Promise<void> {
+  if (!ctx.authed) {
+    root.innerHTML = "";
+    root.removeAttribute("aria-busy");
+    return;
+  }
+  const openDetail = async (): Promise<void> => {
+    // La carte complète ne tient pas dans la colonne latérale.
+    root.classList.add("workspace-usage-wide");
+    root.closest(".workspace-overview")?.append(root);
+    await renderProjectUsageInto(root, { client: ctx.client, projectId: ctx.projectId, authed: ctx.authed, now: ctx.now });
+  };
+  if (loadUiMode() === "expert") {
+    await openDetail();
+    return;
+  }
+  root.innerHTML = usageCompactShell(dsSkeleton(1));
+  try {
+    const since = usageSince("30d", (ctx.now ?? Date.now)());
+    const summary = await fetchUsageSummary(ctx.client, {
+      projectId: ctx.projectId,
+      groupBy: "none",
+      ...(since === undefined ? {} : { since }),
+    });
+    root.innerHTML = usageCompactShell(
+      `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
+        `<button class="ds-btn ds-btn--sm" type="button" data-usage-open>Voir le détail</button>`,
+    );
+    root.querySelector<HTMLButtonElement>("[data-usage-open]")?.addEventListener("click", () => {
+      void openDetail();
+      // Les filtres sont rendus avant le premier await du chargement.
+      root.querySelector<HTMLButtonElement>('[data-usage-period="30d"]')?.focus();
+    });
+  } catch (error) {
+    root.innerHTML = usageCompactShell(
+      `<p class="ds-list-sub" data-usage-unavailable>Consommation indisponible. ${esc(describeError(error))}</p>`,
+    );
+  }
+  root.removeAttribute("aria-busy");
 }
 
 async function fetchProject(client: StudioClient, id: string): Promise<Project> {
@@ -344,7 +598,7 @@ export async function renderProjectDetail(
   if (!ctx.authed) {
     root.innerHTML = dsEmptyState(
       "Connectez-vous pour ouvrir ce projet",
-      "Saisissez votre jeton machine pour charger l'espace de travail du projet.",
+      "Connectez-vous avec votre compte ou avec un code d'appareil pour charger l'espace de travail du projet.",
     );
     return;
   }
@@ -354,12 +608,43 @@ export async function renderProjectDetail(
   try {
     [project, state] = await Promise.all([fetchProject(ctx.client, projectId), fetchState(ctx.client, projectId)]);
   } catch (error) {
+    // Fiche 16 « sans droit » : un refus d'accès n'est pas une panne, il a son issue.
+    if (error instanceof ApiError && error.status === 403) {
+      root.innerHTML = noAccessHtml(describeError(error));
+      return;
+    }
     root.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Projet indisponible.</strong>${esc(describeError(error))}</div>`;
     return;
   }
+  // Les sections expertes n'ont pas d'onglet visible : leur panneau porte un
+  // libellé explicite plutôt qu'un `aria-labelledby` vers un id absent.
+  const panelLabelledBy = PROJECT_TABS_VISIBLE.includes(tab)
+    ? ` aria-labelledby="ws-tab-${tab}"`
+    : ` aria-label="${esc(PROJECT_TABS.find((entry) => entry.id === tab)?.label ?? tab)}"`;
+  setCrumbName(project.id, project.name);
   root.innerHTML =
-    `<div class="workspace">${workspaceHeaderHtml(project)}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel" aria-labelledby="ws-tab-${tab}"></div></div>`;
+    `<div class="workspace">${workspaceHeaderHtml(project, project.archived ? null : projectHealthSummary(state, Date.now()), tab)}${workspaceTabsHtml(project.id, tab)}<div class="workspace-panel" role="tabpanel" id="workspace-panel"${panelLabelledBy}></div></div>`;
   initWorkspaceTabs(root);
+  // Le mode Simple/Expert change l'en-tête et la carte de consommation : on
+  // repeint la vue courante, sans recharger ni changer de route.
+  root.dataset["wsView"] = JSON.stringify({ projectId, tab, roadmapId });
+  if (root.dataset["wsModeWired"] !== "1") {
+    root.dataset["wsModeWired"] = "1";
+    document.addEventListener("ui-mode-change", () => {
+      if (!root.isConnected || root.querySelector(".workspace") === null) return;
+      try {
+        const view = JSON.parse(root.dataset["wsView"] ?? "") as {
+          projectId: string;
+          tab: ProjectTab;
+          roadmapId?: string;
+        };
+        if (typeof view.projectId !== "string") return;
+        void renderProjectDetail(root, ctx, view.projectId, view.tab, view.roadmapId);
+      } catch {
+        // Vue illisible : on ne repeint pas plutôt que d'afficher une erreur.
+      }
+    });
+  }
   const panel = root.querySelector<HTMLElement>("#workspace-panel");
   if (panel === null) return;
   if (tab === "overview") {
@@ -372,21 +657,35 @@ export async function renderProjectDetail(
       }
     }
     panel.innerHTML = projectOverviewHtml(project, state, Date.now(), step);
-    const missionSlot = document.createElement("div");
-    missionSlot.className = "workspace-summary-card";
-    panel.querySelector(".workspace-hero")?.after(missionSlot);
-    // La coordination ne bloque rien : deux emplacements distincts, chargés
-    // en parallèle, chaque rendu gère son propre échec.
-    const coordinationSlot = document.createElement("div");
-    panel.querySelector(".workspace-hero")?.after(coordinationSlot);
-    const usageSlot = document.createElement("div");
-    usageSlot.className = "workspace-summary-card";
-    missionSlot.after(usageSlot);
-    await Promise.all([
-      renderProjectUsageInto(usageSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed }),
-      renderProjectCoordinationInto(coordinationSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed }),
-      renderMissionSummaryInto(missionSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed, live: ctx.live }),
-    ]);
+    const coordinationSlot = panel.querySelector<HTMLElement>('[data-slot="coordination"]');
+    const agentsSlot = panel.querySelector<HTMLElement>('[data-slot="agents"]');
+    const usageSlot = panel.querySelector<HTMLElement>('[data-slot="usage"]');
+    const blockersSlot = panel.querySelector<HTMLElement>("[data-hero-blockers]");
+    // Trois emplacements distincts, chargés en parallèle : chaque rendu gère
+    // son propre échec sans déplacer le contenu déjà affiché.
+    const coordination = await Promise.all([
+      coordinationSlot === null
+        ? Promise.resolve(null)
+        : renderProjectCoordinationInto(coordinationSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed }),
+      agentsSlot === null
+        ? Promise.resolve()
+        : renderAgentsSummaryInto(agentsSlot, { client: ctx.client, projectId: project.id, state, authed: ctx.authed }).catch(() => {
+            agentsSlot.innerHTML = `<section class="workspace-section" aria-label="Agents au travail">${dsSectionHeader("Agents au travail")}<p class="ds-list-sub">Agents indisponibles pour le moment.</p></section>`;
+            agentsSlot.removeAttribute("aria-busy");
+          }),
+      usageSlot === null
+        ? Promise.resolve()
+        : renderUsageCompactInto(usageSlot, { client: ctx.client, projectId: project.id, authed: ctx.authed })
+            .catch(() => {
+              usageSlot.innerHTML = `<p class="ds-list-sub">Consommation indisponible pour le moment.</p>`;
+            })
+            .then(() => {
+              usageSlot.removeAttribute("aria-busy");
+            }),
+    ]).then(([items]) => items);
+    if (blockersSlot !== null) {
+      blockersSlot.innerHTML = projectBlockersHtml(projectBlockerItems(project.id, state, Date.now(), coordination));
+    }
     return;
   }
   if (tab === "mission") {
@@ -409,7 +708,7 @@ export async function renderProjectDetail(
   }
   if (tab === "roadmap") {
     if (ctx.roadmapDataSource === undefined) {
-      panel.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Roadmap indisponible.</strong> La source de données n'est pas configurée.</div>`;
+      panel.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Plan indisponible.</strong> La source de données n'est pas configurée.</div>`;
       return;
     }
     const canManageLifecycle =
@@ -426,7 +725,7 @@ export async function renderProjectDetail(
   }
   if (tab === "claims") {
     panel.innerHTML =
-      `<p class="ds-list-sub">Une réservation signale qu'une ressource est en cours d'utilisation, sans jamais bloquer Git ni les écritures. Un chevauchement reste accepté et est signalé dans l'onglet Activité.</p><div data-slot></div>`;
+      `<p class="ds-list-sub">Un fichier occupé signale qu'une ressource est en cours d'utilisation, sans jamais bloquer Git ni les écritures. Un chevauchement reste accepté et est signalé dans l'onglet Activité.</p><div data-slot></div>`;
     const slot = panel.querySelector<HTMLElement>("[data-slot]");
     if (slot !== null) {
       await renderClaimsInto(slot, { client: ctx.client, projectId: project.id, authed: ctx.authed });

@@ -11,12 +11,12 @@ import { login, newCaptured, P1, T1, watchErrors, expectClean, globalOverflow } 
 
 const ROUTES_A11Y = [
   { name: "Accueil", hash: "#/" },
-  { name: "Projets", hash: "#/projects" },
-  { name: "Travail", hash: "#/tasks" },
-  { name: "Fiche tâche", hash: `#/tasks/${T1}` },
-  { name: "À valider", hash: "#/decisions" },
-  { name: "Agents", hash: "#/agents" },
-  { name: "Roadmap", hash: `#/projects/${P1}/roadmap` },
+  { name: "Projets", hash: "#/projets" },
+  { name: "Travail", hash: "#/taches" },
+  { name: "Fiche tâche", hash: `#/taches/${T1}` },
+  { name: "À valider", hash: "#/a-valider" },
+  { name: "Agents", hash: "#/equipe-ia" },
+  { name: "Roadmap", hash: `#/projets/${P1}/plan` },
 ] as const;
 
 const ZOOM_VIEWPORT = { width: 720, height: 450 };
@@ -147,4 +147,20 @@ test.describe("P06 Accessibilité — pages principales", () => {
       });
     });
   }
+});
+
+test("Accès refusé à un projet : une phrase, deux issues, axe propre", async ({ page }) => {
+  await page.setViewportSize(DESKTOP_VIEWPORT);
+  const watch = watchErrors(page);
+  await login(page, "#/projets", newCaptured());
+  await page.route(`**/api/v1/projects/${P1}`, (route) =>
+    route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error_code: "forbidden", message: "forbidden" }) }),
+  );
+  await page.evaluate((hash) => (location.hash = hash), `#/projets/${P1}`);
+  const screen = page.getByTestId("no-access");
+  await expect(screen).toBeVisible();
+  await expect(screen.getByRole("link", { name: "Retour aux projets" })).toBeVisible();
+  await expect(screen.getByRole("link", { name: "Retour à Aujourd'hui" })).toBeVisible();
+  expect(await axeBlocking(page)).toEqual([]);
+  expectClean(watch);
 });
