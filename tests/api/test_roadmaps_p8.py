@@ -766,3 +766,29 @@ async def test_unknown_roadmap_and_revision_are_structured_404(
     unknown_revision = await review(client, auth_headers, active, 999, "approve")
     assert unknown_revision.status_code == 404
     assert error(unknown_revision)["error_code"] == "reference_not_found"
+
+
+async def test_approve_revision_hydrates_new_planned_tasks_atomically(
+    client: AsyncClient,
+    auth_headers: Headers,
+    agent_auth_headers: Headers,
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    active = await active_roadmap(client, auth_headers, project)
+    changed = document()
+    changed["phases"][0]["steps"][0]["tasks"] = [{"hydration_key": "n1", "title": "New task"}]
+    revision = (await propose(client, agent_auth_headers, active, changed)).json()
+    pending = step_of(
+        (await client.get(f"/api/v1/roadmaps/{active['id']}", headers=auth_headers)).json(), "S1"
+    )
+    assert pending["tasks"] == []  # active content is unchanged until review
+
+    approved = await review(client, auth_headers, active, revision["revision_no"], "approve")
+    assert approved.status_code == 200, approved.text
+    step = step_of(approved.json(), "S1")
+    assert [(t["hydration_key"], t["task_id"]) for t in step["tasks"]] == [
+        ("n1", step["linked_tasks"][0]["task_id"])
+    ]
+    rows = await db_session.execute(select(EventModel.event_type).order_by(EventModel.seq))
+    assert "roadmap.hydrated" in rows.scalars().all()

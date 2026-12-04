@@ -1368,7 +1368,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   roadmap `proposed` = premiere validation, distinct de `ProposalReview`
   (revision proposee sur une roadmap approuvee) — les deux emettent
   `roadmap.approved|changes_requested|rejected`, `payload.scope` =
-  `roadmap|revision`
+  `roadmap|revision`. `approve` et `activate` (et l'approbation d'une revision
+  via `ProposalReview`) hydratent les Tasks prevues dans la meme transaction
+  (`hydrate=true` par defaut sur `TransitionRequest` et `ProposalReview` ;
+  `hydrate=false` = ancien flux en deux temps). Un echec de creation annule la
+  validation. Reject, replace et archive ne creent rien. `Step.tasks` expose
+  `PlannedTask` : `task_id` nul tant que la Task n'existe pas
 - Ecritures permises par statut (`ALLOWED_WRITES`, sinon `409 invalid_state`) :
   `draft` = contenu, avancement, liens ; `active` = idem + hydratation +
   proposition de revision ; `proposed` (gele pour relecture),

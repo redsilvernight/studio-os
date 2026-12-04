@@ -127,7 +127,8 @@ documentees (ignorables) : `roadmap_id`, `revision_no`, `status`,
 `transition`, `scope` (`roadmap|revision`, sur `proposed` depuis P8 — proposition
 de revision — et sur `approved`/`changes_requested`/`rejected`), `base_revision_no`,
 `comment` (sur les decisions de relecture) ; `roadmap.hydrated` -> `counts`
-(`create`/`reuse`/`skip`). Aucun couplage au Git Watcher : la progression se lit dans les
+(`create`/`reuse`/`skip`). Apres `approve`/`activate`, `roadmap.hydrated`
+suit `roadmap.approved|activated` dans la meme transaction (emis seulement si `create` > 0). Aucun couplage au Git Watcher : la progression se lit dans les
 Tasks, jamais dans `task.*`/`project.created` (`project.created` declare mais non emis).
 
 ## Emission serveur Tasks

@@ -261,14 +261,14 @@ test.describe("Roadmap workspace", () => {
     await openRoadmap(page, roadmapFixtureProjectIds.proposed);
     await expect(page.getByText("Modifications proposées")).toBeVisible();
     await expect(page.getByText("Tâches prévues")).toBeVisible();
-    await page.getByRole("button", { name: "Approuver" }).click();
+    await page.getByRole("button", { name: /^Valider/ }).click();
     await expect(page.locator("span.ds-badge", { hasText: "Active" })).toBeVisible();
     await expect(page.getByText("Décision enregistrée.")).toBeVisible();
   });
 
   test("approbation bloquée par une autre roadmap active : erreur visible, statut inchangé", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.proposed, { transitionFailure: { approve: "active_roadmap_exists" } });
-    await page.getByRole("button", { name: "Approuver" }).click();
+    await page.getByRole("button", { name: /^Valider/ }).click();
     await expect(page.locator("[data-review-error] [role=alert]")).toContainText("déjà active");
     await expect(page.locator("span.ds-badge", { hasText: "À examiner" })).toBeVisible();
   });

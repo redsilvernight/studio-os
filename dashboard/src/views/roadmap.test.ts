@@ -79,7 +79,8 @@ describe("Roadmap workspace", () => {
     expect(root.textContent).toContain("Données de démonstration");
     expect(root.textContent).toContain("Modifications proposées");
     expect(root.querySelectorAll("[data-review]")).toHaveLength(3);
-    expect(root.textContent).toContain("Approuver");
+    expect(root.textContent).toContain("Valider et créer les tâches");
+    expect(root.textContent).toMatch(/\d+ tâches? prévues?, en une seule validation\. Rejeter ne crée aucune tâche\./);
     expect(root.textContent).toContain("Demander des changements");
     expect(root.textContent).toContain("Rejeter");
     (root.querySelector('[data-review="approve"]') as HTMLButtonElement).click();

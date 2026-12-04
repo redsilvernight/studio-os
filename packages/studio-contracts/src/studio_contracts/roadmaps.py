@@ -498,6 +498,12 @@ class LinkedTask(ContractModel):
     origin: RoadmapOrigin = RoadmapOrigin.MANUAL
 
 
+class PlannedTask(TaskPlanItem):
+    """A planned Task as read: `task_id` stays `None` until hydration links it."""
+
+    task_id: UUID | None = None
+
+
 class Step(VersionedModel):
     id: UUID
     roadmap_id: UUID
@@ -513,7 +519,7 @@ class Step(VersionedModel):
     notes: str | None = None
     metadata: dict[str, MetadataValue] = Field(default_factory=dict)
     depends_on: list[str] = Field(default_factory=list)
-    tasks: list[TaskPlanItem] = Field(default_factory=list)
+    tasks: list[PlannedTask] = Field(default_factory=list)
     linked_tasks: list[LinkedTask] = Field(default_factory=list)
     state_override: StepStateOverride | None = None
     state_override_reason: str | None = None
@@ -705,6 +711,10 @@ class TransitionRequest(ContractModel):
     expected_version: int
     comment: str | None = Field(default=None, max_length=MAX_COMMENT)
     provenance: WriteProvenance = Field(default_factory=WriteProvenance)
+    hydrate: bool = True
+    """T2: `approve`/`activate` create the planned Tasks in the same
+    transaction (idempotent by `hydration_key`); a failure cancels the
+    validation. Ignored by the other transitions."""
 
     @model_validator(mode="after")
     def _comment_required(self) -> TransitionRequest:
@@ -767,6 +777,8 @@ class ProposalReview(ContractModel):
     decision: ReviewDecision
     expected_version: int
     comment: str | None = Field(default=None, max_length=MAX_COMMENT)
+    hydrate: bool = True
+    """T2: approving a revision hydrates its (new) planned Tasks atomically."""
 
     @model_validator(mode="after")
     def _comment_required(self) -> ProposalReview:

@@ -142,7 +142,7 @@ async def _transition(client: AsyncClient, actor: Actor, roadmap: Json, name: st
         client,
         actor,
         f"/api/v1/roadmaps/{roadmap['id']}/transitions",
-        {"transition": name, "expected_version": roadmap["version"]},
+        {"transition": name, "expected_version": roadmap["version"], "hydrate": False},
     )
     assert response.status_code == 200, response.text
     return response.json()  # type: ignore[no-any-return]

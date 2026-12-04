@@ -7427,6 +7427,20 @@ export interface components {
             /** Rank */
             rank: number;
         };
+        /**
+         * PlannedTask
+         * @description A planned Task as read: `task_id` stays `None` until hydration links it.
+         */
+        PlannedTask: {
+            /** Hydration Key */
+            hydration_key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Task Id */
+            task_id?: string | null;
+        };
         PreparedContext: {
             [key: string]: unknown;
         };
@@ -7970,6 +7984,11 @@ export interface components {
             expected_version: number;
             /** Comment */
             comment?: string | null;
+            /**
+             * Hydrate
+             * @default true
+             */
+            hydrate: boolean;
         };
         /**
          * ProvenanceSource
@@ -9740,7 +9759,7 @@ export interface components {
             /** Depends On */
             depends_on?: string[];
             /** Tasks */
-            tasks?: components["schemas"]["TaskPlanItem"][];
+            tasks?: components["schemas"]["PlannedTask"][];
             /** Linked Tasks */
             linked_tasks?: components["schemas"]["LinkedTask"][];
             state_override?: components["schemas"]["StepStateOverride"] | null;
@@ -10805,6 +10824,11 @@ export interface components {
             /** Comment */
             comment?: string | null;
             provenance?: components["schemas"]["WriteProvenance"];
+            /**
+             * Hydrate
+             * @default true
+             */
+            hydrate: boolean;
         };
         /**
          * UnknownCostPolicy

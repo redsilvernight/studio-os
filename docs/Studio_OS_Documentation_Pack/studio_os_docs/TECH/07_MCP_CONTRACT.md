@@ -816,6 +816,7 @@ nouveau contrat neutre `studio.initialization/v1`.
   lu) : la modification devient une revision `pending` a valider par un humain,
   la roadmap n'est pas touchee. Ne cree jamais de Task, n'active jamais,
   n'approuve jamais.
+- `studio_transition_roadmap` : `approve`/`activate` hydratent deja les Tasks prevues (DEC-0450) ; `studio_apply_roadmap_hydration` reste valide et idempotent.
 - `studio_preview_roadmap_hydration(roadmap_id, step_keys?, limit)` — lecture :
   Tasks `create|reuse|skip` a venir, aucune ecriture ; `applicable=false` hors
   roadmap `active`.
