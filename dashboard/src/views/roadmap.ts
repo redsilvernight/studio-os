@@ -326,9 +326,9 @@ function proposalHtml(roadmap: Roadmap, reviewErrorHtml: string | null = null): 
   return `<section class="roadmap-proposal" aria-labelledby="roadmap-proposal-title">` +
     `<div><p class="roadmap-eyebrow">Proposition à examiner</p><h2 id="roadmap-proposal-title">${esc(roadmap.title)}</h2><p>${esc(roadmap.objective?.trim() || "Aucun objectif résumé.")}</p></div>` +
     `<dl class="roadmap-proposal-summary"><div><dt>Phases</dt><dd>${roadmap.phases?.length ?? 0}</dd></div><div><dt>Étapes</dt><dd>${steps.length}</dd></div><div><dt>Tâches prévues</dt><dd>${taskCount}</dd></div><div><dt>Dépendances</dt><dd>${dependencyCount}</dd></div></dl>` +
-    `<div class="roadmap-proposal-change"><strong>Modifications proposées</strong><p>Créer ce plan, ses liens de dépendance et les ${taskCount} tâches prévues, en une seule validation. Rejeter ne crée aucune tâche.</p></div>` +
+    `<div class="roadmap-proposal-change"><strong>Modifications proposées</strong><p>${taskCount > 0 ? `Créer ce plan, ses liens de dépendance et ${taskCount} ${taskCount > 1 ? "tâches prévues" : "tâche prévue"}, en une seule validation. Rejeter ne crée aucune tâche.` : "Créer ce plan et ses liens de dépendance. Aucune tâche n'est prévue."}</p></div>` +
     `<div data-review-error>${reviewErrorHtml ?? ""}</div>` +
-    `<div class="roadmap-actions"><button class="ds-btn ds-btn--primary" type="button" data-review="approve">Valider et créer les tâches</button>` +
+    `<div class="roadmap-actions"><button class="ds-btn ds-btn--primary" type="button" data-review="approve">${taskCount > 0 ? "Valider et créer les tâches" : "Valider"}</button>` +
     `<button class="ds-btn" type="button" data-review="request_changes">Demander des changements</button>` +
     `<button class="ds-btn ds-btn--danger" type="button" data-review="reject">Rejeter</button></div></section>`;
 }
