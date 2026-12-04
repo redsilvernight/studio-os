@@ -154,6 +154,8 @@ async def apply_hydration(
     return result
 
 
+# Pas de guard_write HYDRATION_APPLY ici : les droits sont ceux de la transition
+# appelante (ensure_can_write + ensure_can_provision), et la roadmap est deja active.
 async def hydrate_in_transaction(
     session: AsyncSession,
     principal: Principal,
