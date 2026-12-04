@@ -80,7 +80,6 @@ async def list_tasks(
         )
         if roadmap_id is not None:
             link = link.where(RoadmapStepModel.roadmap_id == roadmap_id)
-        # `roadmap_id` already implies linked; `linked=false` + roadmap_id is empty.
         stmt = stmt.where(exists(link) if linked is not False else ~exists(link))
     result = await session.execute(stmt)
     return list(result.scalars().all())
