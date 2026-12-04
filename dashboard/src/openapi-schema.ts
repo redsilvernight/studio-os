@@ -733,7 +733,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; both are optional and additive.
+         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step. All filters are optional and additive; each task carries `roadmap_refs`.
          */
         get: operations["list_tasks_api_v1_tasks_get"];
         put?: never;
@@ -10125,6 +10125,11 @@ export interface components {
             claimed_by_machine_id?: string | null;
             /** Claimed By Agent Id */
             claimed_by_agent_id?: string | null;
+            /**
+             * Roadmap Refs
+             * @default []
+             */
+            roadmap_refs: components["schemas"]["TaskRoadmapRef"][];
         };
         /** TaskCreate */
         TaskCreate: {
@@ -10560,6 +10565,22 @@ export interface components {
             completed: number;
             /** Total */
             total: number;
+        };
+        /**
+         * TaskRoadmapRef
+         * @description Roadmap step a task is linked to (read-only, computed from
+         *     `roadmap_step_task_links`; `tasks` has no roadmap column).
+         */
+        TaskRoadmapRef: {
+            /**
+             * Roadmap Id
+             * Format: uuid
+             */
+            roadmap_id: string;
+            /** Step Key */
+            step_key: string;
+            /** Roadmap Status */
+            roadmap_status: string;
         };
         /**
          * TaskStatus
@@ -14589,6 +14610,8 @@ export interface operations {
                 offset?: number;
                 status?: components["schemas"]["TaskStatus"][] | null;
                 mine?: boolean;
+                roadmap_id?: string | null;
+                linked?: boolean | null;
             };
             header?: never;
             path?: never;

@@ -528,3 +528,17 @@ describe("tasks.css responsive", () => {
     expect(css).not.toContain("border-radius: 0");
   });
 });
+
+describe("badge « plan »", () => {
+  const ref = { roadmap_id: "r1", step_key: "S1", roadmap_status: "active" };
+  const linked = task("l1", "created", "Liée", { roadmap_refs: [ref] });
+  const free = task("f1", "created", "Libre", { roadmap_refs: [] });
+  const opts = { authed: true, showProject: false };
+
+  it("marque seulement les tâches liées, en liste et en tableau", () => {
+    const list = tasksListHtml([linked, free] as never[], opts);
+    expect(list.match(/>plan</g)).toHaveLength(1);
+    const board = tasksBoardHtml([linked, free] as never[], opts);
+    expect(board.match(/>plan</g)).toHaveLength(1);
+  });
+});

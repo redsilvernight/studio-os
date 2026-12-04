@@ -8,7 +8,7 @@ const projectId = "11111111-2222-4333-8444-555555555555";
 const tasks = (count: number, status: Task["status"]): Task[] => Array.from({ length: count }, (_, index) => ({
   id: `${status}-${index}`, project_id: projectId, title: `${status} ${index}`, status,
   readable_id: null, description: null, version: 1, claimed_by_machine_id: null,
-  claimed_by_agent_id: null, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z",
+  claimed_by_agent_id: null, roadmap_refs: [], created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z",
 }));
 
 function mount(data: Task[], failMore = false) {

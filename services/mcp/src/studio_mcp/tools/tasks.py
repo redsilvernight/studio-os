@@ -25,6 +25,7 @@ _ACTIVE_TASK_FIELDS = frozenset(
         "status",
         "version",
         "claimed_by_machine_id",
+        "roadmap_refs",
     }
 )
 _MAX_ACTIVE_TASK_LIMIT = 100
@@ -75,11 +76,15 @@ async def studio_get_active_tasks(
     title_prefix: str | None = None,
     limit: int | None = None,
     fields: list[str] | None = None,
+    roadmap_id: str | None = None,
+    linked: bool | None = None,
 ) -> dict[str, Any]:
     """List active tasks for a project, bounded to 100 by default.
     Set `limit` (1..100) for a smaller deterministic response. Optionally
-    filter by case-insensitive `title_prefix` and select response `fields`;
-    `id` is always included."""
+    filter by case-insensitive `title_prefix`, by `roadmap_id` (tasks linked
+    to a step of that roadmap) or `linked` (true/false: linked or not to any
+    roadmap step), and select response `fields` (`roadmap_refs` lists the
+    linked roadmap steps); `id` is always included."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(project_id, "project_id")
@@ -103,7 +108,19 @@ async def studio_get_active_tasks(
                 "error_code": "invalid_argument",
                 "message": f"unknown fields: {', '.join(sorted(unknown_fields))}",
             }
+        roadmap_uuid = None
+        if roadmap_id is not None:
+            roadmap_uuid = parse_uuid(roadmap_id, "roadmap_id")
+            if isinstance(roadmap_uuid, dict):
+                return roadmap_uuid
         tasks = await projects_service.get_active_tasks(session, principal, parsed)
+        refs = await tasks_service.roadmap_refs(session, [task.id for task in tasks])
+        if roadmap_uuid is not None:
+            tasks = [
+                t for t in tasks if any(r.roadmap_id == roadmap_uuid for r in refs.get(t.id, []))
+            ]
+        if linked is not None:
+            tasks = [t for t in tasks if bool(refs.get(t.id)) == linked]
         ordered = sorted(tasks, key=lambda task: (task.title.casefold(), str(task.id)))
         if prefix is not None:
             ordered = [task for task in ordered if task.title.casefold().startswith(prefix)]
@@ -112,7 +129,10 @@ async def studio_get_active_tasks(
         items = [
             {
                 key: value
-                for key, value in _task_response(task, verbose=True).items()
+                for key, value in {
+                    **_task_response(task, verbose=True),
+                    "roadmap_refs": [{**r.model_dump(mode="json")} for r in refs.get(task.id, [])],
+                }.items()
                 if key in selected_fields
             }
             for task in selected

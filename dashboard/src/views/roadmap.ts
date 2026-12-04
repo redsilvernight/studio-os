@@ -220,7 +220,7 @@ function taskListHtml(step: RoadmapStep): string {
   if (planned.length === 0 && linked.length === 0) return `<p class="ds-list-sub">Aucune tâche liée.</p>`;
   return `<ul class="roadmap-detail-list">` +
     planned.map((task) => `<li><strong>${esc(task.title)}</strong>${task.description ? `<span>${esc(task.description)}</span>` : ""}</li>`).join("") +
-    linked.map((link) => `<li><a href="#/taches/${esc(link.task_id)}">Tâche ${esc(link.task_id.slice(0, 8))}</a><span>${esc(link.hydration_key ?? "Liée manuellement")}</span></li>`).join("") +
+    linked.map((link) => `<li><a href="#/taches/${esc(link.task_id)}">Tâche ${esc(link.task_id.slice(0, 8))}</a>${dsBadge("plan", "info")}<span>${esc(link.hydration_key ?? "Liée manuellement")}</span></li>`).join("") +
     `</ul>`;
 }
 

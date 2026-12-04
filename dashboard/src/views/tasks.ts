@@ -316,6 +316,11 @@ function taskContextLine(task: Task, options: TasksRenderOptions): string {
   return parts.map((part) => esc(part)).join(" · ");
 }
 
+/** Badge « plan » : la tâche est liée à une étape de roadmap. */
+function taskPlanBadgeHtml(task: Task): string {
+  return (task.roadmap_refs ?? []).length === 0 ? "" : dsBadge("plan", "info");
+}
+
 /** Avatar de la carte : agent IA ou humain, jamais un identifiant. */
 function taskActorHtml(task: Task): string {
   if (task.claimed_by_agent_id !== null && task.claimed_by_agent_id !== undefined && task.claimed_by_agent_id !== "") {
@@ -341,7 +346,7 @@ function taskListRowHtml(task: Task, options: TasksRenderOptions): string {
   const excerpt = taskDescriptionExcerpt(task);
   return `<li class="ds-list-item task-row"><div class="grow task-main">` +
     `<div class="task-head">${taskActorHtml(task)}<div class="ds-list-title"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div>` +
-    `${dsBadge(taskStatusLabel(task.status), taskStatusTone(task.status))}</div>` +
+    `${dsBadge(taskStatusLabel(task.status), taskStatusTone(task.status))}${taskPlanBadgeHtml(task)}</div>` +
     `<div class="ds-list-sub task-meta">${meta.join(" · ")}</div>` +
     `${excerpt === "" ? "" : `<div class="ds-list-sub task-excerpt">${esc(excerpt)}</div>`}` +
     `</div></li>`;
@@ -385,7 +390,7 @@ export function tasksBoardHtml(tasks: Task[], options: TasksRenderOptions): stri
         .map(
           (task) =>
             `<li class="ds-card task-card" data-card="${esc(task.id)}" data-version="${task.version}" data-status-current="${esc(task.status)}"${options.authed ? ` draggable="true"` : ""}>` +
-            `<div class="ds-list-title task-card-title">${taskActorHtml(task)}<a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div>` +
+            `<div class="ds-list-title task-card-title">${taskActorHtml(task)}<a href="#/taches/${esc(task.id)}">${esc(task.title)}</a>${taskPlanBadgeHtml(task)}</div>` +
             `<p class="ds-list-sub">${taskContextLine(task, options)}</p>` +
             `${taskMoveControlHtml(task, options.authed)}</li>`,
         )
