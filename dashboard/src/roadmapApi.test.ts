@@ -283,7 +283,7 @@ describe("createApiRoadmapDataSource.transitionRoadmap", () => {
     expect(GET).not.toHaveBeenCalled();
     expect(POST).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/transitions", {
       params: { path: { roadmap_id: "r1" } },
-      body: { transition: "reopen", expected_version: 7, comment: "Étape oubliée" },
+      body: { transition: "reopen", expected_version: 7, comment: "Étape oubliée", hydrate: true },
     });
   });
 

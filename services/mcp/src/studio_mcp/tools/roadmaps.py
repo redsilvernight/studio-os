@@ -544,7 +544,9 @@ async def studio_transition_roadmap(
     `activate`, `complete`, `reopen`, `archive`. Requires a writer role, and
     `admin`/`developer` for every transition except `draft -> proposed` and
     `draft -> archived` (same authority rule as HTTP). `comment` is required
-    for `request_changes`, `reject` and `reopen`. `expected_version` is the
+    for `request_changes`, `reject` and `reopen`. `approve` and `activate` also
+    create the planned Tasks in the same transaction (no separate hydration
+    call; idempotent by `hydration_key`). `expected_version` is the
     roadmap version read beforehand — a stale version is refused with
     `version_conflict` carrying the live `server_version`, never overwritten.
     Idempotent: replaying the same `idempotency_key` returns the original

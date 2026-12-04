@@ -28169,6 +28169,53 @@
     "title": "PlanSummary",
     "description": "One plan of the catalogue: `code` is the stable machine value stored on\n`studios.plan`, `rank` orders plans from most restricted to most permissive."
    },
+   "PlannedTask": {
+    "properties": {
+     "hydration_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "title": "Hydration Key"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 4000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "task_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Task Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "hydration_key",
+     "title"
+    ],
+    "title": "PlannedTask",
+    "description": "A planned Task as read: `task_id` stays `None` until hydration links it."
+   },
    "PreparedContext": {
     "additionalProperties": true,
     "type": "object"
@@ -29301,6 +29348,11 @@
        }
       ],
       "title": "Comment"
+     },
+     "hydrate": {
+      "type": "boolean",
+      "title": "Hydrate",
+      "default": true
      }
     },
     "additionalProperties": false,
@@ -33282,7 +33334,7 @@
      },
      "tasks": {
       "items": {
-       "$ref": "#/components/schemas/TaskPlanItem"
+       "$ref": "#/components/schemas/PlannedTask"
       },
       "type": "array",
       "title": "Tasks"
@@ -35657,6 +35709,11 @@
      },
      "provenance": {
       "$ref": "#/components/schemas/WriteProvenance"
+     },
+     "hydrate": {
+      "type": "boolean",
+      "title": "Hydrate",
+      "default": true
      }
     },
     "additionalProperties": false,

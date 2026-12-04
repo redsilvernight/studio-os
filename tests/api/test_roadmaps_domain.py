@@ -72,7 +72,11 @@ async def test_hydration_is_one_unit_of_work_a_failure_leaves_nothing_committed(
         db_session,
         principal,
         imported.id,
-        TransitionRequest(transition=RoadmapTransition.ACTIVATE, expected_version=imported.version),
+        TransitionRequest(
+            transition=RoadmapTransition.ACTIVATE,
+            expected_version=imported.version,
+            hydrate=False,
+        ),
     )
 
     real_add_task = tasks_service.add_task
@@ -298,7 +302,11 @@ async def test_concurrent_hydrations_with_distinct_keys_create_each_task_once(
         await client.post(
             f"/api/v1/roadmaps/{roadmap['id']}/transitions",
             headers=headers,
-            json={"transition": "activate", "expected_version": roadmap["version"]},
+            json={
+                "transition": "activate",
+                "expected_version": roadmap["version"],
+                "hydrate": False,
+            },
         )
     ).json()
     responses = await asyncio.gather(

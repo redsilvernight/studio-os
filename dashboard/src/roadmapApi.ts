@@ -288,7 +288,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       const transitioned = await unwrap(
         client.POST("/api/v1/roadmaps/{roadmap_id}/transitions", {
           params: { path: { roadmap_id: proposed.id } },
-          body: { transition: decision, expected_version: current.version, comment: comment ?? null },
+          body: { transition: decision, expected_version: current.version, comment: comment ?? null, hydrate: true },
         }),
       );
       return toViewRoadmap(transitioned);
@@ -360,6 +360,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
             decision,
             expected_version: current.version ?? 0,
             comment: comment ?? null,
+            hydrate: true,
           },
         }),
       );
@@ -375,7 +376,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       const transitioned = await unwrap(
         client.POST("/api/v1/roadmaps/{roadmap_id}/transitions", {
           params: { path: { roadmap_id: roadmap.id } },
-          body: { transition, expected_version: expectedVersion, comment: comment ?? null },
+          body: { transition, expected_version: expectedVersion, comment: comment ?? null, hydrate: true },
         }),
       );
       return toViewRoadmap(transitioned);

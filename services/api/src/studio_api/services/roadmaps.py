@@ -469,6 +469,19 @@ async def transition_roadmap(
                     {**payload_body, "transition": RoadmapTransition.APPROVE.value},
                 )
             )
+        if payload.hydrate and transition in (
+            RoadmapTransition.ACTIVATE,
+            RoadmapTransition.APPROVE,
+        ):
+            # T2: same transaction as the status change; an error here
+            # propagates before `finish` commits, so nothing is validated.
+            _, hydrated = await hydration_service.hydrate_in_transaction(
+                session,
+                principal,
+                roadmap,
+                _revision_provenance(proposal) if proposal is not None else prov,
+            )
+            pending.extend(hydrated)
     return await finish(session, principal, roadmap, prov, pending)
 
 
@@ -710,6 +723,7 @@ async def review_proposal(
         raise invalid_state(current, f"proposal {revision_no} is {revision.status}, not pending")
     check_version(roadmap.version, payload.expected_version)
     prov = await resolve_provenance(session, principal, WriteProvenance())
+    extra_events: list[PendingEvent] = []
     if payload.decision is ReviewDecision.APPROVE:
         if revision.base_revision_no != roadmap.approved_revision_no:
             raise roadmap_error(
@@ -729,6 +743,11 @@ async def review_proposal(
         roadmap.approved_revision_no = revision.revision_no
         revision.status = RevisionStatus.APPROVED.value
         event_type = EventType.ROADMAP_APPROVED
+        if payload.hydrate:
+            _, hydrated = await hydration_service.hydrate_in_transaction(
+                session, principal, roadmap, _revision_provenance(revision)
+            )
+            extra_events.extend(hydrated)
     elif payload.decision is ReviewDecision.REQUEST_CHANGES:
         revision.status = RevisionStatus.CHANGES_REQUESTED.value
         event_type = EventType.ROADMAP_CHANGES_REQUESTED
@@ -747,7 +766,9 @@ async def review_proposal(
     }
     if payload.comment:
         body["comment"] = payload.comment
-    return await finish(session, principal, roadmap, prov, [PendingEvent(event_type, body)])
+    return await finish(
+        session, principal, roadmap, prov, [PendingEvent(event_type, body), *extra_events]
+    )
 
 
 # --- RoadmapServicePort adapters (Roadmaps P4/P5, DEC-0087) -------------------
