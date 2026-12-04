@@ -31,7 +31,10 @@ router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
         "by project. A `project_id` the caller cannot access (or that does "
         "not exist) answers `403 forbidden`. `status` (repeatable, OR) and "
         "`mine` (tasks claimed by a machine the caller's user owns) narrow "
-        "the listing; both are optional and additive."
+        "the listing; `roadmap_id` keeps tasks linked to a step of that roadmap "
+        "and `linked` (true/false) tasks linked or not to any roadmap step. "
+        "All filters are optional and additive; each task carries "
+        "`roadmap_refs`."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
@@ -43,6 +46,8 @@ async def list_tasks(
     offset: int = Query(default=0),
     status_filter: list[TaskStatus] | None = Query(default=None, alias="status"),
     mine: bool = Query(default=False),
+    roadmap_id: UUID | None = Query(default=None),
+    linked: bool | None = Query(default=None),
 ) -> list[Task]:
     tasks = await tasks_service.list_tasks(
         session,
@@ -52,8 +57,14 @@ async def list_tasks(
         offset=offset,
         statuses=status_filter,
         mine=mine,
+        roadmap_id=roadmap_id,
+        linked=linked,
     )
-    return [Task.model_validate(t) for t in tasks]
+    refs = await tasks_service.roadmap_refs(session, [t.id for t in tasks])
+    return [
+        Task.model_validate(t).model_copy(update={"roadmap_refs": refs.get(t.id, [])})
+        for t in tasks
+    ]
 
 
 @router.post(
@@ -107,7 +118,8 @@ async def get_task(task_id: UUID, session: DbSession, principal: CurrentPrincipa
     task = await tasks_service.read_task(session, principal, task_id)
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
-    return Task.model_validate(task)
+    refs = await tasks_service.roadmap_refs(session, [task.id])
+    return Task.model_validate(task).model_copy(update={"roadmap_refs": refs.get(task.id, [])})
 
 
 @router.patch(

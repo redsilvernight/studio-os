@@ -2812,7 +2812,7 @@
      "tasks"
     ],
     "summary": "List Tasks",
-    "description": "List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; both are optional and additive.",
+    "description": "List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step. All filters are optional and additive; each task carries `roadmap_refs`.",
     "operationId": "list_tasks_api_v1_tasks_get",
     "security": [
      {
@@ -2885,6 +2885,39 @@
        "type": "boolean",
        "default": false,
        "title": "Mine"
+      }
+     },
+     {
+      "name": "roadmap_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Roadmap Id"
+      }
+     },
+     {
+      "name": "linked",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Linked"
       }
      }
     ],
@@ -35598,6 +35631,14 @@
        }
       ],
       "title": "Claimed By Agent Id"
+     },
+     "roadmap_refs": {
+      "items": {
+       "$ref": "#/components/schemas/TaskRoadmapRef"
+      },
+      "type": "array",
+      "title": "Roadmap Refs",
+      "default": []
      }
     },
     "additionalProperties": false,
@@ -36494,6 +36535,32 @@
      "total"
     ],
     "title": "TaskProgress"
+   },
+   "TaskRoadmapRef": {
+    "properties": {
+     "roadmap_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Roadmap Id"
+     },
+     "step_key": {
+      "type": "string",
+      "title": "Step Key"
+     },
+     "roadmap_status": {
+      "type": "string",
+      "title": "Roadmap Status"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "roadmap_id",
+     "step_key",
+     "roadmap_status"
+    ],
+    "title": "TaskRoadmapRef",
+    "description": "Roadmap step a task is linked to (read-only, computed from\n`roadmap_step_task_links`; `tasks` has no roadmap column)."
    },
    "TaskStatus": {
     "type": "string",
