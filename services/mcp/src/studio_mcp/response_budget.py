@@ -91,6 +91,24 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
     return True
 
 
+def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """Related tasks lose their links before the requested task does."""
+    holders = [*reversed(context.get("related_tasks") or []), context.get("task")]
+    for holder in holders:
+        if not holder or not holder.get("links"):
+            continue
+        holder["links"].pop()
+        if not holder["links"]:
+            holder.pop("links")
+        returned = context.setdefault("returned", {})
+        returned["task_links"] = max(returned.get("task_links", 0) - 1, 0)
+        omitted = context.setdefault("omitted_for_budget", {})
+        omitted["task_links"] = omitted.get("task_links", 0) + 1
+        _count(payload, "task_links")
+        return True
+    return False
+
+
 def _drop_context_key(payload: dict[str, Any], context: dict[str, Any], key: str) -> bool:
     if context.get(key) is None:
         return False
@@ -123,6 +141,7 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("notes"),
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
+        lambda: _evict_task_link(payload, context),
         ctx("related_tasks"),
         ctx("decisions"),
         lambda: _evict_list(payload, payload, "candidates"),

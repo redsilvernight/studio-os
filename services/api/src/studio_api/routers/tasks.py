@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from studio_contracts.task_links import TaskLink, TaskLinkCreate, TaskLinkKind
 from studio_contracts.tasks import Task, TaskCreate, TaskStatus, TaskUpdate
 
 from studio_api.deps import CurrentPrincipal, DbSession
@@ -17,6 +18,7 @@ from studio_api.openapi_meta import (
     RESP_409_VERSION_CONFLICT,
 )
 from studio_api.services import idempotency as idempotency_service
+from studio_api.services import task_links as task_links_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import ensure_optional_project_in_studio
 
@@ -238,3 +240,69 @@ async def release_task(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
     task = await tasks_service.release_task(session, principal, task, if_match_version)
     return Task.model_validate(task)
+
+
+@router.get(
+    "/{task_id}/links",
+    response_model=list[TaskLink],
+    description="Optional links of one task, in both directions, oldest first.",
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def list_task_links(
+    task_id: UUID, session: DbSession, principal: CurrentPrincipal
+) -> list[TaskLink]:
+    links = await task_links_service.list_links(session, principal, task_id)
+    return [task_links_service.link_view(link) for link in links]
+
+
+@router.post(
+    "/{task_id}/links",
+    response_model=TaskLink,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Link the task to another task of the same project. A link never blocks "
+        "work. `follows`: this task is a suggested follow-up of `to_task_id` "
+        "(a cycle answers `409 dependency_cycle`); `related`: undirected. "
+        "Naturally idempotent: replaying an existing link answers `200` with it. "
+        "A task of another project answers `422 cross_project_link`, the task "
+        "itself `422 self_link`."
+    ),
+    responses={
+        200: {"model": TaskLink, "description": "The link already existed."},
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        409: {"description": "`dependency_cycle` or `actor_not_owned`."},
+    },
+)
+async def create_task_link(
+    task_id: UUID,
+    link_in: TaskLinkCreate,
+    response: Response,
+    session: DbSession,
+    principal: CurrentPrincipal,
+) -> TaskLink:
+    link, created = await task_links_service.create_link(session, principal, task_id, link_in)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return task_links_service.link_view(link)
+
+
+@router.delete(
+    "/{task_id}/links/{other_task_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    description=(
+        "Remove the `kind` link from this task to `other_task_id` (`related` "
+        "matches either direction). Idempotent: removing an absent link also "
+        "answers `204`."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def delete_task_link(
+    task_id: UUID,
+    other_task_id: UUID,
+    session: DbSession,
+    principal: CurrentPrincipal,
+    kind: TaskLinkKind = Query(default=TaskLinkKind.FOLLOWS),
+) -> None:
+    await task_links_service.delete_link(session, principal, task_id, other_task_id, kind)

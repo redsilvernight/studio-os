@@ -40,6 +40,8 @@ const EVENT_LABEL: Record<string, string> = {
   "task.updated": "Tâche mise à jour",
   "task.blocked": "Tâche bloquée",
   "task.completed": "Tâche terminée",
+  "task.linked": "Tâches liées",
+  "task.unlinked": "Lien entre tâches retiré",
   "task_launch.requested": "Lancement distant demandé",
   "task_launch.accepted": "Lancement distant accepté",
   "task_launch.rejected": "Lancement distant refusé",
@@ -130,6 +132,9 @@ const CONTEXT_KEYS = [
 
 /** Contexte utile : première clé connue renseignée, jamais le payload brut. */
 export function timelineEventContext(event: TimelineEvent): string {
+  if (event.event_type === "task.linked" || event.event_type === "task.unlinked") {
+    return event.payload.kind === "related" ? "tâches associées" : "suite suggérée";
+  }
   for (const key of CONTEXT_KEYS) {
     const value: unknown = event.payload[key];
     if (typeof value === "string" && value.trim() !== "") return value.trim();

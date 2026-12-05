@@ -279,3 +279,42 @@ def test_handoff_ack_reports_sync_warnings() -> None:
         "sync_overflow:4",
         "sync_resync",
     ]
+
+
+def _linked_payload(count: int) -> dict[str, object]:
+    links = [
+        {
+            "relation": "followed_by",
+            "id": str(uuid.uuid4()),
+            "title": f"Suite numero {index} de la tache principale du projet",
+            "status": "created",
+            "in_context": None,
+        }
+        for index in range(count)
+    ]
+    related_id = str(uuid.uuid4())
+    links[0] = {"relation": "related", "id": related_id, "in_context": "related_tasks"}
+    return {
+        "task": {"id": "t", "status": "in_progress", "version": 1},
+        "session": {"id": "s"},
+        "prepared_context": {
+            "task": {"id": "t", "description": "x" * 1500, "links": links},
+            "related_tasks": [{"id": related_id, "links": [{"relation": "related", "id": "t"}]}],
+            "returned": {"task_links": count + 1, "related_tasks": 1},
+        },
+    }
+
+
+@pytest.mark.parametrize("max_chars", [2_000, 3_000])
+def test_task_links_are_trimmed_before_the_context_is_lost(max_chars: int) -> None:
+    result = fit_start_work(_linked_payload(10), max_chars)
+
+    assert rendered_chars(result) <= max_chars
+    context = result["prepared_context"]
+    links = context["task"].get("links", [])
+    assert context["task"]["description"]
+    holders = [context["task"], *context["related_tasks"]]
+    remaining = sum(len(holder.get("links", [])) for holder in holders)
+    assert len(context["related_tasks"]) == 1
+    assert context["returned"]["task_links"] == remaining == len(links)
+    assert context["omitted_for_budget"]["task_links"] == 11 - remaining

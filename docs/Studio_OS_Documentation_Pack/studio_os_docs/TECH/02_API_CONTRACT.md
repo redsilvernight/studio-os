@@ -487,6 +487,20 @@ public de bootstrap, pas de secret d'environnement dedie.
   depuis le retrait MCP de `studio_release_task` (DEC-0186), pour un role
   privilegie de liberer le claim de tache d'une autre machine.
 
+#### Liens entre taches (additif, migration 0061)
+- GET /tasks/{id}/links — liens touchant la tache, dans les deux sens (`TaskLink[]`).
+- POST /tasks/{id}/links `{to_task_id, kind=follows, provenance}` — `follows` :
+  `{id}` est une suite suggeree de `to_task_id` ; `related` : non oriente (range
+  dans l'ordre canonique des UUID). Jamais bloquant : aucun effet sur statut,
+  claim ou admission. Idempotence naturelle sur `(from, to, kind)`, sans
+  `Idempotency-Key` : `201` a la creation, `200` sur le lien existant. Erreurs :
+  `422 self_link`, `422 cross_project_link`, `409 dependency_cycle` (champ
+  `cycle`, `follows` seulement), `409 actor_not_owned`, `404` tache inconnue,
+  `403` projet inaccessible.
+- DELETE /tasks/{id}/links/{other_task_id}?kind=follows — `204`, aussi si le
+  lien est absent. Pour `follows`, `{id}` doit etre la suite ; `kind` doit etre
+  celui du lien. Evenements emis seulement quand une ligne change.
+
 ### Sessions
 - POST /sessions
 - PATCH /sessions/{id}/end
@@ -540,7 +554,9 @@ public de bootstrap, pas de secret d'environnement dedie.
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
   l'etape courante de la roadmap, dans l'ordre deterministe du service (pas
-  l'ordre de la base) (`why` `active_roadmap`), puis les autres taches non
+  l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
+  et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
+  additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
   (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni

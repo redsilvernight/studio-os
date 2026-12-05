@@ -100,6 +100,13 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ),
     ("POST", "/api/v1/tasks"): (Probe("/api/v1/tasks", {"project_id": "{pid}", "title": "x"}),),
     ("GET", "/api/v1/tasks/{task_id}"): (Probe("/api/v1/tasks/{task}"),),
+    ("GET", "/api/v1/tasks/{task_id}/links"): (Probe("/api/v1/tasks/{task}/links"),),
+    ("POST", "/api/v1/tasks/{task_id}/links"): (
+        Probe("/api/v1/tasks/{task}/links", {"to_task_id": "{task}"}),
+    ),
+    ("DELETE", "/api/v1/tasks/{task_id}/links/{other_task_id}"): (
+        Probe("/api/v1/tasks/{task}/links/{task}"),
+    ),
     ("GET", "/api/v1/tasks/{task_id}/eligible-machines"): (
         Probe("/api/v1/tasks/{task}/eligible-machines"),
     ),
