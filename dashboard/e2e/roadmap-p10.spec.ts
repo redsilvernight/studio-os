@@ -203,6 +203,7 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
         (window as unknown as { __printed: number }).__printed += 1;
       };
     });
+    await page.locator("[data-roadmap-more] summary").click();
     await page.getByRole("button", { name: "Exporter en PDF" }).click();
     expect(await page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
     expect(serverPdf).toBe(0);

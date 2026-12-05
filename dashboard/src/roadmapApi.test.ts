@@ -52,6 +52,7 @@ const DETAIL = {
           phase_id: "ph1",
           key: "P0.1",
           position: 0,
+          version: 9,
           title: "Step",
           state: "done",
           available: true,
@@ -374,5 +375,22 @@ describe("createApiRoadmapDataSource.assignRoadmap", () => {
       body: { assignee_user_id: "u1", expected_version: 7 },
     });
     expect(updated.assignee_user_id).toBe("u1");
+  });
+});
+
+describe("createApiRoadmapDataSource.setStepCriteria", () => {
+  it("envoie la liste cochée gardée par la version de l'étape", async () => {
+    const PATCH = vi.fn(async () => ({ data: DETAIL, response: { ok: true, status: 200 } }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), PATCH } as never));
+    const view = toViewRoadmap(DETAIL as never);
+    const step = view.phases![0]!.steps![0]!;
+    await source.setStepCriteria!(view, step, [0, 2]);
+    expect(PATCH).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/steps/{step_key}/progress", {
+      params: {
+        path: { roadmap_id: DETAIL.id, step_key: step.key },
+        header: { "If-Match-Version": 9 },
+      },
+      body: { criteria_checked: [0, 2], clear_state_override: false },
+    });
   });
 });

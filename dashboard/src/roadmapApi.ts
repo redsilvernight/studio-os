@@ -54,6 +54,7 @@ export function toViewStep(step: ApiStep): RoadmapStep {
     phase_id: step.phase_id,
     key: step.key,
     position: step.position,
+    version: step.version,
     title: step.title,
     objective: step.objective ?? null,
     context: step.context ?? null,
@@ -297,6 +298,21 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
         }),
       );
       return toViewRoadmap(assigned);
+    },
+
+    async setStepCriteria(roadmap: Roadmap, step: RoadmapStep, checked: number[]): Promise<Roadmap> {
+      const expectedVersion = step.version ?? roadmap.version;
+      if (expectedVersion === undefined) throw new Error("Version inconnue : rechargez le plan");
+      const updated = await unwrap(
+        client.PATCH("/api/v1/roadmaps/{roadmap_id}/steps/{step_key}/progress", {
+          params: {
+            path: { roadmap_id: roadmap.id, step_key: step.key },
+            header: { "If-Match-Version": expectedVersion },
+          },
+          body: { criteria_checked: checked, clear_state_override: false },
+        }),
+      );
+      return toViewRoadmap(updated);
     },
 
     async replaceDocument(projectId: string, document: RoadmapDocument): Promise<Roadmap> {

@@ -5,6 +5,25 @@
   overflow-wrap: anywhere;
 }
 
+/* Données techniques (clé, identifiant, état dérivé) : Expert seulement. */
+.roadmap-expert-only {
+  display: none !important;
+}
+
+[data-ui-mode="expert"] .roadmap-expert-only {
+  display: inline !important;
+}
+
+[data-ui-mode="expert"] details.roadmap-expert-only {
+  display: block !important;
+}
+
+.roadmap-tech-path {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+  overflow-wrap: anywhere;
+}
+
 .roadmap-view :where(header, section, aside, main, nav, fieldset, summary, dl, li, .roadmap-criteria li > span) {
   min-width: 0;
 }
@@ -687,6 +706,122 @@
   min-width: 0;
   max-width: 100%;
   flex: 1 1 280px;
+}
+
+.roadmap-plans-summary {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.roadmap-plan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--ds-space-3);
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.roadmap-plan-card {
+  display: grid;
+  gap: var(--ds-space-2);
+  justify-items: start;
+  min-width: 0;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.roadmap-plan-card:hover,
+.roadmap-plan-card:focus-visible {
+  border-color: var(--ds-action);
+}
+
+.roadmap-plan-card.is-current {
+  border-color: var(--ds-action);
+  box-shadow: 0 0 0 1px var(--ds-action);
+}
+
+.roadmap-plan-card-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.roadmap-plan-card-hint {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+/* Menu « Plus » : actions rares et formats, sans fenêtre native. */
+.roadmap-more {
+  position: relative;
+}
+
+.roadmap-more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.roadmap-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.roadmap-more-menu {
+  position: absolute;
+  right: 0;
+  z-index: var(--ds-z-raised);
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 240px;
+  margin-top: var(--ds-space-2);
+  padding: var(--ds-space-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-lg);
+}
+
+.roadmap-more-menu .ds-btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.roadmap-planned {
+  border-top: 1px solid var(--ds-warning-border);
+  padding-top: var(--ds-space-3);
+}
+
+.roadmap-planned > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.roadmap-planned .roadmap-detail-list {
+  margin-top: var(--ds-space-3);
+}
+
+.roadmap-current-title {
+  margin-top: var(--ds-space-2);
+}
+
+.roadmap-criteria--checkable li {
+  align-items: center;
+}
+
+.roadmap-criterion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  cursor: pointer;
+}
+
+.roadmap-criterion input {
+  margin-top: 0.15em;
+  flex-shrink: 0;
 }
 
 /* P05-roadmaps : vue recentrée sur l'étape courante (bandeau, héros, repliés). */
