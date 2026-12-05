@@ -23,6 +23,7 @@ import type {
   RoadmapDocument,
   RoadmapLifecycleTransition,
   RoadmapListItem,
+  RoadmapMember,
   RoadmapPendingProposal,
   RoadmapPhase,
   RoadmapReviewDecision,
@@ -49,6 +50,10 @@ export interface RoadmapViewContext {
   roadmapId?: string;
   /** Show lifecycle actions (admin/developer identity from `/auth/me`); omitted = demo sources only. */
   canManageLifecycle?: boolean;
+  /** Studio members the plan can be attributed to; empty or omitted = no attribution field. */
+  members?: RoadmapMember[];
+  /** Signed-in user: their plans are listed first. */
+  currentUserId?: string;
   /** Canonical API client; set it to offer the admission panel on an active roadmap in execution mode. */
   client?: StudioClient;
 }
@@ -435,30 +440,77 @@ export function roadmapPrintHtml(roadmap: Roadmap): string {
     `<dl><div><dt>Statut</dt><dd>${esc(STATUS_LABELS[roadmap.status])}</dd></div><div><dt>Progression</dt><dd>${roadmapProgress} %</dd></div><div><dt>Phases</dt><dd>${phases.length}</dd></div></dl></header>${phaseSections || `<p>Aucune phase.</p>`}</section>`;
 }
 
+export interface RoadmapPeople {
+  members: RoadmapMember[];
+  currentUserId?: string;
+}
+
+const NOBODY: RoadmapPeople = { members: [] };
+
+function assigneeName(userId: string, people: RoadmapPeople): string {
+  if (userId === people.currentUserId) return "vous";
+  return people.members.find((member) => member.id === userId)?.name ?? "un autre membre";
+}
+
+function assigneeSuffix(item: RoadmapListItem, people: RoadmapPeople): string {
+  return item.assignee_user_id ? ` — attribué à ${assigneeName(item.assignee_user_id, people)}` : "";
+}
+
+/** The signed-in user's plans first, the others in their original order. */
+function mineFirst(roadmaps: RoadmapListItem[], currentUserId: string | undefined): RoadmapListItem[] {
+  if (currentUserId === undefined) return roadmaps;
+  const rank = (item: RoadmapListItem): number => (item.assignee_user_id === currentUserId ? 0 : 1);
+  return [...roadmaps].sort((a, b) => rank(a) - rank(b));
+}
+
+const ASSIGN_ERROR_TOAST_MS = 10_000;
+
+function assignFailureMessage(error: unknown): string {
+  if (error instanceof ApiError && error.errorCode === "reference_not_found") return "Cette personne n'a pas accès à ce projet.";
+  return describeError(error);
+}
+
+/** Optional "Attribué à" field of the selected plan; read-only without the right or once finished. */
+function assigneeHtml(roadmap: Roadmap, people: RoadmapPeople, canAssign: boolean): string {
+  const assignee = roadmap.assignee_user_id ?? null;
+  if (!canAssign || people.members.length === 0 || roadmap.status === "completed" || roadmap.status === "archived") {
+    return assignee === null ? "" : `<p class="roadmap-assignee">Attribué à ${esc(assigneeName(assignee, people))}</p>`;
+  }
+  const known = assignee === null || people.members.some((member) => member.id === assignee);
+  const members = known ? people.members : [...people.members, { id: assignee, name: "un autre membre" }];
+  const options = members
+    .map((member) => `<option value="${esc(member.id)}"${member.id === assignee ? " selected" : ""}>${esc(member.name)}</option>`)
+    .join("");
+  return `<form class="roadmap-assignee roadmap-no-print" data-roadmap-assignee-form><label for="roadmap-assignee">Attribué à <span class="ds-list-sub">(facultatif)</span></label>` +
+    `<select id="roadmap-assignee" data-roadmap-assignee><option value="">Personne</option>${options}</select>` +
+    `<button id="roadmap-assignee-save" class="ds-btn ds-btn--sm" type="submit">Enregistrer</button></form>`;
+}
+
 /** Every active plan, listed as soon as there are several: none is implied. */
-function activePlansHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[]): string {
+function activePlansHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: RoadmapPeople): string {
   const active = roadmaps.filter((item) => item.status === "active");
   if (active.length < 2) return "";
   const links = active
     .map((item) => {
       const current = item.id === roadmap.id ? ' aria-current="page"' : "";
-      return `<li><a href="#/projets/${esc(roadmap.project_id)}/plan/${esc(item.id)}"${current}>${esc(item.title)}</a></li>`;
+      return `<li><a href="#/projets/${esc(roadmap.project_id)}/plan/${esc(item.id)}"${current}>${esc(item.title)}</a>${esc(assigneeSuffix(item, people))}</li>`;
     })
     .join("");
   return `<div class="roadmap-active-plans"><span id="roadmap-active-label">Plans actifs (${active.length})</span><ul aria-labelledby="roadmap-active-label">${links}</ul></div>`;
 }
 
-export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[]): string {
+export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: RoadmapPeople = NOBODY): string {
   if (roadmaps.length < 2) return "";
-  const options = roadmaps
+  const sorted = mineFirst(roadmaps, people.currentUserId);
+  const options = sorted
     .map((item) => {
       const current = item.id === roadmap.id ? " selected" : "";
       const progress = item.progress ?? (item.id === roadmap.id ? roadmap.progress : undefined);
-      const label = `${item.title} — ${STATUS_LABELS[item.status]} — ${progress === undefined ? "progression non renseignée" : `${percent(progress.ratio)} %`}`;
+      const label = `${item.title} — ${STATUS_LABELS[item.status]} — ${progress === undefined ? "progression non renseignée" : `${percent(progress.ratio)} %`}${assigneeSuffix(item, people)}`;
       return `<option value="${esc(item.id)}"${current}>${esc(label)}</option>`;
     })
     .join("");
-  return `<nav class="roadmap-switcher roadmap-no-print" aria-label="Plans du projet">${activePlansHtml(roadmap, roadmaps)}<label for="roadmap-select">Plan à consulter</label>` +
+  return `<nav class="roadmap-switcher roadmap-no-print" aria-label="Plans du projet">${activePlansHtml(roadmap, sorted, people)}<label for="roadmap-select">Plan à consulter</label>` +
     `<select id="roadmap-select" data-roadmap-select>${options}</select></nav>`;
 }
 
@@ -471,6 +523,7 @@ export function roadmapShellHtml(
   roadmaps: RoadmapListItem[] = [],
   lifecycle: RoadmapLifecycleView = { allowed: false },
   reviewErrorHtml: string | null = null,
+  people: RoadmapPeople = NOBODY,
 ): string {
   const progress = percent(roadmap.progress?.ratio);
   const plan = mode === "plan" ? roadmapPlanHtml(roadmap, selectedKey) : roadmapExecutionHtml(roadmap, selectedKey);
@@ -480,11 +533,11 @@ export function roadmapShellHtml(
     : "";
   return `<div class="roadmap-view">${roadmapPrintHtml(roadmap)}` +
     demoNote +
-    roadmapSwitcherHtml(roadmap, roadmaps) +
+    roadmapSwitcherHtml(roadmap, roadmaps, people) +
     roadmapProposalsHtml(roadmap, proposal, reviewErrorHtml) +
     roadmapLifecycleHtml(roadmap, lifecycle) +
     `<header class="roadmap-header"><div><div class="roadmap-title-line"><h2>${esc(roadmap.title)}</h2>${dsBadge(STATUS_LABELS[roadmap.status], statusTone(roadmap.status))}</div>` +
-    `<p>${esc(roadmap.objective?.trim() || "Plan du projet")}</p>${dsProgress(progress, 100, `${progress} % du plan terminé`)}</div>` +
+    `<p>${esc(roadmap.objective?.trim() || "Plan du projet")}</p>${dsProgress(progress, 100, `${progress} % du plan terminé`)}${assigneeHtml(roadmap, people, lifecycle.allowed)}</div>` +
     `<div class="roadmap-actions roadmap-no-print">${lifecycleButtonsHtml(roadmap, lifecycle)}<button class="ds-btn" type="button" data-edit-roadmap>Modifier le plan</button><button class="ds-btn" type="button" data-import-json>Importer un plan (JSON)</button><button class="ds-btn" type="button" data-export-json>Exporter le plan (JSON)</button><button class="ds-btn ds-btn--primary" type="button" data-export-pdf>Exporter en PDF</button></div></header>` +
     `<input class="ds-sr-only" type="file" accept="application/json,.json" aria-label="Choisir un fichier Roadmap JSON" data-import-file>` +
     `<div class="roadmap-reading-tabs roadmap-no-print" role="tablist" aria-label="Lecture de la roadmap"><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "execution"}" data-mode="execution">Exécution</button><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "plan"}" data-mode="plan">Plan</button></div>` +
@@ -682,6 +735,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       roadmaps,
       { allowed: canManage, pending: pendingLifecycle, errorHtml: lifecycleErrorHtml },
       reviewErrorHtml,
+      { members: ctx.members ?? [], currentUserId: ctx.currentUserId },
     );
     root.querySelectorAll<HTMLDetailsElement>("[data-done-phase]").forEach((details) => {
       details.open = expandedPhases.has(details.dataset.donePhase!);
@@ -772,6 +826,30 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     root.querySelector<HTMLSelectElement>("[data-roadmap-select]")?.addEventListener("change", (event) => {
       const id = (event.currentTarget as HTMLSelectElement).value;
       if (roadmaps.some((item) => item.id === id)) window.location.hash = `#/projets/${ctx.projectId}/plan/${id}`;
+    });
+    root.querySelector<HTMLFormElement>("[data-roadmap-assignee-form]")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget as HTMLFormElement;
+      const field = form.querySelector<HTMLSelectElement>("[data-roadmap-assignee]");
+      if (field === null || field.disabled || roadmap === null || ctx.dataSource.assignRoadmap === undefined) return;
+      if (field.value === (roadmap.assignee_user_id ?? "")) return;
+      field.disabled = true;
+      let failure: unknown = null;
+      try {
+        roadmap = await ctx.dataSource.assignRoadmap(roadmap, field.value === "" ? null : field.value);
+      } catch (error) {
+        failure = error;
+        try {
+          roadmap = (await ctx.dataSource.load(ctx.projectId, roadmap.id)) ?? roadmap;
+        } catch {
+          /* the previous plan stays on screen */
+        }
+      }
+      await refreshRoadmaps();
+      paint();
+      if (failure === null) dsNotify("Attribution enregistrée.", "success");
+      else dsNotify(`Attribution refusée. ${assignFailureMessage(failure)}`, "danger", ASSIGN_ERROR_TOAST_MS);
+      root.querySelector<HTMLElement>("[data-roadmap-assignee]")?.focus();
     });
     root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((button) => button.addEventListener("click", () => {
       mode = button.dataset.mode === "execution" ? "execution" : "plan";

@@ -917,6 +917,8 @@ Nouveau domaine additif ; **aucune colonne `roadmap_id` sur `tasks`**. Tables :
   un projet (DEC-0453, remplace la regle « une seule active » de DEC-0084 §8) :
   la migration `0062` supprime l'index unique partiel d'origine. Son
   downgrade echoue sans rien modifier tant qu'un projet a plus d'une roadmap `active`.
+  `assignee_user_id` (FK User nullable, `ON DELETE SET NULL`, migration `0063`) :
+  attribution facultative (T5), sans effet sur les droits.
 - `roadmap_phases` / `roadmap_steps` : `id`, `roadmap_id`, (`phase_id`), `key`
   (unique par roadmap), `position`, champs de `PhaseContent`/`StepContent`,
   `state_override` (`done|skipped|null`) + `state_override_reason`,

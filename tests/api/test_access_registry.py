@@ -552,6 +552,9 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ("POST", "/api/v1/roadmaps/{roadmap_id}/transitions"): (
         Probe(_RM + "/transitions", {"transition": "submit", "expected_version": 1}),
     ),
+    ("PUT", "/api/v1/roadmaps/{roadmap_id}/assignee"): (
+        Probe(_RM + "/assignee", {"assignee_user_id": None, "expected_version": 1}),
+    ),
     ("GET", "/api/v1/roadmaps/{roadmap_id}/export"): (Probe(_RM + "/export"),),
     ("GET", "/api/v1/roadmaps/{roadmap_id}/revisions"): (Probe(_RM + "/revisions"),),
     ("GET", "/api/v1/roadmaps/{roadmap_id}/revisions/{revision_no}"): (

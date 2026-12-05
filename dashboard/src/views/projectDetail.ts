@@ -40,6 +40,7 @@ import { renderMissionInto, type LiveState } from "./mission";
 import { costValueHtml, renderProjectUsageInto, usageSince } from "./usage";
 import { renderTasksInto } from "./tasks";
 import { isRoadmapManagerRole, renderRoadmapInto } from "./roadmap";
+import { listAssignableMembers } from "../roadmapApi";
 import "./projectDetail.css";
 import { sfx } from "../format";
 
@@ -741,14 +742,16 @@ export async function renderProjectDetail(
       panel.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Plan indisponible.</strong> La source de données n'est pas configurée.</div>`;
       return;
     }
-    const canManageLifecycle =
-      ctx.roadmapDataSource.demo === true || isRoadmapManagerRole((await fetchIdentity(ctx.client))?.role ?? null);
+    const [identity, members] = await Promise.all([fetchIdentity(ctx.client), listAssignableMembers(ctx.client)]);
+    const canManageLifecycle = ctx.roadmapDataSource.demo === true || isRoadmapManagerRole(identity?.role ?? null);
     await renderRoadmapInto(panel, {
       dataSource: ctx.roadmapDataSource,
       projectId: project.id,
       projectName: project.name,
       roadmapId,
       canManageLifecycle,
+      members,
+      currentUserId: identity?.user_id,
       client: ctx.client,
     });
     return;

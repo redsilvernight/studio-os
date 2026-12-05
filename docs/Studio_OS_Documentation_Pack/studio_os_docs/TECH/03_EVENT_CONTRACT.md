@@ -72,7 +72,10 @@ transfer.created, transfer.uploading, transfer.ready, transfer.downloaded, trans
 
 library.version.created, library.version.activated, library.resource.deprecated, library.lock.set, library.lock.released
 
-roadmap.created, roadmap.updated, roadmap.proposed, roadmap.approved, roadmap.changes_requested, roadmap.rejected, roadmap.activated, roadmap.completed, roadmap.archived, roadmap.hydrated
+roadmap.created, roadmap.updated, roadmap.proposed, roadmap.approved, roadmap.changes_requested, roadmap.rejected, roadmap.activated, roadmap.completed, roadmap.archived, roadmap.hydrated, roadmap.assigned
+
+`roadmap.assigned` (additif, T5) : `payload` = `roadmap_id`, `revision_no`, `status`,
+`assignee_user_id` (`null` = attribution retiree).
 
 marketing.candidate.created, marketing.post.published
 

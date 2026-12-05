@@ -546,6 +546,7 @@ def _summary_fields(tree: RoadmapTree, progress: Progress, current: str | None) 
         "progress": progress,
         "current_step_key": current,
         "provenance": provenance_view(roadmap),
+        "assignee_user_id": roadmap.assignee_user_id,
     }
 
 

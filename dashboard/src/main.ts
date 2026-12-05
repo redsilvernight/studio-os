@@ -306,7 +306,10 @@ async function render(): Promise<void> {
   if (old === null) return;
   staging.id = "view";
   staging.tabIndex = -1;
+  // Un re-rendu temps réel rend le focus au champ qui l'avait (même id).
+  const focusedId = old.contains(document.activeElement) ? (document.activeElement?.id ?? "") : "";
   old.replaceWith(staging);
+  if (focusedId !== "" && focusedId !== "view") document.getElementById(focusedId)?.focus({ preventScroll: true });
   paintNavAndConnection(route, authed);
   paintShellStatus(document);
   void syncSuspendedBanner(baseUrl, authed, route.name === "studioSuspended");

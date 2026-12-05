@@ -53,6 +53,14 @@ Une Task existe indépendamment de toute roadmap ; supprimer un lien ne supprime
 
 ## 4. Contexte (`studio_prepare_context`)
 
+Un plan peut être attribué à un utilisateur (facultatif ; `admin`/`developer`, jamais un
+agent ; `PUT /roadmaps/{id}/assignee`). Sont alors détaillés le plan de la tâche en cours,
+puis les plans actifs attribués à l'utilisateur (pour un agent : l'utilisateur du compte), à
+défaut les actifs non attribués ; ceux des autres ne sont que référencés. L'attribution
+n'ouvre ni ne ferme aucun droit. Si tous les plans actifs sont attribués à d'autres et
+qu'aucun ne porte la tâche, aucun n'est détaillé : seul l'aperçu les cite. Retirer
+l'accès d'une personne ne retire pas ses attributions : réattribuer le plan.
+
 Un agent, quel qu'il soit, reprend le travail par **un seul appel** borné. Avec une
 roadmap `active`, il reçoit : la phase et l'étape courantes, ses critères restants, ses
 Tasks liées, les blockers, les prochaines étapes (≤ 5) — jamais la roadmap entière. Sans

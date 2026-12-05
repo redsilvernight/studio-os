@@ -336,8 +336,8 @@ describe("createApiRoadmapDataSource with a targeted roadmap", () => {
     const GET = vi.fn().mockResolvedValue(ok([SUMMARY, PROPOSED]));
     const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), GET }));
     await expect(source.listRoadmaps?.("p1")).resolves.toEqual([
-      { id: "r1", title: "Plan", status: "active", progress: SUMMARY.progress },
-      { id: "r9", title: "Bootstrap", status: "proposed", progress: PROPOSED.progress },
+      { id: "r1", title: "Plan", status: "active", progress: SUMMARY.progress, assignee_user_id: null },
+      { id: "r9", title: "Bootstrap", status: "proposed", progress: PROPOSED.progress, assignee_user_id: null },
     ]);
   });
 
@@ -361,5 +361,18 @@ describe("createApiRoadmapDataSource with a targeted roadmap", () => {
       "/api/v1/roadmaps/{roadmap_id}/transitions",
       expect.objectContaining({ params: { path: { roadmap_id: "r9" } } }),
     );
+  });
+});
+
+describe("createApiRoadmapDataSource.assignRoadmap", () => {
+  it("sends the assignee guarded by the read version", async () => {
+    const PUT = vi.fn(async () => ({ data: { ...DETAIL, assignee_user_id: "u1", version: 8 }, response: { ok: true, status: 200 } }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), PUT } as never));
+    const updated = await source.assignRoadmap!(toViewRoadmap({ ...DETAIL, version: 7 } as never), "u1");
+    expect(PUT).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/assignee", {
+      params: { path: { roadmap_id: DETAIL.id } },
+      body: { assignee_user_id: "u1", expected_version: 7 },
+    });
+    expect(updated.assignee_user_id).toBe("u1");
   });
 });

@@ -12,6 +12,7 @@ import { ApiError, parseErrorBody } from "./api";
 import { newIdempotencyKey } from "./claimsApi";
 import type { components } from "./openapi-schema";
 import { validateRoadmapDocument } from "./roadmapFormat";
+import { resolveActiveStudioId } from "./studioContext";
 import type {
   Roadmap,
   RoadmapDataSource,
@@ -19,6 +20,7 @@ import type {
   RoadmapDocument,
   RoadmapLifecycleTransition,
   RoadmapListItem,
+  RoadmapMember,
   RoadmapPendingProposal,
   RoadmapPhase,
   RoadmapReviewDecision,
@@ -124,6 +126,7 @@ export function toViewRoadmap(roadmap: ApiRoadmap): Roadmap {
     version: roadmap.version,
     context: roadmap.context ?? null,
     metadata: { ...(roadmap.metadata ?? {}) },
+    assignee_user_id: roadmap.assignee_user_id ?? null,
     progress: roadmap.progress
       ? {
           done: roadmap.progress.done,
@@ -214,6 +217,24 @@ export function toApiDocument(document: RoadmapDocument): ApiDocument {
   };
 }
 
+/** Members of the active studio, readable by every member; empty when unavailable. */
+export async function listAssignableMembers(client: StudioClient): Promise<RoadmapMember[]> {
+  try {
+    const studios = await client.GET("/api/v1/studios");
+    const studioId = resolveActiveStudioId(studios.data ?? []);
+    if (studioId === null) return [];
+    const members = await client.GET("/api/v1/studios/{studio_id}/members", {
+      params: { path: { studio_id: studioId } },
+    });
+    return (members.data ?? []).map((member) => ({
+      id: member.user_id,
+      name: member.display_name || member.email || "Membre",
+    }));
+  } catch {
+    return [];
+  }
+}
+
 const LIST_PAGE = 50; // server default page
 const ACTIVE_PAGE = 100; // server maximum page
 
@@ -252,7 +273,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
   return {
     async listRoadmaps(projectId: string): Promise<RoadmapListItem[]> {
       const summaries = await listSummaries(projectId);
-      return summaries.map((summary) => ({ id: summary.id, title: summary.title, status: summary.status, progress: summary.progress }));
+      return summaries.map((summary) => ({ id: summary.id, title: summary.title, status: summary.status, progress: summary.progress, assignee_user_id: summary.assignee_user_id ?? null }));
     },
 
     async load(projectId: string, roadmapId?: string): Promise<Roadmap | null> {
@@ -265,6 +286,17 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
         summaries[0];
       if (picked === undefined) return null;
       return detail(picked.id);
+    },
+
+    async assignRoadmap(roadmap: Roadmap, userId: string | null): Promise<Roadmap> {
+      if (roadmap.version === undefined) throw new Error("Version inconnue : rechargez la roadmap");
+      const assigned = await unwrap(
+        client.PUT("/api/v1/roadmaps/{roadmap_id}/assignee", {
+          params: { path: { roadmap_id: roadmap.id } },
+          body: { assignee_user_id: userId, expected_version: roadmap.version },
+        }),
+      );
+      return toViewRoadmap(assigned);
     },
 
     async replaceDocument(projectId: string, document: RoadmapDocument): Promise<Roadmap> {

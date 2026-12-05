@@ -622,6 +622,22 @@
   }
 }
 
+.roadmap-assignee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.roadmap-assignee label {
+  font-weight: 600;
+}
+
+.roadmap-assignee select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .roadmap-switcher {
   display: flex;
   flex-wrap: wrap;

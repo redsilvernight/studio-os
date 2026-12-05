@@ -552,6 +552,9 @@ class RoadmapSummary(VersionedModel):
     progress: Progress
     current_step_key: str | None = None
     provenance: Provenance | None = None
+    assignee_user_id: UUID | None = None
+    """Optional user the plan is attributed to. Informative: it orders the
+    context of that user and opens or closes no right."""
 
 
 class Roadmap(RoadmapSummary):
@@ -598,6 +601,15 @@ class RoadmapUpdate(ContractModel):
     objective: str | None = Field(default=None, max_length=MAX_OBJECTIVE)
     context: str | None = Field(default=None, max_length=MAX_CONTEXT)
     metadata: BoundedMetadata | None = None
+    provenance: WriteProvenance = Field(default_factory=WriteProvenance)
+
+
+class RoadmapAssign(ContractModel):
+    """Attribute a roadmap to a user of the project, or remove the attribution
+    (`null`). Asking for the current value is a successful no-op."""
+
+    assignee_user_id: UUID | None
+    expected_version: int
     provenance: WriteProvenance = Field(default_factory=WriteProvenance)
 
 
