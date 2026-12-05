@@ -175,7 +175,8 @@ def create_server() -> MCPServer:
         description=(
             "Link two tasks of one project (never blocking). kind='follows': task_id "
             "is a suggested follow-up of to_task_id (cycle: dependency_cycle); "
-            "kind='related': undirected. remove=true deletes the link. Idempotent. "
+            "kind='related': undirected. remove=true deletes the link; repeat `kind`, "
+            "and for `follows`, `task_id` is the follow-up. Idempotent. "
             "Requires a writer role."
         ),
     )
