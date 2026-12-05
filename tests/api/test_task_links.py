@@ -175,3 +175,40 @@ async def test_follow_up_of_a_completed_task_is_proposed_first(
         ("follow-up", "linked_to_task"),
         ("newer", "project_scope"),
     ]
+
+
+async def test_context_links_are_capped_budgeted_and_referenced(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, agent: AgentModel
+) -> None:
+    root = await _task(client, auth_headers, project, "zebra groundwork")
+    twin = await _task(client, auth_headers, project, "zebra groundwork followup")
+    assert (await _link(client, auth_headers, twin["id"], root["id"])).status_code == 201
+
+    close = await _context(client, auth_headers, project, agent, root["id"])
+    assert close["task"]["links"] == [
+        {
+            "relation": "followed_by",
+            "id": twin["id"],
+            "title": None,
+            "status": None,
+            "in_context": "related_tasks",
+        }
+    ]
+
+    for index in range(11):
+        other = await _task(client, auth_headers, project, f"w{index}")
+        assert (await _link(client, auth_headers, other["id"], root["id"])).status_code == 201
+
+    capped = await _context(client, auth_headers, project, agent, root["id"])
+    assert len(capped["task"]["links"]) == 10
+    assert capped["additional_available"]["task_links"] == 2
+
+    heavy = await _task(client, auth_headers, project, "okapi")
+    for index in range(10):
+        other = await _task(client, auth_headers, project, f"{index} " + "wording " * 20)
+        assert (await _link(client, auth_headers, other["id"], heavy["id"])).status_code == 201
+
+    starved = await _context(client, auth_headers, project, agent, heavy["id"])
+    omitted = starved["omitted_for_budget"]["task_links"]
+    assert omitted >= 1
+    assert len(starved["task"].get("links", [])) == 10 - omitted
