@@ -216,9 +216,11 @@ async def studio_get_roadmap(
     """Read a project's roadmap summary and the current phase/step position.
     Several roadmaps may be active: `active` is the newest, `other_active` the
     next ones (3 detailed at most, reduced to references under a tight budget;
-    `active_count` gives the total; `status="active"` lists them all).
+    `active_count` gives the total; `status="active"` with a larger
+    `max_chars` (8000) lists them all).
     Absence of a roadmap is a normal state, not an error. `max_chars` bounds
-    the whole serialized answer; trimmed units are counted in
+    the whole serialized answer (except that `other_active` references are
+    kept even below about 1000); trimmed units are counted in
     `trimmed_for_budget`."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:

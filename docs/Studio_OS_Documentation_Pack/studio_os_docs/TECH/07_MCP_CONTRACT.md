@@ -819,9 +819,11 @@ nouveau contrat neutre `studio.initialization/v1`.
   et s'ajoutent `active_count` et `other_active` (≤ 2) ; absents sinon. Absence de roadmap =
   liste vide + position nulle (etat normal). Textes tronques (`truncated`),
   items bornes (`omitted_for_budget`). `max_chars` borne la reponse
-  serialisee complete (2026-10-31) : propositions, roadmaps, etapes a venir,
-  criteres puis objectifs sont retires ou raccourcis dans cet ordre, comptes
-  dans `trimmed_for_budget`.
+  serialisee complete (2026-10-31) : propositions, detail des `other_active`,
+  roadmaps, etapes a venir, criteres puis objectifs sont retires ou raccourcis
+  dans cet ordre, comptes dans `trimmed_for_budget`. Une entree `other_active`
+  n'est jamais retiree : elle se reduit a `roadmap_id`, `title`,
+  `current_step_key`, quitte a depasser un `max_chars` inferieur a environ 1000.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap
