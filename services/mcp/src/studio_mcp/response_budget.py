@@ -81,9 +81,7 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
         items = context.get(section)
     if not items:
         return False
-    evicted = items.pop()
-    if section == "related_tasks":
-        _forget_links(payload, context, evicted)
+    items.pop()
     returned = context.setdefault("returned", {})
     if returned.get(section):
         returned[section] -= 1
@@ -93,48 +91,22 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
     return True
 
 
-def _count_links(payload: dict[str, Any], context: dict[str, Any], dropped: int) -> None:
-    if not dropped:
-        return
-    returned = context.setdefault("returned", {})
-    returned["task_links"] = max(returned.get("task_links", 0) - dropped, 0)
-    omitted = context.setdefault("omitted_for_budget", {})
-    omitted["task_links"] = omitted.get("task_links", 0) + dropped
-    for _ in range(dropped):
-        _count(payload, "task_links")
-
-
-def _forget_links(
-    payload: dict[str, Any], context: dict[str, Any], evicted: dict[str, Any]
-) -> None:
-    """The evicted related task takes its own links with it, and the bare
-    references pointing at it elsewhere in the package."""
-    dropped = len(evicted.get("links") or [])
-    for holder in [context.get("task"), *(context.get("related_tasks") or [])]:
+def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """Related tasks lose their links before the requested task does."""
+    holders = [*reversed(context.get("related_tasks") or []), context.get("task")]
+    for holder in holders:
         if not holder or not holder.get("links"):
             continue
-        kept = [
-            link
-            for link in holder["links"]
-            if not (link.get("in_context") == "related_tasks" and link.get("id") == evicted["id"])
-        ]
-        dropped += len(holder["links"]) - len(kept)
-        if kept:
-            holder["links"] = kept
-        else:
+        holder["links"].pop()
+        if not holder["links"]:
             holder.pop("links")
-    _count_links(payload, context, dropped)
-
-
-def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
-    task = context.get("task")
-    if not task or not task.get("links"):
-        return False
-    task["links"].pop()
-    if not task["links"]:
-        task.pop("links")
-    _count_links(payload, context, 1)
-    return True
+        returned = context.setdefault("returned", {})
+        returned["task_links"] = max(returned.get("task_links", 0) - 1, 0)
+        omitted = context.setdefault("omitted_for_budget", {})
+        omitted["task_links"] = omitted.get("task_links", 0) + 1
+        _count(payload, "task_links")
+        return True
+    return False
 
 
 def _drop_context_key(payload: dict[str, Any], context: dict[str, Any], key: str) -> bool:
@@ -169,8 +141,8 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("notes"),
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
-        ctx("related_tasks"),
         lambda: _evict_task_link(payload, context),
+        ctx("related_tasks"),
         ctx("decisions"),
         lambda: _evict_list(payload, payload, "candidates"),
         ctx("claims"),

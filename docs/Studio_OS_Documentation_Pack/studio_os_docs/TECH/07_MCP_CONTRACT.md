@@ -196,8 +196,9 @@ agent_id?)` : memes regles et codes que `TECH/02_API_CONTRACT.md`. Reponse
 listes autorisees des lancements.
 Contexte (`studio_prepare_context`) : une tache retournee qui a des liens porte
 `links` (`relation` = `follows|followed_by|related`, `id`, `title` et `status`
-ou `in_context`), champ absent sinon ; au plus 10 par tache et 10 % de
-`max_chars` pour les titres, compteurs `task_links`. Candidats : une tache non
+ou `in_context`), champ absent sinon ; les champs sans valeur sont omis ; au plus 10 par tache et 10 % de
+`max_chars` pour les identifiants et titres (references comprises) ;
+`studio_start_work` retire les liens avant toute tache associee, compteurs `task_links`. Candidats : une tache non
 reclamee qui `follows` une tache terminee passe avant `project_scope`, raison
 `linked_to_task`.
 

@@ -35,7 +35,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 from studio_contracts.roadmaps import (
     ContextStep,
@@ -64,7 +64,7 @@ MAX_MATCHED_TERMS_SHOWN = 5
 ROADMAP_BUDGET_SHARE = 0.25
 AIWORK_BUDGET_SHARE = 0.15
 AIWORK_LIST_CAP = 10
-# Task links: titles only, under their own ceiling.
+# Task links: identifiers and titles, under their own ceiling.
 TASK_LINKS_CAP = 10
 TASK_LINKS_BUDGET_SHARE = 0.10
 # Vault notes (P07, DEC-0187 D6): own budget ceiling, summaries only, never bodies.
@@ -109,9 +109,9 @@ class TaskLinkItem(BaseModel):
 
     relation: Literal["follows", "followed_by", "related"]
     id: uuid.UUID
-    title: str | None = None
-    status: str | None = None
-    in_context: TaskLocation | None = None
+    title: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    status: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    in_context: TaskLocation | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class TaskItem(BaseModel):

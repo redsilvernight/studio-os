@@ -243,7 +243,9 @@ async def studio_link_tasks(
 ) -> dict[str, Any]:
     """Create (or with `remove=true` delete) an optional, never blocking link
     between two tasks of one project. `follows`: `task_id` is a suggested
-    follow-up of `to_task_id`; `related`: undirected. Idempotent both ways."""
+    follow-up of `to_task_id`; `related`: undirected. Idempotent both ways.
+    To remove, repeat the link's `kind`, and for `follows` pass the follow-up
+    as `task_id` (the reverse direction answers `removed: false`)."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         source = parse_uuid(task_id, "task_id")

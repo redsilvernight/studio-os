@@ -468,12 +468,12 @@ async def _attach_task_links(
                 other = others.get(other_id)
                 if other is None:
                     continue
-                if not budget.take_whole(other.title):
-                    omitted["task_links"] = omitted.get("task_links", 0) + 1
-                    continue
                 link = TaskLinkItem(
                     relation=relation, id=other_id, title=other.title, status=other.status
                 )
+            if not budget.take_whole(f"{other_id}{link.title or ''}"):
+                omitted["task_links"] = omitted.get("task_links", 0) + 1
+                continue
             item.links.append(link)
             returned += 1
     return returned, additional

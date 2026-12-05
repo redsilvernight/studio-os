@@ -11,7 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventType
-from studio_contracts.roadmaps import find_dependency_cycle
+from studio_contracts.roadmaps import WriteProvenance, find_dependency_cycle
 from studio_contracts.task_links import (
     TaskLink,
     TaskLinkCreate,
@@ -184,11 +184,14 @@ async def delete_link(
     """Removes the link if present; `False` when there was nothing to remove."""
     source = await _writable(session, principal, task_id)
     await _lock_project(session, source.project_id)
+    provenance = await resolve_provenance(session, principal, WriteProvenance(agent_id=agent_id))
     link = await _find(session, source.id, other_task_id, kind)
     if link is None or link.project_id != source.project_id:
         return False
     await session.delete(link)
-    await _commit_link_event(session, principal, source, link, EventType.TASK_UNLINKED, agent_id)
+    await _commit_link_event(
+        session, principal, source, link, EventType.TASK_UNLINKED, provenance.agent_id
+    )
     return True
 
 

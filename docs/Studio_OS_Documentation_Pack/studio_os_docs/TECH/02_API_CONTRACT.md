@@ -498,7 +498,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   `cycle`, `follows` seulement), `409 actor_not_owned`, `404` tache inconnue,
   `403` projet inaccessible.
 - DELETE /tasks/{id}/links/{other_task_id}?kind=follows — `204`, aussi si le
-  lien est absent. Evenements emis seulement quand une ligne change.
+  lien est absent. Pour `follows`, `{id}` doit etre la suite ; `kind` doit etre
+  celui du lien. Evenements emis seulement quand une ligne change.
 
 ### Sessions
 - POST /sessions

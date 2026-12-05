@@ -559,3 +559,12 @@ describe("workspace.css timeline responsive", () => {
     expect(css).toContain(".workspace-panel table");
   });
 });
+
+describe("liens entre tâches", () => {
+  it("nomme le type de lien plutôt que le statut brut", () => {
+    for (const [kind, label] of [["follows", "suite suggérée"], ["related", "tâches associées"]]) {
+      const linked = event({ event_type: "task.linked", payload: { kind, status: "created" } });
+      expect(timelineEventContext(linked)).toBe(label);
+    }
+  });
+});

@@ -313,7 +313,8 @@ def test_task_links_are_trimmed_before_the_context_is_lost(max_chars: int) -> No
     context = result["prepared_context"]
     links = context["task"].get("links", [])
     assert context["task"]["description"]
-    assert context["related_tasks"] == []
-    assert all(link.get("in_context") != "related_tasks" for link in links)
-    assert context["returned"]["task_links"] == len(links)
-    assert context["omitted_for_budget"]["task_links"] == 11 - len(links)
+    holders = [context["task"], *context["related_tasks"]]
+    remaining = sum(len(holder.get("links", [])) for holder in holders)
+    assert len(context["related_tasks"]) == 1
+    assert context["returned"]["task_links"] == remaining == len(links)
+    assert context["omitted_for_budget"]["task_links"] == 11 - remaining

@@ -132,6 +132,9 @@ const CONTEXT_KEYS = [
 
 /** Contexte utile : première clé connue renseignée, jamais le payload brut. */
 export function timelineEventContext(event: TimelineEvent): string {
+  if (event.event_type === "task.linked" || event.event_type === "task.unlinked") {
+    return event.payload.kind === "related" ? "tâches associées" : "suite suggérée";
+  }
   for (const key of CONTEXT_KEYS) {
     const value: unknown = event.payload[key];
     if (typeof value === "string" && value.trim() !== "") return value.trim();

@@ -57,6 +57,8 @@ async def test_create_and_delete_are_idempotent_and_emit_once(
         assert (await client.delete(url, headers=auth_headers)).status_code == 204
     listed = await client.get(f"/api/v1/tasks/{first['id']}/links", headers=auth_headers)
     assert listed.json() == []
+    reverse = f"/api/v1/tasks/{first['id']}/links/{second['id']}?kind=follows"
+    assert (await client.delete(reverse, headers=auth_headers)).status_code == 204
 
     events = await _events(client, auth_headers, project)
     assert sorted(events) == ["task.linked", "task.unlinked"]
@@ -142,7 +144,6 @@ async def test_context_carries_links_only_when_present(
             "id": following["id"],
             "title": "unrelated wording",
             "status": "created",
-            "in_context": None,
         }
     ]
     assert linked["returned"]["task_links"] == 1
@@ -189,8 +190,6 @@ async def test_context_links_are_capped_budgeted_and_referenced(
         {
             "relation": "followed_by",
             "id": twin["id"],
-            "title": None,
-            "status": None,
             "in_context": "related_tasks",
         }
     ]
@@ -212,3 +211,33 @@ async def test_context_links_are_capped_budgeted_and_referenced(
     omitted = starved["omitted_for_budget"]["task_links"]
     assert omitted >= 1
     assert len(starved["task"].get("links", [])) == 10 - omitted
+
+
+async def test_references_between_returned_tasks_are_budgeted(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, agent: AgentModel
+) -> None:
+    ids = [
+        (await _task(client, auth_headers, project, f"zebra groundwork {index}"))["id"]
+        for index in range(6)
+    ]
+    for position, source in enumerate(ids):
+        for target in ids[position + 1 :]:
+            assert (await _link(client, auth_headers, source, target, "related")).status_code == 201
+
+    response = await client.post(
+        "/api/v1/start-work",
+        headers=auth_headers,
+        json={
+            "project_id": str(project.id),
+            "task_id": ids[0],
+            "agent_id": str(agent.id),
+            "limit": 5,
+            "max_chars": 1000,
+        },
+    )
+    assert response.status_code == 200, response.text
+    context = response.json()["prepared_context"]
+    packaged = [context["task"], *context.get("related_tasks", [])]
+    kept = sum(len(item.get("links", [])) for item in packaged)
+    assert context["returned"]["task_links"] == kept <= 100 // 36
+    assert context["omitted_for_budget"]["task_links"] >= 1
