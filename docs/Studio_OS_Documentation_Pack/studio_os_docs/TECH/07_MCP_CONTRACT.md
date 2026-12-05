@@ -754,6 +754,10 @@ Bloc B).
 
 Section Roadmap (P6, DEC-0088) — champs additifs, **absents** (jamais `null`)
 sans objet, donc un projet sans roadmap répond comme avant :
+- Plusieurs roadmaps `active` : au plus 3 tranches détaillées. `roadmap` porte
+  la principale (celle qui contient l'étape de la tâche demandée, sinon la plus
+  récemment créée ; DEC-0453), `other_active_roadmaps` (≤ 2, absent sinon) les suivantes ;
+  le reste n'apparaît que dans `roadmap_overview.others`, actives en tête.
 - `roadmap` : présent seulement avec une roadmap `active`. C'est un
   sur-ensemble de `RoadmapContext` (`studio.roadmap/v1`, P1 ; ne pas le
   valider en `extra="forbid"` contre le contrat de base) étendu de `status`, `objective`,
@@ -764,7 +768,7 @@ sans objet, donc un projet sans roadmap répond comme avant :
   dans le paquet). Jamais la roadmap entière : étape courante, ≤ 5 étapes
   `available` suivantes, blockers (≤ 10), Tasks liées.
 - `roadmap_overview` : autres roadmaps non archivées (`draft`, `proposed`,
-  `completed`) par référence — `counts`, `draft_pending`, `others` (≤ `limit`).
+  `completed`, et les `active` non détaillées) par référence — `counts`, `draft_pending`, `others` (≤ `limit`).
 - `unavailable` : `["roadmap"]` si la source Roadmap est illisible ; le reste du
   contexte est renvoyé normalement.
 Budget : tranche dédiée de 25 % de `max_chars` sur le même mécanisme, imputée
@@ -809,13 +813,17 @@ nouveau contrat neutre `studio.initialization/v1`.
 - `studio_get_roadmap(project_id, status?, limit, max_chars)` — lecture :
   synthese des roadmaps + phase/etape courante (premiere etape `available`),
   prochaines etapes `available`, dependances bloquantes, et `pending_proposals`
-  (revisions `proposal` `pending` de la roadmap `active`, statut de la
-  proposition). Absence de roadmap =
+  (revisions `proposal` `pending` des roadmaps `active` détaillées, statut de la
+  proposition). Avec plusieurs roadmaps `active`, `active` reste la plus récemment
+  créée (DEC-0453)
+  et s'ajoutent `active_count` et `other_active` (≤ 2) ; absents sinon. Absence de roadmap =
   liste vide + position nulle (etat normal). Textes tronques (`truncated`),
   items bornes (`omitted_for_budget`). `max_chars` borne la reponse
-  serialisee complete (2026-10-31) : propositions, roadmaps, etapes a venir,
-  criteres puis objectifs sont retires ou raccourcis dans cet ordre, comptes
-  dans `trimmed_for_budget`.
+  serialisee complete (2026-10-31) : propositions, detail des `other_active`,
+  roadmaps, etapes a venir, criteres puis objectifs sont retires ou raccourcis
+  dans cet ordre, comptes dans `trimmed_for_budget`. Une entree `other_active`
+  n'est jamais retiree : elle se reduit a `roadmap_id`, `title`,
+  `current_step_key`, quitte a depasser un `max_chars` inferieur a environ 1000.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap
@@ -850,7 +858,7 @@ nouveau contrat neutre `studio.initialization/v1`.
   d'autorite que HTTP (`draft -> proposed` et `draft -> archived` en
   ecriture simple, tout le reste en `admin`/`developer`) ; `comment`
   requis pour `request_changes`, `reject` et `reopen` ; `409
-  version_conflict` (avec `server_version`), `active_roadmap_exists`,
+  version_conflict` (avec `server_version`),
   `invalid_state` ; idempotent par `idempotency_key` ; repond le resume
   compact (statut + version).
 - `studio_preview_project_initialization(plan)` / `studio_apply_project_

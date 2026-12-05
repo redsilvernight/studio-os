@@ -1206,6 +1206,8 @@ async def prepare_project_context(
     }
     if roadmap.item is not None:
         returned["roadmap"] = 1
+    if roadmap.others:
+        returned["other_active_roadmaps"] = len(roadmap.others)
     for name, count in roadmap.additional.items():
         additional[name] = count
     # The vault counters appear only when it exposes at least one readable note:
@@ -1232,6 +1234,7 @@ async def prepare_project_context(
         ai_work=ai_work,
         active_work=ActiveWork(claims=claims),
         roadmap=roadmap.item,
+        other_active_roadmaps=roadmap.others,
         roadmap_overview=roadmap.overview,
         unavailable=unavailable_sections,
         returned=returned,

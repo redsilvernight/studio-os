@@ -478,17 +478,19 @@ async def test_direct_activation_snapshots_and_activate_twice_is_a_noop(
     assert [r.kind for r in snapshots] == ["snapshot"]
 
 
-async def test_only_one_active_roadmap_per_project(
+async def test_several_roadmaps_are_active_in_one_project(
     client: AsyncClient, auth_headers: Headers, project: ProjectModel
 ) -> None:
     first = await active_roadmap(client, auth_headers, project)
     second = await import_roadmap(client, auth_headers, project)
-    blocked = await transition(client, auth_headers, second, "activate")
-    assert blocked.status_code == 409
-    assert error(blocked)["error_code"] == "active_roadmap_exists"
-    done = await transition(client, auth_headers, first, "complete")
-    assert done.status_code == 200
-    assert (await transition(client, auth_headers, second, "activate")).status_code == 200
+    activated = await transition(client, auth_headers, second, "activate")
+    assert activated.status_code == 200, activated.text
+    listing = await client.get(
+        f"/api/v1/projects/{project.id}/roadmaps",
+        headers=auth_headers,
+        params={"status": "active"},
+    )
+    assert {item["id"] for item in listing.json()} == {first["id"], second["id"]}
 
 
 async def test_transition_authority_agent_role_writes_but_never_validates(

@@ -9,6 +9,7 @@ const roadmapFixtureProjectIds = {
   proposed: "fixture-proposed-roadmap",
   active: "fixture-active-roadmap",
   large: "fixture-large-roadmap",
+  several: "fixture-several-roadmaps",
 } as const;
 
 function project(id: string) {
@@ -129,6 +130,10 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
         phases: phases11,
       },
     ],
+    [roadmapFixtureProjectIds.several, makeRoadmap(roadmapFixtureProjectIds.several, "r-gameplay", "active", { title: "Plan gameplay" })],
+  ]);
+  const siblings = new Map<string, ApiRoadmap[]>([
+    [roadmapFixtureProjectIds.several, [makeRoadmap(roadmapFixtureProjectIds.several, "r-audio", "active", { title: "Plan audio" })]],
   ]);
   const summaryOf = (roadmap: ApiRoadmap): Record<string, unknown> => ({
     id: roadmap.id,
@@ -145,12 +150,12 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
     return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(roadmap === undefined ? [] : [summaryOf(roadmap)]),
+      body: JSON.stringify(roadmap === undefined ? [] : [roadmap, ...(siblings.get(projectId) ?? [])].map(summaryOf)),
     });
   });
   await page.route(new RegExp("/api/v1/roadmaps/[^/]+$"), (route) => {
     const roadmapId = route.request().url().split("/").pop() ?? "";
-    const found = [...served.values()].find((roadmap) => roadmap.id === roadmapId) ?? null;
+    const found = [...served.values(), ...[...siblings.values()].flat()].find((roadmap) => roadmap.id === roadmapId) ?? null;
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(found) });
   });
   await page.route(new RegExp("/api/v1/roadmaps/import"), async (route) => {
@@ -250,6 +255,19 @@ test.describe("Roadmap workspace", () => {
     expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
   });
 
+  test("plusieurs plans actifs : liste, sélection au clavier et scan axe", async ({ page }) => {
+    await openRoadmap(page, roadmapFixtureProjectIds.several);
+    const plans = page.getByRole("list", { name: /Plans actifs/ });
+    await expect(plans.getByRole("link")).toHaveCount(2);
+    await plans.getByRole("link", { name: /Plan audio/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/plan\/r-audio$/);
+    await expect(plans.getByRole("link", { name: /Plan audio/ })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toHaveCount(1);
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
+  });
+
   test("projet sans roadmap reste complet et non alarmant", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.noRoadmap);
     await expect(page.getByText("Ce projet fonctionne sans roadmap")).toBeVisible();
@@ -264,13 +282,6 @@ test.describe("Roadmap workspace", () => {
     await page.getByRole("button", { name: /^Valider/ }).click();
     await expect(page.locator("span.ds-badge", { hasText: "Active" })).toBeVisible();
     await expect(page.getByText("Décision enregistrée.")).toBeVisible();
-  });
-
-  test("approbation bloquée par une autre roadmap active : erreur visible, statut inchangé", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.proposed, { transitionFailure: { approve: "active_roadmap_exists" } });
-    await page.getByRole("button", { name: /^Valider/ }).click();
-    await expect(page.locator("[data-review-error] [role=alert]")).toContainText("déjà active");
-    await expect(page.locator("span.ds-badge", { hasText: "À examiner" })).toBeVisible();
   });
 
   test("cycle de vie : clôturer puis rouvrir avec motif obligatoire", async ({ page }) => {

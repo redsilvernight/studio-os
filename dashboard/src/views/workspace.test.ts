@@ -9,6 +9,7 @@ import {
   PROJECT_TABS_EXPERT,
   PROJECT_TABS_VISIBLE,
   currentRoadmapStep,
+  overviewSteps,
   projectAttentionItems,
   projectBlockerItems,
   projectOverviewHtml,
@@ -313,6 +314,33 @@ describe("carte « Où on en est » (progression du plan, renvoi vers le plan)",
     expect(html).toContain(`href="#/projets/${ID}/plan"`);
     expect(html).toContain("Ouvrir le plan");
     expect(html).not.toMatch(/\sstyle\s*=/i);
+  });
+
+  it("plusieurs plans actifs : une carte par plan, chacune avec son lien", async () => {
+    const roadmap = (key: string) => ({
+      status: "active",
+      current_step_key: key,
+      phases: [{ title: "P05", steps: [{ key, title: `Étape ${key}`, acceptance_criteria: ["a"], criteria_checked: [] }] }],
+    });
+    const source = {
+      listRoadmaps: async () => ["a", "b"].map((id) => ({ id, title: `Plan ${id}`, status: "active" })),
+      load: async (_project: string, id?: string) => roadmap(id ?? "none"),
+    } as never;
+    const html = projectOverviewHtml(project, calm, NOW, await overviewSteps(source, ID));
+    expect(html).toContain("Où on en est · Plan a");
+    expect(html).toContain("Étape b");
+    expect(html).toContain(`href="#/projets/${ID}/plan/b"`);
+    expect(html).not.toContain("Autres plans actifs");
+  });
+
+  it("plus de 3 plans actifs : le reste est annoncé", async () => {
+    const source = {
+      listRoadmaps: async () => ["a", "b", "c", "d", "e"].map((id) => ({ id, title: `Plan ${id}`, status: "active" })),
+      load: async () => null,
+    } as never;
+    const html = projectOverviewHtml(project, calm, NOW, await overviewSteps(source, ID));
+    expect(html).toContain("Autres plans actifs : 2");
+    expect(html).not.toContain("Plan d");
   });
 
   it("blocage visible et actionnable depuis « À débloquer »", () => {

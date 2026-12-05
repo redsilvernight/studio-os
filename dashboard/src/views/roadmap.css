@@ -630,6 +630,38 @@
   margin-bottom: var(--ds-space-4);
 }
 
+.roadmap-active-plans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.roadmap-active-plans > span {
+  font-weight: 600;
+}
+
+.roadmap-active-plans ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roadmap-active-plans a {
+  display: inline-block;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.roadmap-active-plans a[aria-current="page"] {
+  font-weight: 700;
+}
+
 .roadmap-switcher label {
   font-weight: 600;
 }

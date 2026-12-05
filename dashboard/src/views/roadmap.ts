@@ -271,8 +271,8 @@ const LIFECYCLE_LABELS: Record<RoadmapLifecycleTransition, string> = {
 };
 
 const LIFECYCLE_CONFIRM: Record<RoadmapLifecycleTransition, string> = {
-  activate: "Activer cette roadmap ? Elle devient le plan suivi du projet.",
-  complete: "Clôturer cette roadmap ? Elle passe en lecture seule et libère la place pour une autre roadmap active.",
+  activate: "Activer cette roadmap ? Elle devient un plan suivi du projet.",
+  complete: "Clôturer cette roadmap ? Elle passe en lecture seule.",
   reopen: "Rouvrir cette roadmap ? Elle redevient active. Expliquez pourquoi.",
   archive: "Archiver cette roadmap ? L'archivage est définitif.",
 };
@@ -435,6 +435,19 @@ export function roadmapPrintHtml(roadmap: Roadmap): string {
     `<dl><div><dt>Statut</dt><dd>${esc(STATUS_LABELS[roadmap.status])}</dd></div><div><dt>Progression</dt><dd>${roadmapProgress} %</dd></div><div><dt>Phases</dt><dd>${phases.length}</dd></div></dl></header>${phaseSections || `<p>Aucune phase.</p>`}</section>`;
 }
 
+/** Every active plan, listed as soon as there are several: none is implied. */
+function activePlansHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[]): string {
+  const active = roadmaps.filter((item) => item.status === "active");
+  if (active.length < 2) return "";
+  const links = active
+    .map((item) => {
+      const current = item.id === roadmap.id ? ' aria-current="page"' : "";
+      return `<li><a href="#/projets/${esc(roadmap.project_id)}/plan/${esc(item.id)}"${current}>${esc(item.title)}</a></li>`;
+    })
+    .join("");
+  return `<div class="roadmap-active-plans"><span id="roadmap-active-label">Plans actifs (${active.length})</span><ul aria-labelledby="roadmap-active-label">${links}</ul></div>`;
+}
+
 export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[]): string {
   if (roadmaps.length < 2) return "";
   const options = roadmaps
@@ -445,7 +458,7 @@ export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[
       return `<option value="${esc(item.id)}"${current}>${esc(label)}</option>`;
     })
     .join("");
-  return `<nav class="roadmap-switcher roadmap-no-print" aria-label="Plans du projet"><label for="roadmap-select">Plan à consulter</label>` +
+  return `<nav class="roadmap-switcher roadmap-no-print" aria-label="Plans du projet">${activePlansHtml(roadmap, roadmaps)}<label for="roadmap-select">Plan à consulter</label>` +
     `<select id="roadmap-select" data-roadmap-select>${options}</select></nav>`;
 }
 
@@ -825,15 +838,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         paint();
         dsNotify("Décision enregistrée.", "success");
       } catch (error) {
-        let body = esc(describeError(error));
-        if (error instanceof ApiError && error.errorCode === "active_roadmap_exists") {
-          const active = roadmaps.find((item) => item.status === "active" && item.id !== roadmap?.id);
-          const link = active === undefined
-            ? "la roadmap active"
-            : `<a href="#/projets/${esc(ctx.projectId)}/plan/${esc(active.id)}">${esc(active.title)}</a>`;
-          body = `Une autre roadmap est déjà active dans ce projet. Ouvrez ${link}, clôturez-la ou archivez-la, puis revenez approuver celle-ci. (${esc(describeError(error))})`;
-        }
-        reviewErrorHtml = errorNotice("Décision refusée.", body);
+        reviewErrorHtml = errorNotice("Décision refusée.", esc(describeError(error)));
         paint();
       }
     }));

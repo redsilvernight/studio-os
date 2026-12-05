@@ -44,6 +44,10 @@ from studio_contracts.roadmaps import (
 
 from studio_api.services.authz import Principal
 
+# shortcut: readers of the active roadmaps stop at this many per project;
+# paginate if a project ever gets close.
+ACTIVE_SCAN_LIMIT = 500
+
 
 class RoadmapServicePort(Protocol):
     """Structural contract `studio_api.services.roadmaps` satisfies.
@@ -55,6 +59,7 @@ class RoadmapServicePort(Protocol):
         principal: Principal,
         project_id: UUID,
         roadmap_status: RoadmapStatus | None = None,
+        limit: int = 50,
     ) -> list[RoadmapSummary]: ...
 
     async def get_roadmap(

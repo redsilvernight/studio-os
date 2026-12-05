@@ -1,6 +1,6 @@
 """Domain-level guarantees of the Roadmap service that HTTP-on-one-session tests
 cannot show: atomic rollback of a unit of work, and real cross-transaction races
-(separate Postgres connections) on version checks, the single active roadmap
+(separate Postgres connections) on version checks, concurrent activations of several roadmaps
 per project and hydration."""
 
 from __future__ import annotations
@@ -267,7 +267,7 @@ async def test_concurrent_patches_with_the_same_version_exactly_one_wins(
     }
 
 
-async def test_concurrent_activation_of_two_roadmaps_leaves_a_single_active_one(
+async def test_concurrent_activation_of_two_roadmaps_activates_both(
     race: tuple[AsyncClient, dict[str, str], ProjectModel],
 ) -> None:
     client, headers, project = race
@@ -283,14 +283,11 @@ async def test_concurrent_activation_of_two_roadmaps_leaves_a_single_active_one(
             for roadmap in (first, second)
         )
     )
-    codes = sorted(r.status_code for r in responses)
-    assert codes == [200, 409], [r.text for r in responses]
-    loser = next(r for r in responses if r.status_code == 409)
-    assert loser.json()["detail"]["error_code"] == "active_roadmap_exists"
+    assert [r.status_code for r in responses] == [200, 200], [r.text for r in responses]
     listing = await client.get(
         f"/api/v1/projects/{project.id}/roadmaps", headers=headers, params={"status": "active"}
     )
-    assert len(listing.json()) == 1
+    assert len(listing.json()) == 2
 
 
 async def test_concurrent_hydrations_with_distinct_keys_create_each_task_once(

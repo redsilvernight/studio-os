@@ -553,7 +553,7 @@ public de bootstrap, pas de secret d'environnement dedie.
   expirees sont closes par L2) + `touch_session` + `prepare_context`
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
-  l'etape courante de la roadmap, dans l'ordre deterministe du service (pas
+  l'etape courante de chaque roadmap `active` (alternance entre roadmaps), dans l'ordre deterministe du service (pas
   l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
   et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
   additif, liens entre taches), puis les autres taches non
@@ -1468,7 +1468,9 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `readonly` ; membership ou `admin`, DEC-0103) ; ecriture : `readonly` -> `403 forbidden`.
 - Erreurs (`{"detail": {"error_code": ...}}`, vocabulaire ferme
   `RoadmapErrorCode`) : `404 not_found|reference_not_found` ; `409
-  version_conflict|base_revision_stale|active_roadmap_exists|invalid_state|
+  version_conflict|base_revision_stale|active_roadmap_exists (deprecie, jamais
+  renvoye, retire a la version suivante : plusieurs roadmaps `active` sont admises,
+  DEC-0453)|invalid_state|
   dependency_cycle|step_has_links|duplicate_key|
   idempotency_key_payload_mismatch|actor_not_owned` ; `422
   invalid_roadmap` (document soumis ; `reason` : `duplicate_phase_key`, `duplicate_step_key`,

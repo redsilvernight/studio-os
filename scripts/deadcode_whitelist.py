@@ -371,6 +371,7 @@ _.criteria_total  # studio_contracts/project_context.py
 _.related_tasks  # studio_contracts/project_context.py
 _.active_work  # studio_contracts/project_context.py
 _.roadmap_overview  # studio_contracts/project_context.py
+_.other_active_roadmaps  # studio_contracts/project_context.py
 _.omitted_for_budget  # studio_contracts/project_context.py
 _.active_tasks  # studio_contracts/project_state.py
 _.user_display_name  # studio_contracts/projects.py
@@ -465,6 +466,7 @@ _.SHAREABLE_SUMMARY  # studio_contracts/local/publication.py
 _.REVIEW  # studio_contracts/roadmaps.py
 _.IDEMPOTENCY_KEY_PAYLOAD_MISMATCH  # studio_contracts/roadmaps.py
 _.FORBIDDEN  # studio_contracts/roadmaps.py
+_.ACTIVE_ROADMAP_EXISTS  # studio_contracts/roadmaps.py (déprécié une version, DEC-0453)
 _.AGENT_NOT_FOUND  # studio_contracts/task_launch.py
 _.UPLOADING  # studio_contracts/transfers.py
 _.DOWNLOADED  # studio_contracts/transfers.py
