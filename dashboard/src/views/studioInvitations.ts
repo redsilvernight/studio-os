@@ -277,7 +277,7 @@ export function invitationUsedHtml(studioName?: string, studioId?: string): stri
 /* Rendus                                                              */
 /* ------------------------------------------------------------------ */
 
-interface InvitePageState extends InviteDialogOptions {
+export interface InvitePageState extends InviteDialogOptions {
   studioId: string;
   invitations: StudioInvitation[];
 }
@@ -407,6 +407,34 @@ function wirePendingRows(root: HTMLElement, ctx: StudioInvitationsContext, state
         });
     });
   });
+}
+
+/**
+ * Câble une section « invitations » réutilisée hors de la page N2 (Équipe et
+ * accès) : bouton d'ouverture, formulaire, lignes en attente et plafond de
+ * places. Le serveur reste la vérité (403/409 affichés tels quels).
+ */
+export function wireInvitationSection(
+  root: HTMLElement,
+  ctx: { baseUrl: string; client?: StudioClient },
+  state: InvitePageState,
+): void {
+  const wiring: StudioInvitationsContext = { baseUrl: ctx.baseUrl, authed: true, ...(ctx.client === undefined ? {} : { client: ctx.client }) };
+  const open = root.querySelector<HTMLElement>("#invite-open");
+  if (open !== null) {
+    open.addEventListener("click", () => {
+      const body = dialogBody(root);
+      if (body !== null) {
+        body.innerHTML = inviteFormHtml({ ...state, initialEmail: "", emailError: null, full: false, mismatch: null });
+      }
+      wireInviteForm(root, wiring, state);
+      openDsDialog(root, INVITE_DIALOG_ID, open);
+    });
+  }
+  wireInviteForm(root, wiring, state);
+  wirePendingRows(root, wiring, state);
+  const capacity = root.querySelector<HTMLElement>("[data-capacity-limit]");
+  if (capacity !== null && ctx.client !== undefined) void showCapacityLimit(capacity, "members", ctx.baseUrl, ctx.client);
 }
 
 /**

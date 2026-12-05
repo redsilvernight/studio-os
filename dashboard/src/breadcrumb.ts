@@ -49,6 +49,9 @@ function crumbs(route: Route): Crumb[] {
       return [library, [LIBRARY_CRUMB[route.kind], `#/connaissances/savoir-faire/${route.kind}`], ["Fiche"]];
     case "adminMeasures": return [settings, ["Mesures"]];
     case "accounts": return [settings, ["Équipe et accès"]];
+    case "account": return [settings, ["Mon compte"]];
+    case "usage": return [settings, ["Usage"]];
+    case "privacy": return [settings, ["Confidentialité"]];
     case "machines": return [settings, ["Appareils"]];
     case "workspaces": return [settings, ["Dossiers"]];
     case "configRuntimes": return [settings, ["Moteurs IA"]];

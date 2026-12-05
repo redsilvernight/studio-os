@@ -1,34 +1,52 @@
 /**
- * Comptes (A3, TECH/02 « Administration des comptes ») — réservé au rôle admin.
+ * Équipe et accès (fiches 52/53, maquette E4).
  *
- * - Annuaire : GET /users (nom ou e-mail), avec l'état dérivé de chaque
- *   compte (en attente de vérification, actif, désactivé).
- * - Actions : désactiver (confirmation : sessions révoquées, machines
- *   bloquées), réactiver, révoquer les sessions (confirmation). Jamais sur son
- *   propre compte : le serveur refuserait (403), l'écran ne le propose pas.
- * - Accès : GET /users/{id}/memberships liste les projets accessibles ; ils se
- *   gèrent dans l'onglet Membres de chaque projet.
- * - Non-admin : note explicite, aucun appel voué au 403.
+ * Deux niveaux, servis par le même écran :
+ * - l'équipe du studio actif (GET /studios/{id}/members) : membres, rôles,
+ *   invitations en attente et retrait. Les invitations réutilisent le
+ *   dialogue de la fiche N2 (studioInvitations.ts) ; le serveur reste la
+ *   vérité (403/409 affichés tels quels).
+ * - l'annuaire de l'instance (GET /users), réservé à l'administrateur
+ *   d'instance : désactivation, réactivation, déconnexion de partout et
+ *   accès aux projets. Jamais sur son propre compte.
+ *
+ * Toute désactivation, révocation ou changement de rôle passe par la modale
+ * accessible maison (`confirmDs`), jamais par `window.confirm`.
  */
 import { ApiError, type StudioClient } from "../api";
 import { applyAccountAction, listUserMemberships, type AccountAction } from "../accountsApi";
 import { confirmDs } from "../ds/confirm";
-import { dsBadge, dsEmptyState, dsField, dsPageHeader, focusDsErrorBox, type DsTone } from "../ds/ds";
+import { dsAvatar, dsBadge, dsEmptyState, dsField, dsNotify, focusDsErrorBox, type DsTone } from "../ds/ds";
 import { fetchIdentity } from "../identityApi";
 import { searchStudioMembers, searchUsers, type DirectoryUser, type ProjectMember } from "../membersApi";
 import { describeError, esc } from "../ui";
 import { projectLabel } from "../actorNames";
 import { UI_LABEL } from "../language";
+import { getActiveStudio } from "../studioStore";
+import { studioRoleLabel } from "../studiosApi";
+import {
+  listStudioInvitations,
+  listStudioMembers,
+  removeStudioMember,
+  updateStudioMemberRole,
+  type MemberRole,
+  type StudioInvitation,
+  type StudioMember,
+} from "../studioLifecycleApi";
+import { INVITABLE_ROLES, studioSeatLimit } from "../studioLifecycleFormat";
+import { inviteDialogHtml, pendingInvitationsHtml, wireInvitationSection, type InvitePageState } from "./studioInvitations";
+import { canManageTeam, settingsPageHeader } from "./settings";
 
 export interface AccountsContext {
   client: StudioClient;
+  baseUrl: string;
   authed: boolean;
 }
 
 export const CONFIRM_DISABLE_ACCOUNT =
-  "Désactiver ce compte ? Ses sessions sont révoquées immédiatement et ses machines sont refusées jusqu'à réactivation.";
+  "Désactiver ce compte ? Ses sessions sont révoquées immédiatement et ses appareils sont refusés jusqu'à réactivation.";
 export const CONFIRM_REVOKE_SESSIONS =
-  "Révoquer toutes les sessions de ce compte ? Il devra se reconnecter ; ses machines ne sont pas touchées.";
+  "Déconnecter ce compte de partout ? Il devra se reconnecter ; ses appareils ne sont pas touchés.";
 
 const STATUS_LABEL: Record<string, { label: string; tone: DsTone }> = {
   active: { label: UI_LABEL.active, tone: "success" },
@@ -57,7 +75,7 @@ function actionsHtml(user: DirectoryUser, selfId: string | null): string {
       : `<button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-account-action="disable" data-user="${esc(user.id)}" aria-label="Désactiver ${name}">Désactiver</button>`;
   return (
     toggle +
-    ` <button type="button" class="ds-btn ds-btn--sm" data-account-action="revoke-sessions" data-user="${esc(user.id)}" aria-label="Révoquer les sessions de ${name}">Révoquer les sessions</button>` +
+    ` <button type="button" class="ds-btn ds-btn--sm" data-account-action="revoke-sessions" data-user="${esc(user.id)}" aria-label="Déconnecter ${name} de partout">Déconnecter de partout</button>` +
     ` <button type="button" class="ds-btn ds-btn--sm" data-access="${esc(user.id)}" aria-expanded="false" aria-label="Voir les accès de ${name}">Accès</button>`
   );
 }
@@ -87,18 +105,19 @@ export function membershipsHtml(memberships: ProjectMember[]): string {
 }
 
 function pageHtml(body: string): string {
-  return (
-    `<p class="ds-hero-eyebrow">Réglages / Comptes et membres</p>` +
-    dsPageHeader("Comptes", "État des comptes, sessions et accès aux projets. Les administrateurs accèdent à tous les projets.") +
-    `<nav class="tabs" aria-label="Comptes et membres"><span class="on">Comptes</span><a href="#/projets">Membres d'un projet</a></nav>` +
-    `<p class="ds-list-sub">Les accès se règlent dans l'onglet Membres de chaque projet.</p>` +
-    body
-  );
+  return settingsPageHeader("Équipe et accès", "Qui peut se connecter, avec quel rôle, sur quels projets.", "team") + body;
 }
 
+/** Non-administrateur : une note explicite, aucun appel voué au refus. */
 export function accountsRestrictedHtml(): string {
   return pageHtml(
     `<p class="ds-list-sub" role="note">La gestion des comptes est réservée au rôle admin. Demandez à un administrateur de désactiver, réactiver un compte ou de modifier ses accès.</p>`,
+  );
+}
+
+export function teamRestrictedHtml(): string {
+  return pageHtml(
+    `<p class="ds-list-sub" role="note">La gestion de l'équipe est réservée aux administrateurs du studio. Demandez au propriétaire ou à un administrateur de modifier les rôles et les invitations.</p>`,
   );
 }
 
@@ -116,38 +135,231 @@ function searchFormHtml(query: string): string {
 }
 
 const ACTION_DONE: Record<AccountAction, string> = {
-  disable: "Compte désactivé : sessions révoquées, machines bloquées.",
-  enable: "Compte réactivé : ses machines fonctionnent de nouveau ; il doit se reconnecter.",
-  "revoke-sessions": "Sessions révoquées : le compte devra se reconnecter.",
+  disable: "Compte désactivé : sessions révoquées, appareils refusés.",
+  enable: "Compte réactivé : ses appareils fonctionnent de nouveau ; il doit se reconnecter.",
+  "revoke-sessions": "Compte déconnecté de partout : il devra se reconnecter.",
 };
+
+/* ------------------------------------------------------------------ */
+/* Équipe du studio                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface StudioTeamOptions {
+  selfId: string | null;
+  canManage: boolean;
+  studioName: string;
+  seatsTotal: number;
+}
+
+function memberControlsHtml(member: StudioMember, options: StudioTeamOptions): string {
+  if (!options.canManage) return "";
+  if (member.role === "owner") return `<span class="ds-list-sub">Propriétaire</span>`;
+  if (member.user_id === options.selfId) return `<span class="ds-list-sub">Vous</span>`;
+  const roleOptions = INVITABLE_ROLES.map(
+    (role) =>
+      `<option value="${esc(role)}"${role === member.role ? " selected" : ""}>${esc(studioRoleLabel(role))}</option>`,
+  ).join("");
+  return (
+    `<select class="ds-select" data-member-role="${esc(member.user_id)}" data-current-role="${esc(member.role)}" aria-label="Rôle de ${esc(member.display_name)}">${roleOptions}</select>` +
+    ` <button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-member-remove="${esc(member.user_id)}" aria-label="Retirer ${esc(member.display_name)} du studio">Retirer</button>`
+  );
+}
+
+/** Carte « Membres du studio » + invitations en attente + dialogue d'invitation. */
+export function studioTeamHtml(
+  members: StudioMember[],
+  invitations: StudioInvitation[],
+  options: StudioTeamOptions,
+): string {
+  const count = `${members.length} sur ${options.seatsTotal} place${options.seatsTotal > 1 ? "s" : ""}`;
+  const invite =
+    options.canManage === false
+      ? ""
+      : `<div class="settings-actions"><button type="button" class="ds-btn ds-btn--primary" id="invite-open">Inviter quelqu'un</button></div>`;
+  const list =
+    members.length === 0
+      ? dsEmptyState(
+          "Vous êtes seul(e) dans ce studio",
+          "Invitez une personne par e-mail : elle choisit son mot de passe et rejoint vos projets avec le rôle que vous donnez.",
+        )
+      : `<ul class="ds-list" aria-label="Membres du studio">` +
+        members
+          .map(
+            (member) =>
+              `<li class="ds-list-item">${dsAvatar(member.display_name)}` +
+              `<div class="grow"><div class="ds-list-title">${esc(member.display_name)}${member.user_id === options.selfId ? " (vous)" : ""}</div>` +
+              `<div class="ds-list-sub">${esc(member.email)} · ${esc(studioRoleLabel(member.role))}</div></div>` +
+              `<div class="settings-actions">${memberControlsHtml(member, options)}</div></li>`,
+          )
+          .join("") +
+        `</ul>`;
+  return (
+    `<section class="ds-card" aria-label="Membres du studio">` +
+    `<header class="admin-indicator-head"><h2>Membres du studio</h2><span class="ds-list-sub">${esc(count)}</span>${invite}</header>` +
+    list +
+    `</section>` +
+    pendingInvitationsHtml(invitations) +
+    `<div data-capacity-limit></div>` +
+    inviteDialogHtml({ studioName: options.studioName, seatsUsed: members.length, seatsTotal: options.seatsTotal })
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Rendu                                                               */
+/* ------------------------------------------------------------------ */
 
 export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, query = "", notice = ""): Promise<void> {
   const identity = ctx.authed ? await fetchIdentity(ctx.client) : null;
-  if (identity === null || identity.role !== "admin") {
-    root.innerHTML = accountsRestrictedHtml();
+  if (identity === null) {
+    root.innerHTML =
+      settingsPageHeader("Équipe et accès", "", "team") +
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour consulter votre équipe et vos accès.");
     return;
   }
-  try {
-    // An admin created after migration 0048 has no `is_operator` flag: the instance
-    // directory answers 403, so fall back on the active studio's own directory.
-    const users = await searchUsers(ctx.client, query, 100).catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 403) return searchStudioMembers(ctx.client, query, 100);
-      throw error;
-    });
-    root.innerHTML = pageHtml(
-      searchFormHtml(query) +
-        `<div data-msg class="ds-list-sub" role="status">${esc(notice)}</div>` +
-        accountsTableHtml(users, identity.user_id),
-    );
-    bind(root, ctx, query);
-  } catch (error) {
-    root.innerHTML = pageHtml(
-      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Comptes indisponibles.</strong> ${esc(describeError(error))}</div>`,
-    );
+  const studio = getActiveStudio();
+  const isInstanceAdmin = identity.role === "admin";
+  const studioManager = studio !== null && canManageTeam(studio.role);
+  if (!isInstanceAdmin && !studioManager) {
+    root.innerHTML = teamRestrictedHtml();
+    return;
   }
+
+  let members: StudioMember[] = [];
+  let invitations: StudioInvitation[] = [];
+  let teamError: string | null = null;
+  if (studio !== null) {
+    const [membersResult, invitationsResult] = await Promise.allSettled([
+      listStudioMembers(ctx.baseUrl, studio.id),
+      listStudioInvitations(ctx.baseUrl, studio.id),
+    ]);
+    if (membersResult.status === "fulfilled") members = membersResult.value;
+    else teamError = describeError(membersResult.reason);
+    if (invitationsResult.status === "fulfilled") invitations = invitationsResult.value;
+  }
+
+  let users: DirectoryUser[] | null = null;
+  let usersError: string | null = null;
+  if (isInstanceAdmin) {
+    try {
+      // An admin created after migration 0048 has no `is_operator` flag: the
+      // instance directory answers 403, so fall back on the active studio's
+      // own directory.
+      users = await searchUsers(ctx.client, query, 100).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 403) return searchStudioMembers(ctx.client, query, 100);
+        throw error;
+      });
+    } catch (error) {
+      usersError = describeError(error);
+    }
+  }
+
+  const plan = studio !== null && studio.plan.trim().toLowerCase().startsWith("pro") ? "pro" : "free";
+  const team =
+    studio === null
+      ? `<p class="ds-list-sub" role="note">Aucun studio actif : choisissez un studio pour gérer son équipe.</p>`
+      : teamError !== null
+        ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Équipe indisponible.</strong> ${esc(teamError)}</div>`
+        : studioTeamHtml(members, invitations, {
+            selfId: identity.user_id,
+            canManage: studioManager,
+            studioName: studio.name,
+            seatsTotal: studioSeatLimit(plan),
+          });
+
+  const accounts =
+    isInstanceAdmin === false
+      ? ""
+      : `<section class="ds-card" aria-label="Comptes de l'instance"><header class="admin-indicator-head"><h2>Comptes de l'instance</h2><span class="ds-list-sub">Tous les comptes, tous studios confondus.</span></header>` +
+        searchFormHtml(query) +
+        `<div data-msg class="ds-list-sub" role="status">${esc(notice)}</div>` +
+        (usersError !== null
+          ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Comptes indisponibles.</strong> ${esc(usersError)}</div>`
+          : users === null
+            ? ""
+            : accountsTableHtml(users, identity.user_id)) +
+        `</section>`;
+
+  root.innerHTML = pageHtml(team + accounts);
+
+  if (studio !== null && teamError === null) {
+    const state: InvitePageState = {
+      studioId: studio.id,
+      studioName: studio.name,
+      seatsUsed: members.length,
+      seatsTotal: studioSeatLimit(plan),
+      invitations,
+    };
+    bindTeam(root, ctx, query, members, state, studioManager, studio.id);
+  }
+  if (isInstanceAdmin) bindAccounts(root, ctx, query);
 }
 
-function bind(root: HTMLElement, ctx: AccountsContext, query: string): void {
+function bindTeam(
+  root: HTMLElement,
+  ctx: AccountsContext,
+  query: string,
+  members: StudioMember[],
+  state: InvitePageState,
+  canManage: boolean,
+  studioId: string,
+): void {
+  if (!canManage) return;
+  root.querySelectorAll<HTMLSelectElement>("[data-member-role]").forEach((select) => {
+    const userId = select.dataset["memberRole"] ?? "";
+    const previous = (select.dataset["currentRole"] ?? select.value) as MemberRole;
+    select.addEventListener("change", async () => {
+      const member = members.find((item) => item.user_id === userId);
+      if (member === undefined) return;
+      const next = select.value as MemberRole;
+      const label = studioRoleLabel(next);
+      const ok = await confirmDs(
+        `${member.display_name} devient ${label}. ` +
+          (next === "admin"
+            ? "Cette personne pourra gérer les membres et les invitations du studio. Elle ne verra ni l'abonnement ni la suppression du studio."
+            : "Ses droits changent immédiatement ; ses contributions restent dans le studio."),
+        { title: `Changer le rôle de ${member.display_name}`, confirmLabel: "Confirmer" },
+      );
+      if (!ok) {
+        select.value = previous;
+        return;
+      }
+      select.disabled = true;
+      try {
+        await updateStudioMemberRole(ctx.baseUrl, studioId, userId, next);
+        dsNotify("Rôle mis à jour.", "success");
+        await renderAccounts(root, ctx, query);
+      } catch (error) {
+        select.disabled = false;
+        select.value = previous;
+        dsNotify(describeError(error), "danger");
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-member-remove]").forEach((button) => {
+    const userId = button.dataset["memberRemove"] ?? "";
+    const member = members.find((item) => item.user_id === userId);
+    if (member === undefined) return;
+    button.addEventListener("click", async () => {
+      const ok = await confirmDs(
+        `Retirer ${member.display_name} du studio ? La personne perd immédiatement l'accès aux projets de ce studio ; ses contributions y restent.`,
+        { title: `Retirer ${member.display_name}`, confirmLabel: `Retirer ${member.display_name}`, danger: true },
+      );
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await removeStudioMember(ctx.baseUrl, studioId, userId);
+        dsNotify("Membre retiré du studio.", "success");
+        await renderAccounts(root, ctx, query);
+      } catch (error) {
+        button.disabled = false;
+        dsNotify(describeError(error), "danger");
+      }
+    });
+  });
+  wireInvitationSection(root, { baseUrl: ctx.baseUrl, client: ctx.client }, state);
+}
+
+function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string): void {
   const msg = root.querySelector<HTMLElement>("[data-msg]");
   const fail = (text: string): void => {
     if (msg === null) return;
@@ -162,8 +374,8 @@ function bind(root: HTMLElement, ctx: AccountsContext, query: string): void {
   root.querySelectorAll<HTMLButtonElement>("[data-account-action]").forEach((button) => {
     button.addEventListener("click", async () => {
       const action = button.dataset["accountAction"] as AccountAction;
-      if (action === "disable" && !(await confirmDs(CONFIRM_DISABLE_ACCOUNT))) return;
-      if (action === "revoke-sessions" && !(await confirmDs(CONFIRM_REVOKE_SESSIONS))) return;
+      if (action === "disable" && !(await confirmDs(CONFIRM_DISABLE_ACCOUNT, { title: "Désactiver le compte", confirmLabel: "Désactiver", danger: true }))) return;
+      if (action === "revoke-sessions" && !(await confirmDs(CONFIRM_REVOKE_SESSIONS, { title: "Déconnecter de partout", confirmLabel: "Déconnecter" }))) return;
       button.disabled = true;
       applyAccountAction(ctx.client, button.dataset["user"] ?? "", action)
         .then(() => renderAccounts(root, ctx, query, ACTION_DONE[action]))
