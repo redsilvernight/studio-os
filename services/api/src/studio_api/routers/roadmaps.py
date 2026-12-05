@@ -27,6 +27,7 @@ from studio_contracts.roadmaps import (
     RevisionKind,
     RevisionStatus,
     Roadmap,
+    RoadmapAssign,
     RoadmapCreate,
     RoadmapDiff,
     RoadmapDocument,
@@ -284,6 +285,25 @@ async def transition_roadmap(
     roadmap_id: UUID, payload: TransitionRequest, session: DbSession, principal: CurrentPrincipal
 ) -> Roadmap:
     return await roadmaps_service.transition_roadmap(session, principal, roadmap_id, payload)
+
+
+@router.put(
+    "/roadmaps/{roadmap_id}/assignee",
+    response_model=Roadmap,
+    description=(
+        "Attribute a roadmap to a user with access to its project, or remove the attribution "
+        "(`assignee_user_id: null`). Optional and informative: it orders that user's context "
+        "and grants or removes no right. Needs `admin`/`developer` (never the `agent` role). "
+        "Asking for the current value is a successful no-op; otherwise `expected_version` must "
+        "match (`409 version_conflict`), the roadmap must not be `completed` or `archived` "
+        "(`409 invalid_state`) and an ineligible user answers `404`. Emits `roadmap.assigned`."
+    ),
+    responses=_WRITE,
+)
+async def assign_roadmap(
+    roadmap_id: UUID, payload: RoadmapAssign, session: DbSession, principal: CurrentPrincipal
+) -> Roadmap:
+    return await roadmaps_service.assign_roadmap(session, principal, roadmap_id, payload)
 
 
 @router.get(

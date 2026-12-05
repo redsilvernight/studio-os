@@ -116,6 +116,8 @@ export interface Roadmap {
   approved_revision_no: number | null;
   context: string | null;
   metadata: RoadmapMetadata;
+  /** Optional user the plan is attributed to; opens and closes no right. */
+  assignee_user_id?: string | null;
   created_at?: string;
   updated_at?: string | null;
   version?: number;
@@ -181,6 +183,12 @@ export interface RoadmapListItem {
   title: string;
   status: RoadmapStatus;
   progress?: RoadmapProgress;
+  assignee_user_id?: string | null;
+}
+
+export interface RoadmapMember {
+  id: string;
+  name: string;
 }
 
 export interface RoadmapDataSource {
@@ -206,6 +214,8 @@ export interface RoadmapDataSource {
     comment?: string,
     roadmapId?: string,
   ): Promise<Roadmap | null>;
+  /** Attribute the plan, or clear it with `null`; guarded by `roadmap.version`. */
+  assignRoadmap?(roadmap: Roadmap, userId: string | null): Promise<Roadmap>;
   /** Apply a lifecycle transition guarded by `roadmap.version` (409 version_conflict when stale). */
   transitionRoadmap(
     roadmap: Roadmap,

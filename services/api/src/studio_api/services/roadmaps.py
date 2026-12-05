@@ -27,6 +27,7 @@ from studio_contracts.roadmaps import (
     RevisionKind,
     RevisionStatus,
     Roadmap,
+    RoadmapAssign,
     RoadmapCreate,
     RoadmapDiff,
     RoadmapDocument,
@@ -62,6 +63,7 @@ from studio_api.services.authz import (
     ensure_can_write,
     ensure_optional_project_in_studio,
     ensure_project_in_studio,
+    project_access_for_user,
 )
 from studio_api.services.roadmap_support import (
     PendingEvent,
@@ -448,6 +450,46 @@ async def transition_roadmap(
             )
             pending.extend(hydrated)
     return await finish(session, principal, roadmap, prov, pending)
+
+
+async def assign_roadmap(
+    session: AsyncSession,
+    principal: Principal,
+    roadmap_id: uuid.UUID,
+    payload: RoadmapAssign,
+) -> Roadmap:
+    """Set or clear the optional assignee (`admin`/`developer`). The attribution
+    only orders that user's context: it grants and removes no right. Asking for
+    the current value is a successful no-op."""
+    roadmap = await lock_roadmap(session, roadmap_id)
+    await ensure_project_in_studio(session, principal, roadmap.project_id, "write")
+    ensure_can_write(principal, "roadmap")
+    ensure_can_provision(principal, "roadmap")
+    prov = await resolve_provenance(session, principal, payload.provenance)
+    assignee = payload.assignee_user_id
+    if roadmap.assignee_user_id == assignee:
+        return await read_roadmap(session, roadmap)
+    check_version(roadmap.version, payload.expected_version)
+    current = RoadmapStatus(roadmap.status)
+    if current in (RoadmapStatus.COMPLETED, RoadmapStatus.ARCHIVED):
+        raise invalid_state(current, "a finished roadmap is read-only")
+    if assignee is not None and not await project_access_for_user(
+        session, assignee, roadmap.project_id
+    ):
+        raise reference_not_found("user")
+    roadmap.assignee_user_id = assignee
+    roadmap.version += 1
+    await session.flush()
+    event = PendingEvent(
+        EventType.ROADMAP_ASSIGNED,
+        {
+            "roadmap_id": str(roadmap.id),
+            "revision_no": roadmap.revision_no,
+            "status": roadmap.status,
+            "assignee_user_id": None if assignee is None else str(assignee),
+        },
+    )
+    return await finish(session, principal, roadmap, prov, [event])
 
 
 # --- revisions and proposals (Roadmaps P8, DEC-0084 §6/DEC-0085) ---------------

@@ -350,6 +350,7 @@ def test_roadmap_event_types_are_additive_and_envelope_unchanged() -> None:
         "roadmap.completed",
         "roadmap.archived",
         "roadmap.hydrated",
+        "roadmap.assigned",
     }
     existing = {t.value for t in EventType}
     assert {"project.created", "task.created", "library.lock.released"} <= existing

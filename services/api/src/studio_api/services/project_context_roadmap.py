@@ -11,6 +11,10 @@ re-implemented here and no SQL is written.
   else the newest) and `other_active_roadmaps`. Further active ones, drafts,
   proposals and completed roadmaps are summarised, by reference only, in
   `roadmap_overview`; a project without any roadmap yields neither.
+* Attribution (T5) narrows the detailed ones to the caller's user: the
+  roadmap holding the requested Task (whoever it is attributed to), then the
+  active roadmaps attributed to that user, else the unattributed ones. Those
+  attributed to someone else are only summarised.
 * Free text competes for a dedicated slice of the shared character budget, in
   the priority current step > blockers > linked Tasks > criteria > upcoming
   steps > roadmap objective, so the section can neither starve nor swamp the
@@ -359,15 +363,24 @@ async def _active_summaries(
     )
 
 
+def _pool(actives: list[RoadmapSummary], user_id: uuid.UUID) -> list[RoadmapSummary]:
+    """The active roadmaps that are this user's work: the ones attributed to
+    them, else the unattributed ones. Order is kept."""
+    return [s for s in actives if s.assignee_user_id == user_id] or [
+        s for s in actives if s.assignee_user_id is None
+    ]
+
+
 async def current_step_linked_task_ids(
     session: AsyncSession, principal: Principal, project_id: uuid.UUID
 ) -> list[uuid.UUID]:
-    """The linked Task ids of the current step of every active roadmap (AIB-G
-    candidates), interleaved so a bounded consumer never serves one roadmap
+    """The linked Task ids of the current step of the caller's active roadmaps
+    (`_pool`, AIB-G candidates), interleaved so a bounded consumer never serves one roadmap
     only: each roadmap's first Task (newest roadmap first), then each second
     one. Empty when there is no active roadmap or no current step."""
     per_roadmap: list[list[uuid.UUID]] = []
-    for summary in await _active_summaries(session, principal, project_id):
+    actives = await _active_summaries(session, principal, project_id)
+    for summary in _pool(actives, principal.user.id):
         detail = await roadmaps_service.get_roadmap(session, principal, summary.id)
         current = next(
             (step for _, step in _ordered_steps(detail) if step.key == detail.current_step_key),
@@ -446,18 +459,22 @@ async def select_roadmap(
                 selection.scan_capped = selection.scan_capped or len(rows) == MAX_ROADMAPS_SCANNED
                 summaries.extend(rows)
             # Without a Task nothing can reorder them: read only what is detailed.
-            wanted = actives if task_id is not None else actives[:MAX_DETAILED_ACTIVE]
+            pool = _pool(actives, principal.user.id)
+            wanted = actives if task_id is not None else pool[:MAX_DETAILED_ACTIVE]
             details = [
                 await roadmaps_service.get_roadmap(session, principal, active.id)
                 for active in wanted
             ]
             if task_id is not None:
-                details.sort(  # stable: the roadmaps holding the Task lead
-                    key=lambda detail: (
-                        not any(
-                            task_id in _step_task_ids(step) for _, step in _ordered_steps(detail)
-                        )
-                    )
+                holding = {
+                    detail.id
+                    for detail in details
+                    if any(task_id in _step_task_ids(step) for _, step in _ordered_steps(detail))
+                }
+                mine = holding | {summary.id for summary in pool}
+                details = sorted(  # stable: the roadmaps holding the Task lead
+                    (detail for detail in details if detail.id in mine),
+                    key=lambda detail: detail.id not in holding,
                 )
             details = details[:MAX_DETAILED_ACTIVE]
             selection.overview = _overview(

@@ -553,7 +553,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   expirees sont closes par L2) + `touch_session` + `prepare_context`
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
-  l'etape courante de chaque roadmap `active` (alternance entre roadmaps), dans l'ordre deterministe du service (pas
+  l'etape courante des roadmaps `active` attribuees a l'utilisateur du principal, a
+  defaut des non attribuees (T5 ; alternance entre roadmaps), dans l'ordre deterministe du service (pas
   l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
   et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
   additif, liens entre taches), puis les autres taches non
@@ -1376,6 +1377,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `draft` (ou `proposed` si `submit`), jamais de Task creee
 - `GET /roadmaps/{id}` -> `Roadmap` ; `PATCH /roadmaps/{id}` (`RoadmapUpdate`,
   `If-Match-Version`)
+- `PUT /roadmaps/{id}/assignee` (`RoadmapAssign` : `assignee_user_id` nullable,
+  `expected_version`) -> `Roadmap` (additif, T5) : attribution facultative d'un plan
+  (`null` la retire), `admin`/`developer`, jamais `agent`. Meme valeur = succes sans
+  ecriture ; version perimee `409 version_conflict` ; `completed`/`archived`
+  `409 invalid_state` ; utilisateur inconnu ou sans acces au projet `404`.
+  `RoadmapSummary.assignee_user_id` expose la valeur. N'ouvre ni ne ferme aucun droit
 - `POST /roadmaps/{id}/transitions` (`TransitionRequest`) -> `Roadmap` ; table
   fermee `ROADMAP_TRANSITIONS`, autorite `transition_requires_provision`
   (`draft->proposed` et `draft->archived` : writer ; le reste `admin`/`developer`) ;

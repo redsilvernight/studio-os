@@ -60,6 +60,7 @@ class EventType(StrEnum):
     ROADMAP_ACTIVATED = "roadmap.activated"
     ROADMAP_COMPLETED = "roadmap.completed"
     ROADMAP_ARCHIVED = "roadmap.archived"
+    ROADMAP_ASSIGNED = "roadmap.assigned"
     ROADMAP_HYDRATED = "roadmap.hydrated"
 
     AGENT_STARTED = "agent.started"

@@ -16755,6 +16755,119 @@
     }
    }
   },
+  "/api/v1/roadmaps/{roadmap_id}/assignee": {
+   "put": {
+    "tags": [
+     "roadmaps"
+    ],
+    "summary": "Assign Roadmap",
+    "description": "Attribute a roadmap to a user with access to its project, or remove the attribution (`assignee_user_id: null`). Optional and informative: it orders that user's context and grants or removes no right. Needs `admin`/`developer` (never the `agent` role). Asking for the current value is a successful no-op; otherwise `expected_version` must match (`409 version_conflict`), the roadmap must not be `completed` or `archived` (`409 invalid_state`) and an ineligible user answers `404`. Emits `roadmap.assigned`.",
+    "operationId": "assign_roadmap_api_v1_roadmaps__roadmap_id__assignee_put",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "roadmap_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Roadmap Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoadmapAssign"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Roadmap"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Errors use the platform envelope `{\"detail\": {\"error_code\": ...}}` `not_found` (unknown roadmap or project) or `reference_not_found` (unknown phase/step key or task in the request).",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "reference_not_found",
+          "message": "step P1.1"
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_roadmap` (submitted document or edit is semantically invalid; `reason` is one of `duplicate_phase_key`, `duplicate_step_key`, `duplicate_hydration_key`, `unknown_dependency`, `self_dependency`, `duplicate_dependency`, `dependency_cycle`, `limit_exceeded`, `invalid_reorder`; `field` names the offending path), `task_project_mismatch`, or `limit_exceeded` (per-request bound; `limit` names it). A schema-shape error is the framework's native 422.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "invalid_roadmap",
+          "reason": "duplicate_step_key",
+          "field": "steps.P1.1"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/roadmaps/{roadmap_id}/export": {
    "get": {
     "tags": [
@@ -25904,6 +26017,7 @@
      "roadmap.activated",
      "roadmap.completed",
      "roadmap.archived",
+     "roadmap.assigned",
      "roadmap.hydrated",
      "agent.started",
      "agent.stopped",
@@ -32582,6 +32696,18 @@
        }
       ]
      },
+     "assignee_user_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignee User Id"
+     },
      "context": {
       "anyOf": [
        {
@@ -32639,6 +32765,37 @@
     ],
     "title": "Roadmap",
     "description": "Detail view: `phases` are in stable order; `current_step_key` is the\nfirst `available` step in plan order (deterministic)."
+   },
+   "RoadmapAssign": {
+    "properties": {
+     "assignee_user_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignee User Id"
+     },
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "provenance": {
+      "$ref": "#/components/schemas/WriteProvenance"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "assignee_user_id",
+     "expected_version"
+    ],
+    "title": "RoadmapAssign",
+    "description": "Attribute a roadmap to a user of the project, or remove the attribution\n(`null`). Asking for the current value is a successful no-op."
    },
    "RoadmapCreate": {
     "properties": {
@@ -33439,6 +33596,18 @@
         "type": "null"
        }
       ]
+     },
+     "assignee_user_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignee User Id"
      }
     },
     "additionalProperties": false,

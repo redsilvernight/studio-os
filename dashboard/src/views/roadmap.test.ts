@@ -689,3 +689,49 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
     expect(client.GET).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("roadmap assignee", () => {
+  const members = [{ id: "me", name: "Moi" }, { id: "you", name: "Collègue" }];
+
+  it("lists the signed-in user's plans first and names the assignees", async () => {
+    const roadmap = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const root = document.createElement("div");
+    root.innerHTML = roadmapSwitcherHtml(roadmap, [
+      { id: "a", title: "Autre", status: "active", assignee_user_id: "you" },
+      { id: "b", title: "Mien", status: "active", assignee_user_id: "me" },
+    ], { members, currentUserId: "me" });
+    const options = [...root.querySelectorAll("option")];
+    expect(options.map((option) => option.value)).toEqual(["b", "a"]);
+    expect(options[0]!.textContent).toContain("attribué à vous");
+    expect(root.querySelector("ul")!.textContent).toContain("attribué à Collègue");
+  });
+
+  it("saves the optional field of the selected plan and clears it", async () => {
+    const projectId = roadmapFixtureProjectIds.active;
+    const base = createFixtureRoadmapDataSource();
+    const initial = { ...(await base.load(projectId))!, status: "active" as const, version: 1 };
+    let current: Roadmap = initial;
+    const assignRoadmap = vi.fn(async (_: Roadmap, userId: string | null) => (current = { ...current, assignee_user_id: userId }));
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderRoadmapInto(root, {
+      dataSource: { ...base, load: async () => current, assignRoadmap },
+      projectId,
+      projectName: "P",
+      members,
+      currentUserId: "me",
+      canManageLifecycle: true,
+    });
+    const choose = async (value: string): Promise<void> => {
+      const field = root.querySelector<HTMLSelectElement>("[data-roadmap-assignee]")!;
+      expect(root.querySelector(`label[for="${field.id}"]`)).not.toBeNull();
+      field.value = value;
+      field.dispatchEvent(new Event("change"));
+      await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>("[data-roadmap-assignee]")).not.toBe(field));
+    };
+    await choose("you");
+    await choose("");
+    expect(assignRoadmap.mock.calls.map((call) => call[1])).toEqual(["you", null]);
+    root.remove();
+  });
+});

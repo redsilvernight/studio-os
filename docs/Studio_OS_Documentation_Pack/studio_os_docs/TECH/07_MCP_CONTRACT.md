@@ -758,6 +758,14 @@ sans objet, donc un projet sans roadmap répond comme avant :
   la principale (celle qui contient l'étape de la tâche demandée, sinon la plus
   récemment créée ; DEC-0453), `other_active_roadmaps` (≤ 2, absent sinon) les suivantes ;
   le reste n'apparaît que dans `roadmap_overview.others`, actives en tête.
+- Attribution (T5) : sont détaillées la roadmap de la tâche demandée, puis les actives
+  attribuées à l'utilisateur du principal (pour un agent : l'utilisateur du compte), à
+  défaut les actives non attribuées. Celles attribuées à d'autres ne sont que
+  référencées. Sans aucune attribution, comportement inchangé. Si toutes les actives sont
+  attribuées à d'autres et qu'aucune ne porte la tâche, `roadmap` et
+  `other_active_roadmaps` sont absents (elles restent dans `roadmap_overview.others`).
+  Perdre l'accès au projet ne retire pas l'attribution : le plan reste « à un autre »
+  jusqu'à sa réattribution.
 - `roadmap` : présent seulement avec une roadmap `active`. C'est un
   sur-ensemble de `RoadmapContext` (`studio.roadmap/v1`, P1 ; ne pas le
   valider en `extra="forbid"` contre le contrat de base) étendu de `status`, `objective`,
