@@ -463,6 +463,13 @@ function mineFirst(roadmaps: RoadmapListItem[], currentUserId: string | undefine
   return [...roadmaps].sort((a, b) => rank(a) - rank(b));
 }
 
+const ASSIGN_ERROR_TOAST_MS = 10_000;
+
+function assignFailureMessage(error: unknown): string {
+  if (error instanceof ApiError && error.errorCode === "reference_not_found") return "Cette personne n'a pas accès à ce projet.";
+  return describeError(error);
+}
+
 /** Optional "Attribué à" field of the selected plan; read-only without the right or once finished. */
 function assigneeHtml(roadmap: Roadmap, people: RoadmapPeople, canAssign: boolean): string {
   const assignee = roadmap.assignee_user_id ?? null;
@@ -474,8 +481,9 @@ function assigneeHtml(roadmap: Roadmap, people: RoadmapPeople, canAssign: boolea
   const options = members
     .map((member) => `<option value="${esc(member.id)}"${member.id === assignee ? " selected" : ""}>${esc(member.name)}</option>`)
     .join("");
-  return `<p class="roadmap-assignee roadmap-no-print"><label for="roadmap-assignee">Attribué à <span class="ds-list-sub">(facultatif)</span></label>` +
-    `<select id="roadmap-assignee" data-roadmap-assignee><option value="">Personne</option>${options}</select></p>`;
+  return `<form class="roadmap-assignee roadmap-no-print" data-roadmap-assignee-form><label for="roadmap-assignee">Attribué à <span class="ds-list-sub">(facultatif)</span></label>` +
+    `<select id="roadmap-assignee" data-roadmap-assignee><option value="">Personne</option>${options}</select>` +
+    `<button id="roadmap-assignee-save" class="ds-btn ds-btn--sm" type="submit">Enregistrer</button></form>`;
 }
 
 /** Every active plan, listed as soon as there are several: none is implied. */
@@ -819,9 +827,12 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       const id = (event.currentTarget as HTMLSelectElement).value;
       if (roadmaps.some((item) => item.id === id)) window.location.hash = `#/projets/${ctx.projectId}/plan/${id}`;
     });
-    root.querySelector<HTMLSelectElement>("[data-roadmap-assignee]")?.addEventListener("change", async (event) => {
-      const field = event.currentTarget as HTMLSelectElement;
-      if (roadmap === null || ctx.dataSource.assignRoadmap === undefined) return;
+    root.querySelector<HTMLFormElement>("[data-roadmap-assignee-form]")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget as HTMLFormElement;
+      const field = form.querySelector<HTMLSelectElement>("[data-roadmap-assignee]");
+      if (field === null || field.disabled || roadmap === null || ctx.dataSource.assignRoadmap === undefined) return;
+      if (field.value === (roadmap.assignee_user_id ?? "")) return;
       field.disabled = true;
       let failure: unknown = null;
       try {
@@ -837,7 +848,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       await refreshRoadmaps();
       paint();
       if (failure === null) dsNotify("Attribution enregistrée.", "success");
-      else root.querySelector(".roadmap-view")?.insertAdjacentHTML("afterbegin", errorNotice("Attribution refusée.", esc(describeError(failure))));
+      else dsNotify(`Attribution refusée. ${assignFailureMessage(failure)}`, "danger", ASSIGN_ERROR_TOAST_MS);
       root.querySelector<HTMLElement>("[data-roadmap-assignee]")?.focus();
     });
     root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((button) => button.addEventListener("click", () => {
