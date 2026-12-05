@@ -66,6 +66,7 @@ from studio_mcp.util import parse_uuid
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 DEFAULT_MAX_CHARS = 4000
+ROADMAP_PAGE = 50  # default page of the roadmap service
 MIN_MAX_CHARS = 500
 MAX_MAX_CHARS = 20000
 MAX_DETAILED_ACTIVE = 3
@@ -214,8 +215,9 @@ async def studio_get_roadmap(
 ) -> dict[str, Any]:
     """Read a project's roadmap summary and the current phase/step position.
     Several roadmaps may be active: `active` is the newest, `other_active` the
-    next ones (3 detailed at most, `active_count` gives the total; read the
-    rest from `roadmaps`). Absence of a roadmap is a normal state, not an error. `max_chars` bounds
+    next ones (3 detailed at most, reduced to references under a tight budget;
+    `active_count` gives the total; `status="active"` lists them all).
+    Absence of a roadmap is a normal state, not an error. `max_chars` bounds
     the whole serialized answer; trimmed units are counted in
     `trimmed_for_budget`."""
 
@@ -236,6 +238,11 @@ async def studio_get_roadmap(
             _compact_summary(summary, bounded_chars) for summary in summaries[:bounded_limit]
         ]
         actives = [summary for summary in summaries if summary.status is RoadmapStatus.ACTIVE]
+        if parsed_status is None and len(summaries) >= ROADMAP_PAGE:
+            # The unfiltered page is full: an older active roadmap may sit past it.
+            actives = await _roadmaps().list_roadmaps(
+                session, principal, parsed, RoadmapStatus.ACTIVE
+            )
         positions: list[dict[str, Any]] = []
         pending_proposals: list[dict[str, Any]] = []
         for summary in actives[:MAX_DETAILED_ACTIVE]:

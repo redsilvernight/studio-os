@@ -86,6 +86,27 @@ async def test_candidates_sync_and_get_roadmap_cover_every_active_roadmap(
     assert {p["roadmap_id"] for p in positions} == {str(first.id), str(second.id)}
 
 
+async def test_get_roadmap_keeps_every_active_roadmap_at_the_default_budget(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    criteria = [f"Critère {n} " + "mesurable " * 8 for n in range(4)]
+    plans = set()
+    for n in range(3):
+        steps = [_step(k, objective="objectif " * 40, acceptance_criteria=criteria) for k in "abcd"]
+        doc = _doc(("P", steps), title=f"Plan {n} " + "long " * 10)
+        plans.add(str((await _import(db_session, principal, project, doc)).id))
+
+    answer = await studio_get_roadmap(str(project.id), auth_ctx)
+
+    positions = [answer["active"], *answer["other_active"]]
+    assert {p["roadmap_id"] for p in positions} == plans
+    assert all(p["title"] for p in answer["other_active"])
+    smallest = await studio_get_roadmap(str(project.id), auth_ctx, max_chars=500)
+    assert len(smallest["other_active"]) == 2
+
+
 async def test_a_single_active_roadmap_answers_as_before(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

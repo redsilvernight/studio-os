@@ -1,6 +1,6 @@
 """Domain-level guarantees of the Roadmap service that HTTP-on-one-session tests
 cannot show: atomic rollback of a unit of work, and real cross-transaction races
-(separate Postgres connections) on version checks, the single active roadmap
+(separate Postgres connections) on version checks, concurrent activations of several roadmaps
 per project and hydration."""
 
 from __future__ import annotations

@@ -179,6 +179,14 @@ def _minimal_start_work(payload: dict[str, Any]) -> dict[str, Any]:
     return minimal
 
 
+def _roadmap_reference(position: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "roadmap_id": position.get("roadmap_id"),
+        "title": (position.get("title") or "")[:_TEXT_FLOOR],
+        "current_step_key": position.get("current_step_key"),
+    }
+
+
 def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
     payload = dict(result)
     active: dict[str, Any] | None = payload.get("active")
@@ -191,6 +199,17 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         payload["omitted_for_budget"] = payload.get("omitted_for_budget", 0) + 1
         return True
 
+    def reference_other_active() -> bool:
+        # Another active roadmap is reduced to a reference, never removed: the
+        # answer must not look like the project had a single plan.
+        others = payload.get("other_active") or []
+        for index in range(len(others) - 1, -1, -1):
+            if "progress" in others[index]:
+                others[index] = _roadmap_reference(others[index])
+                _count(payload, "other_active_detail")
+                return True
+        return False
+
     def shorten_step_text() -> bool:
         if active is None:
             return False
@@ -201,7 +220,7 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
 
     steps: list[Callable[[], bool]] = [
         lambda: _evict_list(payload, payload, "pending_proposals"),
-        lambda: _evict_list(payload, payload, "other_active"),
+        reference_other_active,
         evict_roadmap,
         lambda: _evict_list(payload, active, "upcoming_steps"),
         lambda: _evict_list(payload, current, "acceptance_criteria"),
@@ -221,7 +240,14 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ),
         "draft_pending": payload.get("draft_pending", 0),
         "pending_proposals": [],
-        **({"active_count": payload["active_count"]} if "active_count" in payload else {}),
+        **(
+            {
+                "active_count": payload["active_count"],
+                "other_active": [_roadmap_reference(o) for o in payload["other_active"]],
+            }
+            if "active_count" in payload
+            else {}
+        ),
         "omitted_for_budget": payload.get("omitted_for_budget", 0),
         "trimmed_for_budget": {**payload.get("trimmed_for_budget", {}), "active": 1},
     }
