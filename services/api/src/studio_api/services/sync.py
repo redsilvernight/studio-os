@@ -51,6 +51,7 @@ from studio_api.services.authz import (
     ensure_machine_owned,
     owns_agent,
 )
+from studio_api.services.roadmap_port import ACTIVE_SCAN_LIMIT
 
 _DECISION_EVENT_TYPES = frozenset(
     {
@@ -152,7 +153,7 @@ async def _related_task_ids(
     every active roadmap of the project. Structural `depends_on`, transitive,
     deterministic; empty when no active roadmap or the task is unlinked."""
     summaries = await roadmaps_service.list_roadmaps(
-        session, principal, project_id, RoadmapStatus.ACTIVE
+        session, principal, project_id, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
     )
     related: set[uuid.UUID] = set()
     for summary in summaries:

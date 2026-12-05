@@ -30,7 +30,7 @@ from studio_api.services import decision_review as decision_review_service
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import roadmap_support
 from studio_api.services.authz import Principal, ensure_optional_project_in_studio
-from studio_api.services.roadmap_port import RoadmapServicePort
+from studio_api.services.roadmap_port import ACTIVE_SCAN_LIMIT, RoadmapServicePort
 from studio_contracts.roadmaps import (
     HydrationApplyRequest,
     HydrationItem,
@@ -216,8 +216,8 @@ async def studio_get_roadmap(
     """Read a project's roadmap summary and the current phase/step position.
     Several roadmaps may be active: `active` is the newest, `other_active` the
     next ones (3 detailed at most, reduced to references under a tight budget;
-    `active_count` gives the total; `status="active"` with a larger
-    `max_chars` (8000) lists them all).
+    `active_count` gives the total; list them with `status="active"`, raising
+    `limit` (up to 100) and `max_chars` as needed).
     Absence of a roadmap is a normal state, not an error. `max_chars` bounds
     the whole serialized answer (except that `other_active` references are
     kept even below about 1000); trimmed units are counted in
@@ -235,7 +235,8 @@ async def studio_get_roadmap(
                 return {"error_code": "invalid_argument", "message": f"unknown status: {status!r}"}
         bounded_limit = max(1, min(limit, MAX_LIMIT))
         bounded_chars = max(MIN_MAX_CHARS, min(max_chars, MAX_MAX_CHARS))
-        summaries = await _roadmaps().list_roadmaps(session, principal, parsed, parsed_status)
+        page = ACTIVE_SCAN_LIMIT if parsed_status is RoadmapStatus.ACTIVE else ROADMAP_PAGE
+        summaries = await _roadmaps().list_roadmaps(session, principal, parsed, parsed_status, page)
         roadmaps = [
             _compact_summary(summary, bounded_chars) for summary in summaries[:bounded_limit]
         ]
@@ -243,7 +244,7 @@ async def studio_get_roadmap(
         if parsed_status is None and len(summaries) >= ROADMAP_PAGE:
             # The unfiltered page is full: an older active roadmap may sit past it.
             actives = await _roadmaps().list_roadmaps(
-                session, principal, parsed, RoadmapStatus.ACTIVE
+                session, principal, parsed, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
             )
         positions: list[dict[str, Any]] = []
         pending_proposals: list[dict[str, Any]] = []

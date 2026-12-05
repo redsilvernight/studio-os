@@ -107,6 +107,24 @@ async def test_get_roadmap_keeps_every_active_roadmap_at_the_default_budget(
     assert len(smallest["other_active"]) == 2
 
 
+async def test_an_old_active_roadmap_is_not_lost_behind_a_full_page(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    old = await _plan(db_session, principal, project, "Old")
+    for n in range(51):
+        await _plan(db_session, principal, project, f"Newer {n}")
+
+    answer = await studio_get_roadmap(str(project.id), auth_ctx, status="active", limit=100)
+
+    assert answer["active_count"] == 52
+    summaries = await roadmaps.list_roadmaps(db_session, principal, project.id, limit=100)
+    assert old.id in {summary.id for summary in summaries}
+    payload = await _prepare(auth_ctx, project, "work on the plan")
+    assert payload["roadmap_overview"]["counts"] == {"active": 52}
+
+
 async def test_a_single_active_roadmap_answers_as_before(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

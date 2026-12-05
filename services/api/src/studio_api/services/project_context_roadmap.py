@@ -53,6 +53,7 @@ from studio_contracts.roadmaps import (
 from studio_api.services import roadmaps as roadmaps_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import Principal
+from studio_api.services.roadmap_port import ACTIVE_SCAN_LIMIT
 
 __all__ = [
     # Canonical contract re-exports (live in studio_contracts.project_context).
@@ -353,7 +354,7 @@ async def _active_summaries(
     """Every `active` roadmap of the project (bounded), newest first."""
     return list(
         await roadmaps_service.list_roadmaps(
-            session, principal, project_id, RoadmapStatus.ACTIVE, MAX_ROADMAPS_SCANNED
+            session, principal, project_id, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
         )
     )
 
@@ -437,7 +438,7 @@ async def select_roadmap(
             # and only the roadmaps that matter are read.
             summaries = await _active_summaries(session, principal, project_id)
             actives = list(summaries)
-            selection.scan_capped = len(actives) == MAX_ROADMAPS_SCANNED
+            selection.scan_capped = len(actives) == ACTIVE_SCAN_LIMIT
             for other in _OVERVIEW_RANK:
                 rows = await roadmaps_service.list_roadmaps(
                     session, principal, project_id, other, MAX_ROADMAPS_SCANNED

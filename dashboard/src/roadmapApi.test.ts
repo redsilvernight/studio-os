@@ -318,6 +318,20 @@ describe("createApiRoadmapDataSource with a targeted roadmap", () => {
     expect(roadmap?.id).toBe("r1");
   });
 
+  it("keeps an active roadmap sitting behind a full page of newer ones", async () => {
+    const page = Array.from({ length: 50 }, (_, n) => ({ ...SUMMARY, id: `done-${n}`, status: "completed" }));
+    const GET = vi
+      .fn()
+      .mockResolvedValueOnce(ok(page))
+      .mockResolvedValueOnce(ok([{ ...SUMMARY, id: "old" }]))
+      .mockResolvedValueOnce(ok({ ...DETAIL, id: "old" }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), GET }));
+    await expect(source.load("p1")).resolves.toMatchObject({ id: "old" });
+    expect(GET).toHaveBeenNthCalledWith(2, "/api/v1/projects/{project_id}/roadmaps", {
+      params: { path: { project_id: "p1" }, query: { status: "active", limit: 100, offset: 0 } },
+    });
+  });
+
   it("lists every roadmap for the switcher", async () => {
     const GET = vi.fn().mockResolvedValue(ok([SUMMARY, PROPOSED]));
     const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), GET }));
