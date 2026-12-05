@@ -22,6 +22,8 @@ class EventType(StrEnum):
     TASK_UPDATED = "task.updated"
     TASK_BLOCKED = "task.blocked"
     TASK_COMPLETED = "task.completed"
+    TASK_LINKED = "task.linked"
+    TASK_UNLINKED = "task.unlinked"
 
     TASK_LAUNCH_REQUESTED = "task_launch.requested"
     TASK_LAUNCH_ACCEPTED = "task_launch.accepted"

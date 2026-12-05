@@ -26,6 +26,7 @@ studio_get_task
 studio_get_active_tasks
 studio_create_task
 studio_update_task
+studio_link_tasks
 studio_get_resource_claims
 studio_claim_resources
 studio_release_resource
@@ -187,6 +188,18 @@ studio_preview_work_profile_pack
 studio_publish_definition
 studio_configure_runtime
 studio_register_runtime
+
+## Liens entre taches (additif)
+`studio_link_tasks(task_id, to_task_id, kind=follows|related, remove=false,
+agent_id?)` : memes regles et codes que `TECH/02_API_CONTRACT.md`. Reponse
+`{created, link}` ou `{removed}`. Profil `session`, acces projet ; absent des
+listes autorisees des lancements.
+Contexte (`studio_prepare_context`) : une tache retournee qui a des liens porte
+`links` (`relation` = `follows|followed_by|related`, `id`, `title` et `status`
+ou `in_context`), champ absent sinon ; au plus 10 par tache et 10 % de
+`max_chars` pour les titres, compteurs `task_links`. Candidats : une tache non
+reclamee qui `follows` une tache terminee passe avant `project_scope`, raison
+`linked_to_task`.
 
 ## Studio Transfer via MCP
 studio_create_transfer_metadata

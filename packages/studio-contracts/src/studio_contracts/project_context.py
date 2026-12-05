@@ -64,6 +64,9 @@ MAX_MATCHED_TERMS_SHOWN = 5
 ROADMAP_BUDGET_SHARE = 0.25
 AIWORK_BUDGET_SHARE = 0.15
 AIWORK_LIST_CAP = 10
+# Task links: titles only, under their own ceiling.
+TASK_LINKS_CAP = 10
+TASK_LINKS_BUDGET_SHARE = 0.10
 # Vault notes (P07, DEC-0187 D6): own budget ceiling, summaries only, never bodies.
 NOTES_BUDGET_SHARE = 0.20
 NOTE_SUMMARY_CAP = 600
@@ -99,6 +102,18 @@ class ProjectRef(BaseModel):
     truncated: bool = False
 
 
+class TaskLinkItem(BaseModel):
+    """One optional link of a returned task, seen from that task: it `follows`
+    the other one, is `followed_by` it, or is `related`. A bare reference when
+    the package already carries the other task (`in_context`)."""
+
+    relation: Literal["follows", "followed_by", "related"]
+    id: uuid.UUID
+    title: str | None = None
+    status: str | None = None
+    in_context: TaskLocation | None = None
+
+
 class TaskItem(BaseModel):
     id: uuid.UUID
     readable_id: str | None = None
@@ -112,10 +127,14 @@ class TaskItem(BaseModel):
     content_hash: str | None = None
     unchanged: bool = False
     why: Why
+    links: list[TaskLinkItem] = []
 
     @model_serializer(mode="wrap")
     def _drop_known_text(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
+        # Additive: absent, not `[]`, on a task without any link.
+        if not self.links:
+            data.pop("links", None)
         if self.unchanged:
             for name in ("description", "source_references", "truncated"):
                 data.pop(name, None)

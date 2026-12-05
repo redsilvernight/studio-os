@@ -49,6 +49,7 @@ from studio_api.db.models.studio import StudioMembershipModel, StudioModel
 from studio_api.db.models.studio_export import StudioExportModel
 from studio_api.db.models.task import TaskModel
 from studio_api.db.models.task_launch import TaskLaunchModel
+from studio_api.db.models.task_link import TaskLinkModel
 from studio_api.db.models.transfer import TransferModel
 from studio_api.db.models.usage import (
     UsageLedgerEntryModel,
@@ -82,6 +83,7 @@ __all__ = [
     "ProjectRepositoryModel",
     "TaskModel",
     "TaskLaunchModel",
+    "TaskLinkModel",
     "WorkSessionModel",
     "UsageLedgerEntryModel",
     "UsagePriceListModel",

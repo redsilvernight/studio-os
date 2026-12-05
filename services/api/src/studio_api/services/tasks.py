@@ -150,7 +150,7 @@ async def event_actor(
     return "user", principal.user.id
 
 
-async def _commit_with_event(
+async def commit_with_event(
     session: AsyncSession,
     principal: Principal,
     task: TaskModel,
@@ -202,7 +202,7 @@ async def create_task(
 ) -> TaskModel:
     task = await add_task(session, principal, task_in)
     await session.refresh(task)
-    return await _commit_with_event(
+    return await commit_with_event(
         session, principal, task, EventType.TASK_CREATED, {"transition": "created"}
     )
 
@@ -244,7 +244,7 @@ async def update_task(
     event_type = EventType.TASK_UPDATED
     if task.status != previous_status:
         event_type = _STATUS_EVENT_TYPES.get(task.status, EventType.TASK_UPDATED)
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -295,7 +295,7 @@ async def claim_task(
     task.claimed_by_agent_id = agent_id
     task.status = "in_progress"
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -327,7 +327,7 @@ async def release_task(
     task.claimed_by_machine_id = None
     task.claimed_by_agent_id = None
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,

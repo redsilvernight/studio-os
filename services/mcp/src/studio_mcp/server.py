@@ -66,6 +66,7 @@ from studio_mcp.tools.tasks import (
     studio_create_task,
     studio_get_active_tasks,
     studio_get_task,
+    studio_link_tasks,
     studio_update_task,
 )
 from studio_mcp.tools.teammates import studio_get_teammate_activity
@@ -166,6 +167,16 @@ def create_server() -> MCPServer:
             "expected_version must match the task's current version (read it first): "
             "a stale version fails with version_conflict carrying the live server version — "
             "re-read, merge, retry. Updates never overwrite silently."
+        ),
+    )
+    server.add_tool(
+        studio_link_tasks,
+        name="studio_link_tasks",
+        description=(
+            "Link two tasks of one project (never blocking). kind='follows': task_id "
+            "is a suggested follow-up of to_task_id (cycle: dependency_cycle); "
+            "kind='related': undirected. remove=true deletes the link. Idempotent. "
+            "Requires a writer role."
         ),
     )
     server.add_tool(

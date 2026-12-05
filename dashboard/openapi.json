@@ -3499,6 +3499,292 @@
     }
    }
   },
+  "/api/v1/tasks/{task_id}/links": {
+   "get": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "List Task Links",
+    "description": "Optional links of one task, in both directions, oldest first.",
+    "operationId": "list_task_links_api_v1_tasks__task_id__links_get",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Task Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TaskLink"
+         },
+         "title": "Response List Task Links Api V1 Tasks  Task Id  Links Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Create Task Link",
+    "description": "Link the task to another task of the same project. A link never blocks work. `follows`: this task is a suggested follow-up of `to_task_id` (a cycle answers `409 dependency_cycle`); `related`: undirected. Naturally idempotent: replaying an existing link answers `200` with it. A task of another project answers `422 cross_project_link`, the task itself `422 self_link`.",
+    "operationId": "create_task_link_api_v1_tasks__task_id__links_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Task Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskLinkCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskLink"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "The link already existed.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskLink"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`dependency_cycle` or `actor_not_owned`."
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{task_id}/links/{other_task_id}": {
+   "delete": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Delete Task Link",
+    "description": "Remove the `kind` link from this task to `other_task_id` (`related` matches either direction). Idempotent: removing an absent link also answers `204`.",
+    "operationId": "delete_task_link_api_v1_tasks__task_id__links__other_task_id__delete",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Task Id"
+      }
+     },
+     {
+      "name": "other_task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Other Task Id"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TaskLinkKind",
+       "default": "follows"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/task-launches": {
    "post": {
     "tags": [
@@ -25586,6 +25872,8 @@
      "task.updated",
      "task.blocked",
      "task.completed",
+     "task.linked",
+     "task.unlinked",
      "task_launch.requested",
      "task_launch.accepted",
      "task_launch.rejected",
@@ -36531,6 +36819,145 @@
     ],
     "title": "TaskLaunchView",
     "description": "Read model of the project launch list (dashboard, MCP) and of a retry.\n`TaskLaunch` itself stays unchanged: daemons parse it strictly from the\npending pull and the by-id read, so an N-1 daemon never sees `protocol`,\n`recovery` or the attempt chain. `attempt` starts at 1; a retry points at\nthe attempt it replaces through `retry_of_launch_id` (P02, additive)."
+   },
+   "TaskLink": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "project_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Project Id"
+     },
+     "from_task_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "From Task Id"
+     },
+     "to_task_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "To Task Id"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/TaskLinkKind"
+     },
+     "provenance": {
+      "$ref": "#/components/schemas/studio_contracts__roadmaps__Provenance"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "project_id",
+     "from_task_id",
+     "to_task_id",
+     "kind",
+     "provenance",
+     "created_at"
+    ],
+    "title": "TaskLink"
+   },
+   "TaskLinkCreate": {
+    "properties": {
+     "to_task_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "To Task Id"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/TaskLinkKind",
+      "default": "follows"
+     },
+     "provenance": {
+      "$ref": "#/components/schemas/WriteProvenance"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "to_task_id"
+    ],
+    "title": "TaskLinkCreate"
+   },
+   "TaskLinkItem": {
+    "properties": {
+     "relation": {
+      "type": "string",
+      "enum": [
+       "follows",
+       "followed_by",
+       "related"
+      ],
+      "title": "Relation"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "in_context": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "task",
+         "related_tasks"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "In Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "relation",
+     "id"
+    ],
+    "title": "TaskLinkItem",
+    "description": "One optional link of a returned task, seen from that task: it `follows`\nthe other one, is `followed_by` it, or is `related`. A bare reference when\nthe package already carries the other task (`in_context`)."
+   },
+   "TaskLinkKind": {
+    "type": "string",
+    "enum": [
+     "follows",
+     "related"
+    ],
+    "title": "TaskLinkKind"
    },
    "TaskPlanItem": {
     "properties": {

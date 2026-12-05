@@ -40,6 +40,8 @@ const EVENT_LABEL: Record<string, string> = {
   "task.updated": "Tâche mise à jour",
   "task.blocked": "Tâche bloquée",
   "task.completed": "Tâche terminée",
+  "task.linked": "Tâches liées",
+  "task.unlinked": "Lien entre tâches retiré",
   "task_launch.requested": "Lancement distant demandé",
   "task_launch.accepted": "Lancement distant accepté",
   "task_launch.rejected": "Lancement distant refusé",

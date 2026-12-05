@@ -47,6 +47,7 @@ SESSION_TOOL_PROFILE: frozenset[str] = frozenset(
         "studio_handoff",
         "studio_create_task",
         "studio_update_task",
+        "studio_link_tasks",
         "studio_claim_resources",
         "studio_release_resource",
         "studio_add_decision",

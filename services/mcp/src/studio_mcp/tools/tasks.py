@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from mcp.server.mcpserver import Context
@@ -8,8 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.task import TaskModel
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import projects as projects_service
+from studio_api.services import task_links as task_links_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import Principal, ensure_optional_project_in_studio
+from studio_contracts.roadmaps import WriteProvenance
+from studio_contracts.task_links import TaskLinkCreate, TaskLinkKind
 from studio_contracts.tasks import TaskCreate, TaskStatus, TaskUpdate
 
 from studio_mcp.errors import run_tool
@@ -225,5 +229,52 @@ async def studio_update_task(
         task_in = TaskUpdate(title=title, description=description, status=parsed_status)
         task = await tasks_service.update_task(session, principal, task, task_in, expected_version)
         return _task_response(task, verbose=verbose)
+
+    return await run_tool(ctx, _handler)
+
+
+async def studio_link_tasks(
+    task_id: str,
+    to_task_id: str,
+    ctx: Context,
+    kind: str = "follows",
+    remove: bool = False,
+    agent_id: str | None = None,
+) -> dict[str, Any]:
+    """Create (or with `remove=true` delete) an optional, never blocking link
+    between two tasks of one project. `follows`: `task_id` is a suggested
+    follow-up of `to_task_id`; `related`: undirected. Idempotent both ways."""
+
+    async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
+        source = parse_uuid(task_id, "task_id")
+        if isinstance(source, dict):
+            return source
+        target = parse_uuid(to_task_id, "to_task_id")
+        if isinstance(target, dict):
+            return target
+        agent: uuid.UUID | None = None
+        if agent_id is not None:
+            parsed = parse_uuid(agent_id, "agent_id")
+            if isinstance(parsed, dict):
+                return parsed
+            agent = parsed
+        try:
+            link_kind = TaskLinkKind(kind)
+        except ValueError:
+            return {"error_code": "invalid_argument", "message": f"unknown kind: {kind!r}"}
+        if remove:
+            removed = await task_links_service.delete_link(
+                session, principal, source, target, link_kind, agent
+            )
+            return {"removed": removed}
+        link_in = TaskLinkCreate(
+            to_task_id=target, kind=link_kind, provenance=WriteProvenance(agent_id=agent)
+        )
+        link, created = await task_links_service.create_link(session, principal, source, link_in)
+        view = task_links_service.link_view(link)
+        return {
+            "created": created,
+            "link": view.model_dump(mode="json", exclude={"provenance"}),
+        }
 
     return await run_tool(ctx, _handler)

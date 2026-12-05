@@ -349,6 +349,14 @@ Table `machine_launch_grants` : `machine_id` (FK Machine, `ON DELETE CASCADE`), 
 Cle primaire `(machine_id, user_id)` ; pas de `version` : un droit est accorde ou retire,
 jamais modifie. Ne remplace ni la membership projet ni l'opt-in local de la machine.
 
+## TaskLink (additif, migration 0061)
+Table `task_links` : `id`, `project_id` (FK Project), `from_task_id`,
+`to_task_id` (FK Task, `ON DELETE CASCADE`), `kind` (`follows|related`),
+colonnes de provenance, `created_at`. Unicite `(from_task_id, to_task_id, kind)`,
+`from_task_id <> to_task_id`, les deux taches dans le meme projet (verifie par le
+service). `follows` est acyclique (verrou consultatif par projet) ; `related`
+est non oriente. Non inclus dans l'export/restauration de studio.
+
 ## Task
 `id`, `readable_id` (nullable, unique — ID lisible optionnel a cote de l'UUID
 per `TECH/02_API_CONTRACT.md`), `project_id` (FK Project), `title`,

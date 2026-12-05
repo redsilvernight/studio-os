@@ -33,6 +33,7 @@ MCP_ACCESS: Mapping[str, AccessClass] = {
     "studio_list_task_launches": _P,
     "studio_create_task": _P,
     "studio_update_task": _P,
+    "studio_link_tasks": _P,
     "studio_get_resource_claims": _P,
     "studio_claim_resources": _P,
     "studio_release_resource": _P,
