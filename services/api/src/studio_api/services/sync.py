@@ -28,7 +28,7 @@ from studio_contracts.project_context import (
     MAX_PATH_CHARS,
     MIN_MAX_CHARS,
 )
-from studio_contracts.roadmaps import RoadmapStatus
+from studio_contracts.roadmaps import Roadmap, RoadmapStatus
 from studio_contracts.sync import (
     SYNC_DEFAULT_LIMIT,
     SYNC_MAX_LIMIT,
@@ -148,15 +148,21 @@ async def _related_task_ids(
     project_id: uuid.UUID,
     my_task_id: uuid.UUID,
 ) -> set[uuid.UUID]:
-    """Tasks linked to upstream/downstream steps of my task's steps, on the
-    project's active roadmap only. Structural `depends_on`, transitive,
+    """Tasks linked to upstream/downstream steps of my task's steps, across
+    every active roadmap of the project. Structural `depends_on`, transitive,
     deterministic; empty when no active roadmap or the task is unlinked."""
     summaries = await roadmaps_service.list_roadmaps(
-        session, principal, project_id, RoadmapStatus.ACTIVE, 1
+        session, principal, project_id, RoadmapStatus.ACTIVE
     )
-    if not summaries:
-        return set()
-    detail = await roadmaps_service.get_roadmap(session, principal, summaries[0].id)
+    related: set[uuid.UUID] = set()
+    for summary in summaries:
+        detail = await roadmaps_service.get_roadmap(session, principal, summary.id)
+        related |= _step_neighbour_task_ids(detail, my_task_id)
+    related.discard(my_task_id)
+    return related
+
+
+def _step_neighbour_task_ids(detail: Roadmap, my_task_id: uuid.UUID) -> set[uuid.UUID]:
     steps = [step for phase in detail.phases for step in phase.steps]
     by_key = {step.key: step for step in steps}
     mine = {
@@ -185,9 +191,7 @@ async def _related_task_ids(
             continue
         downstream.add(key)
         stack.extend(children.get(key, []))
-    related = {link.task_id for key in upstream | downstream for link in by_key[key].linked_tasks}
-    related.discard(my_task_id)
-    return related
+    return {link.task_id for key in upstream | downstream for link in by_key[key].linked_tasks}
 
 
 async def sync(

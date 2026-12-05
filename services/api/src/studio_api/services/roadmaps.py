@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 
 from fastapi import status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventType
 from studio_contracts.roadmaps import (
@@ -352,22 +351,6 @@ async def _pending_proposal(
     return result.scalar_one_or_none()
 
 
-async def _ensure_no_other_active(session: AsyncSession, roadmap: RoadmapModel) -> None:
-    other = await session.execute(
-        select(RoadmapModel.id).where(
-            RoadmapModel.project_id == roadmap.project_id,
-            RoadmapModel.status == RoadmapStatus.ACTIVE.value,
-            RoadmapModel.id != roadmap.id,
-        )
-    )
-    if other.first() is not None:
-        raise roadmap_error(
-            status.HTTP_409_CONFLICT,
-            RoadmapErrorCode.ACTIVE_ROADMAP_EXISTS,
-            message="the project already has an active roadmap",
-        )
-
-
 _TRANSITION_EVENTS: dict[RoadmapTransition, EventType] = {
     RoadmapTransition.APPROVE: EventType.ROADMAP_APPROVED,
     RoadmapTransition.REQUEST_CHANGES: EventType.ROADMAP_CHANGES_REQUESTED,
@@ -377,21 +360,6 @@ _TRANSITION_EVENTS: dict[RoadmapTransition, EventType] = {
     RoadmapTransition.COMPLETE: EventType.ROADMAP_COMPLETED,
     RoadmapTransition.ARCHIVE: EventType.ROADMAP_ARCHIVED,
 }
-
-
-async def _flush_status(session: AsyncSession) -> None:
-    """Flush a status change now so the partial unique index (one `active`
-    roadmap per project) is what arbitrates a concurrent activation of two
-    sibling roadmaps: the loser gets `409 active_roadmap_exists`."""
-    try:
-        await session.flush()
-    except IntegrityError as error:
-        await session.rollback()
-        raise roadmap_error(
-            status.HTTP_409_CONFLICT,
-            RoadmapErrorCode.ACTIVE_ROADMAP_EXISTS,
-            message="the project already has an active roadmap",
-        ) from error
 
 
 async def transition_roadmap(
@@ -422,9 +390,6 @@ async def transition_roadmap(
         )
 
     pending: list[PendingEvent] = []
-    if target is RoadmapStatus.ACTIVE:
-        await _ensure_no_other_active(session, roadmap)
-
     roadmap.version += 1
     if transition is RoadmapTransition.SUBMIT:
         pending.append(await _submit(session, roadmap, prov))
@@ -433,7 +398,7 @@ async def transition_roadmap(
         if current is RoadmapStatus.PROPOSED:
             proposal = await _pending_proposal(session, roadmap)
         roadmap.status = target.value
-        await _flush_status(session)
+        await session.flush()
         if proposal is not None:
             proposal.status = {
                 RoadmapTransition.APPROVE: "approved",

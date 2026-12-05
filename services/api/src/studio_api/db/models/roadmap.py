@@ -48,15 +48,6 @@ class ProvenanceMixin:
 
 class RoadmapModel(UUIDPKMixin, TimestampMixin, VersionMixin, ProvenanceMixin, Base):
     __tablename__ = "roadmaps"
-    __table_args__ = (
-        Index(
-            "uq_roadmaps_one_active_per_project",
-            "project_id",
-            unique=True,
-            postgresql_where=text("status = 'active'"),
-        ),
-    )
-
     project_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("projects.id"), index=True
     )

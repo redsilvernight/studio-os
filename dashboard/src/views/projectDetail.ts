@@ -211,6 +211,10 @@ export interface CurrentStep {
   progress: string | null;
   done: number;
   total: number;
+  /** Renseigné seulement quand plusieurs plans sont actifs. */
+  plan?: { id: string; title: string };
+  /** Plans actifs non détaillés dans le résumé (porté par la dernière carte). */
+  morePlans?: number;
 }
 
 /** Étape courante d'une roadmap active (null si aucune ou introuvable). */
@@ -300,26 +304,52 @@ export function projectBlockersHtml(items: ProjectBlocker[]): string {
 }
 
 /**
+ * Étapes courantes du résumé. Plusieurs plans actifs : une carte par plan,
+ * au plus 3 ; les suivants restent listés dans l'onglet Plan.
+ */
+export async function overviewSteps(source: RoadmapDataSource, projectId: string): Promise<CurrentStep | CurrentStep[] | null> {
+  const active = ((await source.listRoadmaps?.(projectId)) ?? []).filter((item) => item.status === "active");
+  if (active.length < 2) return currentRoadmapStep(await source.load(projectId, active[0]?.id));
+  const cards = await Promise.all(
+    active.slice(0, 3).map(async (item) => {
+      const step = currentRoadmapStep(await source.load(projectId, item.id));
+      const plan = { id: item.id, title: item.title };
+      return step === null ? { title: "Aucune étape courante", phaseTitle: "Plan", progress: null, done: 0, total: 0, plan } : { ...step, plan };
+    }),
+  );
+  const more = active.length - cards.length;
+  return more === 0 ? cards : cards.map((card, index) => (index === cards.length - 1 ? { ...card, morePlans: more } : card));
+}
+
+/**
  * Carte violette « Où on en est » : étape courante du plan, progression des
  * critères et renvoi vers le plan. Aucun chiffre inventé : sans étape, la
  * carte le dit et renvoie quand même vers le plan.
  */
 export function projectWhereHtml(project: Project, step: CurrentStep | null): string {
+  const plan = step?.plan;
+  const name = plan === undefined ? "Où on en est" : `Où on en est · ${esc(plan.title)}`;
+  const open = `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan${plan === undefined ? "" : `/${esc(plan.id)}`}">Ouvrir le plan</a></section>`;
   if (step === null || step.total <= 0) {
     const hint =
       step === null ? "Le plan n'a pas encore d'étape à suivre." : `${esc(step.title)} · ${esc(step.phaseTitle)} : aucun critère à valider.`;
-    return `<section class="workspace-where" aria-label="Où on en est">` +
-      `<p class="ds-hero-eyebrow">Où on en est${step === null ? "" : ` · ${esc(step.phaseTitle)}`}</p>` +
+    return `<section class="workspace-where" aria-label="${name}">` +
+      `<p class="ds-hero-eyebrow">${name}${step === null ? "" : ` · ${esc(step.phaseTitle)}`}</p>` +
       `<h2>${step === null ? "Aucune étape courante" : esc(step.title)}</h2>` +
       `<p class="workspace-where-sub">${hint}</p>` +
-      `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
+      open;
   }
   const label = `${step.done} sur ${step.total} critère${sfx(step.total)} validé${sfx(step.done)}`;
-  return `<section class="workspace-where" aria-label="Où on en est">` +
-    `<p class="ds-hero-eyebrow">Où on en est · ${esc(step.phaseTitle)}</p>` +
+  return `<section class="workspace-where" aria-label="${name}">` +
+    `<p class="ds-hero-eyebrow">${name} · ${esc(step.phaseTitle)}</p>` +
     `<h2>${esc(step.title)}</h2>` +
     dsProgress(step.done, step.total, label) +
-    `<a class="ds-btn workspace-where-open" href="#/projets/${esc(project.id)}/plan">Ouvrir le plan</a></section>`;
+    open;
+}
+
+function morePlansHtml(project: Project, more: number | undefined): string {
+  if (more === undefined) return "";
+  return `<p class="ds-list-sub"><a href="#/projets/${esc(project.id)}/plan">Autres plans actifs : ${more}</a></p>`;
 }
 
 function summarySlot(name: string, lines = 2): string {
@@ -338,7 +368,7 @@ export function projectOverviewHtml(
   project: Project,
   state: ProjectState,
   now: number = Date.now(),
-  step: CurrentStep | null = null,
+  step: CurrentStep | CurrentStep[] | null = null,
   coordination: CoordinationItem[] | null = null,
 ): string {
   const taskPreview = state.active_tasks.slice(0, OVERVIEW_PREVIEW_LIMIT);
@@ -356,7 +386,7 @@ export function projectOverviewHtml(
   const blockers = projectBlockerItems(project.id, state, now, coordination);
   return `<div class="workspace-overview">` +
     `<div class="workspace-col-main">` +
-    projectWhereHtml(project, step) +
+    (Array.isArray(step) ? step.map((entry) => projectWhereHtml(project, entry) + morePlansHtml(project, entry.morePlans)).join("") : projectWhereHtml(project, step)) +
     `<div class="workspace-summary-card"><section class="workspace-section" aria-label="À débloquer">${dsSectionHeader("À débloquer")}<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></section></div>` +
     `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
     `</div><div class="workspace-col-side">` +
@@ -648,10 +678,10 @@ export async function renderProjectDetail(
   const panel = root.querySelector<HTMLElement>("#workspace-panel");
   if (panel === null) return;
   if (tab === "overview") {
-    let step: CurrentStep | null = null;
+    let step: CurrentStep | CurrentStep[] | null = null;
     if (ctx.roadmapDataSource !== undefined) {
       try {
-        step = currentRoadmapStep(await ctx.roadmapDataSource.load(project.id));
+        step = await overviewSteps(ctx.roadmapDataSource, project.id);
       } catch {
         step = null;
       }

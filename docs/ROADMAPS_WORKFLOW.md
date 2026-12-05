@@ -33,8 +33,8 @@ d'acceptation, Tasks prévues. Elle ne connaît ni fournisseur, ni modèle, ni h
 
 `draft → proposed → active → completed`, ou `archived` (terminal). Seuls
 `admin` et `developer` activent, approuvent, rejettent, clôturent ou archivent.
-Une roadmap `proposed` est figée pour la relecture ; une seule roadmap est `active`
-par projet.
+Une roadmap `proposed` est figée pour la relecture ; plusieurs roadmaps peuvent être
+`active` dans un même projet (DEC-0453).
 
 L'état d'une étape et la progression sont **calculés** : ils suivent les Tasks liées
 (une Task `completed` fait avancer l'étape), sans second tableau de bord à maintenir.

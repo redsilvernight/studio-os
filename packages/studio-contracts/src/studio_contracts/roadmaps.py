@@ -892,6 +892,8 @@ class RoadmapErrorCode(StrEnum):
     REFERENCE_NOT_FOUND = "reference_not_found"  # 404 (task_id, step key)
     VERSION_CONFLICT = "version_conflict"  # 409 + server_version
     BASE_REVISION_STALE = "base_revision_stale"  # 409 + server_revision_no
+    # Deprecated: never returned since several roadmaps may be active. Kept for
+    # one version so older consumers still resolve the code.
     ACTIVE_ROADMAP_EXISTS = "active_roadmap_exists"  # 409
     INVALID_STATE = "invalid_state"  # 409 + status, transition
     DEPENDENCY_CYCLE = "dependency_cycle"  # 409 + path

@@ -68,6 +68,7 @@ MAX_LIMIT = 100
 DEFAULT_MAX_CHARS = 4000
 MIN_MAX_CHARS = 500
 MAX_MAX_CHARS = 20000
+MAX_DETAILED_ACTIVE = 3
 MAX_UPCOMING_STEPS = 5
 
 
@@ -212,7 +213,9 @@ async def studio_get_roadmap(
     max_chars: int = DEFAULT_MAX_CHARS,
 ) -> dict[str, Any]:
     """Read a project's roadmap summary and the current phase/step position.
-    Absence of a roadmap is a normal state, not an error. `max_chars` bounds
+    Several roadmaps may be active: `active` is the newest, `other_active` the
+    next ones (3 detailed at most, `active_count` gives the total; read the
+    rest from `roadmaps`). Absence of a roadmap is a normal state, not an error. `max_chars` bounds
     the whole serialized answer; trimmed units are counted in
     `trimmed_for_budget`."""
 
@@ -232,38 +235,34 @@ async def studio_get_roadmap(
         roadmaps = [
             _compact_summary(summary, bounded_chars) for summary in summaries[:bounded_limit]
         ]
-        active_summary = next(
-            (summary for summary in summaries if summary.status is RoadmapStatus.ACTIVE), None
-        )
-        active = None
+        actives = [summary for summary in summaries if summary.status is RoadmapStatus.ACTIVE]
+        positions: list[dict[str, Any]] = []
         pending_proposals: list[dict[str, Any]] = []
-        if active_summary is not None:
-            detail = await _roadmaps().get_roadmap(session, principal, active_summary.id)
-            active = _current_position(detail, bounded_chars)
-            pending_proposals = [
+        for summary in actives[:MAX_DETAILED_ACTIVE]:
+            detail = await _roadmaps().get_roadmap(session, principal, summary.id)
+            positions.append(_current_position(detail, bounded_chars))
+            pending_proposals += [
                 _compact_revision(revision, bounded_chars)
                 for revision in await _roadmaps().list_revisions(
-                    session,
-                    principal,
-                    active_summary.id,
-                    RevisionKind.PROPOSAL,
-                    RevisionStatus.PENDING,
+                    session, principal, summary.id, RevisionKind.PROPOSAL, RevisionStatus.PENDING
                 )
             ]
         drafts = sum(
             1 for s in summaries if s.status in (RoadmapStatus.DRAFT, RoadmapStatus.PROPOSED)
         )
-        return fit_roadmap(
-            {
-                "project_id": project_id,
-                "roadmaps": roadmaps,
-                "active": active,
-                "draft_pending": drafts,
-                "pending_proposals": pending_proposals,
-                "omitted_for_budget": max(0, len(summaries) - bounded_limit),
-            },
-            bounded_chars,
-        )
+        result: dict[str, Any] = {
+            "project_id": project_id,
+            "roadmaps": roadmaps,
+            "active": positions[0] if positions else None,
+            "draft_pending": drafts,
+            "pending_proposals": pending_proposals,
+            "omitted_for_budget": max(0, len(summaries) - bounded_limit),
+        }
+        # Additive: a project with at most one active roadmap answers as before.
+        if len(actives) > 1:
+            result["active_count"] = len(actives)
+            result["other_active"] = positions[1:]
+        return fit_roadmap(result, bounded_chars)
 
     return await run_tool(ctx, _handler)
 

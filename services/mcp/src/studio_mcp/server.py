@@ -567,8 +567,9 @@ def create_server() -> MCPServer:
         name="studio_get_roadmap",
         description=(
             "Read a project's roadmap synthesis and current position: roadmap "
-            "summaries (id, title, status, progress, current step) and, for the active "
-            "roadmap, the current step plus the next available steps — read-only. Required "
+            "summaries (id, title, status, progress, current step) and, for the newest active "
+            "roadmap, the current step plus the next available steps; with several active "
+            "roadmaps, also active_count and up to two other_active — read-only. Required "
             "project_id (UUID string); optional status filter, limit (1..100, default 20) and "
             "max_chars bounding the whole serialized response (trimmed units counted in "
             "trimmed_for_budget). A project with no roadmap returns an empty list "

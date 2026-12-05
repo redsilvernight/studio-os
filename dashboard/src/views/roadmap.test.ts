@@ -306,27 +306,22 @@ describe("Roadmap lifecycle and review errors", () => {
     expect(roadmapLifecycleHtml(done, { allowed: false })).not.toContain("data-lifecycle=");
   });
 
-  it("affiche active_roadmap_exists à l'approbation sans changer le statut", async () => {
+  it("liste tous les plans actifs et désigne celui affiché", async () => {
     const fixture = createFixtureRoadmapDataSource();
-    const proposed = (await fixture.load(roadmapFixtureProjectIds.proposed))!;
+    const roadmap = (await fixture.load(roadmapFixtureProjectIds.active))!;
     const source: RoadmapDataSource = {
       ...fixture,
       listRoadmaps: async () => [
-        { id: "r-old", title: "Ancien plan", status: "active" },
-        { id: proposed.id, title: proposed.title, status: "proposed" },
+        { id: roadmap.id, title: roadmap.title, status: "active" },
+        { id: "r-two", title: "Second plan", status: "active" },
+        { id: "r-draft", title: "Brouillon", status: "draft" },
       ],
-      reviewProposal: async () => {
-        throw new ApiError(parseErrorBody(409, { detail: { error_code: "active_roadmap_exists" } }));
-      },
     };
-    const root = await render(source, roadmapFixtureProjectIds.proposed);
-    click(root, '[data-review="approve"]');
-    await flush();
-    const alert = root.querySelector("[data-review-error] [role=alert]");
-    expect(alert?.textContent).toContain("déjà active");
-    expect(alert?.querySelector("a")?.getAttribute("href")).toBe(`#/projets/${roadmapFixtureProjectIds.proposed}/plan/r-old`);
-    expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("À examiner");
-    expect(root.querySelector<HTMLButtonElement>('[data-review="approve"]')?.disabled).toBe(false);
+    const root = await render(source, roadmapFixtureProjectIds.active);
+    const links = [...root.querySelectorAll<HTMLAnchorElement>(".roadmap-active-plans a")];
+    expect(links.map((link) => link.textContent)).toEqual([roadmap.title, "Second plan"]);
+    expect(links[1]?.getAttribute("href")).toBe(`#/projets/${roadmap.project_id}/plan/r-two`);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual(["page", null]);
   });
 
   it("affiche une erreur réseau à l'approbation", async () => {

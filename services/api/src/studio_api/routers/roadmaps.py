@@ -93,7 +93,8 @@ RESP_409_WRITE = merge_status(
         "`version_conflict` (stale `If-Match-Version` / `expected_*version`, carries "
         "`server_version`), `invalid_state` (the roadmap status does not accept this "
         "write, or the transition is not in the closed table; carries `status`), "
-        "`active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, "
+        "`active_roadmap_exists` (deprecated, never returned), `dependency_cycle` "
+        "(carries `path`), `step_has_links`, "
         "`duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not "
         "attached to the caller's machine) and, on replayable POSTs, "
         "`idempotency_key_payload_mismatch` / `idempotency_key_in_progress`.",
@@ -148,8 +149,8 @@ _REVIEW: ErrorResponses = {
     response_model=list[RoadmapSummary],
     description=(
         "List a project's roadmaps (newest first), optionally by `status`. Requires "
-        "access to the project (`403 forbidden`). A project may have several roadmaps but "
-        "at most one `active`."
+        "access to the project (`403 forbidden`). A project may have several roadmaps, "
+        "including several `active` ones."
     ),
     responses=_READ,
 )
@@ -275,7 +276,7 @@ async def update_roadmap(
         "`admin`/`developer` (the `agent` role can never activate, approve, reject, complete "
         "or archive an approved plan). `comment` is required for `request_changes`, "
         "`reject` and `reopen`. Activating an already active roadmap is a successful no-op. "
-        "A project has at most one active roadmap."
+        "A project may have several active roadmaps."
     ),
     responses=_WRITE,
 )

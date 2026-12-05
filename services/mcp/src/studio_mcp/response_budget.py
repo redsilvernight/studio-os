@@ -146,6 +146,7 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("decisions"),
         lambda: _evict_list(payload, payload, "candidates"),
         ctx("claims"),
+        ctx("other_active_roadmaps"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         trim_sync_block(payload, payload.get("sync")),
         lambda: _shorten(context.get("task"), "description"),
@@ -200,6 +201,7 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
 
     steps: list[Callable[[], bool]] = [
         lambda: _evict_list(payload, payload, "pending_proposals"),
+        lambda: _evict_list(payload, payload, "other_active"),
         evict_roadmap,
         lambda: _evict_list(payload, active, "upcoming_steps"),
         lambda: _evict_list(payload, current, "acceptance_criteria"),
@@ -219,6 +221,7 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ),
         "draft_pending": payload.get("draft_pending", 0),
         "pending_proposals": [],
+        **({"active_count": payload["active_count"]} if "active_count" in payload else {}),
         "omitted_for_budget": payload.get("omitted_for_budget", 0),
         "trimmed_for_budget": {**payload.get("trimmed_for_budget", {}), "active": 1},
     }

@@ -313,8 +313,9 @@ class RoadmapRef(BaseModel):
 
 
 class RoadmapOverview(BaseModel):
-    """Roadmaps other than the active one, by reference: what is waiting for a
-    human decision (`draft_pending`) or finished."""
+    """Roadmaps not detailed in the context, by reference: active ones beyond
+    the detailed slices, then what is waiting for a human decision
+    (`draft_pending`) or finished."""
 
     counts: dict[str, int]
     draft_pending: int
@@ -333,6 +334,8 @@ class PreparedContext(BaseModel):
     ai_work: list[AIWorkItem] = []
     active_work: ActiveWork = ActiveWork()
     roadmap: RoadmapItem | None = None
+    # The other detailed active roadmaps; `roadmap` is the primary one.
+    other_active_roadmaps: list[RoadmapItem] = Field(default=[], max_length=2)
     roadmap_overview: RoadmapOverview | None = None
     unavailable: list[str] = []
     returned: dict[str, int]
@@ -350,6 +353,8 @@ class PreparedContext(BaseModel):
                 data.pop(name, None)
         if not data.get("unavailable"):
             data.pop("unavailable", None)
+        if not data.get("other_active_roadmaps"):
+            data.pop("other_active_roadmaps", None)
         # Additive (P07): absent, not `[]`, when no vault note was selected.
         if not data.get("notes"):
             data.pop("notes", None)

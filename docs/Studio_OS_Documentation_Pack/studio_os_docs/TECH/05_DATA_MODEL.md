@@ -913,8 +913,10 @@ Nouveau domaine additif ; **aucune colonne `roadmap_id` sur `tasks`**. Tables :
   `status` (`draft|proposed|active|completed|archived`), `metadata` (JSONB
   borne), `revision_no`, `approved_revision_no`, provenance (`origin`,
   `actor_type`, `actor_id`, `agent_id` FK Agent nullable, `machine_id`),
-  + champs communs mutables. Index unique partiel : au plus une roadmap
-  `active` par projet.
+  + champs communs mutables. Plusieurs roadmaps `active` peuvent coexister dans
+  un projet (DEC-0453, remplace la regle « une seule active » de DEC-0084 §8) :
+  la migration `0062` supprime l'index unique partiel d'origine. Son
+  downgrade echoue sans rien modifier tant qu'un projet a plus d'une roadmap `active`.
 - `roadmap_phases` / `roadmap_steps` : `id`, `roadmap_id`, (`phase_id`), `key`
   (unique par roadmap), `position`, champs de `PhaseContent`/`StepContent`,
   `state_override` (`done|skipped|null`) + `state_override_reason`,
