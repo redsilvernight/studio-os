@@ -553,7 +553,9 @@ public de bootstrap, pas de secret d'environnement dedie.
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
   l'etape courante de la roadmap, dans l'ordre deterministe du service (pas
-  l'ordre de la base) (`why` `active_roadmap`), puis les autres taches non
+  l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
+  et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
+  additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
   (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni

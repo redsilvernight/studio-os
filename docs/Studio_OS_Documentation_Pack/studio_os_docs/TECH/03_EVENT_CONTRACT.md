@@ -133,8 +133,12 @@ Tasks, jamais dans `task.*`/`project.created` (`project.created` declare mais no
 
 ## Liens entre taches (additif)
 `task.linked` (creation) et `task.unlinked` (suppression) : payload
-`from_task_id`, `to_task_id`, `kind` (`follows|related`) ; `task_id` = tache
-d'origine. Un rejeu sans changement n'emet rien.
+`from_task_id`, `to_task_id`, `kind` (`follows|related`), plus `status` et
+`version` de la tache visee ; `task_id` = tache sur laquelle l'operation a ete
+appelee (pour `related`, elle peut etre `to_task_id`). Un rejeu sans changement
+n'emet rien. Compatibilite : `EventType` est un enum ferme, un `studio-client`
+anterieur rejette une page d'evenements contenant ces types ; mettre a jour
+client et daemon avec le serveur, avant la premiere creation de lien.
 
 ## Emission serveur Tasks
 Les ecritures de Task (HTTP et MCP, meme service) emettent leur evenement dans
