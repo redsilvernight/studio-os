@@ -252,6 +252,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("GET", "/api/v1/roadmaps/{roadmap_id}"): _P,
     ("PATCH", "/api/v1/roadmaps/{roadmap_id}"): _P,
     ("POST", "/api/v1/roadmaps/{roadmap_id}/transitions"): _P,
+    ("PUT", "/api/v1/roadmaps/{roadmap_id}/assignee"): _P,
     ("GET", "/api/v1/roadmaps/{roadmap_id}/export"): _P,
     ("GET", "/api/v1/roadmaps/{roadmap_id}/revisions"): _P,
     ("GET", "/api/v1/roadmaps/{roadmap_id}/revisions/{revision_no}"): _P,
