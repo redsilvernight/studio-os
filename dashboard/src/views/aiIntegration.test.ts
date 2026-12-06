@@ -83,8 +83,9 @@ describe("machineItemHtml", () => {
     );
     expect(html).toContain("En ligne");
     expect(html).toContain("À jour");
-    expect(html).toContain("claude-code");
-    expect(html).not.toContain("opencode");
+    expect(html).toContain("Claude Code");
+    expect(html).not.toContain("claude-code");
+    expect(html).not.toContain("OpenCode");
     expect(html).not.toContain("data-resync");
   });
 

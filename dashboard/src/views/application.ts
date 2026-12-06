@@ -31,7 +31,7 @@ import {
 } from "../shellStatus";
 import type { ConnectionSnapshot } from "../connection";
 import { esc } from "../ui";
-import { dsPageHeader } from "../ds/ds";
+import { dsEmptyState, dsPageHeader } from "../ds/ds";
 import { configTabsHtml } from "./configuration";
 import { originRefusalMessage } from "../originRefusal";
 import { loadOnboardingState, saveOnboardingState } from "../onboarding/state";
@@ -378,13 +378,14 @@ export function applicationPageHtml(
         : "");
   } else {
     body =
-      `<section class="settings-domain"><h2>Application</h2>` +
-      `<dl class="settings-refs" data-testid="application-identity">` +
-      row("Application", "Studi'OS Dashboard") +
-      row("Mode", "Web") +
-      `</dl>` +
-      `<p class="settings-intro">Application Desktop non utilisée : ce tableau de bord s'exécute dans un navigateur. ` +
-      `Le serveur est fixé à la construction du tableau de bord.</p></section>`;
+      `<section class="settings-domain" data-testid="application-web"><h2>Application</h2>` +
+      dsEmptyState(
+        "Ces réglages se font dans l'application",
+        "Le serveur et les mises à jour se règlent dans l'application Studi'OS installée sur votre ordinateur. " +
+          "Cette page web utilise le serveur qui l'héberge. Application Desktop non utilisée.",
+        { label: "Voir comment l'installer", href: "#/help" },
+      ) +
+      `</section>`;
   }
   return `<div class="settings">${head}${body}</div>`;
 }
