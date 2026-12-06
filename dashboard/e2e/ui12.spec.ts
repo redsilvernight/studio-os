@@ -243,7 +243,7 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     await login(page, "#/configuration/runtimes", captured);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Configuration");
-    await expect(view).toContainText("Runtimes enregistrés");
+    await expect(view).toContainText("Moteurs IA");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(2);
     // Humain d'abord : refs ouvertes en titre, pas d'UUID en texte.
     await expect(view).toContainText("opencode · fournisseur-a · modele-grand");
@@ -274,11 +274,11 @@ test.describe("UI-12 Configuration — Runtimes", () => {
 
     await view.locator("#settings-runtimes-search").fill("modele-grand");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(1);
-    await expect(view).toContainText("1 runtime affiché sur 2 chargés");
+    await expect(view).toContainText("1 moteur affiché sur 2");
     await expect(view).toContainText("recherche et filtres locaux");
 
     await view.locator("#settings-runtimes-search").fill("zzz-introuvable");
-    await expect(view).toContainText("Aucun runtime ne correspond");
+    await expect(view).toContainText("Aucun moteur ne correspond");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(0);
 
     await view.locator("[data-reset]").click();
@@ -346,7 +346,7 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     const captured = newCaptured();
     await login(page, "#/configuration/runtimes", captured, { slowCreate: true });
     const view = page.locator("#view");
-    await view.locator("details.settings-editor").filter({ hasText: "Déclarer un runtime" }).locator("> summary").click();
+    await view.locator("details.settings-editor").filter({ hasText: "Ajouter un moteur" }).locator("> summary").click();
     const form = view.locator("[data-runtime-create]");
     await form.locator('input[name="provider_ref"]').fill("fournisseur-nouveau");
     const submit = form.locator('button[type=submit]');
@@ -367,9 +367,9 @@ test.describe("UI-12 Configuration — Liaisons", () => {
     await login(page, "#/configuration/bindings", captured);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Configuration");
-    await expect(view).toContainText("Règles d'affectation (bindings)");
+    await expect(view).toContainText("Affectations");
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
-    await expect(view).toContainText("Personnel (privé)");
+    await expect(view).toContainText("Pour moi");
     await expect(view).toContainText("Projet — remplacement");
     await expect(view).toContainText("Studio — défaut");
     await expect(view).toContainText("privés");
@@ -388,8 +388,8 @@ test.describe("UI-12 Configuration — Liaisons", () => {
     await view.locator(`[data-delete-binding="${B1}"]`).click();
     const confirmMessage = await answerConfirm(page, true);
     await expect.poll(() => captured.deletes.length).toBe(1);
-    expect(confirmMessage).toContain("Supprimer ce binding");
-    expect(confirmMessage).toContain("runtime visé n'est pas supprimé");
+    expect(confirmMessage).toContain("Supprimer cette affectation");
+    expect(confirmMessage).toContain("moteur n'est pas supprimé");
     await page.screenshot({ path: `${SHOTS}/settings-bindings-1280.png` });
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
@@ -418,12 +418,12 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/configuration/runtimes", newCaptured(), { empty: true });
     const view = page.locator("#view");
-    await expect(view).toContainText("Aucun runtime enregistré");
+    await expect(view).toContainText("Aucun moteur IA pour l'instant");
     await expect(view.locator(".ds-empty a")).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/settings-vide-1280.png` });
 
     await page.goto("/#/configuration/bindings");
-    await expect(page.locator("#view")).toContainText("Aucun binding stocké");
+    await expect(page.locator("#view")).toContainText("Aucune affectation pour l'instant");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
@@ -437,7 +437,7 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     await expect(view).toContainText("le runtime reste consultable");
 
     await page.goto("/#/configuration/bindings");
-    await expect(page.locator("#view")).toContainText("Impossible de charger les bindings");
+    await expect(page.locator("#view")).toContainText("Impossible de charger les affectations");
     await expect(page.locator("#view")).toContainText("Actualiser");
     await page.screenshot({ path: `${SHOTS}/settings-erreur-partielle-1280.png` });
     expect(csp).toEqual([]);
@@ -479,7 +479,7 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/configuration/runtimes", newCaptured());
     const view = page.locator("#view");
-    await expect(view.locator('.tabs .tab[aria-current="page"]')).toContainText("Runtimes");
+    await expect(view.locator('.tabs .tab[aria-current="page"]')).toContainText("Moteurs IA");
     await expect(view.locator('[role="search"] #settings-runtimes-search')).toBeVisible();
     await expect(view.locator("#settings-runtimes-list")).toHaveAttribute("aria-live", "polite");
     await view.locator("#settings-runtimes-search").focus();

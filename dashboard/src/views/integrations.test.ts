@@ -240,7 +240,7 @@ describe("Settings › Intégrations IA (web)", () => {
   it("states this is a Desktop feature and calls nothing", async () => {
     const root = document.createElement("main");
     await renderIntegrations(root, WS, webPlatform);
-    expect(root.textContent).toContain("Fonction de Studi'OS Desktop");
+    expect(root.textContent).toContain("La connexion des outils IA se fait depuis l'application");
     expect(root.querySelector("[data-harness]")).toBeNull();
     expect(root.querySelector("form, [data-action], [role=alert]")).toBeNull();
     expect(root.textContent).not.toMatch(/bridge|pont|Tauri|introuvable|erreur/i);

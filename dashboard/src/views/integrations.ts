@@ -58,7 +58,7 @@ import { bindSetup, setupSectionHtml, type SetupView } from "./machineSetup";
 import { loadOnboardingState } from "../onboarding/state";
 import "./configuration.css";
 
-const DESCRIPTION = "Connecter Claude Code, OpenCode et les autres harnais IA de ce poste au MCP Studi'OS.";
+const DESCRIPTION = "Reliez les outils IA installés sur cet ordinateur à Studi'OS.";
 
 export interface IntegrationsView {
   selectedWorkspaceId?: string;
@@ -84,7 +84,7 @@ export interface IntegrationsView {
 }
 
 function header(): string {
-  return `<p class="ds-hero-eyebrow">Administration / Configuration</p>` + dsPageHeader("Intégrations IA", DESCRIPTION) + configTabsHtml("integrations");
+  return `<p class="ds-hero-eyebrow">Administration / Configuration</p>` + dsPageHeader("Connexions IA", DESCRIPTION) + configTabsHtml("integrations");
 }
 
 export function integrationsWebHtml(): string {
@@ -92,8 +92,10 @@ export function integrationsWebHtml(): string {
     header() +
     `<section class="settings-domain" data-testid="integrations-web">` +
     dsEmptyState(
-      "Fonction de Studi'OS Desktop",
-      "La détection et la configuration des harnais IA se font sur le poste, depuis l'application Studi'OS Desktop. Ce tableau de bord web ne lit ni ne modifie aucun fichier local.",
+      "La connexion des outils IA se fait depuis l'application",
+      "Cette page web ne peut pas lire les fichiers de votre ordinateur. Installez l'application Studi'OS pour connecter Claude Code, OpenCode et les autres. " +
+        "Déjà installée ? Ouvrez-la puis revenez dans Réglages > Moteurs IA.",
+      { label: "Voir comment l'installer", href: "#/help" },
     ) +
     `</section>`
   );

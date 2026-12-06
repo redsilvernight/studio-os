@@ -151,7 +151,7 @@ test.describe("integrations (web)", () => {
       if (msg.type() === "error" && CSP_RE.test(msg.text())) cspErrors.push(msg.text());
     });
     await login(page, "#/configuration/integrations");
-    await expect(page.getByTestId("integrations-web")).toContainText("Fonction de Studi'OS Desktop");
+    await expect(page.getByTestId("integrations-web")).toContainText("La connexion des outils IA se fait depuis l'application");
     await expect(page.locator("[data-harness]")).toHaveCount(0);
     await expect(page.locator("main [role=alert]")).toHaveCount(0);
     await expect(page.locator('a.tab[aria-current="page"]')).toHaveText("Intégrations IA");
