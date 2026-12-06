@@ -13,6 +13,7 @@ import type { StudioClient } from "./api";
 import { ApiError, parseErrorBody } from "./api";
 import { observedFetch } from "./apiEvents";
 import { joinUrl } from "./config";
+import { formatRelative } from "./format";
 import type { components } from "./openapi-schema";
 
 export type Machine = components["schemas"]["Machine"];
@@ -231,35 +232,67 @@ export interface ActivityLabel {
 }
 
 /**
- * Libellé français d'activité. Jamais "En ligne"/"Hors ligne" pour du
- * déduit : ces mots promettraient une connectivité que le backend ne
- * garantit pas (pas de last_seen_at canonique).
+ * Libellé d'état, un seul vocabulaire : « En ligne » ou « Vu il y a… » pour
+ * le canonique (heartbeat serveur). Le déduit reste honnête : il parle
+ * d'activité, jamais de connexion garantie.
  */
-export function activityLabelFr(status: MachineStatus, source: "canonical" | "derived"): ActivityLabel {
+export function activityLabelFr(
+  status: MachineStatus,
+  source: "canonical" | "derived",
+  lastSeenAt?: string | null,
+  now: number = Date.now(),
+): ActivityLabel {
   if (source === "canonical") {
-    if (status === "online")
-      return { label: "En ligne", tone: "success", hint: "État confirmé par le serveur (heartbeat)." };
-    if (status === "idle")
-      return { label: "En veille", tone: "warning", hint: "État confirmé par le serveur (heartbeat)." };
-    return { label: "Hors ligne", tone: "danger", hint: "État confirmé par le serveur (heartbeat)." };
+    const hint = "État confirmé par le serveur (heartbeat).";
+    if (status === "online") return { label: "En ligne", tone: "success", hint };
+    const relative = formatRelative(lastSeenAt, now);
+    return {
+      label: relative === null ? "Jamais vu" : `Vu ${relative}`,
+      tone: status === "idle" ? "warning" : "danger",
+      hint,
+    };
   }
-  if (status === "online")
-    return {
-      label: "Activité récente",
-      tone: "success",
-      hint: "Présence déduite des agents, sessions et événements — non garantie.",
-    };
-  if (status === "idle")
-    return {
-      label: "Peu d'activité récente",
-      tone: "warning",
-      hint: "Présence déduite des agents, sessions et événements — non garantie.",
-    };
-  return {
-    label: "Aucune activité récente connue",
-    tone: "danger",
-    hint: "Présence déduite des agents, sessions et événements — non garantie.",
-  };
+  const hint = "Présence déduite des agents, sessions et événements — non garantie.";
+  if (status === "online") return { label: "Activité récente", tone: "success", hint };
+  if (status === "idle") return { label: "Peu d'activité récente", tone: "warning", hint };
+  return { label: "Aucune activité récente connue", tone: "danger", hint };
+}
+
+/** Nombre d'appareils en ligne : seule fonction de calcul, partagée par Réglages et Appareils. */
+export function countOnlineMachines(rows: Pick<MachineRow, "status">[]): number {
+  return rows.filter((row) => row.status === "online").length;
+}
+
+export interface MachineCeiling {
+  /** `null` = plan sans limite. */
+  max: number | null;
+  /** Compteur serveur des appareils, `null` s'il n'est pas remonté. */
+  used: number | null;
+  planName: string;
+}
+
+/** Plafond d'appareils du studio actif ; `null` si l'API ne l'expose pas (état dégradé, rien d'inventé). */
+export async function fetchMachineCeiling(client: StudioClient, studioId: string | null): Promise<MachineCeiling | null> {
+  if (studioId === null) return null;
+  const result = await client.GET("/api/v1/studios/{studio_id}/entitlements", {
+    params: { path: { studio_id: studioId } },
+  });
+  const data = result.response.ok ? result.data : undefined;
+  const limit = data?.limits.find((item) => item.key === "machines");
+  if (data === undefined || limit === undefined) return null;
+  const counter = data.counters.find((item) => item.key === "machines");
+  return { max: limit.max_value ?? null, used: counter?.value ?? null, planName: data.plan.name };
+}
+
+/** Échec de renommage, sans code HTTP. */
+export function renameErrorFr(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.errorCode === "version_conflict")
+      return "Cet appareil a été modifié entre-temps. Actualisez la page puis réessayez.";
+    if (error.status === 404) return "Appareil introuvable.";
+    if (error.status === 403) return "Renommer est réservé au propriétaire de l'appareil ou à un administrateur.";
+  }
+  return "Le nom n'a pas pu être enregistré. Réessayez.";
 }
 
 /**

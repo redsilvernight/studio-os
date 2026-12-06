@@ -44,7 +44,7 @@ export const REVIEW_KIND_LABEL = {
 export const UI_LABEL = {
   configuration: "Configuration",
   refresh: "Actualiser",
-  machines: "Postes",
+  machines: "Appareils",
   task: "Tâche",
   active: "Actif",
   title: "Titre",

@@ -71,7 +71,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
       { ...data.machines.data![0]!, id: "dashboard", display_name: "Dashboard", status: "offline" },
     ] };
     const card = adminIndicators(data)[0]!;
-    expect(card).toMatchObject({ value: "1 hors ligne", href: "#/machines", attention: true });
+    expect(card).toMatchObject({ value: "0 en ligne sur 1", href: "#/machines", attention: true });
     expect(card.detail).toContain("Bureau");
     expect(card.detail).not.toContain("Dashboard");
   });
@@ -91,7 +91,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
     data.queue = { error: "Serveur indisponible" };
     data.storage = { error: "Quota indisponible" };
     const cards = adminIndicators(data);
-    for (const title of ["Postes", "Validations", "Stockage"]) {
+    for (const title of ["Appareils", "Validations", "Stockage"]) {
       expect(cards.find((item) => item.title === title)).toMatchObject({ value: "État inconnu", attention: true });
     }
     expect(adminOverviewHtml(data)).not.toContain("Aucun problème détecté");

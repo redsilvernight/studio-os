@@ -3,7 +3,7 @@ import { ApiError, apiBaseUrl, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
 import { getToken } from "../auth";
 import { dsBadge, dsEmptyState, dsHeroCard, dsPageHeader, dsSkeleton, type DsTone } from "../ds/ds";
-import { fetchCanonicalMachines, isDashboardIdentity, type Machine } from "../machinesApi";
+import { countOnlineMachines, fetchCanonicalMachines, isDashboardIdentity, type Machine } from "../machinesApi";
 import { listRuntimes, type RuntimeRegistration } from "../runtimesApi";
 import { listRuntimeBindings, type RuntimeBinding } from "../bindingsApi";
 import { getConsumption, type TransferConsumption } from "../transfersApi";
@@ -74,7 +74,7 @@ export function adminIndicators(data: AdminOverviewData): AdminIndicator[] {
     const machines = data.machines.data.filter((machine) => !isDashboardIdentity(machine.display_name));
     const offline = machines.filter((machine) => machine.status === "offline");
     const idle = machines.filter((machine) => machine.status === "idle");
-    cards.push({ title: UI_LABEL.machines, value: `${offline.length} hors ligne`, detail: `${machines.length} poste${sfx(machines.length)} accessible${sfx(machines.length)}, ${idle.length} inactif${sfx(idle.length)}. ${offline.length === 0 ? "Présence remontée par le serveur." : offline.slice(0, 3).map((machine) => machine.display_name).join(", ")}`, href: "#/machines", action: "Vérifier les postes", tone: offline.length > 0 ? "warning" : "success", attention: offline.length > 0 });
+    cards.push({ title: UI_LABEL.machines, value: `${countOnlineMachines(machines)} en ligne sur ${machines.length}`, detail: `${machines.length} appareil${sfx(machines.length)} accessible${sfx(machines.length)}, ${idle.length} en veille. ${offline.length === 0 ? "Présence remontée par le serveur." : offline.slice(0, 3).map((machine) => machine.display_name).join(", ")}`, href: "#/machines", action: "Vérifier les appareils", tone: offline.length > 0 ? "warning" : "success", attention: offline.length > 0 });
   }
   const configErrors = [data.runtimes.error, data.bindings.error].filter((value): value is string => value !== undefined);
   if (configErrors.length > 0) cards.push(unavailable(UI_LABEL.configuration, configErrors.join(" · "), "#/configuration/runtimes", "Ouvrir la configuration"));
