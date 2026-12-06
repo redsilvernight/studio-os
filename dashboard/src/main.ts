@@ -16,7 +16,7 @@
  * retour à l'écran de connexion.
  */
 import { apiBaseUrl, createApiClient } from "./api";
-import { checkUpdateAtStart, paintUpdateBanner } from "./updateAtStart";
+import { checkUpdateAtStart, paintUpdateBanner, startPeriodicUpdateChecks } from "./updateAtStart";
 import { loadActorNames, resetActorNames } from "./actorNames";
 import { resolveApiUrl } from "./config";
 import { clearToken, getToken, hasToken, setToken } from "./auth";
@@ -970,6 +970,9 @@ export function boot(): void {
     await resumeSession();
     start();
     void checkUpdateAtStart(platform);
+    // A release published while the app stays open is offered without a
+    // restart; a banner dismissed with « Plus tard » comes back then.
+    startPeriodicUpdateChecks(platform);
     // Notes de version (grosses, statiques) hors du chunk initial : elles ne
     // servent qu'après le démarrage, une fois la session reprise.
     void import("./releaseNotes").then((module) => module.checkWhatsNewAtStart(platform));
