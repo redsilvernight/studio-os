@@ -8,7 +8,7 @@
  */
 import { advisoryText, upgradeRequiredText, type UpgradeInfo } from "./clientCompatibility";
 import { dsSystemState } from "./ds/ds";
-import { getPlatform } from "./platform";
+import { getPlatform, type Platform } from "./platform";
 import { updateErrorMessage } from "./updateInstaller";
 
 const ADVISORY_ID = "client-update-banner";
@@ -28,8 +28,7 @@ export function showClientUpdateAdvisory(latest: string | null): void {
 
 const URGENT_COPY = "Cette version de Studi'OS n'est plus acceptée par le serveur. Mettez-la à jour pour continuer.";
 
-function upgradePanelHtml(info: UpgradeInfo): string {
-  const desktop = getPlatform().mode === "desktop";
+function upgradePanelHtml(info: UpgradeInfo, desktop: boolean): string {
   return (
     dsSystemState({
       tone: "warning",
@@ -52,8 +51,11 @@ function setStatus(panel: HTMLElement, message: string): void {
 }
 
 /** Desktop : recherche puis installe la mise à jour, avec un retour honnête. */
-async function installDesktopUpdate(panel: HTMLElement, button: HTMLButtonElement): Promise<void> {
-  const platform = getPlatform();
+async function installDesktopUpdate(
+  panel: HTMLElement,
+  button: HTMLButtonElement,
+  platform: Pick<Platform, "checkForUpdate" | "installUpdate">,
+): Promise<void> {
   button.disabled = true;
   button.textContent = "Recherche de la mise à jour…";
   const checked = await platform.checkForUpdate().catch(() => null);
@@ -90,9 +92,10 @@ async function installDesktopUpdate(panel: HTMLElement, button: HTMLButtonElemen
 /**
  * The server refused this build: show a blocking, non-dismissable screen.
  * Retrying the same build is pointless — updating (or reloading the page the
- * server may have refreshed) is the only way forward.
+ * server may have refreshed) is the only way forward. The screen always
+ * carries its action: it is blocking, never a dead end.
  */
-export function showClientUpgradeRequired(info: UpgradeInfo): void {
+export function showClientUpgradeRequired(info: UpgradeInfo, platform: Platform = getPlatform()): void {
   let overlay = document.getElementById(BLOCKING_ID);
   if (overlay === null) {
     overlay = document.createElement("div");
@@ -106,16 +109,16 @@ export function showClientUpgradeRequired(info: UpgradeInfo): void {
   overlay.replaceChildren();
   const panel = document.createElement("div");
   panel.className = "ds-overlay-panel client-upgrade-required-panel";
-  panel.innerHTML = upgradePanelHtml(info);
+  panel.innerHTML = upgradePanelHtml(info, platform.mode === "desktop");
   overlay.append(panel);
 
   panel.querySelector<HTMLButtonElement>("#client-upgrade-action")?.addEventListener("click", (event) => {
     const button = event.currentTarget as HTMLButtonElement;
-    if (getPlatform().mode !== "desktop") {
+    if (platform.mode !== "desktop") {
       location.reload();
       return;
     }
-    void installDesktopUpdate(panel, button);
+    void installDesktopUpdate(panel, button, platform);
   });
   panel.querySelector<HTMLButtonElement>("#client-upgrade-whats-new")?.addEventListener("click", () => {
     void import("./releaseNotes").then((module) => module.openWhatsNew(document, module.allNotes()));
