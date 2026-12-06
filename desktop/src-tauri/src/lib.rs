@@ -353,10 +353,10 @@ pub fn run() {
                     });
             let requested = std::env::var(webview_args::ENV).ok();
             let persisted = webview_args::persisted_value();
-            if let Some(args) =
-                webview_args::browser_args(requested.as_deref(), persisted.as_deref())
-            {
-                window = window.additional_browser_args(&args);
+            let browser_args =
+                webview_args::browser_args(requested.as_deref(), persisted.as_deref());
+            if let Some(args) = browser_args.as_deref() {
+                window = window.additional_browser_args(args);
             }
             window.build()?;
 
@@ -364,7 +364,14 @@ pub fn run() {
             // policy as the main window; hidden until opened from the tray).
             let settings_nav_dev = dev_origin.clone();
             let settings_popup_dev = dev_origin;
-            WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+            // Mêmes arguments WebView2 que la fenêtre principale : deux environnements
+            // différents dans un même processus font échouer la création du webview.
+            let mut settings_window =
+                WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()));
+            if let Some(args) = browser_args.as_deref() {
+                settings_window = settings_window.additional_browser_args(args);
+            }
+            settings_window
                 .title("Réglages — Studi’OS")
                 .inner_size(560.0, 640.0)
                 .min_inner_size(480.0, 560.0)
