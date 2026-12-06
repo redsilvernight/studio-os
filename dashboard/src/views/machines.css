@@ -150,6 +150,6 @@
 }
 
 .machines-ceiling {
-  margin: 0 0 var(--space-3, 12px);
+  margin: 0 0 var(--ds-space-3);
   font-weight: 600;
 }

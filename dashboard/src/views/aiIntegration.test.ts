@@ -91,7 +91,7 @@ describe("machineItemHtml", () => {
 
   it("poste hors ligne au rapport ancien : constat seul, aucune action manuelle", () => {
     const html = machineItemHtml(machine({ status: "offline", freshness: "stale" }));
-    expect(html).toContain("Hors ligne");
+    expect(html).toContain("Jamais vu");
     expect(html).toContain("Rapport ancien");
     expect(html).not.toContain("data-resync");
     expect(html).not.toContain("studio-client");
