@@ -179,6 +179,12 @@ export function transferErrorMessage(error: unknown): string {
       }
       return "Quota de transfert dépassé pour ce bucket.";
     }
+    if (error.errorCode === "plan_limit_reached" && details?.["limit"] === "storage_bytes") {
+      const used = details["used"];
+      const max = details["max"];
+      const left = typeof used === "number" && typeof max === "number" ? `Il reste ${humanBytes(Math.max(max - used, 0))} sur ${humanBytes(max)}. ` : "";
+      return `Stockage plein. ${left}Cet envoi est refusé ; vos fichiers restent consultables et exportables.`;
+    }
     if (error.errorCode === "missing_content_md5") {
       return "Le stockage exige l'empreinte MD5 du fichier (nouvel essai automatique).";
     }
