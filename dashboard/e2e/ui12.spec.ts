@@ -257,7 +257,7 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     await expect(view.locator('.settings-list a[href="#/reglages/appareils"]')).toHaveCount(1);
     // Lien Inspecteur.
     await expect(view.locator('.settings-howto a[href="#/reglages/avance/inspecteur"]')).toHaveCount(1);
-    await expect(view.locator('a[href="#/reglages/avance/inspecteur"]')).toHaveCount(2);
+    await expect(view.locator('a[href="#/reglages/avance/inspecteur"]')).toHaveCount(3);
     // Pas de table SQL, aucun secret dans le rendu.
     await expect(view.locator(".settings-list table")).toHaveCount(0);
     await expect(view).not.toContainText("api_key");
@@ -479,7 +479,7 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/moteurs", newCaptured());
     const view = page.locator("#view");
-    await expect(view.locator('.tabs .tab[aria-current="page"]')).toContainText("Moteurs IA");
+    await expect(view.getByRole("navigation", { name: "Sections de la configuration" }).locator('.tab[aria-current="page"]')).toContainText("Moteurs IA");
     await expect(view.locator('[role="search"] #settings-runtimes-search')).toBeVisible();
     await expect(view.locator("#settings-runtimes-list")).toHaveAttribute("aria-live", "polite");
     await view.locator("#settings-runtimes-search").focus();
