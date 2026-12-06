@@ -518,7 +518,6 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
     // `#/reglages/moteurs/nouveau` : le formulaire d'ajout s'ouvre, jamais un moteur existant.
     const editor = root.querySelector<HTMLDetailsElement>("details.settings-editor");
     if (editor !== null) editor.open = true;
-    root.querySelector<HTMLElement>("[data-runtime-create] select, [data-runtime-create] input")?.focus();
   }
 }
 
