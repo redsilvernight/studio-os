@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from studio_contracts.common import ContractModel, IdempotentCreate
 
@@ -51,3 +51,11 @@ class DecisionSupersede(ContractModel):
     superseded_by: UUID | None = None
     # Optional free-text motive shown to the author (additive, 500 chars max).
     reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_without_nul(cls, value: str | None) -> str | None:
+        # PostgreSQL text cannot hold NUL: reject it (422) instead of a 500 at commit.
+        if value is not None and "\x00" in value:
+            raise ValueError("reason must not contain NUL characters")
+        return value

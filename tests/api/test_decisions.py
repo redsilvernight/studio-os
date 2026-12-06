@@ -153,6 +153,13 @@ async def test_supersede_decision_records_reason(
     )
     assert too_long.status_code == 422
 
+    nul = await client.post(
+        f"/api/v1/decisions/{decision['id']}/supersede",
+        headers=admin_auth_headers,
+        json={"reason": "a\u0000b"},
+    )
+    assert nul.status_code == 422
+
     response = await client.post(
         f"/api/v1/decisions/{decision['id']}/supersede",
         headers=admin_auth_headers,
