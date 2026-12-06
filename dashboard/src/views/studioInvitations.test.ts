@@ -18,6 +18,7 @@ import {
   inviteFormHtml,
   inviteSentHtml,
   pendingInvitationsHtml,
+  invitationTimingLabel,
   studioInvitationsPageHtml,
 } from "./studioInvitations";
 import type { StudioInvitation } from "../studioLifecycleApi";
@@ -126,7 +127,8 @@ describe("N2 · liste des invitations en attente", () => {
   it("permet de renvoyer et d'annuler depuis la ligne", () => {
     const html = pendingInvitationsHtml([invitation()]);
     expect(html).toContain("lucie@exemple.fr");
-    expect(html).toContain("Membre · expire le");
+    expect(html).toContain("Membre · ");
+    expect(html).toMatch(/Envoyée .* · expire (dans|le|aujourd)/);
     expect(html).toContain('data-invitation-resend="inv_1"');
     expect(html).toContain('data-invitation-revoke="inv_1"');
     expect(html).toContain('aria-label="Annuler l\'invitation de lucie@exemple.fr"');
@@ -224,5 +226,14 @@ describe("N2 · accessibilité", () => {
     const html = pendingInvitationsHtml([invitation()]);
     expect(html).toContain('aria-label="Renvoyer l\'invitation à lucie@exemple.fr"');
     expect(html).toContain('aria-label="Annuler l\'invitation de lucie@exemple.fr"');
+  });
+
+  it("formule l'envoi et l'échéance en durées relatives", () => {
+    const now = Date.parse("2026-12-06T12:00:00Z");
+    const label = invitationTimingLabel(
+      invitation({ created_at: "2026-12-05T12:00:00Z", expires_at: "2026-12-12T12:00:00Z" }),
+      now,
+    );
+    expect(label).toBe("Envoyée il y a 1 jour · expire dans 6 jours");
   });
 });
