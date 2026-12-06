@@ -68,8 +68,8 @@ for (const width of [1600, 1100, 390]) {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#\/reglages$/);
     await expect(reglages).toHaveAttribute("aria-current", "page");
-    // Les anciennes familles restent à un clic de Réglages.
-    const comptes = page.locator('#view .admin-fams a[href="#/reglages/equipe-acces"]');
+    // Les sections restent à un clic de Réglages.
+    const comptes = page.locator('#view nav[aria-label="Réglages"] a[href="#/reglages/equipe-acces"]');
     await expect(comptes).toBeVisible();
     await comptes.click();
     await expect(page).toHaveURL(/#\/reglages\/equipe-acces$/);

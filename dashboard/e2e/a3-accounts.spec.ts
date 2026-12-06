@@ -75,7 +75,7 @@ async function open(page: Page, role: string, stub: Stub): Promise<string[]> {
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
-  await expect(page.locator("#view h1")).toHaveText("Comptes");
+  await expect(page.locator("#view h1")).toHaveText("Équipe et accès");
   return errors;
 }
 
@@ -101,9 +101,9 @@ test.describe("A3 comptes", () => {
     await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Réactiver Dora" }).click();
     await expect(page.locator(`[data-account-row="${DORA}"]`)).toContainText("Actif");
 
-    await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Révoquer les sessions de Dora" }).click();
+    await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Déconnecter Dora de partout" }).click();
     await answerConfirm(page, true);
-    await expect(page.locator("[data-msg]")).toContainText("Sessions révoquées");
+    await expect(page.locator("[data-msg]")).toContainText("Compte déconnecté de partout");
 
     await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Voir les accès de Dora" }).click();
     await expect(page.locator(`[data-access-body="${DORA}"] a`)).toHaveAttribute("href", `#/projets/${P1}/equipe`);
@@ -118,7 +118,7 @@ test.describe("A3 comptes", () => {
   test("non-admin : note explicite, aucun appel d'administration", async ({ page }) => {
     const stub: Stub = { status: {}, adminCalls: [] };
     const errors = await open(page, "developer", stub);
-    await expect(page.locator("#view [role=note]")).toContainText("réservée au rôle admin");
+    await expect(page.locator("#view [role=note]")).toContainText("réservée aux administrateurs du studio");
     expect(stub.adminCalls).toEqual([]);
     expect(errors).toEqual([]);
   });

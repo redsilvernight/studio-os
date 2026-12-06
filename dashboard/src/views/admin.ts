@@ -92,6 +92,12 @@ export function adminIndicators(data: AdminOverviewData): AdminIndicator[] {
   return cards;
 }
 
+/** Pages de Réglages sans onglet propre : leur accès en deux clics passe par cette liste. */
+function otherSettingsHtml(): string {
+  return `<section class="ds-panel" aria-label="Autres réglages"><header><h2>Autres réglages</h2></header><div class="body settings-actions">` +
+    `<a class="ds-btn" href="#/reglages/dossiers">Dossiers du projet</a> <a class="ds-btn" href="#/reglages/mesures">Mesures d'infrastructure</a></div></section>`;
+}
+
 export function adminOverviewHtml(data?: AdminOverviewData, loading = false, mode: UiMode = loadUiMode()): string {
   const indicators = data === undefined ? [] : adminIndicators(data);
   const attention = indicators.filter((item) => item.attention);
@@ -107,7 +113,7 @@ export function adminOverviewHtml(data?: AdminOverviewData, loading = false, mod
   return (
     `<div class="admin">` +
     settingsPageHeader("Réglages", "Votre compte, votre équipe et le fonctionnement de Studi'OS.", "overview") +
-    `<div class="admin-main">${hero}<div class="admin-refresh"><p class="ds-list-sub" role="status">${data === undefined ? "Chargement des indicateurs…" : `Consulté le ${esc(fmtTime(data.checkedAt))}. Actualisation manuelle.`}</p><button class="ds-btn" type="button" data-admin-refresh${loading ? " disabled" : ""}>Actualiser</button></div>${context}${uiModeSettingHtml(mode)}</div>` +
+    `<div class="admin-main">${hero}<div class="admin-refresh"><p class="ds-list-sub" role="status">${data === undefined ? "Chargement des indicateurs…" : `Consulté le ${esc(fmtTime(data.checkedAt))}. Actualisation manuelle.`}</p><button class="ds-btn" type="button" data-admin-refresh${loading ? " disabled" : ""}>Actualiser</button></div>${context}${otherSettingsHtml()}${uiModeSettingHtml(mode)}</div>` +
     `</div>`
   );
 }

@@ -23,7 +23,7 @@ import { describeError, esc } from "../ui";
 import { projectLabel } from "../actorNames";
 import { UI_LABEL } from "../language";
 import { getActiveStudio } from "../studioStore";
-import { studioRoleLabel } from "../studiosApi";
+import { SINGLE_STUDIO_FALLBACK, studioRoleLabel } from "../studiosApi";
 import {
   listStudioInvitations,
   listStudioMembers,
@@ -108,13 +108,7 @@ function pageHtml(body: string): string {
   return settingsPageHeader("Équipe et accès", "Qui peut se connecter, avec quel rôle, sur quels projets.", "team") + body;
 }
 
-/** Non-administrateur : une note explicite, aucun appel voué au refus. */
-export function accountsRestrictedHtml(): string {
-  return pageHtml(
-    `<p class="ds-list-sub" role="note">La gestion des comptes est réservée au rôle admin. Demandez à un administrateur de désactiver, réactiver un compte ou de modifier ses accès.</p>`,
-  );
-}
-
+/** Ni administrateur ni gestionnaire : une note explicite, aucun appel voué au refus. */
 export function teamRestrictedHtml(): string {
   return pageHtml(
     `<p class="ds-list-sub" role="note">La gestion de l'équipe est réservée aux administrateurs du studio. Demandez au propriétaire ou à un administrateur de modifier les rôles et les invitations.</p>`,
@@ -216,7 +210,9 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
       dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour consulter votre équipe et vos accès.");
     return;
   }
-  const studio = getActiveStudio();
+  // Le studio de repli local (serveur sans studios) ne donne aucun droit d'équipe.
+  const active = getActiveStudio();
+  const studio = active?.id === SINGLE_STUDIO_FALLBACK.id ? null : active;
   const isInstanceAdmin = identity.role === "admin";
   const studioManager = studio !== null && canManageTeam(studio.role);
   if (!isInstanceAdmin && !studioManager) {
