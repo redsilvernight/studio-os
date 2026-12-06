@@ -106,6 +106,7 @@ import { projectLabel } from "../actorNames";
 import { getPlatform } from "../platform";
 import { isAdminIdentity } from "../identityApi";
 import { getSkillsSyncStatus, type SkillsSyncStatus } from "../skillsApi";
+import { vaultModeNavHtml } from "./vault";
 
 export interface LibraryContext {
   client: StudioClient;
@@ -576,6 +577,7 @@ export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed
       `<p><a class="ds-btn" href="#/connaissances/savoir-faire/${esc(entry.slug)}">Ouvrir les ${esc(entry.plural.toLowerCase())}</a></p></li>`,
   ).join("");
   return (
+    `${vaultModeNavHtml("library")}` +
     `<p class="ds-hero-eyebrow">Réglages / Savoir-faire</p>` +
     `${dsPageHeader(UI_LABEL.library, "Connaissances réutilisables : règles, compétences et réglages.", [{ label: "Créer un élément", href: "#/connaissances/savoir-faire/rules", variant: "primary" }, { label: "Notes", href: "#/connaissances/notes" }])}` +
     `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
@@ -770,6 +772,7 @@ export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResourc
     body = resourcesTableHtml(visible, hookContents);
   }
   return (
+    `${vaultModeNavHtml("library")}` +
     `${libraryTabsHtml(fr.slug)}` +
     `<p><a href="#/connaissances/savoir-faire">← Retour aux savoir-faire</a></p>${header}` +
     `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
@@ -781,7 +784,7 @@ export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResourc
 export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kindSlug: LibraryKindSlug | null): Promise<void> {
   const meta = kindSlug === null ? null : kindFromSlug(kindSlug);
   if (kindSlug !== null && meta === null) {
-    root.innerHTML = libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
+    root.innerHTML = vaultModeNavHtml("library") + libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Catégorie inconnue.</strong>Revenez aux savoir-faire.</div>`;
     return;
   }
@@ -798,20 +801,20 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
   const fr = kindFr(meta.kind);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="library">${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
       `${dsPageHeader(fr.plural, fr.description)}` +
       dsEmptyState("Connectez-vous pour voir la bibliothèque", "Connectez-vous pour charger les ressources.") +
       `</div>`;
     return;
   }
   root.innerHTML =
-    `<div class="library">${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.plural)}</div>`;
+    `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.plural)}</div>`;
   let resources: LibraryResource[];
   try {
     resources = await listLibraryResources(ctx.client, { kind: meta.kind });
   } catch (error) {
     root.innerHTML =
-      `<div class="library">${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
       `${dsPageHeader(fr.plural, fr.description)}` +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>${esc(fr.plural)} indisponibles.</strong>${esc(describeError(error))}</div>` +
       `</div>`;
@@ -1065,7 +1068,7 @@ export function libraryDetailHtml(
     .join("");
 
   return (
-    `<div class="library library-detail">${libraryTabsHtml(kindFr(resource.kind).slug)}` +
+    `<div class="library library-detail">${vaultModeNavHtml("library")}${libraryTabsHtml(kindFr(resource.kind).slug)}` +
     `<p><a href="${esc(libraryKindHref(resource.kind))}">← Retour aux ${esc(fr.plural.toLowerCase())}</a></p>` +
     `<p class="ds-hero-eyebrow">Savoir-faire / ${esc(fr.singular)}</p>` +
     `${dsPageHeader(activeTitle, activeDescription)}` +
@@ -1124,19 +1127,19 @@ export async function renderLibraryDetail(
 ): Promise<void> {
   const meta = kindFromSlug(kindSlug);
   if (meta === null) {
-    root.innerHTML = libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
+    root.innerHTML = vaultModeNavHtml("library") + libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Catégorie inconnue.</strong></div>`;
     return;
   }
   const fr = kindFr(meta.kind);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="library">${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
       dsEmptyState("Connectez-vous pour lire cette ressource", "Connectez-vous pour charger son contenu.") +
       `</div>`;
     return;
   }
-  root.innerHTML = `<div class="library">${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.singular)}</div>`;
+  root.innerHTML = `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.singular)}</div>`;
   let resource: LibraryResource;
   let versions: LibraryVersion[];
   try {
@@ -1146,7 +1149,7 @@ export async function renderLibraryDetail(
     ]);
   } catch (error) {
     root.innerHTML =
-      `<div class="library">${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
       `${dsPageHeader(fr.singular, "")}` +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Ressource indisponible.</strong>${esc(describeError(error))}</div>` +
       `</div>`;
