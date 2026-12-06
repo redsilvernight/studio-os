@@ -13,6 +13,7 @@
  * la prise en charge d'une tâche ni avec une version figée de Bibliothèque.
  */
 import type { StudioClient } from "../api";
+import { listTasks, type Task } from "../tasksApi";
 import { createClaim, listClaims, releaseClaim, renewClaim, type ResourceClaim } from "../claimsApi";
 import { confirmDs } from "../ds/confirm";
 import { dsBadge, dsEmptyState, dsField, dsSectionHeader, focusDsErrorBox } from "../ds/ds";
@@ -75,14 +76,22 @@ export function rowsHtml(claims: ResourceClaim[], authed: boolean): string {
     .join("");
 }
 
-function createFormHtml(authed: boolean): string {
+/** Tâche liée choisie par son titre, jamais par un identifiant à saisir. */
+export function taskOptionsHtml(tasks: readonly Pick<Task, "id" | "title">[]): string {
+  return [...tasks]
+    .sort((a, b) => a.title.localeCompare(b.title, "fr"))
+    .map((t) => `<option value="${esc(t.id)}">${esc(t.title)}</option>`)
+    .join("");
+}
+
+function createFormHtml(authed: boolean, tasks: readonly Pick<Task, "id" | "title">[]): string {
   const off = authed ? "" : " disabled";
   return (
     `<form data-create class="claims-form">` +
     dsField("claim-path", "Chemin", `<input class="ds-input" id="FIELD" name="resource_path" required placeholder="godot/scenes/level1.tscn" autocomplete="off"${off} />`) +
     dsField("claim-type", "Type", `<select class="ds-select" id="FIELD" name="resource_type"${off}><option value="file">Fichier</option><option value="folder">Dossier</option></select>`) +
     dsField("claim-ttl", "Durée (minutes)", `<input class="ds-input" id="FIELD" name="ttl_minutes" type="number" min="1" value="60" required${off} />`, "Le fichier occupé expire d'elle-même à l'issue de cette durée.") +
-    dsField("claim-task", "Tâche liée (facultatif)", `<input class="ds-input" id="FIELD" name="task_id" placeholder="identifiant de la tâche" autocomplete="off"${off} />`) +
+    dsField("claim-task", "Tâche liée (facultatif)", `<select class="ds-select" id="FIELD" name="task_id"${off}><option value="">Aucune</option>${taskOptionsHtml(tasks)}</select>`) +
     `<p class="ds-list-sub">Un fichier occupé prévient les autres sans rien bloquer : un chevauchement reste accepté et est signalé. Un envoi répété ne crée pas de doublon.</p>` +
     `<button type="submit" class="ds-btn ds-btn--primary"${off}>Marquer le fichier occupé</button>` +
     `<div data-create-msg class="ds-list-sub" role="status"></div></form>`
@@ -168,14 +177,18 @@ export async function renderClaimsInto(root: HTMLElement, ctx: ClaimsContext): P
     await renderClaimsInto(root, ctx);
   };
   try {
-    const claims = await listClaims(ctx.client, ctx.projectId);
+    const [claims, tasks] = await Promise.all([
+      listClaims(ctx.client, ctx.projectId),
+      // Meilleur effort : sans la liste, la tâche liée reste « Aucune ».
+      listTasks(ctx.client, { projectId: ctx.projectId }).catch(() => [] as Task[]),
+    ]);
     const state = viewStates.get(root) ?? { filter: "active" as ClaimFilter, page: 1 };
     viewStates.set(root, state);
     const activeCount = filterClaims(claims, "active", Date.now()).length;
     root.innerHTML = panelHtml(
       `${claims.length} fichier${sfx(claims.length)} occupé${sfx(claims.length)}, dont ${activeCount} active${sfx(activeCount)} · renouvellement et libération réservés au détenteur ou à un administrateur`,
       `${ctx.authed ? "" : `<p class="ds-list-sub">Lecture seule : connectez-vous pour créer, renouveler ou libérer.</p>`}<div data-list></div>` +
-        `<div class="claims-create">${dsSectionHeader("Nouveau fichier occupé")}${createFormHtml(ctx.authed)}</div>` +
+        `<div class="claims-create">${dsSectionHeader("Nouveau fichier occupé")}${createFormHtml(ctx.authed, tasks)}</div>` +
         `<div data-msg class="ds-list-sub" role="status"></div>`,
     );
     const renderList = (): void => {
