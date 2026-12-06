@@ -135,6 +135,32 @@ async def test_supersede_decision_from_proposed(
     assert response.json()["status"] == "superseded"
 
 
+async def test_supersede_decision_records_reason(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    admin_auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    machine_model, _ = machine
+    decision = await _create_decision(client, auth_headers, project, machine_model.id)
+
+    response = await client.post(
+        f"/api/v1/decisions/{decision['id']}/supersede",
+        headers=admin_auth_headers,
+        json={"reason": "  Hors périmètre  "},
+    )
+    assert response.status_code == 200
+    assert response.json()["status_reason"] == "Hors périmètre"
+
+    too_long = await client.post(
+        f"/api/v1/decisions/{decision['id']}/supersede",
+        headers=admin_auth_headers,
+        json={"reason": "x" * 501},
+    )
+    assert too_long.status_code == 422
+
+
 async def test_supersede_decision_from_accepted(
     client: AsyncClient,
     auth_headers: dict[str, str],

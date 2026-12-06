@@ -6449,7 +6449,7 @@
      "decisions"
     ],
     "summary": "Supersede Decision",
-    "description": "Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal \u2014 no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` \u2014 retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement \u2014 the transition then records nothing but the status change.",
+    "description": "Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal \u2014 no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` \u2014 retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement \u2014 the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.",
     "operationId": "supersede_decision_api_v1_decisions__decision_id__supersede_post",
     "security": [
      {
@@ -25245,6 +25245,17 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
      }
     },
     "additionalProperties": false,
@@ -25383,6 +25394,18 @@
        }
       ],
       "title": "Superseded By"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
      }
     },
     "additionalProperties": false,

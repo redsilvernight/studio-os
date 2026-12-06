@@ -1307,7 +1307,7 @@ export interface paths {
         put?: never;
         /**
          * Supersede Decision
-         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change.
+         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.
          */
         post: operations["supersede_decision_api_v1_decisions__decision_id__supersede_post"];
         delete?: never;
@@ -5447,6 +5447,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Status Reason */
+            status_reason?: string | null;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -5508,6 +5510,8 @@ export interface components {
         DecisionSupersede: {
             /** Superseded By */
             superseded_by?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * DeletionConfirmation

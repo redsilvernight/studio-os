@@ -138,7 +138,8 @@ async def accept_decision(
         "replacement and what it replaced stay traceable in both "
         "directions. Omit it (or omit the body) to supersede without "
         "naming a replacement — the transition then records nothing but the "
-        "status change."
+        "status change. Optional body `reason` (500 chars max) records why "
+        "and is returned as `status_reason`."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
@@ -154,13 +155,11 @@ async def supersede_decision(
     principal: CurrentPrincipal,
     body: DecisionSupersede | None = Body(default=None),
 ) -> Decision:
-    superseded_by = body.superseded_by if body else None
-    if superseded_by is None:
-        # Additive: a body-less supersede keeps calling the service exactly
-        # as before, so no existing call changes shape.
-        decision = await decisions_service.supersede_decision(session, principal, decision_id)
-    else:
-        decision = await decisions_service.supersede_decision(
-            session, principal, decision_id, superseded_by=superseded_by
-        )
+    decision = await decisions_service.supersede_decision(
+        session,
+        principal,
+        decision_id,
+        superseded_by=body.superseded_by if body else None,
+        reason=body.reason if body else None,
+    )
     return Decision.model_validate(decision)
