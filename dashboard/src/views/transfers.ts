@@ -43,7 +43,6 @@ import {
   initialTransfersFilterState,
   isDownloadable,
   isTransfersDefaultState,
-  isUuid,
   recipientLabelFr,
   senderLabelFr,
   transferCategoryFr,
@@ -74,6 +73,7 @@ import {
 import { describeError, esc, fmtTime } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
+import { searchStudioMembers, type DirectoryUser } from "../membersApi";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import "./listRows.css";
 import "./transfers.css";
@@ -254,7 +254,7 @@ export function transferDrawerBodyHtml(
     `</dl>`;
 
   const technical =
-    `<details class="transfer-technical"><summary>Informations techniques</summary>` +
+    `<details class="transfer-technical"><summary>Diagnostic</summary>` +
     `<dl class="transfer-facts">` +
     fact(UI_LABEL.identifier, `<code class="mono">${esc(transfer.id)}</code>`) +
     fact("Statut technique", `<code class="mono">${esc(transfer.status)}</code>${status.derivedExpiry ? " (expiration déduite)" : ""}`) +
@@ -380,7 +380,41 @@ function projectSelectHtml(projects: Project[], consumptionNote: string): string
   );
 }
 
-export function uploadModalBodyHtml(projects: Project[], consumption: TransferConsumption | null): string {
+/** Destinataire choisi par son nom ; sans annuaire (réservé aux administrateurs du studio) : diffusion, rien d'inventé. */
+function recipientFieldHtml(members: DirectoryUser[] | null): string {
+  if (members === null) {
+    return `<p class="ds-list-sub" data-recipient-unavailable>Annuaire indisponible : le fichier sera diffusé aux destinataires autorisés.</p>`;
+  }
+  const options =
+    `<option value="">Tous les destinataires autorisés</option>` +
+    members.map((member) => `<option value="${esc(member.id)}">${esc(member.display_name)}</option>`).join("");
+  return dsField("transfer-recipient", "Destinataire", `<select class="ds-select" id="FIELD" name="recipient_user_id">${options}</select>`, "Choisi par son nom, jamais par un identifiant.");
+}
+
+function storageMeterHtml(consumption: TransferConsumption | null): string {
+  if (consumption === null) {
+    return `<section class="transfers-storage" data-storage><p class="ds-list-sub">Stockage du studio : indisponible pour le moment.</p></section>`;
+  }
+  const full = consumption.remaining_bytes <= 0;
+  const label = `${humanBytes(consumption.consumed_bytes)} sur ${humanBytes(consumption.quota_bytes)}`;
+  return (
+    `<section class="transfers-storage" data-storage aria-label="Stockage du studio"><p class="transfers-storage-label"><strong>Stockage du studio</strong> <span>${esc(label)}</span></p>` +
+    dsProgress(consumption.consumed_bytes, consumption.quota_bytes, `Stockage du studio : ${label}`) +
+    (full
+      ? `<div class="transfers-notice transfers-notice--warning" role="status" data-storage-full><strong>Stockage plein.</strong> Il reste ${esc(humanBytes(0))} sur ${esc(humanBytes(consumption.quota_bytes))}. Les nouveaux envois sont refusés ; vos fichiers restent consultables et exportables. <a href="#/abonnement">Voir l'abonnement</a></div>`
+      : "") +
+    `</section>`
+  );
+}
+
+function dropzoneHtml(): string {
+  return (
+    `<div class="transfers-dropzone" data-dropzone><strong>Déposez des fichiers ici</strong> ` +
+    `<span>ou <button class="ds-btn ds-btn--sm" type="button" data-transfer-upload-open>parcourir</button></span></div>`
+  );
+}
+
+export function uploadModalBodyHtml(projects: Project[], consumption: TransferConsumption | null, members: DirectoryUser[] | null = null): string {
   const quota =
     consumption === null
       ? `<p class="ds-list-sub" data-quota>Quota indisponible pour le moment.</p>`
@@ -393,7 +427,7 @@ export function uploadModalBodyHtml(projects: Project[], consumption: TransferCo
     dsField("transfer-file", "Fichier", `<input class="ds-input" type="file" id="FIELD" name="file" required />`, "Le fichier est envoyé directement au stockage, sans passer par le serveur d'API.") +
     `<p class="ds-list-sub" data-file-info role="status" aria-live="polite"></p>` +
     projectSelectHtml(projects, quota) +
-    dsField("transfer-recipient", "Destinataire (optionnel)", `<input class="ds-input" type="text" id="FIELD" name="recipient_user_id" placeholder="Identifiant du compte" autocomplete="off" />`, "Laissez vide pour diffuser aux destinataires autorisés. L'identifiant du compte reste replié ici, jamais affiché en liste.") +
+    recipientFieldHtml(members) +
     dsField("transfer-category", "Catégorie", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Build : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
     `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
@@ -428,6 +462,7 @@ export interface TransfersPageData {
   ctx: TransfersFilterContext;
   projects: Project[];
   consumption: TransferConsumption | null;
+  members?: DirectoryUser[] | null;
   problems: string[];
 }
 
@@ -461,11 +496,11 @@ export function transfersPageHtml(data: TransfersPageData): string {
   const modal = dsModalHtml({
     id: "transfer-upload",
     title: "Envoyer un fichier",
-    body: uploadModalBodyHtml(data.projects, data.consumption),
+    body: uploadModalBodyHtml(data.projects, data.consumption, data.members ?? null),
     actions: [{ label: UI_LABEL.cancel }],
   });
   return (
-    `<div class="transfers">${header}${degraded}${toolbar}` +
+    `<div class="transfers">${header}${degraded}${storageMeterHtml(data.consumption)}${dropzoneHtml()}${toolbar}` +
     `<div id="transfers-list">${body}</div>` +
     `${drawer}${modal}</div>`
   );
@@ -485,11 +520,12 @@ export async function renderTransfers(root: HTMLElement, ctx: TransfersContext):
   }
   root.innerHTML = transfersLoadingHtml();
 
-  const [transfersResult, projectsResult, tasksResult, consumptionResult, identity] = await Promise.all([
+  const [transfersResult, projectsResult, tasksResult, consumptionResult, membersResult, identity] = await Promise.all([
     settle(listTransfers(ctx.client)),
     settle(fetchProjects(ctx.client)),
     settle(listTasks(ctx.client, { limit: 100 })),
     settle(getConsumption(ctx.client)),
+    settle(searchStudioMembers(ctx.client, "", 100)),
     fetchIdentity(ctx.client),
   ]);
 
@@ -523,6 +559,7 @@ export async function renderTransfers(root: HTMLElement, ctx: TransfersContext):
     ctx: ctxFilter,
     projects,
     consumption: consumptionResult.ok ? consumptionResult.value : null,
+    members: membersResult.ok ? membersResult.value : null,
     problems,
   };
   root.innerHTML = transfersPageHtml(data);
@@ -685,13 +722,35 @@ function bindUploadOpen(root: HTMLElement): void {
   });
 }
 
-function bindUploadForm(root: HTMLElement, ctx: TransfersContext): void {
+/** Glisser-déposer : ouvre l'envoi avec le fichier déposé ; l'alternative clavier est le bouton « parcourir » et le champ fichier. */
+function bindDropzone(root: HTMLElement): void {
+  const zone = root.querySelector<HTMLElement>("[data-dropzone]");
+  const input = root.querySelector<HTMLInputElement>('[data-upload] input[type="file"]');
+  if (zone === null || input === null) return;
+  zone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    zone.classList.add("is-over");
+  });
+  zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+  zone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    zone.classList.remove("is-over");
+    const files = event.dataTransfer?.files;
+    if (files === undefined || files.length === 0) return;
+    input.files = files;
+    input.dispatchEvent(new Event("change"));
+    openDsDialog(root, "transfer-upload", zone);
+  });
+}
+
+function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
   const form = root.querySelector<HTMLFormElement>("[data-upload]");
   if (form === null) return;
   const fileInfo = form.querySelector<HTMLElement>("[data-file-info]");
   const fileInput = form.querySelector<HTMLInputElement>('input[type="file"]');
   const projectSelect = form.querySelector<HTMLSelectElement>('select[name="project_id"]');
   const quotaLine = form.querySelector<HTMLElement>("[data-quota]");
+  let remainingBytes: number | null = data.consumption?.remaining_bytes ?? null;
 
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
@@ -710,9 +769,11 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext): void {
     void getConsumption(ctx.client, projectId)
       .then((consumption) => {
         if (quotaLine === null) return;
+        remainingBytes = consumption.remaining_bytes;
         quotaLine.textContent = `Quota : ${humanBytes(consumption.consumed_bytes)} utilisés sur ${humanBytes(consumption.quota_bytes)} (${humanBytes(consumption.remaining_bytes)} restants).`;
       })
       .catch(() => {
+        remainingBytes = null;
         if (quotaLine !== null) quotaLine.textContent = "Quota indisponible pour ce bucket.";
       });
   });
@@ -727,9 +788,9 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext): void {
       setUploadError(root, "Choisissez un fichier non vide.");
       return;
     }
-    const recipient = String(form.querySelector<HTMLInputElement>('input[name="recipient_user_id"]')?.value ?? "").trim();
-    if (recipient !== "" && !isUuid(recipient)) {
-      setUploadError(root, "L'identifiant du destinataire doit être un UUID valide.");
+    const recipient = form.querySelector<HTMLSelectElement>('select[name="recipient_user_id"]')?.value ?? "";
+    if (remainingBytes !== null && file.size > remainingBytes) {
+      setUploadError(root, `Ce fichier (${humanBytes(file.size)}) dépasse l'espace restant (${humanBytes(Math.max(remainingBytes, 0))}). Vos fichiers restent consultables et exportables.`);
       return;
     }
     const projectId = projectSelect?.value ?? "";
@@ -776,5 +837,6 @@ function bindTransfers(root: HTMLElement, ctx: TransfersContext, data: Transfers
   bindListButtons(root, ctx, data);
   bindDownloadButtons(root, root, ctx);
   bindUploadOpen(root);
-  bindUploadForm(root, ctx);
+  bindUploadForm(root, ctx, data);
+  bindDropzone(root);
 }

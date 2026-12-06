@@ -179,13 +179,12 @@ describe("transferDrawerBodyHtml", () => {
     expect(html).toContain("build-studio-os.zip");
     expect(html).toContain("Catégorie");
     expect(html).toContain("Expéditeur");
-    expect(html).toContain("Destinataire");
     expect(html).toContain("Expiration");
   });
 
   it("replie les informations techniques et n'expose aucun secret", () => {
     expect(html).toContain("<details");
-    expect(html).toContain("Informations techniques");
+    expect(html).toContain("Diagnostic");
     expect(html).toContain("Référence de stockage");
     expect(html).toContain("deadbeef");
     expect(html).not.toContain("X-Amz");
@@ -222,8 +221,8 @@ describe("uploadModalBodyHtml", () => {
   it("champ fichier labellisé, destinataire honnête, catégorie, quota advisory", () => {
     expect(html).toContain('type="file"');
     expect(html).toContain('for="transfer-file"');
-    expect(html).toContain("Destinataire");
-    expect(html).toContain("L'identifiant du compte");
+    expect(html).toContain("Annuaire indisponible");
+    expect(html).not.toContain("Identifiant du compte");
     expect(html).toContain("Quota :");
     expect(html).toContain("512 octets restants");
   });
@@ -232,6 +231,38 @@ describe("uploadModalBodyHtml", () => {
     const html = uploadModalBodyHtml([], null);
     expect(html).toContain("bucket partagé");
     expect(html).toContain('type="file"');
+  });
+});
+
+describe("envoi : destinataire par nom, quota, dépôt", () => {
+  const members = [{ id: RECIPIENT_ID, display_name: "Marie", email: "m@x.fr" }] as never;
+
+  it("propose les membres par nom, jamais un champ d'identifiant", () => {
+    const html = uploadModalBodyHtml([], null, members);
+    expect(html).toContain('<select class="ds-select" id="transfer-recipient"');
+    expect(html).toContain(">Marie</option>");
+    expect(html).toContain('for="transfer-recipient"');
+  });
+
+  it("affiche le quota du studio et la zone de dépôt avec alternative clavier", () => {
+    const html = transfersPageHtml(pageData());
+    expect(html).toContain("Stockage du studio");
+    expect(html).toContain("512 octets sur 1 Ko");
+    expect(html).toContain("data-dropzone");
+    expect(html).toContain("parcourir</button>");
+    expect(html).not.toContain("data-storage-full");
+  });
+
+  it("quota plein : message de limite avec action, lecture et export préservés", () => {
+    const full = { consumed_bytes: 1024, quota_bytes: 1024, remaining_bytes: 0, project_id: null } as TransferConsumption;
+    const html = transfersPageHtml(pageData({ consumption: full }));
+    expect(html).toContain("Stockage plein.");
+    expect(html).toContain("consultables et exportables");
+    expect(html).toContain('href="#/abonnement"');
+  });
+
+  it("quota inconnu : état dégradé honnête", () => {
+    expect(transfersPageHtml(pageData({ consumption: null }))).toContain("indisponible pour le moment");
   });
 });
 

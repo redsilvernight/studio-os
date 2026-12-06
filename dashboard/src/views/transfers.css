@@ -137,3 +137,31 @@
   gap: var(--ds-space-2);
 }
 
+
+.transfers-storage {
+  display: grid;
+  gap: var(--ds-space-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface);
+}
+
+.transfers-storage-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  margin: 0;
+}
+
+.transfers-dropzone {
+  border: 2px dashed var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-4);
+  text-align: center;
+  background: var(--ds-surface);
+}
+
+.transfers-dropzone.is-over {
+  border-color: var(--ds-focus, var(--ds-accent));
+}
