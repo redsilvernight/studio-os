@@ -481,7 +481,7 @@ export function librarySyncNoticeHtml(status: SkillsSyncStatus | null | undefine
   if (failed) {
     return (
       `<div class="ds-notice ds-notice--warning" role="status" data-library-sync="unavailable">` +
-      `<strong>Synchronisation locale indisponible.</strong> L'état des copies sur ce poste n'a pas pu être lu.</div>`
+      `<strong>Synchronisation locale indisponible.</strong> L'état des copies sur cet appareil n'a pas pu être lu.</div>`
     );
   }
   if (status == null) return "";
@@ -499,7 +499,7 @@ export function librarySyncNoticeHtml(status: SkillsSyncStatus | null | undefine
   if (status.state === "updated") {
     return (
       `<div class="ds-notice ds-notice--info" role="status" data-library-sync="updated">` +
-      `Les skills, règles et agents applicables ont été synchronisés sur ce poste.</div>`
+      `Les skills, règles et agents applicables ont été synchronisés sur cet appareil.</div>`
     );
   }
   if (status.state === "not_synced") {
@@ -533,7 +533,7 @@ async function loadLibrarySyncStatus(): Promise<LibrarySyncState> {
 
 export function workProfilePackPreviewHtml(preview: WorkProfilePackPreview): string {
   const composition = preview.issues.length === 0 ? "Composition conforme aux références déclarées." : "La composition déclarée diffère de la résolution actuelle ou dépasse la limite prise en charge.";
-  return `<p>${composition}</p><p>${preview.accepted ? "Le profil correspond à la politique fournie pour cet aperçu." : "Le lancement reste soumis aux prérequis et aux autorisations du poste."}</p>` +
+  return `<p>${composition}</p><p>${preview.accepted ? "Le profil correspond à la politique fournie pour cet aperçu." : "Le lancement reste soumis aux prérequis et aux autorisations de l'appareil."}</p>` +
     `<p>Aucune définition publiée ou activée. La machine garde la décision finale.</p>` +
     `<ul>${preview.observed.map((ref) => `<li>${esc(ref.stable_key)} · v${ref.version} · <code>${esc(ref.resource_id)}</code></li>`).join("")}</ul>`;
 }
@@ -542,7 +542,7 @@ function workProfilePackFormHtml(): string {
   return `<section class="ds-panel"><header><h2>Vérifier un pack métier</h2></header><div class="body">` +
     `<p>Lire un manifeste JSON pour comparer sa base et ses adaptations aux savoir-faire, sans publier de profil.</p>` +
     `<form data-pack-preview><label>Manifeste du pack <input type="file" name="pack" accept="application/json,.json" required /></label>` +
-    `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages du poste.</p>` +
+    `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages de l'appareil.</p>` +
     `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +
     `<button class="ds-btn" type="submit">Vérifier la composition</button><div data-pack-output aria-live="polite"></div></form></div></section>`;
 }

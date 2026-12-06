@@ -120,7 +120,7 @@ describe("onboarding view", () => {
     const { platform } = rig();
     const root = document.createElement("main");
     await renderOnboarding(root, platform, emptySession({ schema: 1, status: "completed", current: "termine" }));
-    expect(root.textContent).toContain("Votre poste est prêt");
+    expect(root.textContent).toContain("Votre appareil est prêt");
     expect(root.querySelector('a[href="#/"]')).not.toBeNull();
     expect(root.querySelector('a[href="#/reglages/dossiers"]')).not.toBeNull();
   });

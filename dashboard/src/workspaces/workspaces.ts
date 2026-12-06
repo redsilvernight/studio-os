@@ -180,7 +180,7 @@ export function workspaceListHtml(items: ReadonlyArray<WorkspaceViewModel>): str
     return (
       `<section class="ws-list"><p class="ws-empty">` +
       `Aucun dossier lié pour l'instant. Ajoutez votre premier dossier pour relier ` +
-      `un projet à ce poste.</p></section>`
+      `un projet à cet appareil.</p></section>`
     );
   }
   const rows = items

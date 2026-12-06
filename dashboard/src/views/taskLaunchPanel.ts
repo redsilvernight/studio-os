@@ -224,7 +224,7 @@ const REASON_FR: Record<IneligibilityReason, string> = {
 const REASON_CODE_FR: Record<string, string> = {
   none: "aucun",
   not_opted_in: "appareil non opt-in",
-  project_not_registered: "projet non enregistré sur le poste",
+  project_not_registered: "projet non enregistré sur l'appareil",
   harness_not_allowed: "harnais non autorisé",
   harness_not_found: "harnais introuvable",
   agent_not_found: "agent introuvable",

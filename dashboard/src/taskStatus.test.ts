@@ -82,11 +82,11 @@ describe("taskClaimHint (données réelles uniquement)", () => {
 
   it("signale la machine et l'agent par leur nom, sans identifiant", () => {
     expect(taskClaimHint({ claimed_by_machine_id: "abcdef12-3456-7890-abcd-ef1234567890" })).toBe(
-      "Prise sur Poste sans nom",
+      "Prise sur Appareil sans nom",
     );
     expect(
       taskClaimHint({ claimed_by_machine_id: "m123456789", claimed_by_agent_id: "a987654321" }),
-    ).toBe("Prise par Agent sans nom sur Poste sans nom");
+    ).toBe("Prise par Agent sans nom sur Appareil sans nom");
   });
 
   it("n'invente ni priorité ni assigné", () => {

@@ -265,7 +265,7 @@ describe("labels", () => {
     expect(ineligibilityReasonLabel("launches_not_accepted")).toContain("non acceptés");
   });
 
-  it("compose le libellé d'un poste éligible et inéligible", () => {
+  it("compose le libellé d'un appareil éligible et inéligible", () => {
     expect(machineOptionLabel(machine())).toContain("2 places libres");
     expect(machineOptionLabel(machine({ eligible: false, free_slots: 0, reasons: ["offline"] }))).toContain("hors ligne");
   });
@@ -285,7 +285,7 @@ describe("launchPanelHtml", () => {
     expect(html).toContain("Le lancement reste une demande");
   });
 
-  it("poste inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {
+  it("appareil inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {
     const data = {
       machines: [
         machine({ machine_id: "m-ok", display_name: "ok" }),

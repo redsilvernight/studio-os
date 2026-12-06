@@ -94,10 +94,8 @@ export interface ConfigurationContext {
 export type ConfigTab = "runtimes" | "bindings" | "project" | "application" | "integrations";
 
 const CONFIG_TABS: readonly { name: ConfigTab; label: string; href: string }[] = [
-  { name: "runtimes", label: "Moteurs IA", href: "#/reglages/moteurs" },
   { name: "bindings", label: "Affectations", href: "#/reglages/moteurs/affectations" },
   { name: "project", label: UI_LABEL.project, href: "#/reglages/avance/projet/resources" },
-  { name: "application", label: "Application", href: "#/reglages/application" },
   { name: "integrations", label: "Connexions IA", href: "#/reglages/connexions-ia" },
 ];
 
@@ -489,7 +487,7 @@ function applyCustomRefs(form: HTMLFormElement): void {
 
 let runtimesState: RuntimesPageState = initialRuntimesState();
 
-export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContext): Promise<void> {
+export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContext, create = false): Promise<void> {
   const head = configTabsHtml("runtimes");
   if (!ctx.authed) {
     root.innerHTML =
@@ -516,6 +514,11 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
   }
   root.innerHTML = runtimesPageHtml(runtimes, machines);
   bindRuntimes(root, ctx, runtimes, machineNamesFrom(machines));
+  if (create) {
+    // `#/reglages/moteurs/nouveau` : le formulaire d'ajout s'ouvre, jamais un moteur existant.
+    const editor = root.querySelector<HTMLDetailsElement>("details.settings-editor");
+    if (editor !== null) editor.open = true;
+  }
 }
 
 export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: MachineOption[] | null = null): string {
@@ -1353,7 +1356,7 @@ async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): P
       ? statusBlock("empty", "Aucune version figée pour ce projet.")
       : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Versions figées du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Version verrouillée</th><th scope="col">Créé par</th><th scope="col">Créé le</th><th scope="col"><span class="ds-sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return (
-    `<h3>Versions figées</h3><p class="meta">RESOURCE | VERSION VERROUILLÉE — le verrou épingle une version pour ce projet ; la version effective n'est décidée que par le serveur (voir Inspecteur).</p>${table}` +
+    `<h3>Versions figées</h3><p class="meta">RESOURCE | VERSION VERROUILLÉE — le verrou fige une version pour ce projet ; la version effective n'est décidée que par le serveur (voir Inspecteur).</p>${table}` +
     `<form class="inline-form" data-lock>` +
     `<label>Identifiant de ressource <input name="resource_id" placeholder="uuid" required /></label>` +
     `<label>Version <input name="lock_version" type="number" min="1" required /></label>` +

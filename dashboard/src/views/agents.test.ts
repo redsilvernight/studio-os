@@ -528,7 +528,7 @@ describe("agents.css (cartes Atelier, pas de remplissage artificiel)", () => {
   });
 });
 
-describe("identité par modèle et par poste (DEC-0225)", () => {
+describe("identité par modèle et par appareil (DEC-0225)", () => {
   const M2 = "bbbbbbbb-0000-4111-8111-000000000002";
   const canonical = agentOf({
     id: "a-canon",
@@ -553,12 +553,12 @@ describe("identité par modèle et par poste (DEC-0225)", () => {
     stable_key: "agent-model:anthropic/claude-opus-5-5",
   });
 
-  it("marque l'ancienne identité et compte les fiches du même modèle sur le même poste", () => {
+  it("marque l'ancienne identité et compte les fiches du même modèle sur le même appareil", () => {
     expect(isLegacyAgentIdentity(legacy)).toBe(true);
     expect(isLegacyAgentIdentity(canonical)).toBe(true);
     const all = [canonical, legacy, otherPc];
-    expect(agentIdentityNote(legacy, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur ce poste");
-    expect(agentIdentityNote(canonical, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur ce poste");
+    expect(agentIdentityNote(legacy, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur cet appareil");
+    expect(agentIdentityNote(canonical, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur cet appareil");
     expect(agentIdentityNote(otherPc, all)).toBe("Ancienne identité");
   });
 

@@ -115,7 +115,7 @@ export function inspectorFormHtml(stableKey: string | null, projectId: string | 
     `<label class="stack">Type de cible <select name="override_target_kind"><option value="agent_definition">Agent Definition</option><option value="model_profile">Model Profile</option></select></label>` +
     `<label class="stack">Identifiant cible <input name="override_stable_key" placeholder="identifiant à remplacer" /></label>` +
     `<label class="stack">Moteur IA registry ID <input name="override_runtime_id" placeholder="identifiant du registre (exclusif des ancres inline)" /></label>` +
-    `<label class="stack">Machine ID <input name="override_machine_id" placeholder="poste cible" /></label>` +
+    `<label class="stack">Machine ID <input name="override_machine_id" placeholder="appareil cible" /></label>` +
     `<label class="stack">Harness ref <input name="override_harness_ref" placeholder="chaîne ouverte" /></label>` +
     `<label class="stack">Provider ref <input name="override_provider_ref" placeholder="chaîne ouverte" /></label>` +
     `<label class="stack">Model ref <input name="override_model_ref" placeholder="chaîne ouverte" /></label>` +

@@ -42,7 +42,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     group: "Créer votre studio",
     title: "Vérification",
     heading: "Vérification locale",
-    intro: "Studi'OS vérifie que l'assistant local répond et que ce poste est reconnu.",
+    intro: "Studi'OS vérifie que l'assistant local répond et que cet appareil est reconnu.",
     required: true,
   },
   {

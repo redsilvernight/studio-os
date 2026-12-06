@@ -389,10 +389,10 @@ export async function setMachineWorkstation(
 export function workstationErrorFr(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.errorCode === "version_conflict")
-      return "Ce poste a été modifié entre-temps. Actualisez la page puis réessayez.";
+      return "Cet appareil a été modifié entre-temps. Actualisez la page puis réessayez.";
     if (error.errorCode === "workstation_invalid")
-      return "Rattachement refusé : le poste cible doit être actif, non rattaché lui-même, et cette machine ne doit pas avoir de machines rattachées.";
-    if (error.status === 404) return "Machine ou poste introuvable pour ce jeton.";
+      return "Rattachement refusé : l'appareil cible doit être actif, non rattaché lui-même, et cette machine ne doit pas avoir de machines rattachées.";
+    if (error.status === 404) return "Machine ou appareil introuvable pour ce jeton.";
     if (error.status === 403) return "Action réservée au propriétaire de la machine ou à un administrateur.";
   }
   return `Échec du rattachement (${error instanceof Error ? error.message : String(error)}).`;

@@ -241,13 +241,13 @@ test.describe("UI-9 page Appareils", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("état vide honnête sans CTA fictif", async ({ page }) => {
+  test("état vide honnête, seul CTA : télécharger l'application", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/appareils", { empty: true });
     const view = page.locator("#view");
     await expect(view).toContainText("Aucun appareil pour l'instant");
     await expect(view).toContainText("Installez l'application Studi'OS");
-    await expect(view.locator("#machines-list a")).toHaveCount(0);
+    await expect(view.locator("#machines-list a")).toHaveAttribute("href", "#/reglages/application");
     await expect(view.locator("#machines-list button")).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/machines-vide-1280.png` });
     expect(csp).toEqual([]);

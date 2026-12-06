@@ -249,7 +249,7 @@ export function statusNextStep(
       return "Redémarrez l'application pour utiliser la nouvelle adresse du serveur.";
     case "connected":
       if (daemon.kind === "state" && daemon.health?.heartbeat === "auth_error") {
-        return "Le serveur ne reconnaît plus ce poste : relancez l'assistant de configuration pour le reconnecter.";
+        return "Le serveur ne reconnaît plus cet appareil : relancez l'assistant de configuration pour le reconnecter.";
       }
       return null;
     default:

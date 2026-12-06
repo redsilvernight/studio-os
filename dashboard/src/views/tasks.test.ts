@@ -98,7 +98,7 @@ describe("initialTasksState / isTasksDefaultState", () => {
 });
 
 describe("tasksScopeRequests (filtres serveur DEC-0185)", () => {
-  it("Mes tâches : prises par mes postes, non terminées, paginées", () => {
+  it("Mes tâches : prises par mes appareils, non terminées, paginées", () => {
     expect(tasksScopeRequests("mine", 200)).toEqual([
       { mine: true, status: ["in_progress", "blocked", "created"], limit: 100 },
     ]);
@@ -242,7 +242,7 @@ describe("tasksListHtml (vue par défaut)", () => {
     expect(html).toContain("En cours");
     expect(html).toContain("Bloquée");
     expect(html).toContain("Disponible");
-    expect(html).toContain("Prise sur Poste sans nom");
+    expect(html).toContain("Prise sur Appareil sans nom");
     expect(html).toContain("Revoir les sampler densities");
   });
 
@@ -458,7 +458,7 @@ describe("tasksPageHtml nominal", () => {
   });
 
   it("vides propres à chaque filtre", () => {
-    expect(tasksPageHtml(pageData({ ...blank, scope: "mine" }, []))).toContain("Aucune tâche prise par vos postes");
+    expect(tasksPageHtml(pageData({ ...blank, scope: "mine" }, []))).toContain("Aucune tâche prise par vos appareils");
     expect(tasksPageHtml(pageData({ ...blank, scope: "agent" }, []))).toContain("Aucune tâche prise par un agent");
     expect(tasksPageHtml(pageData({ ...blank, scope: "abandoned" }, []))).toContain("Aucune tâche abandonnée");
     expect(tasksPageHtml(pageData(everything, []))).toContain("Aucune tâche");

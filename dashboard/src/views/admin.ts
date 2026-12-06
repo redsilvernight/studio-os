@@ -77,7 +77,7 @@ export function adminIndicators(data: AdminOverviewData): AdminIndicator[] {
     const health = daemon.kind === "state" ? daemon.health : null;
     const healthy = daemon.kind === "state" && daemon.state === "running" && health?.outboxReplay === "healthy";
     const value = health == null ? daemonLabel(daemon) : healthy ? "Cet appareil : file à jour" : `Cet appareil : ${conditionLabel(health.outboxReplay)}`;
-    cards.push({ title: "Synchronisation", value, detail: `Ce poste uniquement.${health ? ` Observation locale : ${fmtTime(health.observedAt)}.` : " La synchronisation n'a pas été observée."}`, href: "#/reglages/application", action: "Diagnostiquer l'application", tone: healthy ? "success" : "warning", attention: !healthy });
+    cards.push({ title: "Synchronisation", value, detail: `Cet appareil uniquement.${health ? ` Observation locale : ${fmtTime(health.observedAt)}.` : " La synchronisation n'a pas été observée."}`, href: "#/reglages/application", action: "Diagnostiquer l'application", tone: healthy ? "success" : "warning", attention: !healthy });
   }
   if (data.queue.error !== undefined) cards.push(unavailable("À valider", data.queue.error, "#/a-valider", "Ouvrir la file À valider"));
   else {
@@ -126,7 +126,7 @@ export async function loadAdminOverview(ctx: AdminContext): Promise<AdminOvervie
   };
   const machines = async (): Promise<Machine[]> => {
     const rows = await fetchCanonicalMachines(apiBaseUrl(), getToken() ?? "");
-    if (rows === null) throw new Error("Présence des postes indisponible sur ce serveur.");
+    if (rows === null) throw new Error("Présence des appareils indisponible sur ce serveur.");
     return rows;
   };
   const queue = async (): Promise<components["schemas"]["ReviewQueue"]> => {

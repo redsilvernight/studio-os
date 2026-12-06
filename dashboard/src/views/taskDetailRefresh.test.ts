@@ -16,7 +16,7 @@ it.each(["", "coding", "architecture-read-only"])("transmet le profil choisi %s 
   const ok = (data: unknown) => ({ data, response: new Response(null, { status: 200 }) });
   const get = vi.fn(async (path: string) => {
     if (path === "/api/v1/tasks/{task_id}") return ok(task);
-    if (path.includes("eligible-machines")) return ok({ machines: [{ machine_id: "machine", display_name: "Poste", eligible: true, status: "online", free_slots: 1,
+    if (path.includes("eligible-machines")) return ok({ machines: [{ machine_id: "machine", display_name: "Appareil", eligible: true, status: "online", free_slots: 1,
       harnesses: [{ harness_id: "claude-code", detected: true, configured: true }] }] });
     if (path === "/api/v1/library") return ok([{ stable_key: "review-helper", deprecated: false }]);
     if (path === "/api/v1/projects/{project_id}/task-launches") return ok({ items: [] });
