@@ -327,3 +327,41 @@ async def test_each_write_appends_exactly_one_version(
         .all()
     )
     assert [r.version for r in rows] == [1, 2, 3, 4]
+
+
+async def test_tree_note_type_filter_and_total(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    base = _slug("typ")
+    await _create(client, auth_headers, _note_payload("studio", f"{base}-a", note_type="rule"))
+    await _create(client, auth_headers, _note_payload("studio", f"{base}-b", note_type="rule"))
+    await _create(client, auth_headers, _note_payload("studio", f"{base}-c", note_type="lesson"))
+    params = {"scope": "studio", "prefix": f"{base}-"}
+
+    everything = (await client.get("/api/v1/vault/tree", headers=auth_headers, params=params)).json()
+    assert everything["total"] == 3
+
+    rules = (
+        await client.get(
+            "/api/v1/vault/tree",
+            headers=auth_headers,
+            params={**params, "note_type": "rule", "limit": 1},
+        )
+    ).json()
+    assert len(rules["items"]) == 1
+    assert rules["total"] == 2  # independent of limit
+    assert rules["next_cursor"] is not None
+
+    page2 = (
+        await client.get(
+            "/api/v1/vault/tree",
+            headers=auth_headers,
+            params={**params, "note_type": "rule", "limit": 1, "cursor": rules["next_cursor"]},
+        )
+    ).json()
+    assert page2["total"] == 2  # independent of cursor
+
+    bad = await client.get(
+        "/api/v1/vault/tree", headers=auth_headers, params={**params, "note_type": "nope"}
+    )
+    assert bad.status_code == 422

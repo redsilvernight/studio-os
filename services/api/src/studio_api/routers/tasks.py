@@ -34,7 +34,8 @@ router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
         "not exist) answers `403 forbidden`. `status` (repeatable, OR) and "
         "`mine` (tasks claimed by a machine the caller's user owns) narrow "
         "the listing; `roadmap_id` keeps tasks linked to a step of that roadmap "
-        "and `linked` (true/false) tasks linked or not to any roadmap step. "
+        "and `linked` (true/false) tasks linked or not to any roadmap step; `claimed` (true/false) keeps tasks "
+        "claimed or not by any machine or agent. "
         "All filters are optional and additive; each task carries "
         "`roadmap_refs`."
     ),
@@ -50,6 +51,7 @@ async def list_tasks(
     mine: bool = Query(default=False),
     roadmap_id: UUID | None = Query(default=None),
     linked: bool | None = Query(default=None),
+    claimed: bool | None = Query(default=None),
 ) -> list[Task]:
     tasks = await tasks_service.list_tasks(
         session,
@@ -61,6 +63,7 @@ async def list_tasks(
         mine=mine,
         roadmap_id=roadmap_id,
         linked=linked,
+        claimed=claimed,
     )
     refs = await tasks_service.roadmap_refs(session, [t.id for t in tasks])
     return [
