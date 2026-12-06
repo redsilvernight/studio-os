@@ -45,9 +45,9 @@ export const TIMELINE_LIMIT_DEFAULT = 200;
 export const TIMELINE_LIMIT_MAX = 500;
 
 /** Filtres du fil unique (vocabulaire de la fiche 24). */
-export type ActivityFilter = "all" | "sessions" | "tasks" | "decisions" | "files";
+type ActivityFilter = "all" | "sessions" | "tasks" | "decisions" | "files";
 
-export const ACTIVITY_FILTERS: ReadonlyArray<{ id: ActivityFilter; label: string }> = [
+const ACTIVITY_FILTERS: ReadonlyArray<{ id: ActivityFilter; label: string }> = [
   { id: "all", label: "Tout" },
   { id: "sessions", label: "Sessions de travail" },
   { id: "tasks", label: "Tâches" },
@@ -254,7 +254,7 @@ export function collapseAiWork(timeline: Timeline): Timeline {
 }
 
 /** Catégorie d'un événement dans les filtres de la fiche ; `null` = « Tout » seulement. */
-export function eventFilter(eventType: string): ActivityFilter | null {
+function eventFilter(eventType: string): ActivityFilter | null {
   if (eventType.startsWith("task.") || eventType.startsWith("task_launch.")) return "tasks";
   if (eventType.startsWith("session.")) return "sessions";
   if (eventType.startsWith("decision.")) return "decisions";
@@ -263,7 +263,7 @@ export function eventFilter(eventType: string): ActivityFilter | null {
 }
 
 /** Une entrée du fil : session de travail ou événement. */
-export interface FeedItem {
+interface FeedItem {
   at: number;
   id: string;
   kind: "event" | "session";
@@ -272,7 +272,7 @@ export interface FeedItem {
 }
 
 /** Fusionne sessions et événements du jour, du plus récent au plus ancien (fonction pure). */
-export function activityFeed(events: readonly TimelineEvent[], sessions: readonly WorkSession[]): FeedItem[] {
+function activityFeed(events: readonly TimelineEvent[], sessions: readonly WorkSession[]): FeedItem[] {
   const items: FeedItem[] = [];
   for (const event of events) {
     const at = Date.parse(event.server_timestamp);
@@ -286,14 +286,14 @@ export function activityFeed(events: readonly TimelineEvent[], sessions: readonl
 }
 
 /** Un élément reste-t-il visible sous ce filtre ? */
-export function matchesActivityFilter(item: FeedItem, filter: ActivityFilter): boolean {
+function matchesActivityFilter(item: FeedItem, filter: ActivityFilter): boolean {
   if (filter === "all") return true;
   if (item.kind === "session") return filter === "sessions";
   return item.event !== undefined && eventFilter(item.event.event_type) === filter;
 }
 
 /** Libellé de statut d'une session : le verdict d'exécution quand il existe, sinon l'état de session. */
-export function sessionStatus(
+function sessionStatus(
   run: MissionRun | undefined,
   session: WorkSession,
   now: number,
@@ -447,14 +447,14 @@ function calendarHtml(timeline: Timeline, view: CalendarView, dates: string[], s
 }
 
 /** Formulaire « Occuper un fichier » : chemin, type, durée en heures, tâche liée. */
-export interface ClaimDraft {
+interface ClaimDraft {
   path: string;
   type: "file" | "folder";
   hours: string;
   taskId: string;
 }
 
-export function defaultClaimDraft(): ClaimDraft {
+function defaultClaimDraft(): ClaimDraft {
   return { path: "", type: "file", hours: "1", taskId: "" };
 }
 
