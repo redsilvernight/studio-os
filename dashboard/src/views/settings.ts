@@ -23,7 +23,9 @@ export type SettingsSection =
   | "subscription"
   | "usage"
   | "privacy"
-  | "advanced";
+  | "advanced"
+  /** Sous-page sans onglet propre : les onglets restent affichés, aucun n'est marqué courant. */
+  | "workspaces";
 
 export interface SettingsTab {
   id: SettingsSection;

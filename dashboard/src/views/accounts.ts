@@ -80,6 +80,9 @@ function actionsHtml(user: DirectoryUser, selfId: string | null): string {
   );
 }
 
+/** Maximum accepté par le serveur ; au-delà, la recherche sert à filtrer. */
+const DIRECTORY_LIMIT = 200;
+
 export function accountsTableHtml(users: DirectoryUser[], selfId: string | null): string {
   if (users.length === 0) return dsEmptyState("Aucun compte trouvé", "Modifiez la recherche pour élargir les résultats.");
   const rows = users
@@ -240,8 +243,8 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
       // An admin created after migration 0048 has no `is_operator` flag: the
       // instance directory answers 403, so fall back on the active studio's
       // own directory.
-      users = await searchUsers(ctx.client, query, 100).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 403) return searchStudioMembers(ctx.client, query, 100);
+      users = await searchUsers(ctx.client, query, DIRECTORY_LIMIT).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 403) return searchStudioMembers(ctx.client, query, DIRECTORY_LIMIT);
         throw error;
       });
     } catch (error) {
@@ -276,7 +279,10 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
           ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Comptes indisponibles.</strong> ${esc(usersError)}</div>`
           : users === null
             ? ""
-            : accountsTableHtml(users, identity.user_id)) +
+            : accountsTableHtml(users, identity.user_id) +
+              (users.length >= DIRECTORY_LIMIT
+                ? `<p class="ds-list-sub" role="note">Les ${DIRECTORY_LIMIT} premiers comptes seulement : affinez la recherche pour trouver les autres.</p>`
+                : "")) +
         `</section>`;
 
   root.innerHTML = pageHtml(team + accounts);

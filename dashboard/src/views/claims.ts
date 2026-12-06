@@ -53,8 +53,8 @@ function claimLiveliness(claim: ResourceClaim, now: number): ClaimLiveliness {
 /** Confirmation de libération : nomme le chemin et la machine détentrice. */
 export function releaseClaimConfirmText(claim: ResourceClaim): string {
   return (
-    `Libérer le fichier occupé « ${claim.resource_path} », détenue par la machine ${machineLabel(claim.claimed_by_machine_id)} ? ` +
-    `Les autres machines ne la verront plus comme détenue. Réservé au détenteur ou à un administrateur.`
+    `Libérer le fichier occupé « ${claim.resource_path} », détenu par la machine ${machineLabel(claim.claimed_by_machine_id)} ? ` +
+    `Les autres machines ne le verront plus comme détenu. Réservé au détenteur ou à un administrateur.`
   );
 }
 

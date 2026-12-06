@@ -245,7 +245,7 @@ describe("Dossiers du projet navigation", () => {
 
   it("titles the page Dossiers du projet with a folded technical block", () => {
     expect(workspacesPageHtml("desktop", null)).toContain("Dossiers du projet");
-    expect(workspacesPageHtml("desktop", null)).toContain("Réglages / Dossiers du projet");
+    expect(workspacesPageHtml("desktop", null)).toContain('aria-label="Réglages"');
     expect(workspacesPageHtml("desktop", null)).toContain("Détails techniques");
     expect(workspacesPageHtml("web", null)).toContain("Studi'OS Desktop");
   });

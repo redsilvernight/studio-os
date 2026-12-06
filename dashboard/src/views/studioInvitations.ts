@@ -323,7 +323,7 @@ function wireInviteForm(root: HTMLElement, ctx: StudioInvitationsContext, state:
       })
       .catch((error: unknown) => {
         const planLimit = planLimitFromError(error);
-        if (planLimit !== null || (error instanceof ApiError && error.status === 409)) {
+        if (planLimit !== null) {
           // État « Limite » : plus de place libre (le serveur est la vérité).
           const body = dialogBody(root);
           if (body !== null) body.innerHTML = inviteFormHtml({

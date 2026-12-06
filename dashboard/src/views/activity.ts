@@ -498,7 +498,7 @@ function claimsPanelHtml(
   const actionsOff = canWrite ? "" : " disabled";
   const rows =
     active.length === 0
-      ? `<p class="ds-list-sub">Aucun fichier occupé.</p>`
+      ? `<p class="ds-list-sub">Aucun fichier n'est réservé en ce moment. Un fichier occupé signale aux autres qu'il est en cours de modification.</p>`
       : `<ul class="activity-claim-list">${active
           .map(
             (claim) =>
