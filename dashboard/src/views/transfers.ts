@@ -254,7 +254,7 @@ export function transferDrawerBodyHtml(
     `</dl>`;
 
   const technical =
-    `<details class="transfer-technical"><summary>Diagnostic</summary>` +
+    `<details class="transfer-technical"><summary>Détails techniques</summary>` +
     `<dl class="transfer-facts">` +
     fact(UI_LABEL.identifier, `<code class="mono">${esc(transfer.id)}</code>`) +
     fact("Statut technique", `<code class="mono">${esc(transfer.status)}</code>${status.derivedExpiry ? " (expiration déduite)" : ""}`) +
@@ -365,17 +365,17 @@ export function transfersNoMatchHtml(): string {
 function projectSelectHtml(projects: Project[], consumptionNote: string): string {
   if (projects.length === 0) {
     return (
-      `<p class="ds-list-sub">Aucun projet accessible n'a pu être chargé : le transfert sera déposé dans le bucket partagé.</p>` +
+      `<p class="ds-list-sub">Aucun projet accessible n'a pu être chargé : le fichier ne sera lié à aucun projet.</p>` +
       consumptionNote
     );
   }
   const options =
-    `<option value="">Aucun projet (bucket partagé)</option>` +
+    `<option value="">Aucun projet</option>` +
     projects
       .map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`)
       .join("");
   return (
-    dsField("transfer-project", "Projet (optionnel)", `<select class="ds-select" id="FIELD" name="project_id">${options}</select>`, "Lier le transfert à un projet ; le quota du projet s'applique alors.") +
+    dsField("transfer-project", "Projet (facultatif)", `<select class="ds-select" id="FIELD" name="project_id">${options}</select>`, "Lier le transfert à un projet ; le quota du projet s'applique alors.") +
     consumptionNote
   );
 }
@@ -386,9 +386,9 @@ function recipientFieldHtml(members: DirectoryUser[] | null): string {
     return `<p class="ds-list-sub" data-recipient-unavailable>Annuaire indisponible : le fichier sera diffusé aux destinataires autorisés.</p>`;
   }
   const options =
-    `<option value="">Tous les destinataires autorisés</option>` +
+    `<option value="">Toute l'équipe</option>` +
     members.map((member) => `<option value="${esc(member.id)}">${esc(member.display_name)}</option>`).join("");
-  return dsField("transfer-recipient", "Destinataire", `<select class="ds-select" id="FIELD" name="recipient_user_id">${options}</select>`, "Choisi par son nom, jamais par un identifiant.");
+  return dsField("transfer-recipient", "Pour qui ?", `<select class="ds-select" id="FIELD" name="recipient_user_id">${options}</select>`, "Choisissez une personne par son nom.");
 }
 
 function storageMeterHtml(consumption: TransferConsumption | null): string {
@@ -409,8 +409,8 @@ function storageMeterHtml(consumption: TransferConsumption | null): string {
 
 function dropzoneHtml(): string {
   return (
-    `<div class="transfers-dropzone" data-dropzone><strong>Déposez des fichiers ici</strong> ` +
-    `<span>ou <button class="ds-btn ds-btn--sm" type="button" data-transfer-upload-open>parcourir</button></span></div>`
+    `<div class="transfers-dropzone" data-dropzone><strong>Glissez un fichier ici</strong> ` +
+    `<span>ou <button class="ds-btn ds-btn--sm" type="button" data-transfer-upload-open>cliquez pour le choisir</button></span></div>`
   );
 }
 
@@ -438,7 +438,7 @@ export function uploadModalBodyHtml(projects: Project[], consumption: TransferCo
 
 export function uploadProgressHtml(progress: UploadProgress): string {
   if (progress.phase === "hashing") {
-    return `<p class="ds-list-sub">Calcul de l'empreinte du fichier…</p>`;
+    return `<p class="ds-list-sub">Préparation du fichier…</p>`;
   }
   const total = progress.totalBytes === 0 ? 1 : progress.totalBytes;
   const percent = Math.round((progress.uploadedBytes / total) * 100);
@@ -471,7 +471,7 @@ export function transfersPageHtml(data: TransfersPageData): string {
     `<p class="ds-hero-eyebrow">Administration / Transferts</p>` +
     dsPageHeader(
       UI_LABEL.transfers,
-      "Fichiers échangés entre postes — chaque transfert relie un fichier à un expéditeur et, éventuellement, à un destinataire ou un projet.",
+      "Envoyez un fichier à une personne ou à toute l'équipe, retrouvez ce qu'on vous a envoyé.",
       [{ label: "Envoyer un fichier", id: "transfer-upload-open", variant: "primary" }],
     );
   const degraded =
@@ -774,7 +774,7 @@ function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: Transfer
       })
       .catch(() => {
         remainingBytes = null;
-        if (quotaLine !== null) quotaLine.textContent = "Quota indisponible pour ce bucket.";
+        if (quotaLine !== null) quotaLine.textContent = "Quota indisponible pour ce projet.";
       });
   });
 

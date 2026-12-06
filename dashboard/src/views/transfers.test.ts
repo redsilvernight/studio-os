@@ -184,7 +184,7 @@ describe("transferDrawerBodyHtml", () => {
 
   it("replie les informations techniques et n'expose aucun secret", () => {
     expect(html).toContain("<details");
-    expect(html).toContain("Diagnostic");
+    expect(html).toContain("Détails techniques");
     expect(html).toContain("Référence de stockage");
     expect(html).toContain("deadbeef");
     expect(html).not.toContain("X-Amz");
@@ -229,7 +229,7 @@ describe("uploadModalBodyHtml", () => {
 
   it("gère l'absence de projets sans casser le formulaire", () => {
     const html = uploadModalBodyHtml([], null);
-    expect(html).toContain("bucket partagé");
+    expect(html).toContain("aucun projet");
     expect(html).toContain('type="file"');
   });
 });
@@ -249,7 +249,7 @@ describe("envoi : destinataire par nom, quota, dépôt", () => {
     expect(html).toContain("Stockage du studio");
     expect(html).toContain("512 octets sur 1 Ko");
     expect(html).toContain("data-dropzone");
-    expect(html).toContain("parcourir</button>");
+    expect(html).toContain("cliquez pour le choisir</button>");
     expect(html).not.toContain("data-storage-full");
   });
 
