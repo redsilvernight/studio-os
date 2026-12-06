@@ -278,6 +278,10 @@ pub fn run() {
                                 .body("La fenêtre est réduite dans la zone de notification. Quittez depuis l’icône, ou désactivez ce comportement dans Réglages.")
                                 .show();
                         }
+                    } else {
+                        // La fenêtre Réglages reste masquée mais vivante : sans cette sortie
+                        // explicite, fermer la fenêtre principale ne quitterait plus l'application.
+                        window.app_handle().exit(0);
                     }
                 }
             }
