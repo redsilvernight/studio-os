@@ -104,7 +104,7 @@ export function pendingBreakGlassHtml(request: BreakGlassRequestRead, canDecide 
     canDecide === false
       ? `<p class="ds-list-sub" role="note">Seul le propriétaire accorde ou refuse un accès.</p>`
       : `<div class="studio-actions">` +
-        `<button type="button" class="ds-btn ds-btn--primary" data-bg-approve="${esc(request.id)}">Accorder 2 heures</button>` +
+        `<button type="button" class="ds-btn ds-btn--primary" data-bg-approve="${esc(request.id)}">Accorder…</button>` +
         `<button type="button" class="ds-btn" data-bg-deny="${esc(request.id)}">Refuser</button></div>`;
   return (
     `<section class="ds-card" data-break-glass-pending="${esc(request.id)}" aria-label="Demande d'accès d'exception">` +

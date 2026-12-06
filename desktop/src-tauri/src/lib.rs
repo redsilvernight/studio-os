@@ -256,6 +256,11 @@ pub fn run() {
         // R7: close-to-tray instead of quitting, when enabled.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // La fenêtre Réglages se masque au lieu d'être détruite : « Réglages… » doit rester rouvrable.
+                if window.label() == "settings" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
                 if window.label() == "main" {
                     let state: State<presence::PresenceState> = window.state();
                     let settings = state.snapshot();
