@@ -82,6 +82,7 @@ PROBES: dict[str, tuple[Probe, ...]] = {
     "studio_get_active_tasks": (Probe({"project_id": "{pid}"}),),
     "studio_create_task": (Probe({"project_id": "{pid}", "title": "x"}),),
     "studio_update_task": (Probe({"task_id": "{task}", "expected_version": 1, "title": "x"}),),
+    "studio_link_tasks": (Probe({"task_id": "{task}", "to_task_id": "{task}"}),),
     "studio_get_resource_claims": (Probe({"project_id": "{pid}"}),),
     "studio_claim_resources": (
         Probe(

@@ -10,10 +10,17 @@
   padding-bottom: var(--ds-space-12);
 }
 
+.tasks-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
 .tasks-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ds-space-3);
   min-width: 0;
@@ -339,15 +346,6 @@
   font-weight: 500;
 }
 
-/* Le secondaire « Modifier la tâche » doit se lire comme un lien. */
-.task-hero-link {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
 /* Corps : colonne principale + propriétés, empilées sous 1600 px. */
 .task-detail-body {
   display: grid;
@@ -356,6 +354,7 @@
   align-items: start;
 }
 
+.task-detail-side,
 .task-detail-main {
   display: grid;
   gap: var(--ds-space-4);
@@ -421,15 +420,13 @@
 }
 
 /* Écran large : la fiche respire, les propriétés passent en colonne. */
-@media (min-width: 1600px) {
+@media (min-width: 1100px) {
   .task-detail-body {
     gap: var(--ds-space-6);
-    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
   .task-detail-props {
     box-shadow: var(--ds-shadow-sm);
-    position: sticky;
-    top: var(--ds-space-4);
   }
   .task-detail-props dl {
     grid-template-columns: minmax(0, 1fr);
@@ -454,12 +451,6 @@
 
 .task-detail-section:last-of-type {
   border-bottom: none;
-}
-
-.task-description {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 /* Coordination : le dernier passage de relais d'abord, puis ce qui reste à
@@ -530,6 +521,7 @@
 @media (max-width: 640px) {
   .tasks-toolbar {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -548,4 +540,143 @@
     flex: 1;
     width: auto;
   }
+}
+
+/* Filtre projet visible : remplace le projet « sélectionné » caché. */
+.tasks-project-filter .ds-select {
+  min-width: min(200px, 100%);
+}
+
+/* Création rapide en bas de page : titre + projet, Entrée pour créer. */
+.tasks-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-sm);
+}
+
+.tasks-quick-label {
+  font-weight: 600;
+  font-size: var(--ds-text-sm);
+  white-space: nowrap;
+}
+
+.tasks-quick .ds-input {
+  flex: 1;
+  min-width: min(220px, 100%);
+}
+
+.tasks-quick .ds-select {
+  flex: none;
+  min-width: min(180px, 100%);
+}
+
+#tasks-quick-error {
+  flex-basis: 100%;
+}
+
+/* Avatar de la carte : humain ou agent, jamais un identifiant. */
+.task-actor {
+  flex: none;
+  display: inline-flex;
+}
+
+.task-head .task-actor {
+  margin-top: var(--ds-space-half);
+}
+
+.task-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* Tête des blocs Objectif / Prochaine action : titre + action à côté. */
+.task-detail-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+/* Validation sur la fiche : décision par travail en relecture. */
+.task-review-item .task-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+}
+
+/* « Confier à un agent » : réglages avancés et expertise repliés. */
+.task-launch-form {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+
+.task-launch-advanced > div,
+.task-launch-expert > div {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-2);
+}
+
+/* Noms de projet longs : rien ne doit élargir la page. */
+.tasks-top > *,
+.tasks-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tasks-top > :first-child {
+  overflow-wrap: anywhere;
+}
+
+.tasks-project-filter .ds-select,
+.tasks-quick .ds-select {
+  max-width: min(240px, 100%);
+}
+
+/* Prochaine action en carte principale (maquette « Atelier »). */
+.task-detail-hero .task-detail-block.task-detail-next {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+}
+
+.task-detail-hero .task-detail-next h2 {
+  color: var(--ds-action-ink);
+}
+
+.task-detail-next .ds-btn {
+  background: var(--ds-surface);
+  color: var(--ds-action);
+  border-color: var(--ds-surface);
+}
+
+/* Maquette « Atelier » : les gestes de gestion restent fermés (Modifier, ⋯). */
+.task-manage:not([hidden]) {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+/* Maquette « Atelier » p42 : filtres en puces rondes, active foncée. */
+.tasks-scope-tabs .ds-btn,
+.tasks-toolbar .ds-select {
+  border-radius: var(--ds-radius-pill);
+}
+
+.tasks-scope-tabs .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}
+
+.tasks-toolbar [data-reset]:disabled {
+  display: none;
 }

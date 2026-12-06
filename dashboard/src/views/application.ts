@@ -32,6 +32,7 @@ import {
 import type { ConnectionSnapshot } from "../connection";
 import { esc } from "../ui";
 import { dsEmptyState, dsPageHeader } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 import { configTabsHtml } from "./configuration";
 import { originRefusalMessage } from "../originRefusal";
 import { loadOnboardingState, saveOnboardingState } from "../onboarding/state";
@@ -363,7 +364,7 @@ export function applicationPageHtml(
   form: ApplicationFormState = {},
   diag: DesktopDiagnostics | null = null,
 ): string {
-  const head = `<p class="ds-hero-eyebrow">Administration / Configuration</p>${dsPageHeader(UI_LABEL.configuration, DESCRIPTION)}${configTabsHtml("application")}`;
+  const head = `${settingsTabsHtml("application")}${dsPageHeader(UI_LABEL.configuration, DESCRIPTION)}${configTabsHtml("application")}`;
   let body: string;
   if (mode === "desktop") {
     body =

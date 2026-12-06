@@ -35,7 +35,7 @@ from studio_api.services import idempotency as idempotency_service
 from studio_api.services import project_repositories as project_repositories_service
 from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
-from studio_api.services.authz import with_created_project
+from studio_api.services.authz import ensure_studio_writable, with_created_project
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
@@ -282,6 +282,7 @@ async def grant_project_member(
     principal: CurrentPrincipal,
 ) -> ProjectMember:
     projects_service.ensure_members_admin(principal, "write")
+    ensure_studio_writable(principal)
     provisioning_service.ensure_not_self(principal.user, user_id, "grant_access")
     membership, created = await projects_service.grant_member(
         session,

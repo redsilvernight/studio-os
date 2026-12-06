@@ -11,6 +11,7 @@
 import { sfx } from "../format";
 import { getPlatform, type Platform } from "../platform";
 import { dsBadge, dsEmptyState, dsPageHeader, dsStateHtml } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 import type { WorkspaceStatus, IdentityView } from "../platform/generated/local-contracts.generated";
 import { getWorkspaceConfig, listWorkspaces, workspaceErrorMessage } from "../workspaces/api";
 import {
@@ -84,7 +85,7 @@ export interface IntegrationsView {
 }
 
 function header(): string {
-  return `<p class="ds-hero-eyebrow">Administration / Configuration</p>` + dsPageHeader("Connexions IA", DESCRIPTION) + configTabsHtml("integrations");
+  return settingsTabsHtml("engines") + dsPageHeader("Connexions IA", DESCRIPTION) + configTabsHtml("integrations");
 }
 
 export function integrationsWebHtml(): string {
@@ -122,8 +123,8 @@ export function integrationsWorkspaceHtml(workspaces: WorkspaceStatus[] = [], se
       `<p data-integration-tools>Outils IA trouvés : ${tools || "aucun pour ce dossier."}</p>` +
       (error ? `<p class="ds-field-error" role="alert">${esc(error)}</p>` : "") +
       `<div class="settings-actions">` +
-      `<a class="ds-btn ds-btn--primary" data-testid="workspace-continue" href="#/configuration/integrations/${esc(selected.workspace_id)}">Voir mes outils IA</a> ` +
-      `<a class="ds-btn" href="#/workspaces">Associer ou déplacer un dossier</a></div>` +
+      `<a class="ds-btn ds-btn--primary" data-testid="workspace-continue" href="#/reglages/connexions-ia/${esc(selected.workspace_id)}">Voir mes outils IA</a> ` +
+      `<a class="ds-btn" href="#/reglages/dossiers">Associer ou déplacer un dossier</a></div>` +
       `</section>`
     );
   }
@@ -136,7 +137,7 @@ export function integrationsWorkspaceHtml(workspaces: WorkspaceStatus[] = [], se
       "Aucun dossier associé",
       "Lancez l'assistant de configuration pour associer un dossier : les assistants IA se configurent par projet, sans identifiant à saisir.",
     ) +
-    `<div class="settings-actions"><a class="ds-btn ds-btn--primary" href="#/workspaces">Associer un dossier au projet</a> <a class="ds-btn" href="#/bienvenue">Lancer l'assistant</a></div>` +
+    `<div class="settings-actions"><a class="ds-btn ds-btn--primary" href="#/reglages/dossiers">Associer un dossier au projet</a> <a class="ds-btn" href="#/bienvenue">Lancer l'assistant</a></div>` +
     `</section>`
   );
 }
@@ -258,7 +259,7 @@ export function launchSettingsHtml(view: LaunchSettingsView, draft?: LaunchSetti
   const form =
     `<label class="settings-check"><input type="checkbox" data-launch-field="opt_in"${shown.opt_in ? " checked" : ""}${draft ? " disabled" : ""}> Accepter les lancements demandés à distance sur ce poste</label>` +
     `<label class="settings-field">Lancements simultanés maximum (${MIN_CONCURRENT} à ${MAX_CONCURRENT}) <input type="number" min="${MIN_CONCURRENT}" max="${MAX_CONCURRENT}" step="1" data-launch-field="max_concurrent" value="${shown.max_concurrent}"${draft ? " disabled" : ""}></label>` +
-    `<fieldset class="settings-field"><legend>Harnais autorisés</legend>${boxes}</fieldset>`;
+    `<fieldset class="settings-field"><legend>Outil IA autorisés</legend>${boxes}</fieldset>`;
   const actions = draft
     ? `<div class="settings-confirm" role="alert" data-testid="launch-confirm"><p>Enregistrer ces réglages ? Vous seul autorisez les lancements sur ce poste : ${draft.opt_in ? `ils seront acceptés (${draft.max_concurrent} simultané${sfx(draft.max_concurrent)} au plus, ${(draft.allowed_harnesses ?? []).length} harnais autorisé${sfx((draft.allowed_harnesses ?? []).length)})` : "aucun lancement ne sera accepté"}.</p>` +
       `<button class="ds-btn ds-btn--primary" type="button" data-action="confirm-launch">Confirmer l'enregistrement</button> ` +
@@ -279,7 +280,7 @@ export function launchSettingsHtml(view: LaunchSettingsView, draft?: LaunchSetti
 export function integrationsHtml(harnesses: HarnessStatus[], view: IntegrationsView = {}): string {
   const notice = view.notice ? `<p class="settings-notice" role="status" data-testid="notice">${esc(view.notice)}</p>` : "";
   const error = view.error ? `<p class="ds-field-error" role="alert" data-testid="error">${esc(view.error)}</p>` : "";
-  // Same source as « Harnais détectés » (setup.plan): a harness the setup
+  // Same source as « Outil IA détectés » (setup.plan): a harness the setup
   // preview reports as detected always gets its MCP line and its card, even
   // when harness.detect omits it or still marks it not_detected (Codex).
   const all = mergeSetupHarnesses(harnesses, view.setup?.plan?.harnesses);
@@ -343,8 +344,8 @@ export async function renderIntegrations(
   ]);
   const localIdentity = identity?.ok ? identity.response.payload as unknown as IdentityView : null;
   const contextHtml = workspace.ok
-    ? `<section class="ds-card" data-testid="integration-context"><h2>Projet</h2><dl class="settings-rows"><div class="settings-row"><dt>Projet</dt><dd>${esc(workspace.value.project_slug ?? "Projet associé")}</dd></div><div class="settings-row"><dt>Dossier du projet sur cet ordinateur</dt><dd>${esc(workspaceFolderName({ workspace_id: workspaceId, health: "valid", action: "none", config: workspace.value }))}</dd></div><div class="settings-row"><dt>Appareil</dt><dd>${esc(localIdentity?.machine?.machine_name ?? localIdentity?.workstation_name ?? "Cet ordinateur")}</dd></div></dl><a class="ds-btn ds-btn--sm" href="#/configuration/integrations">Changer</a></section>`
-    : `<p class="ds-field-error" role="status">Le contexte du dossier ne peut pas être affiché : ${esc(workspaceErrorMessage(workspace.error))}. <a href="#/workspaces">Vérifier l’association locale</a></p>`;
+    ? `<section class="ds-card" data-testid="integration-context"><h2>Projet</h2><dl class="settings-rows"><div class="settings-row"><dt>Projet</dt><dd>${esc(workspace.value.project_slug ?? "Projet associé")}</dd></div><div class="settings-row"><dt>Dossier du projet sur cet ordinateur</dt><dd>${esc(workspaceFolderName({ workspace_id: workspaceId, health: "valid", action: "none", config: workspace.value }))}</dd></div><div class="settings-row"><dt>Appareil</dt><dd>${esc(localIdentity?.machine?.machine_name ?? localIdentity?.workstation_name ?? "Cet ordinateur")}</dd></div></dl><a class="ds-btn ds-btn--sm" href="#/reglages/connexions-ia">Changer</a></section>`
+    : `<p class="ds-field-error" role="status">Le contexte du dossier ne peut pas être affiché : ${esc(workspaceErrorMessage(workspace.error))}. <a href="#/reglages/dossiers">Vérifier l’association locale</a></p>`;
   const detected = await detectHarnesses(platform, workspaceId);
   if (!detected.ok) {
     root.innerHTML = integrationsHtml([], { ...launchView, workspaceContext: contextHtml, error: harnessErrorMessage(detected.error) });

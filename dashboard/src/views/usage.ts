@@ -16,12 +16,12 @@
  */
 import type { StudioClient } from "../api";
 import { ApiError } from "../api";
-import { dsBadge, dsSectionHeader, dsSkeleton, dsTechDetails, type DsTechRow, type DsTone } from "../ds/ds";
+import { dsSectionHeader, dsSkeleton, dsTechDetails, type DsTechRow } from "../ds/ds";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchUsageSummary, type UsageAggregate, type UsageGroupBy, type UsageSummary } from "../usageApi";
 import "./usage.css";
 import { renderUsageSubscriptionsInto } from "./usageSubscriptions";
-import { formatAmount, formatDay, formatDuration, plural, sfx } from "../format";
+import { formatAmount, formatDay, formatDuration, plural } from "../format";
 import { UI_LABEL } from "../language";
 
 type CostTotal = UsageAggregate["cost"];
@@ -32,17 +32,16 @@ type TokenTotal = UsageAggregate["total_tokens"];
 type Coverage = Pick<CostTotal, "measured_entries" | "estimated_entries" | "unknown_entries">;
 
 export const USAGE_PERIODS: ReadonlyArray<{ id: string; label: string; days: number | null }> = [
-  { id: "7d", label: "7 derniers jours", days: 7 },
-  { id: "30d", label: "30 derniers jours", days: 30 },
-  { id: "90d", label: "90 derniers jours", days: 90 },
-  { id: "all", label: "Tout l'historique", days: null },
+  { id: "7d", label: "7 jours", days: 7 },
+  { id: "30d", label: "30 jours", days: 30 },
+  { id: "90d", label: "90 jours", days: 90 },
+  { id: "all", label: "Tout", days: null },
 ];
 
 const USAGE_GROUPINGS: ReadonlyArray<{ id: UsageGroupBy; label: string }> = [
   { id: "task", label: "Par tâche" },
-  { id: "configuration", label: "Par configuration" },
+  { id: "configuration", label: "Par moteur" },
   { id: "day", label: "Par jour" },
-  { id: "none", label: "Total seul" },
 ];
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,21 +53,8 @@ const STATUS_LABEL: Record<string, string> = {
   none: "aucune mesure",
 };
 
-const STATUS_TONE: Record<string, DsTone> = {
-  exact: "success",
-  estimated: "info",
-  partial: "warning",
-  unknown: "neutral",
-  mixed_currency: "warning",
-  none: "neutral",
-};
-
 function statusLabel(status: string): string {
   return Object.prototype.hasOwnProperty.call(STATUS_LABEL, status) ? (STATUS_LABEL[status] as string) : `inconnu (${status})`;
-}
-
-function statusTone(status: string): DsTone {
-  return Object.prototype.hasOwnProperty.call(STATUS_TONE, status) ? (STATUS_TONE[status] as DsTone) : "neutral";
 }
 
 /** Durée lisible à partir des secondes serveur (conversion d'unité, aucune somme). */
@@ -83,8 +69,8 @@ function formatTokens(value: number): string {
 
 const BASIS_LABEL: Record<string, string> = {
   measured_billed: "facturé",
-  api_equivalent: "équivalent API, pas la facture",
-  subscription_share: "part d'abonnement",
+  api_equivalent: "équivalent au tarif de l'API, pas votre facture",
+  subscription_share: "part de l'abonnement",
 };
 
 function basisLabel(basis: string): string {
@@ -175,48 +161,123 @@ export function usageTotalText(total: UsageAggregate): string {
   ].join(" · ");
 }
 
-function coverageText(coverage: Coverage): string {
-  const parts = [
-    coverage.measured_entries > 0 ? `${coverage.measured_entries} mesurée${sfx(coverage.measured_entries)}` : "",
-    coverage.estimated_entries > 0 ? `${coverage.estimated_entries} estimée${sfx(coverage.estimated_entries)}` : "",
-    coverage.unknown_entries > 0 ? `${coverage.unknown_entries} inconnue${sfx(coverage.unknown_entries)}` : "",
-  ].filter((part) => part !== "");
-  return parts.length === 0 ? "—" : parts.join(" · ");
-}
-
-function metricRowHtml(label: string, status: string, value: string, coverage: Coverage): string {
-  return (
-    `<tr><th scope="row">${esc(label)}</th><td>${value}</td>` +
-    `<td>${dsBadge(statusLabel(status), statusTone(status))}</td><td class="ds-list-sub">${esc(coverageText(coverage))}</td></tr>`
-  );
-}
-
 function sourcesText(aggregate: UsageAggregate): string {
   const sources = aggregate.sources ?? [];
   if (sources.length === 0) return "aucune";
   return sources.map((source) => `${source.collector} (${source.entries})`).join(" · ");
 }
 
-/** Bloc total : durée, coût, jetons avec leur qualité, puis les sources. */
+/* ------------------------------------------------------------------ */
+/* Tuiles Atelier : trois chiffres en grand, qualité en mot sous le   */
+/* chiffre. Les valeurs exactes du serveur restent dans les attributs */
+/* data-usage-* (lecture exacte possible, arrondi affiché).            */
+/* ------------------------------------------------------------------ */
+
+/** Symbole monétaire : « € », « $ », sinon le code (jamais inventé). */
+export function currencySymbol(currency: string | null | undefined): string {
+  if (currency === "EUR") return "€";
+  if (currency === "USD") return "$";
+  return currency ?? "(devise inconnue)";
+}
+
+/** Coût arrondi à l'unité (au centime sous 1) : « 42 € », « 0,13 $ ». Null quand aucun total honnête. */
+export function costRoundedText(cost: CostTotal): string | null {
+  if (cost.known_sum === null || cost.known_sum === undefined) return null;
+  if (cost.status === "mixed_currency") return null;
+  const amount = Number(cost.known_sum);
+  if (!Number.isFinite(amount)) return null;
+  // Sous 1, l'unité afficherait « 0 » pour un coût réel.
+  const rounded =
+    amount > 0 && amount < 0.01
+      ? "< 0,01"
+      : amount > 0 && amount < 1
+        ? amount.toLocaleString("fr-FR", { maximumFractionDigits: 2 })
+        : Math.round(amount).toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+  return `${rounded} ${currencySymbol(cost.currency)}`;
+}
+
+/** Volume en millions : « 1,2 M ». Valeurs < 1 M affichées en entier. */
+export function formatMillions(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 1_000_000) return value.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+  return `${(value / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} M`;
+}
+
+function costTileText(cost: CostTotal): { display: string; quality: string } {
+  if (cost.status === "mixed_currency") return { display: "Devises mélangées", quality: "détaillées ci-dessous" };
+  if (cost.status === "none") return { display: "Aucune mesure", quality: "aucune mesure" };
+  const rounded = costRoundedText(cost);
+  if (rounded === null) return { display: "inconnu", quality: statusLabel(cost.status) };
+  const prefix = cost.status === "exact" ? "" : "≈ ";
+  return { display: `${prefix}${rounded}`, quality: statusLabel(cost.status) };
+}
+
+function volumeQualityText(tokens: TokenTotal): string {
+  const quality = tokens.status === "partial" ? "mesuré en partie" : statusLabel(tokens.status);
+  return `jetons, ${quality}`;
+}
+
+function shareShortText(share: ShareTotal): string {
+  const rounded = costRoundedText({ ...share, bases: [] });
+  const amount = rounded === null ? "montant inconnu" : `${share.status === "exact" ? "" : "≈ "}${rounded}`;
+  const provisional = share.provisional ? " (mois en cours, provisoire)" : "";
+  return `dont ${amount} de l'abonnement${provisional}`;
+}
+
+/** Bandeau ambre : équivalent API + honnêteté sur les mesures inconnues. */
+export function usageNoticeHtml(total: UsageAggregate): string {
+  const parts: string[] = [];
+  if ((total.cost.bases ?? []).includes("api_equivalent")) {
+    parts.push("Le coût est un <strong>équivalent au tarif de l'API</strong>, pas votre facture.");
+  }
+  const unknown = total.cost.unknown_entries;
+  if (unknown > 0) {
+    const rounded = costRoundedText(total.cost);
+    parts.push(
+      rounded === null
+        ? `Pour ${esc(plural(unknown, "mesure"))}, le coût est inconnu.`
+        : `Pour ${esc(plural(unknown, "mesure"))}, le coût est inconnu : le total est donc « au moins ${esc(rounded)} ».`,
+    );
+  }
+  if (total.cost.status === "mixed_currency") {
+    parts.push("Les coûts sont en plusieurs devises : montants détaillés ci-dessous, sans total.");
+  }
+  if (parts.length === 0) return "";
+  return `<div class="ds-notice ds-notice--warning usage-notice" role="note">${parts.join(" ")}</div>`;
+}
+
+/** Bloc total : trois tuiles, bandeau ambre, part d'abonnement, sources. */
 function usageTotalHtml(total: UsageAggregate): string {
   if (total.entries === 0) {
-    return `<p class="ds-list-sub" data-usage-empty>Aucune mesure de consommation sur cette période.</p>`;
+    return `<p class="ds-list-sub" data-usage-empty>Aucune mesure sur cette période.</p>`;
   }
   const span =
     total.first_period_start && total.last_period_end
       ? ` · du ${fmtTime(total.first_period_start)} au ${fmtTime(total.last_period_end)}`
       : "";
+  const cost = costTileText(total.cost);
+  const costRaw = total.cost.known_sum ?? null;
+  const durationRaw = total.duration.known_sum ?? null;
+  const tokensRaw = total.total_tokens.known_sum ?? null;
+  const tokensDisplay = tokensRaw === null ? "inconnu" : formatMillions(tokensRaw);
+  const share = total.subscription_share;
   return (
     `<div data-usage-total><p class="ds-list-sub">${esc(plural(total.entries, "mesure", "mesures"))}${span}</p>` +
-    `<div class="ds-table-wrap"><table class="ds-table usage-table"><caption>Durée, coût et qualité de mesure</caption>` +
-    `<thead><tr><th scope="col">Mesure</th><th scope="col">Valeur</th><th scope="col">Qualité</th><th scope="col">Couverture</th></tr></thead><tbody>` +
-    metricRowHtml("Durée", total.duration.status, durationValueHtml(total.duration), total.duration) +
-    metricRowHtml("Coût", total.cost.status, costValueHtml(total.cost), total.cost) +
-    (total.subscription_share
-      ? metricRowHtml("Part d'abonnement", total.subscription_share.status, shareValueHtml(total.subscription_share), total.subscription_share)
+    `<div class="usage-tiles">` +
+    `<div class="usage-tile"><span class="usage-tile-label">Coût</span>` +
+    `<span class="usage-tile-value" data-usage-metric="cost" data-usage-status="${esc(total.cost.status)}"${costRaw === null ? "" : ` data-usage-value="${esc(costRaw)}"`}>${esc(cost.display)}</span>` +
+    `<span class="ds-list-sub">${esc(cost.quality)}</span></div>` +
+    `<div class="usage-tile"><span class="usage-tile-label">Durée de travail</span>` +
+    `<span class="usage-tile-value" data-usage-metric="duration" data-usage-status="${esc(total.duration.status)}"${durationRaw === null ? "" : ` data-usage-value="${esc(durationRaw)}"`}>${durationRaw === null ? "inconnu" : esc(formatSeconds(durationRaw))}</span>` +
+    `<span class="ds-list-sub">${esc(statusLabel(total.duration.status))}</span></div>` +
+    `<div class="usage-tile"><span class="usage-tile-label">Volume traité</span>` +
+    `<span class="usage-tile-value" data-usage-metric="tokens" data-usage-status="${esc(total.total_tokens.status)}"${tokensRaw === null ? "" : ` data-usage-value="${esc(String(tokensRaw))}"`}>${esc(tokensDisplay)}</span>` +
+    `<span class="ds-list-sub">${esc(volumeQualityText(total.total_tokens))}</span></div>` +
+    `</div>` +
+    `${usageNoticeHtml(total)}` +
+    (share
+      ? `<p class="ds-list-sub" data-usage-share${share.provisional ? " data-usage-provisional" : ""}>${esc(shareShortText(share))}</p>`
       : "") +
-    metricRowHtml("Jetons", total.total_tokens.status, tokensValueHtml(total.total_tokens), total.total_tokens) +
-    `</tbody></table></div>` +
     `<p class="ds-list-sub" data-usage-sources>Sources : ${esc(sourcesText(total))}</p></div>`
   );
 }
@@ -226,11 +287,13 @@ function groupLabelHtml(groupBy: string, group: UsageAggregate): string {
   if (groupBy === "task") {
     if (key.task_id === null || key.task_id === undefined) return "Sans tâche";
     const title = key.task_title !== null && key.task_title !== undefined && key.task_title !== "" ? key.task_title : "Tâche sans titre";
-    return `<a href="#/tasks/${esc(key.task_id)}">${esc(title)}</a>`;
+    return `<a href="#/taches/${esc(key.task_id)}">${esc(title)}</a>`;
   }
   if (groupBy === "configuration") {
-    const parts = [key.harness, key.provider, key.model].map((part) => (part === null || part === undefined || part === "" ? "inconnu" : part));
-    return esc(parts.join(" · "));
+    const parts = [key.harness, key.provider, key.model].filter(
+      (part): part is string => part !== null && part !== undefined && part !== "",
+    );
+    return parts.length === 0 ? "Moteur inconnu" : esc(parts.join(" · "));
   }
   if (groupBy === "day") {
     return key.day === null || key.day === undefined ? "Jour inconnu" : esc(formatDay(key.day));
@@ -238,28 +301,50 @@ function groupLabelHtml(groupBy: string, group: UsageAggregate): string {
   return "Total";
 }
 
-const GROUP_HEADER: Record<string, string> = { task: UI_LABEL.task, configuration: "Outil · fournisseur · modèle", day: "Jour" };
+/** Valeurs courtes d'une ligne de détail : « ≈ » sauf total exact. */
+function shortDurationText(duration: DurationTotal): string {
+  const raw = duration.known_sum ?? null;
+  if (raw === null) return "durée inconnue";
+  const text = formatSeconds(raw);
+  return duration.status === "exact" ? text : `≈ ${text}`;
+}
 
+function shortVolumeText(tokens: TokenTotal): string {
+  const raw = tokens.known_sum ?? null;
+  if (raw === null) return "volume inconnu";
+  const text = `${formatMillions(raw)} jetons`;
+  return tokens.status === "exact" ? text : `≈ ${text}`;
+}
+
+function shortCostText(cost: CostTotal): string {
+  if (cost.status === "mixed_currency") return "plusieurs devises";
+  const rounded = costRoundedText(cost);
+  if (rounded === null) return cost.status === "none" ? "Aucune mesure" : "inconnu";
+  if (cost.status === "exact") return rounded;
+  if (cost.status === "partial") return cost.known_sum === null ? "inconnu" : `au moins ${rounded}`;
+  return `≈ ${rounded}`;
+}
+
+/** Détail compact : une ligne par tâche / moteur / jour. */
 function usageGroupsHtml(summary: UsageSummary): string {
   const groups = summary.groups ?? [];
-  if (summary.group_by === "none" || groups.length === 0) return "";
-  const withShare = summary.total.subscription_share !== null && summary.total.subscription_share !== undefined;
+  if (groups.length === 0) return "";
   const rows = groups
     .map(
       (group) =>
-        `<tr data-usage-group><th scope="row">${groupLabelHtml(summary.group_by, group)}</th>` +
-        `<td>${group.entries}</td><td>${durationValueHtml(group.duration)}</td><td>${costValueHtml(group.cost)}</td>` +
-        (withShare ? `<td>${group.subscription_share ? shareValueHtml(group.subscription_share) : "—"}</td>` : "") +
-        `<td>${tokensValueHtml(group.total_tokens)}</td></tr>`,
+        `<li class="usage-row" data-usage-group><span class="grow">` +
+        `<span class="usage-row-title">${groupLabelHtml(summary.group_by, group)}</span>` +
+        `<span class="ds-list-sub">${esc(shortDurationText(group.duration))} · ${esc(shortVolumeText(group.total_tokens))}</span></span>` +
+        `<span class="usage-row-cost" data-usage-metric="cost" data-usage-status="${esc(group.cost.status)}"${group.cost.known_sum == null ? "" : ` data-usage-value="${esc(group.cost.known_sum)}"`}>${esc(shortCostText(group.cost))}</span></li>`,
     )
     .join("");
   const truncated = summary.truncated
     ? `<p class="ds-list-sub" data-usage-truncated>Liste limitée aux ${groups.length} groupes les plus récents ; le total couvre toute la période.</p>`
     : "";
+  const caption = (USAGE_GROUPINGS.find((g) => g.id === summary.group_by)?.label ?? "").toLowerCase();
   return (
-    `<div class="ds-table-wrap"><table class="ds-table usage-table" data-usage-groups><caption>Détail ${esc((USAGE_GROUPINGS.find((g) => g.id === summary.group_by)?.label ?? "").toLowerCase())}</caption>` +
-    `<thead><tr><th scope="col">${esc(GROUP_HEADER[summary.group_by] ?? "Groupe")}</th><th scope="col">Mesures</th><th scope="col">Durée</th><th scope="col">Coût</th>${withShare ? `<th scope="col">Part d'abonnement</th>` : ""}<th scope="col">Jetons</th></tr></thead>` +
-    `<tbody>${rows}</tbody></table></div>${truncated}`
+    `<div class="usage-detail" data-usage-groups><h3 class="usage-detail-title">Détail <span class="ds-list-sub">${esc(caption)}</span></h3>` +
+    `<ul class="usage-rows">${rows}</ul></div>${truncated}`
   );
 }
 
@@ -311,22 +396,31 @@ export function usageSince(periodId: string, now: number): string | undefined {
   return days === null ? undefined : new Date(now - days * 86_400_000).toISOString();
 }
 
-function controlsHtml(periodId: string, groupBy: UsageGroupBy): string {
-  const periods = USAGE_PERIODS.map(
-    (period) => `<option value="${period.id}"${period.id === periodId ? " selected" : ""}>${esc(period.label)}</option>`,
-  ).join("");
-  const groupings = USAGE_GROUPINGS.map(
-    (grouping) => `<option value="${grouping.id}"${grouping.id === groupBy ? " selected" : ""}>${esc(grouping.label)}</option>`,
-  ).join("");
+function segHtml(name: string, label: string, options: ReadonlyArray<{ id: string; label: string }>, current: string): string {
+  const buttons = options
+    .map(
+      (option) =>
+        `<button type="button" class="seg-btn" data-${name}="${esc(option.id)}" aria-pressed="${option.id === current ? "true" : "false"}">${esc(option.label)}</button>`,
+    )
+    .join("");
+  return `<div class="seg" role="group" aria-label="${esc(label)}">${buttons}</div>`;
+}
+
+function controlsHtml(groupBy: UsageGroupBy): string {
   return (
     `<div class="usage-controls">` +
-    `<label>Période <select class="ds-select" data-usage-period>${periods}</select></label> ` +
-    `<label>Regroupement <select class="ds-select" data-usage-group-by>${groupings}</select></label></div>`
+    segHtml("usage-group-by", "Détail par", USAGE_GROUPINGS, groupBy) +
+    `</div>`
   );
 }
 
-function projectSectionHtml(controls: string, body: string): string {
-  return `<section data-usage aria-label="Consommation">${dsSectionHeader("Consommation")}${controls}<div data-usage-body aria-live="polite">${body}</div><div data-usage-subscriptions></div></section>`;
+function projectSectionHtml(periodId: string, controls: string, body: string): string {
+  return (
+    `<section data-usage aria-label="Consommation">` +
+    `<div class="ds-section-header"><h2>Consommation</h2>${segHtml("usage-period", "Période", USAGE_PERIODS, periodId)}</div>` +
+    `<p class="ds-list-sub">Ce que le travail des agents a coûté et duré.</p>` +
+    `${controls}<div data-usage-body aria-live="polite">${body}</div><div data-usage-subscriptions></div></section>`
+  );
 }
 
 /** Section de la vue d'ensemble projet : période et regroupement au choix. */
@@ -339,7 +433,7 @@ export async function renderProjectUsageInto(root: HTMLElement, ctx: UsageViewCo
   let periodId = "30d";
   let groupBy: UsageGroupBy = "task";
   let generation = 0;
-  root.innerHTML = projectSectionHtml(controlsHtml(periodId, groupBy), dsSkeleton(3));
+  root.innerHTML = projectSectionHtml(periodId, controlsHtml(groupBy), dsSkeleton(3));
 
   const load = async (): Promise<void> => {
     generation += 1;
@@ -362,13 +456,23 @@ export async function renderProjectUsageInto(root: HTMLElement, ctx: UsageViewCo
     if (current === generation) body.innerHTML = html;
   };
 
-  root.querySelector<HTMLSelectElement>("[data-usage-period]")?.addEventListener("change", (event) => {
-    periodId = (event.currentTarget as HTMLSelectElement).value;
-    void load();
+  root.querySelectorAll<HTMLButtonElement>("[data-usage-period]").forEach((button) => {
+    button.addEventListener("click", () => {
+      periodId = button.dataset["usagePeriod"] ?? periodId;
+      root.querySelectorAll<HTMLButtonElement>("[data-usage-period]").forEach((other) => {
+        other.setAttribute("aria-pressed", other === button ? "true" : "false");
+      });
+      void load();
+    });
   });
-  root.querySelector<HTMLSelectElement>("[data-usage-group-by]")?.addEventListener("change", (event) => {
-    groupBy = (event.currentTarget as HTMLSelectElement).value as UsageGroupBy;
-    void load();
+  root.querySelectorAll<HTMLButtonElement>("[data-usage-group-by]").forEach((button) => {
+    button.addEventListener("click", () => {
+      groupBy = (button.dataset["usageGroupBy"] as UsageGroupBy | undefined) ?? groupBy;
+      root.querySelectorAll<HTMLButtonElement>("[data-usage-group-by]").forEach((other) => {
+        other.setAttribute("aria-pressed", other === button ? "true" : "false");
+      });
+      void load();
+    });
   });
   const subscriptionsSlot = root.querySelector<HTMLElement>("[data-usage-subscriptions]");
   await Promise.all([

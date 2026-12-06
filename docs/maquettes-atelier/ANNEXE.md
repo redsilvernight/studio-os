@@ -18,6 +18,9 @@ Ouvrir `index.html` (pages statiques, aucun réseau). Chaque fiche : états norm
 ## Écrans nouveaux (nouveaux.html)
 N1 choix et création de studio · N2 invitations (envoi, acceptation valide/expirée/utilisée) · N3 Abonnement et Usage · N4 limite du plan atteinte · N5 studio suspendu · N6 journal d'accès et break-glass côté client · N7 export et suppression de studio.
 
+## Plans et tâches (plan.html)
+P1 à P3 et P6 remplacent la fiche 23 (plusieurs plans actifs, tâches prévues DEC-0450, DEC-0453, attribution) ; P4 ajoute badge et liens dans Tâches ; P5 l’étape actuelle par plan dans Résumé. Validées par le propriétaire (DEC-0455).
+
 ## Console opérateur (console.html)
 C0 connexion et MFA · C1 tableau de bord · C2 studios et suspension · C3 usage · C4 facturation · C5 demandes break-glass. Bandeau permanent « aucun contenu client » ; aucune vue de contenu.
 

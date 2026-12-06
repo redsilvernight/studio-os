@@ -1,5 +1,6 @@
 /** Hash routes (DOM-free so they stay unit-testable). */
 import { isLibraryKindSlug, type LibraryKindSlug } from "./libraryFormat";
+import { legacyHash } from "./routeAliases";
 import type { ProjectTab } from "./views/projectDetail";
 
 type ProjectConfigTab = "resources" | "locks" | "overrides";
@@ -14,6 +15,9 @@ export type Route =
   | { name: "agent"; id: string }
   | { name: "machines" }
   | { name: "accounts" }
+  | { name: "account" }
+  | { name: "usage" }
+  | { name: "privacy" }
   | { name: "admin" }
   | { name: "adminMeasures" }
   | { name: "decisions" }
@@ -56,7 +60,7 @@ function notFound(hash: string): Route {
 }
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter((p) => p !== "");
+  const parts = legacyHash(hash).replace(/\?.*$/, "").replace(/^#\/?/, "").split("/").filter((p) => p !== "");
   if (parts.length === 0) return { name: "dashboard" };
   if (parts[0] === "projects" && parts.length === 1) return { name: "projects" };
   if (parts[0] === "projects" && parts[1] !== undefined) {
@@ -85,6 +89,9 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "agents") return notFound(hash);
   if (parts[0] === "machines" && parts.length === 1) return { name: "machines" };
   if (parts[0] === "accounts" && parts.length === 1) return { name: "accounts" };
+  if (parts[0] === "account" && parts.length === 1) return { name: "account" };
+  if (parts[0] === "usage" && parts.length === 1) return { name: "usage" };
+  if (parts[0] === "privacy" && parts.length === 1) return { name: "privacy" };
   if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 2 && parts[1] === "mesures") return { name: "adminMeasures" };
   if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 1) return { name: "admin" };
   if (parts[0] === "decisions" && parts.length === 1) return { name: "decisions" };

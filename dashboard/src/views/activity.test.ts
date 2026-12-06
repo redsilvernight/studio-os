@@ -18,6 +18,7 @@ import {
   timelineHtml,
   newestTimelineFirst,
   renderActivityInto,
+  resetActivityViewState,
   utcDayWindow,
   withoutStudioActivation,
 } from "./activity";
@@ -46,9 +47,11 @@ describe("timelineEventLabel", () => {
   it("libelle chaque domaine en français", () => {
     expect(timelineEventLabel("task.created")).toBe("Tâche créée");
     expect(timelineEventLabel("task.blocked")).toBe("Tâche bloquée");
-    expect(timelineEventLabel("resource.claimed")).toBe("Ressource réservée");
-    expect(timelineEventLabel("resource.conflict")).toBe("Chevauchement de réservation");
+    expect(timelineEventLabel("task_launch.rejected")).toBe("Lancement refusé par l'appareil");
+    expect(timelineEventLabel("resource.claimed")).toBe("Fichier occupé");
+    expect(timelineEventLabel("resource.conflict")).toBe("Chevauchement de fichier occupé");
     expect(timelineEventLabel("decision.created")).toBe("Décision créée");
+    expect(timelineEventLabel("roadmap.approved")).toBe("Plan approuvé");
     expect(timelineEventLabel("build.failed")).toBe("Build échoué");
     expect(timelineEventLabel("transfer.ready")).toBe("Transfert prêt");
     expect(timelineEventLabel("git.pr.merged")).toBe("Pull request fusionnée");
@@ -62,6 +65,14 @@ describe("timelineEventLabel", () => {
       "task.updated",
       "task.blocked",
       "task.completed",
+      "task.linked",
+      "task.unlinked",
+      "task_launch.requested",
+      "task_launch.accepted",
+      "task_launch.rejected",
+      "task_launch.cancelled",
+      "task_launch.expired",
+      "task_launch.finished",
       "session.started",
       "session.ended",
       "resource.claimed",
@@ -70,11 +81,24 @@ describe("timelineEventLabel", () => {
       "resource.conflict",
       "decision.proposed",
       "decision.created",
+      "decision.accepted",
+      "decision.superseded",
       "library.version.created",
       "library.version.activated",
       "library.resource.deprecated",
       "library.lock.set",
       "library.lock.released",
+      "roadmap.created",
+      "roadmap.updated",
+      "roadmap.proposed",
+      "roadmap.approved",
+      "roadmap.changes_requested",
+      "roadmap.rejected",
+      "roadmap.activated",
+      "roadmap.completed",
+      "roadmap.archived",
+      "roadmap.assigned",
+      "roadmap.hydrated",
       "agent.started",
       "agent.stopped",
       "ai_work.started",
@@ -145,8 +169,8 @@ describe("coordination.* dans la timeline", () => {
 
   it("la timeline n'est pas filtrée : un signal s'y affiche comme les autres", () => {
     expect(html).toContain("Question");
-    expect(html).toContain("1 événement");
-    expect(html).toContain('href="#/tasks/t1"');
+    expect(html).toContain("1 élément");
+    expect(html).toContain('href="#/taches/t1"');
     expect(html).not.toContain("coordination");
   });
 
@@ -171,6 +195,18 @@ describe("timelineEventContext", () => {
     expect(timelineEventContext(event({ payload: { title: "Choisir le moteur" } }))).toBe("Choisir le moteur");
     expect(timelineEventContext(event({ payload: { count: 3 } }))).toBe("");
     expect(timelineEventContext(event({ payload: {} }))).toBe("");
+  });
+
+  it("fichier occupé : chemin puis expiration lisible, jamais l'ISO brute", () => {
+    const context = timelineEventContext(
+      event({
+        event_type: "resource.claimed",
+        payload: { resource_path: "accueil.psd", expires_at: "2026-09-12T16:00:00Z" },
+      }),
+    );
+    expect(context).toContain("accueil.psd");
+    expect(context).toContain("jusqu'à");
+    expect(context).not.toContain("2026-09-12T16:00:00Z");
   });
 });
 
@@ -210,11 +246,11 @@ describe("timelineHtml nominal", () => {
   });
 
   it("calendrier : focus sur le jour le plus récent, les autres jours restent à un clic", () => {
-    expect(html).toContain("2 événements");
+    expect(html).toContain("2 éléments");
     expect(html).toContain('data-cal-day="2026-09-12"');
     expect(html).toContain('data-cal-day="2026-09-11"');
     expect(html).toContain("Tâche créée");
-    expect(html).toContain("Chevauchement de réservation");
+    expect(html).toContain("Chevauchement de fichier occupé");
     expect(html).not.toContain("Build échoué");
     const older = timelineHtml({ timeline: olderTimeline, limit: TIMELINE_LIMIT_DEFAULT, view: { month: "2026-09", selected: "2026-09-11" } });
     expect(older).toContain("Build échoué");
@@ -224,7 +260,7 @@ describe("timelineHtml nominal", () => {
     expect(html).toContain("utilisateur");
     expect(html).toContain("Optimiser les éclairages");
     expect(html).toContain("scenes/niveau.tscn");
-    expect(html).toContain('href="#/tasks/t1"');
+    expect(html).toContain('href="#/taches/t1"');
     expect(html).toContain("<time");
   });
 
@@ -252,11 +288,54 @@ describe("timelineHtml nominal", () => {
   });
 });
 
+describe("fil unique et filtres de la fiche 24", () => {
+  const session = {
+    id: "s1",
+    task_id: "t1",
+    machine_id: "m1",
+    agent_id: null,
+    started_at: "2026-09-12T09:30:00Z",
+    ended_at: "2026-09-12T10:00:00Z",
+    status: "ended",
+  } as never;
+  const feed = timeline({
+    date: "2026-09-12",
+    events: [
+      event({ event_id: "task", event_type: "task.created", task_id: "t1" }),
+      event({ event_id: "decision", event_type: "decision.accepted" }),
+      event({ event_id: "file", event_type: "resource.claimed", payload: { resource_path: "accueil.psd" } }),
+    ],
+  });
+  const tasks = [{ id: "t1", title: "Relire les textes" }] as never;
+
+  it("mêle sessions de travail et événements dans un seul fil, session titrée par sa tâche", () => {
+    const html = timelineHtml({ timeline: feed, sessions: [session], tasks, limit: TIMELINE_LIMIT_DEFAULT });
+    expect(html).toContain("Session de travail · Relire les textes");
+    expect(html).toContain("Tâche créée");
+    expect(html).toContain("Décision acceptée");
+    expect(html).toContain("Fichier occupé");
+    // La session (10:00) précède les événements (09:00) du même jour.
+    expect(html.indexOf("Session de travail")).toBeLessThan(html.indexOf("Décision acceptée"));
+    expect(html).toContain("4 éléments");
+  });
+
+  it("un filtre ne garde que sa catégorie, sans vider le calendrier ni les fichiers occupés", () => {
+    const onlySessions = timelineHtml({ timeline: feed, sessions: [session], tasks, filter: "sessions", limit: TIMELINE_LIMIT_DEFAULT });
+    expect(onlySessions).toContain("Session de travail");
+    expect(onlySessions).not.toContain("Décision acceptée");
+    const onlyFiles = timelineHtml({ timeline: feed, filter: "files", limit: TIMELINE_LIMIT_DEFAULT });
+    expect(onlyFiles).toContain("accueil.psd");
+    expect(onlyFiles).not.toContain("Tâche créée");
+    expect(onlyFiles).toContain("Calendrier de l'activité");
+    expect(onlyFiles).toContain("Fichiers occupés");
+  });
+});
+
 describe("timelineHtml limites et états", () => {
   it("vide : message honnête avec réserve sur l'exhaustivité serveur", () => {
     const html = timelineHtml({ timeline: timeline(), limit: TIMELINE_LIMIT_DEFAULT });
     expect(html).toContain("Aucune activité");
-    expect(html).toContain("pas encore émis");
+    expect(html).toContain("Tout ce qui s'est passé sur ce projet");
   });
 
   it("ignore les jours sans événements", () => {
@@ -264,7 +343,7 @@ describe("timelineHtml limites et états", () => {
       timeline: timeline({ date: "2026-09-12", events: [] }, { date: "2026-09-11", events: [event({ event_type: "task.created" })] }),
       limit: TIMELINE_LIMIT_DEFAULT,
     });
-    expect(html).toContain("1 événement");
+    expect(html).toContain("1 élément");
     expect(html).not.toContain("tl-day-2026-09-12");
   });
 
@@ -272,7 +351,7 @@ describe("timelineHtml limites et états", () => {
     const events = Array.from({ length: TIMELINE_LIMIT_DEFAULT }, () => event({ event_type: "task.updated" }));
     const html = timelineHtml({ timeline: timeline({ date: "2026-09-12", events }), limit: TIMELINE_LIMIT_DEFAULT });
     expect(html).toContain("data-timeline-more");
-    expect(html).toContain("suite de cette journée");
+    expect(html).toContain("Afficher la suite");
   });
 
   it("une page pleine continue au-delà de 500 événements", () => {
@@ -356,9 +435,10 @@ describe("historique exhaustif et pagination par journée UTC", () => {
       }] : timeline(),
     }));
     await renderActivityInto(root, { client: { GET } as unknown as StudioClient, projectId: "p1", authed: true });
-    expect(root.textContent).toContain("Session de travail terminée");
+    expect(root.textContent).toContain("Session de travail");
+    expect(root.textContent).toContain("Terminée");
     expect(root.textContent).not.toContain("Aucune activité");
-    expect(root.querySelector('a[href="#/tasks/t1"]')).not.toBeNull();
+    expect(root.querySelector('a[href="#/taches/t1"]')).not.toBeNull();
     GET.mockRejectedValueOnce(new Error("réseau indisponible"));
     root.querySelector<HTMLButtonElement>("[data-cal-latest]")!.click();
     await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain("réseau indisponible"));
@@ -401,7 +481,7 @@ describe("collapseAiWork", () => {
     });
     expect(html).toContain("Travail IA terminé");
     expect(html).not.toContain("Travail IA démarré");
-    expect(html).toContain("1 événement");
+    expect(html).toContain("1 élément");
     expect(html.match(/class="tl-item"/g)).toHaveLength(1);
   });
 
@@ -533,7 +613,7 @@ describe("withoutStudioActivation", () => {
       timeline: timeline({ date: "2026-09-12", events: [activated("project", "p-act")] }),
       limit: TIMELINE_LIMIT_DEFAULT,
     });
-    expect(html).toContain("Version de bibliothèque activée");
+    expect(html).toContain("Version de savoir-faire activée");
   });
 });
 
@@ -557,5 +637,70 @@ describe("workspace.css timeline responsive", () => {
   it("tableaux hérités scrollables, kanban à colonnes bornées", () => {
     expect(css).toContain("overflow-x: auto");
     expect(css).toContain(".workspace-panel table");
+  });
+});
+
+describe("liens entre tâches", () => {
+  it("nomme le type de lien plutôt que le statut brut", () => {
+    for (const [kind, label] of [["follows", "suite suggérée"], ["related", "tâches associées"]]) {
+      const linked = event({ event_type: "task.linked", payload: { kind, status: "created" } });
+      expect(timelineEventContext(linked)).toBe(label);
+    }
+  });
+});
+
+describe("temps réel : le fil garde filtre et formulaire ouverts", () => {
+  it("un re-rendu complet (SSE) conserve le filtre actif et le brouillon du formulaire", async () => {
+    resetActivityViewState();
+    document.body.innerHTML = "";
+    const oldView = document.createElement("main");
+    oldView.id = "view";
+    const oldRoot = document.createElement("div");
+    oldView.append(oldRoot);
+    document.body.append(oldView);
+
+    const GET = vi.fn(async (path: string) => {
+      if (path.endsWith("/dates")) return { response: new Response(), data: ["2026-09-12"] };
+      if (path.endsWith("/sessions")) return { response: new Response(), data: [] };
+      if (path.endsWith("/timeline")) {
+        return {
+          response: new Response(),
+          data: timeline({
+            date: "2026-09-12",
+            events: [event({ event_id: "task-1", event_type: "task.created", payload: { title: "Préparer" } })],
+          }),
+        };
+      }
+      throw new Error(`route inattendue: ${path}`);
+    });
+    const ctx = { client: { GET } as unknown as StudioClient, projectId: "p1", authed: true };
+
+    await renderActivityInto(oldRoot, ctx);
+    oldRoot.querySelector<HTMLButtonElement>('[data-activity-filter="tasks"]')!.click();
+    expect(oldRoot.querySelector<HTMLButtonElement>('[data-activity-filter="tasks"]')!.getAttribute("aria-pressed")).toBe("true");
+
+    const details = oldRoot.querySelector<HTMLDetailsElement>("[data-activity-claim-form]")!;
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+    const pathInput = oldRoot.querySelector<HTMLInputElement>('input[name="resource_path"]')!;
+    pathInput.value = "godot/scenes/niveau.tscn";
+    pathInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    // Le shell rend la page dans un staging encore détaché, puis remplace #view.
+    const staging = document.createElement("main");
+    const newRoot = document.createElement("div");
+    staging.append(newRoot);
+    await renderActivityInto(newRoot, ctx);
+    staging.id = "view";
+    oldView.replaceWith(staging);
+
+    expect(newRoot.querySelector<HTMLButtonElement>('[data-activity-filter="tasks"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(newRoot.querySelector<HTMLButtonElement>('[data-activity-filter="all"]')!.getAttribute("aria-pressed")).toBe("false");
+    const restored = newRoot.querySelector<HTMLDetailsElement>("[data-activity-claim-form]")!;
+    expect(restored.open).toBe(true);
+    expect(newRoot.querySelector<HTMLInputElement>('input[name="resource_path"]')!.value).toBe("godot/scenes/niveau.tscn");
+    expect(newRoot.textContent).toContain("Préparer");
+    resetActivityViewState();
+    document.body.innerHTML = "";
   });
 });

@@ -371,6 +371,7 @@ _.criteria_total  # studio_contracts/project_context.py
 _.related_tasks  # studio_contracts/project_context.py
 _.active_work  # studio_contracts/project_context.py
 _.roadmap_overview  # studio_contracts/project_context.py
+_.other_active_roadmaps  # studio_contracts/project_context.py
 _.omitted_for_budget  # studio_contracts/project_context.py
 _.active_tasks  # studio_contracts/project_state.py
 _.user_display_name  # studio_contracts/projects.py
@@ -465,6 +466,7 @@ _.SHAREABLE_SUMMARY  # studio_contracts/local/publication.py
 _.REVIEW  # studio_contracts/roadmaps.py
 _.IDEMPOTENCY_KEY_PAYLOAD_MISMATCH  # studio_contracts/roadmaps.py
 _.FORBIDDEN  # studio_contracts/roadmaps.py
+_.ACTIVE_ROADMAP_EXISTS  # studio_contracts/roadmaps.py (déprécié une version, DEC-0453)
 _.AGENT_NOT_FOUND  # studio_contracts/task_launch.py
 _.UPLOADING  # studio_contracts/transfers.py
 _.DOWNLOADED  # studio_contracts/transfers.py
@@ -493,3 +495,22 @@ _.CursorResult  # studio_api/admin_cli.py
 
 _.suspension_reason  # studio_api/db/models/studio.py, routers/users.py
 _.reset_request_windows  # studio_api/services/entitlements.py
+
+# restore_studio_archive, count_studio_rows : appelées par scripts/studio_restore.py.
+
+_.restore_studio_archive  # studio_api/services/studio_restore.py
+_.count_studio_rows  # studio_api/services/studio_restore.py
+
+# SUPPORT : portée valide d'une demande break-glass, lue par valeur depuis la console opérateur.
+
+_.SUPPORT  # studio_api/db/models/break_glass.py
+
+# BillingStatus : champs lus via la sérialisation de GET /studios/{id}/billing.
+
+_.past_due_since  # studio_api/services/billing.py
+_.grace_ends_at  # studio_api/services/billing.py
+_.trial_ends_at  # studio_api/services/billing.py
+
+# Preuve de consentement aux CGU : écrite à la vérification, relue en base (audit).
+
+_.terms_accepted_at  # studio_api/services/accounts.py

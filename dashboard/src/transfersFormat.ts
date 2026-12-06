@@ -196,7 +196,7 @@ export function transferErrorMessage(error: unknown): string {
 /* Recherche, filtres et tri locaux (données déjà chargées).           */
 /* ------------------------------------------------------------------ */
 
-export type TransferStatusFilter = "all" | TransferStatusKey;
+type TransferStatusFilter = "all" | TransferStatusKey;
 type TransferCategoryFilter = "all" | TransferCategory;
 
 export interface TransfersFilterState {

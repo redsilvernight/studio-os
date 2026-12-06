@@ -12,8 +12,9 @@
  *   single PUT with the matching `Content-MD5` header → complete;
  * - large file: initiate → multipart parts (64 MiB) PUT in bounded parallel →
  *   complete with each part's ETag.
- * Multipart part state is in-memory only: a resumable UI is out of scope, and
- * no token or upload state is ever persisted locally.
+ * Multipart part state is in-memory only: a retry on the same page resumes
+ * (`upload/refresh-parts`, storage is the truth), but no token or upload state is
+ * ever persisted locally, so a reload restarts the file.
  */
 import type { StudioClient } from "./api";
 import { ApiError, parseErrorBody } from "./api";
@@ -171,6 +172,30 @@ export interface UploadProgress {
   totalBytes: number;
 }
 
+/** Reprise d'un envoi multipart : mémoire de page seulement, remplie par `uploadTransfer`. */
+export interface ResumeState {
+  uploadId?: string;
+}
+
+/** `null` si le stockage ne connaît plus cet envoi : il faut repartir de `initiate`. */
+async function refreshParts(
+  client: StudioClient,
+  transferId: string,
+  uploadId: string,
+): Promise<components["schemas"]["UploadPartsRefreshResponse"] | null> {
+  try {
+    return await unwrap(
+      client.POST("/api/v1/transfers/{transfer_id}/upload/refresh-parts", {
+        params: { path: { transfer_id: transferId } },
+        body: { upload_id: uploadId },
+      }),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.errorCode === "unknown_upload_id") return null;
+    throw error;
+  }
+}
+
 /**
  * Declares the bytes and uploads them straight to storage. `transfer` must be
  * `created` (not `ready`) and `file.size` must equal `transfer.size_bytes`
@@ -181,6 +206,7 @@ export async function uploadTransfer(
   transfer: Transfer,
   file: File,
   onProgress: (progress: UploadProgress) => void = () => {},
+  resume: ResumeState = {},
 ): Promise<Transfer> {
   if (file.size !== transfer.size_bytes) {
     throw new Error(
@@ -191,14 +217,19 @@ export async function uploadTransfer(
   onProgress({ phase: "hashing", uploadedBytes: 0, totalBytes: file.size });
 
   const md5 = md5Base64(bytes);
+  const resumed = resume.uploadId === undefined ? null : await refreshParts(client, transfer.id, resume.uploadId);
   let init: UploadInitiateResponse;
-  try {
-    init = await initiateUpload(client, transfer.id);
-  } catch (error) {
-    if (error instanceof ApiError && error.errorCode === "missing_content_md5") {
-      init = await initiateUpload(client, transfer.id, md5);
-    } else {
-      throw error;
+  if (resumed !== null) {
+    init = { ...resumed, multipart: true };
+  } else {
+    try {
+      init = await initiateUpload(client, transfer.id);
+    } catch (error) {
+      if (error instanceof ApiError && error.errorCode === "missing_content_md5") {
+        init = await initiateUpload(client, transfer.id, md5);
+      } else {
+        throw error;
+      }
     }
   }
 
@@ -226,9 +257,15 @@ export async function uploadTransfer(
     .filter((value) => Number.isInteger(value) && value > 0)
     .sort((a, b) => a - b);
 
+  resume.uploadId = uploadId;
   const parts: Record<number, string> = {};
   let uploaded = 0;
-  onProgress({ phase: "uploading", uploadedBytes: 0, totalBytes: file.size });
+  for (const [key, etag] of Object.entries(resumed?.uploaded_parts ?? {})) {
+    const [start, end] = partRange(Number(key), partSize, file.size);
+    parts[Number(key)] = etag.replace(/^"|"$/g, "");
+    uploaded += end - start;
+  }
+  onProgress({ phase: "uploading", uploadedBytes: uploaded, totalBytes: file.size });
 
   await runBounded(partNumbers, PART_CONCURRENCY, async (partNumber) => {
     const url = partUrls[String(partNumber)];

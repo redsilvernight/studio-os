@@ -8,18 +8,19 @@
 
 /* Carte solitaire centrée (fiches N1/N2 : largeur 520px / 480px). */
 .studio-solo {
+  min-width: 0;
   display: flex;
   justify-content: center;
   padding: var(--ds-space-6) var(--ds-space-3);
 }
 
 .studio-solo-card {
-  width: 520px;
-  max-width: 100%;
+  width: min(520px, 100%);
+  min-width: 0;
 }
 
 .studio-solo-card--accept {
-  width: 480px;
+  width: min(480px, 100%);
 }
 
 .studio-solo-card > h1 {

@@ -6,13 +6,18 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventCreate, EventType
-from studio_contracts.tasks import TaskCreate, TaskUpdate
+from studio_contracts.tasks import TaskCreate, TaskRoadmapRef, TaskUpdate
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
+from studio_api.db.models.roadmap import (
+    RoadmapModel,
+    RoadmapStepModel,
+    RoadmapStepTaskLinkModel,
+)
 from studio_api.db.models.task import TaskModel
 from studio_api.services import events as events_service
 from studio_api.services.authz import (
@@ -42,6 +47,8 @@ async def list_tasks(
     offset: int = 0,
     statuses: Sequence[str] | None = None,
     mine: bool = False,
+    roadmap_id: uuid.UUID | None = None,
+    linked: bool | None = None,
 ) -> list[TaskModel]:
     # Without ORDER BY, Postgres returns physical order: rows rewritten by an
     # update (claims → in_progress) drift past the first page, and offset
@@ -65,8 +72,43 @@ async def list_tasks(
     if mine:
         owned = select(MachineModel.id).where(MachineModel.owner_user_id == principal.user.id)
         stmt = stmt.where(TaskModel.claimed_by_machine_id.in_(owned))
+    if roadmap_id is not None or linked is not None:
+        link = (
+            select(RoadmapStepTaskLinkModel.id)
+            .join(RoadmapStepModel, RoadmapStepModel.id == RoadmapStepTaskLinkModel.step_id)
+            .where(RoadmapStepTaskLinkModel.task_id == TaskModel.id)
+        )
+        if roadmap_id is not None:
+            link = link.where(RoadmapStepModel.roadmap_id == roadmap_id)
+        stmt = stmt.where(exists(link) if linked is not False else ~exists(link))
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+async def roadmap_refs(
+    session: AsyncSession, task_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[TaskRoadmapRef]]:
+    """Roadmap steps each task is linked to, by join on the step links."""
+    if not task_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            RoadmapStepTaskLinkModel.task_id,
+            RoadmapStepModel.roadmap_id,
+            RoadmapStepModel.key,
+            RoadmapModel.status,
+        )
+        .join(RoadmapStepModel, RoadmapStepModel.id == RoadmapStepTaskLinkModel.step_id)
+        .join(RoadmapModel, RoadmapModel.id == RoadmapStepModel.roadmap_id)
+        .where(RoadmapStepTaskLinkModel.task_id.in_(task_ids))
+        .order_by(RoadmapModel.created_at, RoadmapStepModel.key)
+    )
+    refs: dict[uuid.UUID, list[TaskRoadmapRef]] = {}
+    for task_id, rid, step_key, rstatus in rows:
+        refs.setdefault(task_id, []).append(
+            TaskRoadmapRef(roadmap_id=rid, step_key=step_key, roadmap_status=rstatus)
+        )
+    return refs
 
 
 async def get_task(session: AsyncSession, task_id: uuid.UUID) -> TaskModel | None:
@@ -108,7 +150,7 @@ async def event_actor(
     return "user", principal.user.id
 
 
-async def _commit_with_event(
+async def commit_with_event(
     session: AsyncSession,
     principal: Principal,
     task: TaskModel,
@@ -160,7 +202,7 @@ async def create_task(
 ) -> TaskModel:
     task = await add_task(session, principal, task_in)
     await session.refresh(task)
-    return await _commit_with_event(
+    return await commit_with_event(
         session, principal, task, EventType.TASK_CREATED, {"transition": "created"}
     )
 
@@ -202,7 +244,7 @@ async def update_task(
     event_type = EventType.TASK_UPDATED
     if task.status != previous_status:
         event_type = _STATUS_EVENT_TYPES.get(task.status, EventType.TASK_UPDATED)
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -253,7 +295,7 @@ async def claim_task(
     task.claimed_by_agent_id = agent_id
     task.status = "in_progress"
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -285,7 +327,7 @@ async def release_task(
     task.claimed_by_machine_id = None
     task.claimed_by_agent_id = None
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,

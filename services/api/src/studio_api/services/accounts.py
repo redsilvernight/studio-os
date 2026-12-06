@@ -37,9 +37,9 @@ from studio_api.services import provisioning as provisioning_service
 from studio_api.services import studios as studios_service
 from studio_api.settings import Settings
 
-SELF_REGISTERED_ROLE = "readonly"
-"""DEC-0109: a self-registered User can never hold a privileged role; access
-to a project only ever comes from an admin-granted membership."""
+SELF_REGISTERED_ROLE = "developer"
+"""DEC-0442 (amends DEC-0109): a self-registered User writes in its studios,
+bounded by its studio role; provisioning follows `authz.can_provision`."""
 
 
 @dataclass(frozen=True)
@@ -191,7 +191,7 @@ async def _send_verification(
 
 
 async def register(session: AsyncSession, settings: Settings, email: str) -> list[OutgoingEmail]:
-    """Creates a `pending` readonly User without membership nor password, or
+    """Creates a `pending` developer User without membership nor password, or
     re-sends the verification of a still-pending one. An active or disabled
     address gets nothing. The studio (own one, or the one that invited this
     address) is granted when the verification link is consumed."""
@@ -228,7 +228,11 @@ async def resend_verification(
 
 
 async def verify_email(
-    session: AsyncSession, secret: str, password: str, display_name: str
+    session: AsyncSession,
+    secret: str,
+    password: str,
+    display_name: str,
+    accept_terms: bool = False,
 ) -> dict[str, str]:
     """Consumes the secret and activates the still-pending account with the
     password and display name chosen now. Every other verification link of
@@ -243,6 +247,8 @@ async def verify_email(
     user.email_verified_at = datetime.now(UTC)
     user.password_hash = password_hash
     user.display_name = display_name
+    if accept_terms:
+        user.terms_accepted_at = user.email_verified_at
     user.version += 1
     await studios_service.provision_verified_account(session, user)
     await _expire_outstanding(session, user.id, AccountTokenPurpose.EMAIL_VERIFICATION)

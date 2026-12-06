@@ -9,6 +9,10 @@
  * sélectionné ».
  */
 export const ACTIVE_STUDIO_STORAGE_KEY = "studio-os.active-studio";
+/** Dernier choix, conservé d'une session à l'autre (localStorage). */
+const LAST_STUDIO_STORAGE_KEY = "studios.selected";
+/** Le serveur a refusé le studio envoyé : la coquille doit en reprendre un. */
+export const STUDIO_STALE_EVENT = "studio-stale";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -51,4 +55,21 @@ export function resolveActiveStudioId(
   const active = getActiveStudioId(store);
   if (active !== null && studios.some((studio) => studio.id === active)) return active;
   return studios[0]?.id ?? null;
+}
+
+export function getLastStudioId(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(LAST_STUDIO_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastStudioId(id: string | null): void {
+  try {
+    if (id === null) globalThis.localStorage?.removeItem(LAST_STUDIO_STORAGE_KEY);
+    else globalThis.localStorage?.setItem(LAST_STUDIO_STORAGE_KEY, id);
+  } catch {
+    /* stockage indisponible : la sélection vit en mémoire de session */
+  }
 }

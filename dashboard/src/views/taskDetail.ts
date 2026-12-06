@@ -19,7 +19,7 @@
  * - Propriétés en colonne latérale dès 1600 px, en ligne de métadonnées
  *   en dessous (wireframes P04-task-detail).
  * - Modification (PATCH + If-Match-Version affiché), prise en charge
- *   (claim/release machine — à ne pas confondre avec les réservations de
+ *   (claim/release machine — à ne pas confondre avec les fichiers occupés de
  *   ressources) : aucune fonction perdue.
  * - 409 version_conflict → explication humaine + relecture immédiate, AUCUN
  *   retry automatique : l'utilisateur réapplique consciemment.
@@ -31,6 +31,7 @@
  * - Le compteur de réservations liées n'apparaît que lorsque la donnée a
  *   pu être chargée ; sinon il est omis discrètement.
  */
+import { setCrumbName } from "../breadcrumb";
 import { confirmDs } from "../ds/confirm";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
@@ -52,6 +53,7 @@ import {
   type DsStatusState,
   type DsTone,
 } from "../ds/ds";
+import { dsMarkdown } from "../ds/markdown";
 import {
   buildThreads,
   fetchTaskCoordination,
@@ -67,6 +69,7 @@ import { agentLabel, agentRef, machineLabel, machineRef } from "../actorNames";
 import { describeError, esc, fmtTime } from "../ui";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { newIdempotencyKey } from "../claimsApi";
+import { resolveReview } from "../reviewApi";
 import { listLibraryResources } from "../libraryApi";
 import { postResolution } from "../resolutionApi";
 import { fetchUsageSummary, type UsageSummary } from "../usageApi";
@@ -99,7 +102,7 @@ import {
   type LaunchPanelData,
   type LaunchPanelState,
 } from "./taskLaunchPanel";
-import { sfx } from "../format";
+import { plural, sfx } from "../format";
 import { UI_LABEL } from "../language";
 
 export interface TaskDetailContext {
@@ -193,17 +196,17 @@ export function sessionStateLabel(session: SessionRow): { label: string; tone: "
     : { label: UI_LABEL.done, tone: "neutral" };
 }
 
-/** Confirmation de libération : nomme la machine (et l'agent) détenteurs. */
+/** Confirmation de libération : nomme l'appareil (et l'agent) détenteurs. */
 export function releaseTaskConfirmText(task: Task): string {
   const agent = task.claimed_by_agent_id ? ` (agent ${agentLabel(task.claimed_by_agent_id)})` : "";
   return (
-    `Libérer la tâche « ${task.title} », prise par la machine ${machineLabel(task.claimed_by_machine_id)}${agent} ? ` +
+    `Libérer la tâche « ${task.title} », prise par l'appareil ${machineLabel(task.claimed_by_machine_id)}${agent} ? ` +
     `Réservé au détenteur ou à un administrateur ; le statut reste inchangé.`
   );
 }
 
 /**
- * Indice UI (le serveur revérifie, DEC-0036) : seule la machine détentrice ou
+ * Indice UI (le serveur revérifie, DEC-0036) : seul l'appareil détenteur ou
  * un administrateur peut libérer. Identité inconnue : bouton laissé actif.
  */
 export function canReleaseTask(task: Task, authed: boolean, identity: AuthIdentity | null | undefined): boolean {
@@ -270,22 +273,22 @@ function abandonSectionHtml(task: Task, authed: boolean): string {
 function claimSectionHtml(task: Task, authed: boolean, canRelease: boolean): string {
   const held = task.claimed_by_machine_id !== null && task.claimed_by_machine_id !== undefined && task.claimed_by_machine_id !== "";
   const stateLine = held
-    ? `<p>Prise par la machine ${machineRef(task.claimed_by_machine_id)}${task.claimed_by_agent_id ? ` · agent ${agentRef(task.claimed_by_agent_id)}` : ""}.</p>`
+    ? `<p>Prise par l'appareil ${machineRef(task.claimed_by_machine_id)}${task.claimed_by_agent_id ? ` · agent ${agentRef(task.claimed_by_agent_id)}` : ""}.</p>`
     : `<p>Disponible — personne ne travaille dessus actuellement.</p>`;
   // L'action primaire est unique et vit dans le héros (C1) : ici les mêmes
   // fonctions restent accessibles, en boutons secondaires.
   return `<section class="task-detail-section" aria-label="Prise en charge">` +
     `${dsSectionHeader("Prise en charge")}${stateLine}` +
-    `<p class="ds-list-sub">Prendre signale que votre machine travaille dessus et passe le statut à « En cours ». ` +
+    `<p class="ds-list-sub">Prendre signale que votre appareil travaille dessus et passe le statut à « En cours ». ` +
     `Libérer garde le statut tel quel : modifiez-le explicitement si besoin.</p>` +
-    `<p class="ds-list-sub">À ne pas confondre avec les réservations de ressources (onglet Réservations du projet) : ` +
-    `ici, « prendre » désigne qui travaille sur la tâche, pas la réservation d'un fichier.</p>` +
+    `<p class="ds-list-sub">À ne pas confondre avec les fichiers occupés (onglet Fichiers occupés du projet) : ` +
+    `ici, « prendre » désigne qui travaille sur la tâche, pas un fichier occupé.</p>` +
     `<div class="tasks-footer">` +
     `<button class="ds-btn" type="button" data-claim${authed && !held ? "" : " disabled"}>Prendre cette tâche</button>` +
     `<button class="ds-btn" type="button" data-release${canRelease ? "" : " disabled"}>Libérer la tâche</button>` +
     `</div>` +
     (authed && held && !canRelease
-      ? `<p class="ds-list-sub">Seule la machine qui a pris la tâche, ou un administrateur, peut la libérer.</p>`
+      ? `<p class="ds-list-sub">Seul l'appareil qui a pris la tâche, ou un administrateur, peut la libérer.</p>`
       : "") +
     `</section>`;
 }
@@ -315,7 +318,7 @@ export function nextActionText(task: Task, pendingReview: number): string {
     task.claimed_by_machine_id !== null && task.claimed_by_machine_id !== undefined && task.claimed_by_machine_id !== "";
   switch (task.status) {
     case "blocked":
-      return "Débloquer : dites ce qui coince, puis repassez la tâche en « En cours » (voir « Modifier la tâche »).";
+      return "Débloquer : dites ce qui coince dans « Modifier la tâche » (le texte existant est conservé, jamais écrasé), puis repassez la tâche en « En cours ».";
     case "created":
       return held
         ? "Démarrer : passez le statut à « En cours » (voir « Modifier la tâche »)."
@@ -331,7 +334,7 @@ export function nextActionText(task: Task, pendingReview: number): string {
     return `Faire la relecture : ${pendingReview} travail${sfx(pendingReview)} attendent votre avis (voir « Validation »).`;
   }
   return held
-    ? "Poursuivre le travail, puis marquer « Terminé » ou « Bloqué » selon le constat."
+    ? "Poursuivre le travail, puis marquer « Terminée » ou « Bloquée » selon le constat."
     : "Prendre la tâche pour poursuivre le travail.";
 }
 
@@ -339,13 +342,17 @@ export function nextActionText(task: Task, pendingReview: number): string {
 function blockagesSectionHtml(task: Task): string {
   const body =
     task.status === "blocked"
-      ? `<div class="ds-notice ds-notice--warning" role="alert"><strong>Tâche bloquée.</strong> Décrivez ce qui coince dans « Modifier la tâche », puis repassez-la en « En cours » quand c'est levé.</div>`
+      ? `<div class="ds-notice ds-notice--warning" role="alert"><strong>Tâche bloquée.</strong> Décrivez ce qui coince dans « Modifier la tâche » (la description existante est conservée, jamais écrasée), puis repassez-la en « En cours » quand c'est levé.</div>`
       : dsEmptyState("Aucun blocage", "Rien n'empêche cette tâche d'avancer : le travail peut se poursuivre.");
   return `<section class="task-detail-section" aria-label="Blocages">${dsSectionHeader("Blocages")}${body}</section>`;
 }
 
-/** Relecture : ce qui attend une décision humaine, listé sans quitter la fiche. */
-function validationSectionHtml(worklogs: WorkRow[] | null): string {
+/** Relecture : ce qui attend une décision humaine, listé avec les boutons
+ *  Approuver / Demander une retouche sur la fiche même (fiche 26). Le motif
+ *  est obligatoire pour refuser ; l'API ne porte aucun champ de motif (écart
+ *  signalé) : il est rappelé dans l'avis local, jamais inventé côté serveur.
+ */
+function validationSectionHtml(worklogs: WorkRow[] | null, authed: boolean): string {
   let body: string;
   if (worklogs === null) {
     body = `<div class="ds-notice ds-notice--warning" role="status">Relectures indisponibles pour le moment — la tâche ci-dessus reste fiable.</div>`;
@@ -359,16 +366,49 @@ function validationSectionHtml(worklogs: WorkRow[] | null): string {
         pending
           .map(
             (work) =>
-              `<li class="ds-list-item"><div class="grow">` +
+              `<li class="ds-list-item task-review-item" data-review="${esc(work.id)}"><div class="grow">` +
               `<div class="ds-list-title">${esc(work.summary.length > 140 ? `${work.summary.slice(0, 140)}…` : work.summary)}</div>` +
               `<div class="ds-list-sub">En relecture · ${esc(fmtTime(work.started_at))}</div>` +
+              (authed
+                ? `<div class="task-review-actions">` +
+                  `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-approve="${esc(work.id)}">Approuver</button>` +
+                  `<button class="ds-btn ds-btn--sm" type="button" data-retouche="${esc(work.id)}">Demander une retouche…</button>` +
+                  `</div>`
+                : `<div class="ds-list-sub">Lecture seule : connectez-vous pour relire ce travail.</div>`) +
               `</div>${dsBadge(aiWorkStatusLabel(work.status), aiWorkStatusTone(work.status))}</li>`,
           )
           .join("") +
-        `</ul>`;
+        `</ul>` +
+        (authed ? taskRetoucheDialogHtml() : "");
     }
   }
   return `<section class="task-detail-section" aria-label="Validation">${dsSectionHeader("Validation")}${body}</section>`;
+}
+
+/**
+ * Dialogue de refus : motif obligatoire (fiche 26). L'API PATCH /ai-work ne
+ * porte aucun champ de motif : le motif reste un avis local, le serveur ne
+ * reçoit que le statut `changes_requested`.
+ */
+function taskRetoucheDialogHtml(): string {
+  return dsModalHtml({
+    id: "task-retouche-dialog",
+    title: "Demander une retouche",
+    body:
+      `<form id="task-retouche-form" novalidate>` +
+      `<input type="hidden" name="work_id" id="task-retouche-work" value="" />` +
+      `<p class="ds-list-sub">Le travail repasse en « Modifications demandées ». Le motif reste affiché ici comme avis, sans champ dédié côté serveur.</p>` +
+      dsField(
+        "task-retouche-reason",
+        "Motif",
+        `<textarea class="ds-textarea" id="FIELD" name="reason" rows="3" required></textarea>`,
+        "Obligatoire : dites à l'agent ce qui doit changer.",
+      ) +
+      `<div class="ds-field-error" id="task-retouche-error" role="alert" hidden></div>` +
+      `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
+      `<button class="ds-btn ds-btn--primary" type="submit" id="task-retouche-submit">Envoyer la demande</button></div>` +
+      `</form>`,
+  });
 }
 
 /** Teinte d'un signal : le ton porte l'information, jamais la couleur seule. */
@@ -513,18 +553,18 @@ function aiWorkSectionHtml(worklogs: WorkRow[] | null): string {
 }
 
 /**
- * Mécanique : sessions, journaux et automatisations dans UN seul bloc replié
- * (fermé par défaut). Les ancres #task-sessions / #task-ai-work du panneau
- * de lancement restent valides : revealFoldTarget les ouvre à la demande.
+ * Mécanique repliée : sessions et journaux, jamais lisibles avant que l'on
+ * les demande. Le lancement (« Confier à un agent ») vit désormais dans sa
+ * propre section visible. Les ancres #task-sessions / #task-ai-work du
+ * panneau de lancement restent valides : revealFoldTarget les ouvre à la
+ * demande.
  */
 function foldedMechanicsHtml(data: TaskDetailData): string {
   return `<details class="ds-tech task-detail-fold" id="task-mecanique">` +
-    `<summary>Sessions, journaux et automatisations</summary>` +
+    `<summary>Sessions et journaux</summary>` +
     `<div class="task-detail-fold-body">` +
     sessionsSectionHtml(data.sessions) +
     aiWorkSectionHtml(data.worklogs) +
-    `<section class="task-detail-fold-section" id="task-automatisations" aria-label="Automatisations">` +
-    `<h3>Automatisations</h3>${launchSectionHtml(data)}</section>` +
     `</div></details>`;
 }
 
@@ -539,8 +579,8 @@ function propsAsideHtml(task: Task): string {
   return `<aside class="task-detail-props" aria-label="Propriétés">` +
     `<h2>Propriétés</h2><dl>` +
     `<div><dt>Statut</dt><dd>${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}</dd></div>` +
-    `<div><dt>Responsable</dt><dd>${held ? machineRef(task.claimed_by_machine_id as string) : "Personne — tâche disponible"}</dd></div>` +
-    `<div><dt>Projet</dt><dd><a href="#/projects/${esc(task.project_id)}">Ouvrir le projet</a></dd></div>` +
+    `<div><dt>Prise par</dt><dd>${held ? machineRef(task.claimed_by_machine_id as string) : "Personne — tâche disponible"}</dd></div>` +
+    `<div><dt>Projet</dt><dd><a href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></dd></div>` +
     `<div><dt>Référence</dt><dd>${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? esc(task.readable_id) : "—"}</dd></div>` +
     `<div><dt>Mise à jour</dt><dd>${esc(fmtTime(task.updated_at))}</dd></div>` +
     `</dl></aside>`;
@@ -634,32 +674,30 @@ export function launchSectionHtml(data: TaskDetailData): string {
 /**
  * Carte héros (P03-progressive-components) : titre, point de statut,
  * responsable, Objectif et Prochaine action tiennent au-dessus de la ligne
- * de flottaison, avec UNE action primaire (C1). Le secondaire « Modifier »
- * n'existe que si le primaire est la prise en charge.
+ * de flottaison. « Modifier » en haut à droite (fiche 26) ; la prise en
+ * charge vit dans « Prochaine action ». Une seule action primaire (C1) : la
+ * prise en charge, sinon « Modifier ».
  */
 function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
   const pendingReview = (data.worklogs ?? []).filter((work) => work.status === "review_requested").length;
-  const primary =
+  const nextAction =
     data.authed && !held
       ? `<button class="ds-btn ds-btn--primary" type="button" id="task-head-take">Prendre cette tâche</button>`
-      : `<button class="ds-btn${data.authed ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier la tâche</button>`;
-  const secondary =
-    data.authed && !held
-      ? `<button class="ds-hero-link task-hero-link" type="button" id="task-head-edit">Modifier la tâche</button>`
       : "";
   const description = (task.description ?? "").trim();
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
   return `<section class="ds-hero task-detail-hero" aria-label=UI_LABEL.task>` +
-    `<p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projects/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
+    `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
+    `<div class="ds-hero-actions"><button class="ds-btn ds-btn--sm${data.authed && held ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier</button>` +
+    `<button class="ds-btn ds-btn--sm" type="button" id="task-head-more" aria-label="Libérer ou abandonner" aria-expanded="false" aria-controls="task-manage">⋯</button></div></div>` +
     `<h1>${esc(task.title)}</h1>` +
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
     `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTime(task.updated_at))}</span></p>` +
-    `<div class="task-detail-block"><h2>Objectif</h2>` +
-    (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : `<p class="task-description">${esc(description)}</p>`) +
+    `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2></div>` +
+    (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description)) +
     `</div>` +
-    `<div class="task-detail-block task-detail-next"><h2>Prochaine action</h2>` +
+    `<div class="task-detail-block task-detail-next"><div class="task-detail-block-head"><h2>Prochaine action</h2><div class="ds-hero-actions">${nextAction}</div></div>` +
     `<p>${esc(nextActionText(task, pendingReview))}</p></div>` +
-    `<div class="ds-hero-actions">${primary}${secondary}</div>` +
     `</section>`;
 }
 
@@ -677,19 +715,28 @@ export function taskDetailHtml(data: TaskDetailData): string {
   const claimsLine =
     data.taskClaims === null
       ? ""
-      : `<p class="ds-list-sub">Réservations de ressources liées : ${data.taskClaims} — <a href="#/projects/${esc(task.project_id)}/claims">voir l'onglet Réservations du projet</a>.</p>`;
-  return `<div class="tasks task-detail">${heroHtml(task, data, held)}${notice}` +
-    `<div class="task-detail-body"><div class="task-detail-main">` +
-    // Prioritaires et ouverts : ce qui coince, ce qui attend une décision,
-    // puis ce que les autres sessions ont dit de la tâche.
-    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs)}${coordinationSectionHtml(data.coordination)}` +
-    taskUsageSectionHtml(data.usage) +
-    // Mécanique ensuite : modifier, puis la prise en charge, puis l'abandon
-    // (proposé seulement hors completed/abandoned — le serveur refuse 409).
+      : `<p class="ds-list-sub">Fichiers occupés liés : ${data.taskClaims} — <a href="#/projets/${esc(task.project_id)}/reservations">voir l'onglet Fichiers occupés du projet</a>.</p>`;
+  const planRefs = task.roadmap_refs ?? [];
+  const planLine =
+    planRefs.length === 0
+      ? ""
+      : `<p class="ds-list-sub">Liée à ${plural(planRefs.length, "étape de plan", "étapes de plan")} — <a href="#/projets/${esc(task.project_id)}/plan">voir le plan du projet</a>.</p>`;
+  // Deux colonnes (maquette « Atelier ») : ce qu'on fait à gauche, ce qu'on
+  // consulte à droite.
+  return `<div class="tasks task-detail">` +
+    `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
+    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    launchSectionHtml(data) +
+    // Fiche 26 : modification, prise en charge et abandon restent fermés
+    // jusqu'à « Modifier » ou « ⋯ » ; la fiche se lit d'abord.
+    `<div class="task-manage" id="task-manage" hidden>` +
     `${edit}${claimSectionHtml(task, data.authed, canRelease)}${isAbandonableStatus(task.status) ? abandonSectionHtml(task, data.authed) : ""}` +
+    `</div>` +
     `<div data-msg class="ds-list-sub" role="status" aria-live="polite"></div>` +
-    `${foldedMechanicsHtml(data)}${techDetailsHtml(task)}${claimsLine}` +
-    `</div>${propsAsideHtml(task)}</div></div>`;
+    `</div><div class="task-detail-side">${propsAsideHtml(task)}` +
+    `${coordinationSectionHtml(data.coordination)}${taskUsageSectionHtml(data.usage)}` +
+    `${foldedMechanicsHtml(data)}${techDetailsHtml(task)}${claimsLine}${planLine}` +
+    `</div></div></div>`;
 }
 
 export async function renderTaskDetail(root: HTMLElement, baseCtx: TaskDetailContext, taskId: string): Promise<void> {
@@ -728,6 +775,15 @@ export async function renderTaskDetail(root: HTMLElement, baseCtx: TaskDetailCon
   }
   const coordination = await coordinationRequest;
 
+  void ctx.client
+    .GET("/api/v1/projects/{project_id}", { params: { path: { project_id: task.project_id } } })
+    .then(({ data: project }) => {
+      if (project !== undefined) setCrumbName(task.id, project.name, `#/projets/${task.project_id}`);
+    })
+    .catch(() => {
+      /* fil d'Ariane sans nom de projet */
+    });
+
   const usage = await usageRequest;
   const launch = ctx.authed ? await loadLaunchData(ctx.client, task, sessions) : null;
   paint(root, ctx, { task, sessions, worklogs, taskClaims, coordination, notice: "", authed: ctx.authed, launch, usage });
@@ -741,10 +797,8 @@ function paint(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData):
 function setMsg(root: HTMLElement, human: string, technical = ""): void {
   const node = root.querySelector("[data-msg]");
   if (node === null) return;
-  node.innerHTML =
-    human === ""
-      ? ""
-      : `${esc(human)}${technical === "" ? "" : ` <span class="tasks-msg-tech">${esc(technical)}</span>`}`;
+  const tech = technical === "" ? "" : dsTechDetails([{ label: "Détail technique", value: technical }], "Détails techniques (Expert)");
+  node.innerHTML = human === "" ? "" : `${esc(human)}${tech}`;
 }
 
 function setEditError(root: HTMLElement, message: string): void {
@@ -791,12 +845,26 @@ function revealFoldTarget(root: HTMLElement, id: string, event: Event): void {
   target.scrollIntoView({ block: "start" });
 }
 
+function setTaskManageOpen(root: HTMLElement, open: boolean): void {
+  const panel = root.querySelector<HTMLElement>("#task-manage");
+  if (panel !== null) panel.hidden = !open;
+  root.querySelector("#task-head-more")?.setAttribute("aria-expanded", String(open));
+}
+
+function openTaskEdit(root: HTMLElement): void {
+  setTaskManageOpen(root, true);
+  root.querySelector<HTMLElement>("#task-edit-section")?.scrollIntoView({ block: "start" });
+  root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+}
+
 function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
   const { task } = data;
-  root.querySelector<HTMLElement>("#task-head-edit")?.addEventListener("click", () => {
-    const section = root.querySelector<HTMLElement>("#task-edit-section");
-    section?.scrollIntoView({ block: "start" });
-    root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+  root.querySelector<HTMLElement>("#task-head-edit")?.addEventListener("click", () => openTaskEdit(root));
+  root.querySelector<HTMLElement>("#task-head-more")?.addEventListener("click", () => {
+    const panel = root.querySelector<HTMLElement>("#task-manage");
+    if (panel === null) return;
+    setTaskManageOpen(root, panel.hidden);
+    if (!panel.hidden) panel.querySelector<HTMLElement>('[aria-label="Prise en charge"]')?.scrollIntoView({ block: "nearest" });
   });
   root.querySelector<HTMLElement>("#task-head-take")?.addEventListener("click", () => {
     void doClaim(root, ctx, task.id);
@@ -876,6 +944,27 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
   });
   root.querySelector("[data-release]")?.addEventListener("click", () => {
     void doRelease(root, ctx, task);
+  });
+
+
+  root.querySelectorAll<HTMLButtonElement>("[data-approve]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void doApprove(root, ctx, task.id, button.dataset["approve"] ?? "");
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-retouche]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      const workId = button.dataset["retouche"] ?? "";
+      const field = root.querySelector<HTMLInputElement>("#task-retouche-work");
+      if (field !== null) field.value = workId;
+      setRetoucheError(root, "");
+      openDsDialog(root, "task-retouche-dialog", event.target instanceof HTMLElement ? event.target : null);
+      root.querySelector<HTMLElement>("#task-retouche-reason")?.focus();
+    });
+  });
+  root.querySelector<HTMLFormElement>("#task-retouche-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void doRetouche(root, ctx, task.id);
   });
 
   root.querySelector<HTMLElement>("#task-abandon-open")?.addEventListener("click", (event) => {
@@ -975,7 +1064,12 @@ function bindLaunchPanel(
   }
 
   function render(): void {
+    // Les replis ouverts le restent : chaque choix réécrit le panneau.
+    const open = Array.from(container.querySelectorAll("details[open]"), (node) => node.className);
     container.innerHTML = launchPanelHtml(state);
+    for (const node of container.querySelectorAll("details")) {
+      if (open.includes(node.className)) node.open = true;
+    }
     bindPanel();
     schedulePoll();
   }
@@ -1082,7 +1176,7 @@ function bindLaunchPanel(
     try {
       const cancelled = await cancelTaskLaunch(ctx.client, latest.id, latest.version);
       applyLatest(cancelled);
-      state.notice = "Lancement annulé : le poste cible n'exécutera pas (ou plus) cette demande.";
+      state.notice = "Lancement annulé : l'appareil cible n'exécutera pas (ou plus) cette demande.";
       dsNotify("Lancement annulé.", "success");
     } catch (error) {
       if (error instanceof ApiError && error.errorCode === "version_conflict") {
@@ -1127,7 +1221,7 @@ function bindLaunchPanel(
       if (state.data !== null) {
         state.data = { ...state.data, ...(await readProvenance(ctx.client, task.project_id, created.id)) };
       }
-      state.notice = "Lancement demandé : en attente de la machine cible, qui seule rapporte l'exécution.";
+      state.notice = "Lancement demandé : en attente de l'appareil cible, qui seul rapporte l'exécution.";
       dsNotify("Lancement demandé.", "success");
       render();
     } catch (error) {
@@ -1137,6 +1231,74 @@ function bindLaunchPanel(
   }
 
   render();
+}
+
+function setRetoucheError(root: HTMLElement, message: string): void {
+  const node = root.querySelector("#task-retouche-error");
+  if (node === null) return;
+  if (message === "") {
+    node.setAttribute("hidden", "");
+    node.textContent = "";
+  } else {
+    node.removeAttribute("hidden");
+    node.textContent = message;
+    if (node instanceof HTMLElement) focusDsErrorBox(node);
+  }
+}
+
+/** Verrouille les boutons de relecture d'un travail pendant l'envoi. */
+function setReviewBusy(root: HTMLElement, workId: string, busy: boolean): void {
+  const item = root.querySelector(`[data-review="${CSS.escape(workId)}"]`);
+  item?.querySelectorAll("button").forEach((button) => {
+    (button as HTMLButtonElement).disabled = busy;
+  });
+}
+
+async function doApprove(root: HTMLElement, ctx: TaskDetailContext, taskId: string, workId: string): Promise<void> {
+  if (workId === "") return;
+  setReviewBusy(root, workId, true);
+  try {
+    await resolveReview(ctx.client, workId, "approved");
+    dsNotify("Travail approuvé.", "success");
+    await importSessionsWork(root, ctx, taskId);
+  } catch (error) {
+    setReviewBusy(root, workId, false);
+    setMsg(root, "Approbation impossible.", describeError(error));
+  }
+}
+
+async function doRetouche(root: HTMLElement, ctx: TaskDetailContext, taskId: string): Promise<void> {
+  const workId = root.querySelector<HTMLInputElement>("#task-retouche-work")?.value ?? "";
+  const reason = (root.querySelector<HTMLTextAreaElement>("#task-retouche-reason")?.value ?? "").trim();
+  if (workId === "") {
+    setRetoucheError(root, "Travail introuvable : fermez puis rouvrez ce dialogue.");
+    return;
+  }
+  if (reason === "") {
+    setRetoucheError(root, "Le motif est obligatoire.");
+    root.querySelector<HTMLElement>("#task-retouche-reason")?.focus();
+    return;
+  }
+  const submit = root.querySelector<HTMLButtonElement>("#task-retouche-submit");
+  if (submit !== null) {
+    submit.disabled = true;
+    submit.textContent = "Envoi en cours…";
+  }
+  setRetoucheError(root, "");
+  try {
+    await resolveReview(ctx.client, workId, "changes_requested");
+    closeDsDialog(root, "task-retouche-dialog");
+    dsNotify("Retouche demandée.", "success");
+    // L'API ne porte aucun champ de motif (écart) : le motif est rappelé
+    // dans l'avis affiché, le serveur ne reçoit que le statut.
+    await importSessionsWork(root, ctx, taskId, `Modifications demandées. Motif : ${reason}`, "info");
+  } catch (error) {
+    if (submit !== null) {
+      submit.disabled = false;
+      submit.textContent = "Envoyer la demande";
+    }
+    setRetoucheError(root, describeError(error));
+  }
 }
 
 async function doClaim(root: HTMLElement, ctx: TaskDetailContext, taskId: string): Promise<void> {
@@ -1152,7 +1314,7 @@ async function doClaim(root: HTMLElement, ctx: TaskDetailContext, taskId: string
       button.disabled = false;
     }
     if (error instanceof ApiError && error.errorCode === "already_claimed") {
-      setMsg(root, "Cette tâche est déjà prise par une autre machine.", describeError(error));
+      setMsg(root, "Cette tâche est déjà prise par un autre appareil.", describeError(error));
     } else {
       setMsg(root, "Prise en charge impossible.", describeError(error));
     }
@@ -1335,10 +1497,11 @@ async function importSessionsWork(
   ctx: TaskDetailContext,
   taskId: string,
   notice = "",
+  noticeTone: "danger" | "info" = "danger",
 ): Promise<void> {
   try {
     const data = await readComplements(root, ctx, taskId);
-    paint(root, ctx, { ...data, notice, authed: ctx.authed });
+    paint(root, ctx, { ...data, notice, noticeTone, authed: ctx.authed });
   } catch {
     // readComplements a déjà signalé l'échec ; la page reste telle quelle.
   }

@@ -71,15 +71,15 @@ const binding = (overrides: Partial<RuntimeBinding> = {}): RuntimeBinding =>
   }) as RuntimeBinding;
 
 describe("configTabsHtml", () => {
-  it("liste les domaines réels (Runtimes / Liaisons / Projet) en français", () => {
+  it("liste les domaines réels (Moteurs IA / Affectations / Projet) en français", () => {
     const html = configTabsHtml("bindings");
-    expect(html).toContain("#/configuration/runtimes");
-    expect(html).toContain("#/configuration/bindings");
-    expect(html).toContain("#/configuration/project");
+    expect(html).toContain("#/reglages/moteurs");
+    expect(html).toContain("#/reglages/moteurs/affectations");
+    expect(html).toContain("#/reglages/avance/projet");
     expect(html).toContain("Moteurs IA");
     expect(html).toContain("Affectations");
     expect(html).toContain("Projet");
-    expect(html).toMatch(/class="tab active" href="#\/configuration\/bindings"/);
+    expect(html).toMatch(/class="tab active" href="#\/reglages\/moteurs\/affectations"/);
     expect(html).toContain('aria-current="page"');
   });
 
@@ -129,7 +129,7 @@ describe("runtimeHumanTitle", () => {
     expect(title).not.toContain("m-1");
   });
 
-  it("signale un runtime sans référence", () => {
+  it("signale un moteur IA sans référence", () => {
     expect(runtimeHumanTitle(runtime({ harness_ref: null, provider_ref: null, model_ref: null, machine_id: null }))).toBe(
       "Moteur sans appareil déclaré",
     );
@@ -252,12 +252,11 @@ describe("bindingTargetHtml", () => {
 describe("runtimesPageHtml (rendu)", () => {
   it("rend une page Configuration française, sans table SQL, avec lien Inspecteur", () => {
     const html = runtimesPageHtml([runtime()]);
-    expect(html).toContain("Configuration");
-    expect(html).toContain("Administration / Configuration");
+    expect(html).toContain('aria-label="Réglages"');
     expect(html).toContain("Moteurs IA");
     expect(html).toContain("fait tourner un modèle");
-    expect(html).toContain("#/inspector");
-    expect(html).toContain("#/configuration/runtimes/rt-1");
+    expect(html).toContain("#/reglages/avance/inspecteur");
+    expect(html).toContain("#/reglages/moteurs/rt-1");
     expect(html).not.toContain("<table");
     expect(html).not.toMatch(/JSON\.stringify|puissance/i);
   });
@@ -265,7 +264,7 @@ describe("runtimesPageHtml (rendu)", () => {
   it("distingue empty / aucun résultat", () => {
     expect(runtimesPageHtml([])).toContain("Aucun moteur IA pour l'instant");
     const filtered = runtimesPageHtml([runtime()]);
-    expect(filtered).not.toContain("Aucun runtime ne correspond");
+    expect(filtered).not.toContain("Aucun moteur IA ne correspond");
   });
 
   it("ne fuite aucun secret et n'expose pas de style/handler inline (CSP)", () => {
@@ -280,8 +279,8 @@ describe("runtimeDetailHtml", () => {
     const html = runtimeDetailHtml(runtime({ machine_id: "m-1", runtime_metadata: { region: "eu" } }), [], null);
     expect(html).toContain("Réglages du moteur IA");
     expect(html).toContain("Informations techniques");
-    expect(html).toContain('href="#/machines"');
-    expect(html).toContain('href="#/inspector"');
+    expect(html).toContain('href="#/reglages/appareils"');
+    expect(html).toContain('href="#/reglages/avance/inspecteur"');
     expect(html).toContain("Capacités déclarées");
     expect(html).toContain("<details");
   });
@@ -304,7 +303,7 @@ describe("runtimeDetailHtml", () => {
     expect(html).toContain("le moteur reste consultable");
   });
 
-  it("liste les bindings qui visent ce runtime avec leur niveau", () => {
+  it("liste les bindings qui visent ce moteur IA avec leur niveau", () => {
     const html = runtimeDetailHtml(runtime(), [binding()], null);
     expect(html).toContain("Pour moi");
     expect(html).toContain("review-helper");
@@ -327,19 +326,19 @@ describe("runtimeVocabularyHtml", () => {
     const html = runtimeVocabularyHtml(false);
     expect(html).toContain("Comment ça s'articule");
     for (const term of ["Appareil", "Agent", "Moteur IA", "Profil d'agent", "Affectation"]) expect(html).toContain(`<dt>${term}</dt>`);
-    expect(html).toContain('href="#/library/');
+    expect(html).toContain('href="#/connaissances/savoir-faire/');
     expect(html).not.toMatch(/_ref|_id|uuid/);
     expect(html).not.toContain(" open");
   });
 
-  it("s'ouvre sur la page Runtimes quand aucun runtime n'existe", () => {
+  it("s'ouvre sur la page Moteurs IA quand aucun runtime n'existe", () => {
     expect(runtimesPageHtml([])).toMatch(/<details class="settings-howto" open>/);
     expect(runtimesPageHtml([runtime()])).toMatch(/<details class="settings-howto">/);
   });
 });
 
 describe("libellés guidés", () => {
-  it("remplace provider/model/harness par Fournisseur / Modèle / Outil (harness)", () => {
+  it("remplace provider/model/harness par Fournisseur / Modèle / Outil", () => {
     const page = runtimesPageHtml([runtime()]);
     expect(page).toContain("Fournisseur");
     expect(page).toContain("Outil");
@@ -382,7 +381,7 @@ describe("updateRuntimeFormHtml", () => {
 describe("runtimeDetailHtml — origine du choix", () => {
   it("renvoie vers l'Inspecteur pour l'origine du choix effectif et garde le tableau des liaisons", () => {
     const html = runtimeDetailHtml(runtime(), [binding()], null);
-    expect(html).toContain("Origine du choix effectif : voir l'<a href=\"#/inspector\">Inspecteur</a>");
+    expect(html).toContain("Origine du choix effectif : voir l'<a href=\"#/reglages/avance/inspecteur\">Inspecteur</a>");
     expect(html).toContain("<table");
   });
 });
@@ -400,7 +399,7 @@ describe("capabilityGapsNoticeHtml", () => {
   it("liste les écarts de façon indicative, sans bloquer", () => {
     const html = capabilityGapsNoticeHtml([{ key: "coding", label: "Code", required: "requis", declared: "non déclaré" }]);
     expect(html).toContain("Ce moteur ne couvre pas tout");
-    expect(html).toContain("le serveur tranche, voir l'<a href=\"#/inspector\">Inspecteur</a>");
+    expect(html).toContain("le serveur tranche, voir l'<a href=\"#/reglages/avance/inspecteur\">Inspecteur</a>");
     expect(html).toContain("exigé requis, déclaré non déclaré");
     expect(html).not.toContain("role=\"alert\"");
   });

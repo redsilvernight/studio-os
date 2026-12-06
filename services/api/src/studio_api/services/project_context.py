@@ -33,6 +33,7 @@ import math
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -61,6 +62,8 @@ from studio_contracts.project_context import (
     OBJECTIVE_MAX_CHARS,
     PROJECT_DESCRIPTION_CAP,
     ROADMAP_BUDGET_SHARE,
+    TASK_LINKS_BUDGET_SHARE,
+    TASK_LINKS_CAP,
     ActiveWork,
     AIWorkItem,
     ClaimItem,
@@ -71,7 +74,9 @@ from studio_contracts.project_context import (
     PreparedContext,
     ProjectRef,
     TaskItem,
+    TaskLinkItem,
 )
+from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.vault import (
     VAULT_SEARCH_SNIPPET_MAX,
     VaultNoteStatus,
@@ -89,6 +94,7 @@ from studio_api.services import claims as claims_service
 from studio_api.services import decisions as decisions_service
 from studio_api.services import library as library_service
 from studio_api.services import projects as projects_service
+from studio_api.services import task_links as task_links_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services import vault as vault_service
 from studio_api.services.authz import Principal
@@ -419,6 +425,58 @@ async def _select_tasks(
             continue
         related.append(item)
     return requested, related, len(candidates)
+
+
+async def _attach_task_links(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    items: list[tuple[TaskItem, TaskLocation]],
+    budget: _Budget,
+    omitted: dict[str, int],
+) -> tuple[int, int]:
+    """Fill `links` on the returned tasks; `(returned, left over by the cap)`.
+    A task already in the package is referenced, never repeated."""
+    locations = {item.id: location for item, location in items}
+    rows = await task_links_service.links_touching(session, project_id, list(locations))
+    if not rows:
+        return 0, 0
+    outside = {end for row in rows for end in (row.from_task_id, row.to_task_id)} - set(locations)
+    others: dict[uuid.UUID, TaskModel] = {}
+    if outside:
+        stmt = select(TaskModel).where(
+            TaskModel.id.in_(outside), TaskModel.project_id == project_id
+        )
+        others = {task.id: task for task in (await session.execute(stmt)).scalars().all()}
+    returned = additional = 0
+    for item, _ in items:
+        for row in rows:
+            if item.id not in (row.from_task_id, row.to_task_id):
+                continue
+            outgoing = row.from_task_id == item.id
+            other_id = row.to_task_id if outgoing else row.from_task_id
+            relation: Literal["follows", "followed_by", "related"]
+            if row.kind == TaskLinkKind.RELATED.value:
+                relation = "related"
+            else:
+                relation = "follows" if outgoing else "followed_by"
+            if len(item.links) == TASK_LINKS_CAP:
+                additional += 1
+                continue
+            if other_id in locations:
+                link = TaskLinkItem(relation=relation, id=other_id, in_context=locations[other_id])
+            else:
+                other = others.get(other_id)
+                if other is None:
+                    continue
+                link = TaskLinkItem(
+                    relation=relation, id=other_id, title=other.title, status=other.status
+                )
+            if not budget.take_whole(f"{other_id}{link.title or ''}"):
+                omitted["task_links"] = omitted.get("task_links", 0) + 1
+                continue
+            item.links.append(link)
+            returned += 1
+    return returned, additional
 
 
 # Decision relevance (P07, `docs/DEC_RELEVANCE_P07.md`): the corpus an objective
@@ -1051,6 +1109,16 @@ async def prepare_project_context(
     task, related, related_total = await _select_tasks(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
     )
+    linkable: list[tuple[TaskItem, TaskLocation]] = [(t, "related_tasks") for t in related]
+    if task is not None:
+        linkable.insert(0, (task, "task"))
+    links_returned, links_left = await _attach_task_links(
+        session,
+        project_id,
+        linkable,
+        budget.slice(int(max_chars * TASK_LINKS_BUDGET_SHARE)),
+        omitted,
+    )
     claims, claims_total = await _select_claims(
         session, principal, project_id, task_id, paths, limit
     )
@@ -1138,6 +1206,8 @@ async def prepare_project_context(
     }
     if roadmap.item is not None:
         returned["roadmap"] = 1
+    if roadmap.others:
+        returned["other_active_roadmaps"] = len(roadmap.others)
     for name, count in roadmap.additional.items():
         additional[name] = count
     # The vault counters appear only when it exposes at least one readable note:
@@ -1145,6 +1215,10 @@ async def prepare_project_context(
     if notes_total or notes:
         returned["notes"] = len(notes)
         additional["notes"] = notes_total - len(notes)
+    # Link counters appear only when a returned task actually has links.
+    if links_returned or links_left or omitted.get("task_links"):
+        returned["task_links"] = links_returned
+        additional["task_links"] = links_left
     unavailable_sections = ["roadmap"] if roadmap.unavailable else []
     if notes_unavailable:
         unavailable_sections.append("vault")
@@ -1160,6 +1234,7 @@ async def prepare_project_context(
         ai_work=ai_work,
         active_work=ActiveWork(claims=claims),
         roadmap=roadmap.item,
+        other_active_roadmaps=roadmap.others,
         roadmap_overview=roadmap.overview,
         unavailable=unavailable_sections,
         returned=returned,

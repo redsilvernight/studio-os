@@ -498,6 +498,12 @@ class LinkedTask(ContractModel):
     origin: RoadmapOrigin = RoadmapOrigin.MANUAL
 
 
+class PlannedTask(TaskPlanItem):
+    """A planned Task as read: `task_id` stays `None` until hydration links it."""
+
+    task_id: UUID | None = None
+
+
 class Step(VersionedModel):
     id: UUID
     roadmap_id: UUID
@@ -513,7 +519,7 @@ class Step(VersionedModel):
     notes: str | None = None
     metadata: dict[str, MetadataValue] = Field(default_factory=dict)
     depends_on: list[str] = Field(default_factory=list)
-    tasks: list[TaskPlanItem] = Field(default_factory=list)
+    tasks: list[PlannedTask] = Field(default_factory=list)
     linked_tasks: list[LinkedTask] = Field(default_factory=list)
     state_override: StepStateOverride | None = None
     state_override_reason: str | None = None
@@ -546,6 +552,9 @@ class RoadmapSummary(VersionedModel):
     progress: Progress
     current_step_key: str | None = None
     provenance: Provenance | None = None
+    assignee_user_id: UUID | None = None
+    """Optional user the plan is attributed to. Informative: it orders the
+    context of that user and opens or closes no right."""
 
 
 class Roadmap(RoadmapSummary):
@@ -592,6 +601,15 @@ class RoadmapUpdate(ContractModel):
     objective: str | None = Field(default=None, max_length=MAX_OBJECTIVE)
     context: str | None = Field(default=None, max_length=MAX_CONTEXT)
     metadata: BoundedMetadata | None = None
+    provenance: WriteProvenance = Field(default_factory=WriteProvenance)
+
+
+class RoadmapAssign(ContractModel):
+    """Attribute a roadmap to a user of the project, or remove the attribution
+    (`null`). Asking for the current value is a successful no-op."""
+
+    assignee_user_id: UUID | None
+    expected_version: int
     provenance: WriteProvenance = Field(default_factory=WriteProvenance)
 
 
@@ -705,6 +723,10 @@ class TransitionRequest(ContractModel):
     expected_version: int
     comment: str | None = Field(default=None, max_length=MAX_COMMENT)
     provenance: WriteProvenance = Field(default_factory=WriteProvenance)
+    hydrate: bool = True
+    """T2: `approve`/`activate` create the planned Tasks in the same
+    transaction (idempotent by `hydration_key`); a failure cancels the
+    validation. Ignored by the other transitions."""
 
     @model_validator(mode="after")
     def _comment_required(self) -> TransitionRequest:
@@ -767,6 +789,8 @@ class ProposalReview(ContractModel):
     decision: ReviewDecision
     expected_version: int
     comment: str | None = Field(default=None, max_length=MAX_COMMENT)
+    hydrate: bool = True
+    """T2: approving a revision hydrates its (new) planned Tasks atomically."""
 
     @model_validator(mode="after")
     def _comment_required(self) -> ProposalReview:
@@ -880,6 +904,8 @@ class RoadmapErrorCode(StrEnum):
     REFERENCE_NOT_FOUND = "reference_not_found"  # 404 (task_id, step key)
     VERSION_CONFLICT = "version_conflict"  # 409 + server_version
     BASE_REVISION_STALE = "base_revision_stale"  # 409 + server_revision_no
+    # Deprecated: never returned since several roadmaps may be active. Kept for
+    # one version so older consumers still resolve the code.
     ACTIVE_ROADMAP_EXISTS = "active_roadmap_exists"  # 409
     INVALID_STATE = "invalid_state"  # 409 + status, transition
     DEPENDENCY_CYCLE = "dependency_cycle"  # 409 + path

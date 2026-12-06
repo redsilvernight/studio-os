@@ -93,6 +93,7 @@ const data = (overrides: Partial<TaskDetailData> = {}): TaskDetailData => ({
  */
 const unfoldedText = (markup: string): string =>
   markup
+    .replace(/<div class="task-manage"[\s\S]*?(?=<div data-msg)/, "")
     .replace(/<details\b[\s\S]*?<\/details>/g, "")
     .replace(/<[^>]*>/g, " ");
 
@@ -127,23 +128,27 @@ describe("taskDetailHtml nominal", () => {
     const [hero] = html.split("</section>");
     expect(hero?.match(/ds-btn--primary/g)).toHaveLength(1);
     expect(hero).toContain('id="task-head-take"');
-    expect(hero).toContain('class="ds-hero-link task-hero-link" type="button" id="task-head-edit"');
+    expect(hero).toContain('id="task-head-edit">Modifier</button>');
   });
 
-  it("tête sans défilement : objectif et prochaine action dans le héros", () => {
+  it("tête sans défilement : objectif mis en forme, prochaine action et boutons dans le héros", () => {
     const heroEnd = html.indexOf("</section>");
     for (const marker of ["Objectif", "Revoir les sampler densities.", "Prochaine action", "Faire la relecture"]) {
       expect(html.indexOf(marker)).toBeGreaterThan(-1);
       expect(html.indexOf(marker)).toBeLessThan(heroEnd);
     }
+    // Description rendue en Markdown échappé (pas de texte brut), avec un
+    // seule prise en charge portée par « Prochaine action ».
+    expect(html).toContain("ds-prose");
+    expect(html.slice(0, heroEnd).match(/Prendre cette tâche<\/button>/g)).toHaveLength(1);
   });
 
-  it("blocages, validation et coordination juste après le héros, avant la mécanique", () => {
+  it("deux colonnes : blocages, validation et agent à gauche ; échanges et technique à droite", () => {
     expect(body).toContain("Blocages");
     expect(body).toContain("Aucun blocage");
     expect(body).toContain("Réécriture du sampler");
     expect(taskDetailHtml(data({ worklogs: [] }))).toContain("Rien à valider");
-    const order = ["Blocages", "Validation", "Coordination", "Modifier la tâche", "Prise en charge", "Sessions, journaux et automatisations"];
+    const order = ["Blocages", "Validation", "Confier à un agent", "Modifier la tâche", "Prise en charge", "task-detail-side", "Coordination", "Sessions et journaux"];
     let last = -1;
     for (const marker of order) {
       const at = body.indexOf(marker);
@@ -152,7 +157,7 @@ describe("taskDetailHtml nominal", () => {
     }
   });
 
-  it("fonctions conservées : modification, prise, sessions/IA, automatisations, propriétés", () => {
+  it("fonctions conservées : modification, prise, sessions/IA, agent, propriétés", () => {
     expect(html).toContain("Modifier la tâche");
     expect(html).toContain("Prise en charge");
     expect(html).toContain("data-claim");
@@ -160,26 +165,27 @@ describe("taskDetailHtml nominal", () => {
     expect(html).toContain("id=\"task-edit-form\"");
     expect(html).toContain("Sessions (2)");
     expect(html).toContain("Travail IA (1)");
-    expect(html).toContain("Automatisations");
+    expect(html).toContain("Confier à un agent");
+    expect(html).not.toContain("Automatisations");
     expect(html).toContain('id="task-launch-panel"');
     expect(html).toContain("Propriétés");
-    expect(html).toContain("Responsable");
+    expect(html).toContain("Prise par");
   });
 
-  it("divulgation progressive : sessions, journaux, automatisations et technique repliés fermés", () => {
-    // Deux blocs repliés, aucun ouvert, et les ancres du panneau de
+  it("divulgation progressive : sessions, journaux et technique repliés fermés", () => {
+    // Deux blocs repliés (la gestion de la tâche reste masquée derrière « ⋯ »), aucun ouvert, et les ancres du panneau de
     // lancement pointent toujours vers leurs sections.
     expect(html.match(/<details/g)).toHaveLength(2);
+    expect(html).toContain('<div class="task-manage" id="task-manage" hidden>');
     expect(html).not.toMatch(/<details[^>]*open/);
     expect(html).toContain('<details class="ds-tech task-detail-fold" id="task-mecanique">');
     expect(html).toContain('id="task-sessions"');
     expect(html).toContain('id="task-ai-work"');
-    expect(html).toContain('id="task-automatisations"');
     expect(html).toContain("Détails techniques");
   });
 
-  it("distingue prise de tâche et réservations de ressources", () => {
-    expect(html).toContain("À ne pas confondre avec les réservations de ressources");
+  it("distingue prise de tâche et fichiers occupés", () => {
+    expect(html).toContain("À ne pas confondre avec les fichiers occupés");
     expect(html).toContain("Libérer garde le statut tel quel");
   });
 
@@ -190,13 +196,14 @@ describe("taskDetailHtml nominal", () => {
     // Aucun identifiant ni date brute tant que le bloc reste fermé.
     expect(text).not.toContain("11111111-2222");
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
-    // Une seule mention légitime : la protection de version du formulaire.
-    expect(text.match(/version 4/g)).toHaveLength(1);
+    // La protection de version vit dans le formulaire, lui aussi replié.
+    expect(text).not.toContain("version 4");
+    expect(html.match(/version 4/g)?.length).toBeGreaterThan(0);
   });
 
-  it("compteur de réservations best-effort : lien vers l'onglet Réservations", () => {
-    expect(html).toContain("Réservations de ressources liées : 2");
-    expect(html).toContain(`#/projects/${P1}/claims`);
+  it("compteur de réservations best-effort : lien vers l'onglet Fichiers occupés", () => {
+    expect(html).toContain("Fichiers occupés liés : 2");
+    expect(html).toContain(`#/projets/${P1}/reservations`);
   });
 
   it("CSP : aucun handler inline ni style", () => {
@@ -240,7 +247,7 @@ describe("prise en charge (claim/release machine)", () => {
       claimed_by_machine_id: "abcdef12-3456",
     } as never;
     const html = taskDetailHtml(data({ task: held }));
-    expect(html).toContain("Prise par la machine");
+    expect(html).toContain("Prise par l'appareil");
     expect(html).not.toContain("abcdef12");
     expect(html).not.toContain("indicatif");
     expect(html).toContain("Libérer");
@@ -259,7 +266,7 @@ describe("prise en charge (claim/release machine)", () => {
     } as never;
     setActorNames([{ id: "abcdef12-3456", display_name: "flo-laptop" }], [{ id: "agent-9876", display_name: "claude-dev" }]);
     const text = releaseTaskConfirmText(held);
-    expect(text).toContain("machine flo-laptop");
+    expect(text).toContain("appareil flo-laptop");
     expect(text).toContain("agent claude-dev");
     expect(text).toContain("détenteur ou à un administrateur");
     expect(text).not.toContain("<");
@@ -385,14 +392,27 @@ describe("travail IA lisible, actions existantes préservées", () => {
   it("vide utile vs indisponible, sans déplacer la logique Review (UI-8)", () => {
     expect(taskDetailHtml(data({ worklogs: [] }))).toContain("Aucun travail IA");
     expect(taskDetailHtml(data({ worklogs: null }))).toContain("Travail IA indisponible");
-    expect(taskDetailHtml(data())).not.toContain("Approuver");
+  });
+
+  it("validation sur la fiche : Approuver / Demander une retouche, motif obligatoire", () => {
+    const html = taskDetailHtml(data());
+    expect(html).toContain("Approuver");
+    expect(html).toContain("Demander une retouche");
+    expect(html).toContain('id="task-retouche-dialog"');
+    expect(html).toContain('id="task-retouche-form"');
+    expect(html).toContain('name="reason"');
+    // Lecture seule : décision impossible, mention claire.
+    const readonly = taskDetailHtml(data({ authed: false }));
+    expect(readonly).not.toContain("Approuver");
+    expect(readonly).not.toContain("Demander une retouche");
+    expect(readonly).toContain("connectez-vous pour relire");
   });
 });
 
 describe("best-effort claims : omis proprement en cas d'échec", () => {
   it("aucune mention bloquante quand le compteur est inconnu", () => {
     const html = taskDetailHtml(data({ sessions: null, worklogs: null, taskClaims: null }));
-    expect(html).not.toContain("Réservations de ressources liées");
+    expect(html).not.toContain("Fichiers occupés liés");
     expect(html).not.toContain("ds-notice--danger");
     expect(html).toContain("Optimiser les éclairages");
   });
@@ -465,8 +485,8 @@ describe("héros action-first (P04-task-detail)", () => {
   });
 });
 
-describe("launchSectionHtml (AIB R4)", () => {
-  it("rend le panneau « Lancer sur… » avec les machines éligibles", () => {
+describe("launchSectionHtml (AIB R4, fiche 26 : « Confier à un agent »)", () => {
+  it("rend le panneau « Confier à un agent » avec les appareils éligibles", () => {
     const html = launchSectionHtml(
       data({
         launch: {
@@ -485,12 +505,13 @@ describe("launchSectionHtml (AIB R4)", () => {
       }),
     );
     expect(html).toContain('id="task-launch-panel"');
-    expect(html).toContain("Lancer sur…");
+    expect(html).toContain("Confier à un agent");
     expect(html).toContain("flo-laptop");
+    expect(html).not.toContain("Lancer sur…");
   });
 
   it("sans données : indisponibilité affichée, aucun état inventé", () => {
-    expect(launchSectionHtml(data())).toContain("Machines éligibles indisponibles");
+    expect(launchSectionHtml(data())).toContain("Appareils éligibles indisponibles");
   });
 });
 

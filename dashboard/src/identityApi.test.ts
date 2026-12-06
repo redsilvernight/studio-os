@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "./api";
 import { clearToken, setToken } from "./auth";
-import { fetchIdentity, isAdminIdentity, resetIdentityCache } from "./identityApi";
+import { canProvisionProjects, fetchIdentity, isAdminIdentity, resetIdentityCache } from "./identityApi";
 
 const identity = {
   user_id: "u1",
@@ -55,5 +55,39 @@ describe("fetchIdentity", () => {
     setToken("jwt-1");
     const { client } = clientReturning({ ok: true, data: { ...identity, role: "developer" } });
     expect(await isAdminIdentity(client)).toBe(false);
+  });
+});
+
+describe("canProvisionProjects", () => {
+  function client(accountRole: string, studioRole: string | null, studioId = "s1"): StudioClient {
+    const GET = vi.fn((path: string) => {
+      if (path === "/api/v1/auth/me") {
+        return Promise.resolve({ data: { ...identity, role: accountRole }, response: { ok: true } as Response });
+      }
+      if (studioRole === null) return Promise.reject(new Error("offline"));
+      return Promise.resolve({ data: [{ id: studioId, role: studioRole }], response: { ok: true } as Response });
+    });
+    return { GET } as unknown as StudioClient;
+  }
+
+  it.each([
+    ["readonly", "owner", true],
+    ["readonly", "admin", true],
+    ["readonly", "member", false],
+    ["admin", "member", false],
+    ["developer", "member", false],
+    ["developer", "owner", true],
+    ["readonly", null, false],
+  ])("account %s, studio %s: %s", async (accountRole, studioRole, expected) => {
+    setToken("jwt-1");
+    expect(await canProvisionProjects(client(accountRole, studioRole))).toBe(expected);
+  });
+
+  it("keeps the developer shortcut inside the internal studio only", async () => {
+    setToken("jwt-1");
+    const internal = "00000000-0000-0000-0000-000000000001";
+    expect(await canProvisionProjects(client("developer", "member", internal))).toBe(true);
+    resetIdentityCache();
+    expect(await canProvisionProjects(client("readonly", "member", internal))).toBe(false);
   });
 });

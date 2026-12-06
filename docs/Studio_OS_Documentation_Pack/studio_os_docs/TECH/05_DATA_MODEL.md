@@ -83,7 +83,7 @@ stocke), `created_at`, `expires_at`, `consumed_at` (nullable). Index
 `(user_id, purpose)`. Emettre un secret fait expirer les secrets non consommes
 de meme usage ; la consommation est un `UPDATE` conditionnel
 (`consumed_at IS NULL AND expires_at > now()`). Un User auto-inscrit est cree
-`readonly`, `pending` (`email_verified_at` nul, `password_hash` nul,
+`developer`, `pending` (`email_verified_at` nul, `password_hash` nul,
 `display_name` provisoire = partie locale de l'adresse), sans membership ; mot
 de passe et nom sont poses a la verification.
 
@@ -213,7 +213,8 @@ invitation pour la meme adresse expire la precedente.
 
 `POST /invitations/preview` (public, non consommante) ne renvoie que
 `state` (`valid|expired|used|unknown`), le nom du studio, le role invite et le
-nom d'affichage de l'inviteur — tous nuls si le secret est inconnu. Les
+nom d'affichage de l'inviteur — tous nuls si le secret est inconnu — ainsi que
+l'adresse invitee (`email`), uniquement quand `state` vaut `valid`. Les
 gestionnaires du studio (`owner`/`admin`) invitent et listent/revoquent les
 invitations ; seul `owner` transfere la propriete (le cede en `admin` dans le
 meme commit, donc jamais zero owner). `GET /studios/{id}/members` est lisible
@@ -221,6 +222,27 @@ par tout membre. Un compte auto-inscrit recoit son propre studio (`owner`,
 slug derive du nom d'affichage, unicite par suffixe) a la verification de son
 e-mail, sauf si une invitation en attente vise cette adresse : il rejoint
 alors le studio invitant avec le role invite.
+## Client Stripe d'un studio (migration Alembic `0056`)
+
+Additive et reversible : `studios.stripe_customer_id` (`String(64)`, nullable),
+pose au premier Checkout, unique quand present (index partiel
+`uq_studios_stripe_customer_id`). Identifiant opaque Stripe : aucune donnee de carte.
+
+## Webhooks Stripe (migration Alembic `0057`)
+
+Additive et reversible. Table `stripe_events` (`id` = id d'evenement Stripe en
+cle primaire, `type`, `processed_at`) : journal immuable d'idempotence, sans
+`version` ni `updated_at`. `studios.billing_past_due_since` (nullable) marque le
+debut du delai de grace d'impaye ; apres `stripe_grace_days`, la commande
+`studios downgrade-overdue` ramene le studio au plan `free` sans rien supprimer.
+
+## Statut d'abonnement miroir (migration Alembic `0058`)
+
+Additive et reversible : `studios.billing_status` (nullable, statut Stripe de
+l'abonnement) et `studios.billing_trial_ends_at` (nullable, fin d'essai). Ecrits
+uniquement par le webhook signe ; lus par `GET /studios/{id}/billing` et la
+console operateur.
+
 ## Export complet et suppression d'un studio (migration Alembic `0051`)
 
 Additive et reversible (deux colonnes nullables, une table et deux index).
@@ -233,7 +255,10 @@ demandee. Une demande pose `deletion_requested_at = now`,
 `status = pending_deletion` : le studio est **en lecture seule** (`409
 studio_pending_deletion` sur toute ecriture via `ensure_can_write` /
 `ensure_can_provision`), la lecture, l'export et l'annulation restant ouverts.
-L'annulation efface les deux dates et repasse `status` a `active`.
+L'annulation efface les deux dates et repasse `status` a `active`, ou a
+`suspended` si `suspension_reason` est renseigne. `status = suspended` (pose et
+leve par la console operateur) met le studio dans la meme lecture seule, avec
+`409 studio_suspended`.
 
 `studio_exports` : `id`, `studio_id` (FK Studio, `ON DELETE CASCADE`),
 `requested_by_user_id` (FK User, nullable, `ON DELETE SET NULL` : supprimer le
@@ -323,6 +348,14 @@ Table `machine_launch_grants` : `machine_id` (FK Machine, `ON DELETE CASCADE`), 
 `expires_at` (nullable), `granted_by_user_id` (FK User, `ON DELETE CASCADE`), `created_at`.
 Cle primaire `(machine_id, user_id)` ; pas de `version` : un droit est accorde ou retire,
 jamais modifie. Ne remplace ni la membership projet ni l'opt-in local de la machine.
+
+## TaskLink (additif, migration 0061)
+Table `task_links` : `id`, `project_id` (FK Project), `from_task_id`,
+`to_task_id` (FK Task, `ON DELETE CASCADE`), `kind` (`follows|related`),
+colonnes de provenance, `created_at`. Unicite `(from_task_id, to_task_id, kind)`,
+`from_task_id <> to_task_id`, les deux taches dans le meme projet (verifie par le
+service). `follows` est acyclique (verrou consultatif par projet) ; `related`
+est non oriente. Non inclus dans l'export/restauration de studio.
 
 ## Task
 `id`, `readable_id` (nullable, unique — ID lisible optionnel a cote de l'UUID
@@ -880,8 +913,12 @@ Nouveau domaine additif ; **aucune colonne `roadmap_id` sur `tasks`**. Tables :
   `status` (`draft|proposed|active|completed|archived`), `metadata` (JSONB
   borne), `revision_no`, `approved_revision_no`, provenance (`origin`,
   `actor_type`, `actor_id`, `agent_id` FK Agent nullable, `machine_id`),
-  + champs communs mutables. Index unique partiel : au plus une roadmap
-  `active` par projet.
+  + champs communs mutables. Plusieurs roadmaps `active` peuvent coexister dans
+  un projet (DEC-0453, remplace la regle « une seule active » de DEC-0084 §8) :
+  la migration `0062` supprime l'index unique partiel d'origine. Son
+  downgrade echoue sans rien modifier tant qu'un projet a plus d'une roadmap `active`.
+  `assignee_user_id` (FK User nullable, `ON DELETE SET NULL`, migration `0063`) :
+  attribution facultative (T5), sans effet sur les droits.
 - `roadmap_phases` / `roadmap_steps` : `id`, `roadmap_id`, (`phase_id`), `key`
   (unique par roadmap), `position`, champs de `PhaseContent`/`StepContent`,
   `state_override` (`done|skipped|null`) + `state_override_reason`,
@@ -911,3 +948,8 @@ phase/etape/lien est celle de sa **creation** (une edition est attribuee par la 
 Fixé à la création par une session utilisateur JWT ; attribution via
 `requested_by_user_id` et `created_at`. Une nouvelle tentative repart à false.
 La migration est réversible ; aucune donnée existante n’est autorisée par défaut.
+
+## Acceptation des conditions (migration Alembic `0059`)
+
+`users.terms_accepted_at` : horodatage nullable, pose par `verify-email` quand
+`accept_terms` vaut true. Aucune valeur retroactive. Reversible.

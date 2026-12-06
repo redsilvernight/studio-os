@@ -43,6 +43,7 @@ from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import Principal, ensure_optional_project_in_studio
 from studio_api.services.roadmap_support import (
     PendingEvent,
+    ResolvedProvenance,
     RoadmapTree,
     check_version,
     ensure_roadmap_access,
@@ -146,8 +147,27 @@ async def apply_hydration(
     await ensure_optional_project_in_studio(session, principal, roadmap.project_id, "write")
     prov = await resolve_provenance(session, principal, payload.provenance)
     check_version(roadmap.version, payload.expected_version)
+    result, pending = await hydrate_in_transaction(
+        session, principal, roadmap, prov, payload.step_keys
+    )
+    await finish_result(session, principal, roadmap, prov, pending)
+    return result
+
+
+# Pas de guard_write HYDRATION_APPLY ici : les droits sont ceux de la transition
+# appelante (ensure_can_write + ensure_can_provision), et la roadmap est deja active.
+async def hydrate_in_transaction(
+    session: AsyncSession,
+    principal: Principal,
+    roadmap: RoadmapModel,
+    prov: ResolvedProvenance,
+    step_keys: list[str] | None = None,
+) -> tuple[HydrationResult, list[PendingEvent]]:
+    """Materialize the plan inside the caller's transaction: flushes, never
+    commits, so a failure rolls the caller's whole unit of work back (T2:
+    `approve`/`activate` validate and hydrate atomically). Links carry `prov`."""
     tree = await load_tree(session, roadmap)
-    planned = _plan(tree, payload.step_keys)
+    planned = _plan(tree, step_keys)
 
     for entry in planned:
         if entry.item.action is not HydrationAction.CREATE:
@@ -186,5 +206,4 @@ async def apply_hydration(
                 },
             )
         )
-    await finish_result(session, principal, roadmap, prov, pending)
-    return result
+    return result, pending

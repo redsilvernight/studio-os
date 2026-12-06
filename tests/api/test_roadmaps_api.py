@@ -13,6 +13,7 @@ import json
 import uuid
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,11 +85,19 @@ async def transition(
     roadmap: dict[str, Any],
     name: str,
     comment: str | None = None,
+    hydrate: bool = False,
 ) -> Any:
+    """`hydrate` defaults to `False` here: most tests drive the explicit
+    hydration route; the T2 tests below opt in."""
     return await client.post(
         f"/api/v1/roadmaps/{roadmap['id']}/transitions",
         headers=headers,
-        json={"transition": name, "expected_version": roadmap["version"], "comment": comment},
+        json={
+            "transition": name,
+            "expected_version": roadmap["version"],
+            "comment": comment,
+            "hydrate": hydrate,
+        },
     )
 
 
@@ -469,17 +478,19 @@ async def test_direct_activation_snapshots_and_activate_twice_is_a_noop(
     assert [r.kind for r in snapshots] == ["snapshot"]
 
 
-async def test_only_one_active_roadmap_per_project(
+async def test_several_roadmaps_are_active_in_one_project(
     client: AsyncClient, auth_headers: Headers, project: ProjectModel
 ) -> None:
     first = await active_roadmap(client, auth_headers, project)
     second = await import_roadmap(client, auth_headers, project)
-    blocked = await transition(client, auth_headers, second, "activate")
-    assert blocked.status_code == 409
-    assert error(blocked)["error_code"] == "active_roadmap_exists"
-    done = await transition(client, auth_headers, first, "complete")
-    assert done.status_code == 200
-    assert (await transition(client, auth_headers, second, "activate")).status_code == 200
+    activated = await transition(client, auth_headers, second, "activate")
+    assert activated.status_code == 200, activated.text
+    listing = await client.get(
+        f"/api/v1/projects/{project.id}/roadmaps",
+        headers=auth_headers,
+        params={"status": "active"},
+    )
+    assert {item["id"] for item in listing.json()} == {first["id"], second["id"]}
 
 
 async def test_transition_authority_agent_role_writes_but_never_validates(
@@ -1565,3 +1576,149 @@ async def test_per_request_bounds_are_422_limit_exceeded(
     unchanged = await get(client, auth_headers, roadmap["id"])
     assert unchanged["version"] == roadmap["version"]
     assert len(unchanged["phases"][0]["steps"]) == 50
+
+
+# --- T2: approve / activate hydrate atomically ---------------------------------
+async def _task_count(db_session: AsyncSession, project: ProjectModel) -> int:
+    rows = await db_session.execute(select(TaskModel.id).where(TaskModel.project_id == project.id))
+    return len(rows.scalars().all())
+
+
+async def test_planned_tasks_read_with_null_task_id_until_validation(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, db_session: AsyncSession
+) -> None:
+    proposed = await import_roadmap(client, auth_headers, project, submit=True)
+    planned = step_of(await get(client, auth_headers, proposed["id"]), "S1")["tasks"]
+    assert [(t["hydration_key"], t["task_id"]) for t in planned] == [("t1", None), ("t2", None)]
+    assert await _task_count(db_session, project) == 0
+
+    approved = await transition(client, auth_headers, proposed, "approve", hydrate=True)
+    assert approved.status_code == 200, approved.text
+    step = step_of(await get(client, auth_headers, proposed["id"]), "S1")
+    linked = {link["hydration_key"]: link["task_id"] for link in step["linked_tasks"]}
+    assert [t["task_id"] for t in step["tasks"]] == [linked["t1"], linked["t2"]]
+    assert await _task_count(db_session, project) == 2
+
+
+async def test_activate_hydrates_once_and_a_later_apply_reuses(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, db_session: AsyncSession
+) -> None:
+    roadmap = await import_roadmap(client, auth_headers, project)
+    activated = await transition(client, auth_headers, roadmap, "activate", hydrate=True)
+    assert activated.status_code == 200, activated.text
+    roadmap = activated.json()
+    assert await _task_count(db_session, project) == 2
+    applied = await client.post(
+        f"/api/v1/roadmaps/{roadmap['id']}/hydration/apply",
+        headers=auth_headers,
+        json={"expected_version": roadmap["version"]},
+    )
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["counts"]["create"] == 0
+    assert await _task_count(db_session, project) == 2
+
+
+async def test_hydrate_false_keeps_the_legacy_two_step_flow(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, db_session: AsyncSession
+) -> None:
+    roadmap = await import_roadmap(client, auth_headers, project)
+    response = await client.post(
+        f"/api/v1/roadmaps/{roadmap['id']}/transitions",
+        headers=auth_headers,
+        json={"transition": "activate", "expected_version": roadmap["version"], "hydrate": False},
+    )
+    assert response.status_code == 200, response.text
+    assert await _task_count(db_session, project) == 0
+
+
+async def test_reject_and_archive_create_no_task(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel, db_session: AsyncSession
+) -> None:
+    proposed = await import_roadmap(client, auth_headers, project, submit=True)
+    rejected = await transition(client, auth_headers, proposed, "reject", "no")
+    assert rejected.status_code == 200, rejected.text
+    draft = await import_roadmap(client, auth_headers, project)
+    archived = await transition(client, auth_headers, draft, "archive")
+    assert archived.status_code == 200, archived.text
+    assert await _task_count(db_session, project) == 0
+
+
+async def test_hydration_failure_cancels_the_validation(
+    client: AsyncClient,
+    auth_headers: Headers,
+    project: ProjectModel,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi import HTTPException
+    from studio_api.services import tasks as tasks_service
+
+    real_add = tasks_service.add_task
+    calls = 0
+
+    async def flaky(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise HTTPException(status_code=503, detail="boom")
+        return await real_add(*args, **kwargs)
+
+    proposed = await import_roadmap(client, auth_headers, project, submit=True)
+    monkeypatch.setattr(tasks_service, "add_task", flaky)
+    failed = await transition(client, auth_headers, proposed, "approve", hydrate=True)
+    assert failed.status_code == 503
+    await db_session.rollback()  # the shared test session stands in for the request one
+    await db_session.refresh(project)
+    monkeypatch.setattr(tasks_service, "add_task", real_add)
+
+    current = await get(client, auth_headers, proposed["id"])
+    assert current["status"] == "proposed" and current["version"] == proposed["version"]
+    assert await _task_count(db_session, project) == 0
+    retried = await transition(client, auth_headers, proposed, "approve", hydrate=True)
+    assert retried.status_code == 200, retried.text
+    assert await _task_count(db_session, project) == 2
+
+
+async def test_tasks_expose_roadmap_refs_and_filters(
+    client: AsyncClient, auth_headers: Headers, project: ProjectModel
+) -> None:
+    roadmap = await active_roadmap(client, auth_headers, project)
+    rid = roadmap["id"]
+    linked_id = await make_task(client, auth_headers, project)
+    free_id = await make_task(client, auth_headers, project)
+    link = await client.post(
+        f"/api/v1/roadmaps/{rid}/steps/S1/links", headers=auth_headers, json={"task_id": linked_id}
+    )
+    assert link.status_code == 201
+
+    def ids(response: Any) -> set[str]:
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()}
+
+    pid = {"project_id": str(project.id)}
+    listing = await client.get("/api/v1/tasks", headers=auth_headers, params=pid)
+    by_id = {t["id"]: t for t in listing.json()}
+    assert by_id[linked_id]["roadmap_refs"] == [
+        {"roadmap_id": rid, "step_key": "S1", "roadmap_status": "active"}
+    ]
+    assert by_id[free_id]["roadmap_refs"] == []
+
+    only_linked = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "linked": "true"}
+    )
+    assert ids(only_linked) == {linked_id}
+    only_free = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "linked": "false"}
+    )
+    assert linked_id not in ids(only_free) and free_id in ids(only_free)
+    by_roadmap = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "roadmap_id": rid}
+    )
+    assert ids(by_roadmap) == {linked_id}
+    other = await client.get(
+        "/api/v1/tasks", headers=auth_headers, params={**pid, "roadmap_id": str(uuid.uuid4())}
+    )
+    assert ids(other) == set()
+
+    one = await client.get(f"/api/v1/tasks/{linked_id}", headers=auth_headers)
+    assert one.json()["roadmap_refs"][0]["step_key"] == "S1"

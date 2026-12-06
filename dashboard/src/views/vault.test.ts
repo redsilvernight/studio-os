@@ -10,11 +10,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   canDecideVaultNote,
+  parseVaultAnchor,
   sortVaultNotes,
   VAULT_SORT_LABEL,
   VAULT_STATUS_LABEL,
+  VAULT_SUBTITLE,
   VAULT_TREE_LIMIT,
   VAULT_TYPE_LABEL,
+  vaultDecideDialogHtml,
   vaultDecisionActionsHtml,
   vaultDetailHtml,
   vaultExcerpt,
@@ -90,11 +93,12 @@ const blank: VaultListState = {
 
 /* ---------------- Liste : portée, recherche, filtres ---------------- */
 
-describe("vaultPageHtml (page #/vault)", () => {
+describe("vaultPageHtml (page #/connaissances/notes)", () => {
   it("bascule entre les portées studio et projet", () => {
     const studio = vaultPageHtml(blank, [], [], { searching: false });
-    expect(studio).toContain('data-vault-scope="studio" aria-pressed="true"');
-    expect(studio).toContain('data-vault-scope="project" aria-pressed="false"');
+    expect(studio).toContain('data-vault-scope="studio" checked');
+    expect(studio).not.toContain('data-vault-scope="project" checked');
+    expect(studio).toContain("Pour tout le studio");
     expect(studio).not.toContain('id="vault-project"');
 
     const project = vaultPageHtml({ ...blank, scope: "project", projectId: PROJECT_ID }, [{ id: PROJECT_ID, name: "Studi'os" } as never], [], {
@@ -102,14 +106,14 @@ describe("vaultPageHtml (page #/vault)", () => {
     });
     expect(project).toContain('id="vault-project"');
     expect(project).toContain("Studi'os");
-    expect(project).toContain('data-vault-scope="project" aria-pressed="true"');
+    expect(project).toContain('data-vault-scope="project" checked');
   });
 
   it("filtre par type et par statut avec les libellés français réels", () => {
     const html = vaultPageHtml(blank, [], [], { searching: false });
     for (const label of Object.values(VAULT_TYPE_LABEL)) expect(html).toContain(label);
     for (const label of Object.values(VAULT_STATUS_LABEL)) expect(html).toContain(label);
-    expect(html).toContain('id="vault-type"');
+    expect(html).toContain('data-vault-type="all" aria-pressed="true"');
     expect(html).toContain('id="vault-status"');
     expect(html).toContain('id="vault-query"');
     expect(html).toContain('id="vault-reset"');
@@ -122,7 +126,7 @@ describe("vaultPageHtml (page #/vault)", () => {
       [],
       { searching: false },
     );
-    expect(html).toContain('<option value="rule" selected>');
+    expect(html).toContain('data-vault-type="rule" aria-pressed="true"');
     expect(html).toContain('<option value="proposed" selected>');
   });
 
@@ -137,9 +141,47 @@ describe("vaultPageHtml (page #/vault)", () => {
 
   it("annonce les résultats et la troncature quand une recherche court", () => {
     const html = vaultPageHtml(blank, [], [summary()], { searching: true, truncated: true, total: 12 });
-    expect(html).toContain("12 résultats");
+    expect(html).toContain("sur 12");
     expect(html).toContain("liste tronquée");
     expect(html).toContain("recherche serveur");
+  });
+
+  it("affiche un sous-titre qui ne prétend pas que tout est validé", () => {
+    expect(VAULT_SUBTITLE).not.toMatch(/validée/i);
+    expect(vaultPageHtml(blank, [], [], { searching: false })).toContain(VAULT_SUBTITLE);
+  });
+
+  it("annonce la suite au lieu de tronquer silencieusement à 50", () => {
+    const more = vaultPageHtml(blank, [], [summary()], { searching: false, hasMore: true });
+    expect(more).toContain("Afficher la suite");
+    expect(more).toContain("suite disponible");
+    expect(more).not.toContain("fin de la liste");
+    const end = vaultPageHtml(blank, [], [summary()], { searching: false, hasMore: false });
+    expect(end).toContain("fin de la liste");
+    expect(end).not.toContain("Afficher la suite");
+    const searchMore = vaultPageHtml(blank, [], [summary()], {
+      searching: true,
+      truncated: true,
+      total: 112,
+      hasMore: true,
+    });
+    expect(searchMore).toContain("sur 112");
+    expect(searchMore).toContain("Afficher la suite");
+  });
+
+  it("annonce la troncature même sans total serveur (recherche sans total)", () => {
+    const html = vaultListHtml([summary()], { searching: true, truncated: true, hasMore: true });
+    expect(html).toContain("liste tronquée");
+    expect(html).toContain("Afficher la suite");
+    expect(html).not.toContain("fin de la liste");
+  });
+
+  it("dit que le filtre de type porte sur les notes chargées (arbre sans filtre serveur)", () => {
+    const html = vaultPageHtml({ ...blank, noteType: "decision" }, [], [summary()], {
+      searching: false,
+      hasMore: false,
+    });
+    expect(html).toContain("Filtre de type");
   });
 
   it("distingue « aucun résultat » d'une portée vide", () => {
@@ -149,15 +191,15 @@ describe("vaultPageHtml (page #/vault)", () => {
 
   it("affiche l'échec de chargement sans laisser une liste vide silencieuse", () => {
     const html = vaultPageHtml(blank, [], [], { searching: false, error: "HTTP 503" });
-    expect(html).toContain("Vault indisponible.");
+    expect(html).toContain("Notes indisponibles.");
     expect(html).toContain("HTTP 503");
   });
 });
 
 describe("vaultItemHtml / vaultListHtml", () => {
   it("relie la note et montre portée, type, statut et version", () => {
-    const html = vaultItemHtml(summary());
-    expect(html).toContain(`href="#/vault/${NOTE_ID}"`);
+    const html = vaultItemHtml(summary(), undefined, true);
+    expect(html).toContain(`href="#/connaissances/notes/${NOTE_ID}"`);
     expect(html).toContain("Stratégie de cache");
     expect(html).toContain("cache-strategy");
     expect(html).toContain("DEC-001");
@@ -169,6 +211,14 @@ describe("vaultItemHtml / vaultListHtml", () => {
 
   it("retombe sur le slug quand le titre est vide", () => {
     expect(vaultItemHtml(summary({ title: "   " }))).toContain("cache-strategy");
+  });
+
+  it("range slug et version en détails techniques (Expert), titre et résumé d'abord", () => {
+    expect(vaultItemHtml(summary())).not.toContain("Détails techniques");
+    const html = vaultItemHtml(summary(), undefined, true);
+    expect(html.indexOf("Stratégie de cache")).toBeLessThan(html.indexOf("Détails techniques"));
+    expect(html).toContain("Détails techniques");
+    expect(html).toContain("cache-strategy");
   });
 
   it("étiquette une note de projet « Projet »", () => {
@@ -252,9 +302,26 @@ describe("vaultDetailHtml", () => {
   });
 
   it("montre liens et ancres", () => {
-    expect(html).toContain('href="#/vault/33333333-3333-4333-8333-333333333333"');
+    expect(html).toContain('href="#/connaissances/notes/33333333-3333-4333-8333-333333333333"');
     expect(html).toContain("src/cache.ts");
     expect(html).toContain("Renvoie vers");
+  });
+
+  it("affiche les liens par leur titre, jamais par leur UUID", () => {
+    expect(html).not.toContain("<code class=\"mono\">33333333-3333-4333-8333-333333333333</code>");
+    expect(html).toContain("Note liée");
+  });
+
+  it("rend les ancres cliquables sans préfixe brut", () => {
+    const tasks = vaultDetailHtml(
+      note({ links: [], anchors: ["task:44444444-4444-4444-4444-444444444444", "path:docs/guide.md", "  "] }),
+      null,
+    );
+    expect(tasks).toContain('href="#/taches/44444444-4444-4444-4444-444444444444"');
+    expect(tasks).toContain("Fichier lié");
+    expect(tasks).toContain("docs/guide.md");
+    expect(tasks).not.toContain("task:4444");
+    expect(tasks).not.toContain("path:docs");
   });
 
   it("annonce l'absence de liens et d'ancres", () => {
@@ -269,12 +336,58 @@ describe("vaultDetailHtml", () => {
     expect(html).toContain("cache, redis");
   });
 
+  it("dit « Notes » sur la fiche pleine page, jamais « Vault »", () => {
+    expect(html).toContain("Notes / Studio");
+    expect(html).toContain("← Retour aux notes");
+    expect(html).not.toContain("Vault /");
+    expect(html).not.toContain("Retour au vault");
+  });
+
   it("gère une note sans tags sans casser", () => {
     expect(vaultDetailHtml(note({ tags: undefined }), null)).toContain("Mots-clés");
   });
 });
 
 /* ---------------- Décision : proposed seulement, selon le rôle ---------------- */
+
+describe("parseVaultAnchor", () => {
+  it("retire les préfixes task: et path:", () => {
+    expect(parseVaultAnchor("task:abc")).toEqual({ kind: "task", taskId: "abc" });
+    expect(parseVaultAnchor("path:docs/guide.md")).toEqual({ kind: "path", path: "docs/guide.md" });
+    expect(parseVaultAnchor("docs/guide.md")).toEqual({ kind: "path", path: "docs/guide.md" });
+    expect(parseVaultAnchor("  ")).toBeNull();
+    expect(parseVaultAnchor("task:")).toBeNull();
+  });
+});
+
+describe("vaultDecideDialogHtml", () => {
+  const dialogs = vaultDecideDialogHtml(note({ status: "proposed" }));
+
+  it("n'utilise jamais de popup native (ni alert ni confirm)", () => {
+    for (const name of ["vault.ts", "vaultAtlas.ts"]) {
+      const source = readFileSync(join(process.cwd(), "src/views", name), "utf8");
+      expect(source).not.toContain("window.confirm");
+      expect(source).not.toContain("window.alert");
+      expect(source.match(/[^_-]confirm\(/g) ?? []).toEqual([]);
+      expect(source.match(/[^_-]alert\(/g) ?? []).toEqual([]);
+    }
+    expect(dialogs).not.toContain("confirm(");
+  });
+
+  it("annonce que Refuser archive avant de le faire, sans popup native", () => {
+    expect(dialogs).toContain("Refuser archive la note");
+    expect(dialogs).toContain("notes archivées");
+    expect(dialogs).toContain('role="dialog"');
+    expect(dialogs).toContain("Motif (facultatif)");
+    expect(dialogs).toContain('id="vault-reject-motif"');
+  });
+
+  it("demande aussi une confirmation pour Valider", () => {
+    expect(dialogs).toContain("Valider cette note ?");
+    expect(dialogs).toContain('data-vault-confirm="accept"');
+    expect(dialogs).toContain('data-vault-confirm="reject"');
+  });
+});
 
 describe("canDecideVaultNote", () => {
   it("ne tranche qu'une note proposée", () => {

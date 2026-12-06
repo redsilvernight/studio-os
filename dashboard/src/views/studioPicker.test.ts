@@ -4,7 +4,7 @@
  * Chaque état de la maquette a son assertion : structure, libellés et
  * accessibilité. Les rendus sont purs (chaînes HTML) : aucun réseau ici.
  */
-import { describe, expect, it } from "vitest";
+import { vi, describe, expect, it } from "vitest";
 import { parseRoute } from "../router";
 import {
   studioChoiceHtml,
@@ -82,7 +82,10 @@ describe("N1 · état « créer »", () => {
     expect(html).toContain("Nom du studio");
     expect(html).toContain("Propriétaire");
     expect(html).toContain("Vous pourrez transférer la propriété plus tard.");
-    expect(html).toContain("slug: atelier-phare · plan initial: free");
+    expect(html).not.toContain("slug:"); // mode Simple : aucun mot technique
+    vi.stubGlobal("localStorage", { getItem: () => "expert" });
+    expect(studioCreateFormHtml({ initialName: "Atelier Phare" })).toContain("slug: atelier-phare · plan initial: free");
+    vi.unstubAllGlobals();
     expect(html).toContain("Créer le studio");
     expect(html).toContain("Annuler");
   });

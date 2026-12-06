@@ -91,6 +91,24 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
     return True
 
 
+def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """Related tasks lose their links before the requested task does."""
+    holders = [*reversed(context.get("related_tasks") or []), context.get("task")]
+    for holder in holders:
+        if not holder or not holder.get("links"):
+            continue
+        holder["links"].pop()
+        if not holder["links"]:
+            holder.pop("links")
+        returned = context.setdefault("returned", {})
+        returned["task_links"] = max(returned.get("task_links", 0) - 1, 0)
+        omitted = context.setdefault("omitted_for_budget", {})
+        omitted["task_links"] = omitted.get("task_links", 0) + 1
+        _count(payload, "task_links")
+        return True
+    return False
+
+
 def _drop_context_key(payload: dict[str, Any], context: dict[str, Any], key: str) -> bool:
     if context.get(key) is None:
         return False
@@ -123,10 +141,12 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("notes"),
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
+        lambda: _evict_task_link(payload, context),
         ctx("related_tasks"),
         ctx("decisions"),
         lambda: _evict_list(payload, payload, "candidates"),
         ctx("claims"),
+        ctx("other_active_roadmaps"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         trim_sync_block(payload, payload.get("sync")),
         lambda: _shorten(context.get("task"), "description"),
@@ -159,6 +179,14 @@ def _minimal_start_work(payload: dict[str, Any]) -> dict[str, Any]:
     return minimal
 
 
+def _roadmap_reference(position: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "roadmap_id": position.get("roadmap_id"),
+        "title": (position.get("title") or "")[:_TEXT_FLOOR],
+        "current_step_key": position.get("current_step_key"),
+    }
+
+
 def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
     payload = dict(result)
     active: dict[str, Any] | None = payload.get("active")
@@ -171,6 +199,17 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         payload["omitted_for_budget"] = payload.get("omitted_for_budget", 0) + 1
         return True
 
+    def reference_other_active() -> bool:
+        # Another active roadmap is reduced to a reference, never removed: the
+        # answer must not look like the project had a single plan.
+        others = payload.get("other_active") or []
+        for index in range(len(others) - 1, -1, -1):
+            if "progress" in others[index]:
+                others[index] = _roadmap_reference(others[index])
+                _count(payload, "other_active_detail")
+                return True
+        return False
+
     def shorten_step_text() -> bool:
         if active is None:
             return False
@@ -181,6 +220,7 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
 
     steps: list[Callable[[], bool]] = [
         lambda: _evict_list(payload, payload, "pending_proposals"),
+        reference_other_active,
         evict_roadmap,
         lambda: _evict_list(payload, active, "upcoming_steps"),
         lambda: _evict_list(payload, current, "acceptance_criteria"),
@@ -200,6 +240,14 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ),
         "draft_pending": payload.get("draft_pending", 0),
         "pending_proposals": [],
+        **(
+            {
+                "active_count": payload["active_count"],
+                "other_active": [_roadmap_reference(o) for o in payload["other_active"]],
+            }
+            if "active_count" in payload
+            else {}
+        ),
         "omitted_for_budget": payload.get("omitted_for_budget", 0),
         "trimmed_for_budget": {**payload.get("trimmed_for_budget", {}), "active": 1},
     }

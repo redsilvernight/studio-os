@@ -1,3 +1,168 @@
+.workspace-head {
+  display: grid;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+.workspace-crumb {
+  margin: 0;
+}
+
+.workspace-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.workspace-title-row h1 {
+  margin: 0;
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin-left: auto;
+}
+
+.workspace-more {
+  position: relative;
+}
+
+.workspace-more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.workspace-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.workspace-more-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--ds-z-tooltip);
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 12rem;
+  margin-top: var(--ds-space-1);
+  padding: var(--ds-space-2);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-md);
+}
+
+.workspace-more-list a {
+  display: block;
+  padding: var(--ds-space-1) var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
+  white-space: nowrap;
+}
+
+.workspace-more-list a:hover {
+  background: var(--ds-action-soft);
+}
+
+.workspace-more .ds-tech {
+  margin: var(--ds-space-2);
+}
+
+/* Résumé en deux colonnes (maquette Atelier) : une colonne sous 1024 px. */
+.workspace-overview {
+  grid-template-columns: 1fr;
+}
+
+.workspace-col-main,
+.workspace-col-side {
+  display: grid;
+  gap: var(--ds-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .workspace-overview {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* Carte violette « Où on en est » : encre du Design System sur action. */
+.workspace-where {
+  display: grid;
+  gap: var(--ds-space-3);
+  align-content: start;
+  padding: var(--ds-space-5);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-action);
+  color: var(--ds-action-ink);
+  box-shadow: var(--ds-shadow-sm);
+  overflow-wrap: anywhere;
+}
+
+.workspace-where h2 {
+  margin: 0;
+  color: inherit;
+}
+
+.workspace-where .ds-hero-eyebrow {
+  margin: 0;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.workspace-where-sub {
+  margin: 0;
+  opacity: 0.9;
+}
+
+.workspace-where .ds-progress-label {
+  color: inherit;
+}
+
+.workspace-where progress {
+  width: 100%;
+}
+
+.workspace-where-open {
+  justify-self: start;
+  background: var(--ds-surface);
+  border-color: transparent;
+  color: var(--ds-text);
+}
+
+.workspace-usage-compact .workspace-usage-value {
+  margin: 0;
+  font-size: var(--ds-text-xl);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.workspace-overview > .workspace-usage-wide {
+  grid-column: 1 / -1;
+}
+
+/* Hauteur réservée : les blocs asynchrones ne décalent pas le Résumé. */
+.workspace-summary-slot {
+  min-height: 11rem;
+}
+
+.workspace-blocker--warning {
+  border-inline-start: 3px solid var(--ds-warning);
+  padding-inline-start: var(--ds-space-3);
+}
+
+.workspace-blocker--info {
+  border-inline-start: 3px solid var(--ds-info);
+  padding-inline-start: var(--ds-space-3);
+}
+
 .workspace-summary-card {
   min-width: 0;
   padding: var(--ds-space-5);
@@ -58,4 +223,46 @@
   .tasks-actions > .ds-btn {
     width: 100%;
   }
+}
+
+/* Maquette 22 : le fil « Projets › » de l’n-tête remplace le fil global. */
+body:has(.workspace-crumb) #breadcrumb-slot {
+  display: none;
+}
+
+/* Fiche 48 : Détail et Abonnements côte à côte sur grand écran. */
+@media (min-width: 1200px) {
+  .workspace-usage-wide [data-usage] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    column-gap: var(--ds-space-4);
+    align-items: start;
+  }
+
+  .workspace-usage-wide [data-usage-body] {
+    display: contents;
+  }
+
+  .workspace-usage-wide [data-usage] > *,
+  .workspace-usage-wide [data-usage-body] > * {
+    grid-column: 1 / -1;
+  }
+
+  .workspace-usage-wide [data-usage-body] > .usage-detail {
+    grid-column: 1;
+  }
+
+  .workspace-usage-wide [data-usage] > [data-usage-subscriptions] {
+    grid-column: 2;
+    margin-top: var(--ds-space-4);
+  }
+
+  .workspace-usage-wide [data-usage-body] > details {
+    order: 1;
+  }
+}
+
+/* Fiche 22 : « À débloquer » reçoit la coordination après coup — hauteur réservée pour trois lignes. */
+[data-hero-blockers] {
+  min-height: 10rem;
 }

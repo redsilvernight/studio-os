@@ -44,7 +44,7 @@ Realtime et `TECH/04_AUTH_SYNC_CONTRACT.md` section Autorisation.
 ## Types
 project.created
 
-task.created, task.started, task.updated, task.blocked, task.completed
+task.created, task.started, task.updated, task.blocked, task.completed, task.linked, task.unlinked
 
 session.started, session.ended
 
@@ -72,11 +72,14 @@ transfer.created, transfer.uploading, transfer.ready, transfer.downloaded, trans
 
 library.version.created, library.version.activated, library.resource.deprecated, library.lock.set, library.lock.released
 
-roadmap.created, roadmap.updated, roadmap.proposed, roadmap.approved, roadmap.changes_requested, roadmap.rejected, roadmap.activated, roadmap.completed, roadmap.archived, roadmap.hydrated
+roadmap.created, roadmap.updated, roadmap.proposed, roadmap.approved, roadmap.changes_requested, roadmap.rejected, roadmap.activated, roadmap.completed, roadmap.archived, roadmap.hydrated, roadmap.assigned
+
+`roadmap.assigned` (additif, T5) : `payload` = `roadmap_id`, `revision_no`, `status`,
+`assignee_user_id` (`null` = attribution retiree).
 
 marketing.candidate.created, marketing.post.published
 
-coordination.heads_up, coordination.question, coordination.blocked_by, coordination.handoff (C3, additif, DEC-0157) — signaux inter-sessions ; emis uniquement par `POST /api/v1/coordination` / `studio_coordinate` (le chemin generique `POST /events` les refuse : `422 coordination_reserved`). Cible `task_id` (colonne de l'event), payload : `intent`, `task_id`, `from_session_id`, `text` (<= 280), `refs{task_ids,decision_ids,paths}`, `session_id?`, `in_reply_to?`. Lecture uniquement via `studio_sync`.
+coordination.heads_up, coordination.question, coordination.blocked_by, coordination.handoff (C3, additif, DEC-0157) — signaux inter-sessions ; emis uniquement par `POST /api/v1/coordination` / `studio_coordinate` (le chemin generique `POST /events` les refuse : `422 coordination_reserved`). Cible `task_id` (colonne de l'event), payload : `intent`, `task_id`, `from_session_id`, `text` (<= 280), `refs{task_ids,decision_ids,paths}`, `session_id?`, `in_reply_to?`. Lecture uniquement via `studio_sync`. Reponse humaine : `POST /api/v1/coordination/reply` emet un `coordination.heads_up` d'acteur `user`, sans `from_session_id`, avec `in_reply_to`.
 
 ## Emission serveur GitHub/Producer (etape 9.1, DEC-0059)
 
@@ -127,8 +130,18 @@ documentees (ignorables) : `roadmap_id`, `revision_no`, `status`,
 `transition`, `scope` (`roadmap|revision`, sur `proposed` depuis P8 — proposition
 de revision — et sur `approved`/`changes_requested`/`rejected`), `base_revision_no`,
 `comment` (sur les decisions de relecture) ; `roadmap.hydrated` -> `counts`
-(`create`/`reuse`/`skip`). Aucun couplage au Git Watcher : la progression se lit dans les
+(`create`/`reuse`/`skip`). Apres `approve`/`activate`, `roadmap.hydrated`
+suit `roadmap.approved|activated` dans la meme transaction (emis seulement si `create` > 0). Aucun couplage au Git Watcher : la progression se lit dans les
 Tasks, jamais dans `task.*`/`project.created` (`project.created` declare mais non emis).
+
+## Liens entre taches (additif)
+`task.linked` (creation) et `task.unlinked` (suppression) : payload
+`from_task_id`, `to_task_id`, `kind` (`follows|related`), plus `status` et
+`version` de la tache visee ; `task_id` = tache sur laquelle l'operation a ete
+appelee (pour `related`, elle peut etre `to_task_id`). Un rejeu sans changement
+n'emet rien. Compatibilite : `EventType` est un enum ferme, un `studio-client`
+anterieur rejette une page d'evenements contenant ces types ; mettre a jour
+client et daemon avec le serveur, avant la premiere creation de lien.
 
 ## Emission serveur Tasks
 Les ecritures de Task (HTTP et MCP, meme service) emettent leur evenement dans

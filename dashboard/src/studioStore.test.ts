@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getActiveStudio,
   getStudios,
+  forgetStudioChoice,
   resetStudioStoreForTests,
   selectStudio,
   setStudios,
   STUDIO_CHANGE_EVENT,
   subscribeStudios,
 } from "./studioStore";
-import type { Studio } from "./studiosApi";
+import { getActiveStudioId, setActiveStudioId } from "./studioContext";
+import { SINGLE_STUDIO_FALLBACK, type Studio } from "./studiosApi";
 
 const A: Studio = { id: "a", name: "Atelier Phare", slug: "phare", plan: "Gratuit", status: "active", role: "owner" };
 const B: Studio = { id: "b", name: "Binaweb", slug: "bina", plan: "Pro", status: "active", role: "member" };
@@ -53,5 +55,32 @@ describe("studioStore", () => {
     window.localStorage.setItem("studios.selected", "b");
     setStudios([A, B]);
     expect(getActiveStudio()).toEqual(B);
+  });
+});
+
+describe("sélection unique", () => {
+  it("follows the studio chosen by a page and writes it for requests", () => {
+    setStudios([A, B]);
+    expect(getActiveStudioId()).toBe("a");
+    setActiveStudioId("b");
+    expect(getActiveStudio()).toEqual(B);
+    selectStudio("a");
+    expect(getActiveStudioId()).toBe("a");
+  });
+
+  it("drops a stale id and never sends the local fallback", () => {
+    setActiveStudioId("disparu");
+    setStudios([A, B]);
+    expect(getActiveStudioId()).toBe("a");
+    setStudios([SINGLE_STUDIO_FALLBACK]);
+    expect(getActiveStudioId()).toBeNull();
+  });
+});
+
+describe("forgetStudioChoice", () => {
+  it("forgets the studio so the next login asks again", () => {
+    setActiveStudioId("studio-a");
+    forgetStudioChoice();
+    expect(getActiveStudioId()).toBeNull();
   });
 });

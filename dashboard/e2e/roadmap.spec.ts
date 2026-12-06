@@ -9,6 +9,7 @@ const roadmapFixtureProjectIds = {
   proposed: "fixture-proposed-roadmap",
   active: "fixture-active-roadmap",
   large: "fixture-large-roadmap",
+  several: "fixture-several-roadmaps",
 } as const;
 
 function project(id: string) {
@@ -31,8 +32,14 @@ interface OpenOptions {
   role?: string;
 }
 
+/** Lifecycle, import and export live in the header "Plus" menu (details). */
+async function openMoreMenu(page: Page): Promise<void> {
+  const more = page.locator("[data-roadmap-more]");
+  if ((await more.getAttribute("open")) === null) await more.locator("summary").click();
+}
+
 async function openRoadmap(page: Page, projectId: string, options: OpenOptions = {}): Promise<void> {
-  await login(page, "#/projects", newCaptured(), options.role === undefined ? {} : { role: options.role });
+  await login(page, "#/projets", newCaptured(), options.role === undefined ? {} : { role: options.role });
   await page.route(new RegExp(`/api/v1/projects/${projectId}/state$`), (route) =>
     route.fulfill({
       status: 200,
@@ -129,6 +136,10 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
         phases: phases11,
       },
     ],
+    [roadmapFixtureProjectIds.several, makeRoadmap(roadmapFixtureProjectIds.several, "r-gameplay", "active", { title: "Plan gameplay" })],
+  ]);
+  const siblings = new Map<string, ApiRoadmap[]>([
+    [roadmapFixtureProjectIds.several, [makeRoadmap(roadmapFixtureProjectIds.several, "r-audio", "active", { title: "Plan audio" })]],
   ]);
   const summaryOf = (roadmap: ApiRoadmap): Record<string, unknown> => ({
     id: roadmap.id,
@@ -145,12 +156,12 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
     return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(roadmap === undefined ? [] : [summaryOf(roadmap)]),
+      body: JSON.stringify(roadmap === undefined ? [] : [roadmap, ...(siblings.get(projectId) ?? [])].map(summaryOf)),
     });
   });
   await page.route(new RegExp("/api/v1/roadmaps/[^/]+$"), (route) => {
     const roadmapId = route.request().url().split("/").pop() ?? "";
-    const found = [...served.values()].find((roadmap) => roadmap.id === roadmapId) ?? null;
+    const found = [...served.values(), ...[...siblings.values()].flat()].find((roadmap) => roadmap.id === roadmapId) ?? null;
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(found) });
   });
   await page.route(new RegExp("/api/v1/roadmaps/import"), async (route) => {
@@ -227,16 +238,16 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
     served.set(projectId, updated);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(updated) });
   });
-  await go(page, `#/projects/${projectId}/roadmap`);
+  await go(page, `#/projets/${projectId}/plan`);
   await expect(page.locator("#workspace-panel")).toBeVisible();
 }
 
 test.describe("Roadmap workspace", () => {
   test("Exécution par défaut : étape courante visible, Plan à un clic", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.active);
-    await expect(page.getByRole("tab", { name: "Roadmap" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("[data-ws-tab=roadmap]")).toHaveAttribute("aria-current", "page");
     await expect(page.locator(".roadmap-fixture-note")).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "Exécution", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "En cours", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".roadmap-phase-strip")).toBeVisible();
     await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toBeVisible();
     await expect(page.locator("[data-current-step]")).toBeVisible();
@@ -244,40 +255,49 @@ test.describe("Roadmap workspace", () => {
     await expect(page.getByRole("heading", { name: /Bloquées ou en attente/ })).toBeVisible();
     await page.getByRole("button", { name: /Sons/ }).first().click();
     await expect(page.getByRole("complementary", { name: /Détail de l'étape Sons/ }).getByRole("heading", { name: "Critères d'acceptation" })).toBeVisible();
-    await page.getByRole("tab", { name: "Plan" }).click();
+    await page.locator("button[data-mode=plan]").click();
     await expect(page.getByRole("heading", { name: "Prototype" })).toBeVisible();
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
+  });
+
+  test("plusieurs plans actifs : liste, sélection au clavier et scan axe", async ({ page }) => {
+    await openRoadmap(page, roadmapFixtureProjectIds.several);
+    const plans = page.getByRole("group", { name: "Choisir un plan" });
+    await expect(plans.getByRole("button")).toHaveCount(2);
+    const audio = plans.getByRole("button", { name: /Plan audio/ });
+    await audio.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/plan\/r-audio$/);
+    await expect(page.getByRole("group", { name: "Choisir un plan" }).getByRole("button", { name: /Plan audio/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toHaveCount(1);
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
   });
 
   test("projet sans roadmap reste complet et non alarmant", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.noRoadmap);
-    await expect(page.getByText("Ce projet fonctionne sans roadmap")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Créer une roadmap" })).toBeVisible();
+    await expect(page.getByText("Ce projet fonctionne sans plan")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Créer un plan" })).toBeVisible();
     await expect(page.locator("#workspace-panel [role=alert]")).toHaveCount(0);
   });
 
   test("proposition : résumé puis approbation locale explicite", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.proposed);
+    await openRoadmap(page, roadmapFixtureProjectIds.proposed, { role: "admin" });
     await expect(page.getByText("Modifications proposées")).toBeVisible();
     await expect(page.getByText("Tâches prévues")).toBeVisible();
-    await page.getByRole("button", { name: "Approuver" }).click();
+    await page.getByRole("button", { name: /^Valider/ }).click();
     await expect(page.locator("span.ds-badge", { hasText: "Active" })).toBeVisible();
-    await expect(page.getByText("Décision enregistrée.")).toBeVisible();
-  });
-
-  test("approbation bloquée par une autre roadmap active : erreur visible, statut inchangé", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.proposed, { transitionFailure: { approve: "active_roadmap_exists" } });
-    await page.getByRole("button", { name: "Approuver" }).click();
-    await expect(page.locator("[data-review-error] [role=alert]")).toContainText("déjà active");
-    await expect(page.locator("span.ds-badge", { hasText: "À examiner" })).toBeVisible();
+    await expect(page.getByText(/Plan activé/)).toBeVisible();
   });
 
   test("cycle de vie : clôturer puis rouvrir avec motif obligatoire", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.active, { role: "admin" });
+    await openMoreMenu(page);
     await page.getByRole("button", { name: "Clôturer ce plan", exact: true }).click();
     await page.getByRole("button", { name: "Confirmer : Clôturer ce plan" }).click();
     await expect(page.locator(".roadmap-title-line .ds-badge")).toHaveText("Terminée");
+    await openMoreMenu(page);
     await page.getByRole("button", { name: "Rouvrir ce plan", exact: true }).click();
     await page.getByRole("button", { name: "Confirmer : Rouvrir ce plan" }).click();
     await expect(page.getByText("Motif requis.")).toBeVisible();
@@ -288,6 +308,7 @@ test.describe("Roadmap workspace", () => {
 
   test("cycle de vie : un 409 de clôture reste affiché", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.active, { role: "developer", transitionFailure: { complete: "invalid_state" } });
+    await openMoreMenu(page);
     await page.getByRole("button", { name: "Clôturer ce plan", exact: true }).click();
     await page.getByRole("button", { name: "Confirmer : Clôturer ce plan" }).click();
     await expect(page.locator("[data-lifecycle-error] [role=alert]")).toContainText("pas possible dans l'état actuel");
@@ -295,16 +316,16 @@ test.describe("Roadmap workspace", () => {
   });
 
   test("proposition de révision IA : diff, commentaire obligatoire, décision", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.active);
+    await openRoadmap(page, roadmapFixtureProjectIds.active, { role: "admin" });
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await expect(page.getByText("Clarifier les sons")).toBeVisible();
     await expect(page.getByText("Modifications proposées")).toBeVisible();
-    await page.getByRole("button", { name: "Demander des changements" }).click();
-    await expect(page.getByText("Commentaire requis")).toBeVisible();
+    await page.getByRole("button", { name: "Demander des retouches" }).click();
+    await expect(page.getByText(/Écrivez un motif avant de demander des retouches/)).toBeVisible();
     await page.locator("[data-proposal-comment]").fill("Pas encore prêt");
-    await page.getByRole("button", { name: "Demander des changements" }).click();
+    await page.getByRole("button", { name: "Demander des retouches" }).click();
     await expect(page.locator(".roadmap-proposal-review")).toHaveCount(0);
-    await expect(page.getByText("Décision enregistrée.")).toBeVisible();
+    await expect(page.getByText("Retouches demandées.")).toBeVisible();
   });
 
   test("import JSON P1 et export JSON neutre", async ({ page }) => {
@@ -322,6 +343,7 @@ test.describe("Roadmap workspace", () => {
     await page.locator("[data-import-file]").setInputFiles({ name: "roadmap.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) });
     await expect(page.getByRole("heading", { name: "Plan importé" })).toBeVisible();
     const downloadPromise = page.waitForEvent("download");
+    await openMoreMenu(page);
     await page.getByRole("button", { name: "Exporter le plan (JSON)" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("roadmap-plan-importe.json");
@@ -336,6 +358,7 @@ test.describe("Roadmap workspace", () => {
   test("export JSON du grand plan : toutes les phases et étapes", async ({ page }) => {
     await openRoadmap(page, roadmapFixtureProjectIds.large);
     const downloadPromise = page.waitForEvent("download");
+    await openMoreMenu(page);
     await page.getByRole("button", { name: "Exporter le plan (JSON)" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("roadmap-grand-plan.json");
@@ -363,7 +386,7 @@ test.describe("Roadmap workspace", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openRoadmap(page, roadmapFixtureProjectIds.large);
     await expect(page.locator(".roadmap-phase-strip")).toBeVisible();
-    await page.getByRole("tab", { name: "Plan" }).click();
+    await page.locator("button[data-mode=plan]").click();
     await expect(page.locator(".roadmap-timeline h3", { hasText: "Phase 11" })).toBeVisible();
     expect(await globalOverflow(page)).toBe(0);
   });

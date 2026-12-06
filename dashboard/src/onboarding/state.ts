@@ -16,6 +16,8 @@ export type OnboardingStepId =
   | "bienvenue"
   | "connexion"
   | "verification"
+  | "studio"
+  | "inviter"
   | "final"
   | "termine";
 
@@ -33,6 +35,10 @@ export interface OnboardingState {
   workspaceId?: string;
   /** Nom d'affichage du dossier (nom seul, jamais le chemin complet). */
   folderName?: string;
+  /** Studio créé ou choisi aux premiers pas (id, nom, adresse) : aucune donnée secrète. */
+  studioId?: string;
+  studioName?: string;
+  studioSlug?: string;
   completedAt?: string;
 }
 
@@ -79,6 +85,8 @@ function isStepId(value: unknown): value is OnboardingStepId {
     value === "bienvenue" ||
     value === "connexion" ||
     value === "verification" ||
+    value === "studio" ||
+    value === "inviter" ||
     value === "final" ||
     value === "termine"
   );
@@ -105,6 +113,9 @@ export function loadOnboardingState(store: StorageLike | null = storage()): Onbo
       ...(typeof parsed.projectSlug === "string" ? { projectSlug: parsed.projectSlug } : {}),
       ...(typeof parsed.workspaceId === "string" ? { workspaceId: parsed.workspaceId } : {}),
       ...(typeof parsed.folderName === "string" ? { folderName: parsed.folderName } : {}),
+      ...(typeof parsed.studioId === "string" ? { studioId: parsed.studioId } : {}),
+      ...(typeof parsed.studioName === "string" ? { studioName: parsed.studioName } : {}),
+      ...(typeof parsed.studioSlug === "string" ? { studioSlug: parsed.studioSlug } : {}),
       ...(typeof parsed.completedAt === "string" ? { completedAt: parsed.completedAt } : {}),
     };
   } catch {

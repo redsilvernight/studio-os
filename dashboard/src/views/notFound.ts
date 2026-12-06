@@ -1,13 +1,35 @@
 /**
- * Page 404 explicite (UI-2) : remplace le repli silencieux vers
- * l'Accueil. Aucune redirection surprenante, un chemin de retour.
+ * Fiche 16 — page introuvable (UI-2). Aucune redirection surprenante : un
+ * écran centré explique, propose le retour à Aujourd'hui et la recherche.
+ * L'adresse fautive n'apparaît qu'en mode Expert (pas de fuite d'existence,
+ * l'URL brute n'est pas une information grand public).
  */
-import { dsPageHeader, dsStateHtml } from "../ds/ds";
+import { dsSystemState } from "../ds/ds";
+import { loadUiMode } from "../uiMode";
 
-export function notFoundHtml(hash: string): string {
-  return `${dsPageHeader("Page introuvable", "Cette adresse ne correspond à aucune page de Studi'OS.")}${dsStateHtml("notFound", { title: "Page introuvable", message: `« ${hash === "" ? "#/" : hash} » n'existe pas ou a été déplacée.`, action: { label: "Retour à l'Accueil", href: "#/" } })}`;
+const DEFAULT_HASH = "#/";
+
+export function notFoundHtml(hash: string, expert = false): string {
+  const shown = hash === "" ? DEFAULT_HASH : hash;
+  return dsSystemState({
+    tone: "neutral",
+    title: "Cette page n'existe pas",
+    message: "Le lien est peut-être ancien ou la page a été déplacée.",
+    primary: { label: "Retour à Aujourd'hui", href: DEFAULT_HASH },
+    secondary: { label: "Rechercher…", id: "not-found-search" },
+    heading: "h1",
+    testId: "not-found",
+    details: expert ? [{ label: "Adresse demandée", value: shown, mono: true }] : [],
+    detailsSummary: "Adresse demandée",
+  });
 }
 
 export function renderNotFound(view: HTMLElement, hash: string): void {
-  view.innerHTML = notFoundHtml(hash);
+  view.innerHTML = notFoundHtml(hash, loadUiMode() === "expert");
+  const search = view.querySelector<HTMLButtonElement>("#not-found-search");
+  search?.addEventListener("click", () => {
+    // La palette est le seul « recherche » de l'application : même geste
+    // que Ctrl K, sans popup ni navigation détournée.
+    void import("../commandPalette").then((module) => module.openPaletteNow(search));
+  });
 }

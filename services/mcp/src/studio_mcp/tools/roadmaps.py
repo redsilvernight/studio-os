@@ -30,7 +30,7 @@ from studio_api.services import decision_review as decision_review_service
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import roadmap_support
 from studio_api.services.authz import Principal, ensure_optional_project_in_studio
-from studio_api.services.roadmap_port import RoadmapServicePort
+from studio_api.services.roadmap_port import ACTIVE_SCAN_LIMIT, RoadmapServicePort
 from studio_contracts.roadmaps import (
     HydrationApplyRequest,
     HydrationItem,
@@ -66,8 +66,10 @@ from studio_mcp.util import parse_uuid
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 DEFAULT_MAX_CHARS = 4000
+ROADMAP_PAGE = 50  # default page of the roadmap service
 MIN_MAX_CHARS = 500
 MAX_MAX_CHARS = 20000
+MAX_DETAILED_ACTIVE = 3
 MAX_UPCOMING_STEPS = 5
 
 
@@ -212,8 +214,13 @@ async def studio_get_roadmap(
     max_chars: int = DEFAULT_MAX_CHARS,
 ) -> dict[str, Any]:
     """Read a project's roadmap summary and the current phase/step position.
+    Several roadmaps may be active: `active` is the newest, `other_active` the
+    next ones (3 detailed at most, reduced to references under a tight budget;
+    `active_count` gives the total; list them with `status="active"`, raising
+    `limit` (up to 100) and `max_chars` as needed).
     Absence of a roadmap is a normal state, not an error. `max_chars` bounds
-    the whole serialized answer; trimmed units are counted in
+    the whole serialized answer (except that `other_active` references are
+    kept even below about 1000); trimmed units are counted in
     `trimmed_for_budget`."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
@@ -228,42 +235,44 @@ async def studio_get_roadmap(
                 return {"error_code": "invalid_argument", "message": f"unknown status: {status!r}"}
         bounded_limit = max(1, min(limit, MAX_LIMIT))
         bounded_chars = max(MIN_MAX_CHARS, min(max_chars, MAX_MAX_CHARS))
-        summaries = await _roadmaps().list_roadmaps(session, principal, parsed, parsed_status)
+        page = ACTIVE_SCAN_LIMIT if parsed_status is RoadmapStatus.ACTIVE else ROADMAP_PAGE
+        summaries = await _roadmaps().list_roadmaps(session, principal, parsed, parsed_status, page)
         roadmaps = [
             _compact_summary(summary, bounded_chars) for summary in summaries[:bounded_limit]
         ]
-        active_summary = next(
-            (summary for summary in summaries if summary.status is RoadmapStatus.ACTIVE), None
-        )
-        active = None
+        actives = [summary for summary in summaries if summary.status is RoadmapStatus.ACTIVE]
+        if parsed_status is None and len(summaries) >= ROADMAP_PAGE:
+            # The unfiltered page is full: an older active roadmap may sit past it.
+            actives = await _roadmaps().list_roadmaps(
+                session, principal, parsed, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
+            )
+        positions: list[dict[str, Any]] = []
         pending_proposals: list[dict[str, Any]] = []
-        if active_summary is not None:
-            detail = await _roadmaps().get_roadmap(session, principal, active_summary.id)
-            active = _current_position(detail, bounded_chars)
-            pending_proposals = [
+        for summary in actives[:MAX_DETAILED_ACTIVE]:
+            detail = await _roadmaps().get_roadmap(session, principal, summary.id)
+            positions.append(_current_position(detail, bounded_chars))
+            pending_proposals += [
                 _compact_revision(revision, bounded_chars)
                 for revision in await _roadmaps().list_revisions(
-                    session,
-                    principal,
-                    active_summary.id,
-                    RevisionKind.PROPOSAL,
-                    RevisionStatus.PENDING,
+                    session, principal, summary.id, RevisionKind.PROPOSAL, RevisionStatus.PENDING
                 )
             ]
         drafts = sum(
             1 for s in summaries if s.status in (RoadmapStatus.DRAFT, RoadmapStatus.PROPOSED)
         )
-        return fit_roadmap(
-            {
-                "project_id": project_id,
-                "roadmaps": roadmaps,
-                "active": active,
-                "draft_pending": drafts,
-                "pending_proposals": pending_proposals,
-                "omitted_for_budget": max(0, len(summaries) - bounded_limit),
-            },
-            bounded_chars,
-        )
+        result: dict[str, Any] = {
+            "project_id": project_id,
+            "roadmaps": roadmaps,
+            "active": positions[0] if positions else None,
+            "draft_pending": drafts,
+            "pending_proposals": pending_proposals,
+            "omitted_for_budget": max(0, len(summaries) - bounded_limit),
+        }
+        # Additive: a project with at most one active roadmap answers as before.
+        if len(actives) > 1:
+            result["active_count"] = len(actives)
+            result["other_active"] = positions[1:]
+        return fit_roadmap(result, bounded_chars)
 
     return await run_tool(ctx, _handler)
 
@@ -544,7 +553,9 @@ async def studio_transition_roadmap(
     `activate`, `complete`, `reopen`, `archive`. Requires a writer role, and
     `admin`/`developer` for every transition except `draft -> proposed` and
     `draft -> archived` (same authority rule as HTTP). `comment` is required
-    for `request_changes`, `reject` and `reopen`. `expected_version` is the
+    for `request_changes`, `reject` and `reopen`. `approve` and `activate` also
+    create the planned Tasks in the same transaction (no separate hydration
+    call; idempotent by `hydration_key`). `expected_version` is the
     roadmap version read beforehand — a stale version is refused with
     `version_conflict` carrying the live `server_version`, never overwritten.
     Idempotent: replaying the same `idempotency_key` returns the original

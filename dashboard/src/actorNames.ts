@@ -77,7 +77,7 @@ export function loadActorNames(client: StudioClient, force = false): Promise<voi
   return pending;
 }
 
-export function machineName(id: string | null | undefined): string | undefined {
+function machineName(id: string | null | undefined): string | undefined {
   return id ? machineNames.get(id) : undefined;
 }
 

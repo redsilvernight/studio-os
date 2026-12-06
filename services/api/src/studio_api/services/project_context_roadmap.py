@@ -6,9 +6,15 @@ read-only, deterministic selection over what `studio_api.services.roadmaps`
 already derives (state, availability, progress, current step), so no rule is
 re-implemented here and no SQL is written.
 
-* Only an `active` roadmap yields the `roadmap` slice (DEC-0084 §8). Drafts,
+* Only `active` roadmaps yield a detailed slice, at most
+  `MAX_DETAILED_ACTIVE` of them: `roadmap` (the one holding the requested Task,
+  else the newest) and `other_active_roadmaps`. Further active ones, drafts,
   proposals and completed roadmaps are summarised, by reference only, in
   `roadmap_overview`; a project without any roadmap yields neither.
+* Attribution (T5) narrows the detailed ones to the caller's user: the
+  roadmap holding the requested Task (whoever it is attributed to), then the
+  active roadmaps attributed to that user, else the unattributed ones. Those
+  attributed to someone else are only summarised.
 * Free text competes for a dedicated slice of the shared character budget, in
   the priority current step > blockers > linked Tasks > criteria > upcoming
   steps > roadmap objective, so the section can neither starve nor swamp the
@@ -51,6 +57,7 @@ from studio_contracts.roadmaps import (
 from studio_api.services import roadmaps as roadmaps_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import Principal
+from studio_api.services.roadmap_port import ACTIVE_SCAN_LIMIT
 
 __all__ = [
     # Canonical contract re-exports (live in studio_contracts.project_context).
@@ -74,8 +81,10 @@ MAX_UPCOMING_STEPS = 5  # `RoadmapContext.upcoming_steps` bound
 MAX_BLOCKING = 10
 MAX_CRITERIA = 10
 MAX_ROADMAPS_SCANNED = 50
+MAX_DETAILED_ACTIVE = 3
 
 _DONE = (StepState.DONE, StepState.SKIPPED)
+_REF_RANK = {RoadmapStatus.ACTIVE: -1}
 _OVERVIEW_RANK = {
     RoadmapStatus.PROPOSED: 0,
     RoadmapStatus.DRAFT: 1,
@@ -98,6 +107,7 @@ class TextBudget(Protocol):
 @dataclass
 class RoadmapSelection:
     item: RoadmapItem | None = None
+    others: list[RoadmapItem] = field(default_factory=list)
     overview: RoadmapOverview | None = None
     omitted: dict[str, int] = field(default_factory=dict)
     additional: dict[str, int] = field(default_factory=dict)
@@ -342,34 +352,61 @@ async def _build_item(
     return item
 
 
+async def _active_summaries(
+    session: AsyncSession, principal: Principal, project_id: uuid.UUID
+) -> list[RoadmapSummary]:
+    """Every `active` roadmap of the project (bounded), newest first."""
+    return list(
+        await roadmaps_service.list_roadmaps(
+            session, principal, project_id, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
+        )
+    )
+
+
+def _pool(actives: list[RoadmapSummary], user_id: uuid.UUID) -> list[RoadmapSummary]:
+    """The active roadmaps that are this user's work: the ones attributed to
+    them, else the unattributed ones. Order is kept."""
+    return [s for s in actives if s.assignee_user_id == user_id] or [
+        s for s in actives if s.assignee_user_id is None
+    ]
+
+
 async def current_step_linked_task_ids(
     session: AsyncSession, principal: Principal, project_id: uuid.UUID
 ) -> list[uuid.UUID]:
-    """The linked Task ids of the active roadmap's current step, in the same
-    total order the context facade uses (AIB-G candidates). Empty when the
-    project has no active roadmap or no current step — never an error."""
-    summaries = list(
-        await roadmaps_service.list_roadmaps(
-            session, principal, project_id, RoadmapStatus.ACTIVE, 1
+    """The linked Task ids of the current step of the caller's active roadmaps
+    (`_pool`, AIB-G candidates), interleaved so a bounded consumer never serves one roadmap
+    only: each roadmap's first Task (newest roadmap first), then each second
+    one. Empty when there is no active roadmap or no current step."""
+    per_roadmap: list[list[uuid.UUID]] = []
+    actives = await _active_summaries(session, principal, project_id)
+    for summary in _pool(actives, principal.user.id):
+        detail = await roadmaps_service.get_roadmap(session, principal, summary.id)
+        current = next(
+            (step for _, step in _ordered_steps(detail) if step.key == detail.current_step_key),
+            None,
         )
-    )
-    if not summaries:
-        return []
-    detail = await roadmaps_service.get_roadmap(session, principal, summaries[0].id)
-    current = next(
-        (step for _, step in _ordered_steps(detail) if step.key == detail.current_step_key),
-        None,
-    )
-    return _step_task_ids(current) if current is not None else []
+        if current is not None:
+            per_roadmap.append(_step_task_ids(current))
+    ordered: dict[uuid.UUID, None] = {}
+    for rank in range(max(map(len, per_roadmap), default=0)):
+        for ids in per_roadmap:
+            if rank < len(ids):
+                ordered.setdefault(ids[rank], None)
+    return list(ordered)
 
 
 def _overview(
-    summaries: list[RoadmapSummary], limit: int, selection: RoadmapSelection
+    summaries: list[RoadmapSummary],
+    detailed: set[uuid.UUID],
+    limit: int,
+    selection: RoadmapSelection,
 ) -> RoadmapOverview | None:
     live = [s for s in summaries if s.status is not RoadmapStatus.ARCHIVED]
     others = sorted(
-        (s for s in live if s.status is not RoadmapStatus.ACTIVE),
-        key=lambda s: _OVERVIEW_RANK.get(s.status, 9),  # stable: newest first within a status
+        (s for s in live if s.id not in detailed),
+        # stable: newest first within a status; undetailed active ones lead
+        key=lambda s: _REF_RANK.get(s.status, _OVERVIEW_RANK.get(s.status, 9)),
     )
     if not others:
         return None
@@ -412,27 +449,43 @@ async def select_roadmap(
         async with session.begin_nested():
             # By status, so archived roadmaps never crowd out an older active one
             # and only the roadmaps that matter are read.
-            summaries = list(
-                await roadmaps_service.list_roadmaps(
-                    session, principal, project_id, RoadmapStatus.ACTIVE, 1
-                )
-            )
+            summaries = await _active_summaries(session, principal, project_id)
+            actives = list(summaries)
+            selection.scan_capped = len(actives) == ACTIVE_SCAN_LIMIT
             for other in _OVERVIEW_RANK:
                 rows = await roadmaps_service.list_roadmaps(
                     session, principal, project_id, other, MAX_ROADMAPS_SCANNED
                 )
                 selection.scan_capped = selection.scan_capped or len(rows) == MAX_ROADMAPS_SCANNED
                 summaries.extend(rows)
-            selection.overview = _overview(summaries, limit, selection)
-            active = next((s for s in summaries if s.status is RoadmapStatus.ACTIVE), None)
-            if active is not None:
-                detail = await roadmaps_service.get_roadmap(session, principal, active.id)
-                pending = sum(
-                    1
-                    for s in summaries
-                    if s.status in (RoadmapStatus.DRAFT, RoadmapStatus.PROPOSED)
+            # Without a Task nothing can reorder them: read only what is detailed.
+            pool = _pool(actives, principal.user.id)
+            wanted = actives if task_id is not None else pool[:MAX_DETAILED_ACTIVE]
+            details = [
+                await roadmaps_service.get_roadmap(session, principal, active.id)
+                for active in wanted
+            ]
+            if task_id is not None:
+                holding = {
+                    detail.id
+                    for detail in details
+                    if any(task_id in _step_task_ids(step) for _, step in _ordered_steps(detail))
+                }
+                mine = holding | {summary.id for summary in pool}
+                details = sorted(  # stable: the roadmaps holding the Task lead
+                    (detail for detail in details if detail.id in mine),
+                    key=lambda detail: detail.id not in holding,
                 )
-                selection.item = await _build_item(
+            details = details[:MAX_DETAILED_ACTIVE]
+            selection.overview = _overview(
+                summaries, {detail.id for detail in details}, limit, selection
+            )
+            pending = sum(
+                1 for s in summaries if s.status in (RoadmapStatus.DRAFT, RoadmapStatus.PROPOSED)
+            )
+            # The primary roadmap spends the shared slice first.
+            items = [
+                await _build_item(
                     session,
                     project_id,
                     detail,
@@ -443,6 +496,10 @@ async def select_roadmap(
                     budget,
                     selection,
                 )
+                for detail in details
+            ]
+            if items:
+                selection.item, selection.others = items[0], items[1:]
     except Exception:  # noqa: BLE001 - the Roadmap is optional: whatever fails, the rest answers
         budget.rollback(mark)  # nothing of a failed section was returned, so nothing is charged
         return RoadmapSelection(unavailable=True)

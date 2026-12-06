@@ -8,6 +8,11 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "../router";
 import {
   DELETION_CONSEQUENCES_DEFAULT,
+  activeBreakGlassHtml,
+  breakGlassApproveDialogHtml,
+  breakGlassRemaining,
+  breakGlassRequestsHtml,
+  pendingBreakGlassHtml,
   studioDangerZoneHtml,
   studioDataEmptyHtml,
   studioDataPageHtml,
@@ -19,6 +24,7 @@ import {
   studioExportPreparingHtml,
   studioExportReadyHtml,
 } from "./studioData";
+import type { BreakGlassRequestRead } from "./studioData";
 
 describe("route N7", () => {
   it("expose l'écran par identifiant de studio", () => {

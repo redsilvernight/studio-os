@@ -427,3 +427,57 @@
     flex: 1;
   }
 }
+
+/* Maquette « Atelier » : puces rondes (active foncée), filtre projet à droite. */
+.review-filters .ds-btn {
+  border-radius: var(--ds-radius-pill);
+}
+
+.review-filters .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}
+
+.review-project {
+  width: auto;
+  max-width: 100%;
+  margin-left: auto;
+  border-radius: var(--ds-radius-pill);
+}
+
+/* Carte principale : la prochaine action, en couleur d'action. */
+.review-hero.ds-hero {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+}
+
+.review-hero.ds-hero :is(h2, p, a, span, time, summary, dt, dd, .decision-item-body) {
+  color: var(--ds-action-ink);
+}
+
+.review-hero .review-card-context {
+  margin: 0;
+}
+
+.review-hero .ds-hero-actions .ds-btn {
+  background: var(--ds-action-soft);
+  border-color: var(--ds-action-soft);
+  color: var(--ds-action);
+}
+
+.review-hero .ds-hero-actions .ds-btn--primary {
+  background: var(--ds-action-ink);
+  border-color: var(--ds-action-ink);
+}
+
+.review-hero .review-card-note {
+  margin: 0;
+}
+
+.review-toolbar .review-project {
+  width: 16rem;
+  min-width: 0;
+  max-width: 100%;
+}

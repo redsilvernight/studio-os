@@ -115,16 +115,16 @@ async function mockRoadmapApi(page: Page, mocks: Mocks = {}): Promise<void> {
   );
 }
 
-async function openRoadmap(page: Page, mocks: Mocks = {}): Promise<void> {
-  await login(page, "#/projects", newCaptured());
+async function openRoadmap(page: Page, mocks: Mocks = {}, identity: { role?: string } = {}): Promise<void> {
+  await login(page, "#/projets", newCaptured(), identity);
   await mockRoadmapApi(page, mocks);
-  await go(page, `#/projects/${P1}/roadmap`);
+  await go(page, `#/projets/${P1}/plan`);
   await expect(page.locator("#workspace-panel")).toBeVisible();
 }
 
 test.describe("Roadmaps P10 - Dashboard release gate", () => {
   test("la file de review mène de la proposition de roadmap à l'onglet Roadmap", async ({ page }) => {
-    await login(page, "#/projects", newCaptured());
+    await login(page, "#/projets", newCaptured(), { role: "admin" });
     await mockRoadmapApi(page, { withProposal: true });
     await page.route("**/api/v1/review-queue**", (route) =>
       route.fulfill(
@@ -147,13 +147,13 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
         }),
       ),
     );
-    await go(page, "#/decisions");
+    await go(page, "#/a-valider");
     await expect(page.getByText("Proposition de plan").first()).toBeVisible();
     // Carte unique « Révision N du plan », héros compris : l'objet n'apparaît qu'une fois.
     await expect(page.getByRole("heading", { name: "Approuver la révision 3 du plan" })).toBeVisible();
     await expect(page.locator('.review-card[data-kind="roadmap_proposal"]')).toHaveCount(0);
     const link = page.getByRole("link", { name: "Relire la révision 3" }).first();
-    await expect(link).toHaveAttribute("href", `#/projects/${P1}/roadmap/${ROADMAP_ID}`);
+    await expect(link).toHaveAttribute("href", `#/projets/${P1}/plan/${ROADMAP_ID}`);
     await link.click();
     // ...and the reviewer lands on the pending proposal with its diff and the decision actions
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
@@ -163,15 +163,15 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
 
   test("API Roadmap en erreur : alerte claire, le reste du projet reste utilisable", async ({ page }) => {
     await openRoadmap(page, { roadmapsStatus: 500 });
-    await expect(page.locator("#workspace-panel [role=alert]")).toContainText("Roadmap indisponible");
+    await expect(page.locator("#workspace-panel [role=alert]")).toContainText("Plan indisponible");
     await page.locator('[data-ws-tab="tasks"]').click();
     await expect(page.locator('[data-ws-tab="tasks"]')).toHaveAttribute("aria-selected", "true");
     // the Roadmap failure stays confined to the Roadmap tab
-    await expect(page.locator("#workspace-panel")).not.toContainText("Roadmap indisponible");
+    await expect(page.locator("#workspace-panel")).not.toContainText("Plan indisponible");
   });
 
   test("décision refusée par le serveur (base périmée) : erreur visible, proposition intacte", async ({ page }) => {
-    await openRoadmap(page, { withProposal: true });
+    await openRoadmap(page, { withProposal: true }, { role: "admin" });
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await page.getByRole("button", { name: "Approuver" }).click();
     await expect(page.getByText("Décision refusée")).toBeVisible();
@@ -184,7 +184,7 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
     await openRoadmap(page, { phases: 12 });
     await expect(page.locator(".roadmap-phase-strip")).toBeVisible();
     await expect(page.locator("[data-current-step]")).toBeVisible();
-    await page.getByRole("tab", { name: "Plan" }).click();
+    await page.locator("button[data-mode=plan]").click();
     await expect(page.locator(".roadmap-timeline h3", { hasText: "Phase 12" })).toBeVisible();
     expect(await globalOverflow(page)).toBe(0);
   });
@@ -203,6 +203,7 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
         (window as unknown as { __printed: number }).__printed += 1;
       };
     });
+    await page.locator("[data-roadmap-more] summary").click();
     await page.getByRole("button", { name: "Exporter en PDF" }).click();
     expect(await page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
     expect(serverPdf).toBe(0);

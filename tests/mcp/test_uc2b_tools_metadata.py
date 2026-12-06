@@ -63,6 +63,7 @@ READ_ONLY_TOOLS = {
 WRITE_TOOLS = {
     "studio_create_task",
     "studio_update_task",
+    "studio_link_tasks",
     "studio_claim_resources",
     "studio_release_resource",
     "studio_add_decision",

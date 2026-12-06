@@ -48,15 +48,6 @@ class ProvenanceMixin:
 
 class RoadmapModel(UUIDPKMixin, TimestampMixin, VersionMixin, ProvenanceMixin, Base):
     __tablename__ = "roadmaps"
-    __table_args__ = (
-        Index(
-            "uq_roadmaps_one_active_per_project",
-            "project_id",
-            unique=True,
-            postgresql_where=text("status = 'active'"),
-        ),
-    )
-
     project_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("projects.id"), index=True
     )
@@ -69,6 +60,11 @@ class RoadmapModel(UUIDPKMixin, TimestampMixin, VersionMixin, ProvenanceMixin, B
     roadmap_metadata: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
     revision_no: Mapped[int] = mapped_column(default=0)
     approved_revision_no: Mapped[int | None] = mapped_column(default=None)
+    assignee_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.id", name="fk_roadmaps_assignee_user_id_users", ondelete="SET NULL"),
+        default=None,
+    )
 
 
 class RoadmapPhaseModel(UUIDPKMixin, TimestampMixin, VersionMixin, ProvenanceMixin, Base):

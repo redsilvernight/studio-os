@@ -28,6 +28,7 @@ from studio_contracts.roadmaps import (
     LinkedTask,
     Phase,
     PhaseContent,
+    PlannedTask,
     Progress,
     Provenance,
     RevisionKind,
@@ -475,6 +476,7 @@ async def load_tree(session: AsyncSession, roadmap: RoadmapModel) -> RoadmapTree
 def _step_view(tree: RoadmapTree, step: RoadmapStepModel, states: dict[str, StepState]) -> Step:
     depends_on = tree.depends_on_keys(step)
     links = tree.links.get(step.id, [])
+    linked_by_key = {link.hydration_key: link.task_id for link in links if link.hydration_key}
     state = states[step.key]
     waiting = waiting_on(depends_on, states)
     completed = sum(
@@ -498,7 +500,13 @@ def _step_view(tree: RoadmapTree, step: RoadmapStepModel, states: dict[str, Step
         notes=step.notes,
         metadata=dict(step.step_metadata),
         depends_on=depends_on,
-        tasks=[TaskPlanItem.model_validate(item) for item in step.task_plan],
+        tasks=[
+            PlannedTask(
+                **TaskPlanItem.model_validate(item).model_dump(),
+                task_id=linked_by_key.get(item["hydration_key"]),
+            )
+            for item in step.task_plan
+        ],
         linked_tasks=[
             LinkedTask(
                 task_id=link.task_id,
@@ -538,6 +546,7 @@ def _summary_fields(tree: RoadmapTree, progress: Progress, current: str | None) 
         "progress": progress,
         "current_step_key": current,
         "provenance": provenance_view(roadmap),
+        "assignee_user_id": roadmap.assignee_user_id,
     }
 
 

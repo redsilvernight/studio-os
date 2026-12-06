@@ -185,7 +185,7 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   `404 {"detail": {"error_code": "registration_unavailable"}}` ; les comptes
   existants ne sont pas affectes.
 - POST /auth/register — body `email` seul ; `Idempotency-Key` obligatoire
-  (`400 idempotency_key_required`). Cree un User `readonly`, `pending`, sans
+  (`400 idempotency_key_required`). Cree un User `developer`, `pending`, sans
   mot de passe ni membership ; tout autre champ (mot de passe, role, etat,
   projet, membership) est ignore. Une adresse deja `active` ou `disabled` ne
   recoit rien ; une adresse encore `pending` recoit un nouveau lien (les
@@ -197,7 +197,8 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   obligatoire. Nouveau lien pour un compte `pending` ; les liens precedents
   expirent.
 - POST /auth/verify-email — body `token`, `password` (12 caracteres a 72
-  octets UTF-8), `display_name` ; `200 {"status": "verified"}`, le compte
+  octets UTF-8), `display_name`, `accept_terms` (facultatif, defaut false :
+  enregistre `users.terms_accepted_at`) ; `200 {"status": "verified"}`, le compte
   `pending` devient `active` et ses autres liens de verification expirent.
   Secret inconnu, expire, deja consomme ou compte non `pending` :
   `400 invalid_or_expired_token`.
@@ -236,7 +237,7 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
 | `POST/GET /studios/{id}/invitations` | 201, 200, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu |
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
-| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` |
+| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
 | `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus |
 | `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |
@@ -245,8 +246,16 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios/{id}/exports/{export}` | 200, 404 | `owner` : lien presigne, 15 minutes au plus |
 | `POST /studios/{id}/deletion` | 200, 409 `invalid_confirmation` | `owner` : retaper le slug ; studio en lecture seule, purge apres `deletion_grace_days` |
 | `DELETE /studios/{id}/deletion` | 204 | `owner` : annule pendant le delai de grace |
+| `POST /studios/{id}/billing/checkout` | 200, 409 `already_subscribed`, 502 `billing_provider_error`, 503 `billing_unavailable` | `owner` : corps `{interval: month\|year}`, renvoie `{url}` Stripe Checkout heberge ; le plan ne change que par webhook signe |
+| `POST /billing/stripe/webhook` | 200, 400, 401, 413, 503 | public, signe `Stripe-Signature` (HMAC, tolerance 5 min) ; seul ecrivain du statut paye ; chaque event applique une fois (`duplicate` au rejeu) ; impaye : delai de grace puis plan `free`, donnees conservees |
+| `POST /studios/{id}/billing/portal` | 200, 409 `no_subscription`, 502, 503 | `owner` : renvoie `{url}` du portail client Stripe |
 
 Studio en cours de suppression (`status = pending_deletion`) : toute ecriture (dont `POST /projects`) repond `409 studio_pending_deletion` ; lecture et export restent permis. Evenements : aucun nouvel evenement (TECH/03 inchange).
+
+Studio suspendu par un operateur (`status = suspended`, additif) : memes refus, avec `409 studio_suspended` (REST et MCP). Restent permis : lecture, telechargement, export, facturation, demande et annulation de suppression, break-glass, retraits d'acces (invitation, membre du studio ou du projet). Dans les deux etats (suspendu, en cours de suppression), invitations, adhesions, changements de role, transfert de propriete, ajout d'acces projet et liens de depot sont refuses. Annuler une suppression ne leve pas une suspension.
+
+### Limites du plan (S3, additif, DEC-0387)
+Erreur unique, produite par `services/entitlements.py` : `402 {"detail": {"error_code": "plan_limit_reached", "limit", "upgrade_url", "max_value", "current", "requested"}}`. `limit` nomme le plafond, `upgrade_url` l'action humaine, `current` et `requested` expliquent le refus sans exposer un autre studio. Elle ne concerne que les ecritures (projets, studios par compte, machines, utilisateurs, vault, transferts, ouverture SSE) ; le debit ne vise que `POST/PUT/PATCH/DELETE`. Lecture, liste, telechargement et export ne sont jamais refuses. Aucun changement d'enveloppe d'evenement ; `Idempotency-Key` conserve (TECH/03 inchange).
 
 ### Projects
 - GET /projects — uniquement les projets accessibles (membership ou `admin`,
@@ -478,6 +487,20 @@ public de bootstrap, pas de secret d'environnement dedie.
   depuis le retrait MCP de `studio_release_task` (DEC-0186), pour un role
   privilegie de liberer le claim de tache d'une autre machine.
 
+#### Liens entre taches (additif, migration 0061)
+- GET /tasks/{id}/links — liens touchant la tache, dans les deux sens (`TaskLink[]`).
+- POST /tasks/{id}/links `{to_task_id, kind=follows, provenance}` — `follows` :
+  `{id}` est une suite suggeree de `to_task_id` ; `related` : non oriente (range
+  dans l'ordre canonique des UUID). Jamais bloquant : aucun effet sur statut,
+  claim ou admission. Idempotence naturelle sur `(from, to, kind)`, sans
+  `Idempotency-Key` : `201` a la creation, `200` sur le lien existant. Erreurs :
+  `422 self_link`, `422 cross_project_link`, `409 dependency_cycle` (champ
+  `cycle`, `follows` seulement), `409 actor_not_owned`, `404` tache inconnue,
+  `403` projet inaccessible.
+- DELETE /tasks/{id}/links/{other_task_id}?kind=follows — `204`, aussi si le
+  lien est absent. Pour `follows`, `{id}` doit etre la suite ; `kind` doit etre
+  celui du lien. Evenements emis seulement quand une ligne change.
+
 ### Sessions
 - POST /sessions
 - PATCH /sessions/{id}/end
@@ -530,8 +553,11 @@ public de bootstrap, pas de secret d'environnement dedie.
   expirees sont closes par L2) + `touch_session` + `prepare_context`
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
-  l'etape courante de la roadmap, dans l'ordre deterministe du service (pas
-  l'ordre de la base) (`why` `active_roadmap`), puis les autres taches non
+  l'etape courante des roadmaps `active` attribuees a l'utilisateur du principal, a
+  defaut des non attribuees (T5 ; alternance entre roadmaps), dans l'ordre deterministe du service (pas
+  l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
+  et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
+  additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
   (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni
@@ -694,6 +720,7 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   - Limite : 20 signaux par session emettrice (`429 coordination_rate_limited`).
   - Erreurs : `422 invalid_coordination` (cible hors projet/inconnue, session cible invalide, refs, reponse), `409 task_closed`, `404 session_not_found`, `403 forbidden` (projet/role, DEC-0103).
   - `SyncItem.coordination` : champ additif optionnel (null hors `why=coordination`).
+- POST /coordination/reply (additif) — reponse humaine a un signal, depuis le dashboard (aucune session de travail). Corps `CoordinationReply` : `in_reply_to` (signal coordination), `text` (1..280 apres rognage des espaces : un texte blanc donne `422`), `event_id?` (cle d'idempotence). Reserve a une session utilisateur (JWT) : `403 reply_requires_user_session` pour un jeton machine. Emet un `coordination.heads_up` (acteur `user`, sans `from_session_id`) vers la tache de la session emettrice du signal (et cette session si vivante), sinon vers la tache du signal. Erreurs : `422 invalid_coordination`, `409 task_closed`, `403 forbidden`. Livraison inchangee (pull via `GET /sync`).
 
 ### Claims
 - GET /claims
@@ -1350,6 +1377,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `draft` (ou `proposed` si `submit`), jamais de Task creee
 - `GET /roadmaps/{id}` -> `Roadmap` ; `PATCH /roadmaps/{id}` (`RoadmapUpdate`,
   `If-Match-Version`)
+- `PUT /roadmaps/{id}/assignee` (`RoadmapAssign` : `assignee_user_id` nullable,
+  `expected_version`) -> `Roadmap` (additif, T5) : attribution facultative d'un plan
+  (`null` la retire), `admin`/`developer`, jamais `agent`. Meme valeur = succes sans
+  ecriture ; version perimee `409 version_conflict` ; `completed`/`archived`
+  `409 invalid_state` ; utilisateur inconnu ou sans acces au projet `404`.
+  `RoadmapSummary.assignee_user_id` expose la valeur. N'ouvre ni ne ferme aucun droit
 - `POST /roadmaps/{id}/transitions` (`TransitionRequest`) -> `Roadmap` ; table
   fermee `ROADMAP_TRANSITIONS`, autorite `transition_requires_provision`
   (`draft->proposed` et `draft->archived` : writer ; le reste `admin`/`developer`) ;
@@ -1358,7 +1391,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   roadmap `proposed` = premiere validation, distinct de `ProposalReview`
   (revision proposee sur une roadmap approuvee) — les deux emettent
   `roadmap.approved|changes_requested|rejected`, `payload.scope` =
-  `roadmap|revision`
+  `roadmap|revision`. `approve` et `activate` (et l'approbation d'une revision
+  via `ProposalReview`) hydratent les Tasks prevues dans la meme transaction
+  (`hydrate=true` par defaut sur `TransitionRequest` et `ProposalReview` ;
+  `hydrate=false` = ancien flux en deux temps). Un echec de creation annule la
+  validation. Reject, replace et archive ne creent rien. `Step.tasks` expose
+  `PlannedTask` : `task_id` nul tant que la Task n'existe pas
 - Ecritures permises par statut (`ALLOWED_WRITES`, sinon `409 invalid_state`) :
   `draft` = contenu, avancement, liens ; `active` = idem + hydratation +
   proposition de revision ; `proposed` (gele pour relecture),
@@ -1437,7 +1475,9 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `readonly` ; membership ou `admin`, DEC-0103) ; ecriture : `readonly` -> `403 forbidden`.
 - Erreurs (`{"detail": {"error_code": ...}}`, vocabulaire ferme
   `RoadmapErrorCode`) : `404 not_found|reference_not_found` ; `409
-  version_conflict|base_revision_stale|active_roadmap_exists|invalid_state|
+  version_conflict|base_revision_stale|active_roadmap_exists (deprecie, jamais
+  renvoye, retire a la version suivante : plusieurs roadmaps `active` sont admises,
+  DEC-0453)|invalid_state|
   dependency_cycle|step_has_links|duplicate_key|
   idempotency_key_payload_mismatch|actor_not_owned` ; `422
   invalid_roadmap` (document soumis ; `reason` : `duplicate_phase_key`, `duplicate_step_key`,

@@ -43,14 +43,14 @@ describe("UI-5 libellés français (clés backend inchangées)", () => {
     expect(TASK_STATUS_LABEL_FR).toEqual({
       created: "À faire",
       in_progress: "En cours",
-      blocked: "Bloqué",
-      completed: "Terminé",
+      blocked: "Bloquée",
+      completed: "Terminée",
       abandoned: "Abandonnée",
     });
     expect(taskStatusLabel("created")).toBe("À faire");
     expect(taskStatusLabel("in_progress")).toBe("En cours");
-    expect(taskStatusLabel("blocked")).toBe("Bloqué");
-    expect(taskStatusLabel("completed")).toBe("Terminé");
+    expect(taskStatusLabel("blocked")).toBe("Bloquée");
+    expect(taskStatusLabel("completed")).toBe("Terminée");
     expect(taskStatusLabel("abandoned")).toBe("Abandonnée");
   });
 

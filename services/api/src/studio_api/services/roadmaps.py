@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 
 from fastapi import status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventType
 from studio_contracts.roadmaps import (
@@ -28,6 +27,7 @@ from studio_contracts.roadmaps import (
     RevisionKind,
     RevisionStatus,
     Roadmap,
+    RoadmapAssign,
     RoadmapCreate,
     RoadmapDiff,
     RoadmapDocument,
@@ -63,6 +63,7 @@ from studio_api.services.authz import (
     ensure_can_write,
     ensure_optional_project_in_studio,
     ensure_project_in_studio,
+    project_access_for_user,
 )
 from studio_api.services.roadmap_support import (
     PendingEvent,
@@ -352,22 +353,6 @@ async def _pending_proposal(
     return result.scalar_one_or_none()
 
 
-async def _ensure_no_other_active(session: AsyncSession, roadmap: RoadmapModel) -> None:
-    other = await session.execute(
-        select(RoadmapModel.id).where(
-            RoadmapModel.project_id == roadmap.project_id,
-            RoadmapModel.status == RoadmapStatus.ACTIVE.value,
-            RoadmapModel.id != roadmap.id,
-        )
-    )
-    if other.first() is not None:
-        raise roadmap_error(
-            status.HTTP_409_CONFLICT,
-            RoadmapErrorCode.ACTIVE_ROADMAP_EXISTS,
-            message="the project already has an active roadmap",
-        )
-
-
 _TRANSITION_EVENTS: dict[RoadmapTransition, EventType] = {
     RoadmapTransition.APPROVE: EventType.ROADMAP_APPROVED,
     RoadmapTransition.REQUEST_CHANGES: EventType.ROADMAP_CHANGES_REQUESTED,
@@ -377,21 +362,6 @@ _TRANSITION_EVENTS: dict[RoadmapTransition, EventType] = {
     RoadmapTransition.COMPLETE: EventType.ROADMAP_COMPLETED,
     RoadmapTransition.ARCHIVE: EventType.ROADMAP_ARCHIVED,
 }
-
-
-async def _flush_status(session: AsyncSession) -> None:
-    """Flush a status change now so the partial unique index (one `active`
-    roadmap per project) is what arbitrates a concurrent activation of two
-    sibling roadmaps: the loser gets `409 active_roadmap_exists`."""
-    try:
-        await session.flush()
-    except IntegrityError as error:
-        await session.rollback()
-        raise roadmap_error(
-            status.HTTP_409_CONFLICT,
-            RoadmapErrorCode.ACTIVE_ROADMAP_EXISTS,
-            message="the project already has an active roadmap",
-        ) from error
 
 
 async def transition_roadmap(
@@ -422,9 +392,6 @@ async def transition_roadmap(
         )
 
     pending: list[PendingEvent] = []
-    if target is RoadmapStatus.ACTIVE:
-        await _ensure_no_other_active(session, roadmap)
-
     roadmap.version += 1
     if transition is RoadmapTransition.SUBMIT:
         pending.append(await _submit(session, roadmap, prov))
@@ -433,7 +400,7 @@ async def transition_roadmap(
         if current is RoadmapStatus.PROPOSED:
             proposal = await _pending_proposal(session, roadmap)
         roadmap.status = target.value
-        await _flush_status(session)
+        await session.flush()
         if proposal is not None:
             proposal.status = {
                 RoadmapTransition.APPROVE: "approved",
@@ -469,7 +436,60 @@ async def transition_roadmap(
                     {**payload_body, "transition": RoadmapTransition.APPROVE.value},
                 )
             )
+        if payload.hydrate and transition in (
+            RoadmapTransition.ACTIVATE,
+            RoadmapTransition.APPROVE,
+        ):
+            # T2: same transaction as the status change; an error here
+            # propagates before `finish` commits, so nothing is validated.
+            _, hydrated = await hydration_service.hydrate_in_transaction(
+                session,
+                principal,
+                roadmap,
+                _revision_provenance(proposal) if proposal is not None else prov,
+            )
+            pending.extend(hydrated)
     return await finish(session, principal, roadmap, prov, pending)
+
+
+async def assign_roadmap(
+    session: AsyncSession,
+    principal: Principal,
+    roadmap_id: uuid.UUID,
+    payload: RoadmapAssign,
+) -> Roadmap:
+    """Set or clear the optional assignee (`admin`/`developer`). The attribution
+    only orders that user's context: it grants and removes no right. Asking for
+    the current value is a successful no-op."""
+    roadmap = await lock_roadmap(session, roadmap_id)
+    await ensure_project_in_studio(session, principal, roadmap.project_id, "write")
+    ensure_can_write(principal, "roadmap")
+    ensure_can_provision(principal, "roadmap")
+    prov = await resolve_provenance(session, principal, payload.provenance)
+    assignee = payload.assignee_user_id
+    if roadmap.assignee_user_id == assignee:
+        return await read_roadmap(session, roadmap)
+    check_version(roadmap.version, payload.expected_version)
+    current = RoadmapStatus(roadmap.status)
+    if current in (RoadmapStatus.COMPLETED, RoadmapStatus.ARCHIVED):
+        raise invalid_state(current, "a finished roadmap is read-only")
+    if assignee is not None and not await project_access_for_user(
+        session, assignee, roadmap.project_id
+    ):
+        raise reference_not_found("user")
+    roadmap.assignee_user_id = assignee
+    roadmap.version += 1
+    await session.flush()
+    event = PendingEvent(
+        EventType.ROADMAP_ASSIGNED,
+        {
+            "roadmap_id": str(roadmap.id),
+            "revision_no": roadmap.revision_no,
+            "status": roadmap.status,
+            "assignee_user_id": None if assignee is None else str(assignee),
+        },
+    )
+    return await finish(session, principal, roadmap, prov, [event])
 
 
 # --- revisions and proposals (Roadmaps P8, DEC-0084 §6/DEC-0085) ---------------
@@ -710,6 +730,7 @@ async def review_proposal(
         raise invalid_state(current, f"proposal {revision_no} is {revision.status}, not pending")
     check_version(roadmap.version, payload.expected_version)
     prov = await resolve_provenance(session, principal, WriteProvenance())
+    extra_events: list[PendingEvent] = []
     if payload.decision is ReviewDecision.APPROVE:
         if revision.base_revision_no != roadmap.approved_revision_no:
             raise roadmap_error(
@@ -729,6 +750,11 @@ async def review_proposal(
         roadmap.approved_revision_no = revision.revision_no
         revision.status = RevisionStatus.APPROVED.value
         event_type = EventType.ROADMAP_APPROVED
+        if payload.hydrate:
+            _, hydrated = await hydration_service.hydrate_in_transaction(
+                session, principal, roadmap, _revision_provenance(revision)
+            )
+            extra_events.extend(hydrated)
     elif payload.decision is ReviewDecision.REQUEST_CHANGES:
         revision.status = RevisionStatus.CHANGES_REQUESTED.value
         event_type = EventType.ROADMAP_CHANGES_REQUESTED
@@ -747,7 +773,9 @@ async def review_proposal(
     }
     if payload.comment:
         body["comment"] = payload.comment
-    return await finish(session, principal, roadmap, prov, [PendingEvent(event_type, body)])
+    return await finish(
+        session, principal, roadmap, prov, [PendingEvent(event_type, body), *extra_events]
+    )
 
 
 # --- RoadmapServicePort adapters (Roadmaps P4/P5, DEC-0087) -------------------

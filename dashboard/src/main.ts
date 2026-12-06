@@ -10,23 +10,21 @@
  * (renderGuard) et peint dans un nœud détaché ; seul le rendu encore
  * courant est attaché. Une ancienne route ne repeint jamais la courante.
  *
- * Routes : voir src/router.ts. #/design-system = démo interne (aucune
+ * Routes : voir src/router.ts. #/reglages/avance/design-system = démo interne (aucune
  * entrée nav). Activity/Worklogs sortis de la nav (Activité reviendra
  * comme onglet projet en UI-4). Token : mémoire seule, déconnexion =
  * retour à l'écran de connexion.
  */
 import { apiBaseUrl, createApiClient } from "./api";
-import { showClientUpdateAdvisory, showClientUpgradeRequired as showUpgradeRequired } from "./clientUpgradeUi";
-import { checkUpdateAtStart, paintUpdateBanner } from "./updateAtStart";
-import { checkWhatsNewAtStart } from "./releaseNotes";
-import { loadActorNames } from "./actorNames";
+import { checkUpdateAtStart, paintUpdateBanner, startPeriodicUpdateChecks } from "./updateAtStart";
+import { loadActorNames, resetActorNames } from "./actorNames";
 import { resolveApiUrl } from "./config";
 import { clearToken, getToken, hasToken, setToken } from "./auth";
-import { subscribe, uiState } from "./store";
+import { selectProject, subscribe, uiState } from "./store";
 import { loadOnboardingState, onboardingRedirect } from "./onboarding/state";
 import { loginOverlayHtml, renderLogin } from "./login";
-import { PUBLIC_HASH, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
-import { renderPublicAccount, type PublicScreen } from "./views/publicAccount";
+import { PUBLIC_HASH, invitationHash, invitationNotice, publicHashScreen, readAccountLink, scrubbedPath } from "./accountLink";
+import { renderPublicAccount, setInvitedEmail, type PublicScreen } from "./views/publicAccount";
 import { probeProjectAccess, renderAwaitingAccess, type ProjectAccess } from "./views/awaitingAccess";
 import { lazyView, renderViewLoadError, ViewLoadError } from "./lazyView";
 import { forgetLocalIdentity } from "./localIdentity";
@@ -34,22 +32,26 @@ import { getPlatform } from "./platform";
 import { getDesktopShell, paintShellStatus, prepareDesktop, setDesktopHooks } from "./desktopShell";
 import { mountSkillsSync } from "./skillsSync";
 import { parseRoute } from "./router";
-import { closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
-import { loadNavMode, saveNavMode, toggledNavMode } from "./navMode";
+import { canonicalHash } from "./routeAliases";
+import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
+import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
 import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
+  activeStudioRole,
   getActiveStudio,
   selectStudio,
   setStudios,
+  forgetStudioChoice,
 } from "./studioStore";
 import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
 import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
 import { setApiObserver } from "./apiEvents";
+import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
 import { resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
 import { configurePersistentSession, endPersistentSession, refreshSession, resumeSession } from "./persistentSession";
@@ -134,11 +136,12 @@ async function renderRoute(
     }
     case "tasks": {
       const { renderTasksInto } = await load(() => import("./views/tasks"));
+      // Le périmètre projet se choisit dans le filtre visible de la page
+      // (fiche 25) : plus de projet « sélectionné » caché.
       await renderTasksInto(staging, {
         client,
         authed,
-        projectId: uiState.selectedProjectId ?? undefined,
-        scopeLabel: uiState.selectedProjectId ? "Projet sélectionné (à changer dans Vue d'ensemble ou Projets)" : "Tous les projets",
+        scopeLabel: "Tous les projets",
       });
       break;
     }
@@ -155,7 +158,19 @@ async function renderRoute(
       await (await load(() => import("./views/machines"))).renderMachines(staging, { client, baseUrl, authed });
       break;
     case "accounts":
-      await (await load(() => import("./views/accounts"))).renderAccounts(staging, { client, authed });
+      await (await load(() => import("./views/accounts"))).renderAccounts(staging, { client, baseUrl, authed });
+      break;
+    case "account":
+      await (await load(() => import("./views/myAccount"))).renderMyAccount(staging, { client, authed });
+      break;
+    case "usage":
+      (await load(() => import("./views/subscription"))).renderSubscription(staging, activeStudioRole() ?? "member", {
+        baseUrl,
+        initialTab: "usage",
+      });
+      break;
+    case "privacy":
+      await (await load(() => import("./views/studioData"))).renderPrivacySettings(staging, { baseUrl, client, authed });
       break;
     case "admin":
       await (await load(() => import("./views/admin"))).renderAdmin(staging, { client, authed });
@@ -176,8 +191,6 @@ async function renderRoute(
       await (await load(() => import("./views/vault"))).renderVaultDetail(staging, { client, authed }, route.id);
       break;
     case "vaultAtlas":
-      // Ancien onglet Graph : l'URL `#/graphs/*` est réécrite vers l'atlas.
-      if (location.hash.startsWith("#/graphs")) history.replaceState(null, "", "#/vault/atlas");
       await (await load(() => import("./views/vaultAtlas"))).renderVaultAtlas(staging, { client, authed });
       break;
     case "library":
@@ -205,7 +218,7 @@ async function renderRoute(
       await (await load(() => import("./views/workspacesPage"))).renderWorkspaces(staging, getPlatform(), { client, authed });
       break;
     case "subscription":
-      (await load(() => import("./views/subscription"))).renderSubscription(staging, getActiveStudio()?.role ?? "owner");
+      (await load(() => import("./views/subscription"))).renderSubscription(staging, getActiveStudio()?.role ?? "owner", { baseUrl });
       break;
     case "help":
       (await load(() => import("./views/help"))).renderHelp(staging);
@@ -214,7 +227,7 @@ async function renderRoute(
       await (await load(() => import("./views/studioPicker"))).renderStudioPicker(staging, { baseUrl, authed }, route.create === true);
       break;
     case "studioInvitations":
-      await (await load(() => import("./views/studioInvitations"))).renderStudioInvitations(staging, { baseUrl, authed });
+      await (await load(() => import("./views/studioInvitations"))).renderStudioInvitations(staging, { client, baseUrl, authed });
       break;
     case "invitationAccept":
       await (await load(() => import("./views/studioInvitations"))).renderInvitationAccept(staging, { baseUrl }, route);
@@ -223,7 +236,7 @@ async function renderRoute(
       await (await load(() => import("./views/studioSuspended"))).renderStudioSuspended(staging, { baseUrl, authed }, route.id);
       break;
     case "studioData":
-      await (await load(() => import("./views/studioData"))).renderStudioData(staging, { baseUrl, authed }, route.id);
+      await (await load(() => import("./views/studioData"))).renderStudioData(staging, { baseUrl, client, authed }, route.id);
       break;
     case "onboarding":
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());
@@ -249,6 +262,9 @@ async function renderRoute(
 
 async function render(): Promise<void> {
   const my = renderGuard.next();
+  // Ancienne adresse (lien partagé, favori) : réécrite sans entrée d'historique.
+  const canonical = canonicalHash(location.hash);
+  if (canonical !== location.hash && parseRoute(location.hash).name !== "notFound") history.replaceState(null, "", canonical);
   const route = parseRoute(location.hash);
   // Le flux temps réel (et l'état « direct perdu » de Mission Control) suit le
   // projet affiché, sans toucher à la sélection globale.
@@ -273,11 +289,11 @@ async function render(): Promise<void> {
   if (authed) await loadActorNames(client);
   const staging = document.createElement("main");
   // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
-  // l'Accueil plutôt qu'un tableau de bord vide (#/projects garde l'état
+  // l'Accueil plutôt qu'un tableau de bord vide (#/projets garde l'état
   // vide explicite A0).
   const awaiting = authed && route.name === "dashboard" && (await projectAccess(client)) === "none";
   if (awaiting) {
-    renderAwaitingAccess(staging, () => void render());
+    renderAwaitingAccess(staging, () => void render(), client);
   } else {
     try {
       // Le chunk arrive après un délai : une navigation plus récente ou une
@@ -303,7 +319,10 @@ async function render(): Promise<void> {
   if (old === null) return;
   staging.id = "view";
   staging.tabIndex = -1;
+  // Un re-rendu temps réel rend le focus au champ qui l'avait (même id).
+  const focusedId = old.contains(document.activeElement) ? (document.activeElement?.id ?? "") : "";
   old.replaceWith(staging);
+  if (focusedId !== "" && focusedId !== "view") document.getElementById(focusedId)?.focus({ preventScroll: true });
   paintNavAndConnection(route, authed);
   paintShellStatus(document);
   void syncSuspendedBanner(baseUrl, authed, route.name === "studioSuspended");
@@ -333,7 +352,9 @@ function showStreamDeniedBanner(): void {
     clearTimeout(conflictBannerTimer);
     conflictBannerTimer = null;
   }
-  banner.textContent = "Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.";
+  banner.innerHTML =
+    `<span>Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.</span>` +
+    `<button type="button" class="ds-btn ds-btn--sm" data-stream-retry>Réessayer</button>`;
   banner.hidden = false;
   streamDeniedShown = true;
 }
@@ -359,7 +380,7 @@ let displayedProjectId: string | null = null;
 function syncRealtimeConnection(): void {
   const token = getToken();
   const projectId = displayedProjectId ?? uiState.selectedProjectId;
-  const key = token !== null && projectId !== null ? `${projectId}::${token}` : null;
+  const key = token !== null && projectId !== null ? `${getActiveStudioId()}::${projectId}::${token}` : null;
   if (key === realtimeKey) return;
   clearStreamDeniedBanner();
   realtimeConnection?.close();
@@ -391,6 +412,24 @@ function syncRealtimeConnection(): void {
       },
     },
   );
+}
+
+let followedStudio: string | null | undefined;
+
+/** Changement de studio : rien de l'ancien (noms, sélection, flux) ne survit. */
+function followActiveStudio(): boolean {
+  const studio = getActiveStudioId();
+  if (studio === followedStudio) return false;
+  const previous = followedStudio;
+  followedStudio = studio;
+  if (previous === undefined) return false;
+  resetActorNames();
+  displayedProjectId = null;
+  const route = parseRoute(location.hash).name;
+  if (previous !== null && (route === "project" || route === "task")) history.replaceState(null, "", "#/");
+  selectProject(null);
+  syncRealtimeConnection();
+  return true;
 }
 
 /**
@@ -470,9 +509,33 @@ export function webConnectionView(authed: boolean): Parameters<typeof paintConne
 }
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
-  syncNav(route, document, getDesktopShell() !== null, loadNavMode(), studioRole(), studioPlan());
-  if (getDesktopShell() === null) paintConnection(webConnectionView(authed), document);
-  else syncAuthState(authed, document);
+  syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
+  const crumbSlot = document.getElementById("breadcrumb-slot");
+  if (crumbSlot !== null) {
+    // Route relue à l'arrivée du chunk : une navigation entre-temps l'emporte.
+    void import("./breadcrumb").then((m) => (crumbSlot.innerHTML = m.breadcrumbHtml(parseRoute(location.hash))), () => {});
+  }
+  if (getDesktopShell() === null) {
+    paintConnection(webConnectionView(authed), document);
+    paintWebOffline();
+  } else {
+    syncAuthState(authed, document);
+  }
+}
+
+/**
+ * Bandeau hors ligne unique (fiche 16) : même état que l'indicateur, une
+ * seule surface persistante, un « Réessayer » qui re-sonde sans recharger.
+ * Chargé à part pour ne pas alourdir le chunk d'entrée.
+ */
+function paintWebOffline(): void {
+  if (getDesktopShell() !== null) return;
+  const offline = hasToken() && webReachable === false;
+  void import("./views/systemStates").then((module) =>
+    module.paintOfflineBanner(document, offline, () => {
+      void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken());
+    }),
+  );
 }
 
 /** Sonde /healthz puis repeint l'unique indicateur (web uniquement). */
@@ -482,6 +545,7 @@ async function probeWebServer(baseUrl: string, authed: boolean): Promise<void> {
   paintConnection(webConnectionView(true), document);
   webReachable = await probeServer(baseUrl);
   paintConnection(webConnectionView(true), document);
+  paintWebOffline();
 }
 
 /** Menu du sélecteur : Entrée/flèches/Échap (E1), choix sans rechargement. */
@@ -510,12 +574,31 @@ function focusStudioOption(current: Element | null, delta: number): void {
   next?.focus();
 }
 
+// Chargé à part (budget du bundle initial).
+const loadCommands = (): Promise<typeof import("./paletteCommands")> => import("./paletteCommands");
+
+/** Palette Ctrl K : pages, sections, actions, studios et recherche par nom. */
+function wirePalette(): void {
+  mountPalette(
+    () => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
+    async () => (await loadCommands()).shellCommands(createApiClient(resolveApiUrl(apiBaseUrl())), hasToken(), studioRole(), mountShell),
+    async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), studioRole()) : []),
+  );
+}
+
+let chooseStudioAfterLogin = false;
+
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
   void listStudios(client as unknown as StudiosClient).then(
     (result) => {
       setStudios(result.studios);
+      if (chooseStudioAfterLogin && result.studios.length > 1 && parseRoute(location.hash).name === "dashboard") {
+        location.hash = "#/studios";
+      }
+      chooseStudioAfterLogin = false;
+      if (followActiveStudio()) void render();
       const active = getActiveStudio();
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
@@ -524,7 +607,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
       syncStudioSelector(document, { status: "ready", studios: result.studios, activeId: active.id });
       // La barre dépend du rôle (Abonnement) et du plan (pastille) : repeint.
       paintNavAndConnection(parseRoute(location.hash), hasToken());
-      mountPalette(() => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan()));
+      wirePalette();
     },
     () => {
       syncStudioSelector(document, { status: "error" });
@@ -594,29 +677,24 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
 function mountShell(): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
+  applyUiMode(loadUiMode());
+  followActiveStudio();
   app.innerHTML = shellHtml(
     parseRoute(location.hash),
     hasToken(),
     getDesktopShell() !== null,
-    loadNavMode(),
+    loadUiMode(),
     loadThemeMode(),
   );
   paintShellStatus(document);
   mountSkillsSync(getPlatform());
   paintUpdateBanner(document);
-  mountPalette(() => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan()));
+  wirePalette();
   mountAdminFlyout();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
   mountStudioSelector(shellClient);
   if (getDesktopShell() === null && hasToken()) void probeWebServer(resolveApiUrl(apiBaseUrl()), true);
 
-  // P06 : bascule de présentation seule — même route, mêmes données ; le shell
-  // est reconstruit puis la vue courante repeinte (aucune navigation).
-  document.getElementById("nav-mode-toggle")?.addEventListener("click", () => {
-    saveNavMode(toggledNavMode(loadNavMode()));
-    mountShell();
-    document.getElementById("nav-mode-toggle")?.focus();
-  });
   // Thème : le choix est appliqué aussitôt (aucun re-rendu nécessaire) et
   // mémorisé sur le poste ; « système » retire l'attribut, le CSS décide.
   const themeSelect = document.getElementById("theme-select");
@@ -637,6 +715,7 @@ function mountShell(): void {
   });
   if (!shellListenersMounted) {
     shellListenersMounted = true;
+    watchExpertMode(app, loadUiMode);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !isDrawerOpen()) return;
       if ((event.target as HTMLElement | null)?.closest(".ds-overlay") !== null) return;
@@ -653,17 +732,28 @@ function mountShell(): void {
       if (getDesktopShell() !== null) return;
       void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken());
     });
+    // « Réessayer » du flux refusé (403) : rouvre une connexion, sans recharger.
+    document.addEventListener("click", (event) => {
+      if ((event.target as Element | null)?.closest("[data-stream-retry]") === null) return;
+      realtimeKey = null;
+      syncRealtimeConnection();
+    });
     // Changement de studio (sélecteur) : repeint la vue courante, sans recharger.
     window.addEventListener(STUDIO_CHANGE_EVENT, () => {
       void render();
     });
+    window.addEventListener(STUDIO_STALE_EVENT, () => mountShell());
     window.addEventListener("hashchange", () => {
+      // Studio choisi depuis une page (sélecteur, invitation) : coquille repeinte.
+      if (getActiveStudioId() !== followedStudio) mountShell();
       if (isDrawerOpen()) closeDrawer(false);
       if (isPaletteOpen()) closePalette(false);
       // Le rendu est asynchrone (chunk de vue + API) : si l'utilisateur a rouvert
       // la palette entre-temps, on ne lui reprend pas le focus.
       void render().then(() => {
-        if (!isPaletteOpen()) focusView();
+        if (isPaletteOpen()) return;
+        focusView();
+        void loadCommands().then((commands) => commands.runPendingTarget(location.hash));
       });
     });
   }
@@ -675,6 +765,7 @@ function mountShell(): void {
     mountShell();
   };
   document.getElementById("token-set")?.addEventListener("click", applyInputToken);
+  document.getElementById("shell-login")?.addEventListener("click", () => mountLogin());
   input?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") applyInputToken();
   });
@@ -682,6 +773,7 @@ function mountShell(): void {
     void endPersistentSession();
     void forgetLocalIdentity(getPlatform());
     clearToken();
+    forgetStudioChoice();
     syncRealtimeConnection();
     getDesktopShell()?.monitor.clearAuthExpired();
     mountLogin();
@@ -694,10 +786,15 @@ function mountShell(): void {
   void render();
 }
 
-function mountLogin(notice?: string): void {
+/** Invitation à reprendre au retour d'un écran public (inscription, récupération). */
+let pendingInvitationHash: string | null = null;
+
+function mountLogin(notice?: string, sessionEnded = false): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
+  setInvitedEmail(null);
   app.innerHTML = loginOverlayHtml();
+  bindShortcut();
   renderLogin(
     app,
     () => {
@@ -707,18 +804,60 @@ function mountLogin(notice?: string): void {
         void desktop.monitor.check();
       }
       syncRealtimeConnection();
+      // Fiche N1 : le choix n'est demandé que si aucun studio n'est mémorisé.
+      chooseStudioAfterLogin = getActiveStudioId() === null;
       mountShell();
     },
     {
       notice,
+      sessionEnded,
       desktop: getDesktopShell() !== null,
       onServerChange: () => void mountLogin(),
       onAccountAction: (action) => {
+        pendingInvitationHash = parseRoute(location.hash).name === "invitationAccept" ? location.hash : null;
         history.replaceState(null, "", PUBLIC_HASH[action]);
         mountPublic({ name: action });
       },
     },
   );
+  void announceInvitation(app);
+}
+
+/** Arrivée par un lien d'invitation sans session : dire qui invite, et quoi faire. */
+async function announceInvitation(app: HTMLElement): Promise<void> {
+  const route = parseRoute(location.hash);
+  if (route.name !== "invitationAccept") return;
+  const box = app.querySelector(".login-box");
+  let preview: Parameters<typeof invitationNotice>[0] = { state: "incomplete" };
+  if (route.token !== null) {
+    const { previewInvitation } = await import("./studioLifecycleApi");
+    preview = await previewInvitation(resolveApiUrl(apiBaseUrl()), route.token).catch(() => null);
+  }
+  const title = box?.querySelector("h1");
+  if (box?.isConnected !== true || !title) return;
+  const { text, retry } = invitationNotice(preview);
+  const notice = document.createElement("p");
+  notice.className = "state";
+  notice.setAttribute("role", "status");
+  notice.dataset["testid"] = "login-invitation";
+  notice.textContent = text;
+  if (retry) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "login-reveal";
+    button.textContent = "Réessayer";
+    button.addEventListener("click", () => {
+      notice.remove();
+      void announceInvitation(app);
+    });
+    notice.append(" ", button);
+  }
+  title.after(notice);
+  if (preview?.state !== "valid") return;
+  const email = preview.email ?? null;
+  setInvitedEmail(email);
+  const input = app.querySelector<HTMLInputElement>("#login-email");
+  if (email !== null && input !== null && input.value === "") input.value = email;
 }
 
 /** A5 : écrans publics (inscription, vérification, récupération), sans token. */
@@ -729,7 +868,9 @@ function mountPublic(screen: PublicScreen): void {
     client: createApiClient(resolveApiUrl(apiBaseUrl())),
     go: mountPublic,
     toLogin: () => {
-      if (publicHashScreen(location.hash) !== null) history.replaceState(null, "", location.pathname);
+      if (publicHashScreen(location.hash) !== null) {
+        history.replaceState(null, "", location.pathname + (pendingInvitationHash ?? ""));
+      }
       mountLogin();
     },
   });
@@ -738,6 +879,10 @@ function mountPublic(screen: PublicScreen): void {
 /** Emailed link or shareable pre-login address: mounted instead of the login. */
 function publicEntry(): PublicScreen | null {
   const link = readAccountLink(location.pathname, location.hash);
+  if (link?.kind === "invitation") {
+    history.replaceState(null, "", scrubbedPath(location.pathname) + invitationHash(link.token));
+    return null;
+  }
   if (link !== null) {
     // The secret leaves the address bar and history before anything else.
     history.replaceState(null, "", scrubbedPath(location.pathname));
@@ -782,12 +927,18 @@ export function boot(): void {
     setApiObserver({
       unauthorized: createSessionEndHandler((notice) => {
         syncRealtimeConnection();
-        mountLogin(notice);
+        mountLogin(notice, true);
       }),
       // Web Dashboard: no connection monitor, but the C1 compatibility surfaces
       // must still work (advisory banner, blocking screen on 426).
-      clientUpdate: (latest) => showClientUpdateAdvisory(latest),
-      upgradeRequired: (info) => showUpgradeRequired(info),
+      // C1 compatibility surfaces chargées à part : l'écran bloquant n'entre
+      // pas dans le budget du chunk initial.
+      clientUpdate: (latest) => {
+        void import("./clientUpgradeUi").then((module) => module.showClientUpdateAdvisory(latest));
+      },
+      upgradeRequired: (info) => {
+        void import("./clientUpgradeUi").then((module) => module.showClientUpgradeRequired(info));
+      },
     });
     start();
     return;
@@ -811,7 +962,7 @@ export function boot(): void {
           clearToken();
           resetIdentityCache();
           syncRealtimeConnection();
-          mountLogin(SESSION_ENDED_NOTICE);
+          mountLogin(SESSION_ENDED_NOTICE, true);
         });
       },
     });
@@ -819,7 +970,12 @@ export function boot(): void {
     await resumeSession();
     start();
     void checkUpdateAtStart(platform);
-    void checkWhatsNewAtStart(platform);
+    // A release published while the app stays open is offered without a
+    // restart; a banner dismissed with « Plus tard » comes back then.
+    startPeriodicUpdateChecks(platform);
+    // Notes de version (grosses, statiques) hors du chunk initial : elles ne
+    // servent qu'après le démarrage, une fois la session reprise.
+    void import("./releaseNotes").then((module) => module.checkWhatsNewAtStart(platform));
   });
 }
 

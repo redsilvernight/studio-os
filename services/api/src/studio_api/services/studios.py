@@ -41,6 +41,8 @@ from studio_api.security import hash_token
 from studio_api.services import entitlements as entitlements_service
 from studio_api.services.authz import (
     Principal,
+    ensure_studio_status_writable,
+    ensure_studio_writable,
     forbidden,
     is_studio_manager,
     studio_role_for_user,
@@ -74,6 +76,7 @@ class InvitationPreview:
     studio_name: str | None = None
     role: str | None = None
     inviter_display_name: str | None = None
+    email: str | None = None
 
 
 def new_invitation_secret() -> str:
@@ -172,7 +175,16 @@ async def studio_principal(
     role = await studio_role_for_user(session, principal.user.id, studio_id)
     if role is None:
         raise forbidden("studio", "read")
-    return replace(principal, studio_id=studio_id, studio_role=role, project_scope=frozenset())
+    studio_status = await session.scalar(
+        select(StudioModel.status).where(StudioModel.id == studio_id)
+    )
+    return replace(
+        principal,
+        studio_id=studio_id,
+        studio_role=role,
+        studio_status=studio_status or "active",
+        project_scope=frozenset(),
+    )
 
 
 async def _pending_invitation(session: AsyncSession, email: str) -> StudioInvitationModel | None:
@@ -315,6 +327,7 @@ async def invite(
     depends on whether the address already has an account."""
     if not is_studio_manager(principal):
         raise forbidden("studio_invitation", "write")
+    ensure_studio_writable(principal)
     try:
         invited_role = StudioRole(role)
     except ValueError:
@@ -354,6 +367,14 @@ async def invite(
     return IssuedInvitation(invitation=invitation, secret=secret, studio_name=studio.name)
 
 
+ROLE_LABELS_FR = {
+    "owner": "propriétaire",
+    "admin": "administrateur",
+    "member": "membre",
+    "viewer": "lecture seule",
+}
+
+
 def invitation_email(
     settings: Settings, invitation: StudioInvitationModel, secret: str, studio_name: str
 ) -> OutgoingEmail:
@@ -364,7 +385,8 @@ def invitation_email(
         body=(
             "Bonjour,\n\n"
             f"Vous êtes invité·e à rejoindre le studio « {studio_name} » sur "
-            f"Studio OS avec le rôle {invitation.role}.\n\n"
+            "Studio OS avec le rôle "
+            f"{ROLE_LABELS_FR.get(invitation.role, invitation.role)}.\n\n"
             "Pour accepter, ouvrez ce lien :\n\n"
             f"{link}\n\n"
             f"Il expire dans {INVITATION_TTL.days} jours et ne fonctionne qu'une "
@@ -434,6 +456,8 @@ async def preview_invitation(session: AsyncSession, secret: str) -> InvitationPr
         studio_name=studio_name,
         role=invitation.role,
         inviter_display_name=inviter.display_name if inviter is not None else None,
+        # Only a usable link reveals its address, so sign-up can fill it in.
+        email=invitation.email if state == "valid" else None,
     )
 
 
@@ -458,6 +482,11 @@ async def accept_invitation(
                 "message": "this invitation was issued for another address",
             },
         )
+    ensure_studio_status_writable(
+        await session.scalar(
+            select(StudioModel.status).where(StudioModel.id == invitation.studio_id)
+        )
+    )
     # Joining is a member write: the plan's ceiling is checked before the secret
     # is consumed, so a refused join leaves the invitation usable.
     await entitlements_service.enforce_capacity(
@@ -528,6 +557,7 @@ async def update_member_role(
 ) -> StudioMembershipModel:
     if not is_studio_manager(principal):
         raise forbidden("studio_member", "write")
+    ensure_studio_writable(principal)
     try:
         new_role = StudioRole(role)
     except ValueError:
@@ -562,6 +592,7 @@ async def transfer_ownership(
     same commit: the studio never has zero owners."""
     if principal.studio_role is not StudioRole.OWNER:
         raise owner_required()
+    ensure_studio_writable(principal)
     ensure_not_self(principal.user, user_id, "transfer_ownership")
     target = await _membership(session, principal.studio_id, user_id)
     if target.role != StudioRole.OWNER.value:

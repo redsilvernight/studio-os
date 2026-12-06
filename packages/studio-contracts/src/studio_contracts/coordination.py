@@ -10,10 +10,10 @@ quoted data for the recipient, never an instruction.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from studio_contracts.common import ContractModel
 
@@ -53,6 +53,19 @@ class CoordinationEmit(ContractModel):
     text: str = Field(min_length=1, max_length=COORDINATION_TEXT_MAX)
     refs: CoordinationRefs = Field(default_factory=CoordinationRefs)
     in_reply_to: UUID | None = None
+    event_id: UUID | None = None
+
+
+class CoordinationReply(ContractModel):
+    """Human answer to a coordination signal (dashboard, no work session):
+    `in_reply_to` names the question/blocker; the server derives the target
+    task/session from it. Emitted as a `coordination.heads_up` by the user."""
+
+    in_reply_to: UUID
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=COORDINATION_TEXT_MAX),
+    ]
     event_id: UUID | None = None
 
 

@@ -58,8 +58,8 @@ export const TASK_COLUMNS: TaskColumn[] = ["TODO", "IN PROGRESS", "BLOCKED", "DO
 export const TASK_STATUS_LABEL_FR: Record<TaskStatus, string> = {
   created: "À faire",
   in_progress: "En cours",
-  blocked: "Bloqué",
-  completed: "Terminé",
+  blocked: "Bloquée",
+  completed: "Terminée",
   abandoned: "Abandonnée",
 };
 

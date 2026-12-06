@@ -10,6 +10,7 @@ import type {
   RoadmapPhase,
   RoadmapReviewDecision,
   RoadmapStatus,
+  RoadmapStep,
 } from "./roadmapTypes";
 
 function clone<T>(value: T): T {
@@ -112,6 +113,16 @@ export function createFixtureRoadmapDataSource(): RoadmapDataSource {
     async load(projectId: string): Promise<Roadmap | null> {
       const roadmap = state.get(projectId) ?? null;
       return roadmap === null ? null : clone(roadmap);
+    },
+
+    async setStepCriteria(roadmap: Roadmap, step: RoadmapStep, checked: number[]): Promise<Roadmap> {
+      const current = [...state.values()].find((item) => item?.id === roadmap.id) ?? null;
+      if (current === null) throw new Error("Plan introuvable");
+      const target = (current.phases ?? []).flatMap((phase) => phase.steps ?? []).find((item) => item.key === step.key);
+      if (target === undefined) throw new Error("Étape introuvable");
+      target.criteria_checked = [...checked];
+      target.version = (target.version ?? current.version ?? 0) + 1;
+      return clone(current);
     },
 
     async replaceDocument(projectId: string, input: RoadmapDocument): Promise<Roadmap> {

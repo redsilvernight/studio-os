@@ -64,6 +64,7 @@
 /* Notification persistante. */
 .ds-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-3);
   padding: var(--ds-space-3) var(--ds-space-4);
@@ -72,7 +73,7 @@
   background: var(--ds-surface);
   color: var(--ds-text);
 }
-.ds-banner-body { display: flex; flex-direction: column; flex: 1; }
+.ds-banner-body { display: flex; flex-direction: column; flex: 1 1 14rem; }
 .ds-banner--info { background: var(--ds-action-soft); border-color: var(--ds-action); }
 .ds-banner--success { background: var(--ds-success-soft); border-color: var(--ds-success-border); }
 .ds-banner--warning { background: var(--ds-warning-soft); border-color: var(--ds-warning-border); }
