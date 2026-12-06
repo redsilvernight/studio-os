@@ -51,6 +51,8 @@ session.started, session.ended
 resource.claimed, resource.renewed, resource.released, resource.conflict
 
 decision.proposed, decision.created, decision.accepted, decision.superseded (DEC-0098)
+(payload `decision.superseded` : cle optionnelle `reason`, presente seulement si
+le motif est non vide ; un consommateur peut l'ignorer)
 
 agent.started, agent.stopped
 

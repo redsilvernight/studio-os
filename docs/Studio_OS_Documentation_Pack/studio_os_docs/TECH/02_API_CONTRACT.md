@@ -739,8 +739,11 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   superseded` (terminal, aucune transition n'en sort). Role admin
   uniquement, memes regles de non-idempotence que `accept`.
 - `POST /decisions/{id}/supersede` accepte en plus un corps JSON **optionnel**
-  `DecisionSupersede` (`{"superseded_by": "<uuid>"}`) ; corps absent =
-  comportement actuel inchange. `superseded_by` est l'UUID de la decision
+  `DecisionSupersede` (`{"superseded_by": "<uuid>", "reason": "<texte>"}`) ;
+  corps absent = comportement actuel inchange. `reason` (additif, optionnel,
+  500 caracteres au plus, limite verifiee avant le retrait des espaces de bord ; chaine vide = absent) est
+  le motif du refus : renvoye en `status_reason` (nullable) dans `Decision`,
+  `422` natif s'il depasse 500 caracteres. `superseded_by` est l'UUID de la decision
   **remplacante** : les deux sont reliees par un lien `supersedes`, donc le
   remplacement et ce qu'il remplace restent tracables dans les deux sens. Le
   lien est une declaration d'intention, jamais une porte de validite de la

@@ -173,6 +173,7 @@ async def _commit_decision_transition(
                 "decision_id": str(decision.id),
                 "readable_id": decision.readable_id,
                 "status": decision.status,
+                **({"reason": decision.status_reason} if decision.status_reason else {}),
             },
         ),
     )
@@ -201,6 +202,7 @@ async def _transition_decision(
     decision_id: uuid.UUID,
     target: DecisionStatus,
     superseded_by: uuid.UUID | None = None,
+    reason: str | None = None,
 ) -> DecisionModel:
     """Admin-only status transition: `proposed -> accepted`,
     `proposed|accepted -> superseded`. `superseded` is terminal — no
@@ -222,6 +224,7 @@ async def _transition_decision(
         else None
     )
     decision.status = target.value
+    decision.status_reason = (reason or "").strip() or None
     note = await decision_vault.sync_status(session, decision, principal.user.id)
     if replacement is not None:
         await decision_vault.link_supersedes(session, note, replacement, principal.user.id)
@@ -240,7 +243,8 @@ async def supersede_decision(
     principal: Principal,
     decision_id: uuid.UUID,
     superseded_by: uuid.UUID | None = None,
+    reason: str | None = None,
 ) -> DecisionModel:
     return await _transition_decision(
-        session, principal, decision_id, DecisionStatus.SUPERSEDED, superseded_by
+        session, principal, decision_id, DecisionStatus.SUPERSEDED, superseded_by, reason
     )

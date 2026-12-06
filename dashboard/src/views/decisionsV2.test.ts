@@ -868,6 +868,14 @@ describe("confirmation sans saisie (refus, retouche)", () => {
     expect(html).toContain("Remplacée");
     expect(html).not.toContain("<textarea");
   });
+
+  it("refus décision : motif facultatif de 500 signes, libellé associé au champ", () => {
+    const html = confirmDialogBodyHtml({ effect: "x", confirmLabel: "Confirmer le refus", reasonLabel: "Motif du refus (facultatif)" });
+    expect(html).toContain('<label class="ds-field-label" for="decision-confirm-reason">Motif du refus (facultatif)</label>');
+    expect(html).toContain('maxlength="500"');
+    expect(html).toContain("data-confirm-reason");
+    expect(html).not.toContain("required");
+  });
 });
 
 describe("decisions.css responsive", () => {
