@@ -247,6 +247,11 @@ async def update_ai_work(
 ) -> AIWorkLogModel:
     await ensure_project_in_studio(session, principal, work.project_id, "write")
     previous_status = work.status
+    if work_in.reason is not None and work_in.status is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error_code": "reason_requires_status"},
+        )
     if work_in.status in _REVIEW_RESOLUTIONS:
         _ensure_can_resolve_review(principal, work, work_in.status)
     else:
@@ -256,6 +261,7 @@ async def update_ai_work(
         work.summary = work_in.summary
     if work_in.status is not None:
         work.status = work_in.status.value
+        work.status_reason = (work_in.reason or "").strip() or None
         if work_in.status in (AIWorkStatus.COMPLETED, AIWorkStatus.FAILED):
             work.ended_at = datetime.now(UTC)
     if work_in.changed_files is not None:

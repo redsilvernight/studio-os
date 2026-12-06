@@ -196,6 +196,7 @@ def _ai_work_body(work_id: uuid.UUID, project_id: uuid.UUID, agent_id: uuid.UUID
         "session_id": None,
         "summary": "Investigate claim TTL bug",
         "status": "review_requested",
+        "status_reason": None,
         "changed_files": [],
         "tests_run": [],
         "started_at": "2026-09-13T00:00:00Z",

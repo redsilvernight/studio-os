@@ -4,7 +4,9 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from studio_contracts.common import ContractModel, IdempotentCreate
+from pydantic import Field, field_validator
+
+from studio_contracts.common import ContractModel, IdempotentCreate, reject_nul
 
 
 class AIWorkStatus(StrEnum):
@@ -36,6 +38,7 @@ class AIWorkLog(ContractModel):
     session_id: UUID | None = None
     summary: str
     status: AIWorkStatus = AIWorkStatus.STARTED
+    status_reason: str | None = None
     changed_files: list[str] = []
     tests_run: list[str] = []
     started_at: datetime
@@ -72,6 +75,11 @@ class AIWorkLogCreate(IdempotentCreate):
 class AIWorkLogUpdate(ContractModel):
     summary: str | None = None
     status: AIWorkStatus | None = None
+    # Optional motive of the status change (e.g. changes requested); additive, 500 chars
+    # max. Only valid together with `status`; replaces the previous reason.
+    reason: str | None = Field(default=None, max_length=500)
     changed_files: list[str] | None = None
     tests_run: list[str] | None = None
     session_id: UUID | None = None
+
+    _reason_without_nul = field_validator("reason")(reject_nul)
