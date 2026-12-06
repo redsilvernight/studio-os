@@ -235,7 +235,7 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios` | 200 | membre : studios du compte avec son `role` (sert a choisir `X-Studio-Id`) |
 | `POST /studios` | 201, 422 | tout compte : cree un studio dont il est `owner` (slug derive du nom) |
 | `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
-| `POST/GET /studios/{id}/invitations` | 201, 200, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu |
+| `POST/GET /studios/{id}/invitations` | 201, 200, 402, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu ; `402 plan_limit_reached` (`members`) si le studio a deja atteint son plafond de membres (verifie aussi a l'acceptation) |
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
 | `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
