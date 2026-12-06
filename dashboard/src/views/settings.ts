@@ -8,8 +8,7 @@
  * serveur re-vérifie chaque droit, l'onglet n'est qu'une aide visuelle.
  */
 import { dsPageHeader, type DsPageAction } from "../ds/ds";
-import { getActiveStudio } from "../studioStore";
-import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
+import { activeStudioRole } from "../studioStore";
 import { esc } from "../ui";
 import type { UiMode } from "../uiMode";
 
@@ -58,8 +57,7 @@ export function settingsTabs(studioRole: string | null | undefined): SettingsTab
 
 /** Onglets de navigation : des liens, pas de faux onglets sans destination. */
 export function settingsTabsHtml(active: SettingsSection): string {
-  const studio = getActiveStudio();
-  const role = studio === null || studio.id === SINGLE_STUDIO_FALLBACK.id ? null : studio.role;
+  const role = activeStudioRole();
   const tabs = settingsTabs(role)
     .map((tab) => {
       const current = tab.id === active;

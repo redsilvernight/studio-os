@@ -21,6 +21,7 @@ import { confirmDs } from "../ds/confirm";
 import { dsEmptyState, dsField, dsNotify, dsSkeleton, dsTechDetails, focusDsErrorBox, openDsDialog } from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
 import { getActiveStudio } from "../studioStore";
+import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
 import { settingsPageHeader } from "./settings";
 import type { components } from "../openapi-schema";
 import {
@@ -444,6 +445,12 @@ export async function renderPrivacySettings(root: HTMLElement, ctx: StudioDataCo
     root.innerHTML =
       settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
       dsEmptyState("Aucun studio", "Choisissez un studio pour consulter sa confidentialité.");
+    return;
+  }
+  if (studio.id === SINGLE_STUDIO_FALLBACK.id) {
+    root.innerHTML =
+      settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
+      dsEmptyState("Aucun studio d'équipe", "Ce serveur n'a pas de studio d'équipe : il n'y a pas d'accès exceptionnel à consulter.");
     return;
   }
   await renderStudioData(root, ctx, studio.id);

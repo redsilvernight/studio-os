@@ -40,6 +40,7 @@ import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, s
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
+  activeStudioRole,
   getActiveStudio,
   selectStudio,
   setStudios,
@@ -163,7 +164,7 @@ async function renderRoute(
       await (await load(() => import("./views/myAccount"))).renderMyAccount(staging, { client, authed });
       break;
     case "usage":
-      (await load(() => import("./views/subscription"))).renderSubscription(staging, getActiveStudio()?.role ?? "member", {
+      (await load(() => import("./views/subscription"))).renderSubscription(staging, activeStudioRole() ?? "member", {
         baseUrl,
         initialTab: "usage",
       });

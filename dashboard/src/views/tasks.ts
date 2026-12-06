@@ -92,6 +92,8 @@ export interface TasksPageMessage {
 }
 
 const STATUSES: TaskStatus[] = ["created", "in_progress", "blocked", "completed", "abandoned"];
+/** Filtres dont les terminées se chargent sur demande. */
+const SCOPES_WITH_COMPLETED: TasksScope[] = ["all", "agent", "plan"];
 const OPEN_STATUSES: TaskStatus[] = ["in_progress", "blocked", "created"];
 
 export const TASK_SCOPES: { id: TasksScope; label: string; hint: string }[] = [
@@ -132,7 +134,7 @@ export interface TasksPageCursor extends TasksScopeRequest {
 
 export function tasksScopeCursors(scope: TasksScope, includeCompleted = false): TasksPageCursor[] {
   const requests = tasksScopeRequests(scope);
-  if ((scope === "all" || scope === "agent" || scope === "plan") && includeCompleted) {
+  if (SCOPES_WITH_COMPLETED.includes(scope) && includeCompleted) {
     requests.push({ status: ["completed"], limit: TASK_PAGE_LIMIT });
   }
   return requests.map((request) => ({ ...request, offset: 0, exhausted: false }));
@@ -545,12 +547,12 @@ export function tasksPageHtml(data: TasksPageData): string {
     body = board ? tasksBoardHtml(visible, options) : tasksListHtml(visible, options, data.state.scope, data.completedVisible !== false);
   }
   const reloadButton = `<button class="ds-btn ds-btn--ghost" type="button" data-reload>Actualiser</button>`;
-  const supportsCompleted = (data.state.scope === "all" || data.state.scope === "agent" || data.state.scope === "plan") && data.completedVisible === false;
+  const supportsCompleted = SCOPES_WITH_COMPLETED.includes(data.state.scope) && data.completedVisible === false;
   const footer =
     `<div class="tasks-footer">${reloadButton}` +
     (data.exhausted ? "" : `<button class="ds-btn" type="button" data-more${data.moreLoading ? " disabled" : ""}>${data.moreLoading ? "Chargement…" : "Afficher plus de tâches"}</button>`) +
     (supportsCompleted && (!board || visible.length === 0) ? `<button class="ds-btn" type="button" data-completed>Afficher les tâches terminées</button>` : "") +
-    (data.state.scope === "all" || data.state.scope === "agent" || data.state.scope === "plan" ? `<p class="ds-list-sub" role="status">${inScope.length} tâche${sfx(inScope.length)} chargée${sfx(inScope.length)}${data.exhausted ? "" : " · D'autres tâches sont disponibles (+)."}${data.completedVisible === false ? " · Les terminées ne sont pas encore chargées." : ""}</p>` : "") +
+    (SCOPES_WITH_COMPLETED.includes(data.state.scope) ? `<p class="ds-list-sub" role="status">${inScope.length} tâche${sfx(inScope.length)} chargée${sfx(inScope.length)}${data.exhausted ? "" : " · D'autres tâches sont disponibles (+)."}${data.completedVisible === false ? " · Les terminées ne sont pas encore chargées." : ""}</p>` : "") +
     `</div>`;
   const readonlyNote = data.authed
     ? ""

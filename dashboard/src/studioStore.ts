@@ -4,7 +4,7 @@
  * repeint la vue courante).
  */
 import { getActiveStudioId, getLastStudioId, setActiveStudioId, setLastStudioId } from "./studioContext";
-import { SINGLE_STUDIO_FALLBACK, type Studio } from "./studiosApi";
+import { SINGLE_STUDIO_FALLBACK, type Studio, type StudioRole } from "./studiosApi";
 
 export const STUDIO_CHANGE_EVENT = "studio-change";
 let studios: Studio[] = [];
@@ -25,6 +25,12 @@ export function setStudios(next: Studio[]): void {
 
 export function getStudios(): Studio[] {
   return [...studios];
+}
+
+/** Rôle du studio actif ; le studio de repli local n'en donne aucun. */
+export function activeStudioRole(): StudioRole | null {
+  const studio = getActiveStudio();
+  return studio === null || studio.id === SINGLE_STUDIO_FALLBACK.id ? null : studio.role;
 }
 
 export function getActiveStudio(): Studio | null {
