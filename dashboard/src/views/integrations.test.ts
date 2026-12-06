@@ -308,13 +308,13 @@ describe("Settings › Intégrations IA (Desktop)", () => {
     state.states = { "claude-code": "configured", opencode: "detected" };
     const root = await mount(platform);
     const claude = card(root, "claude-code");
-    expect(claude.textContent).toContain("Configuré");
+    expect(claude.textContent).toContain("Connecté");
     expect(claude.textContent).toContain("2.1.272");
     expect(claude.textContent).toContain(".mcp.json");
-    expect(claude.querySelector("[data-action=preview]")?.textContent).toBe("Reconfigurer");
+    expect(claude.querySelector("[data-action=preview]")?.textContent).toBe("Reconnecter");
     expect(claude.querySelector("[data-action=restore]")).not.toBeNull();
     const opencode = card(root, "opencode");
-    expect(opencode.querySelector("[data-action=preview]")?.textContent).toBe("Configurer");
+    expect(opencode.querySelector("[data-action=preview]")?.textContent).toBe("Connecter");
     expect(opencode.querySelector("[data-action=restore]")).toBeNull();
   });
 
@@ -731,9 +731,9 @@ describe("setup/harness coherence (Codex)", () => {
     const html = integrationsHtml([status("claude-code", "detected") as never], { setup: { plan } as never });
     expect(html).toContain('data-harness="codex"');
     expect(html).toContain("Codex");
-    expect(html).toContain("Installé · non configuré");
+    expect(html).toContain("Pas encore connecté");
     expect(html).not.toContain("Non installé");
     const codexCard = html.split('data-harness="codex"')[1] ?? "";
-    expect(codexCard).toContain("Configurer");
+    expect(codexCard).toContain("Connecter");
   });
 });

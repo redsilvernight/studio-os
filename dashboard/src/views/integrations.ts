@@ -116,16 +116,14 @@ export function integrationsWorkspaceHtml(workspaces: WorkspaceStatus[] = [], se
     return (
       header() +
       `<section class="settings-domain" data-testid="integrations-workspace">` +
-      `<h2>1. Choisir le projet et son dossier</h2>` +
-      `<p>Poste : <strong>${esc(workstation)}</strong>. Les outils seront configurés pour le dossier associé sur ce poste.</p>` +
-      `<label class="settings-field">Projet et dossier local<select data-integration-workspace>${choices}</select></label>` +
-      `<p class="settings-intro">Le dossier contient les fichiers du projet. Les associations proviennent de l’assistant local et restent sur ce PC.</p>` +
-      `<p data-integration-tools>Outils détectés : ${tools || "Aucun outil IA détecté pour ce dossier."}</p>` +
+      `<h2>Projet</h2>` +
+      `<p>Dossier du projet sur cet ordinateur : <strong>${esc(workspaceFolderName(selected))}</strong> (${esc(workstation)})</p>` +
+      `<label class="settings-field">Changer<select data-integration-workspace>${choices}</select></label>` +
+      `<p data-integration-tools>Outils IA trouvés : ${tools || "aucun pour ce dossier."}</p>` +
       (error ? `<p class="ds-field-error" role="alert">${esc(error)}</p>` : "") +
       `<div class="settings-actions">` +
-      `<a class="ds-btn ds-btn--primary" data-testid="workspace-continue" href="#/configuration/integrations/${esc(selected.workspace_id)}">Continuer</a> ` +
+      `<a class="ds-btn ds-btn--primary" data-testid="workspace-continue" href="#/configuration/integrations/${esc(selected.workspace_id)}">Voir mes outils IA</a> ` +
       `<a class="ds-btn" href="#/workspaces">Associer ou déplacer un dossier</a></div>` +
-      `<p>À l’étape suivante, préparez l’aperçu des changements puis confirmez leur application.</p>` +
       `</section>`
     );
   }
@@ -161,8 +159,8 @@ function planHtml(status: HarnessStatus, plan: HarnessPlan): string {
     .join("");
   return (
     `<div class="integration-plan" data-testid="plan" role="region" aria-label="Aperçu des modifications de ${esc(status.display_name)}">` +
-    `<h4>Aperçu — rien n'est écrit tant que vous n'appliquez pas</h4><ul>${rows}</ul>` +
-    `<p class="settings-intro">Une sauvegarde locale est créée avant toute écriture. Vos autres serveurs MCP et réglages sont conservés.</p>` +
+    `<h4>Aperçu avant connexion — ${esc(status.display_name)}</h4><p class="settings-intro">Rien n'est modifié sans votre accord.</p><ul>${rows}</ul>` +
+    `<p class="settings-intro">Une sauvegarde est créée avant toute écriture. Vos autres réglages sont conservés.</p>` +
     `<button class="ds-btn ds-btn--primary" type="button" data-action="apply-plan">Appliquer</button> ` +
     `<button class="ds-btn" type="button" data-action="cancel-plan">Annuler</button></div>`
   );
@@ -193,19 +191,20 @@ function harnessHtml(status: HarnessStatus, view: IntegrationsView): string {
     : "";
   const actions = installed
     ? `<div class="integration-actions">` +
-      `<button class="ds-btn ds-btn--primary" type="button" data-action="preview">${configured ? "Reconfigurer" : "Configurer"}</button>` +
+      `<button class="ds-btn ds-btn--primary" type="button" data-action="preview">${configured ? "Reconnecter" : "Connecter"}</button>` +
       (configured
-        ? ` <button class="ds-btn" type="button" data-action="verify">Vérifier la connexion</button>` +
-          ` <button class="ds-btn" type="button" data-action="renew">Renouveler l'identifiant</button>` +
-          ` <button class="ds-btn" type="button" data-action="restore">Restaurer</button>`
+        ? ` <button class="ds-btn" type="button" data-action="verify">Vérifier</button>` +
+          ` <details class="integration-more"><summary>Plus d'actions</summary>` +
+          `<button class="ds-btn" type="button" data-action="renew">Renouveler l'accès</button> ` +
+          `<button class="ds-btn" type="button" data-action="restore">Restaurer l'état précédent</button></details>`
         : "") +
       `</div>`
     : "";
   return (
     `<article class="ds-card integration" data-harness="${esc(status.adapter_id)}" data-state="${esc(status.state)}">` +
-    `<header class="integration-head"><h3>${esc(status.display_name)}</h3>${dsBadge(STATE_LABELS[status.state], STATE_TONES[status.state])}</header>` +
-    `<dl class="settings-rows"><div class="settings-row"><dt>Version</dt><dd>${version}</dd></div>` +
-    `<div class="settings-row"><dt>MCP Studi'OS</dt><dd>${configured ? "Configuré" : installed ? "Non configuré" : "—"}</dd></div>${files}</dl>` +
+    `<header class="integration-head"><h3>${esc(status.display_name)}</h3>${dsBadge(configured ? "Connecté" : status.state === "detected" ? "Installé" : STATE_LABELS[status.state], STATE_TONES[status.state])}</header>` +
+    `<p class="meta">${status.detected_version ? `Version ${version} détectée` : "Version inconnue"}${status.state === "detected" ? " · Pas encore connecté" : ""}</p>` +
+    (files === "" ? "" : `<dl class="settings-rows">${files}</dl>`) +
     reason +
     check +
     (installed ? launchEnvironmentPreviewHtml() : "") +
@@ -236,7 +235,7 @@ export function skillsHtml(result: SkillsCheckResult): string {
     .join("");
   return (
     `<section class="settings-domain" data-testid="skills" data-in-sync="${result.in_sync}">` +
-    `<h2>Skills de la bibliothèque sur ce poste</h2>` +
+    `<h2>Skills de la bibliothèque sur cet ordinateur</h2>` +
     `<p class="settings-intro">${summary} ${result.current} à jour · ${result.missing} absents · ${result.outdated} obsolètes · ${result.locally_modified} modifiés localement. Lecture seule : aucune skill n'est écrite depuis cette page.</p>` +
     (skills.length === 0 ? "" : `<ul class="skills-list">${rows}</ul>`) +
     `</section>`
@@ -291,7 +290,7 @@ export function integrationsHtml(harnesses: HarnessStatus[], view: IntegrationsV
     header() +
     `<section class="settings-domain" data-testid="integrations">` +
     (view.workspaceContext ?? "") +
-    `<p class="settings-intro">Studi'OS ne gère ni modèle, ni abonnement, ni clé de fournisseur : seule la connexion du harnais au MCP Studi'OS est configurée. Chaque outil reçoit son propre identifiant Studi'OS, rangé dans sa seule configuration utilisateur et jamais affiché ; les fichiers du projet n'en contiennent aucun.</p>` +
+    `<p class="settings-intro">Studi'OS ne gère ni modèle, ni abonnement, ni clé : il relie seulement chaque outil à Studi'OS. Aucun secret n'est affiché ni écrit dans les fichiers du projet.</p>` +
     notice +
     error +
     setupSectionHtml(view.setup, all) +
@@ -344,7 +343,7 @@ export async function renderIntegrations(
   ]);
   const localIdentity = identity?.ok ? identity.response.payload as unknown as IdentityView : null;
   const contextHtml = workspace.ok
-    ? `<section class="ds-card" data-testid="integration-context"><h2>2. Préparer les outils IA</h2><dl class="settings-rows"><div class="settings-row"><dt>Projet</dt><dd>${esc(workspace.value.project_slug ?? "Projet associé")}</dd></div><div class="settings-row"><dt>Dossier local</dt><dd>${esc(workspaceFolderName({ workspace_id: workspaceId, health: "valid", action: "none", config: workspace.value }))}</dd></div><div class="settings-row"><dt>Poste</dt><dd>${esc(localIdentity?.machine?.machine_name ?? localIdentity?.workstation_name ?? "Ce poste")}</dd></div></dl><p>Préparez un aperçu, vérifiez les conflits puis confirmez chaque changement. Les fichiers propres aux outils sont configurés sur ce poste.</p><a class="ds-btn ds-btn--sm" href="#/configuration/integrations">Changer de projet ou dossier</a></section>`
+    ? `<section class="ds-card" data-testid="integration-context"><h2>Projet</h2><dl class="settings-rows"><div class="settings-row"><dt>Projet</dt><dd>${esc(workspace.value.project_slug ?? "Projet associé")}</dd></div><div class="settings-row"><dt>Dossier du projet sur cet ordinateur</dt><dd>${esc(workspaceFolderName({ workspace_id: workspaceId, health: "valid", action: "none", config: workspace.value }))}</dd></div><div class="settings-row"><dt>Appareil</dt><dd>${esc(localIdentity?.machine?.machine_name ?? localIdentity?.workstation_name ?? "Cet ordinateur")}</dd></div></dl><a class="ds-btn ds-btn--sm" href="#/configuration/integrations">Changer</a></section>`
     : `<p class="ds-field-error" role="status">Le contexte du dossier ne peut pas être affiché : ${esc(workspaceErrorMessage(workspace.error))}. <a href="#/workspaces">Vérifier l’association locale</a></p>`;
   const detected = await detectHarnesses(platform, workspaceId);
   if (!detected.ok) {
