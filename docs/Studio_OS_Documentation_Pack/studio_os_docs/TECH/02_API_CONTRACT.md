@@ -741,7 +741,7 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 - `POST /decisions/{id}/supersede` accepte en plus un corps JSON **optionnel**
   `DecisionSupersede` (`{"superseded_by": "<uuid>", "reason": "<texte>"}`) ;
   corps absent = comportement actuel inchange. `reason` (additif, optionnel,
-  500 caracteres au plus, espaces de bord retires, chaine vide = absent) est
+  500 caracteres au plus, limite verifiee avant le retrait des espaces de bord ; chaine vide = absent) est
   le motif du refus : renvoye en `status_reason` (nullable) dans `Decision`,
   `422` natif s'il depasse 500 caracteres. `superseded_by` est l'UUID de la decision
   **remplacante** : les deux sont reliees par un lien `supersedes`, donc le
