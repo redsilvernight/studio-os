@@ -18,7 +18,16 @@
 import { describeError, esc, fmtTime } from "../ui";
 import { ApiError, parseErrorBody, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
-import { dsEmptyState, dsField, dsNotify, dsSkeleton, dsTechDetails, focusDsErrorBox, openDsDialog } from "../ds/ds";
+import {
+  dsEmptyState,
+  dsField,
+  dsModalHtml,
+  dsNotify,
+  dsSkeleton,
+  dsTechDetails,
+  focusDsErrorBox,
+  openDsDialog,
+} from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
 import { getActiveStudio } from "../studioStore";
 import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
@@ -43,11 +52,19 @@ export interface StudioDataContext {
 }
 
 export type BreakGlassAuditRead = components["schemas"]["BreakGlassAuditRead"];
+export type BreakGlassRequestRead = components["schemas"]["BreakGlassRequestRead"];
 
-/** État du journal d'accès : lecture réservée, chargement, erreur, vide ou entrées. */
+/**
+ * État du journal d'accès : lecture réservée, chargement, erreur, vide ou
+ * entrées. `canDecide` distingue le propriétaire (accorde, refuse, révoque)
+ * de l'administrateur (lit seulement), conformément à DEC-0384.
+ */
 export interface AccessJournal {
   canRead: boolean;
+  canDecide?: boolean;
   events: BreakGlassAuditRead[];
+  /** Demandes break-glass ; absent = contrat non interrogé (tests/ancien rendu). */
+  requests?: BreakGlassRequestRead[];
   loading?: boolean;
   error?: string;
 }
@@ -60,11 +77,94 @@ const ACCESS_EVENT_LABEL: Record<string, string> = {
   revoked: "Accès révoqué",
 };
 
+const BREAK_GLASS_SCOPE_LABEL: Record<string, string> = {
+  metadata: "métadonnées du studio, sans contenu",
+  support: "journaux techniques pour l'assistance, sans contenu",
+};
+
+function scopeLabel(scope: string): string {
+  return BREAK_GLASS_SCOPE_LABEL[scope] ?? `portée inconnue (${scope})`;
+}
+
+/** Durée restante lisible ; `null` quand la fenêtre est close. Pur (tests). */
+export function breakGlassRemaining(expiresAt: string | null, now: Date = new Date()): string | null {
+  if (expiresAt === null) return null;
+  const remainingMs = new Date(expiresAt).getTime() - now.getTime();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return null;
+  const totalMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${String(minutes).padStart(2, "0")}`;
+}
+
+/** « Demande en attente · à accorder ou refuser » (fiche N6). */
+export function pendingBreakGlassHtml(request: BreakGlassRequestRead, canDecide = false): string {
+  const decisions =
+    canDecide === false
+      ? `<p class="ds-list-sub" role="note">Seul le propriétaire accorde ou refuse un accès.</p>`
+      : `<div class="studio-actions">` +
+        `<button type="button" class="ds-btn ds-btn--primary" data-bg-approve="${esc(request.id)}">Accorder…</button>` +
+        `<button type="button" class="ds-btn" data-bg-deny="${esc(request.id)}">Refuser</button></div>`;
+  return (
+    `<section class="ds-card" data-break-glass-pending="${esc(request.id)}" aria-label="Demande d'accès d'exception">` +
+    `<h2>Le support demande un accès d'exception</h2>` +
+    `<p class="ds-list-sub">Motif : « ${esc(request.reason)} » · Portée demandée : ${esc(scopeLabel(request.scope))} · ` +
+    `Une demande non traitée expire seule au bout de 24 heures.</p>` +
+    decisions +
+    `</section>`
+  );
+}
+
+/** « Accès en cours · compte à rebours et révocation » (fiche N6). */
+export function activeBreakGlassHtml(
+  request: BreakGlassRequestRead,
+  canDecide = false,
+  now: Date = new Date(),
+): string {
+  const remaining = breakGlassRemaining(request.expires_at ?? null, now);
+  if (remaining === null) return "";
+  const actions =
+    canDecide === false
+      ? `<p class="ds-list-sub" role="note">Seul le propriétaire peut mettre fin à cet accès.</p>`
+      : `<div class="studio-actions"><button type="button" class="ds-btn ds-btn--danger" data-bg-revoke="${esc(request.id)}">Mettre fin maintenant</button></div>`;
+  return (
+    `<section class="ds-card" data-break-glass-active="${esc(request.id)}" aria-label="Accès d'exception actif">` +
+    `<h2>Accès d'exception actif — il reste ${esc(remaining)}</h2>` +
+    `<p class="ds-list-sub">Le support consulte : ${esc(scopeLabel(request.scope))}. Chaque consultation est journalisée.</p>` +
+    actions +
+    `</section>`
+  );
+}
+
+/** Cartes « demande en attente » puis « accès en cours », avant le journal. */
+export function breakGlassRequestsHtml(journal: AccessJournal, now: Date = new Date()): string {
+  if (!journal.canRead || journal.loading === true || journal.error !== undefined) return "";
+  const requests = journal.requests ?? [];
+  const pending = requests
+    .filter((request) => request.status === "requested")
+    .map((request) => pendingBreakGlassHtml(request, journal.canDecide === true));
+  const active = requests
+    .filter((request) => request.status === "approved")
+    .map((request) => activeBreakGlassHtml(request, journal.canDecide === true, now))
+    .filter((html) => html !== "");
+  return [...pending, ...active].join("");
+}
+
 /** Journal d'accès exceptionnel : chaque ligne dit qui, quand et quoi. */
-export function accessJournalHtml(journal: AccessJournal): string {
+export function accessJournalHtml(journal: AccessJournal, now: Date = new Date()): string {
   const intro =
     `<p class="ds-list-sub">Par défaut, personne chez Studi'OS ne lit le contenu de votre studio. ` +
-    `Chaque accès d'exception demandé ou accordé est journalisé ici, sans contenu.</p>`;
+    `Seuls des accès d'exception, accordés par vous, peuvent faire exception — et ils sont tous listés ci-dessous.</p>`;
+  const guarantee =
+    journal.canRead && journal.loading !== true && journal.error === undefined
+      ? `<div class="ds-notice ds-notice--info" role="status"><strong>Sans votre accord, aucun accès n'est possible.</strong> ` +
+        `Une demande non traitée expire seule au bout de 24 heures.</div>`
+      : "";
+  const roleNote =
+    journal.canRead && journal.canDecide !== true
+      ? `<p class="ds-list-sub" role="note">Seul le propriétaire accorde ou refuse un accès. Vous voyez le journal.</p>`
+      : "";
   let body: string;
   if (!journal.canRead) {
     body = `<p class="ds-list-sub" role="note">Le journal d'accès est visible par le propriétaire et les administrateurs du studio.</p>`;
@@ -73,7 +173,7 @@ export function accessJournalHtml(journal: AccessJournal): string {
   } else if (journal.error !== undefined) {
     body = `<div class="ds-notice ds-notice--danger" role="alert">Journal indisponible. ${esc(journal.error)}</div>`;
   } else if (journal.events.length === 0) {
-    body = `<p class="ds-list-sub">Aucun accès exceptionnel enregistré.</p>`;
+    body = `<p class="ds-list-sub">Aucun accès exceptionnel enregistré. Si le support en demande un, vous le verrez ici, et rien ne se passera sans votre accord.</p>`;
   } else {
     body =
       `<ul class="ds-list">` +
@@ -88,7 +188,42 @@ export function accessJournalHtml(journal: AccessJournal): string {
         .join("") +
       `</ul>`;
   }
-  return `<section class="ds-card" aria-label="Journal d'accès"><h2>Journal d'accès</h2>${intro}${body}</section>`;
+  return (
+    breakGlassRequestsHtml(journal, now) +
+    `<section class="ds-card" aria-label="Journal d'accès"><h2>Journal d'accès</h2>${intro}${guarantee}${roleNote}${body}</section>`
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Décision break-glass (propriétaire)                                 */
+/* ------------------------------------------------------------------ */
+
+export const BREAK_GLASS_DIALOG_ID = "break-glass-approve-dialog";
+
+/** Durées proposées : le serveur accepte 1 à 24 heures (BreakGlassApproval). */
+export const BREAK_GLASS_HOURS: ReadonlyArray<number> = [1, 2, 4, 8, 12, 24];
+
+/** Dialogue d'accord : durée bornée par le contrat, portée rappelée sans contenu. */
+export function breakGlassApproveDialogHtml(): string {
+  const options = BREAK_GLASS_HOURS.map(
+    (hours) => `<option value="${hours}"${hours === 2 ? " selected" : ""}>${hours} heure${hours > 1 ? "s" : ""}</option>`,
+  ).join("");
+  return dsModalHtml({
+    id: BREAK_GLASS_DIALOG_ID,
+    title: "Accorder un accès d'exception",
+    body:
+      `<p>L'accès est limité dans le temps et dans sa portée : le support ne voit jamais le contenu de votre studio. ` +
+      `Chaque consultation est journalisée, et vous pouvez y mettre fin à tout moment.</p>` +
+      dsField(
+        "break-glass-duration",
+        "Durée de l'accès",
+        `<select class="ds-select" id="FIELD" name="duration_hours">${options}</select>`,
+      ),
+    actions: [
+      { label: "Annuler", id: "break-glass-cancel" },
+      { label: "Accorder l'accès", id: "break-glass-confirm", variant: "primary" },
+    ],
+  });
 }
 
 export const DELETE_DIALOG_ID = "studio-delete-dialog";
@@ -259,11 +394,13 @@ export function studioDataPageHtml(options: {
     (options.exportState.kind === "none" || options.exportState.kind === "limit") &&
     options.empty !== true;
   const journal = options.accessJournal === undefined ? "" : accessJournalHtml(options.accessJournal);
+  const approveDialog = options.accessJournal?.canDecide === true ? breakGlassApproveDialogHtml() : "";
   return (
     settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
     grace +
     `<div class="studio-sections">${journal}${exportArea}${showDanger ? studioDangerZoneHtml({ isOwner: options.isOwner }) : ""}</div>` +
-    studioDeletionDialogHtml(options.studioName)
+    studioDeletionDialogHtml(options.studioName) +
+    approveDialog
   );
 }
 
@@ -316,10 +453,13 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
   }
 
   let currentExport: StudioExportState = { kind: "none" };
-  let journal: AccessJournal =
-    studio.role === "owner" || studio.role === "admin"
-      ? { canRead: true, events: [], loading: true }
-      : { canRead: false, events: [] };
+  const canReadJournal = studio.role === "owner" || studio.role === "admin";
+  const canDecide = studio.role === "owner";
+  let journal: AccessJournal = canReadJournal
+    ? { canRead: true, canDecide, events: [], requests: [], loading: true }
+    : { canRead: false, canDecide: false, events: [] };
+  // Demande en cours d'accord : lue au clic « Accorder » puis au dialogue.
+  let approveRequestId: string | null = null;
 
   const paint = (exportState: StudioExportState): void => {
     currentExport = exportState;
@@ -349,9 +489,81 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
       });
   };
 
+  const decideBreakGlass = async (
+    action: "approve" | "deny" | "revoke",
+    requestId: string,
+    durationHours = 2,
+  ): Promise<void> => {
+    if (ctx.client === undefined) {
+      dsNotify("Action indisponible dans ce contexte.", "danger");
+      return;
+    }
+    try {
+      const params = { path: { studio_id: studio.id, request_id: requestId } };
+      const result =
+        action === "approve"
+          ? await ctx.client.POST("/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/approve", {
+              params,
+              body: { duration_hours: durationHours },
+            })
+          : action === "deny"
+            ? await ctx.client.POST("/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/deny", { params })
+            : await ctx.client.POST("/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/revoke", { params });
+      if (!result.response.ok) throw new ApiError(parseErrorBody(result.response.status, result.error));
+      dsNotify(
+        action === "approve"
+          ? "Accès d'exception accordé : il est limité dans le temps."
+          : action === "deny"
+            ? "Demande refusée : rien n'a été ouvert."
+            : "Accès d'exception terminé.",
+        action === "deny" ? "warning" : "success",
+      );
+      await loadJournal();
+    } catch (error) {
+      dsNotify(describeError(error), "danger");
+    }
+  };
+
   const wire = (): void => {
     root.querySelectorAll<HTMLElement>("[data-export-start]").forEach((button) => {
       button.addEventListener("click", startExport);
+    });
+    root.querySelectorAll<HTMLButtonElement>("[data-bg-approve]").forEach((button) => {
+      button.addEventListener("click", () => {
+        approveRequestId = button.dataset["bgApprove"] ?? null;
+        openDsDialog(root, BREAK_GLASS_DIALOG_ID, button);
+      });
+    });
+    root.querySelector<HTMLButtonElement>("#break-glass-confirm")?.addEventListener("click", () => {
+      const requestId = approveRequestId;
+      approveRequestId = null;
+      if (requestId === null) return;
+      const select = root.querySelector<HTMLSelectElement>(`#${BREAK_GLASS_DIALOG_ID} select[name="duration_hours"]`);
+      void decideBreakGlass("approve", requestId, Number(select?.value ?? "2"));
+    });
+    root.querySelectorAll<HTMLButtonElement>("[data-bg-deny]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const requestId = button.dataset["bgDeny"] ?? "";
+        const ok = await confirmDs("Refuser cette demande d'accès ? Rien ne sera ouvert et le refus est journalisé.", {
+          title: "Refuser l'accès d'exception",
+          confirmLabel: "Refuser",
+        });
+        if (!ok) return;
+        button.disabled = true;
+        await decideBreakGlass("deny", requestId);
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>("[data-bg-revoke]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const requestId = button.dataset["bgRevoke"] ?? "";
+        const ok = await confirmDs(
+          "Mettre fin à cet accès d'exception maintenant ? L'opérateur perd immédiatement l'accès ; la révocation est journalisée.",
+          { title: "Mettre fin à l'accès", confirmLabel: "Mettre fin maintenant", danger: true },
+        );
+        if (!ok) return;
+        button.disabled = true;
+        await decideBreakGlass("revoke", requestId);
+      });
     });
     root.querySelector("[data-export-progress]")?.addEventListener("click", () => paint({ kind: "preparing" }));
     root.querySelector<HTMLElement>("[data-export-detail]")?.addEventListener("click", () => {
@@ -414,23 +626,28 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
   const loadJournal = async (): Promise<void> => {
     if (!journal.canRead) return;
     if (ctx.client === undefined) {
-      journal = { canRead: true, events: [], error: "Lecture indisponible dans ce contexte." };
+      journal = { canRead: true, canDecide, events: [], error: "Lecture indisponible dans ce contexte." };
       paint(currentExport);
       return;
     }
     try {
-      const result = await ctx.client.GET("/api/v1/studios/{studio_id}/break-glass/audit", {
-        params: { path: { studio_id: studio.id } },
-      });
-      if (!result.response.ok || result.data === undefined) {
-        throw new ApiError(parseErrorBody(result.response.status, result.error));
+      const path = { path: { studio_id: studio.id } };
+      const [audit, requests] = await Promise.all([
+        ctx.client.GET("/api/v1/studios/{studio_id}/break-glass/audit", { params: path }),
+        ctx.client.GET("/api/v1/studios/{studio_id}/break-glass/requests", { params: path }),
+      ]);
+      if (!audit.response.ok || audit.data === undefined) {
+        throw new ApiError(parseErrorBody(audit.response.status, audit.error));
       }
-      journal = { canRead: true, events: result.data };
+      if (!requests.response.ok || requests.data === undefined) {
+        throw new ApiError(parseErrorBody(requests.response.status, requests.error));
+      }
+      journal = { canRead: true, canDecide, events: audit.data, requests: requests.data };
     } catch (error) {
-      journal = { canRead: true, events: [], error: describeError(error) };
+      journal = { canRead: true, canDecide, events: [], error: describeError(error) };
     }
     // Réponse tardive : écran quitté ou modale ouverte, ne rien repeindre.
-    if (!root.isConnected || root.querySelector('[role="dialog"], dialog[open]') !== null) return;
+    if (!root.isConnected || root.querySelector('.ds-overlay:not([hidden]) [role="dialog"], dialog[open]') !== null) return;
     paint(currentExport);
   };
 

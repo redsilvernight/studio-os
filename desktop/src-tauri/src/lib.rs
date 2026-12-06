@@ -16,6 +16,7 @@ mod info;
 mod local_server;
 mod navigation;
 mod picker;
+mod presence;
 mod server_origin;
 mod session_vault;
 mod shell_commands;
@@ -27,14 +28,16 @@ use navigation::Decision;
 use serde_json::{Map, Value};
 use sidecar::{ExchangeError, Sidecar};
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
 /// The Vite dev server origin; `None` in a release build.
 struct DevOrigin(Option<Url>);
 
 fn caller_is_trusted(window: &WebviewWindow, dev: &DevOrigin) -> bool {
-    window.label() == "main"
+    // Both app-controlled windows are trusted: the Dashboard ("main") and
+    // the shell-owned Réglages page ("settings"). Same origin, same policy.
+    (window.label() == "main" || window.label() == "settings")
         && window
             .url()
             .map(|u| navigation::decide(&u, dev.0.as_ref()) == Decision::Allow)
@@ -166,6 +169,58 @@ fn apply_server_origin_to_csp(config: &mut tauri::Config, origin: &str) {
     }
 }
 
+/// Mark the current review-queue items as seen without notifying: a restart
+/// never re-toasts the backlog, only later arrivals do.
+fn seed_presence(app: &AppHandle) {
+    let Some(data) = diagnostics::daemon_data_dir() else {
+        return;
+    };
+    let Some(current) = presence::read_snapshot(&data) else {
+        return;
+    };
+    let state: State<presence::PresenceState> = app.state();
+    state.fresh_items(&current);
+}
+
+/// One snapshot cycle: toast every new item whose kind is enabled.
+fn poll_presence_once(app: &AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    let Some(data) = diagnostics::daemon_data_dir() else {
+        return;
+    };
+    let Some(current) = presence::read_snapshot(&data) else {
+        return;
+    };
+    let state: State<presence::PresenceState> = app.state();
+    let fresh = state.fresh_items(&current);
+    if fresh.is_empty() {
+        return;
+    }
+    for toast in presence::toasts_for(&state.snapshot(), &fresh) {
+        let _ = app
+            .notification()
+            .builder()
+            .title(toast.title)
+            .body(toast.body)
+            .show();
+    }
+}
+
+/// Snapshot watcher on its own thread: the OS notifications must fire while
+/// the window (and its renderer) is hidden, so this never runs in the webview.
+fn spawn_presence_poller(app: AppHandle) {
+    std::thread::Builder::new()
+        .name("presence-poller".into())
+        .spawn(move || {
+            seed_presence(&app);
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(presence::POLL_SECONDS));
+                poll_presence_once(&app);
+            }
+        })
+        .expect("presence poller thread");
+}
+
 pub fn run() {
     let mut context = tauri::generate_context!();
     // Official release channels have a fixed origin compiled into the build.
@@ -183,12 +238,54 @@ pub fn run() {
     }
     let sidecar = Sidecar::with_origin(effective_origin);
     let exit_sidecar = sidecar.clone();
-    let shell_state = shell_commands::ShellState::fixed(store, channel_origin);
+    let shell_state = shell_commands::ShellState::fixed(store.clone(), channel_origin);
+    // R7 presence: same per-user config directory as `shell-settings.json`.
+    let presence_state = presence::PresenceState::new(store.as_ref().map(|s| s.dir().to_path_buf()));
 
     // The updater is compiled in but only active when this build carries an
     // updater configuration (public key + endpoint); otherwise it is absent.
     let updates_configured = context.config().plugins.0.contains_key("updater");
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default()
+        // R7: OS notifications (Rust side only: the renderer gets no plugin).
+        .plugin(tauri_plugin_notification::init())
+        // R7: opt-in launch at login (Rust side only).
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        // R7: close-to-tray instead of quitting, when enabled.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // La fenêtre Réglages se masque au lieu d'être détruite : « Réglages… » doit rester rouvrable.
+                if window.label() == "settings" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                if window.label() == "main" {
+                    let state: State<presence::PresenceState> = window.state();
+                    let settings = state.snapshot();
+                    if settings.close_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        if !settings.close_hint_shown {
+                            state.update(|s| s.close_hint_shown = true);
+                            use tauri_plugin_notification::NotificationExt;
+                            let _ = window
+                                .app_handle()
+                                .notification()
+                                .builder()
+                                .title("Studi’OS reste actif")
+                                .body("La fenêtre est réduite dans la zone de notification. Quittez depuis l’icône, ou désactivez ce comportement dans Réglages.")
+                                .show();
+                        }
+                    } else {
+                        // La fenêtre Réglages reste masquée mais vivante : sans cette sortie
+                        // explicite, fermer la fenêtre principale ne quitterait plus l'application.
+                        window.app_handle().exit(0);
+                    }
+                }
+            }
+        });
     if updates_configured {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
@@ -196,6 +293,7 @@ pub fn run() {
     let app = builder
         .manage(sidecar)
         .manage(shell_state)
+        .manage(presence_state)
         .manage(updater::UpdateState::new(updates_configured))
         .invoke_handler(tauri::generate_handler![
             desktop_info,
@@ -212,7 +310,12 @@ pub fn run() {
             shell_commands::install_update,
             shell_commands::load_session,
             shell_commands::store_session,
-            shell_commands::clear_session
+            shell_commands::clear_session,
+            presence::get_presence_settings,
+            presence::set_notifications_enabled,
+            presence::set_notification_kind,
+            presence::set_close_to_tray,
+            presence::set_autostart
         ])
         .setup(|app| {
             if info::dev_channel() {
@@ -254,12 +357,84 @@ pub fn run() {
                     });
             let requested = std::env::var(webview_args::ENV).ok();
             let persisted = webview_args::persisted_value();
-            if let Some(args) =
-                webview_args::browser_args(requested.as_deref(), persisted.as_deref())
-            {
-                window = window.additional_browser_args(&args);
+            let browser_args =
+                webview_args::browser_args(requested.as_deref(), persisted.as_deref());
+            if let Some(args) = browser_args.as_deref() {
+                window = window.additional_browser_args(args);
             }
             window.build()?;
+
+            // R7: shell-owned Réglages page (same origin, same navigation
+            // policy as the main window; hidden until opened from the tray).
+            let settings_nav_dev = dev_origin.clone();
+            let settings_popup_dev = dev_origin;
+            // Mêmes arguments WebView2 que la fenêtre principale : deux environnements
+            // différents dans un même processus font échouer la création du webview.
+            let mut settings_window =
+                WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()));
+            if let Some(args) = browser_args.as_deref() {
+                settings_window = settings_window.additional_browser_args(args);
+            }
+            settings_window
+                .title("Réglages — Studi’OS")
+                .inner_size(560.0, 640.0)
+                .min_inner_size(480.0, 560.0)
+                .visible(false)
+                .on_navigation(move |url| {
+                    match navigation::decide(url, settings_nav_dev.as_ref()) {
+                        Decision::Allow => true,
+                        Decision::OpenExternally => {
+                            open_externally(url);
+                            false
+                        }
+                        Decision::Deny => false,
+                    }
+                })
+                .on_new_window(move |url, _features| {
+                    if navigation::decide(&url, settings_popup_dev.as_ref())
+                        == Decision::OpenExternally
+                    {
+                        open_externally(&url);
+                    }
+                    NewWindowResponse::Deny
+                })
+                .build()?;
+
+            // R7: tray with menu, rebuilt from the settings after each toggle.
+            let presence_settings = app
+                .state::<presence::PresenceState>()
+                .snapshot();
+            let tray_menu = presence::build_tray_menu(app.handle(), &presence_settings)?;
+            let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+                .expect("bundled tray icon");
+            tauri::tray::TrayIconBuilder::with_id(presence::TRAY_ID)
+                .icon(tray_icon)
+                .tooltip("Studi’OS")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| presence::handle_menu_event(app, event.id().as_ref()))
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        presence::show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // R7: honour a persisted autostart opt-in at startup (best effort:
+            // an external change never blocks the shell).
+            if presence_settings.autostart {
+                use tauri_plugin_autostart::ManagerExt;
+                if let Err(error) = app.handle().autolaunch().enable() {
+                    eprintln!("autostart could not be ensured: {error}");
+                }
+            }
+
+            spawn_presence_poller(app.handle().clone());
             Ok(())
         })
         .build(context)
@@ -301,6 +476,11 @@ mod tests {
                 "load_session",
                 "store_session",
                 "clear_session",
+                "get_presence_settings",
+                "set_notifications_enabled",
+                "set_notification_kind",
+                "set_close_to_tray",
+                "set_autostart",
             ]
         );
     }
@@ -360,7 +540,7 @@ mod tests {
                 .all(|p| p.starts_with("allow-") && !p.contains(':')),
             "no plugin permission (updater:*, dialog:*, fs:*) may be granted to the renderer"
         );
-        assert_eq!(cap["windows"], serde_json::json!(["main"]));
+        assert_eq!(cap["windows"], serde_json::json!(["main", "settings"]));
         assert!(
             cap.get("remote").is_none(),
             "no remote URL may hold a capability"
@@ -379,7 +559,7 @@ mod tests {
     #[test]
     fn config_has_no_dangerous_surface() {
         let conf: Value = serde_json::from_str(&read("tauri.conf.json")).unwrap();
-        // No preconfigured window: the only window is built in code with the
+        // No preconfigured window: both windows are built in code with the
         // navigation policy attached.
         assert_eq!(conf["app"]["windows"], serde_json::json!([]));
         assert!(conf["plugins"].is_null() || conf["plugins"].as_object().unwrap().is_empty());

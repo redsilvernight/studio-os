@@ -16,22 +16,33 @@
 import { ApiError, type StudioClient } from "../api";
 import { applyAccountAction, listUserMemberships, type AccountAction } from "../accountsApi";
 import { confirmDs } from "../ds/confirm";
-import { dsAvatar, dsBadge, dsEmptyState, dsField, dsNotify, focusDsErrorBox, type DsTone } from "../ds/ds";
+import {
+  dsAvatar,
+  dsBadge,
+  dsEmptyState,
+  dsField,
+  dsNotify,
+  dsTechDetails,
+  focusDsErrorBox,
+  type DsTone,
+} from "../ds/ds";
 import { fetchIdentity } from "../identityApi";
 import { searchStudioMembers, searchUsers, type DirectoryUser, type ProjectMember } from "../membersApi";
 import { describeError, esc } from "../ui";
 import { projectLabel } from "../actorNames";
 import { UI_LABEL } from "../language";
-import { getActiveStudio } from "../studioStore";
-import { SINGLE_STUDIO_FALLBACK, studioRoleLabel } from "../studiosApi";
+import { getActiveStudio, setStudios } from "../studioStore";
+import { listStudios, SINGLE_STUDIO_FALLBACK, studioRoleLabel, type StudiosClient } from "../studiosApi";
 import {
   listStudioInvitations,
   listStudioMembers,
   removeStudioMember,
+  transferStudioOwnership,
   updateStudioMemberRole,
   type MemberRole,
   type StudioInvitation,
   type StudioMember,
+  type StudioRole,
 } from "../studioLifecycleApi";
 import { INVITABLE_ROLES, studioSeatLimit } from "../studioLifecycleFormat";
 import { inviteDialogHtml, pendingInvitationsHtml, wireInvitationSection, type InvitePageState } from "./studioInvitations";
@@ -54,9 +65,11 @@ const STATUS_LABEL: Record<string, { label: string; tone: DsTone }> = {
   disabled: { label: "Désactivé", tone: "danger" },
 };
 
+// Fiche E4 : vocabulaire du mode Simple — le rôle serveur « developer » se lit
+// « Membre », jamais « Développeur » (celui-ci n'apparaît qu'en mode Expert).
 const ROLE_LABEL: Record<string, string> = {
   admin: "Administrateur",
-  developer: "Développeur",
+  developer: "Membre",
   agent: UI_LABEL.agent,
   readonly: UI_LABEL.readOnly,
 };
@@ -111,6 +124,43 @@ function pageHtml(body: string): string {
   return settingsPageHeader("Équipe et accès", "Qui peut se connecter, avec quel rôle, sur quels projets.", "team") + body;
 }
 
+/** Fiche E4 « Chargement » : squelette peint avant tout appel réseau. */
+export function accountsLoadingHtml(): string {
+  const bars = [
+    `<div class="ds-skeleton-bar ds-skeleton-bar--title"></div>`,
+    `<div class="ds-skeleton-bar"></div>`,
+    `<div class="ds-skeleton-bar"></div>`,
+    `<div class="ds-skeleton-bar ds-skeleton-bar--short"></div>`,
+  ].join("");
+  return (
+    `<section class="ds-card" role="status" aria-busy="true" aria-label="Chargement">` +
+    `<span class="ds-sr-only">Chargement en cours…</span>` +
+    `<div class="ds-skeleton" aria-hidden="true">${bars}</div></section>`
+  );
+}
+
+/** Détail technique du bandeau d'erreur (statut HTTP, code métier). */
+function technicalDetail(error: unknown): string {
+  if (error instanceof ApiError) {
+    const parts = [`HTTP ${error.status}`];
+    if (error.errorCode !== null) parts.push(error.errorCode);
+    else if (error.message !== "" && error.message !== `HTTP ${error.status}`) parts.push(error.message);
+    return parts.join(" · ");
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Fiche E4 « Erreur » : phrase humaine, relance, détail replié. */
+export function teamLoadErrorHtml(error: unknown): string {
+  return (
+    `<div class="ds-notice ds-notice--danger" role="alert">` +
+    `<strong>Impossible de charger cette page</strong>` +
+    `<p>La liste des membres n'a pas pu être lue.</p>` +
+    `<div class="settings-actions"><button type="button" class="ds-btn" data-accounts-retry>Réessayer</button></div></div>` +
+    dsTechDetails([{ label: "Erreur", value: technicalDetail(error), mono: true }], "Voir le détail")
+  );
+}
+
 /** Ni administrateur ni gestionnaire : une note explicite, aucun appel voué au refus. */
 export function teamRestrictedHtml(): string {
   return pageHtml(
@@ -144,20 +194,40 @@ const ACTION_DONE: Record<AccountAction, string> = {
 export interface StudioTeamOptions {
   selfId: string | null;
   canManage: boolean;
+  /** Propriétaire : seul rôle qui peut transférer la propriété (fiche E4). */
+  isOwner?: boolean;
+  /** Rôle du demandeur : sert la note « vous voyez l'équipe, sans la gérer ». */
+  role?: StudioRole;
   studioName: string;
   seatsTotal: number;
 }
 
+/** Phrase du mode lecture seule (fiche E4, état « Membre »). */
+export function readonlyTeamNote(role: StudioRole | undefined): string {
+  if (role === "viewer") return "Vous êtes en lecture seule : vous voyez l'équipe, sans pouvoir la gérer.";
+  return "Vous êtes Membre : vous voyez l'équipe, sans pouvoir la gérer.";
+}
+
 function memberControlsHtml(member: StudioMember, options: StudioTeamOptions): string {
   if (!options.canManage) return "";
-  if (member.role === "owner") return `<span class="ds-list-sub">Propriétaire</span>`;
+  // Fiche E4 : le rôle du propriétaire est déjà dans sa ligne — pas de doublon
+  // ici, et aucun contrôle (le sien ne se modifie pas depuis cette page).
+  if (member.role === "owner") return "";
   if (member.user_id === options.selfId) return `<span class="ds-list-sub">Vous</span>`;
   const roleOptions = INVITABLE_ROLES.map(
     (role) =>
       `<option value="${esc(role)}"${role === member.role ? " selected" : ""}>${esc(studioRoleLabel(role))}</option>`,
   ).join("");
+  // Transfert de propriété : action du propriétaire sur un administrateur,
+  // avec double confirmation (fiche E4). Le serveur redescend le cédant en
+  // administrateur dans le même commit.
+  const transfer =
+    options.isOwner === true && member.role === "admin"
+      ? ` <button type="button" class="ds-btn ds-btn--sm" data-member-transfer="${esc(member.user_id)}" aria-label="Transférer la propriété à ${esc(member.display_name)}">Transférer la propriété</button>`
+      : "";
   return (
     `<select class="ds-select" data-member-role="${esc(member.user_id)}" data-current-role="${esc(member.role)}" aria-label="Rôle de ${esc(member.display_name)}">${roleOptions}</select>` +
+    transfer +
     ` <button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-member-remove="${esc(member.user_id)}" aria-label="Retirer ${esc(member.display_name)} du studio">Retirer</button>`
   );
 }
@@ -173,31 +243,42 @@ export function studioTeamHtml(
     options.canManage === false
       ? ""
       : `<div class="settings-actions"><button type="button" class="ds-btn ds-btn--primary" id="invite-open">Inviter quelqu'un</button></div>`;
-  const list =
-    members.length === 0
-      ? dsEmptyState(
-          "Vous êtes seul(e) dans ce studio",
-          "Invitez une personne par e-mail : elle choisit son mot de passe et rejoint vos projets avec le rôle que vous donnez.",
+  // Fiche E4 « Vide · vous êtes seul(e) » : le propriétaire présent dans la
+  // liste ne compte pas comme quelqu'un d'autre. Un lecteur ne reçoit jamais
+  // l'invitation à inviter, qu'il ne peut pas envoyer.
+  const alone = members.every((member) => member.user_id === options.selfId);
+  const emptyText =
+    options.canManage === false
+      ? "Personne d'autre n'est encore membre de ce studio."
+      : "Invitez une personne par e-mail : elle choisit son mot de passe et rejoint vos projets avec le rôle que vous donnez.";
+  const list = alone
+    ? dsEmptyState("Vous êtes seul(e) dans ce studio", emptyText)
+    : `<ul class="ds-list" aria-label="Membres du studio">` +
+      members
+        .map(
+          (member) =>
+            `<li class="ds-list-item">${dsAvatar(member.display_name)}` +
+            `<div class="grow"><div class="ds-list-title">${esc(member.display_name)}${member.user_id === options.selfId ? " (vous)" : ""}</div>` +
+            `<div class="ds-list-sub">${esc(member.email)} · ${esc(studioRoleLabel(member.role))}</div></div>` +
+            `<div class="settings-actions">${memberControlsHtml(member, options)}</div></li>`,
         )
-      : `<ul class="ds-list" aria-label="Membres du studio">` +
-        members
-          .map(
-            (member) =>
-              `<li class="ds-list-item">${dsAvatar(member.display_name)}` +
-              `<div class="grow"><div class="ds-list-title">${esc(member.display_name)}${member.user_id === options.selfId ? " (vous)" : ""}</div>` +
-              `<div class="ds-list-sub">${esc(member.email)} · ${esc(studioRoleLabel(member.role))}</div></div>` +
-              `<div class="settings-actions">${memberControlsHtml(member, options)}</div></li>`,
-          )
-          .join("") +
-        `</ul>`;
+        .join("") +
+      `</ul>`;
+  const readonlyNote =
+    options.canManage === false
+      ? `<p class="ds-list-sub" role="note">${esc(readonlyTeamNote(options.role))}</p>`
+      : "";
   return (
+    readonlyNote +
     `<section class="ds-card" aria-label="Membres du studio">` +
     `<header class="admin-indicator-head"><h2>Membres du studio</h2><span class="ds-list-sub">${esc(count)}</span>${invite}</header>` +
     list +
     `</section>` +
-    pendingInvitationsHtml(invitations) +
-    `<div data-capacity-limit></div>` +
-    inviteDialogHtml({ studioName: options.studioName, seatsUsed: members.length, seatsTotal: options.seatsTotal })
+    (options.canManage === false
+      ? ""
+      : pendingInvitationsHtml(invitations) +
+        `<div data-capacity-limit></div>` +
+        inviteDialogHtml({ studioName: options.studioName, seatsUsed: members.length, seatsTotal: options.seatsTotal }))
   );
 }
 
@@ -206,7 +287,19 @@ export function studioTeamHtml(
 /* ------------------------------------------------------------------ */
 
 export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, query = "", notice = ""): Promise<void> {
-  const identity = ctx.authed ? await fetchIdentity(ctx.client) : null;
+  if (!ctx.authed) {
+    root.innerHTML =
+      settingsPageHeader("Équipe et accès", "", "team") +
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour consulter votre équipe et vos accès.");
+    return;
+  }
+  // Fiche E4 « Chargement » : le squelette occupe la page avant l'identité et
+  // les listes — jamais un écran vide le temps des appels réseau.
+  root.innerHTML = pageHtml(accountsLoadingHtml());
+  // Le routeur rend dans un <main> détaché échangé après coup : peindre aussi la page visible.
+  const live = document.getElementById("view");
+  if (live !== null && live !== root) live.innerHTML = root.innerHTML;
+  const identity = await fetchIdentity(ctx.client);
   if (identity === null) {
     root.innerHTML =
       settingsPageHeader("Équipe et accès", "", "team") +
@@ -218,21 +311,25 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
   const studio = active?.id === SINGLE_STUDIO_FALLBACK.id ? null : active;
   const isInstanceAdmin = identity.role === "admin";
   const studioManager = studio !== null && canManageTeam(studio.role);
-  if (!isInstanceAdmin && !studioManager) {
+  // Fiche E4 : tout membre lit l'équipe (y compris Lecture seule) ; seuls
+  // Propriétaire et Administrateur la gèrent. Sans studio, l'annuaire
+  // d'instance reste la seule voie.
+  if (!isInstanceAdmin && studio === null) {
     root.innerHTML = teamRestrictedHtml();
     return;
   }
 
   let members: StudioMember[] = [];
   let invitations: StudioInvitation[] = [];
-  let teamError: string | null = null;
+  let teamFailure: unknown = null;
   if (studio !== null) {
     const [membersResult, invitationsResult] = await Promise.allSettled([
       listStudioMembers(ctx.baseUrl, studio.id),
-      listStudioInvitations(ctx.baseUrl, studio.id),
+      // Invitations : réservées aux gestionnaires (403 sinon, ne pas sonder).
+      studioManager ? listStudioInvitations(ctx.baseUrl, studio.id) : Promise.resolve([]),
     ]);
     if (membersResult.status === "fulfilled") members = membersResult.value;
-    else teamError = describeError(membersResult.reason);
+    else teamFailure = membersResult.reason;
     if (invitationsResult.status === "fulfilled") invitations = invitationsResult.value;
   }
 
@@ -260,11 +357,13 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
             ? "Ce serveur n'a pas de studio d'équipe : l'équipe se gère depuis l'annuaire des comptes."
             : "Aucun studio actif : choisissez un studio pour gérer son équipe."
         }</p>`
-      : teamError !== null
-        ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Équipe indisponible.</strong> ${esc(teamError)}</div>`
+      : teamFailure !== null
+        ? teamLoadErrorHtml(teamFailure)
         : studioTeamHtml(members, invitations, {
             selfId: identity.user_id,
             canManage: studioManager,
+            isOwner: studio.role === "owner",
+            role: studio.role,
             studioName: studio.name,
             seatsTotal: studioSeatLimit(plan),
           });
@@ -286,8 +385,15 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
         `</section>`;
 
   root.innerHTML = pageHtml(team + accounts);
+  // Fiche E4 « Erreur » : « Réessayer » relance tout le chargement.
+  root.querySelectorAll<HTMLButtonElement>("[data-accounts-retry]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      void renderAccounts(root, ctx, query);
+    });
+  });
 
-  if (studio !== null && teamError === null) {
+  if (studio !== null && teamFailure === null) {
     const state: InvitePageState = {
       studioId: studio.id,
       studioName: studio.name,
@@ -355,6 +461,42 @@ function bindTeam(
       try {
         await removeStudioMember(ctx.baseUrl, studioId, userId);
         dsNotify("Membre retiré du studio.", "success");
+        await renderAccounts(root, ctx, query);
+      } catch (error) {
+        button.disabled = false;
+        dsNotify(describeError(error), "danger");
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-member-transfer]").forEach((button) => {
+    const userId = button.dataset["memberTransfer"] ?? "";
+    const member = members.find((item) => item.user_id === userId);
+    if (member === undefined) return;
+    button.addEventListener("click", async () => {
+      // Double confirmation (fiche E4) : conséquence, puis confirmation finale.
+      const first = await confirmDs(
+        `${member.display_name} devient Propriétaire du studio ; vous devenez Administrateur. ` +
+          `${member.display_name} pourra gérer l'abonnement et supprimer le studio. Cette action est immédiate et ne peut pas être annulée.`,
+        { title: `Transférer la propriété à ${member.display_name}`, confirmLabel: "Continuer" },
+      );
+      if (!first) return;
+      const second = await confirmDs(
+        `Confirmer définitivement le transfert de propriété à ${member.display_name} ? Vous ne pourrez plus revenir en arrière sans son accord.`,
+        {
+          title: "Confirmer le transfert",
+          confirmLabel: `Transférer à ${member.display_name}`,
+          danger: true,
+        },
+      );
+      if (!second) return;
+      button.disabled = true;
+      try {
+        await transferStudioOwnership(ctx.baseUrl, studioId, userId);
+        dsNotify(`${member.display_name} est désormais propriétaire ; vous êtes administrateur.`, "success");
+        // Le rôle du studio actif a changé côté serveur : rafraîchir la liste
+        // avant de repeindre, sinon la page garderait les droits du cédant.
+        const refreshed = await listStudios(ctx.client as unknown as StudiosClient);
+        setStudios(refreshed.studios);
         await renderAccounts(root, ctx, query);
       } catch (error) {
         button.disabled = false;

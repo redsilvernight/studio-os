@@ -260,6 +260,10 @@ async function main() {
       } else {
         check("launch.updater_not_configured_in_dev_installer", upd.ok && upd.value?.state === "not_configured", JSON.stringify(upd));
       }
+      // R7 : par défaut, fermer la fenêtre réduit dans la zone de notification. Ce test
+      // vérifie la fermeture normale : on désactive ce réglage avant (commande de présence).
+      const closeToTray = await invoke(page, "set_close_to_tray", { enabled: false });
+      check("launch.close_to_tray_can_be_disabled", closeToTray.ok, JSON.stringify(closeToTray));
     } finally {
       if (browser) await browser.close().catch(() => {});
       spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue).CloseMainWindow() | Out-Null`], { stdio: "ignore" });

@@ -225,9 +225,12 @@ export function vaultListHtml(
     );
   }
   const shown = `${notes.length} note${sfx(notes.length)} affichée${sfx(notes.length)}`;
+  // Jamais de troncature silencieuse : même sans total serveur, un `truncated`
+  // explicite reste annoncé (l'arbre ne donne ni total ni filtre par type).
+  const truncatedMsg = opts.truncated === true ? " — liste tronquée, affinez la recherche ou affichez la suite" : "";
   const hint = opts.searching && opts.total !== undefined
-    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total} résultat${sfx(opts.total)}${opts.truncated === true ? " — liste tronquée, affinez la recherche ou affichez la suite" : ""} — recherche serveur</p>`
-    : `<p class="ds-list-sub" role="status">${shown}${opts.hasMore === true ? " — suite disponible" : " — fin de la liste"}.</p>`;
+    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total}${truncatedMsg} — recherche serveur</p>`
+    : `<p class="ds-list-sub" role="status">${shown}${truncatedMsg}${opts.hasMore === true ? " — suite disponible" : " — fin de la liste"}.</p>`;
   const typeHint = !opts.searching && opts.typeFiltered === true
     ? `<p class="ds-list-sub" role="status">Filtre de type appliqué aux notes chargées (l'arbre ne filtre pas par type) : affichez la suite pour en charger plus.</p>`
     : "";
@@ -269,7 +272,7 @@ function vaultToolbarHtml(
     .join("");
   return `<div class="vault-toolbar" role="search" aria-label="Filtrer le vault">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="vault-query">Rechercher dans le vault</label>` +
+    `<label class="ds-sr-only" for="vault-query">Rechercher dans les notes</label>` +
     `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<fieldset class="ds-seg"><legend class="ds-sr-only">Portée</legend>` +
     segment("studio", "Pour tout le studio") +
@@ -286,13 +289,13 @@ function vaultToolbarHtml(
 }
 
 /** Onglets Notes / Carte / Savoir-faire : trois routes, une seule rubrique Connaissances. */
-export function vaultModeNavHtml(mode: "list" | "atlas"): string {
+export function vaultModeNavHtml(mode: "list" | "atlas" | "library"): string {
   const link = (href: string, label: string, current: boolean): string =>
     `<a class="ds-tab" href="${href}"${current ? ' aria-current="page"' : ""}>${label}</a>`;
   return `<nav class="vault-modes ds-tabs" aria-label="Connaissances">` +
     link("#/connaissances/notes", "Notes", mode === "list") +
     link("#/connaissances/carte", "Carte", mode === "atlas") +
-    link("#/connaissances/savoir-faire", "Savoir-faire", false) +
+    link("#/connaissances/savoir-faire", "Savoir-faire", mode === "library") +
     `</nav>`;
 }
 
@@ -311,7 +314,7 @@ export function vaultPageHtml(
 ): string {
   const header = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) + vaultModeNavHtml("list");
   if (opts.error !== undefined) {
-    return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Vault indisponible.</strong>${esc(opts.error)}</div>`;
+    return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Notes indisponibles.</strong>${esc(opts.error)}</div>`;
   }
   return `${header}${vaultToolbarHtml(state, projects)}<div class="vault-split"><div>` +
     vaultListHtml(notes, {
@@ -425,8 +428,8 @@ export function vaultDetailHtml(
   // Aperçu (à côté de la liste ou de la carte) : pas de h1 ni de retour, le titre ouvre la page.
   const head = opts.preview === true
     ? `<h2><a href="${esc(noteHref(note.id))}">${esc(title)}</a></h2>` + (note.summary === "" ? "" : `<p>${esc(note.summary)}</p>`)
-    : `<p><a href="#/connaissances/notes">← Retour au vault</a></p>` +
-      `<p class="ds-hero-eyebrow">Vault / ${esc(vaultScopeLabel(note.scope))}</p>` +
+    : `<p><a href="#/connaissances/notes">← Retour aux notes</a></p>` +
+      `<p class="ds-hero-eyebrow">Notes / ${esc(vaultScopeLabel(note.scope))}</p>` +
       dsPageHeader(title, note.summary === "" ? "" : note.summary);
   return head +
     `<p class="vault-badges">${typeBadge(note.note_type)}${statusBadge(note.status)}` +

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { showClientUpdateAdvisory, showClientUpgradeRequired } from "./clientUpgradeUi";
+import type { Platform } from "./platform";
 
 const INFO = {
   client: "dashboard",
@@ -24,7 +25,7 @@ describe("mise à jour requise (fiche 16)", () => {
     expect(overlay?.textContent).toContain("Cette version de Studi'OS n'est plus acceptée par le serveur.");
     // Web : recharger la page ; le libellé Desktop n'apparaît pas ici.
     expect(overlay?.textContent).toContain("Recharger la page");
-    expect(overlay?.textContent).toContain("Voir ce qui change");
+    expect(overlay?.textContent).toContain("Quoi de neuf ?");
     expect(overlay?.querySelector(".ds-statecard-dot")).not.toBeNull();
   });
 
@@ -62,5 +63,74 @@ describe("rechargement web", () => {
     } finally {
       Object.defineProperty(window, "location", { configurable: true, value: original });
     }
+  });
+});
+
+describe("mise à jour requise sur Desktop", () => {
+  const desktop = (overrides: Partial<Pick<Platform, "checkForUpdate" | "installUpdate">> = {}) =>
+    ({
+      mode: "desktop",
+      checkForUpdate: async () => ({
+        ok: true as const,
+        status: { state: "available", current: "1.0.0", version: "1.2.0", notes: null },
+      }),
+      installUpdate: async () => ({ ok: true as const }),
+      ...overrides,
+    }) as unknown as Platform;
+
+  const action = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>("#client-upgrade-action")!;
+  const status = (): string => document.querySelector("#client-upgrade-required-status")?.textContent ?? "";
+
+  it("propose toujours l'action Mettre à jour, jamais une impasse", () => {
+    showClientUpgradeRequired(INFO, desktop());
+    expect(action().textContent).toBe("Mettre à jour");
+    expect(document.querySelector("#client-upgrade-whats-new")?.textContent).toBe("Quoi de neuf ?");
+    expect(action().disabled).toBe(false);
+  });
+
+  it("recherche puis installe la mise à jour depuis l'écran bloquant", async () => {
+    const installUpdate = vi.fn(async () => ({ ok: true as const }));
+    showClientUpgradeRequired(INFO, desktop({ installUpdate }));
+    action().click();
+    expect(action().disabled).toBe(true);
+    await vi.waitFor(() => expect(status()).toContain("installée"));
+    expect(installUpdate).toHaveBeenCalledTimes(1);
+    expect(action().disabled).toBe(true);
+  });
+
+  it("une vérification impossible rend la main avec un message, bouton intact", async () => {
+    showClientUpgradeRequired(
+      INFO,
+      desktop({ checkForUpdate: async () => ({ ok: false as const, code: "network" as const }) }),
+    );
+    action().click();
+    await vi.waitFor(() => expect(status()).toContain("injoignable"));
+    expect(action().disabled).toBe(false);
+    expect(action().textContent).toBe("Mettre à jour");
+  });
+
+  it("aucune mise à jour proposée : explication et nouvelle tentative possible", async () => {
+    showClientUpgradeRequired(
+      INFO,
+      desktop({
+        checkForUpdate: async () => ({ ok: true as const, status: { state: "up_to_date", current: "1.2.0" } }),
+      }),
+    );
+    action().click();
+    await vi.waitFor(() => expect(status()).toContain("Aucune mise à jour"));
+    expect(action().disabled).toBe(false);
+  });
+
+  it("un échec d'installation garde l'écran et son action", async () => {
+    showClientUpgradeRequired(
+      INFO,
+      desktop({ installUpdate: async () => ({ ok: false as const, code: "invalid_signature" as const }) }),
+    );
+    action().click();
+    await vi.waitFor(() => expect(status()).toContain("signature"));
+    expect(action().disabled).toBe(false);
+    expect(action().textContent).toBe("Mettre à jour");
+    // L'écran reste affiché : une seule issue, toujours actionnable.
+    expect(document.querySelectorAll("#client-upgrade-required")).toHaveLength(1);
   });
 });

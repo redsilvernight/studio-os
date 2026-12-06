@@ -134,9 +134,9 @@ test("mise à jour Desktop : installation directe, erreur, progression et redém
   });
   await login(page, "#/reglages/avance/design-system");
   const banner = page.locator("#desktop-update-banner");
-  await expect(banner.getByRole("button", { name: "Installer", exact: true })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Installer et redémarrer", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { updateTest: { installs: number } }).updateTest.installs)).toBe(0);
-  await banner.getByRole("button", { name: "Installer", exact: true }).click();
+  await banner.getByRole("button", { name: "Installer et redémarrer", exact: true }).click();
   await expect(banner.getByRole("alert")).toContainText("injoignable");
   await banner.getByRole("button", { name: "Réessayer l'installation" }).click();
   await expect(banner.locator("progress")).toBeVisible();
