@@ -98,6 +98,11 @@ export function agentLabel(id: string | null | undefined): string {
   return agentName(id) ?? FALLBACK_LABEL.agent;
 }
 
+/** Projets du studio déjà chargés, pour les listes de choix. */
+export function projectChoices(): { id: string; name: string }[] {
+  return [...projectNames].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function projectLabel(id: string | null | undefined): string {
   return projectName(id) ?? FALLBACK_LABEL.project;
 }

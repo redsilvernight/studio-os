@@ -78,7 +78,7 @@ import { uiState } from "../store";
 import { machineLabel, machineRef } from "../actorNames";
 import { CONFIRM_RELEASE_LOCK, describeError, esc, fmtTime, statusBlock } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
-import { projectLabel } from "../actorNames";
+import { projectChoices, projectLabel } from "../actorNames";
 import { confirmDs } from "../ds/confirm";
 import { dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, focusDsErrorBox, type DsTone } from "../ds/ds";
 // Styles colocalisés : la page reste autonome sans toucher au CSS global.
@@ -140,7 +140,7 @@ function nonEmpty(value: string | null | undefined): value is string {
 export function runtimeHumanTitle(runtime: Pick<RuntimeRegistration, "harness_ref" | "provider_ref" | "model_ref" | "machine_id">): string {
   const refs = [runtime.harness_ref, runtime.provider_ref, runtime.model_ref].filter(nonEmpty);
   if (refs.length === 0) {
-    return nonEmpty(runtime.machine_id) ? "Runtime rattaché à une machine" : "Runtime sans référence déclarée";
+    return nonEmpty(runtime.machine_id) ? "Moteur rattaché à un appareil" : "Moteur sans appareil déclaré";
   }
   return refs.join(" · ");
 }
@@ -157,8 +157,8 @@ export function runtimeTargetSummary(target: RuntimeTarget): string {
 }
 
 const TARGET_LABELS: Record<string, string> = {
-  runtime_id: "Runtime enregistré",
-  harness_ref: "Outil (harness)",
+  runtime_id: "Moteur IA enregistré",
+  harness_ref: "Outil IA",
   provider_ref: "Fournisseur",
   model_ref: "Modèle",
   machine_id: "Poste",
@@ -397,20 +397,93 @@ function setFormMsg(msg: Element | null, text: string): void {
   if (text !== "" && msg instanceof HTMLElement) focusDsErrorBox(msg);
 }
 
-export function createRuntimeFormHtml(machines: MachineOption[] | null = null): string {
+const WIZARD_TITLES = ["Appareil et outil", "Fournisseur et modèle", "Confirmation"] as const;
+const TOOL_NAMES: Record<string, string> = { "claude-code": "Claude Code", opencode: "OpenCode", codex: "Codex" };
+
+function pickField(name: string, label: string, values: string[], none: string): string {
+  const items = values.map((value) => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  return `<label class="stack">${esc(label)} <select name="${name}"><option value="">${esc(none)}</option>${items}</select></label>`;
+}
+
+/** Ajout d'un moteur en 3 étapes : listes uniquement ; la saisie libre reste en Expert. */
+export function createRuntimeFormHtml(machines: MachineOption[] | null = null, known: RuntimeRegistration[] = []): string {
+  const tools = ["claude-code", "opencode", "codex"];
+  const toolOptions = tools.map((tool) => `<option value="${esc(tool)}">${esc(TOOL_NAMES[tool] ?? tool)}</option>`).join("");
+  const uniq = (pick: (runtime: RuntimeRegistration) => string | null | undefined): string[] =>
+    [...new Set(known.map(pick).filter(nonEmpty))].sort((x, y) => x.localeCompare(y));
   return (
-    `<details class="editor settings-editor"><summary>Ajouter un moteur</summary><form class="stack-form" data-runtime-create>` +
-    `<p class="meta">Renseignez au moins un appareil, un outil, un fournisseur ou un modèle. Aucun mot de passe ni clé ne doit être saisi ici.</p>` +
-    machineFieldHtml(machines, null) +
-    harnessFieldHtml("settings-harness-create", null) +
-    `<label class="stack">Fournisseur <input name="provider_ref" placeholder="chaîne ouverte (facultatif)" autocomplete="off" /></label>` +
-    `<label class="stack">Modèle <input name="model_ref" placeholder="chaîne ouverte (facultatif)" autocomplete="off" /></label>` +
-    `<details class="settings-subeditor"><summary>Capacités déclarées (facultatif)</summary>${capabilityFieldsHtml()}</details>` +
-    `<label class="stack">Métadonnées libres (une par ligne, <code class="mono">clé=valeur</code>) <textarea name="metadata" rows="2" placeholder="facultatif — les secrets sont refusés par le serveur"></textarea></label>` +
-    `<button type="submit" class="ds-btn ds-btn--primary">Ajouter le moteur</button>` +
+    `<details class="editor settings-editor"><summary>Ajouter un moteur</summary>` +
+    `<form class="stack-form" data-runtime-create data-step="1">` +
+    `<h3 data-wizard-title aria-live="polite">Ajouter un moteur — 1 sur 3 : ${WIZARD_TITLES[0].toLowerCase()}</h3>` +
+    `<p class="meta">Aucun mot de passe ni clé ne doit être saisi ici.</p>` +
+    `<fieldset class="settings-step" data-wizard-step="1"><legend class="ds-sr-only">${WIZARD_TITLES[0]}</legend>` +
+    machineFieldHtml(machines, null, false, "Appareil") +
+    `<label class="stack">Outil <select name="harness_ref"><option value="">— choisir un outil —</option>${toolOptions}</select></label></fieldset>` +
+    `<fieldset class="settings-step" data-wizard-step="2" hidden><legend class="ds-sr-only">${WIZARD_TITLES[1]}</legend>` +
+    pickField("provider_ref", "Fournisseur", uniq((r) => r.provider_ref), "— aucun —") +
+    pickField("model_ref", "Modèle", uniq((r) => r.model_ref), "— aucun —") +
+    `<p class="meta">Les listes reprennent ce que vos autres moteurs utilisent déjà. Autre valeur : section Expert, à l'étape suivante.</p></fieldset>` +
+    `<fieldset class="settings-step" data-wizard-step="3" hidden><legend class="ds-sr-only">${WIZARD_TITLES[2]}</legend>` +
+    `<dl class="settings-refs" data-wizard-summary></dl>` +
+    `<details class="settings-subeditor"><summary>Expert</summary>` +
+    `<label class="stack">Fournisseur (autre valeur) <input name="provider_custom" autocomplete="off" /></label>` +
+    `<label class="stack">Modèle (autre valeur) <input name="model_custom" autocomplete="off" /></label>` +
+    `${capabilityFieldsHtml()}` +
+    `<label class="stack">Métadonnées (une par ligne, <code class="mono">clé=valeur</code>) <textarea name="metadata" rows="2"></textarea></label></details></fieldset>` +
+    `<div class="settings-actions">` +
+    `<button type="button" class="ds-btn" data-wizard-back hidden>Retour</button> ` +
+    `<button type="button" class="ds-btn ds-btn--primary" data-wizard-next>Continuer</button>` +
+    `<button type="submit" class="ds-btn ds-btn--primary" hidden>Ajouter le moteur</button></div>` +
     `<span class="meta">Un envoi répété ne crée pas de doublon.</span>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form></details>`
   );
+}
+
+/** Passe à l'étape `step` du formulaire d'ajout (affichage, titre, boutons, résumé). */
+function showWizardStep(form: HTMLFormElement, step: number): void {
+  form.dataset.step = String(step);
+  form.querySelectorAll<HTMLElement>("[data-wizard-step]").forEach((el) => {
+    el.hidden = el.dataset.wizardStep !== String(step);
+  });
+  const title = form.querySelector("[data-wizard-title]");
+  if (title !== null) title.textContent = `Ajouter un moteur — ${step} sur 3 : ${WIZARD_TITLES[step - 1]?.toLowerCase() ?? ""}`;
+  form.querySelector<HTMLElement>("[data-wizard-back]")?.toggleAttribute("hidden", step === 1);
+  form.querySelector<HTMLElement>("[data-wizard-next]")?.toggleAttribute("hidden", step === 3);
+  form.querySelector<HTMLElement>("button[type=submit]")?.toggleAttribute("hidden", step !== 3);
+  if (step === 3) {
+    const read = (name: string): string => {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLSelectElement) return field.selectedOptions[0]?.textContent?.trim() ?? "";
+      return field instanceof HTMLInputElement ? field.value.trim() : "";
+    };
+    const rows: [string, string][] = [
+      ["Appareil", read("machine_id")],
+      ["Outil", read("harness_ref")],
+      ["Fournisseur", read("provider_ref")],
+      ["Modèle", read("model_ref")],
+    ];
+    const summary = form.querySelector("[data-wizard-summary]");
+    if (summary !== null) {
+      summary.innerHTML = rows
+        .map(([label, value]) => `<div class="settings-ref"><dt>${esc(label)}</dt><dd>${value === "" || value.startsWith("—") ? '<span class="meta">non précisé</span>' : esc(value)}</dd></div>`)
+        .join("");
+    }
+  }
+  form.querySelector<HTMLElement>(`[data-wizard-step="${step}"] select, [data-wizard-step="${step}"] input`)?.focus();
+}
+
+/** Valeurs « autre valeur » de l'Expert : elles remplacent le choix de la liste. */
+function applyCustomRefs(form: HTMLFormElement): void {
+  for (const name of ["provider_ref", "model_ref"]) {
+    const custom = form.elements.namedItem(name === "provider_ref" ? "provider_custom" : "model_custom");
+    const select = form.elements.namedItem(name);
+    if (!(custom instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || custom.value.trim() === "") continue;
+    const option = document.createElement("option");
+    option.value = custom.value.trim();
+    option.textContent = option.value;
+    select.append(option);
+    select.value = option.value;
+  }
 }
 
 let runtimesState: RuntimesPageState = initialRuntimesState();
@@ -455,10 +528,31 @@ export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: Mach
     runtimeVocabularyHtml(runtimes.length === 0) +
     `${runtimesToolbarHtml(runtimesState, runtimes, visible.length, names)}` +
     `<div id="settings-runtimes-list" aria-live="polite">${body}</div>` +
-    `${createRuntimeFormHtml(machines)}` +
+    `${createRuntimeFormHtml(machines, runtimes)}` +
     `<p class="meta">Les runtimes sont privés à leur propriétaire. Le niveau gagnant lors d'une résolution est décidé par le serveur — voir l'<a href="#/inspector">Inspecteur</a>.</p>` +
     `</section></div>`
   );
+}
+
+/** Boutons Continuer / Retour de l'assistant d'ajout. */
+export function bindRuntimeCreateWizard(form: HTMLFormElement): void {
+  form.querySelector("[data-wizard-next]")?.addEventListener("click", () => {
+    const step = Number(form.dataset.step);
+    const msg = form.querySelector("[data-msg]");
+    const harness = form.elements.namedItem("harness_ref");
+    if (step === 1 && harness instanceof HTMLSelectElement && harness.value === "") {
+      harness.setAttribute("aria-invalid", "true");
+      setFormMsg(msg, "Choisissez l'outil IA de ce moteur.");
+      harness.focus();
+      return;
+    }
+    clearInvalid(form);
+    setFormMsg(msg, "");
+    showWizardStep(form, step + 1);
+  });
+  form.querySelector("[data-wizard-back]")?.addEventListener("click", () => {
+    showWizardStep(form, Math.max(1, Number(form.dataset.step) - 1));
+  });
 }
 
 function bindRuntimes(root: HTMLElement, ctx: ConfigurationContext, runtimes: RuntimeRegistration[], names: Map<string, string>): void {
@@ -467,10 +561,16 @@ function bindRuntimes(root: HTMLElement, ctx: ConfigurationContext, runtimes: Ru
   });
   bindRuntimesToolbar(root, ctx, runtimes, names);
   const form = root.querySelector<HTMLFormElement>("[data-runtime-create]");
+  if (form !== null) bindRuntimeCreateWizard(form);
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
     const msg = form.querySelector("[data-msg]");
+    if (form.dataset.step !== "3") {
+      form.querySelector<HTMLElement>("[data-wizard-next]")?.click();
+      return;
+    }
     const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    applyCustomRefs(form);
     const value = buildOrReport(form, () => buildRuntimeCreate(formReader(form)));
     if (value === null) return;
     if (submit !== null) submit.disabled = true;
@@ -565,7 +665,7 @@ export function runtimeDetailHtml(
   const links = bindings === null ? "" : runtimeBindingsTableHtml(bindings);
   const bindingsBlock =
     bindings === null
-      ? `<p class="state error" role="alert">Liaisons indisponibles : ${esc(bindingsError ?? "erreur inconnue")} — le runtime reste consultable.</p>`
+      ? `<p class="state error" role="alert">Affectations indisponibles : ${esc(bindingsError ?? "erreur inconnue")} — le moteur reste consultable.</p>`
       : links;
   const metadata = safeMetadataEntries(runtime.runtime_metadata);
   const metadataHtml =
@@ -575,25 +675,25 @@ export function runtimeDetailHtml(
   const technical =
     `<details class="settings-technical"><summary>Informations techniques</summary><dl class="settings-refs">` +
     `<div class="settings-ref"><dt>Identifiant</dt><dd><code class="mono">${esc(runtime.id)}</code></dd></div>` +
-    `<div class="settings-ref"><dt>Identifiant du poste</dt><dd>${nonEmpty(runtime.machine_id) ? `<code class="mono">${esc(runtime.machine_id)}</code>` : "aucun"}</dd></div>` +
+    `<div class="settings-ref"><dt>Identifiant de l’appareil</dt><dd>${nonEmpty(runtime.machine_id) ? `<code class="mono">${esc(runtime.machine_id)}</code>` : "aucun"}</dd></div>` +
     `<div class="settings-ref"><dt>Version</dt><dd>v${runtime.version}</dd></div>` +
     `<div class="settings-ref"><dt>Source des capacités</dt><dd><code class="mono">${esc(runtime.capability_source)}</code></dd></div>` +
     `<div class="settings-ref"><dt>Créé le</dt><dd>${fmtTime(runtime.created_at)}</dd></div>` +
     `<div class="settings-ref"><dt>Mis à jour le</dt><dd>${fmtTime(runtime.updated_at)}</dd></div>` +
     `</dl><h4>Métadonnées</h4>${metadataHtml}</details>`;
   return (
-    `<section class="settings-domain"><h2>Configuration du runtime</h2>` +
-    `<p class="settings-intro">Un runtime est la configuration qui permet d'exécuter un modèle. Il n'est ni un agent, ni un poste, ni un modèle : le modèle est une de ses propriétés.</p>` +
+    `<section class="settings-domain"><h2>Réglages du moteur IA</h2>` +
+    `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle d'IA pour vos agents. Ce n'est ni un agent, ni un appareil.</p>` +
     `<dl class="settings-refs">` +
     `<div class="settings-ref"><dt>Statut</dt><dd>${dsBadge(runtimeStatusFr(runtime.status), runtimeStatusTone(runtime.status))}</dd></div>` +
     `<div class="settings-ref"><dt>Propriétaire</dt><dd>${esc(FALLBACK_LABEL.user)}</dd></div>` +
-    `<div class="settings-ref"><dt>Poste</dt><dd>${posteLinkHtml(runtime.machine_id, names)}</dd></div>` +
+    `<div class="settings-ref"><dt>Appareil</dt><dd>${posteLinkHtml(runtime.machine_id, names)}</dd></div>` +
     refLine("Fournisseur", runtime.provider_ref) +
     refLine("Modèle", runtime.model_ref) +
-    refLine("Outil (harness)", runtime.harness_ref) +
+    refLine("Outil IA", runtime.harness_ref) +
     `</dl>` +
     `<h3>Capacités déclarées</h3>${capabilitySummary(runtime.capabilities)}` +
-    `<h3>Liaisons référençant ce runtime</h3>${bindingsBlock}` +
+    `<h3>Affectations qui utilisent ce moteur</h3>${bindingsBlock}` +
     `<p class="meta settings-origin">Origine du choix effectif : voir l'<a href="#/inspector">Inspecteur</a>.</p>` +
     updateRuntimeFormHtml(runtime, machines) +
     revokeRuntimeFormHtml(runtime) +
@@ -617,8 +717,8 @@ export function updateRuntimeFormHtml(runtime: RuntimeRegistration, machines: Ma
   const revoked = runtime.status === "revoked";
   const disabled = revoked ? " disabled" : "";
   return (
-    `<details class="editor settings-editor"><summary>Modifier ce runtime</summary><form class="stack-form" data-runtime-update>` +
-    `<p class="meta">Les champs affichent les valeurs actuelles ; seuls les champs modifiés sont envoyés. Si le runtime a changé entre-temps, la modification est refusée plutôt que d'écraser les changements.</p>` +
+    `<details class="editor settings-editor"><summary>Modifier ce moteur</summary><form class="stack-form" data-runtime-update>` +
+    `<p class="meta">Les champs affichent les valeurs actuelles ; seuls les champs modifiés sont envoyés. Si le moteur a changé entre-temps, la modification est refusée plutôt que d'écraser les changements.</p>` +
     machineFieldHtml(machines, runtime.machine_id ?? null, revoked) +
     harnessFieldHtml("settings-harness-update", runtime.harness_ref ?? null, revoked) +
     `<label class="stack">Fournisseur <input name="provider_ref" value="${esc(runtime.provider_ref ?? "")}" autocomplete="off"${disabled} /></label>` +
@@ -637,9 +737,9 @@ export function updateRuntimeFormHtml(runtime: RuntimeRegistration, machines: Ma
 function revokeRuntimeFormHtml(runtime: RuntimeRegistration): string {
   const disabled = runtime.status === "revoked" ? "disabled" : "";
   return (
-    `<details class="editor settings-editor settings-danger"><summary>Révoquer ce runtime</summary><form class="stack-form" data-revoke>` +
+    `<details class="editor settings-editor settings-danger"><summary>Révoquer ce moteur</summary><form class="stack-form" data-revoke>` +
     `<p class="meta">La révocation est logique : la ligne reste consultable mais n'est plus « live », et les bindings qui la visent retombent. Aucune suppression physique n'existe.</p>` +
-    `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le runtime</button>` +
+    `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le moteur</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div>` +
     `</form></details>`
   );
@@ -650,7 +750,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour consulter ce runtime.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour consulter ce moteur.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
@@ -662,7 +762,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   if (!runtime.ok) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtime-reload" }])}${head}` +
-      `<div class="state error" role="alert">Impossible de charger ce runtime : ${esc(describeError(runtime.error))}</div>` +
+      `<div class="state error" role="alert">Impossible de charger ce moteur : ${esc(describeError(runtime.error))}</div>` +
       `<p><a href="#/configuration/runtimes">← Retour aux runtimes</a></p></div>`;
     root.querySelector("#settings-runtime-reload")?.addEventListener("click", () => {
       void renderRuntimeDetail(root, ctx, runtimeId);
@@ -671,7 +771,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   }
   const related = bindings.ok ? bindings.value.filter((binding) => binding.target.runtime_id === runtime.value.id) : null;
   root.innerHTML =
-    `<div class="settings">${settingsHeader(runtimeHumanTitle(runtime.value), "Détail d'un runtime — configuration d'exécution d'un modèle.", [
+    `<div class="settings">${settingsHeader(runtimeHumanTitle(runtime.value), "Détail d'un moteur IA — ce qui fait tourner un modèle pour vos agents.", [
       { label: UI_LABEL.refresh, id: "settings-runtime-reload" },
     ])}${head}` +
     `<p class="settings-back"><a href="#/configuration/runtimes">← Retour aux runtimes</a></p>` +
@@ -772,7 +872,7 @@ export function bindingTargetHtml(binding: RuntimeBinding, runtimesById: Map<str
   const runtimeId = binding.target.runtime_id;
   if (nonEmpty(runtimeId)) {
     const runtime = runtimesById.get(runtimeId);
-    const label = runtime !== undefined ? runtimeHumanTitle(runtime) : "Runtime sans nom";
+    const label = runtime !== undefined ? runtimeHumanTitle(runtime) : "Moteur sans nom";
     return `<code class="mono">${esc(label)}</code>`;
   }
   return runtimeTargetSummary(binding.target);
@@ -839,7 +939,7 @@ export function runtimeBindingsTableHtml(bindings: RuntimeBinding[]): string {
         `<td>${nonEmpty(binding.project_id) ? esc(projectLabel(binding.project_id)) : '<span class="meta">—</span>'}</td><td>${fmtTime(binding.created_at)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Liaisons référençant ce runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: string): string {
@@ -891,7 +991,7 @@ function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: stri
     `<details class="editor settings-editor"><summary>Nouvelle affectation</summary><form class="stack-form" data-binding-create>` +
     `<p class="meta">Dites quel moteur IA utiliser, pour quel profil d'agent, et pour qui. Quelle règle gagne ? Studi'OS cherche d'abord un choix « pour moi », puis « pour ce projet », puis « pour tout le studio ». Le serveur tranche ; le diagnostic montre le résultat.</p>` +
     `<label class="stack">Pour qui <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
-    `<label class="stack">Projet (niveaux projet uniquement) <input name="project_id" value="${esc(defaultProject)}" placeholder="identifiant du projet" /></label>` +
+    `<label class="stack">Projet (pour les choix « pour ce projet ») <select name="project_id"><option value="">Tous les projets</option>${projectChoices().map((p) => `<option value="${esc(p.id)}"${p.id === defaultProject ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` +
     `<label class="stack">Pour <select name="target_kind"><option value="agent_definition">Profil d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
     `<label class="stack">Nom du profil <input name="target_stable_key" list="settings-stable-keys" required placeholder="clé stable" autocomplete="off" /></label>` +
     `<datalist id="settings-stable-keys">${datalist}</datalist>` +

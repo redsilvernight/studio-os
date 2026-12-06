@@ -125,13 +125,13 @@ describe("runtimeHumanTitle", () => {
 
   it("ne fabrique jamais un titre à partir d'un UUID seul", () => {
     const title = runtimeHumanTitle(runtime({ harness_ref: null, provider_ref: null, model_ref: null, machine_id: "m-1" }));
-    expect(title).toBe("Runtime rattaché à une machine");
+    expect(title).toBe("Moteur rattaché à un appareil");
     expect(title).not.toContain("m-1");
   });
 
   it("signale un runtime sans référence", () => {
     expect(runtimeHumanTitle(runtime({ harness_ref: null, provider_ref: null, model_ref: null, machine_id: null }))).toBe(
-      "Runtime sans référence déclarée",
+      "Moteur sans appareil déclaré",
     );
   });
 });
@@ -244,7 +244,7 @@ describe("bindingTargetHtml", () => {
 
   it("retombe sur un libellé honnête si le runtime n'est pas chargé", () => {
     const html = bindingTargetHtml(binding(), new Map());
-    expect(html).toContain("Runtime sans nom");
+    expect(html).toContain("Moteur sans nom");
     expect(html).not.toContain("rt-1");
   });
 });
@@ -278,7 +278,7 @@ describe("runtimesPageHtml (rendu)", () => {
 describe("runtimeDetailHtml", () => {
   it("hiérarchise les informations humaines, technique replié, liens réels", () => {
     const html = runtimeDetailHtml(runtime({ machine_id: "m-1", runtime_metadata: { region: "eu" } }), [], null);
-    expect(html).toContain("Configuration du runtime");
+    expect(html).toContain("Réglages du moteur IA");
     expect(html).toContain("Informations techniques");
     expect(html).toContain('href="#/machines"');
     expect(html).toContain('href="#/inspector"');
@@ -297,11 +297,11 @@ describe("runtimeDetailHtml", () => {
     expect(html).toContain("region");
   });
 
-  it("dégrade partiellement : le runtime reste consultable si les bindings échouent", () => {
+  it("dégrade partiellement : le moteur reste consultable si les bindings échouent", () => {
     const html = runtimeDetailHtml(runtime(), null, "HTTP 503 · indisponible");
-    expect(html).toContain("Configuration du runtime");
-    expect(html).toContain("Liaisons indisponibles");
-    expect(html).toContain("le runtime reste consultable");
+    expect(html).toContain("Réglages du moteur IA");
+    expect(html).toContain("Affectations indisponibles");
+    expect(html).toContain("le moteur reste consultable");
   });
 
   it("liste les bindings qui visent ce runtime avec leur niveau", () => {
@@ -342,12 +342,12 @@ describe("libellés guidés", () => {
   it("remplace provider/model/harness par Fournisseur / Modèle / Outil (harness)", () => {
     const page = runtimesPageHtml([runtime()]);
     expect(page).toContain("Fournisseur");
-    expect(page).toContain("Outil (harness)");
+    expect(page).toContain("Outil");
     expect(page).not.toMatch(/>(Provider|Model|Harness)\b/);
     const detail = runtimeDetailHtml(runtime(), [], null);
     expect(detail).toContain("<dt>Fournisseur</dt>");
     expect(detail).toContain("<dt>Modèle</dt>");
-    expect(detail).toContain("<dt>Outil (harness)</dt>");
+    expect(detail).toContain("<dt>Outil IA</dt>");
     expect(runtimeTargetSummary(target({ provider_ref: "p", model_ref: "m" }))).toContain("Fournisseur");
   });
 
@@ -356,7 +356,8 @@ describe("libellés guidés", () => {
     expect(html).toContain('<select name="machine_id"');
     expect(html).toContain("Aucun poste (cible distante)");
     expect(html).toContain("Atelier");
-    expect(html).toContain('list="settings-harness-create"');
+    expect(html).toContain('<select name="harness_ref"');
+    expect(html).toContain("1 sur 3");
     expect(html).not.toContain("uuid");
   });
 });

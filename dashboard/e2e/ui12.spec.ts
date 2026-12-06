@@ -306,7 +306,7 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     await login(page, `#/configuration/runtimes/${RT1}`, newCaptured());
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("opencode · fournisseur-a · modele-grand");
-    await expect(view).toContainText("Configuration du runtime");
+    await expect(view).toContainText("Réglages du moteur IA");
     await expect(view).toContainText("Capacités déclarées");
     await expect(view.locator('.settings-domain a[href="#/machines"]')).toHaveCount(1);
     await expect(view.locator('.settings-origin a[href="#/inspector"]')).toHaveCount(1);
@@ -330,7 +330,7 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     await login(page, `#/configuration/runtimes/${RT1}`, captured, { patchConflict: true });
     const view = page.locator("#view");
     const form = view.locator("[data-runtime-update]");
-    await view.locator("details.settings-editor").filter({ hasText: "Modifier ce runtime" }).locator("> summary").click();
+    await view.locator("details.settings-editor").filter({ hasText: "Modifier ce moteur" }).locator("> summary").click();
     await form.locator('input[name="provider_ref"]').fill("fournisseur-modifie");
     await form.locator('button[type=submit]').click();
     await expect(form.locator("[data-msg]")).toContainText("409");
@@ -432,9 +432,9 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, `#/configuration/runtimes/${RT1}`, newCaptured(), { bindingsFail: true });
     const view = page.locator("#view");
-    await expect(view).toContainText("Configuration du runtime");
-    await expect(view).toContainText("Liaisons indisponibles");
-    await expect(view).toContainText("le runtime reste consultable");
+    await expect(view).toContainText("Réglages du moteur IA");
+    await expect(view).toContainText("Affectations indisponibles");
+    await expect(view).toContainText("le moteur reste consultable");
 
     await page.goto("/#/configuration/bindings");
     await expect(page.locator("#view")).toContainText("Impossible de charger les affectations");
@@ -454,11 +454,11 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     expect(overflow).toBeLessThanOrEqual(1);
     await expect(view.locator("#settings-runtimes-search")).toBeVisible();
     await view.locator('.settings-runtime-row a[href^="#/configuration/runtimes/"]').first().click();
-    await expect(page.locator("#view")).toContainText("Configuration du runtime");
+    await expect(page.locator("#view")).toContainText("Réglages du moteur IA");
     await page.screenshot({ path: `${SHOTS}/settings-mobile-375.png` });
     await page.goto("/#/tasks");
     await page.goBack();
-    await expect(page.locator("#view")).toContainText("Configuration du runtime");
+    await expect(page.locator("#view")).toContainText("Réglages du moteur IA");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
