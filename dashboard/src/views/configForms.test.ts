@@ -266,7 +266,7 @@ describe("buildBindingCreate", () => {
   it("requires a project for project levels", () => {
     expect(buildBindingCreate(reader({ ...base, level: "project_override", project_id: "" }))).toEqual({
       ok: false,
-      error: "project_override exige un ID de projet",
+      error: "choisissez le projet concerné (« Tous les projets » ne convient pas à ce niveau)",
       field: "project_id",
     });
   });

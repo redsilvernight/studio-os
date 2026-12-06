@@ -101,9 +101,11 @@ export function desiredHtml(
   );
 }
 
+const TOOL_NAMES: Record<string, string> = { "claude-code": "Claude Code", opencode: "OpenCode", codex: "Codex" };
+
 function harnessChipHtml(harness: HarnessReport): string {
   if (!harness.detected) return "";
-  return dsBadge(harness.harness_id, harness.configured ? "success" : "neutral");
+  return dsBadge(TOOL_NAMES[harness.harness_id] ?? harness.harness_id, harness.configured ? "success" : "neutral");
 }
 
 /** Un poste : verdict, dernier rapport, outils détectés et, si besoin, la commande. */
@@ -145,7 +147,7 @@ export function aiIntegrationHtml(status: AiIntegrationStatus): string {
   return (
     summary +
     desiredHtml(status.desired, status.desired_error) +
-    `<section class="workspace-section" aria-label=UI_LABEL.machines>${body}</section>`
+    `<section class="workspace-section" aria-label="${esc(UI_LABEL.machines)}">${body}</section>`
   );
 }
 

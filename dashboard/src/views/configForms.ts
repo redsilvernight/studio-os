@@ -374,7 +374,7 @@ export function buildBindingCreate(read: FormReader): ConfigBuildResult<RuntimeB
   }
   const projectId = trimOrNull(read.text("project_id"));
   if ((level === "project_override" || level === "project_default") && projectId === null) {
-    return { ok: false, error: `${level} exige un ID de projet`, field: "project_id" };
+    return { ok: false, error: "choisissez le projet concerné (« Tous les projets » ne convient pas à ce niveau)", field: "project_id" };
   }
   const targetKind = read.text("target_kind");
   if (targetKind !== "agent_definition" && targetKind !== "model_profile") {

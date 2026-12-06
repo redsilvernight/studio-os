@@ -168,11 +168,11 @@ export function setupSectionHtml(view: SetupView = {}, harnesses: HarnessStatus[
   const body =
     view.plan && !view.result
       ? previewHtml(view.plan, view, harnesses)
-      : `<button class="ds-btn ds-btn--primary" type="button" data-action="preview-setup">Configurer ce poste…</button>`;
+      : `<button class="ds-btn ds-btn--primary" type="button" data-action="preview-setup">Connecter mes outils IA</button>`;
   return (
     `<section class="settings-domain settings-setup" data-testid="machine-setup">` +
-    `<h2>Configurer ce poste</h2>` +
-    `<p class="settings-intro">Repère les outils IA installés sur ce poste, prépare les fichiers qu'ils exécutent, synchronise les skills manquantes ou obsolètes et vérifie les fichiers d'adaptation, en une seule action. Un aperçu s'affiche d'abord ; aucun fichier existant n'est remplacé sans votre confirmation, fichier par fichier, et une sauvegarde est créée avant.</p>` +
+    `<h2>Connecter les outils IA de cet ordinateur</h2>` +
+    `<p class="settings-intro">Un aperçu s'affiche d'abord : rien n'est modifié sans votre accord, et une sauvegarde est créée avant toute écriture.</p>` +
     (view.error ? `<p class="ds-field-error" role="alert" data-testid="setup-error">${esc(view.error)}</p>` : "") +
     (view.result ? resultHtml(view.plan, view.result) : "") +
     body +
