@@ -38,12 +38,12 @@ export interface LibraryKindMeta {
 }
 
 export const LIBRARY_KINDS: readonly LibraryKindMeta[] = [
-  { kind: "rule", slug: "rules", singular: "Rule", plural: "Rules" },
-  { kind: "skill", slug: "skills", singular: "Skill", plural: "Skills" },
-  { kind: "agent_definition", slug: "agent-definitions", singular: "Agent Definition", plural: "Agent Definitions" },
-  { kind: "workflow", slug: "workflows", singular: "Workflow", plural: "Workflows" },
-  { kind: "model_profile", slug: "model-profiles", singular: "Model Profile", plural: "Model Profiles" },
-  { kind: "hook", slug: "hooks", singular: "Hook", plural: "Hooks" },
+  { kind: "rule", slug: "rules", singular: "Règle", plural: "Règles" },
+  { kind: "skill", slug: "skills", singular: "Compétence", plural: "Compétences" },
+  { kind: "agent_definition", slug: "agent-definitions", singular: "Profil d'agent", plural: "Profils d'agent" },
+  { kind: "workflow", slug: "workflows", singular: "Méthode", plural: "Méthodes" },
+  { kind: "model_profile", slug: "model-profiles", singular: "Profil de modèle", plural: "Profils de modèle" },
+  { kind: "hook", slug: "hooks", singular: "Automatisme", plural: "Automatismes" },
 ];
 
 export function kindFromSlug(slug: string): LibraryKindMeta | null {
@@ -66,9 +66,9 @@ export function libraryKindHref(kind: LibraryKind, resourceId?: string): string 
 }
 
 const SCOPE_LABELS: Record<LibraryScope, string> = {
-  studio: "Studio",
-  project: "Projet",
-  user: "Utilisateur",
+  studio: "Pour tout le studio",
+  project: "Pour ce projet",
+  user: "Pour moi",
 };
 
 export function scopeLabel(scope: LibraryScope): string {
