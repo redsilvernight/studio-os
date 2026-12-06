@@ -303,7 +303,7 @@ describe("machineDrawerBodyHtml", () => {
   it("plafond : liste, limite atteinte, sans limite, non exposé", () => {
     const plan = { max: 3, used: 2, planName: "Gratuit" };
     expect(machinesCeilingHtml(2, plan)).toContain("2 appareils sur 3 avec le plan Gratuit");
-    expect(machinesCeilingHtml(2, { ...plan, used: 3 })).toContain("Plafond d'appareils atteint");
+    expect(machinesCeilingHtml(2, { ...plan, used: 3 })).toContain("3 appareils sur 3");
     expect(machinesCeilingHtml(2, { ...plan, max: null })).toContain("sans limite");
     expect(machinesCeilingHtml(2, null)).toContain("n'est pas disponible");
   });

@@ -395,13 +395,8 @@ export function machinesCeilingHtml(count: number, ceiling: MachineCeiling | nul
   if (ceiling.max === null) {
     return `<p class="machines-ceiling" role="status">${used} appareil${sfx(used)} · plan ${esc(ceiling.planName)} sans limite d'appareils</p>`;
   }
-  const line = `<p class="machines-ceiling" role="status">${used} appareil${sfx(used)} sur ${ceiling.max} avec le plan ${esc(ceiling.planName)}</p>`;
-  if (used < ceiling.max) return line;
-  return (
-    line +
-    `<div class="machines-notice machines-notice--warning" role="status"><strong>Plafond d'appareils atteint.</strong> ` +
-    `Pour en ajouter un autre, passez à un plan supérieur : <a href="#/abonnement">voir l'abonnement</a>.</div>`
-  );
+  // L'alerte « limite atteinte » est portée par `data-capacity-limit` (showCapacityLimit).
+  return `<p class="machines-ceiling" role="status">${used} appareil${sfx(used)} sur ${ceiling.max} avec le plan ${esc(ceiling.planName)}</p>`;
 }
 
 export function machinesPageHtml(data: MachinesPageData): string {
