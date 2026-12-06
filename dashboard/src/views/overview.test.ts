@@ -291,7 +291,7 @@ describe("carte À reprendre (maquette)", () => {
 
   it("pastille carrée arrondie : initiale agent, initiales humain, « ! » bloquée", () => {
     expect(taskRowTile(task("a", "in_progress", "p1", "A", AGENT_ID))).toContain('home-row-tile--agent" role="img" aria-label="Agent Agent sans nom">A');
-    expect(taskRowTile(task("m", "created", "p1", "M", null, "2026-09-10T10:00:00Z", "machine-1"))).toContain("PS");
+    expect(taskRowTile(task("m", "created", "p1", "M", null, "2026-09-10T10:00:00Z", "machine-1"))).toContain("AS");
     expect(taskRowTile(task("b", "blocked"))).toContain('home-row-tile--blocked" role="img" aria-label="Tâche bloquée">!');
     expect(taskRowTile(task("c", "created"))).toContain("home-row-tile--idle");
   });
@@ -301,7 +301,7 @@ describe("carte À reprendre (maquette)", () => {
       "Phare · Agent sans nom",
     );
     expect(taskRowContext(task("t", "created", "p1", "T", null, "2026-09-10T10:00:00Z", "m1"), "Phare")).toBe(
-      "Phare · Poste sans nom · Poste sans nom",
+      "Phare · Appareil sans nom · Appareil sans nom",
     );
   });
 

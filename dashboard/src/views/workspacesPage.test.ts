@@ -151,7 +151,7 @@ describe("P3-detected link journey", () => {
       ...base,
       request: vi.fn(async (command: string, payload: Record<string, unknown>) => {
         bridge.push(command);
-        if (command === "identity.get_view") return answer({ profile: PROFILE, machine: { machine_name: "poste-e2e" } });
+        if (command === "identity.get_view") return answer({ profile: PROFILE, machine: { machine_name: "appareil-e2e" } });
         if (command === "workspace.list") {
           return answer({
             items: saved.map((entry) => ({ workspace_id: entry.workspace_id, health: "valid", action: "none", config: entry.config })),

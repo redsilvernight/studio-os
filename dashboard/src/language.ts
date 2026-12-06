@@ -9,7 +9,7 @@
 
 export const FALLBACK_LABEL = {
   agent: "Agent sans nom",
-  machine: "Poste sans nom",
+  machine: "Appareil sans nom",
   project: "Projet sans nom",
   task: "Tâche sans titre",
   user: "Un membre de l'équipe",

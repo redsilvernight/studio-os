@@ -38,7 +38,7 @@ export function launchSettingsErrorMessage(error: LocalError | null | undefined)
     case "invalid_request":
       return "Réglages refusés : vérifiez la concurrence (1 à 8) et les harnais choisis. Rien n'a été enregistré.";
     case "internal_error":
-      return "Les réglages n'ont pas pu être enregistrés sur ce poste. Rien n'a été modifié.";
+      return "Les réglages n'ont pas pu être enregistrés sur cet appareil. Rien n'a été modifié.";
     case "daemon_unavailable":
       return "L'assistant local de Studi'OS Desktop n'est pas disponible.";
     case "capability_missing":

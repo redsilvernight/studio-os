@@ -167,7 +167,7 @@ describe("A5 — compte auto-inscrit dans l'assistant", () => {
   });
 });
 
-describe("A5 — enregistrement du poste sans admin (DEC-0130)", () => {
+describe("A5 — enregistrement de l'appareil sans admin (DEC-0130)", () => {
   const PROFILE = { profile_id: "main", server_origin: "https://studio.example" };
   const view = (status: string) => ok({ profile: PROFILE, secrets: [{ status }] });
 
@@ -192,7 +192,7 @@ describe("A5 — enregistrement du poste sans admin (DEC-0130)", () => {
 
   const verification = () => emptySession({ schema: 1, status: "in_progress", current: "verification" });
 
-  it("enregistre le poste avec la session de l'étape « Connexion », une seule fois", async () => {
+  it("enregistre l'appareil avec la session de l'étape « Connexion », une seule fois", async () => {
     let status = "absent";
     const { platform, calls } = enrollingDesktop({
       status: () => status,

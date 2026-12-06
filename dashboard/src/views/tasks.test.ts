@@ -98,7 +98,7 @@ describe("initialTasksState / isTasksDefaultState", () => {
 });
 
 describe("tasksScopeRequests (filtres serveur DEC-0185)", () => {
-  it("Mes tâches : prises par mes postes, non terminées, paginées", () => {
+  it("Mes tâches : prises par mes appareils, non terminées, paginées", () => {
     expect(tasksScopeRequests("mine", 200)).toEqual([
       { mine: true, status: ["in_progress", "blocked", "created"], limit: 100 },
     ]);
@@ -242,7 +242,7 @@ describe("tasksListHtml (vue par défaut)", () => {
     expect(html).toContain("En cours");
     expect(html).toContain("Bloquée");
     expect(html).toContain("Disponible");
-    expect(html).toContain("Prise sur Poste sans nom");
+    expect(html).toContain("Prise sur Appareil sans nom");
     expect(html).toContain("Revoir les sampler densities");
   });
 

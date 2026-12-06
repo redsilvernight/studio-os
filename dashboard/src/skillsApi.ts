@@ -55,7 +55,7 @@ export function previewSkills(platform: Platform): Promise<HarnessOutcome<Skills
 
 export function skillsPreviewErrorMessage(error: LocalError): string {
   if (error.code === "secret_absent" || error.code === "secret_revoked") {
-    return "Impossible de charger les versions : reconnectez ce poste à Studi'OS.";
+    return "Impossible de charger les versions : reconnectez cet appareil à Studi'OS.";
   }
   if (error.code === "internal_error") {
     return error.retryable
@@ -102,12 +102,12 @@ export const SYNC_STATE_LEVELS: Record<SkillSyncStatusState, "ok" | "info" | "wa
 /** Message fixe : jamais le texte brut du démon (aucun chemin ni contenu de skill). */
 export const SYNC_STATE_MESSAGES: Record<SkillSyncStatusState, string> = {
   in_progress: "La synchronisation de la Library (skills, rules, agents) est en cours.",
-  up_to_date: "Les skills, rules et agents de la Library sont à jour sur ce poste.",
-  updated: "Des skills, rules ou agents de la Library ont été ajoutés ou mis à jour sur ce poste.",
-  update_pending: "Une nouvelle version de la Library est disponible. Rien n'a été écrit sur ce poste avant votre confirmation.",
+  up_to_date: "Les skills, rules et agents de la Library sont à jour sur cet appareil.",
+  updated: "Des skills, rules ou agents de la Library ont été ajoutés ou mis à jour sur cet appareil.",
+  update_pending: "Une nouvelle version de la Library est disponible. Rien n'a été écrit sur cet appareil avant votre confirmation.",
   conflicts:
     "Des skills, rules ou agents modifiés à la main n'ont pas été écrasés. Comparez les versions et choisissez celle à garder pour chaque fichier.",
   not_synced:
     "La synchronisation n'a pas pu aboutir (hors ligne, non connecté ou erreur). Elle sera retentée au prochain démarrage.",
-  disabled: "La synchronisation automatique est désactivée sur ce poste.",
+  disabled: "La synchronisation automatique est désactivée sur cet appareil.",
 };

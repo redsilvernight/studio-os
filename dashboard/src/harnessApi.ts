@@ -215,7 +215,7 @@ export function mergeSetupHarnesses(
 }
 
 const REASONS: Record<string, string> = {
-  executable_not_found: "L'exécutable n'a pas été trouvé sur ce poste.",
+  executable_not_found: "L'exécutable n'a pas été trouvé sur cet appareil.",
   unsupported_version: "Cette version n'est pas prise en charge : Studi'OS ne modifie pas une configuration qu'il ne connaît pas.",
   unexpected_output: "L'exécutable trouvé ne s'identifie pas comme ce harnais.",
   probe_failed: "L'exécutable n'a pas répondu correctement.",
@@ -249,8 +249,8 @@ const REASONS: Record<string, string> = {
     "Une entrée Studi'OS propre à ce projet existe dans la configuration de l'outil et masquerait la nouvelle : retirez-la (claude mcp remove studio-os --scope local), puis recommencez.",
   unsupported_config_home: "L'emplacement de la configuration de l'outil n'est pas pris en charge : rien n'est modifié.",
   unsupported_launcher: "Cet outil est installé d'une manière qui ne permet pas de le configurer sans risque.",
-  credential_forbidden: "Studi'OS a refusé de créer l'identifiant de l'outil : ce poste n'en a pas le droit.",
-  desktop_unauthenticated: "Ce poste n'est plus authentifié auprès de Studi'OS : reconnectez Studi'OS Desktop.",
+  credential_forbidden: "Studi'OS a refusé de créer l'identifiant de l'outil : cet appareil n'en a pas le droit.",
+  desktop_unauthenticated: "Cet appareil n'est plus authentifié auprès de Studi'OS : reconnectez Studi'OS Desktop.",
   credential_unreachable: "Le serveur Studi'OS est injoignable : aucun identifiant n'a été créé, rien n'est modifié.",
   credential_server_error: "Le serveur Studi'OS n'a pas pu créer l'identifiant de l'outil : rien n'est modifié.",
   cli_failed: "L'outil a refusé la configuration : l'identifiant créé a été révoqué, rien n'est modifié.",

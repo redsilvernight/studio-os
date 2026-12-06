@@ -195,7 +195,7 @@ describe("buildRuntimeUpdate", () => {
     expect(buildRuntimeUpdate(reader(unchanged, coding), baseline)).toEqual({ ok: false, error: "aucune modification à enregistrer" });
   });
 
-  it("detaches the machine when « Aucun poste » is chosen and moves it otherwise", () => {
+  it("detaches the machine when « Aucun appareil » is chosen and moves it otherwise", () => {
     const detached = buildRuntimeUpdate(reader({ ...unchanged, machine_id: "" }, coding), baseline);
     expect(detached.ok && detached.value.update).toEqual({ detach_machine: true });
     const moved = buildRuntimeUpdate(reader({ ...unchanged, machine_id: "m-2" }, coding), baseline);

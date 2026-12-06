@@ -46,7 +46,7 @@ describe("machineVerdict", () => {
     expect(machineVerdict(machine({ freshness: "stale" })).label).toBe("Rapport ancien");
   });
 
-  it("à jour seulement si le poste l'a rapporté", () => {
+  it("à jour seulement si l'appareil l'a rapporté", () => {
     expect(machineVerdict(machine({ bootstrap: inSync(true) }))).toMatchObject({ label: "À jour", needsAction: false });
     expect(machineVerdict(machine({})).label).toBe("Rapport reçu");
   });
@@ -71,7 +71,7 @@ describe("desiredHtml", () => {
 });
 
 describe("machineItemHtml", () => {
-  it("poste à jour : verdict et outils détectés, pas de bouton", () => {
+  it("appareil à jour : verdict et outils détectés, pas de bouton", () => {
     const html = machineItemHtml(
       machine({
         bootstrap: inSync(true),
@@ -89,7 +89,7 @@ describe("machineItemHtml", () => {
     expect(html).not.toContain("data-resync");
   });
 
-  it("poste hors ligne au rapport ancien : constat seul, aucune action manuelle", () => {
+  it("appareil hors ligne au rapport ancien : constat seul, aucune action manuelle", () => {
     const html = machineItemHtml(machine({ status: "offline", freshness: "stale" }));
     expect(html).toContain("Jamais vu");
     expect(html).toContain("Rapport ancien");
@@ -112,7 +112,7 @@ describe("machineItemHtml", () => {
 });
 
 describe("aiIntegrationHtml", () => {
-  it("résumé, configuration attendue et un poste par ligne", () => {
+  it("résumé, configuration attendue et un appareil par ligne", () => {
     const status: AiIntegrationStatus = {
       project_id: MID,
       desired: { plan_hash: "deadbeef", agent_keys: ["a"], artifact_counts: { rule: 1 } },
@@ -129,7 +129,7 @@ describe("aiIntegrationHtml", () => {
     expect(html).not.toMatch(/\sstyle\s*=/i);
   });
 
-  it("aucun poste : état vide explicite", () => {
+  it("aucun appareil : état vide explicite", () => {
     const html = aiIntegrationHtml({ project_id: MID, desired: null, desired_error: null, machines: [] });
     expect(html).toContain("Aucun appareil n'a encore donné de nouvelles");
     expect(html).not.toContain("appareil sur");

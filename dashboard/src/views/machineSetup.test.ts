@@ -98,7 +98,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("« Configurer ce poste » — aperçu", () => {
+describe("« Configurer cet appareil » — aperçu", () => {
   it("n'écrit rien avant la confirmation et montre chaque étape", async () => {
     const { platform, state } = rig();
     const root = await mount(platform);
@@ -130,13 +130,13 @@ describe("« Configurer ce poste » — aperçu", () => {
     expect(text).toContain("Extension de l'outil (opencode)");
   });
 
-  it("explique Git absent sans annoncer le poste entièrement configuré", () => {
+  it("explique Git absent sans annoncer l'appareil entièrement configuré", () => {
     const html = setupSectionHtml({ plan: makePlan({
       versioning: { state: "missing", identity_configured: false, workspaces: 0, repositories: 0, with_identity: 0, with_remote: 0, unavailable: 0 },
     }) });
     expect(html).toContain("Git est absent");
     expect(html).toContain("vérifiez git --version");
-    expect(html).not.toContain("Ce poste est déjà configuré");
+    expect(html).not.toContain("Cet appareil est déjà configuré");
   });
 
   it("distingue dépôt local, identité locale et distant facultatif", () => {
@@ -246,7 +246,7 @@ describe("« Configurer ce poste » — aperçu", () => {
   });
 });
 
-describe("« Configurer ce poste » — application", () => {
+describe("« Configurer cet appareil » — application", () => {
   it("lie la confirmation à l'aperçu et ne remplace que les fichiers cochés", async () => {
     const { platform, state } = rig();
     const root = await mount(platform);

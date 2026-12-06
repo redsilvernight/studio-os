@@ -355,7 +355,7 @@ describe("libellés guidés", () => {
     expect(runtimeTargetSummary(target({ provider_ref: "p", model_ref: "m" }))).toContain("Fournisseur");
   });
 
-  it("propose un choix de poste au lieu d'un uuid libre à la création", () => {
+  it("propose un choix de appareil au lieu d'un uuid libre à la création", () => {
     const html = createRuntimeFormHtml([{ id: "m-1", label: "Atelier" }]);
     expect(html).toContain('<select name="machine_id"');
     expect(html).toContain("Aucun appareil précis");
@@ -392,7 +392,7 @@ describe("runtimeDetailHtml — origine du choix", () => {
 });
 
 describe("runtimeOptionLabel", () => {
-  it("affiche le titre et le poste", () => {
+  it("affiche le titre et l'appareil", () => {
     expect(runtimeOptionLabel(runtime({ machine_id: "m-1" }), new Map([["m-1", "Atelier"]]))).toBe(
       "harness-a · provider-a · model-a — appareil Atelier",
     );

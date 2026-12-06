@@ -114,12 +114,12 @@ export function detectedSectionHtml(state: PageState, outcome: FolderPickOutcome
       action + `</li>`;
   }).join("");
   return `<section aria-labelledby="detected-repos-title" data-testid="detected-repos"><h2 id="detected-repos-title">Dépôts détectés non suivis</h2>` +
-    `<p class="ds-list-sub">Ces dépôts existent sur ce poste mais ne sont suivis par aucun dossier. L'association et le chemin sont enregistrés uniquement sur ce poste.</p>` +
+    `<p class="ds-list-sub">Ces dépôts existent sur cet appareil mais ne sont suivis par aucun dossier. L'association et le chemin sont enregistrés uniquement sur cet appareil.</p>` +
     (state.projects.length > 0
       ? `<label for="workspace-project">Projet</label><select class="ds-select" id="workspace-project" name="project_id">${options}</select>`
       : `<p class="ds-list-sub">Connectez-vous et créez un projet pour pouvoir lier un dépôt.</p>`) +
     (state.detected.length === 0
-      ? `<p class="ds-list-sub">Aucun dépôt détecté non suivi sur ce poste.</p>`
+      ? `<p class="ds-list-sub">Aucun dépôt détecté non suivi sur cet appareil.</p>`
       : `<ul class="ds-list">${rows}</ul>`) +
     status + `</section>`;
 }
@@ -132,10 +132,10 @@ function cardsHtml(state: PageState): string {
     const config = item.config;
     const project = state.projects.find((candidate) => candidate.id === config?.project_id);
     if (project) view.projectName = project.name;
-    const machine = state.identity?.machine?.machine_name ?? state.identity?.workstation_name ?? "Poste non enregistré";
+    const machine = state.identity?.machine?.machine_name ?? state.identity?.workstation_name ?? "Appareil non enregistré";
     const edit = state.editing === item.workspace_id && config;
     return `<li class="ds-card" data-workspace="${esc(item.workspace_id)}">${workspaceDetailHtml(view)}` +
-      `<p>Poste : ${esc(machine)} · Dossier vérifié sur ce poste</p>` +
+      `<p>Appareil : ${esc(machine)} · Dossier vérifié sur cet appareil</p>` +
       `<div class="settings-actions">${config ? `<a class="ds-btn" href="#/projets/${esc(config.project_id)}">Ouvrir le projet</a> <button type="button" class="ds-btn" data-workspace-edit="${esc(item.workspace_id)}">Configurer le dossier</button> <a class="ds-btn" href="#/reglages/connexions-ia/${esc(item.workspace_id)}">Configurer les outils</a>` : ""}</div>` +
       (edit ? `<form data-workspace-config="${esc(item.workspace_id)}"><h3>Réglages de ce dossier</h3><label><input name="watchers" type="checkbox"${config.features?.watchers !== false ? " checked" : ""}> Activer le suivi Git de ce dossier</label>` +
         `<p class="ds-list-sub">Le suivi observe les dépôts Git existants lorsque l'assistant local est démarré. Un dossier sans dépôt reste utilisable.</p><p><button type="submit" class="ds-btn ds-btn--primary"${state.busy ? " disabled" : ""}>Enregistrer le suivi</button> <button type="button" class="ds-btn" data-workspace-move="${esc(item.workspace_id)}"${state.busy ? " disabled" : ""}>Choisir le nouvel emplacement</button></p></form>` +
@@ -147,14 +147,14 @@ function cardsHtml(state: PageState): string {
 }
 
 export function workspacesPageHtml(mode: "web" | "desktop", outcome: FolderPickOutcome | null, state?: PageState): string {
-  const header = settingsPageHeader("Dossiers du projet", "Projets, dossiers locaux et poste.", "workspaces");
-  if (mode === "web") return `${header}<section class="ds-card" data-testid="workspaces-web"><p>Les dossiers locaux sont gérés dans Studi'OS Desktop.</p><p class="ds-list-sub">Le navigateur permet de consulter les projets ; l'association d'un dossier, son suivi et son ouverture restent propres à chaque poste Desktop.</p><a class="ds-btn" href="#/projets">Ouvrir les projets</a></section>`;
+  const header = settingsPageHeader("Dossiers du projet", "Projets, dossiers locaux et appareil.", "workspaces");
+  if (mode === "web") return `${header}<section class="ds-card" data-testid="workspaces-web"><p>Les dossiers locaux sont gérés dans Studi'OS Desktop.</p><p class="ds-list-sub">Le navigateur permet de consulter les projets ; l'association d'un dossier, son suivi et son ouverture restent propres à chaque appareil Desktop.</p><a class="ds-btn" href="#/projets">Ouvrir les projets</a></section>`;
   return `${header}<section class="ds-card" data-testid="workspaces-desktop">` +
     `${state?.error ? `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>` : ""}` +
     `${state?.notice ? `<p role="status">${esc(state.notice)}</p>` : ""}` +
     `${state ? cardsHtml(state) : workspaceListHtml([])}` +
     `${state ? detectedSectionHtml(state, outcome) : ""}` +
-    `<details class="ds-tech"><summary>Détails techniques</summary><p>Les chemins, les associations et la configuration du suivi restent locaux à ce poste et à ce profil serveur.</p></details></section>`;
+    `<details class="ds-tech"><summary>Détails techniques</summary><p>Les chemins, les associations et la configuration du suivi restent locaux à cet appareil et à ce profil serveur.</p></details></section>`;
 }
 
 export async function renderWorkspaces(root: HTMLElement, platform: Platform = getPlatform(), ctx: WorkspacesContext | null = null): Promise<void> {
@@ -204,7 +204,7 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
     const project = state.projects.find((item) => item.id === state.selectedProject);
     if (!entry || !project || !state.identity || !ctx) return;
     if (findLinkedWorkspace(state.items, project.id, entry.root)) {
-      state.error = ""; state.notice = "Ce dossier est déjà associé à ce projet sur ce poste."; paint();
+      state.error = ""; state.notice = "Ce dossier est déjà associé à ce projet sur cet appareil."; paint();
       return;
     }
     state.busy = true; state.linking = entry.root; state.error = ""; state.notice = ""; paint();
@@ -217,7 +217,7 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
         profile: state.identity.profile,
       });
       if (!result.ok) throw new Error(result.message);
-      state.notice = "Dépôt lié au projet sur ce poste.";
+      state.notice = "Dépôt lié au projet sur cet appareil.";
       await refresh();
     } catch (error) { state.error = describeError(error); }
     state.busy = false; state.linking = null; paint();
@@ -241,12 +241,12 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
       const result = await saveWorkspaceConfig(platform, { config, current_roots: existing.roots,
         ...(confirmation ? { root_confirmation_id: confirmation } : {}), expected_updated_at: existing.updated_at });
       if (!result.ok) throw new Error(workspaceErrorMessage(result.error));
-      state.outcome = null; state.notice = "Configuration enregistrée sur ce poste.";
+      state.outcome = null; state.notice = "Configuration enregistrée sur cet appareil.";
       await refresh();
     } catch (error) { state.error = describeError(error); }
     state.busy = false; paint();
   };
-  root.innerHTML = `<p role="status">Chargement des espaces de travail de ce poste…</p>`;
+  root.innerHTML = `<p role="status">Chargement des espaces de travail de cet appareil…</p>`;
   try {
     const [identity] = await Promise.all([
       platform.request("identity.get_view"),

@@ -160,7 +160,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
       `<p>${replacements.length ? "Ces copies seront remplacées par la Library, après sauvegarde :" : "Vos versions locales seront conservées pour cette synchronisation."}</p>` +
       (replacements.length ? `<ul>${replacements.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong><code>${skill.targets.filter((target) => target.state !== "current").map((target) => esc(targetPath(skill, target.harness))).join("<br>")}</code></li>`).join("")}</ul>` : "") +
       (published.length
-        ? `<p>Votre version locale de ${published.length > 1 ? "ces éléments devient" : "cet élément devient"} une version personnelle de la Library, visible de vous seul et active pour ce poste :</p>` +
+        ? `<p>Votre version locale de ${published.length > 1 ? "ces éléments devient" : "cet élément devient"} une version personnelle de la Library, visible de vous seul et active pour cet appareil :</p>` +
           `<ul>${published.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>`
         : "") +
       `<p class="skills-sync-help">Les copies modifiées sont sauvegardées dans ~/.studio-os/backups. Les éléments sans choix restent en attente.</p></section>` : "";
