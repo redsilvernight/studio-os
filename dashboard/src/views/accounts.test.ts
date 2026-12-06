@@ -62,6 +62,12 @@ describe("vue Comptes", () => {
     ]);
     expect(html).toContain(`#/projets/${P}/equipe`);
   });
+
+  it("lit le rôle serveur developer comme « Membre » en mode Simple", () => {
+    const html = accountsTableHtml([user(OTHER, "active", "Dora")], SELF);
+    expect(html).toContain("<td>Membre</td>");
+    expect(html).not.toContain("Développeur");
+  });
 });
 
 describe("transfert de propriété (fiche E4)", () => {
@@ -126,6 +132,11 @@ describe("transfert de propriété (fiche E4)", () => {
   it("compte les places du studio dans l'en-tête", () => {
     const invitations: StudioInvitation[] = [];
     expect(studioTeamHtml(members, invitations, options)).toContain("3 sur 5 places");
+  });
+
+  it("n'écrit le rôle du propriétaire qu'une seule fois", () => {
+    const html = studioTeamHtml(members, [], options);
+    expect(html.match(/Propriétaire/g) ?? []).toHaveLength(1);
   });
 });
 

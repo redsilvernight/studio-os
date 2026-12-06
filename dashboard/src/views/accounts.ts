@@ -16,7 +16,16 @@
 import { ApiError, type StudioClient } from "../api";
 import { applyAccountAction, listUserMemberships, type AccountAction } from "../accountsApi";
 import { confirmDs } from "../ds/confirm";
-import { dsAvatar, dsBadge, dsEmptyState, dsField, dsNotify, focusDsErrorBox, type DsTone } from "../ds/ds";
+import {
+  dsAvatar,
+  dsBadge,
+  dsEmptyState,
+  dsField,
+  dsNotify,
+  dsTechDetails,
+  focusDsErrorBox,
+  type DsTone,
+} from "../ds/ds";
 import { fetchIdentity } from "../identityApi";
 import { searchStudioMembers, searchUsers, type DirectoryUser, type ProjectMember } from "../membersApi";
 import { describeError, esc } from "../ui";
@@ -56,9 +65,11 @@ const STATUS_LABEL: Record<string, { label: string; tone: DsTone }> = {
   disabled: { label: "Désactivé", tone: "danger" },
 };
 
+// Fiche E4 : vocabulaire du mode Simple — le rôle serveur « developer » se lit
+// « Membre », jamais « Développeur » (celui-ci n'apparaît qu'en mode Expert).
 const ROLE_LABEL: Record<string, string> = {
   admin: "Administrateur",
-  developer: "Développeur",
+  developer: "Membre",
   agent: UI_LABEL.agent,
   readonly: UI_LABEL.readOnly,
 };
@@ -113,6 +124,43 @@ function pageHtml(body: string): string {
   return settingsPageHeader("Équipe et accès", "Qui peut se connecter, avec quel rôle, sur quels projets.", "team") + body;
 }
 
+/** Fiche E4 « Chargement » : squelette peint avant tout appel réseau. */
+export function accountsLoadingHtml(): string {
+  const bars = [
+    `<div class="ds-skeleton-bar ds-skeleton-bar--title"></div>`,
+    `<div class="ds-skeleton-bar"></div>`,
+    `<div class="ds-skeleton-bar"></div>`,
+    `<div class="ds-skeleton-bar ds-skeleton-bar--short"></div>`,
+  ].join("");
+  return (
+    `<section class="ds-card" role="status" aria-busy="true" aria-label="Chargement">` +
+    `<span class="ds-sr-only">Chargement en cours…</span>` +
+    `<div class="ds-skeleton" aria-hidden="true">${bars}</div></section>`
+  );
+}
+
+/** Détail technique du bandeau d'erreur (statut HTTP, code métier). */
+function technicalDetail(error: unknown): string {
+  if (error instanceof ApiError) {
+    const parts = [`HTTP ${error.status}`];
+    if (error.errorCode !== null) parts.push(error.errorCode);
+    else if (error.message !== "" && error.message !== `HTTP ${error.status}`) parts.push(error.message);
+    return parts.join(" · ");
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Fiche E4 « Erreur » : phrase humaine, relance, détail replié. */
+export function teamLoadErrorHtml(error: unknown): string {
+  return (
+    `<div class="ds-notice ds-notice--danger" role="alert">` +
+    `<strong>Impossible de charger cette page</strong>` +
+    `<p>La liste des membres n'a pas pu être lue.</p>` +
+    `<div class="settings-actions"><button type="button" class="ds-btn" data-accounts-retry>Réessayer</button></div></div>` +
+    dsTechDetails([{ label: "Erreur", value: technicalDetail(error), mono: true }], "Voir le détail")
+  );
+}
+
 /** Ni administrateur ni gestionnaire : une note explicite, aucun appel voué au refus. */
 export function teamRestrictedHtml(): string {
   return pageHtml(
@@ -162,7 +210,9 @@ export function readonlyTeamNote(role: StudioRole | undefined): string {
 
 function memberControlsHtml(member: StudioMember, options: StudioTeamOptions): string {
   if (!options.canManage) return "";
-  if (member.role === "owner") return `<span class="ds-list-sub">Propriétaire</span>`;
+  // Fiche E4 : le rôle du propriétaire est déjà dans sa ligne — pas de doublon
+  // ici, et aucun contrôle (le sien ne se modifie pas depuis cette page).
+  if (member.role === "owner") return "";
   if (member.user_id === options.selfId) return `<span class="ds-list-sub">Vous</span>`;
   const roleOptions = INVITABLE_ROLES.map(
     (role) =>
@@ -237,7 +287,16 @@ export function studioTeamHtml(
 /* ------------------------------------------------------------------ */
 
 export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, query = "", notice = ""): Promise<void> {
-  const identity = ctx.authed ? await fetchIdentity(ctx.client) : null;
+  if (!ctx.authed) {
+    root.innerHTML =
+      settingsPageHeader("Équipe et accès", "", "team") +
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour consulter votre équipe et vos accès.");
+    return;
+  }
+  // Fiche E4 « Chargement » : le squelette occupe la page avant l'identité et
+  // les listes — jamais un écran vide le temps des appels réseau.
+  root.innerHTML = pageHtml(accountsLoadingHtml());
+  const identity = await fetchIdentity(ctx.client);
   if (identity === null) {
     root.innerHTML =
       settingsPageHeader("Équipe et accès", "", "team") +
@@ -259,7 +318,7 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
 
   let members: StudioMember[] = [];
   let invitations: StudioInvitation[] = [];
-  let teamError: string | null = null;
+  let teamFailure: unknown = null;
   if (studio !== null) {
     const [membersResult, invitationsResult] = await Promise.allSettled([
       listStudioMembers(ctx.baseUrl, studio.id),
@@ -267,7 +326,7 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
       studioManager ? listStudioInvitations(ctx.baseUrl, studio.id) : Promise.resolve([]),
     ]);
     if (membersResult.status === "fulfilled") members = membersResult.value;
-    else teamError = describeError(membersResult.reason);
+    else teamFailure = membersResult.reason;
     if (invitationsResult.status === "fulfilled") invitations = invitationsResult.value;
   }
 
@@ -295,8 +354,8 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
             ? "Ce serveur n'a pas de studio d'équipe : l'équipe se gère depuis l'annuaire des comptes."
             : "Aucun studio actif : choisissez un studio pour gérer son équipe."
         }</p>`
-      : teamError !== null
-        ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Équipe indisponible.</strong> ${esc(teamError)}</div>`
+      : teamFailure !== null
+        ? teamLoadErrorHtml(teamFailure)
         : studioTeamHtml(members, invitations, {
             selfId: identity.user_id,
             canManage: studioManager,
@@ -323,8 +382,15 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
         `</section>`;
 
   root.innerHTML = pageHtml(team + accounts);
+  // Fiche E4 « Erreur » : « Réessayer » relance tout le chargement.
+  root.querySelectorAll<HTMLButtonElement>("[data-accounts-retry]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      void renderAccounts(root, ctx, query);
+    });
+  });
 
-  if (studio !== null && teamError === null) {
+  if (studio !== null && teamFailure === null) {
     const state: InvitePageState = {
       studioId: studio.id,
       studioName: studio.name,
