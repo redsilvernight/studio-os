@@ -272,7 +272,7 @@ function vaultToolbarHtml(
     .join("");
   return `<div class="vault-toolbar" role="search" aria-label="Filtrer le vault">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="vault-query">Rechercher dans le vault</label>` +
+    `<label class="ds-sr-only" for="vault-query">Rechercher dans les notes</label>` +
     `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<fieldset class="ds-seg"><legend class="ds-sr-only">Portée</legend>` +
     segment("studio", "Pour tout le studio") +

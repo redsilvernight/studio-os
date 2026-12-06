@@ -647,7 +647,7 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
       journal = { canRead: true, canDecide, events: [], error: describeError(error) };
     }
     // Réponse tardive : écran quitté ou modale ouverte, ne rien repeindre.
-    if (!root.isConnected || root.querySelector('[role="dialog"], dialog[open]') !== null) return;
+    if (!root.isConnected || root.querySelector('.ds-overlay:not([hidden]) [role="dialog"], dialog[open]') !== null) return;
     paint(currentExport);
   };
 
