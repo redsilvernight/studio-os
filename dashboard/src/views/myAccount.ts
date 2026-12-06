@@ -12,7 +12,7 @@ import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { UI_LABEL } from "../language";
 import { getActiveStudio } from "../studioStore";
 import type { Studio } from "../studiosApi";
-import { studioRoleLabel } from "../studiosApi";
+import { SINGLE_STUDIO_FALLBACK, studioRoleLabel } from "../studiosApi";
 import { esc } from "../ui";
 import { settingsPageHeader } from "./settings";
 
@@ -84,7 +84,9 @@ export async function renderMyAccount(root: HTMLElement, ctx: MyAccountContext):
       dsEmptyState("Compte indisponible", "Votre identité n'a pas pu être lue. Rechargez la page ou reconnectez-vous.");
     return;
   }
-  root.innerHTML = myAccountHtml(identity, getActiveStudio());
+  // Le studio de repli local n'est pas un vrai studio : pas de rôle à afficher.
+  const active = getActiveStudio();
+  root.innerHTML = myAccountHtml(identity, active?.id === SINGLE_STUDIO_FALLBACK.id ? null : active);
   root.querySelector("[data-my-account-logout]")?.addEventListener("click", () => {
     const existing = document.getElementById("token-clear");
     if (existing instanceof HTMLElement) existing.click();

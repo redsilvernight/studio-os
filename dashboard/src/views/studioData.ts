@@ -428,6 +428,8 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
     } catch (error) {
       journal = { canRead: true, events: [], error: describeError(error) };
     }
+    // Réponse tardive : écran quitté ou modale ouverte, ne rien repeindre.
+    if (!root.isConnected || root.querySelector('[role="dialog"], dialog[open]') !== null) return;
     paint(currentExport);
   };
 

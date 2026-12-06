@@ -115,8 +115,8 @@ async function mockRoadmapApi(page: Page, mocks: Mocks = {}): Promise<void> {
   );
 }
 
-async function openRoadmap(page: Page, mocks: Mocks = {}): Promise<void> {
-  await login(page, "#/projets", newCaptured());
+async function openRoadmap(page: Page, mocks: Mocks = {}, identity: { role?: string } = {}): Promise<void> {
+  await login(page, "#/projets", newCaptured(), identity);
   await mockRoadmapApi(page, mocks);
   await go(page, `#/projets/${P1}/plan`);
   await expect(page.locator("#workspace-panel")).toBeVisible();
@@ -124,7 +124,7 @@ async function openRoadmap(page: Page, mocks: Mocks = {}): Promise<void> {
 
 test.describe("Roadmaps P10 - Dashboard release gate", () => {
   test("la file de review mène de la proposition de roadmap à l'onglet Roadmap", async ({ page }) => {
-    await login(page, "#/projets", newCaptured());
+    await login(page, "#/projets", newCaptured(), { role: "admin" });
     await mockRoadmapApi(page, { withProposal: true });
     await page.route("**/api/v1/review-queue**", (route) =>
       route.fulfill(
@@ -171,7 +171,7 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
   });
 
   test("décision refusée par le serveur (base périmée) : erreur visible, proposition intacte", async ({ page }) => {
-    await openRoadmap(page, { withProposal: true });
+    await openRoadmap(page, { withProposal: true }, { role: "admin" });
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await page.getByRole("button", { name: "Approuver" }).click();
     await expect(page.getByText("Décision refusée")).toBeVisible();

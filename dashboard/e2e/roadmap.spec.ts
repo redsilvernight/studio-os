@@ -283,7 +283,7 @@ test.describe("Roadmap workspace", () => {
   });
 
   test("proposition : résumé puis approbation locale explicite", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.proposed);
+    await openRoadmap(page, roadmapFixtureProjectIds.proposed, { role: "admin" });
     await expect(page.getByText("Modifications proposées")).toBeVisible();
     await expect(page.getByText("Tâches prévues")).toBeVisible();
     await page.getByRole("button", { name: /^Valider/ }).click();
@@ -316,7 +316,7 @@ test.describe("Roadmap workspace", () => {
   });
 
   test("proposition de révision IA : diff, commentaire obligatoire, décision", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.active);
+    await openRoadmap(page, roadmapFixtureProjectIds.active, { role: "admin" });
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await expect(page.getByText("Clarifier les sons")).toBeVisible();
     await expect(page.getByText("Modifications proposées")).toBeVisible();

@@ -868,8 +868,11 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
     }
     const hours = Number(state.draft.hours);
     const ttlSeconds = Math.round((Number.isFinite(hours) && hours > 0 ? hours : 1) * 3600);
-    if (!(await confirmDs(`Occuper « ${path} » pendant ${formatDuration(ttlSeconds)} ?`, { title: "Occuper un fichier", confirmLabel: "Occuper" }))) return;
-    if (submit !== null) submit.disabled = true;
+    if (submit !== null) submit.disabled = true; // avant la confirmation : un double clic n'empile pas deux modales
+    if (!(await confirmDs(`Occuper « ${path} » pendant ${formatDuration(ttlSeconds)} ?`, { title: "Occuper un fichier", confirmLabel: "Occuper" }))) {
+      if (submit !== null) submit.disabled = false;
+      return;
+    }
     try {
       await createClaim(ctx.client, {
         project_id: ctx.projectId,
@@ -893,10 +896,14 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
     await reloadClaimsAndDay();
   };
 
+  const releasing = new Set<string>();
   const releaseFromPanel = async (claimId: string): Promise<void> => {
     const claim = (claims ?? []).find((entry) => entry.id === claimId);
-    if (claim === undefined) return;
-    if (!(await confirmDs(releaseClaimConfirmText(claim)))) return;
+    if (claim === undefined || releasing.has(claimId)) return;
+    releasing.add(claimId); // un double clic n'empile pas deux modales
+    const confirmed = await confirmDs(releaseClaimConfirmText(claim));
+    releasing.delete(claimId);
+    if (!confirmed) return;
     try {
       await releaseClaim(ctx.client, claimId);
     } catch (error) {

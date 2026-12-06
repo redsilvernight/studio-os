@@ -252,7 +252,11 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
   const plan = studio !== null && studio.plan.trim().toLowerCase().startsWith("pro") ? "pro" : "free";
   const team =
     studio === null
-      ? `<p class="ds-list-sub" role="note">Aucun studio actif : choisissez un studio pour gérer son équipe.</p>`
+      ? `<p class="ds-list-sub" role="note">${
+          active?.id === SINGLE_STUDIO_FALLBACK.id
+            ? "Ce serveur n'a pas de studio d'équipe : l'équipe se gère depuis l'annuaire des comptes."
+            : "Aucun studio actif : choisissez un studio pour gérer son équipe."
+        }</p>`
       : teamError !== null
         ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Équipe indisponible.</strong> ${esc(teamError)}</div>`
         : studioTeamHtml(members, invitations, {
