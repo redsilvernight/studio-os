@@ -163,11 +163,18 @@ export function inviteSentHtml(email: string): string {
   );
 }
 
+function expiryLabel(expiresAt: string, now: number): string {
+  const ms = new Date(expiresAt).getTime() - now;
+  if (Number.isNaN(ms)) return `expire le ${formatDayLabel(expiresAt)}`;
+  if (ms <= 0) return `expirée le ${formatDayLabel(expiresAt)}`;
+  const days = Math.ceil(ms / 86_400_000);
+  return days < 1 ? "expire aujourd'hui" : `expire dans ${plural(days, "jour")}`;
+}
+
 /** « Envoyée il y a 2 h · expire dans 6 jours » (fiche E4). */
 export function invitationTimingLabel(invitation: StudioInvitation, now = Date.now()): string {
   const sent = formatRelative(invitation.created_at, now);
-  const left = Math.ceil((new Date(invitation.expires_at).getTime() - now) / 86_400_000);
-  const expiry = Number.isNaN(left) ? `expire le ${formatDayLabel(invitation.expires_at)}` : left < 1 ? "expire aujourd'hui" : `expire dans ${plural(left, "jour")}`;
+  const expiry = expiryLabel(invitation.expires_at, now);
   return sent === null ? expiry : `Envoyée ${sent.charAt(0).toLowerCase()}${sent.slice(1)} · ${expiry}`;
 }
 

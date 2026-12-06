@@ -120,7 +120,7 @@ export function membershipsHtml(memberships: ProjectMember[]): string {
   return `<ul class="ds-list" aria-label="Projets accessibles">${items}</ul>`;
 }
 
-function pageHtml(body: string, studioName: string | undefined = ""): string {
+export function pageHtml(body: string, studioName: string | undefined = ""): string {
   return settingsPageHeader("Équipe et accès", `Qui peut faire quoi dans ${studioName || "ce studio"}.`, "team") + body;
 }
 

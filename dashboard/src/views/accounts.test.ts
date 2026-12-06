@@ -8,7 +8,7 @@ import { applyAccountAction, listUserMemberships } from "../accountsApi";
 import type { DirectoryUser } from "../membersApi";
 import { parseRoute } from "../router";
 import { shellNavGroups } from "../shell";
-import { teamRestrictedHtml, accountsTableHtml, membershipsHtml, studioTeamHtml } from "./accounts";
+import { pageHtml, teamRestrictedHtml, accountsTableHtml, membershipsHtml, studioTeamHtml } from "./accounts";
 import type { StudioInvitation, StudioMember, StudioRole } from "../studioLifecycleApi";
 
 const SELF = "aaaaaaaa-0000-4111-8111-000000000001";
@@ -137,6 +137,13 @@ describe("transfert de propriété (fiche E4)", () => {
   it("n'écrit le rôle du propriétaire qu'une seule fois", () => {
     const html = studioTeamHtml(members, [], options);
     expect(html.match(/Propriétaire/g) ?? []).toHaveLength(1);
+  });
+});
+
+describe("sous-titre de la page (fiche E4)", () => {
+  it("nomme le studio, avec repli neutre", () => {
+    expect(pageHtml("", "Atelier Lune")).toContain("Qui peut faire quoi dans Atelier Lune.");
+    expect(pageHtml("")).toContain("Qui peut faire quoi dans ce studio.");
   });
 });
 
