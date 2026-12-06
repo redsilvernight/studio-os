@@ -213,8 +213,8 @@ test.describe("UI-16 erreurs, confirmations, formulaires", () => {
     await expect(del).toBeVisible();
     await del.click();
     const message = await answerConfirm(page, false);
-    expect(message).toContain("Cette règle d'affectation disparaît");
-    expect(message).toContain("le runtime visé n'est pas supprimé");
+    expect(message).toContain("Supprimer cette affectation");
+    expect(message).toContain("le moteur n'est pas supprimé");
     expect(captured.bindingDeletes).toEqual([]);
     await del.click();
     await answerConfirm(page, true);

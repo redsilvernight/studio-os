@@ -267,6 +267,11 @@ async function stubApi(page: Page, options: StubOptions = {}): Promise<void> {
       await json(200, { used_bytes: 0, remaining_bytes: 0, quota_bytes: 0 });
       return;
     }
+    if (/\/api\/v1\/projects\/?(\?.*)?$/.test(url)) {
+      // Le projet d'une affectation « pour ce projet » se choisit dans une liste.
+      await json(200, [{ id: "88888888-8888-8888-8888-888888888888", name: "Projet cible" }]);
+      return;
+    }
     await json(200, []);
   });
 }
@@ -565,11 +570,11 @@ test("binding creation reads the level and target_kind selects (D1 regression)",
   await bootAuthedDashboard(page);
 
   await goHash(page, "#/configuration/bindings");
-  await page.locator("summary", { hasText: "Nouvelle liaison" }).click();
+  await page.locator("summary", { hasText: "Nouvelle affectation" }).click();
   await expect(page.locator("form[data-binding-create]")).toBeVisible();
   await page.selectOption("form[data-binding-create] select[name=level]", "project_default");
-  await page.fill(
-    "form[data-binding-create] input[name=project_id]",
+  await page.selectOption(
+    "form[data-binding-create] select[name=project_id]",
     "88888888-8888-8888-8888-888888888888",
   );
   await page.selectOption(
@@ -578,7 +583,7 @@ test("binding creation reads the level and target_kind selects (D1 regression)",
   );
   await page.fill("form[data-binding-create] input[name=target_stable_key]", "review-profile");
   await page
-    .locator("form[data-binding-create] summary", { hasText: "Ou ancres directes" })
+    .locator("form[data-binding-create] summary", { hasText: "Expert : ancres directes" })
     .click();
   await page.fill("form[data-binding-create] input[name=model_ref]", "model_a");
   await page.locator("form[data-binding-create] button[type=submit]").click();

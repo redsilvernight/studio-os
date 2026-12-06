@@ -280,10 +280,10 @@ test.describe("UI-14 landmarks et titres", () => {
       ["#/tasks", "Travail"],
       [`#/tasks/${T1}`, "Caméra Android bloquée"],
       ["#/agents", "Agents IA"],
-      ["#/machines", "Postes"],
+      ["#/machines", "Appareils"],
       ["#/transfers", "Transferts"],
       ["#/decisions", "À valider"],
-      ["#/library", "Bibliothèque"],
+      ["#/library", "Savoir-faire"],
       ["#/configuration/runtimes", "Configuration"],
       ["#/inspector", "Inspecteur de résolution"],
       ["#/route-inexistante-xyz", "Page introuvable"],
@@ -517,13 +517,13 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/machines");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Postes");
+    await expect(view.locator("h1")).toContainText("Appareils");
     const details = view.locator("[data-machine-details]").first();
     await details.click();
     const drawer = view.locator("#machine-drawer");
     await expect(drawer).not.toHaveAttribute("hidden", "");
     await expect(drawer.locator('[role="dialog"]')).toHaveAttribute("aria-modal", "true");
-    await expect(drawer.locator("h2")).toContainText("Détails de la machine");
+    await expect(drawer.locator("h2")).toContainText("Détails de l'appareil");
     await page.screenshot({ path: `${SHOTS}/drawer-machine.png` });
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveAttribute("hidden", "");
@@ -620,8 +620,8 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
     const form = view.locator("[data-runtime-create]");
     await form.locator('button[type="submit"]').click();
     const msg = form.locator("[data-msg]");
-    await expect(msg).toContainText("ancrage");
-    const harness = form.locator('input[name="harness_ref"]');
+    await expect(msg).toContainText("Choisissez l'outil IA");
+    const harness = form.locator('select[name="harness_ref"]');
     await expect(harness).toHaveAttribute("aria-invalid", "true");
     await expect(harness).toBeFocused();
     expect(csp).toEqual([]);
@@ -716,9 +716,9 @@ test.describe("UI-14 balayage automatisé axe", () => {
       ["#/tasks", "Travail"],
       [`#/tasks/${T1}`, "Caméra Android bloquée"],
       ["#/agents", "Agents IA"],
-      ["#/library", "Bibliothèque"],
+      ["#/library", "Savoir-faire"],
       ["#/decisions", "À valider"],
-      ["#/machines", "Postes"],
+      ["#/machines", "Appareils"],
       ["#/transfers", "Transferts"],
       ["#/inspector", "Inspecteur"],
       ["#/configuration/runtimes", "Configuration"],

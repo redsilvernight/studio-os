@@ -243,7 +243,7 @@ test.describe("UI-10 page Transferts", () => {
     await expect(drawer).toContainText("Catégorie");
     await expect(drawer).toContainText("Expéditeur");
     await expect(drawer).toContainText("Destinataire");
-    await expect(drawer).toContainText("Informations techniques");
+    await expect(drawer).toContainText("Détails techniques");
     await expect(drawer).toContainText("Référence de stockage");
     await expect(drawer).toContainText("Annulation, prolongation et renvoi ne sont pas proposés");
     await expect(drawer.locator('[data-transfer-download]')).toHaveCount(1);
@@ -262,7 +262,7 @@ test.describe("UI-10 page Transferts", () => {
     const view = page.locator("#view");
     await expect(view).toContainText("Aucun transfert");
     await expect(view).toContainText("Les transferts permettent d'échanger des fichiers via Studi'OS.");
-    await expect(view.locator("[data-transfer-upload-open]")).toBeVisible();
+    await expect(view.locator("#transfers-list").getByRole("button", { name: "Envoyer un fichier" })).toBeVisible();
     await expect(view).not.toContainText("transfers-toolbar");
     await page.screenshot({ path: `${SHOTS}/transfers-vide-1280.png` });
     expect(csp).toEqual([]);

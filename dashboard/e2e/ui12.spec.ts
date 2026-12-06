@@ -250,7 +250,7 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     await expect(view.locator(".settings-list")).not.toContainText(RT1);
     // Statut FR + capacités lisibles, pas de score.
     await expect(view).toContainText("Actif");
-    await expect(view).toContainText("Coding = yes");
+    await expect(view).toContainText("Peut écrire du code");
     await expect(view).not.toContainText(/puissance|\/100/i);
     // Distinction Runtime ≠ Machine + lien Machines réel.
     await expect(view).toContainText("Aucun poste (cible distante)");
@@ -275,7 +275,6 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     await view.locator("#settings-runtimes-search").fill("modele-grand");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(1);
     await expect(view).toContainText("1 moteur affiché sur 2");
-    await expect(view).toContainText("recherche et filtres locaux");
 
     await view.locator("#settings-runtimes-search").fill("zzz-introuvable");
     await expect(view).toContainText("Aucun moteur ne correspond");
@@ -348,7 +347,12 @@ test.describe("UI-12 Configuration — Runtimes", () => {
     const view = page.locator("#view");
     await view.locator("details.settings-editor").filter({ hasText: "Ajouter un moteur" }).locator("> summary").click();
     const form = view.locator("[data-runtime-create]");
-    await form.locator('input[name="provider_ref"]').fill("fournisseur-nouveau");
+    // Assistant en 3 étapes : outil, fournisseur/modèle, puis vérification (Expert : autre valeur).
+    await form.locator('select[name="harness_ref"]').selectOption("opencode");
+    await form.locator("[data-wizard-next]").click();
+    await form.locator("[data-wizard-next]").click();
+    await form.locator("details.settings-subeditor > summary").click();
+    await form.locator('input[name="provider_custom"]').fill("fournisseur-nouveau");
     const submit = form.locator('button[type=submit]');
     await submit.click();
     await expect(submit).toBeDisabled();
@@ -370,8 +374,8 @@ test.describe("UI-12 Configuration — Liaisons", () => {
     await expect(view).toContainText("Affectations");
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
     await expect(view).toContainText("Pour moi");
-    await expect(view).toContainText("Projet — remplacement");
-    await expect(view).toContainText("Studio — défaut");
+    await expect(view).toContainText("Pour ce projet — remplace le choix du studio");
+    await expect(view).toContainText("Pour tout le studio");
     await expect(view).toContainText("privés");
     // Cible runtime du registre résolue en titre humain.
     await expect(view).toContainText("opencode · fournisseur-a · modele-grand");
@@ -384,7 +388,7 @@ test.describe("UI-12 Configuration — Liaisons", () => {
     await view.locator("[data-reset]").click();
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
 
-    // Suppression : formulation « Supprimer ce binding », jamais « le runtime ».
+    // Suppression : formulation « Supprimer cette affectation », jamais « le moteur ».
     await view.locator(`[data-delete-binding="${B1}"]`).click();
     const confirmMessage = await answerConfirm(page, true);
     await expect.poll(() => captured.deletes.length).toBe(1);
@@ -400,7 +404,7 @@ test.describe("UI-12 Configuration — Liaisons", () => {
     const captured = newCaptured();
     await login(page, "#/configuration/bindings", captured);
     const view = page.locator("#view");
-    await view.locator("details.settings-editor").filter({ hasText: "Nouvelle liaison" }).locator("> summary").click();
+    await view.locator("details.settings-editor").filter({ hasText: "Nouvelle affectation" }).locator("> summary").click();
     const form = view.locator("[data-binding-create]");
     await form.locator('select[name="runtime_id"]').selectOption(RT1);
     await form.locator('input[name="target_stable_key"]').fill("review-helper");

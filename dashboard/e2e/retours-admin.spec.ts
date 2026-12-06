@@ -41,11 +41,11 @@ test("administration : données saines, portée et actualisation explicites", as
 test("administration : problèmes réels actionnables et lisibles sur375px", async ({ page }, testInfo) => {
   await adminFixture(page, "attention");
   const cards = page.locator(".admin-indicator");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) })).toContainText("1 hors ligne");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) })).toContainText("0 en ligne sur 1");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Configuration", exact: true }) })).toContainText("À compléter");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Validations", exact: true }) })).toContainText("1 en attente");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) })).toContainText("1 Ko utilisés");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) }).locator("a")).toHaveAttribute("href", "#/machines");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a")).toHaveAttribute("href", "#/machines");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Configuration", exact: true }) }).locator("a")).toHaveAttribute("href", "#/configuration/bindings");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Validations", exact: true }) }).locator("a")).toHaveAttribute("href", "#/decisions");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) }).locator("a")).toHaveAttribute("href", "#/transfers");
@@ -53,9 +53,9 @@ test("administration : problèmes réels actionnables et lisibles sur375px", asy
   if ((await page.locator("#nav-open").getAttribute("aria-expanded")) === "true") await page.locator("#nav-close").click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("admin-375.png"), fullPage: true });
-  await cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) }).locator("a").click();
+  await cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a").click();
   await expect(page).toHaveURL(/#\/machines$/);
-  await expect(page.locator("#view h1")).toHaveText("Postes");
+  await expect(page.locator("#view h1")).toHaveText("Appareils");
 });
 
 test("administration : erreurs et refus ne sont pas présentés comme un état sain", async ({ page }) => {

@@ -79,7 +79,9 @@ async function detail(page: Page) {
   await expect(page).toHaveURL(/#\/library\/hooks$/);
   await expect(page.locator(".library-item")).toContainText("pre_tool");
   await expect(page.locator(".library-item")).toContainText("advisory");
-  await page.getByRole("link", { name: "before-tool" }).click();
+  // La liste titre l'automatisme par sa version active ; l'identifiant reste en secondaire.
+  await expect(page.locator(".library-item")).toContainText("before-tool");
+  await page.locator(".library-item").getByRole("link", { name: "Hook outils v1" }).click();
   await expect(page).toHaveURL(new RegExp(`#/library/hooks/${HOOK_ID}$`));
   await expect(page.getByRole("heading", { name: "Hook outils v1", exact: true })).toBeVisible();
 }
