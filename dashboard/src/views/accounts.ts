@@ -120,8 +120,8 @@ export function membershipsHtml(memberships: ProjectMember[]): string {
   return `<ul class="ds-list" aria-label="Projets accessibles">${items}</ul>`;
 }
 
-function pageHtml(body: string): string {
-  return settingsPageHeader("Équipe et accès", "Qui peut se connecter, avec quel rôle, sur quels projets.", "team") + body;
+export function pageHtml(body: string, studioName: string | undefined = ""): string {
+  return settingsPageHeader("Équipe et accès", `Qui peut faire quoi dans ${studioName || "ce studio"}.`, "team") + body;
 }
 
 /** Fiche E4 « Chargement » : squelette peint avant tout appel réseau. */
@@ -384,7 +384,7 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
                 : "")) +
         `</section>`;
 
-  root.innerHTML = pageHtml(team + accounts);
+  root.innerHTML = pageHtml(team + accounts, studio?.name);
   // Fiche E4 « Erreur » : « Réessayer » relance tout le chargement.
   root.querySelectorAll<HTMLButtonElement>("[data-accounts-retry]").forEach((button) => {
     button.addEventListener("click", () => {
