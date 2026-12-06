@@ -114,7 +114,7 @@ test("exécutions : statut, tâche, poste-agent et résultat visibles, diagnosti
   await expect(page.locator("[data-mission-run]")).toHaveCount(4);
   for (const item of await page.locator("[data-mission-run]").all()) {
     await expect(item).not.toHaveAttribute("open", "");
-    await expect(item.locator("summary .mission-run-context")).toContainText("Poste");
+    await expect(item.locator("summary .mission-run-context")).toContainText("Appareil");
     await expect(item.locator("summary .mission-run-context")).toContainText("Codex");
     await expect(item.locator("[data-mission-result]")).toBeVisible();
     await expect(item.locator(".mission-steps")).not.toBeVisible();

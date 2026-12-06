@@ -10,8 +10,11 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "../api";
+import type { RuntimeRegistration } from "../runtimesApi";
 import {
   activityLabelFr,
+  countOnlineMachines,
+  renameErrorFr,
   filterMachineRows,
   findProbableDuplicates,
   formatRelativeFr,
@@ -33,6 +36,8 @@ import {
   machinesLoadingHtml,
   machinesNoMatchHtml,
   machinesPageHtml,
+  machinesCeilingHtml,
+  cardInfos,
   machinesToolbarHtml,
   type MachineCardInfo,
   type MachinesPageData,
@@ -61,6 +66,7 @@ const row = (overrides: Partial<MachineRow> = {}): MachineRow => ({
 
 const info =(overrides: Partial<MachineCardInfo> = {}): MachineCardInfo => ({
   agentNames: ["Claude"],
+  tools: [],
   activeSession: null,
   ...overrides,
 });
@@ -101,9 +107,16 @@ describe("activityLabelFr", () => {
     }
   });
 
-  it("réserve En ligne / Hors ligne au canonique serveur", () => {
+  it("canonique : « En ligne » ou « Vu il y a… », un seul vocabulaire", () => {
+    const now = Date.parse("2026-01-01T12:00:00Z");
     expect(activityLabelFr("online", "canonical").label).toBe("En ligne");
-    expect(activityLabelFr("offline", "canonical").label).toBe("Hors ligne");
+    expect(activityLabelFr("offline", "canonical", "2026-01-01T09:00:00Z", now).label).toBe("Vu il y a 3 h");
+    expect(activityLabelFr("offline", "canonical", null, now).label).toBe("Jamais vu");
+  });
+
+  it("un seul calcul du nombre d'appareils en ligne, partagé avec Réglages", () => {
+    const rows = [{ status: "online" as const }, { status: "idle" as const }, { status: "online" as const }];
+    expect(countOnlineMachines(rows)).toBe(2);
   });
 });
 
@@ -142,7 +155,7 @@ describe("filterMachineRows", () => {
 describe("machinesLoadingHtml", () => {
   it("affiche un squelette accessible sans changement brutal", () => {
     const html = machinesLoadingHtml();
-    expect(html).toContain("Postes");
+    expect(html).toContain("Appareils");
     expect(html).toContain('aria-label="Réglages"');
     expect(html).toContain("Chargement");
     expect(html).toContain('role="status"');
@@ -153,9 +166,9 @@ describe("machinesPageHtml nominal", () => {
   const html = machinesPageHtml(pageData());
 
   it("titre et description humains, liste de cartes sans table SQL", () => {
-    expect(html).toContain("<h1>Postes</h1>");
+    expect(html).toContain("<h1>Appareils</h1>");
     expect(html).toContain('aria-label="Réglages"');
-    expect(html).toContain("Revoir le poste sans activité");
+    expect(html).toContain("Revoir l'appareil sans activité");
     expect(html).toContain("Poste de Flo");
     expect(html).toContain("<ul");
     expect(html).not.toContain("<table>");
@@ -271,10 +284,32 @@ describe("machineDrawerBodyHtml", () => {
     expect(bare).toContain("Non renseigné");
   });
 
-  it("inclut un bouton Renommer dans les informations techniques", () => {
-    expect(html).toContain('data-machine-rename="');
-    expect(html).toContain("Renommer");
-    expect(html).toContain('data-machine-version="');
+  it("propose Renommer seulement avec une version canonique", () => {
+    const canonical = machineDrawerBodyHtml(row({ version: 3 }), [], [], [], NOW);
+    expect(canonical).toContain('data-machine-rename="');
+    expect(canonical).toContain('data-machine-version="3"');
+    expect(html).not.toContain("data-machine-rename");
+    expect(html).toContain("Renommer indisponible");
+  });
+
+  it("affiche les outils IA installés d'après les runtimes de l'appareil", () => {
+    const rt = { id: "r1", machine_id: M1, harness_ref: "Claude Code", status: "active" } as RuntimeRegistration;
+    const tools = cardInfos([row()], [], [], [rt, { ...rt, id: "r2", harness_ref: "OpenCode" }]).get(M1)?.tools;
+    expect(tools).toEqual(["Claude Code", "OpenCode"]);
+    expect(machineCardHtml(row(), info({ tools: ["Claude Code"] }), NOW)).toContain("Claude Code installé");
+    expect(machineCardHtml(row(), info(), NOW)).toContain("Aucun outil IA connu");
+  });
+
+  it("plafond : liste, limite atteinte, sans limite, non exposé", () => {
+    const plan = { max: 3, used: 2, planName: "Gratuit" };
+    expect(machinesCeilingHtml(2, plan)).toContain("2 appareils sur 3 avec le plan Gratuit");
+    expect(machinesCeilingHtml(2, { ...plan, used: 3 })).toContain("3 appareils sur 3");
+    expect(machinesCeilingHtml(2, { ...plan, max: null })).toContain("sans limite");
+    expect(machinesCeilingHtml(2, null)).toContain("n'est pas disponible");
+  });
+
+  it("renommage : message sans code HTTP", () => {
+    expect(renameErrorFr(new Error("boom"))).not.toMatch(/HTTP|boom/);
   });
 });
 
@@ -301,7 +336,7 @@ describe("groupMachineRows", () => {
       NOW,
     );
     expect(html).toContain('class="machine-group"');
-    expect(html).toContain('aria-label="Machines rattachées au poste PC Flo"');
+    expect(html).toContain('aria-label="Appareils rattachés au poste PC Flo"');
     expect(html.indexOf("PC Flo")).toBeLessThan(html.indexOf("Outil"));
   });
 });
@@ -386,15 +421,14 @@ describe("rattachement à un poste", () => {
 describe("empty / erreur partielle", () => {
   it("l'état vide explique la machine sans CTA fictif", () => {
     const html = machinesEmptyHtml();
-    expect(html).toContain("Aucun poste observé");
-    expect(html).toMatch(/environnement enregistré/);
-    expect(html).toMatch(/enregistre ses propres postes/);
+    expect(html).toContain("Aucun appareil pour l'instant");
+    expect(html).toMatch(/application Studi.OS/);
     expect(html).not.toContain("<a");
     expect(html).not.toContain("<button");
   });
 
   it("aucun résultat de filtre invite à ajuster, sans tout perdre", () => {
-    expect(machinesNoMatchHtml()).toContain("Aucun poste ne correspond");
+    expect(machinesNoMatchHtml()).toContain("Aucun appareil ne correspond");
   });
 
   it("une source secondaire en panne dégrade sans masquer la liste", () => {

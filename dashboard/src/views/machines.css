@@ -148,3 +148,8 @@
     animation: none;
   }
 }
+
+.machines-ceiling {
+  margin: 0 0 var(--ds-space-3);
+  font-weight: 600;
+}

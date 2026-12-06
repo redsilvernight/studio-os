@@ -56,13 +56,13 @@ const EXCLUSION_REASON_FR: Record<AdmissionExclusionReason, string> = {
   launch_active: "un lancement est déjà actif",
   task_claimed_elsewhere: "la tâche est réservée ailleurs",
   claims_held_elsewhere: "des ressources sont réservées ailleurs",
-  no_eligible_machine: "aucun poste éligible",
+  no_eligible_machine: "aucun appareil éligible",
 };
 
 const REFUSAL_REASON_FR: Record<string, string> = {
   duplicate_item: "la tâche apparaît deux fois",
   not_launchable: "la tâche n'est plus lançable",
-  machine_not_eligible: "le poste choisi n'est pas éligible",
+  machine_not_eligible: "l'appareil choisi n'est pas éligible",
   budget_refused: "le budget du projet refuse ce lancement",
 };
 
@@ -206,8 +206,8 @@ function candidateItemHtml(plan: AdmissionDryRun, state: PanelState, candidate: 
     .join("");
   const machine =
     candidate.machine_ids.length === 0
-      ? `<span class="ds-list-sub">Aucun poste disponible</span>`
-      : `<select data-admission-machine aria-label="Poste pour ${esc(candidate.title)}">${options}</select>`;
+      ? `<span class="ds-list-sub">Aucun appareil disponible</span>`
+      : `<select data-admission-machine aria-label="Appareil pour ${esc(candidate.title)}">${options}</select>`;
   return `<li data-task-id="${esc(candidate.task_id)}">` +
     `<label><input type="checkbox" data-admission-pick${pick.checked ? " checked" : ""}${pick.machineId === "" ? " disabled" : ""}> <strong>${esc(candidate.title)}</strong> <code class="mono">${esc(candidate.step_key)}</code></label>` +
     machine + `</li>`;

@@ -15,7 +15,7 @@ function previewHtml(preview: HarnessLaunchPreview): string {
     .map((value) => `<li>${esc(value.name)} — ${esc(states[value.state])} : ${esc(value.reason)}</li>`).join("");
   const modes = (preview.access_modes ?? []).map((mode) => mode === "read_only" ? "Lecture seule" : "Écriture dans le dossier");
   return `<section class="integration-plan"><h4>Préparation locale des lancements</h4>` +
-    `<p>Observation avant lancement sur ce poste seulement. Le chargement effectif sera revérifié au lancement ; la présence d’un hook ne vérifie ni son contenu ni son exécution.</p>` +
+    `<p>Observation avant lancement sur cet appareil seulement. Le chargement effectif sera revérifié au lancement ; la présence d’un hook ne vérifie ni son contenu ni son exécution.</p>` +
     `<p>${preview.isolation === "isolated" ? "Configuration isolée prévue" : "Isolation non vérifiée"}</p>` +
     `<h5>Sources de réglages</h5><ul>${items(preview.settings_sources ?? [])}</ul>` +
     `<h5>Hooks Studio</h5><ul>${components(preview.hooks)}</ul>` +
@@ -25,7 +25,7 @@ function previewHtml(preview: HarnessLaunchPreview): string {
     `<p>Modes : ${modes.map(esc).join(", ") || "Non vérifiés"}.</p>` +
     `<p>${preview.production_approval_required
       ? "Cet adaptateur refuse le lancement sans autorisation explicite de production."
-      : "Sans autorisation de production, les commandes sont désactivées."} Le profil et la politique du poste restent contrôlés au lancement.</p></section>`;
+      : "Sans autorisation de production, les commandes sont désactivées."} Le profil et la politique de l'appareil restent contrôlés au lancement.</p></section>`;
 }
 
 export function bindLaunchEnvironmentPreview(card: HTMLElement, platform: Platform, workspaceId: string, adapterId: string): void {

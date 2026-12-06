@@ -44,13 +44,13 @@ function fixture(): LibraryMergeData {
 describe("libraryMergeHtml (trois volets + aperçu)", () => {
   it("affiche trois volets focalisables avec rôles et labels ARIA français", () => {
     const html = libraryMergeHtml(fixture());
-    for (const label of ["Base commune", "Ma version", "Nouveau commun"]) {
+    for (const label of ["Version d'origine", "Ma version", "Nouvelle version commune"]) {
       expect(html).toContain(`aria-label="${label}`);
     }
     expect(html).toContain('role="region"');
     expect(html).toContain('role="group"');
     expect(html.match(/tabindex="0"/g)?.length).toBeGreaterThanOrEqual(3);
-    const order = [html.indexOf("Base commune"), html.indexOf("Ma version"), html.indexOf("Nouveau commun")];
+    const order = [html.indexOf("Version d'origine"), html.indexOf("Ma version"), html.indexOf("Nouvelle version commune")];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
@@ -60,8 +60,8 @@ describe("libraryMergeHtml (trois volets + aperçu)", () => {
     expect(html).toContain("ligne deux (moi)");
     expect(html).toContain('id="library-merge-conflict-1"');
     expect(html).toContain('data-merge-conflict-link="1"');
-    expect(html).toContain("Conflit 1 — ligne 4");
-    expect(html).toContain("1 conflit");
+    expect(html).toContain("Point 1 — ligne 4");
+    expect(html).toContain("1 point à trancher");
   });
 
   it("annonce une fusion nette sans inventer de conflit", () => {
@@ -71,7 +71,7 @@ describe("libraryMergeHtml (trois volets + aperçu)", () => {
       result: { content: "ligne une\nligne deux (moi)\n", conflicts: [] },
     };
     const html = libraryMergeHtml(clean);
-    expect(html).toContain("Aucun conflit");
+    expect(html).toContain("Rien à trancher");
     expect(html).not.toContain("library-merge-conflict-");
   });
 
@@ -101,7 +101,7 @@ describe("fournisseur de comparaison", () => {
     const pending = renderLibraryMerge(root, staticMergeProvider(fixture(), "test"));
     expect(root.innerHTML).toContain("Chargement de la comparaison");
     await pending;
-    expect(root.innerHTML).toContain("Base commune");
+    expect(root.innerHTML).toContain("Version d'origine");
     expect(root.innerHTML).toContain("Aperçu du résultat");
   });
 
@@ -119,8 +119,8 @@ describe("fournisseur de comparaison", () => {
     expect(without.querySelector("[data-merge-hunk]")).toBeNull();
     const withApply = document.createElement("div");
     await renderLibraryMerge(withApply, { ...staticMergeProvider(fixture()), apply: () => Promise.resolve() });
-    expect(withApply.querySelector("[data-merge-revert]")?.textContent).toBe("Revenir au commun");
-    expect(withApply.querySelector("[data-merge-keep]")?.textContent).toBe("Garder mon override");
+    expect(withApply.querySelector("[data-merge-revert]")?.textContent).toBe("Reprendre la version commune");
+    expect(withApply.querySelector("[data-merge-keep]")?.textContent).toBe("Garder ma version");
   });
 
   it("Revenir au commun : confirme, applique, affiche l'erreur et rend la main", async () => {
@@ -307,7 +307,7 @@ describe("intégration page détail (additive)", () => {
 
   it("sans données : page inchangée, sans section de comparaison", () => {
     const html = libraryDetailHtml(resource({}), versions, [], []);
-    expect(html).not.toContain("Comparaison trois volets");
+    expect(html).not.toContain("Fusionner ma version avec la mise à jour");
   });
 
   it("réserve la comparaison pour un override actif dont la base a changé", () => {
@@ -318,7 +318,7 @@ describe("intégration page détail (additive)", () => {
 
   it("données fournies : trois volets et aperçu dans le détail", () => {
     const html = libraryDetailHtml(resource({}), versions, [], [], true, fixture());
-    expect(html).toContain("Comparaison trois volets");
+    expect(html).toContain("Fusionner ma version avec la mise à jour");
     expect(html).toContain("library-merge-panes");
     expect(html).toContain("Aperçu du résultat");
   });
@@ -331,5 +331,15 @@ describe("library.css (fusion : lisible, empilé sur mobile)", () => {
     expect(css).toContain("repeat(3, minmax(0, 1fr))");
     expect(css).toContain("@media (max-width: 640px)");
     expect(css).not.toContain("overflow-x: auto");
+  });
+});
+
+describe("fusion en langage simple", () => {
+  it("masque les marqueurs de conflit dans l'aperçu", () => {
+    const html = libraryMergeHtml(fixture());
+    const preview = html.slice(html.indexOf("data-merge-preview"));
+    expect(preview).toContain("point 1 à trancher");
+    expect(preview).not.toContain("&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours");
+    expect(preview).not.toContain(">>>>>>> theirs");
   });
 });

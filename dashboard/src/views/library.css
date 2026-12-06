@@ -20,6 +20,23 @@
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
+/* Choix de la famille avant la création : boutons pleine largeur, lisibles au clavier. */
+.library-families {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.library-family {
+  display: grid;
+  gap: var(--ds-space-1);
+  width: 100%;
+  text-align: left;
+  justify-items: start;
+}
+
 .library-cat {
   display: grid;
   gap: var(--ds-space-2);

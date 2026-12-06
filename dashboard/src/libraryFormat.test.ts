@@ -34,15 +34,17 @@ describe("kind vocabulary", () => {
   it("builds canonical deep links", () => {
     expect(libraryKindHref("rule")).toBe("#/connaissances/savoir-faire/rules");
     expect(libraryKindHref("workflow", "abc")).toBe("#/connaissances/savoir-faire/workflows/abc");
-    expect(kindMeta("agent_definition").plural).toBe("Agent Definitions");
+    expect(kindMeta("agent_definition").plural).toBe("Profils d'agent");
+    expect(kindMeta("hook").singular).toBe("Automatisme");
+    expect(kindMeta("workflow").singular).toBe("Méthode");
   });
 });
 
 describe("labels", () => {
   it("renders scope, status, level, origin and source labels", () => {
-    expect(scopeLabel("studio")).toBe("Studio");
-    expect(scopeLabel("project")).toBe("Projet");
-    expect(scopeLabel("user")).toBe("Utilisateur");
+    expect(scopeLabel("studio")).toBe("Pour tout le studio");
+    expect(scopeLabel("project")).toBe("Pour ce projet");
+    expect(scopeLabel("user")).toBe("Pour moi");
     expect(statusTone("active")).toBe("ok");
     expect(statusTone("deprecated")).toBe("bad");
     expect(statusTone("draft")).toBe("warn");
@@ -110,7 +112,7 @@ describe("content helpers", () => {
   });
 
   it("labels a dependency pin", () => {
-    expect(dependencyLabel({ kind: "rule", stable_key: "coding-standard", version: 2 })).toBe("Rule coding-standard v2");
+    expect(dependencyLabel({ kind: "rule", stable_key: "coding-standard", version: 2 })).toBe("Règle coding-standard v2");
   });
 
   it("lists runtime target anchors", () => {

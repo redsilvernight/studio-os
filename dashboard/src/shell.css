@@ -749,6 +749,8 @@ a.app-connection:hover .app-connection-label {
 }
 .skills-sync-comparison summary,
 .skills-sync-technical summary {
+  min-height: 24px;
+  box-sizing: border-box;
   width: fit-content;
   padding: var(--ds-space-1) 0;
   color: var(--ds-action);

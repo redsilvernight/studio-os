@@ -27,8 +27,10 @@ import { getToken } from "../auth";
 import {
   activityLabelFr,
   buildMachineRows,
+  countOnlineMachines,
   fetchAgents,
   fetchCanonicalMachines,
+  fetchMachineCeiling,
   fetchSessions,
   filterMachineRows,
   findProbableDuplicates,
@@ -39,6 +41,7 @@ import {
   machineDisplayTitle,
   MACHINE_PRESENCE_EVENT_TYPES,
   mergeMachinesCommand,
+  renameErrorFr,
   renameMachine,
   setMachineWorkstation,
   workstationCandidates,
@@ -47,6 +50,7 @@ import {
   type DuplicateInfo,
   type EventEnvelope,
   type Machine,
+  type MachineCeiling,
   type MachineActivityFilter,
   type MachineRow,
   type MachinesPageState,
@@ -71,6 +75,7 @@ import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 import "./listRows.css";
 import "./machines.css";
 import { sfx } from "../format";
+import { getActiveStudio } from "../studioStore";
 
 export interface MachinesContext {
   client: StudioClient;
@@ -92,7 +97,7 @@ export function machinesLoadingHtml(): string {
   return (
     `<div class="machines">` +
     `${settingsTabsHtml("machines")}` +
-    `${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
+    `${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.")}` +
     `${dsSkeleton(4)}</div>`
   );
 }
@@ -110,22 +115,22 @@ export function machinesToolbarHtml(state: MachinesPageState, shown: number, tot
       `<option value="${option.value}"${state.activity === option.value ? " selected" : ""}>${esc(option.label)}</option>`,
   ).join("");
   return (
-    `<div class="machines-toolbar" role="search" aria-label="Filtrer les postes chargés">` +
+    `<div class="machines-toolbar" role="search" aria-label="Filtrer les appareils chargés">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="machines-search">Filtrer les postes déjà chargés</label>` +
+    `<label class="ds-sr-only" for="machines-search">Filtrer les appareils déjà chargés</label>` +
     `<input class="ds-input" type="search" id="machines-search" value="${esc(state.query)}" placeholder="Filtrer par nom…" autocomplete="off" /></div>` +
     `<label class="machines-activity-filter"><span>Activité</span>` +
     `<select class="ds-select" id="machines-activity">${options}</select></label>` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isMachinesDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} poste${sfx(shown)} affiché${sfx(shown)} sur ${total} chargé${sfx(total)} — recherche et filtre locaux.</p>` +
+    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} appareil${sfx(shown)} affiché${sfx(shown)} sur ${total} chargé${sfx(total)} — recherche et filtre locaux.</p>` +
     `</div>`
   );
 }
 
 /** Pastille d'activité : couleur + libellé + source, jamais la couleur seule. */
-export function machineStatusHtml(row: MachineRow): string {
-  const activity = activityLabelFr(row.status, row.statusSource);
-  const source = row.statusSource === "canonical" ? "Serveur" : "Déduit";
+export function machineStatusHtml(row: MachineRow, now: number = Date.now()): string {
+  const activity = activityLabelFr(row.status, row.statusSource, row.lastSeenAt, now);
+  const source = row.statusSource === "canonical" ? "Confirmé" : "Déduit";
   return (
     `<span class="machine-status" title="${esc(activity.hint)}">` +
     `${dsStatus(activity.tone, activity.label)}${dsBadge(source)}</span>`
@@ -141,11 +146,14 @@ function machineTimeHtml(iso: string | null, now: number): string {
 
 export interface MachineCardInfo {
   agentNames: string[];
+  /** Outils IA (harnais) déclarés par les runtimes de l'appareil. */
+  tools: string[];
   activeSession: WorkSession | null;
 }
 
 function machineContextLine(row: MachineRow, info: MachineCardInfo): string {
   const parts: string[] = [];
+  parts.push(info.tools.length === 0 ? "Aucun outil IA connu" : `${info.tools.join(" · ")} ${info.tools.length === 1 ? "installé" : "installés"}`);
   if (info.agentNames.length === 0) {
     parts.push("Aucun agent observé");
   } else if (info.agentNames.length === 1) {
@@ -161,7 +169,7 @@ export function machineDuplicateHtml(row: MachineRow, duplicate: DuplicateInfo |
   if (duplicate === undefined) return "";
   const hint =
     duplicate.targetId === row.machineId
-      ? `Poste conservé par défaut si ses doublons sont fusionnés par un administrateur.`
+      ? `Appareil conservé par défaut si ses doublons sont fusionnés par un administrateur.`
       : `Fusion par un administrateur (simulation par défaut, <code class="mono">--apply</code> pour écrire) : ` +
         `<code class="mono">${esc(mergeMachinesCommand(row.machineId, duplicate.targetId))}</code>`;
   return `<div class="ds-list-sub machine-duplicate">${dsBadge("Doublon probable", "warning")} <span>${hint}</span></div>`;
@@ -179,7 +187,7 @@ function machineCardInnerHtml(
     `<div class="ds-list-sub">${machineContextLine(row, info)}</div>` +
     `<div class="ds-list-sub">Dernière activité : ${machineTimeHtml(row.lastActivityAt, now)}</div>` +
     machineDuplicateHtml(row, duplicate) +
-    `</div><div class="machine-side">${machineStatusHtml(row)}` +
+    `</div><div class="machine-side">${machineStatusHtml(row, now)}` +
     `<button class="ds-btn ds-btn--sm" type="button" data-machine-details="${esc(row.machineId)}">Détails</button></div>`
   );
 }
@@ -195,7 +203,7 @@ export function machineCardHtml(
 
 export function machinesListHtml(rows: MachineRow[], infos: Map<string, MachineCardInfo>, now: number): string {
   const duplicates = findProbableDuplicates(rows);
-  const infoOf = (row: MachineRow): MachineCardInfo => infos.get(row.machineId) ?? { agentNames: [], activeSession: null };
+  const infoOf = (row: MachineRow): MachineCardInfo => infos.get(row.machineId) ?? { agentNames: [], tools: [], activeSession: null };
   return (
     `<ul class="ds-list machines-list">` +
     groupMachineRows(rows)
@@ -204,7 +212,7 @@ export function machinesListHtml(rows: MachineRow[], infos: Map<string, MachineC
         return (
           `<li class="machine-group">` +
           `<div class="ds-list-item machine-row">${machineCardInnerHtml(root, infoOf(root), now, duplicates.get(root.machineId))}</div>` +
-          `<ul class="ds-list machine-children" aria-label="${esc(`Machines rattachées au poste ${machineDisplayTitle(root)}`)}">` +
+          `<ul class="ds-list machine-children" aria-label="${esc(`Appareils rattachés au poste ${machineDisplayTitle(root)}`)}">` +
           children.map((child) => machineCardHtml(child, infoOf(child), now, duplicates.get(child.machineId))).join("") +
           `</ul></li>`
         );
@@ -216,16 +224,15 @@ export function machinesListHtml(rows: MachineRow[], infos: Map<string, MachineC
 
 export function machinesEmptyHtml(): string {
   return dsEmptyState(
-    "Aucun poste observé",
-    "Un poste est l'environnement enregistré sur lequel le travail s'exécute — à distinguer des agents qui y travaillent. " +
-      "Chaque utilisateur enregistre ses propres postes (ou un administrateur) hors de cette interface : aucun n'a encore laissé de trace visible pour ce compte.",
+    "Aucun appareil pour l'instant",
+    "Installez l'application Studi'OS sur un ordinateur : il apparaît ici dès sa première connexion.",
   );
 }
 
 export function machinesNoMatchHtml(): string {
   return dsEmptyState(
-    "Aucun poste ne correspond",
-    "Modifiez la recherche ou le filtre d'activité pour retrouver vos postes déjà chargés.",
+    "Aucun appareil ne correspond",
+    "Modifiez la recherche ou le filtre d'activité pour retrouver vos appareils déjà chargés.",
   );
 }
 
@@ -244,7 +251,7 @@ export function machineDrawerBodyHtml(
   now: number,
   allRows: MachineRow[] = [],
 ): string {
-  const activity = activityLabelFr(row.status, row.statusSource);
+  const activity = activityLabelFr(row.status, row.statusSource, row.lastSeenAt, now);
   const active = sessions.filter((session) => session.ended_at === null || session.ended_at === undefined);
   const past = sessions
     .filter((session) => session.ended_at !== null && session.ended_at !== undefined)
@@ -267,7 +274,7 @@ export function machineDrawerBodyHtml(
     .join(", ");
 
   const summary =
-    `<div class="machine-drawer-summary">${machineStatusHtml(row)}` +
+    `<div class="machine-drawer-summary">${machineStatusHtml(row, now)}` +
     `<p class="ds-list-sub">${esc(activity.hint)}</p>` +
     `<dl class="machine-facts">` +
     `<div><dt>Dernière activité connue</dt><dd>${machineTimeHtml(row.lastActivityAt, now)}</dd></div>` +
@@ -303,11 +310,13 @@ export function machineDrawerBodyHtml(
     `<div><dt>Dernier signal reçu par le serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
     `<div><dt>Statut technique</dt><dd><code class="mono">${esc(row.status)}</code> (${row.statusSource === "canonical" ? "canonique" : "déduit"})</dd></div>` +
     `</dl>` +
-    `<button class="ds-btn ds-btn--sm" type="button" data-machine-rename="${esc(row.machineId)}" data-machine-version="${esc(String(row.version ?? 0))}">Renommer</button>` +
     `<p class="ds-list-sub">Révocation : par le propriétaire de la machine ou un administrateur, non proposée dans cette interface.</p></details>`;
 
   return (
     `<h3 class="machine-drawer-title">${esc(machineDisplayTitle(row))}</h3>` +
+    (row.version === null
+      ? `<p class="ds-list-sub">Renommer indisponible sans lecture canonique des appareils.</p>`
+      : `<button class="ds-btn ds-btn--sm" type="button" data-machine-rename="${esc(row.machineId)}" data-machine-version="${esc(String(row.version))}">Renommer l'appareil</button>`) +
     summary +
     usage +
     environment +
@@ -325,7 +334,7 @@ export function machineWorkstationSectionHtml(row: MachineRow, allRows: MachineR
     const parentLabel = parent === undefined ? "un poste non chargé" : machineDisplayTitle(parent);
     return (
       `<section class="machine-workstation" aria-labelledby="machine-workstation-heading">${heading}` +
-      `<p class="ds-list-sub">Machine d'outil rattachée au poste ${esc(parentLabel)}.</p>` +
+      `<p class="ds-list-sub">Appareil d'outil rattaché au poste ${esc(parentLabel)}.</p>` +
       `<button class="ds-btn ds-btn--sm" type="button" data-machine-detach="${esc(row.machineId)}" data-machine-version="${version}">Détacher</button>` +
       `${errorBox}</section>`
     );
@@ -371,7 +380,23 @@ export interface MachinesPageData {
   state: MachinesPageState;
   canonicalAvailable: boolean;
   problems: string[];
+  /** `null` = plafond non exposé par l'API (état dégradé). */
+  ceiling?: MachineCeiling | null;
   now: number;
+}
+
+/** Plafond d'appareils du plan, visible avant d'en ajouter un ; jamais inventé. */
+export function machinesCeilingHtml(count: number, ceiling: MachineCeiling | null | undefined): string {
+  if (ceiling === undefined) return "";
+  if (ceiling === null) {
+    return `<div class="machines-notice machines-notice--warning" role="status">Le plafond d'appareils de votre plan n'est pas disponible pour le moment.</div>`;
+  }
+  const used = ceiling.used ?? count;
+  if (ceiling.max === null) {
+    return `<p class="machines-ceiling" role="status">${used} appareil${sfx(used)} · plan ${esc(ceiling.planName)} sans limite d'appareils</p>`;
+  }
+  // L'alerte « limite atteinte » est portée par `data-capacity-limit` (showCapacityLimit).
+  return `<p class="machines-ceiling" role="status">${used} appareil${sfx(used)} sur ${ceiling.max} avec le plan ${esc(ceiling.planName)}</p>`;
 }
 
 export function machinesPageHtml(data: MachinesPageData): string {
@@ -379,21 +404,21 @@ export function machinesPageHtml(data: MachinesPageData): string {
     `${settingsTabsHtml("machines")}` +
     dsPageHeader(
       UI_LABEL.machines,
-      "Environnements enregistrés où le travail s'exécute — à distinguer des agents qui y travaillent.",
+      "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.",
       [
-        { label: "Revoir le poste sans activité", id: "machines-review" },
+        { label: "Revoir l'appareil sans activité", id: "machines-review" },
         { label: UI_LABEL.refresh, id: "machines-reload" },
       ],
     );
   const notice = data.canonicalAvailable
-    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur.</div>`
+    ? `<div class="machines-notice" role="status">Présence confirmée.</div>`
     : `<div class="machines-notice" role="status">Présence déduite des agents, sessions et événements récents — <strong>pas un état de connexion garanti</strong>. ` +
       `Aucune mesure CPU, RAM ou disponibilité n'est collectée par Studi'OS.</div>`;
   const degraded =
     data.problems.length === 0
       ? ""
       : `<div class="machines-notice machines-notice--warning" role="status">Données partielles : ${esc(data.problems.join(" · "))} — la liste reste consultable.</div>`;
-  const infos = cardInfos(data.rows, data.agents, data.sessions);
+  const infos = cardInfos(data.rows, data.agents, data.sessions, data.runtimes);
   const visible = filterMachineRows(data.rows, data.state);
   let body: string;
   if (data.rows.length === 0) {
@@ -404,11 +429,11 @@ export function machinesPageHtml(data: MachinesPageData): string {
     body = machinesListHtml(visible, infos, data.now);
   }
   return (
-    `<div class="machines">${header}<div data-capacity-limit></div>${notice}${degraded}` +
+    `<div class="machines">${header}${machinesCeilingHtml(data.rows.length, data.ceiling)}<div data-capacity-limit></div>${notice}${degraded}` +
     (data.rows.length === 0 ? "" : machinesToolbarHtml(data.state, visible.length, data.rows.length)) +
     `<div id="machines-list">${body}</div>` +
-    `${dsDrawerHtml({ id: "machine-drawer", title: "Détails de la machine", body: `<div id="machine-drawer-body"></div>`, actions: [{ label: UI_LABEL.close, variant: "primary" }] })}` +
-    `${dsModalHtml({ id: "machine-rename-dialog", title: "Renommer le poste", body: `<form id="machine-rename-form"><input type="hidden" id="machine-rename-id" /><input type="hidden" id="machine-rename-version" /><div class="ds-form-field"><label for="machine-rename-name">Nouveau nom</label><input class="ds-input" type="text" id="machine-rename-name" required maxlength="100" /></div><div class="ds-form-error" id="machine-rename-error" hidden></div></form>`, actions: [{ label: UI_LABEL.cancel, variant: "secondary", id: "machine-rename-cancel" }, { label: "Renommer", variant: "primary", id: "machine-rename-submit" }] })}</div>`
+    `${dsDrawerHtml({ id: "machine-drawer", title: "Détails de l'appareil", body: `<div id="machine-drawer-body"></div>`, actions: [{ label: UI_LABEL.close, variant: "primary" }] })}` +
+    `${dsModalHtml({ id: "machine-rename-dialog", title: "Renommer l'appareil", body: `<form id="machine-rename-form"><input type="hidden" id="machine-rename-id" /><input type="hidden" id="machine-rename-version" /><div class="ds-form-field"><label for="machine-rename-name">Nom de l'appareil</label><input class="ds-input" type="text" id="machine-rename-name" required maxlength="100" /></div><div class="ds-form-error" id="machine-rename-error" hidden></div></form>`, actions: [{ label: UI_LABEL.cancel, variant: "secondary", id: "machine-rename-cancel" }, { label: "Enregistrer le nom", variant: "primary", id: "machine-rename-submit" }] })}</div>`
   );
 }
 
@@ -416,9 +441,15 @@ export function cardInfos(
   rows: MachineRow[],
   agents: Agent[],
   sessions: WorkSession[],
+  runtimes: RuntimeRegistration[] = [],
 ): Map<string, MachineCardInfo> {
   const infos = new Map<string, MachineCardInfo>();
-  for (const row of rows) infos.set(row.machineId, { agentNames: [], activeSession: null });
+  for (const row of rows) infos.set(row.machineId, { agentNames: [], tools: [], activeSession: null });
+  for (const runtime of runtimes) {
+    const tool = runtime.harness_ref;
+    const info = runtime.machine_id === null || runtime.machine_id === undefined ? undefined : infos.get(runtime.machine_id);
+    if (info !== undefined && runtime.status === "active" && tool && !info.tools.includes(tool)) info.tools.push(tool);
+  }
   for (const agent of agents) {
     if (agent.machine_id === null || agent.machine_id === undefined) continue;
     const info = infos.get(agent.machine_id);
@@ -436,14 +467,14 @@ export function cardInfos(
 export async function renderMachines(root: HTMLElement, ctx: MachinesContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir vos postes.")}</div>`;
+      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.")}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir vos appareils.")}</div>`;
     return;
   }
   root.innerHTML = machinesLoadingHtml();
 
   const token = getToken();
-  const [agents, sessions, events, canonical, runtimes] = await Promise.all([
+  const [agents, sessions, events, canonical, runtimes, ceiling] = await Promise.all([
     settle(fetchAgents(ctx.client)),
     settle(fetchSessions(ctx.client)),
     settle(fetchEvents(ctx.client)),
@@ -451,6 +482,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
       ? Promise.resolve({ ok: true as const, value: null as Machine[] | null })
       : settle(fetchCanonicalMachines(ctx.baseUrl, token)),
     settle(listRuntimes(ctx.client)),
+    settle(fetchMachineCeiling(ctx.client, getActiveStudio()?.id ?? null)),
   ]);
 
   const now = Date.now();
@@ -471,8 +503,8 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
-      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
-      `<div class="state error" role="alert">Impossible de charger les postes : ${esc(problems.join(" · "))}</div></div>`;
+      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
+      `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(problems.join(" · "))}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);
     });
@@ -487,6 +519,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
     state: initialMachinesState(),
     canonicalAvailable: canonical.ok && canonical.value !== null,
     problems,
+    ceiling: ceiling.ok ? ceiling.value : null,
     now,
   };
   root.innerHTML = machinesPageHtml(data);
@@ -498,7 +531,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
 function refreshList(root: HTMLElement, data: MachinesPageData): void {
   const list = root.querySelector("#machines-list");
   if (list === null) return;
-  const infos = cardInfos(data.rows, data.agents, data.sessions);
+  const infos = cardInfos(data.rows, data.agents, data.sessions, data.runtimes);
   const visible = filterMachineRows(data.rows, data.state);
   if (data.rows.length === 0) list.innerHTML = machinesEmptyHtml();
   else if (visible.length === 0) list.innerHTML = machinesNoMatchHtml();
@@ -646,7 +679,7 @@ function bindRename(root: HTMLElement, ctx: MachinesContext, data: MachinesPageD
       refreshList(root, data);
       renderDrawerBody(root, data, machineId);
     } catch (error) {
-      errorBox.textContent = describeError(error);
+      errorBox.textContent = renameErrorFr(error);
       errorBox.hidden = false;
     } finally {
       if (submitBtn !== null) submitBtn.disabled = false;

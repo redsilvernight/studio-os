@@ -40,7 +40,7 @@ describe("aperçu local des lancements", () => {
     expect(result.textContent).toContain("studio-os — Prévu");
     expect(result.textContent).toContain("Autres MCP exclus");
     expect(result.textContent).toContain("Lecture seule");
-    expect(result.textContent).toContain("sur ce poste seulement");
+    expect(result.textContent).toContain("sur cet appareil seulement");
     expect(button.disabled).toBe(false);
   });
 

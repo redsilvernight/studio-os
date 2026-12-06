@@ -9,8 +9,16 @@ const MODES = ["advisory", "blocking"] as const;
 const PLATFORMS = ["any", "windows", "linux", "macos"] as const;
 const SHELLS = ["pwsh", "bash", "sh", "python", "node"] as const;
 
+/** Libellés simples ; la valeur envoyée au serveur reste l'identifiant technique. */
+const OPTION_LABELS: Record<string, string> = {
+  session_start: "Au début d'une session", session_end: "À la fin d'une session", user_prompt: "Quand vous envoyez un message",
+  pre_tool: "Avant l'usage d'un outil", post_tool: "Après l'usage d'un outil", stop: "Quand l'agent s'arrête",
+  subagent_stop: "Quand un sous-agent s'arrête", notification: "À l'envoi d'une notification", pre_compact: "Avant la compaction du contexte",
+  advisory: "Informatif (ne bloque rien)", blocking: "Bloquant (peut empêcher l'action)",
+};
+
 function options(values: readonly string[], selected: string): string {
-  return values.map((value) => `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(value)}</option>`).join("");
+  return values.map((value) => `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(OPTION_LABELS[value] ?? value)}</option>`).join("");
 }
 
 function scriptRowHtml(index: number): string {
@@ -22,11 +30,11 @@ function scriptRowHtml(index: number): string {
 }
 
 export function hookFieldsHtml(): string {
-  return `<div data-hook-fields><label class="stack">Événement <select name="event">${options(EVENTS, "pre_tool")}</select></label>` +
+  return `<div data-hook-fields><label class="stack">Quand l'automatisme se déclenche <select name="event">${options(EVENTS, "pre_tool")}</select></label>` +
     `<label class="stack">Mode <select name="mode">${options(MODES, "advisory")}</select></label>` +
     `<label class="stack">Matcher <input name="matcher" maxlength="200" placeholder="Filtre facultatif, pour pre_tool et post_tool" /></label>` +
     `<label class="stack">Délai maximal en secondes <input name="timeout_seconds" type="number" min="1" max="600" step="1" value="30" required /></label>` +
-    `<label class="stack">Description du hook <textarea name="hook_description" rows="3" maxlength="1000"></textarea></label>` +
+    `<label class="stack">Description de l'automatisme <textarea name="hook_description" rows="3" maxlength="1000"></textarea></label>` +
     `<p class="ds-list-sub">Un script par couple système / interpréteur, jusqu'à huit variantes. Les scripts seront exécutés localement après consentement sur chaque machine.</p>` +
     `<div data-hook-scripts>${scriptRowHtml(0)}</div><button class="ds-btn ds-btn--sm" type="button" data-hook-add>Ajouter un script</button></div>`;
 }

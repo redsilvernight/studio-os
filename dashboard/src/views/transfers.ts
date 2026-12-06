@@ -77,6 +77,7 @@ import {
 import { describeError, esc, fmtTime } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
+import { searchStudioMembers, type DirectoryUser } from "../membersApi";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
 import { loadUiMode } from "../uiMode";
@@ -436,7 +437,7 @@ export function transferDrawerBodyHtml(
           },
           { label: "Supprimé le", value: fmtTime(transfer.deleted_at) },
         ],
-        "Informations techniques",
+        "Détails techniques",
       ) +
       `<p class="ds-list-sub">La suppression est réservée à l'expéditeur et aux administrateurs. Annulation, prolongation et renvoi ne sont pas proposés.</p>`
     : "";
@@ -816,7 +817,7 @@ export function uploadPageBodyHtml(
 
 export function uploadProgressHtml(progress: UploadProgress): string {
   if (progress.phase === "hashing") {
-    return `<p class="ds-list-sub">Calcul de l'empreinte du fichier…</p>`;
+    return `<p class="ds-list-sub">Préparation du fichier…</p>`;
   }
   const total = progress.totalBytes === 0 ? 1 : progress.totalBytes;
   const percent = Math.round((progress.uploadedBytes / total) * 100);

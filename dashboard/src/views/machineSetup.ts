@@ -115,7 +115,7 @@ function previewHtml(plan: SetupPlan, view: SetupView, harnesses: HarnessStatus[
       : `<p class="settings-intro setup-summary" data-testid="setup-summary">${plural(kept, "fichier restera inchangé", "fichiers resteront inchangés")} : cochez « Remplacer ce fichier » pour appliquer la version gérée.</p>`;
   const nothing = !hasPendingWork(plan);
   return (
-    `<div class="integration-plan" data-testid="setup-plan" role="alertdialog" aria-label="Aperçu de la configuration du poste">` +
+    `<div class="integration-plan" data-testid="setup-plan" role="alertdialog" aria-label="Aperçu de la configuration de l'appareil">` +
     `<h3>Aperçu — rien n'est écrit tant que vous ne confirmez pas</h3>` +
     `<h4>1. Outil IA détectés</h4><p class="settings-intro" data-testid="setup-harnesses">${detected.length === 0 ? "Aucun harnais détecté." : detected.map((h) => `<code class="mono">${esc(h.harness)}</code>`).join(", ")}</p>` +
     `<h4>2. Fichiers utilisés par les outils IA</h4>` +
@@ -158,7 +158,7 @@ function resultHtml(plan: SetupPlan | undefined, result: SetupApplyResult): stri
     (outcome === "success" ? `<p>Les opérations demandées ont été vérifiées. Terminez le raccordement de chaque outil dans sa carte ci-dessous.</p>` : `<p>Certains éléments demandent encore une action. Consultez les éléments conservés ou en erreur, puis préparez un nouvel aperçu.</p>`) +
     (rows === "" ? "" : `<ul>${rows}</ul>`) +
     `<p class="settings-intro" data-testid="setup-result-skills">Skills : ${skillsLine}</p>` +
-    (result.backups_created ? `<p class="settings-intro">Les fichiers remplacés ont été sauvegardés sur ce poste.</p>` : "") +
+    (result.backups_created ? `<p class="settings-intro">Les fichiers remplacés ont été sauvegardés sur cet appareil.</p>` : "") +
     `<p class="settings-intro">« Écrit et relu » signifie que le fichier a été relu après écriture. Le raccordement MCP reste à faire harnais par harnais ci-dessous.</p>` +
     `</div>`
   );
@@ -168,11 +168,11 @@ export function setupSectionHtml(view: SetupView = {}, harnesses: HarnessStatus[
   const body =
     view.plan && !view.result
       ? previewHtml(view.plan, view, harnesses)
-      : `<button class="ds-btn ds-btn--primary" type="button" data-action="preview-setup">Configurer ce poste…</button>`;
+      : `<button class="ds-btn ds-btn--primary" type="button" data-action="preview-setup">Connecter mes outils IA</button>`;
   return (
     `<section class="settings-domain settings-setup" data-testid="machine-setup">` +
-    `<h2>Configurer ce poste</h2>` +
-    `<p class="settings-intro">Repère les outils IA installés sur ce poste, prépare les fichiers qu'ils exécutent, synchronise les skills manquantes ou obsolètes et vérifie les fichiers d'adaptation, en une seule action. Un aperçu s'affiche d'abord ; aucun fichier existant n'est remplacé sans votre confirmation, fichier par fichier, et une sauvegarde est créée avant.</p>` +
+    `<h2>Connecter les outils IA de cet ordinateur</h2>` +
+    `<p class="settings-intro">Un aperçu s'affiche d'abord : rien n'est modifié sans votre accord, et une sauvegarde est créée avant toute écriture.</p>` +
     (view.error ? `<p class="ds-field-error" role="alert" data-testid="setup-error">${esc(view.error)}</p>` : "") +
     (view.result ? resultHtml(view.plan, view.result) : "") +
     body +

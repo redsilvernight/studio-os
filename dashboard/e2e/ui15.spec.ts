@@ -714,7 +714,7 @@ test.describe("UI-15 onglets Savoir-faire à 375 (dette UI-7)", () => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 800 });
     await login(page, "#/connaissances/savoir-faire", false);
-    const nav = page.locator('nav.tabs[aria-label="Catégories de la bibliothèque"]');
+    const nav = page.locator('nav.tabs[aria-label="Familles de savoir-faire"]');
     await expect(nav).toBeVisible();
     const tabs = nav.locator("a.tab");
     await expect(tabs).toHaveCount(6);

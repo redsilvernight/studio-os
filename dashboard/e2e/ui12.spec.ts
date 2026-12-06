@@ -243,17 +243,17 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     await login(page, "#/reglages/moteurs", captured);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Réglages");
-    await expect(view).toContainText("Moteurs IA enregistrés");
+    await expect(view).toContainText("Moteurs IA");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(2);
     // Humain d'abord : refs ouvertes en titre, pas d'UUID en texte.
     await expect(view).toContainText("opencode · fournisseur-a · modele-grand");
     await expect(view.locator(".settings-list")).not.toContainText(RT1);
     // Statut FR + capacités lisibles, pas de score.
     await expect(view).toContainText("Actif");
-    await expect(view).toContainText("Coding = yes");
+    await expect(view).toContainText("Peut écrire du code");
     await expect(view).not.toContainText(/puissance|\/100/i);
     // Distinction Runtime ≠ Machine + lien Machines réel.
-    await expect(view).toContainText("Aucun poste (cible distante)");
+    await expect(view).toContainText("Aucun appareil précis");
     await expect(view.locator('.settings-list a[href="#/reglages/appareils"]')).toHaveCount(1);
     // Lien Inspecteur.
     await expect(view.locator('.settings-howto a[href="#/reglages/avance/inspecteur"]')).toHaveCount(1);
@@ -274,11 +274,10 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
 
     await view.locator("#settings-runtimes-search").fill("modele-grand");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(1);
-    await expect(view).toContainText("1 moteur affiché sur 2 chargés");
-    await expect(view).toContainText("recherche et filtres locaux");
+    await expect(view).toContainText("1 moteur affiché sur 2");
 
     await view.locator("#settings-runtimes-search").fill("zzz-introuvable");
-    await expect(view).toContainText("Aucun moteur IA ne correspond");
+    await expect(view).toContainText("Aucun moteur ne correspond");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(0);
 
     await view.locator("[data-reset]").click();
@@ -330,7 +329,7 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     await login(page, `#/reglages/moteurs/${RT1}`, captured, { patchConflict: true });
     const view = page.locator("#view");
     const form = view.locator("[data-runtime-update]");
-    await view.locator("details.settings-editor").filter({ hasText: "Modifier ce moteur IA" }).locator("> summary").click();
+    await view.locator("details.settings-editor").filter({ hasText: "Modifier ce moteur" }).locator("> summary").click();
     await form.locator('input[name="provider_ref"]').fill("fournisseur-modifie");
     await form.locator('button[type=submit]').click();
     await expect(form.locator("[data-msg]")).toContainText("409");
@@ -346,9 +345,14 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     const captured = newCaptured();
     await login(page, "#/reglages/moteurs", captured, { slowCreate: true });
     const view = page.locator("#view");
-    await view.locator("details.settings-editor").filter({ hasText: "Déclarer un moteur IA" }).locator("> summary").click();
+    await view.locator("details.settings-editor").filter({ hasText: "Ajouter un moteur" }).locator("> summary").click();
     const form = view.locator("[data-runtime-create]");
-    await form.locator('input[name="provider_ref"]').fill("fournisseur-nouveau");
+    // Assistant en 3 étapes : outil, fournisseur/modèle, puis vérification (Expert : autre valeur).
+    await form.locator('select[name="harness_ref"]').selectOption("opencode");
+    await form.locator("[data-wizard-next]").click();
+    await form.locator("[data-wizard-next]").click();
+    await form.locator("details.settings-subeditor > summary").click();
+    await form.locator('input[name="provider_custom"]').fill("fournisseur-nouveau");
     const submit = form.locator('button[type=submit]');
     await submit.click();
     await expect(submit).toBeDisabled();
@@ -367,11 +371,11 @@ test.describe("UI-12 Configuration — Affectations", () => {
     await login(page, "#/reglages/moteurs/affectations", captured);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Réglages");
-    await expect(view).toContainText("Règles d'affectation");
+    await expect(view).toContainText("Affectations");
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
-    await expect(view).toContainText("Personnel (privé)");
-    await expect(view).toContainText("Projet — remplacement");
-    await expect(view).toContainText("Studio — défaut");
+    await expect(view).toContainText("Pour moi");
+    await expect(view).toContainText("Pour ce projet — remplace le choix du studio");
+    await expect(view).toContainText("Pour tout le studio");
     await expect(view).toContainText("privés");
     // Cible runtime du registre résolue en titre humain.
     await expect(view).toContainText("opencode · fournisseur-a · modele-grand");
@@ -384,12 +388,12 @@ test.describe("UI-12 Configuration — Affectations", () => {
     await view.locator("[data-reset]").click();
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
 
-    // Suppression : formulation « Supprimer cette affectation », jamais « le runtime ».
+    // Suppression : formulation « Supprimer cette affectation », jamais « le moteur ».
     await view.locator(`[data-delete-binding="${B1}"]`).click();
     const confirmMessage = await answerConfirm(page, true);
     await expect.poll(() => captured.deletes.length).toBe(1);
     expect(confirmMessage).toContain("Supprimer cette affectation");
-    expect(confirmMessage).toContain("moteur visé n'est pas supprimé");
+    expect(confirmMessage).toContain("moteur n'est pas supprimé");
     await page.screenshot({ path: `${SHOTS}/settings-bindings-1280.png` });
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
@@ -418,12 +422,12 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/moteurs", newCaptured(), { empty: true });
     const view = page.locator("#view");
-    await expect(view).toContainText("Aucun moteur IA enregistré");
+    await expect(view).toContainText("Aucun moteur IA pour l'instant");
     await expect(view.locator(".ds-empty a")).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/settings-vide-1280.png` });
 
     await page.goto("/#/reglages/moteurs/affectations");
-    await expect(page.locator("#view")).toContainText("Aucune affectation stocké");
+    await expect(page.locator("#view")).toContainText("Aucune affectation pour l'instant");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
@@ -437,7 +441,7 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     await expect(view).toContainText("le moteur reste consultable");
 
     await page.goto("/#/reglages/moteurs/affectations");
-    await expect(page.locator("#view")).toContainText("Impossible de charger les bindings");
+    await expect(page.locator("#view")).toContainText("Impossible de charger les affectations");
     await expect(page.locator("#view")).toContainText("Actualiser");
     await page.screenshot({ path: `${SHOTS}/settings-erreur-partielle-1280.png` });
     expect(csp).toEqual([]);
@@ -479,7 +483,7 @@ test.describe("UI-12 Configuration — états et robustesse", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/moteurs", newCaptured());
     const view = page.locator("#view");
-    await expect(view.getByRole("navigation", { name: "Sections de la configuration" }).locator('.tab[aria-current="page"]')).toContainText("Moteurs IA");
+    await expect(view.locator('.tabs .tab[aria-current="page"]').first()).toContainText("Moteurs IA");
     await expect(view.locator('[role="search"] #settings-runtimes-search')).toBeVisible();
     await expect(view.locator("#settings-runtimes-list")).toHaveAttribute("aria-live", "polite");
     await view.locator("#settings-runtimes-search").focus();

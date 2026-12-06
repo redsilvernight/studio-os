@@ -432,7 +432,7 @@ describe("identityHtml", () => {
     expect(html).toContain("review-helper");
     expect(html).toContain("v4");
     expect(html).toContain("project lock");
-    expect(html).toContain("Studio");
+    expect(html).toContain("Pour tout le studio");
     expect(html).toContain("#/connaissances/savoir-faire/agent-definitions/a1");
   });
 

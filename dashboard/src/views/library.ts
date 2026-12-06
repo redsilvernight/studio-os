@@ -98,6 +98,7 @@ import {
   openDsDialog,
 } from "../ds/ds";
 import { newIdempotencyKey } from "../claimsApi";
+import { fetchAgentProjects } from "../agentsApi";
 import { CONFIRM_RELEASE_LOCK, describeError, esc, fmtTime } from "../ui";
 import { formatDuration, sfx } from "../format";
 import { libraryMergeSectionHtml, renderLibraryMerge, type LibraryMergeData } from "./libraryMerge";
@@ -132,42 +133,42 @@ export const LIBRARY_KIND_FR: readonly LibraryKindFr[] = [
     kind: "rule",
     singular: "Règle",
     plural: "Règles",
-    description: "Textes réutilisables qui cadrent le travail : conventions, exigences, garde-fous.",
+    description: "Consignes à respecter : conventions, exigences, garde-fous.",
   },
   {
     slug: "skills",
     kind: "skill",
     singular: "Compétence",
     plural: "Compétences",
-    description: "Savoir-faire réutilisables, mobilisables par les agents dans leur travail.",
+    description: "Gestes précis que les agents savent faire, réutilisables d'un projet à l'autre.",
   },
   {
     slug: "agent-definitions",
     kind: "agent_definition",
     singular: "Profil d'agent",
-    plural: "Définitions d'agents",
-    description: "Identités d'agents : rôle et configuration logique, sans exécution ici.",
+    plural: "Profils d'agent",
+    description: "Qui est l'agent : son rôle et sa configuration, sans rien exécuter ici.",
   },
   {
     slug: "workflows",
     kind: "workflow",
-    singular: "Flux de travail",
-    plural: "Flux de travail",
-    description: "Enchaînements déclaratifs d'étapes et de dépendances — décrits ici, jamais exécutés.",
+    singular: "Méthode",
+    plural: "Méthodes",
+    description: "Façons de travailler : des étapes enchaînées, décrites ici et jamais exécutées.",
   },
   {
     slug: "model-profiles",
     kind: "model_profile",
     singular: "Profil de modèle",
-    plural: "Profils de modèles",
-    description: "Besoins en capacités pour choisir un modèle : raisonnement, outils, contexte.",
+    plural: "Profils de modèle",
+    description: "Ce qu'il faut à un modèle pour bien travailler : raisonnement, outils, contexte.",
   },
   {
     slug: "hooks",
     kind: "hook",
-    singular: "Hook",
-    plural: "Hooks",
-    description: "Scripts déclenchés par les outils, avec consentement d'exécution propre à chaque machine.",
+    singular: "Automatisme",
+    plural: "Automatismes",
+    description: "Scripts qui se déclenchent tout seuls, avec l'accord de chaque machine avant exécution.",
   },
 ];
 
@@ -208,12 +209,14 @@ function scopeBadge(scope: LibraryScope): string {
 /* Navigation par kinds (français, liens stables).                     */
 /* ------------------------------------------------------------------ */
 
+const SAVOIR_FAIRE = "Savoir-faire";
+
 export function libraryTabsHtml(active: LibraryKindSlug | null): string {
   const tabs = LIBRARY_KINDS.map((meta) => {
     const fr = kindFr(meta.kind);
     return `<a class="tab${meta.slug === active ? " active" : ""}" href="#/connaissances/savoir-faire/${meta.slug}"${meta.slug === active ? ' aria-current="page"' : ""}>${esc(fr.plural)}</a>`;
   }).join("");
-  return `<nav class="tabs" aria-label="Catégories de la bibliothèque">${tabs}</nav>`;
+  return `<nav class="tabs" aria-label="Familles de ${SAVOIR_FAIRE.toLowerCase()}">${tabs}</nav>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -259,14 +262,14 @@ export interface LibraryListState {
 }
 
 /** Filtre client honnête : sous-chaîne insensible à la casse sur stable_key + libellés chargés. */
-export function filterLibraryResources(resources: LibraryResource[], state: LibraryListState): LibraryResource[] {
+export function filterLibraryResources(resources: LibraryResource[], state: LibraryListState, contents?: Map<string, HookListContent>): LibraryResource[] {
   const query = state.query.trim().toLowerCase();
   return resources.filter((resource) => {
     if (state.scope !== "all" && resource.scope !== state.scope) return false;
     if (state.status !== "all" && resource.status !== state.status) return false;
     if (query === "") return true;
     const haystack =
-      `${resource.stable_key}\n${resource.scope}\n${scopeLabel(resource.scope)}\n${resource.status}\n${statusLabelFr(resource.status)}`.toLowerCase();
+      `${contents?.get(resource.id)?.title ?? ""}\n${resource.stable_key}\n${resource.scope}\n${scopeLabel(resource.scope)}\n${resource.status}\n${statusLabelFr(resource.status)}`.toLowerCase();
     return haystack.includes(query);
   });
 }
@@ -294,9 +297,9 @@ function resourceItemHtml(resource: LibraryResource, hookContent?: HookListConte
       : `<span class="ds-list-sub">Version active : v${resource.active_version}</span>`;
   return (
     `<li class="ds-card library-item"><div class="library-item-top">` +
-    `<h3 class="library-item-title"><a href="${esc(libraryKindHref(resource.kind, resource.id))}"><code class="mono">${esc(resource.stable_key)}</code></a></h3>` +
+    `<h3 class="library-item-title"><a href="${esc(libraryKindHref(resource.kind, resource.id))}">${hookContent?.title != null ? esc(hookContent.title) : `<code class="mono">${esc(resource.stable_key)}</code>`}</a></h3>` +
     `<span class="library-item-badges">${scopeBadge(resource.scope)}${statusBadge(resource.status)}${resource.base_update_available === true ? dsBadge("Base commune mise à jour", "warning") : ""}</span></div>` +
-    `${active}${resource.kind === "hook" ? hookListMetadataHtml(hookContent, resource.active_version) : ""}` +
+    `${hookContent?.title != null ? `<span class="ds-list-sub">Identifiant : <code class="mono">${esc(resource.stable_key)}</code> · </span>` : ""}${active}${resource.kind === "hook" ? hookListMetadataHtml(hookContent, resource.active_version) : ""}` +
     `${baseUpdateNoticeHtml(resource, true)}<p class="ds-list-sub">Mis à jour le ${fmtTime(resource.updated_at)}</p></li>`
   );
 }
@@ -539,7 +542,7 @@ function workProfilePackFormHtml(): string {
   return `<section class="ds-panel"><header><h2>Vérifier un pack métier</h2></header><div class="body">` +
     `<p>Lire un manifeste JSON pour comparer sa base et ses adaptations aux savoir-faire, sans publier de profil.</p>` +
     `<form data-pack-preview><label>Manifeste du pack <input type="file" name="pack" accept="application/json,.json" required /></label>` +
-    `<details><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages du poste.</p>` +
+    `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages du poste.</p>` +
     `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +
     `<button class="ds-btn" type="submit">Vérifier la composition</button><div data-pack-output aria-live="polite"></div></form></div></section>`;
 }
@@ -574,15 +577,52 @@ export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed
   const cards = LIBRARY_KIND_FR.map(
     (entry) =>
       `<li class="ds-card library-cat"><h2>${esc(entry.plural)}</h2><p>${esc(entry.description)}</p>` +
-      `<p><a class="ds-btn" href="#/connaissances/savoir-faire/${esc(entry.slug)}">Ouvrir les ${esc(entry.plural.toLowerCase())}</a></p></li>`,
+      `<p><a class="ds-btn" href="#/connaissances/savoir-faire/${esc(entry.slug)}">Voir les ${esc(entry.plural.toLowerCase())}</a></p></li>`,
   ).join("");
   return (
     `${vaultModeNavHtml("library")}` +
     `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
-    `${dsPageHeader(UI_LABEL.library, "Connaissances réutilisables : règles, compétences et réglages.", [{ label: "Créer un élément", href: "#/connaissances/savoir-faire/rules", variant: "primary" }, { label: "Notes", href: "#/connaissances/notes" }])}` +
+    `${dsPageHeader(UI_LABEL.library, "Tout ce que vos agents savent faire : consignes, gestes, méthodes et automatismes.", [{ label: "Créer un élément", id: "library-new", variant: "primary" }])}` +
     `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
-    `<ul class="library-cats">${cards}</ul>${workProfilePackFormHtml()}`
+    `<ul class="library-cats">${cards}</ul>${workProfilePackFormHtml()}${familyChoiceDialogHtml()}`
   );
+}
+
+/** Étape 1 de la création : choisir la famille (boutons, clavier natif). */
+export function familyChoiceDialogHtml(): string {
+  const items = LIBRARY_KIND_FR.map(
+    (entry) =>
+      `<li><button class="ds-btn library-family" type="button" data-create-family="${esc(entry.slug)}"><strong>${esc(entry.singular)}</strong>` +
+      `<span class="ds-list-sub">${esc(entry.description)}</span></button></li>`,
+  ).join("");
+  return dsModalHtml({
+    id: "library-family-dialog",
+    title: "Que voulez-vous créer ?",
+    body: `<ul class="library-families">${items}</ul><div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button></div>`,
+  });
+}
+
+/** Famille choisie sur une autre page : la page de cette famille ouvre alors sa création. */
+let pendingCreate: LibraryKindSlug | null = null;
+
+function bindFamilyChoice(root: HTMLElement, onChoose: (slug: LibraryKindSlug) => void): void {
+  const dialogId = "library-family-dialog";
+  const opener = root.querySelector<HTMLElement>("#library-new");
+  opener?.addEventListener("click", () => {
+    openDsDialog(root, dialogId, opener);
+    root.querySelector<HTMLElement>("[data-create-family]")?.focus();
+  });
+  root.querySelectorAll<HTMLElement>("[data-create-family]").forEach((button) => {
+    button.addEventListener("click", () => {
+      closeDsDialog(root, dialogId);
+      onChoose(button.dataset["createFamily"] as LibraryKindSlug);
+    });
+  });
+}
+
+function goCreate(slug: LibraryKindSlug): void {
+  pendingCreate = slug;
+  window.location.hash = `#/library/${slug}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -591,6 +631,25 @@ export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed
 /* ------------------------------------------------------------------ */
 
 const SCOPE_VALUES = ["studio", "project", "user"] as const;
+
+export interface ProjectChoice {
+  id: string;
+  name: string;
+}
+
+/** Choix d'un projet par son nom : jamais de saisie d'identifiant. */
+export function projectSelectHtml(name: string, projects: ProjectChoice[]): string {
+  const options = projects.map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`).join("");
+  return `<select name="${esc(name)}"><option value="">${projects.length === 0 ? "Aucun projet disponible" : "Choisir un projet"}</option>${options}</select>`;
+}
+
+async function loadProjectChoices(client: StudioClient): Promise<ProjectChoice[]> {
+  try {
+    return (await fetchAgentProjects(client)).map((project) => ({ id: project.id, name: project.name }));
+  } catch {
+    return [];
+  }
+}
 
 function rowContainerHtml(rowKind: string, addLabel: string, seed: string): string {
   return `<div class="repeat" data-rows="${esc(rowKind)}">${seed}</div><button class="ds-btn ds-btn--sm" type="button" data-add-row="${esc(rowKind)}">${esc(addLabel)}</button>`;
@@ -608,12 +667,12 @@ function contentEditorsHtml(kind: LibraryKind): string {
 
 /** Corps du formulaire de création — mêmes `name=` que P12 (contrat + E2E). */
 /** La portée Studio est réservée aux admins (P70a) : masquée sinon (indice UI, le serveur tranche). */
-export function createFormFieldsHtml(kind: LibraryKind, isAdmin = true): string {
+export function createFormFieldsHtml(kind: LibraryKind, isAdmin = true, projects: ProjectChoice[] = []): string {
   return (
     `<fieldset class="library-fieldset"><legend>Informations principales</legend>` +
     `<label class="stack">Identifiant <input name="stable_key" required autocomplete="off" placeholder="ma-ressource" /></label>` +
     `<label class="stack">Portée <select name="scope">${SCOPE_VALUES.filter((scope) => isAdmin || scope !== "studio").map((scope) => `<option value="${scope}">${esc(scopeLabel(scope))}</option>`).join("")}</select></label>` +
-    `<label class="stack">ID projet (exigé pour la portée Projet) <input name="project_id" placeholder="uuid" autocomplete="off" /></label>` +
+    `<label class="stack">Projet (obligatoire pour « ${esc(scopeLabel("project"))} ») ${projectSelectHtml("project_id", projects)}</label>` +
     `<label class="stack">Titre <input name="title" required autocomplete="off" placeholder="Titre lisible de la version 1" /></label>` +
     `<label class="stack">Description <input name="description" autocomplete="off" placeholder="À quoi sert cette ressource (facultatif)" /></label>` +
     contentEditorsHtml(kind) +
@@ -679,7 +738,7 @@ export function buildResourcePayload(form: HTMLFormElement, kind: LibraryKind): 
   const scope = read.text("scope");
   if (scope !== "studio" && scope !== "project" && scope !== "user") return { error: "Portée inconnue." };
   const projectId = read.text("project_id").trim();
-  if (scope === "project" && projectId === "") return { error: "La portée Projet exige un ID projet." };
+  if (scope === "project" && projectId === "") return { error: `La portée « ${scopeLabel("project")} » exige de choisir un projet.` };
 
   let content: Record<string, unknown>;
   if (kind === "workflow") {
@@ -731,9 +790,7 @@ function listToolbarHtml(meta: LibraryKindFr, state: LibraryListState, shown: nu
     `<input class="ds-input" type="search" id="library-filter" name="q" value="${esc(state.query)}" placeholder="Rechercher par clé stable…" autocomplete="off" /></div>` +
     `<label class="library-filter"><span>Portée</span><select class="ds-select" id="library-scope">` +
     `<option value="all"${scopeSelected("all")}>Toutes</option>` +
-    `<option value="studio"${scopeSelected("studio")}>Studio</option>` +
-    `<option value="project"${scopeSelected("project")}>Projet</option>` +
-    `<option value="user"${scopeSelected("user")}>Utilisateur</option>` +
+    SCOPE_VALUES.map((scope) => `<option value="${scope}"${scopeSelected(scope)}>${esc(scopeLabel(scope))}</option>`).join("") +
     `</select></label>` +
     `<label class="library-filter"><span>État</span><select class="ds-select" id="library-status">` +
     `<option value="all"${statusSelected("all")}>Tous</option>` +
@@ -753,7 +810,7 @@ export function libraryLoadingHtml(title: string): string {
 /** Corps de la page liste d'un kind en HTML pur (DOM-free, testable). */
 export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResource[], state: LibraryListState, hookContents?: Map<string, HookListContent>, syncStatus?: SkillsSyncStatus | null, syncFailed = false): string {
   const fr = kindFr(kind);
-  const visible = filterLibraryResources(resources, state);
+  const visible = filterLibraryResources(resources, state, hookContents);
   const header =
     `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
     dsPageHeader(fr.plural, fr.description, [{ label: "Créer un élément", id: "library-new", variant: "primary" }]);
@@ -791,6 +848,7 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
   if (meta === null) {
     const sync = ctx.authed ? await loadLibrarySyncStatus() : null;
     root.innerHTML = `<div class="library">${libraryTabsHtml(null)}${libraryRootHtml(sync?.status, sync?.failed ?? false)}</div>`;
+    bindFamilyChoice(root, goCreate);
     if (ctx.authed) bindWorkProfilePack(root, ctx);
     else {
       const form = root.querySelector("[data-pack-preview]");
@@ -821,10 +879,11 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
     return;
   }
 
-  const hookContents = meta.kind === "hook" ? await loadHookListContent(ctx.client, resources) : undefined;
+  const hookContents = await loadHookListContent(ctx.client, resources);
   const sync = ctx.authed ? await loadLibrarySyncStatus() : null;
   const state: LibraryListState = { query: "", scope: "all", status: "all" };
   const isAdmin = await isAdminIdentity(ctx.client);
+  const projects = await loadProjectChoices(ctx.client);
 
   const paint = (): void => {
     root.innerHTML =
@@ -832,10 +891,11 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
       dsModalHtml({
         id: "library-create-dialog",
         title: `Nouvelle ${fr.singular.toLowerCase()}`,
-        body: `<form data-create id="library-create-form" novalidate>${createFormFieldsHtml(meta.kind, isAdmin)}` +
+        body: `<form data-create id="library-create-form" novalidate>${createFormFieldsHtml(meta.kind, isAdmin, projects)}` +
           `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
           `<button class="ds-btn ds-btn--primary" type="submit" id="library-create-submit">Créer</button></div></form>`,
       }) +
+      familyChoiceDialogHtml() +
       `</div>`;
     bind();
   };
@@ -886,12 +946,12 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
       root.querySelector<HTMLInputElement>("#library-filter")?.focus();
     });
     const dialogId = "library-create-dialog";
-    const openButton = root.querySelector<HTMLElement>("#library-new");
-    openButton?.addEventListener("click", () => {
+    const openCreate = (): void => {
       setCreateError("");
-      openDsDialog(root, dialogId, openButton);
+      openDsDialog(root, dialogId, root.querySelector<HTMLElement>("#library-new"));
       root.querySelector<HTMLElement>("form[data-create] input[name=stable_key]")?.focus();
-    });
+    };
+    bindFamilyChoice(root, (slug) => (slug === meta.slug ? openCreate() : goCreate(slug)));
     const form = root.querySelector<HTMLFormElement>("form[data-create]");
     form?.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -910,9 +970,9 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
       // empêchée par le bouton désactivé, une nouvelle tentative après
       // erreur rejoue un corps identique sous une clé neuve.
       createLibraryResource(ctx.client, built.payload, newIdempotencyKey())
-        .then((created) => {
+        .then(() => {
           closeDsDialog(root, dialogId);
-          dsNotify(`« ${created.stable_key} » créé en brouillon.`, "success");
+          dsNotify(`« ${built.payload.title} » créé en brouillon.`, "success");
           // Le rechargement remplace le déclencheur : le refocaliser après.
           void refresh().then(() => {
             root.querySelector<HTMLElement>("#library-new")?.focus();
@@ -929,6 +989,11 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
   };
 
   paint();
+  if (pendingCreate === meta.slug) {
+    pendingCreate = null;
+    root.querySelector<HTMLElement>("#library-new")?.click();
+    root.querySelector<HTMLElement>(`[data-create-family="${meta.slug}"]`)?.click();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1036,6 +1101,7 @@ export function libraryDetailHtml(
   siblings: LibraryResource[] = [],
   isAdmin = true,
   merge: LibraryMergeData | null = null,
+  projects: ProjectChoice[] = [],
 ): string {
   const fr = kindFr(resource.kind);
   const lifecycleLocked = resource.scope === "studio" && !isAdmin;
@@ -1104,11 +1170,11 @@ export function libraryDetailHtml(
     (versionBlocks === "" ? dsEmptyState("Aucune version", "Aucune version enregistrée.") : `<div class="library-versions">${versionBlocks}</div>`) +
     `</div></section>` +
     `<section class="ds-panel" aria-label="Versions figées du projet"><header><h2>Versions figées du projet</h2></header><div class="body">` +
-    `<p>Une version figée fixe une version précise pour un projet donné. Il n'empêche jamais un commit Git : il signale l'écart.</p>` +
+    `<p>Une version figée fixe une version précise pour un projet donné. Il n'empêche jamais d'enregistrer votre travail : il signale seulement l'écart.</p>` +
     `${locksTableHtml(relevantLocks)}` +
     `<form class="library-action" data-lock>` +
     `<h3>Figer une version pour un projet</h3>` +
-    `<label class="library-inline-field">ID projet <input class="ds-input" name="lock_project_id" placeholder="uuid" required autocomplete="off" /></label>` +
+    `<label class="library-inline-field">Projet ${projectSelectHtml("lock_project_id", projects).replace("<select ", '<select class="ds-select" required ')}</label>` +
     `<label class="library-inline-field">Version <input class="ds-input" name="lock_version" type="number" min="1" required /></label>` +
     `<button class="ds-btn ds-btn--sm" type="submit">Figer la version</button>` +
     `<p class="ds-list-sub">La version figée vise cette ressource précise, pas seulement son identifiant.</p>` +
@@ -1174,7 +1240,7 @@ export async function renderLibraryDetail(
     locksError === undefined
       ? ""
       : `<div class="ds-notice ds-notice--warning" role="alert"><strong>Versions figées indisponibles.</strong> ${esc(locksError)}</div>`;
-  root.innerHTML = libraryDetailHtml(resource, versions, locks, siblings, await isAdminIdentity(ctx.client)) + locksWarning;
+  root.innerHTML = libraryDetailHtml(resource, versions, locks, siblings, await isAdminIdentity(ctx.client), null, await loadProjectChoices(ctx.client)) + locksWarning;
   bindRepeatable(root);
   bindDetail(root, ctx, meta.slug, resource);
   const mergePreview = root.querySelector<HTMLElement>("[data-library-merge-preview]");

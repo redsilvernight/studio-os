@@ -41,7 +41,7 @@ test("administration : données saines, portée et actualisation explicites", as
 test("administration : problèmes réels actionnables et lisibles sur375px", async ({ page }, testInfo) => {
   await adminFixture(page, "attention");
   const cards = page.locator(".admin-indicator");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) })).toContainText("1 appareil sans signe de vie récent");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) })).toContainText("0 en ligne sur 1");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Moteurs IA", exact: true }) })).toContainText("Aucun moteur actif");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "À valider", exact: true }) })).toContainText("1 en attente");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) })).toContainText("1 Ko utilisés");
@@ -55,7 +55,7 @@ test("administration : problèmes réels actionnables et lisibles sur375px", asy
   await page.screenshot({ path: testInfo.outputPath("admin-375.png"), fullPage: true });
   await cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a").click();
   await expect(page).toHaveURL(/#\/reglages\/appareils$/);
-  await expect(page.locator("#view h1")).toHaveText("Postes");
+  await expect(page.locator("#view h1")).toHaveText("Appareils");
 });
 
 test("administration : erreurs et refus ne sont pas présentés comme un état sain", async ({ page }) => {

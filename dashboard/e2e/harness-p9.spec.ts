@@ -151,10 +151,10 @@ test.describe("integrations (web)", () => {
       if (msg.type() === "error" && CSP_RE.test(msg.text())) cspErrors.push(msg.text());
     });
     await login(page, "#/reglages/connexions-ia");
-    await expect(page.getByTestId("integrations-web")).toContainText("Fonction de Studi'OS Desktop");
+    await expect(page.getByTestId("integrations-web")).toContainText("La connexion des outils IA se fait depuis l'application");
     await expect(page.locator("[data-harness]")).toHaveCount(0);
     await expect(page.locator("main [role=alert]")).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Sections de la configuration" }).locator('a.tab[aria-current="page"]')).toHaveText("Intégrations IA");
+    await expect(page.getByRole("navigation", { name: "Sections de la configuration" }).locator('a.tab[aria-current="page"]')).toHaveText("Connexions IA");
     expect(cspErrors).toEqual([]);
   });
 });
@@ -204,7 +204,7 @@ test.describe("integrations (Desktop)", () => {
     await expect(preview).toContainText("Garde Git Studio — Absent");
     await expect(preview).toContainText("studio-os — Absent");
     await expect(preview).toContainText("Contenu et exécution non vérifiés");
-    await expect(claude).toContainText("Installé · non configuré");
+    await expect(claude).toContainText("Pas encore connecté");
     await expect(button).toBeEnabled();
     await expect(button).toBeFocused();
     expect((await harnessCalls(page)).filter((name) => name !== "harness.detect")).toEqual(["harness.launch_preview"]);
@@ -225,7 +225,7 @@ test.describe("integrations (Desktop)", () => {
     await installDesktop(page);
     await login(page, `#/reglages/connexions-ia/${WS}`);
     const claude = page.locator('[data-harness="claude-code"]');
-    await expect(claude).toContainText("Installé · non configuré");
+    await expect(claude).toContainText("Pas encore connecté");
     await expect(claude).toContainText("2.1.272");
     await expect(page.locator('[data-harness="opencode"]')).toContainText("Non installé");
 
@@ -237,14 +237,15 @@ test.describe("integrations (Desktop)", () => {
 
     await page.locator("[data-action=apply-plan]").click();
     await expect(page.getByTestId("notice")).toContainText("Configuration appliquée");
-    await expect(claude).toContainText("Configuré");
-    await expect(claude.locator("[data-action=preview]")).toHaveText("Reconfigurer");
+    await expect(claude).toContainText("Connecté");
+    await expect(claude.locator("[data-action=preview]")).toHaveText("Reconnecter");
 
+    await claude.locator(".integration-more summary").click();
     await claude.locator("[data-action=restore]").click();
     await expect(page.getByTestId("restore-confirm")).toBeVisible();
     await page.locator("[data-action=confirm-restore]").click();
     await expect(page.getByTestId("notice")).toContainText("restaurée");
-    await expect(claude).toContainText("Installé · non configuré");
+    await expect(claude).toContainText("Pas encore connecté");
     expect(await harnessCalls(page)).toEqual(expect.arrayContaining(["harness.preview", "harness.apply", "harness.rollback"]));
   });
 
@@ -254,12 +255,13 @@ test.describe("integrations (Desktop)", () => {
     const claude = page.locator('[data-harness="claude-code"]');
     await claude.locator("[data-action=preview]").click();
     await page.locator("[data-action=apply-plan]").click();
-    await expect(claude).toContainText("Configuré");
+    await expect(claude).toContainText("Connecté");
+    await claude.locator(".integration-more summary").click();
     await claude.locator("[data-action=restore]").click();
     await page.locator("[data-action=confirm-restore]").click();
     await expect(page.getByTestId("error")).toContainText("restauration est refusée");
     await expect(page.getByTestId("notice")).toHaveCount(0);
-    await expect(claude).toContainText("Configuré");
+    await expect(claude).toContainText("Connecté");
   });
 
   test("carries the remembered folder instead of asking for a workspace id", async ({ page }) => {

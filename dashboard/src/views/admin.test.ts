@@ -72,7 +72,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
       { ...data.machines.data![0]!, id: "dashboard", display_name: "Dashboard", status: "offline" },
     ] };
     const card = adminIndicators(data)[0]!;
-    expect(card).toMatchObject({ value: "1 appareil sans signe de vie récent", href: "#/reglages/appareils", attention: true });
+    expect(card).toMatchObject({ value: "0 en ligne sur 1", href: "#/reglages/appareils", attention: true });
     expect(card.detail).toContain("Bureau");
     expect(card.detail).not.toContain("Dashboard");
     expect(card.detail).not.toContain("hors ligne");

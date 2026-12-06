@@ -352,7 +352,7 @@ describe("transferDrawerBodyHtml", () => {
 
   it("mode Simple : aucune information technique, aucun identifiant", () => {
     expect(html).not.toContain("<details");
-    expect(html).not.toContain("Informations techniques");
+    expect(html).not.toContain("Détails techniques");
     expect(html).not.toContain("studio/studio-os/2026/09");
     expect(html).not.toContain("deadbeef");
     expect(html).not.toContain(SENDER_ID);
@@ -362,7 +362,7 @@ describe("transferDrawerBodyHtml", () => {
   it("mode Expert : détails techniques repliés, droits rappelés", () => {
     const expert = transferDrawerBodyHtml(transfer(), ctx, NAMES, null, true);
     expect(expert).toContain("<details");
-    expect(expert).toContain("Informations techniques");
+    expect(expert).toContain("Détails techniques");
     expect(expert).toContain("Référence de stockage");
     expect(expert).toContain("deadbeef");
     expect(expert).toContain("La suppression est réservée à l'expéditeur et aux administrateurs");

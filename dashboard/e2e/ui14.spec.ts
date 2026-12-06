@@ -280,7 +280,7 @@ test.describe("UI-14 landmarks et titres", () => {
       ["#/taches", "Tâches"],
       [`#/taches/${T1}`, "Caméra Android bloquée"],
       ["#/equipe-ia", "Équipe IA"],
-      ["#/reglages/appareils", "Postes"],
+      ["#/reglages/appareils", "Appareils"],
       ["#/fichiers", "Fichiers"],
       ["#/a-valider", "À valider"],
       ["#/connaissances/savoir-faire", "Savoir-faire"],
@@ -518,13 +518,13 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/appareils");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Postes");
+    await expect(view.locator("h1")).toContainText("Appareils");
     const details = view.locator("[data-machine-details]").first();
     await details.click();
     const drawer = view.locator("#machine-drawer");
     await expect(drawer).not.toHaveAttribute("hidden", "");
     await expect(drawer.locator('[role="dialog"]')).toHaveAttribute("aria-modal", "true");
-    await expect(drawer.locator("h2")).toContainText("Détails de la machine");
+    await expect(drawer.locator("h2")).toContainText("Détails de l'appareil");
     await page.screenshot({ path: `${SHOTS}/drawer-machine.png` });
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveAttribute("hidden", "");
@@ -616,12 +616,12 @@ test.describe("UI-14 erreurs, annonces, mouvement, zoom", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, "#/reglages/moteurs");
     const view = page.locator("#view");
-    await view.locator("details.editor > summary").click();
+    await view.locator("details.settings-editor > summary").click();
     const form = view.locator("[data-runtime-create]");
-    await form.locator('button[type="submit"]').click();
+    await form.locator("[data-wizard-next]").click();
     const msg = form.locator("[data-msg]");
-    await expect(msg).toContainText("ancrage");
-    const harness = form.locator('input[name="harness_ref"]');
+    await expect(msg).toContainText("Choisissez l'outil IA");
+    const harness = form.locator('select[name="harness_ref"]');
     await expect(harness).toHaveAttribute("aria-invalid", "true");
     await expect(harness).toBeFocused();
     expect(csp).toEqual([]);
@@ -718,7 +718,7 @@ test.describe("UI-14 balayage automatisé axe", () => {
       ["#/equipe-ia", "Équipe IA"],
       ["#/connaissances/savoir-faire", "Savoir-faire"],
       ["#/a-valider", "À valider"],
-      ["#/reglages/appareils", "Postes"],
+      ["#/reglages/appareils", "Appareils"],
       ["#/fichiers", "Fichiers"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
       ["#/reglages/moteurs", "Réglages"],
