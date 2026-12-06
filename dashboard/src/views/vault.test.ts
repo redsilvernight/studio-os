@@ -169,6 +169,13 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
     expect(searchMore).toContain("Afficher la suite");
   });
 
+  it("annonce la troncature même sans total serveur (recherche sans total)", () => {
+    const html = vaultListHtml([summary()], { searching: true, truncated: true, hasMore: true });
+    expect(html).toContain("liste tronquée");
+    expect(html).toContain("Afficher la suite");
+    expect(html).not.toContain("fin de la liste");
+  });
+
   it("dit que le filtre de type porte sur les notes chargées (arbre sans filtre serveur)", () => {
     const html = vaultPageHtml({ ...blank, noteType: "decision" }, [], [summary()], {
       searching: false,
@@ -329,6 +336,13 @@ describe("vaultDetailHtml", () => {
     expect(html).toContain("cache, redis");
   });
 
+  it("dit « Notes » sur la fiche pleine page, jamais « Vault »", () => {
+    expect(html).toContain("Notes / Studio");
+    expect(html).toContain("← Retour aux notes");
+    expect(html).not.toContain("Vault /");
+    expect(html).not.toContain("Retour au vault");
+  });
+
   it("gère une note sans tags sans casser", () => {
     expect(vaultDetailHtml(note({ tags: undefined }), null)).toContain("Mots-clés");
   });
@@ -348,6 +362,17 @@ describe("parseVaultAnchor", () => {
 
 describe("vaultDecideDialogHtml", () => {
   const dialogs = vaultDecideDialogHtml(note({ status: "proposed" }));
+
+  it("n'utilise jamais de popup native (ni alert ni confirm)", () => {
+    for (const name of ["vault.ts", "vaultAtlas.ts"]) {
+      const source = readFileSync(join(process.cwd(), "src/views", name), "utf8");
+      expect(source).not.toContain("window.confirm");
+      expect(source).not.toContain("window.alert");
+      expect(source.match(/[^_-]confirm\(/g) ?? []).toEqual([]);
+      expect(source.match(/[^_-]alert\(/g) ?? []).toEqual([]);
+    }
+    expect(dialogs).not.toContain("confirm(");
+  });
 
   it("annonce que Refuser archive avant de le faire, sans popup native", () => {
     expect(dialogs).toContain("Refuser archive la note");

@@ -52,7 +52,7 @@ export interface VaultAtlasContext {
 }
 
 const HEADER_TITLE = "Carte des notes";
-const HEADER_DESC = "Cliquez une pastille pour la lire. Cherchez par titre pour ouvrir une note sans toucher la caméra.";
+const HEADER_DESC = "Notes reliées entre elles. Cliquez une pastille pour la lire, ou cherchez par titre pour ouvrir une note sans toucher la caméra.";
 /** Statuts filtrables (superseded a sa propre bascule, archived n'est pas chargé). */
 const ATLAS_STATUSES: VaultNoteStatus[] = ["draft", "proposed", "validated"];
 /** Plafond de la liste clavier : au-delà, affiner par recherche ou filtres. */

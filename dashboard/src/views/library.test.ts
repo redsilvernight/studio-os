@@ -121,6 +121,13 @@ describe("libraryRootHtml (page #/connaissances/savoir-faire)", () => {
   it("titre la page en français", () => {
     expect(html).toContain("<h1>Savoir-faire</h1>");
   });
+
+  it("garde les onglets Notes / Carte / Savoir-faire (fiche 45)", () => {
+    expect(html).toContain('href="#/connaissances/notes"');
+    expect(html).toContain('href="#/connaissances/carte"');
+    expect(html).toContain('<a class="ds-tab" href="#/connaissances/savoir-faire" aria-current="page">Savoir-faire</a>');
+    expect(html).not.toContain('href="#/connaissances/notes" aria-current="page"');
+  });
 });
 
 describe("libraryTabsHtml", () => {
@@ -204,6 +211,13 @@ describe("libraryKindPageHtml (liste #/connaissances/savoir-faire/<kind>)", () =
     expect(html).toContain("Rechercher par clé stable");
     expect(html).toContain("2 éléments affichés sur 2 chargés");
     expect(html).toContain("recherche et filtres locaux");
+  });
+
+  it("garde les onglets Notes / Carte / Savoir-faire sur une liste de catégorie", () => {
+    const html = libraryKindPageHtml("rule", [], blank);
+    expect(html).toContain('<a class="ds-tab" href="#/connaissances/notes">Notes</a>');
+    expect(html).toContain('<a class="ds-tab" href="#/connaissances/carte">Carte</a>');
+    expect(html).toContain('href="#/connaissances/savoir-faire" aria-current="page"');
   });
 
   it("présente une liste documentaire : clé stable, portée, état, version active", () => {

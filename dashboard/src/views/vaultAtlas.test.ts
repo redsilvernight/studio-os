@@ -45,6 +45,12 @@ describe("vault atlas view", () => {
     expect(html).toContain("archivées sont masquées");
   });
 
+  it("aligne la phrase d'en-tête sur la fiche 46", () => {
+    const html = atlasPageHtml(defaultFilters(), [], null);
+    expect(html).toContain("Notes reliées entre elles.");
+    expect(html).toContain("Cliquez une pastille pour la lire");
+  });
+
   it("échappe les titres et liste les correspondances d'abord", () => {
     const view = applyFilters(graph, { ...defaultFilters(), query: "secret" });
     const list = atlasVisibleListHtml(view, null);
