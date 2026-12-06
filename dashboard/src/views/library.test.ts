@@ -429,7 +429,7 @@ describe("libraryDetailHtml (#/connaissances/savoir-faire/<kind>/<id>)", () => {
     expect(html).toContain("+ Nouvelle version");
     expect(html).toContain('name="version_title"');
     expect(html).toContain("Versions figées du projet");
-    expect(html).toContain("n'empêche jamais un commit Git");
+    expect(html).toContain("n'empêche jamais d'enregistrer votre travail");
     expect(html).toContain('name="lock_project_id"');
     expect(html).toContain('name="lock_version"');
   });

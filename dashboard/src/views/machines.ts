@@ -130,7 +130,7 @@ export function machinesToolbarHtml(state: MachinesPageState, shown: number, tot
 /** Pastille d'activité : couleur + libellé + source, jamais la couleur seule. */
 export function machineStatusHtml(row: MachineRow, now: number = Date.now()): string {
   const activity = activityLabelFr(row.status, row.statusSource, row.lastSeenAt, now);
-  const source = row.statusSource === "canonical" ? "Serveur" : "Déduit";
+  const source = row.statusSource === "canonical" ? "Confirmé" : "Déduit";
   return (
     `<span class="machine-status" title="${esc(activity.hint)}">` +
     `${dsStatus(activity.tone, activity.label)}${dsBadge(source)}</span>`
@@ -411,7 +411,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
       ],
     );
   const notice = data.canonicalAvailable
-    ? `<div class="machines-notice" role="status">Présence confirmée par le serveur.</div>`
+    ? `<div class="machines-notice" role="status">Présence confirmée.</div>`
     : `<div class="machines-notice" role="status">Présence déduite des agents, sessions et événements récents — <strong>pas un état de connexion garanti</strong>. ` +
       `Aucune mesure CPU, RAM ou disponibilité n'est collectée par Studi'OS.</div>`;
   const degraded =

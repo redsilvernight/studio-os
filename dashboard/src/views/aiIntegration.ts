@@ -40,7 +40,7 @@ export function machineVerdict(machine: ReportedMachineIntegration): MachineVerd
     return {
       label: "Pas encore configuré",
       tone: "neutral",
-      hint: "Ce poste n'a encore rien rapporté pour ce projet.",
+      hint: "Cet appareil n'a encore rien rapporté pour ce projet.",
       needsAction: true,
     };
   }
@@ -48,7 +48,7 @@ export function machineVerdict(machine: ReportedMachineIntegration): MachineVerd
     return {
       label: "Projet non enregistré",
       tone: "warning",
-      hint: "Le projet n'est pas encore enregistré sur ce poste.",
+      hint: "Le projet n'est pas encore enregistré sur cet appareil.",
       needsAction: true,
     };
   }
@@ -56,7 +56,7 @@ export function machineVerdict(machine: ReportedMachineIntegration): MachineVerd
     return {
       label: "À mettre à jour",
       tone: "warning",
-      hint: "La configuration IA de ce poste n'est plus à jour.",
+      hint: "La configuration IA de cet appareil n'est plus à jour.",
       needsAction: true,
     };
   }
@@ -64,17 +64,17 @@ export function machineVerdict(machine: ReportedMachineIntegration): MachineVerd
     return {
       label: "Rapport ancien",
       tone: "warning",
-      hint: "Ce poste n'a pas donné de nouvelles récemment.",
+      hint: "Cet appareil n'a pas donné de nouvelles récemment.",
       needsAction: true,
     };
   }
   if (inSync === true) {
-    return { label: "À jour", tone: "success", hint: "La configuration IA de ce poste est à jour.", needsAction: false };
+    return { label: "À jour", tone: "success", hint: "La configuration IA de cet appareil est à jour.", needsAction: false };
   }
   return {
     label: "Rapport reçu",
     tone: "neutral",
-    hint: "Le poste a donné de ses nouvelles, sans détail sur sa configuration.",
+    hint: "L'appareil a donné de ses nouvelles, sans détail sur sa configuration.",
     needsAction: false,
   };
 }
@@ -136,12 +136,12 @@ export function aiIntegrationHtml(status: AiIntegrationStatus): string {
   const summary =
     machines.length === 0
       ? ""
-      : `<p class="ai-summary"><strong>${upToDate} poste${sfx(upToDate)} sur ${machines.length}</strong> à jour.</p>`;
+      : `<p class="ai-summary"><strong>${upToDate} appareil${sfx(upToDate)} sur ${machines.length}</strong> à jour.</p>`;
   const body =
     machines.length === 0
       ? dsEmptyState(
-          "Aucun poste n'a encore donné de nouvelles",
-          "Quand un poste de l'équipe travaillera sur ce projet, son état apparaîtra ici.",
+          "Aucun appareil n'a encore donné de nouvelles",
+          "Quand un appareil de l'équipe travaillera sur ce projet, son état apparaîtra ici.",
         )
       : `<ul class="ds-list">${machines.map(machineItemHtml).join("")}</ul>`;
   return (

@@ -542,7 +542,7 @@ function workProfilePackFormHtml(): string {
   return `<section class="ds-panel"><header><h2>Vérifier un pack métier</h2></header><div class="body">` +
     `<p>Lire un manifeste JSON pour comparer sa base et ses adaptations aux savoir-faire, sans publier de profil.</p>` +
     `<form data-pack-preview><label>Manifeste du pack <input type="file" name="pack" accept="application/json,.json" required /></label>` +
-    `<details><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages du poste.</p>` +
+    `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages du poste.</p>` +
     `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +
     `<button class="ds-btn" type="submit">Vérifier la composition</button><div data-pack-output aria-live="polite"></div></form></div></section>`;
 }
@@ -1170,7 +1170,7 @@ export function libraryDetailHtml(
     (versionBlocks === "" ? dsEmptyState("Aucune version", "Aucune version enregistrée.") : `<div class="library-versions">${versionBlocks}</div>`) +
     `</div></section>` +
     `<section class="ds-panel" aria-label="Versions figées du projet"><header><h2>Versions figées du projet</h2></header><div class="body">` +
-    `<p>Une version figée fixe une version précise pour un projet donné. Il n'empêche jamais un commit Git : il signale l'écart.</p>` +
+    `<p>Une version figée fixe une version précise pour un projet donné. Il n'empêche jamais d'enregistrer votre travail : il signale seulement l'écart.</p>` +
     `${locksTableHtml(relevantLocks)}` +
     `<form class="library-action" data-lock>` +
     `<h3>Figer une version pour un projet</h3>` +

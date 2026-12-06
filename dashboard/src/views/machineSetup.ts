@@ -115,7 +115,7 @@ function previewHtml(plan: SetupPlan, view: SetupView, harnesses: HarnessStatus[
       : `<p class="settings-intro setup-summary" data-testid="setup-summary">${plural(kept, "fichier restera inchangé", "fichiers resteront inchangés")} : cochez « Remplacer ce fichier » pour appliquer la version gérée.</p>`;
   const nothing = !hasPendingWork(plan);
   return (
-    `<div class="integration-plan" data-testid="setup-plan" role="alertdialog" aria-label="Aperçu de la configuration du poste">` +
+    `<div class="integration-plan" data-testid="setup-plan" role="alertdialog" aria-label="Aperçu de la configuration de l'appareil">` +
     `<h3>Aperçu — rien n'est écrit tant que vous ne confirmez pas</h3>` +
     `<h4>1. Outil IA détectés</h4><p class="settings-intro" data-testid="setup-harnesses">${detected.length === 0 ? "Aucun harnais détecté." : detected.map((h) => `<code class="mono">${esc(h.harness)}</code>`).join(", ")}</p>` +
     `<h4>2. Fichiers utilisés par les outils IA</h4>` +
@@ -158,7 +158,7 @@ function resultHtml(plan: SetupPlan | undefined, result: SetupApplyResult): stri
     (outcome === "success" ? `<p>Les opérations demandées ont été vérifiées. Terminez le raccordement de chaque outil dans sa carte ci-dessous.</p>` : `<p>Certains éléments demandent encore une action. Consultez les éléments conservés ou en erreur, puis préparez un nouvel aperçu.</p>`) +
     (rows === "" ? "" : `<ul>${rows}</ul>`) +
     `<p class="settings-intro" data-testid="setup-result-skills">Skills : ${skillsLine}</p>` +
-    (result.backups_created ? `<p class="settings-intro">Les fichiers remplacés ont été sauvegardés sur ce poste.</p>` : "") +
+    (result.backups_created ? `<p class="settings-intro">Les fichiers remplacés ont été sauvegardés sur cet appareil.</p>` : "") +
     `<p class="settings-intro">« Écrit et relu » signifie que le fichier a été relu après écriture. Le raccordement MCP reste à faire harnais par harnais ci-dessous.</p>` +
     `</div>`
   );

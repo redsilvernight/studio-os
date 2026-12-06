@@ -120,7 +120,7 @@ describe("aiIntegrationHtml", () => {
       machines: [machine({ bootstrap: inSync(true) }), machine({ machine_id: "x", display_name: "pc-2" })],
     };
     const html = aiIntegrationHtml(status);
-    expect(html).toContain("1 poste sur 2");
+    expect(html).toContain("1 appareil sur 2");
     expect(html).toContain("1 agent ");
     expect(html).toContain("flo-laptop");
     expect(html).toContain("pc-2");
@@ -131,7 +131,7 @@ describe("aiIntegrationHtml", () => {
 
   it("aucun poste : état vide explicite", () => {
     const html = aiIntegrationHtml({ project_id: MID, desired: null, desired_error: null, machines: [] });
-    expect(html).toContain("Aucun poste n'a encore donné de nouvelles");
-    expect(html).not.toContain("poste sur");
+    expect(html).toContain("Aucun appareil n'a encore donné de nouvelles");
+    expect(html).not.toContain("appareil sur");
   });
 });

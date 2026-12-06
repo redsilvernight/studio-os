@@ -25,7 +25,7 @@ export type ConfigBuildResult<T> = { ok: true; value: T } | { ok: false; error: 
 
 const HARNESS_SUGGESTIONS: readonly string[] = ["claude-code", "opencode", "codex"];
 
-export const ANCHOR_REQUIRED_ERROR = "au moins un ancrage est requis : poste, outil, fournisseur ou modèle";
+export const ANCHOR_REQUIRED_ERROR = "au moins un ancrage est requis : appareil, outil, fournisseur ou modèle";
 
 function trimOrNull(value: string): string | null {
   const trimmed = value.trim();
@@ -48,7 +48,7 @@ export interface MachineOption {
 }
 
 function machineName(machine: MachineListItem): string {
-  return machine.display_name.trim() === "" ? "Poste sans nom" : machine.display_name.trim();
+  return machine.display_name.trim() === "" ? "Appareil sans nom" : machine.display_name.trim();
 }
 
 /** Libellés humains des machines ; un outil rattaché à un poste devient « Poste › outil ». */
@@ -66,26 +66,26 @@ export function machineOptionsFrom(machines: readonly MachineListItem[]): Machin
 }
 
 /**
- * Champ « Poste » : une liste des postes de l'utilisateur, ou, si la liste n'a
+ * Champ « Appareil » : une liste des appareils de l'utilisateur, ou, si la liste n'a
  * pas pu être chargée (`options === null`), l'ancien champ texte libre.
  */
-export function machineFieldHtml(options: MachineOption[] | null, selected: string | null, disabled = false, label = "Poste"): string {
+export function machineFieldHtml(options: MachineOption[] | null, selected: string | null, disabled = false, label = "Appareil"): string {
   const attr = disabled ? " disabled" : "";
   const current = selected ?? "";
   if (options === null) {
     return (
-      `<label class="stack">${esc(label)} (facultatif) <input name="machine_id" value="${esc(current)}" placeholder="identifiant du poste" autocomplete="off"${attr} />` +
-      `<span class="meta">Liste des postes indisponible : saisissez l'identifiant, ou laissez vide pour une cible distante.</span></label>`
+      `<label class="stack">${esc(label)} (facultatif) <input name="machine_id" value="${esc(current)}" placeholder="identifiant de l'appareil" autocomplete="off"${attr} />` +
+      `<span class="meta">Liste des appareils indisponible : saisissez l'identifiant, ou laissez vide pour une cible distante.</span></label>`
     );
   }
   const known = current === "" || options.some((option) => option.id === current);
-  const extra = known ? "" : `<option value="${esc(current)}" selected>Poste actuel (non listé)</option>`;
+  const extra = known ? "" : `<option value="${esc(current)}" selected>Appareil actuel (non listé)</option>`;
   const items = options
     .map((option) => `<option value="${esc(option.id)}"${option.id === current ? " selected" : ""}>${esc(option.label)}</option>`)
     .join("");
   return (
     `<label class="stack">${esc(label)} <select name="machine_id"${attr}>` +
-    `<option value=""${current === "" ? " selected" : ""}>Aucun poste (cible distante)</option>${items}${extra}</select></label>`
+    `<option value=""${current === "" ? " selected" : ""}>Aucun appareil précis</option>${items}${extra}</select></label>`
   );
 }
 
@@ -397,7 +397,7 @@ export function buildBindingCreate(read: FormReader): ConfigBuildResult<RuntimeB
     if (machineId === null && harness === null && provider === null && model === null) {
       return {
         ok: false,
-        error: "choisissez un moteur IA enregistré, ou au moins un ancrage direct (poste, outil, fournisseur ou modèle)",
+        error: "choisissez un moteur IA enregistré, ou au moins un ancrage direct (appareil, outil, fournisseur ou modèle)",
         field: "runtime_id",
       };
     }

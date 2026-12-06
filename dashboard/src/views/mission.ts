@@ -77,7 +77,7 @@ const REASON_LABEL: Record<string, string> = {
   session_ended_without_handoff: "Session terminée sans résultat transmis",
   process_exited_session_open: "Processus terminé, session encore ouverte",
   session_expired: "Session expirée",
-  machine_offline: "Poste hors ligne",
+  machine_offline: "Appareil hors ligne",
   launch_pending: "Lancement en préparation",
   process_running: "Processus en cours",
   session_idle: "Session inactive",
@@ -91,7 +91,7 @@ const PROTOCOL_LABEL: Record<string, string> = {
 };
 
 const GAP_LABEL: Record<string, string> = {
-  machine_unknown: "poste inconnu",
+  machine_unknown: "appareil inconnu",
   session_not_found: "session introuvable",
   task_not_found: "tâche introuvable",
 };
@@ -186,7 +186,7 @@ function techRows(run: MissionRun): DsTechRow[] {
   const rows: DsTechRow[] = [
     { label: "Exécution", value: run.run_id, mono: true },
     { label: UI_LABEL.task, value: run.task_id, mono: true },
-    { label: "Poste", value: run.machine_id, mono: true },
+    { label: "Appareil", value: run.machine_id, mono: true },
   ];
   if (run.launch) rows.push({ label: "Lancement", value: run.launch.id, mono: true });
   if (run.session) rows.push({ label: "Session", value: run.session.id, mono: true });
@@ -212,7 +212,7 @@ export function missionRunHtml(run: MissionRun): string {
       ? ""
       : `<p class="ds-list-sub">Autres raisons : ${otherReasons.map((r) => esc(reasonLabel(r))).join(" · ")}</p>`;
   const machine = gaps.includes("machine_unknown")
-    ? `<span data-mission-gap="machine_unknown">Donnée manquante : poste inconnu</span>`
+    ? `<span data-mission-gap="machine_unknown">Donnée manquante : appareil inconnu</span>`
     : `${machineRef(run.machine_id)}${run.machine_status ? ` · ${esc(labelOf(MACHINE_STATUS_LABEL, run.machine_status))}` : ""}`;
   const harnessLabels: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
   const agent = run.session?.agent_id
@@ -224,7 +224,7 @@ export function missionRunHtml(run: MissionRun): string {
   return (
     `<details class="ds-panel mission-run" data-mission-run="${esc(run.run_id)}" data-verdict="${esc(run.verdict)}">` +
     `<summary><span class="mission-run-heading">${dsBadge(verdictLabel(run.verdict), verdictTone(run.verdict))}<strong>${title}</strong></span>` +
-    `<span class="mission-run-context"><span><span class="mission-label">Poste</span>${machine}</span><span><span class="mission-label">Agent</span>${agent}</span></span>` +
+    `<span class="mission-run-context"><span><span class="mission-label">Appareil</span>${machine}</span><span><span class="mission-label">Agent</span>${agent}</span></span>` +
     `${reason !== undefined ? `<span class="mission-reason">${esc(reasonLabel(reason))}</span>` : ""}` +
     resultHtml(run) +
     `<span class="mission-run-footer"><span class="ds-list-sub">Mis à jour ${fmtTime(run.updated_at)}</span><span class="mission-disclosure">Lancement, session et diagnostic</span></span></summary>` +

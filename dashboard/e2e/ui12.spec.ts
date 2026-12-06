@@ -253,7 +253,7 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     await expect(view).toContainText("Peut écrire du code");
     await expect(view).not.toContainText(/puissance|\/100/i);
     // Distinction Runtime ≠ Machine + lien Machines réel.
-    await expect(view).toContainText("Aucun poste (cible distante)");
+    await expect(view).toContainText("Aucun appareil précis");
     await expect(view.locator('.settings-list a[href="#/reglages/appareils"]')).toHaveCount(1);
     // Lien Inspecteur.
     await expect(view.locator('.settings-howto a[href="#/reglages/avance/inspecteur"]')).toHaveCount(1);

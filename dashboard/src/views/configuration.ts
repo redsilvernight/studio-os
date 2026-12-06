@@ -162,7 +162,7 @@ const TARGET_LABELS: Record<string, string> = {
   harness_ref: "Outil IA",
   provider_ref: "Fournisseur",
   model_ref: "Modèle",
-  machine_id: "Poste",
+  machine_id: "Appareil",
 };
 
 /** Bloc « Comment ça s'articule » : le vocabulaire sans identifiant interne. */
@@ -170,7 +170,7 @@ export function runtimeVocabularyHtml(open: boolean): string {
   return (
     `<details class="settings-howto"${open ? " open" : ""}><summary>Comment ça s'articule</summary><dl class="settings-howto-list">` +
     `<div><dt>Appareil</dt><dd>L'ordinateur sur lequel les outils s'exécutent (voir <a href="#/reglages/appareils">Appareils</a>).</dd></div>` +
-    `<div><dt>Agent</dt><dd>L'identité d'un modèle sur ce poste : une par poste, fournisseur et modèle.</dd></div>` +
+    `<div><dt>Agent</dt><dd>L'identité d'un modèle sur cet appareil : une par appareil, fournisseur et modèle.</dd></div>` +
     `<div><dt>Moteur IA</dt><dd>Ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis.</dd></div>` +
     `<div><dt>Profil d'agent</dt><dd>Un rôle réutilisable de la <a href="${esc(libraryKindHref("agent_definition"))}">Savoir-faire</a>.</dd></div>` +
     `<div><dt>Affectation</dt><dd>« Pour ce profil d'agent, utiliser ce moteur. » Le serveur décide du choix effectif ; le diagnostic montre le résultat (<a href="#/reglages/avance/inspecteur">Inspecteur</a>).</dd></div>` +
@@ -199,8 +199,8 @@ function posteName(machineId: string, names: Map<string, string>): string {
 
 /** Libellé d'un runtime dans une liste de choix : titre + poste. */
 export function runtimeOptionLabel(runtime: RuntimeRegistration, names: Map<string, string> = new Map()): string {
-  const poste = nonEmpty(runtime.machine_id) ? `poste ${posteName(runtime.machine_id, names)}` : "sans poste (cible distante)";
-  return `${runtimeHumanTitle(runtime)} — ${poste}`;
+  const appareil = nonEmpty(runtime.machine_id) ? `appareil ${posteName(runtime.machine_id, names)}` : "sans appareil précis";
+  return `${runtimeHumanTitle(runtime)} — ${appareil}`;
 }
 
 /** Marque le champ fautif (aria-invalid + focus) ; sans champ, focalise le message. */
@@ -344,7 +344,7 @@ export function runtimesToolbarHtml(state: RuntimesPageState, runtimes: RuntimeR
     `<label class="ds-sr-only" for="settings-runtimes-search">Filtrer les moteurs déjà chargés</label>` +
     `<input class="ds-input" type="search" id="settings-runtimes-search" value="${esc(state.query)}" placeholder="Rechercher par fournisseur, modèle, outil…" autocomplete="off" /></div>` +
     `<label class="settings-filter"><span>Fournisseur</span><select class="ds-select" id="settings-runtimes-provider">${runtimeOptions(runtimeProviderOptions(runtimes), state.provider, "Tous les fournisseurs")}</select></label>` +
-    `<label class="settings-filter"><span>Poste</span><select class="ds-select" id="settings-runtimes-machine">${runtimeOptions(runtimeMachineOptions(runtimes), state.machine, "Tous les postes", (id) => posteName(id, names))}</select></label>` +
+    `<label class="settings-filter"><span>Appareil</span><select class="ds-select" id="settings-runtimes-machine">${runtimeOptions(runtimeMachineOptions(runtimes), state.machine, "Tous les appareils", (id) => posteName(id, names))}</select></label>` +
     `<label class="settings-filter"><span>Statut</span><select class="ds-select" id="settings-runtimes-status">` +
     `<option value="all"${state.status === "all" ? " selected" : ""}>Tous les statuts</option>` +
     `<option value="active"${state.status === "active" ? " selected" : ""}>Actif</option>` +
@@ -359,8 +359,8 @@ export function runtimesToolbarHtml(state: RuntimesPageState, runtimes: RuntimeR
 
 function posteLinkHtml(machineId: string | null | undefined, names: Map<string, string>): string {
   return nonEmpty(machineId)
-    ? `<a href="#/reglages/appareils">Poste ${names.has(machineId) ? esc(names.get(machineId)) : machineRef(machineId)}</a>`
-    : '<span class="meta">Aucun poste (cible distante)</span>';
+    ? `<a href="#/reglages/appareils">Appareil ${names.has(machineId) ? esc(names.get(machineId)) : machineRef(machineId)}</a>`
+    : '<span class="meta">Aucun appareil précis</span>';
 }
 
 export function runtimeCardHtml(runtime: RuntimeRegistration, names: Map<string, string> = new Map()): string {
@@ -902,7 +902,7 @@ export function bindingsToolbarHtml(state: BindingsPageState, shown: number, tot
   return (
     `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargés">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les affectations déjà chargés</label>` +
+    `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les affectations déjà chargées</label>` +
     `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher par clé logique…" autocomplete="off" /></div>` +
     `<label class="settings-filter"><span>Niveau</span><select class="ds-select" id="settings-bindings-scope">` +
     `<option value="all"${state.scope === "all" ? " selected" : ""}>Tous les niveaux</option>${scopeOptions}</select></label>` +
@@ -940,7 +940,7 @@ export function runtimeBindingsTableHtml(bindings: RuntimeBinding[]): string {
         `<td>${nonEmpty(binding.project_id) ? esc(projectLabel(binding.project_id)) : '<span class="meta">—</span>'}</td><td>${fmtTime(binding.created_at)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: string): string {
@@ -963,7 +963,7 @@ function bindingsEmptyHtml(): string {
 }
 
 function bindingsNoMatchHtml(): string {
-  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre de niveau pour retrouver vos affectations déjà chargés.");
+  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre de niveau pour retrouver vos affectations déjà chargées.");
 }
 
 /** Bloc « Écarts déclarés » : indicatif, jamais bloquant — le serveur tranche. */
@@ -994,7 +994,7 @@ function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: stri
     `<label class="stack">Pour qui <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
     `<label class="stack">Projet (pour les choix « pour ce projet ») <select name="project_id"><option value="">Tous les projets</option>${projectChoices().map((p) => `<option value="${esc(p.id)}"${p.id === defaultProject ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` +
     `<label class="stack">Pour <select name="target_kind"><option value="agent_definition">Profil d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
-    `<label class="stack">Nom du profil <input name="target_stable_key" list="settings-stable-keys" required placeholder="clé stable" autocomplete="off" /></label>` +
+    `<label class="stack">Nom du profil <input name="target_stable_key" list="settings-stable-keys" required placeholder="ex. Relecteur" autocomplete="off" /></label>` +
     `<datalist id="settings-stable-keys">${datalist}</datalist>` +
     `<label class="stack">Utiliser ce moteur <select name="runtime_id"><option value="">— choisir un moteur —</option>${runtimeOptions}</select></label>` +
     `<div data-gaps aria-live="polite"></div>` +
@@ -1017,7 +1017,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos bindings.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos affectations.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;

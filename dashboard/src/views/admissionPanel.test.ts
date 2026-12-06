@@ -254,7 +254,7 @@ describe("admissionPanel", () => {
     await vi.waitFor(() => expect(root.querySelector("[data-admission-refusals]")).not.toBeNull());
     const items = [...root.querySelectorAll("[data-admission-refusals] li[data-admission-refusal]")];
     expect(items.map((node) => node.getAttribute("data-admission-refusal"))).toEqual(["machine_not_eligible"]);
-    expect(items[0]?.textContent).toContain("poste");
+    expect(items[0]?.textContent).toContain("appareil");
     expect(pendingAdmissionBody("r1", storage)).toBeNull();
   });
 

@@ -88,9 +88,9 @@ describe("capability and machine fields", () => {
       { id: "orphan", display_name: " ", workstation_id: "missing" },
     ]);
     expect(options).toEqual([
+      { id: "orphan", label: "Appareil sans nom" },
       { id: "ws", label: "Atelier" },
       { id: "tool", label: "Atelier › opencode" },
-      { id: "orphan", label: "Poste sans nom" },
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("capability and machine fields", () => {
   it("renders a machine select with a remote option, or degrades to a text input", () => {
     const select = machineFieldHtml([{ id: "ws", label: "Atelier" }], "ws");
     expect(select).toContain("<select name=\"machine_id\"");
-    expect(select).toContain("Aucun poste (cible distante)");
+    expect(select).toContain("Aucun appareil précis");
     expect(select).toContain('<option value="ws" selected>Atelier</option>');
     expect(select).not.toContain("uuid");
     const unknown = machineFieldHtml([{ id: "ws", label: "Atelier" }], "gone");
@@ -274,7 +274,7 @@ describe("buildBindingCreate", () => {
   it("requires an anchor when no registry id is given", () => {
     expect(buildBindingCreate(reader({ ...base, runtime_id: "" }))).toEqual({
       ok: false,
-      error: "choisissez un moteur IA enregistré, ou au moins un ancrage direct (poste, outil, fournisseur ou modèle)",
+      error: "choisissez un moteur IA enregistré, ou au moins un ancrage direct (appareil, outil, fournisseur ou modèle)",
       field: "runtime_id",
     });
   });

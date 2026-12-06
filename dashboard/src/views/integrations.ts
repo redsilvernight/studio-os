@@ -107,7 +107,7 @@ export function integrationsWebHtml(): string {
  * configuration transporte déjà le dossier associé. Aucun copier/coller
  * d'UUID dans le parcours normal.
  */
-export function integrationsWorkspaceHtml(workspaces: WorkspaceStatus[] = [], selectedId?: string, workstation = "Ce poste", error?: string, detected: HarnessStatus[] = []): string {
+export function integrationsWorkspaceHtml(workspaces: WorkspaceStatus[] = [], selectedId?: string, workstation = "Cet appareil", error?: string, detected: HarnessStatus[] = []): string {
   const remembered = loadOnboardingState();
   const available = workspaces.filter((workspace) => workspace.health === "valid" && workspace.config !== null && workspace.config !== undefined);
   const selected = available.find((workspace) => workspace.workspace_id === (selectedId ?? remembered.workspaceId)) ?? available[0];
@@ -249,7 +249,7 @@ export function launchSettingsHtml(view: LaunchSettingsView, draft?: LaunchSetti
   const offered = offeredHarnesses(view);
   const detected = new Set(view.detected_harnesses ?? []);
   const boxes = offered.length === 0
-    ? `<p class="settings-intro" data-testid="launch-no-harness">Aucun harnais détecté sur ce poste : aucun lancement ne pourra être accepté.</p>`
+    ? `<p class="settings-intro" data-testid="launch-no-harness">Aucun harnais détecté sur cet appareil : aucun lancement ne pourra être accepté.</p>`
     : offered
         .map(
           (id) =>
@@ -257,18 +257,18 @@ export function launchSettingsHtml(view: LaunchSettingsView, draft?: LaunchSetti
         )
         .join("");
   const form =
-    `<label class="settings-check"><input type="checkbox" data-launch-field="opt_in"${shown.opt_in ? " checked" : ""}${draft ? " disabled" : ""}> Accepter les lancements demandés à distance sur ce poste</label>` +
+    `<label class="settings-check"><input type="checkbox" data-launch-field="opt_in"${shown.opt_in ? " checked" : ""}${draft ? " disabled" : ""}> Accepter les lancements demandés à distance sur cet appareil</label>` +
     `<label class="settings-field">Lancements simultanés maximum (${MIN_CONCURRENT} à ${MAX_CONCURRENT}) <input type="number" min="${MIN_CONCURRENT}" max="${MAX_CONCURRENT}" step="1" data-launch-field="max_concurrent" value="${shown.max_concurrent}"${draft ? " disabled" : ""}></label>` +
     `<fieldset class="settings-field"><legend>Outil IA autorisés</legend>${boxes}</fieldset>`;
   const actions = draft
-    ? `<div class="settings-confirm" role="alert" data-testid="launch-confirm"><p>Enregistrer ces réglages ? Vous seul autorisez les lancements sur ce poste : ${draft.opt_in ? `ils seront acceptés (${draft.max_concurrent} simultané${sfx(draft.max_concurrent)} au plus, ${(draft.allowed_harnesses ?? []).length} harnais autorisé${sfx((draft.allowed_harnesses ?? []).length)})` : "aucun lancement ne sera accepté"}.</p>` +
+    ? `<div class="settings-confirm" role="alert" data-testid="launch-confirm"><p>Enregistrer ces réglages ? Vous seul autorisez les lancements sur cet appareil : ${draft.opt_in ? `ils seront acceptés (${draft.max_concurrent} simultané${sfx(draft.max_concurrent)} au plus, ${(draft.allowed_harnesses ?? []).length} harnais autorisé${sfx((draft.allowed_harnesses ?? []).length)})` : "aucun lancement ne sera accepté"}.</p>` +
       `<button class="ds-btn ds-btn--primary" type="button" data-action="confirm-launch">Confirmer l'enregistrement</button> ` +
       `<button class="ds-btn" type="button" data-action="cancel-launch">Annuler</button></div>`
     : `<button class="ds-btn ds-btn--primary" type="button" data-action="save-launch">Enregistrer…</button>`;
   return (
     `<section class="settings-domain" data-testid="launch-settings" data-opt-in="${view.opt_in}">` +
-    `<h2>Lancements à distance sur ce poste</h2>` +
-    `<p class="settings-intro">${dsBadge(view.opt_in ? "Activés" : "Désactivés", view.opt_in ? "success" : "neutral")} Par défaut rien n'est accepté : seul le propriétaire du poste autorise les lancements et choisit les harnais permis.</p>` +
+    `<h2>Lancements à distance sur cet appareil</h2>` +
+    `<p class="settings-intro">${dsBadge(view.opt_in ? "Activés" : "Désactivés", view.opt_in ? "success" : "neutral")} Par défaut rien n'est accepté : seul le propriétaire de l'appareil autorise les lancements et choisit les harnais permis.</p>` +
     (notice ? `<p class="settings-notice" role="status" data-testid="launch-notice">${esc(notice)}</p>` : "") +
     (error ? `<p class="ds-field-error" role="alert" data-testid="launch-error">${esc(error)}</p>` : "") +
     form +
@@ -319,13 +319,13 @@ export async function renderIntegrations(
   const bindMachineSettings = (): void => bindLaunch(root, platform, view.launchDraft,
     (next = {}) => renderIntegrations(root, workspaceId, platform, { selectedWorkspaceId: view.selectedWorkspaceId, ...next }));
   if (workspaceId === undefined) {
-    root.innerHTML = header() + dsStateHtml("loading", { title: "Préparation", message: "Chargement des espaces de travail de ce poste." });
+    root.innerHTML = header() + dsStateHtml("loading", { title: "Préparation", message: "Chargement des espaces de travail de cet appareil." });
     const [workspaces, identity] = await Promise.all([
       listWorkspaces(platform),
       platform.request("identity.get_view", {}).catch(() => null),
     ]);
     const identityView = identity?.ok ? identity.response.payload as unknown as IdentityView : null;
-    const workstation = identityView?.machine?.machine_name ?? identityView?.workstation_name ?? "Ce poste";
+    const workstation = identityView?.machine?.machine_name ?? identityView?.workstation_name ?? "Cet appareil";
     const items = workspaces.ok ? workspaces.value : [];
     const available = items.filter((workspace) => workspace.health === "valid" && workspace.config);
     const selected = available.find((workspace) => workspace.workspace_id === (view.selectedWorkspaceId ?? loadOnboardingState().workspaceId)) ?? available[0];
