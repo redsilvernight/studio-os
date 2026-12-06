@@ -26,7 +26,7 @@
     return n;
   }
 
-  function toggle(label, desc, pressed, onChange) {
+  function toggle(label, desc, pressed, onChange, inactive) {
     var row = el("div", "row");
     var g = el("div", "g");
     g.appendChild(el("b", null, label));
@@ -35,6 +35,11 @@
     btn.type = "button";
     btn.setAttribute("aria-pressed", pressed ? "true" : "false");
     btn.setAttribute("aria-label", label);
+    btn.dataset.key = label;
+    if (inactive) {
+      btn.disabled = true;
+      row.classList.add("off");
+    }
     btn.addEventListener("click", function () {
       btn.disabled = true;
       onChange(!pressed).then(function (settings) {
@@ -65,6 +70,8 @@
 
   function render(settings) {
     hideError();
+    var active = document.activeElement;
+    var focusKey = active && active.dataset ? active.dataset.key : null;
     var kinds = document.getElementById("lignes-kinds");
     kinds.textContent = "";
     var master = toggle(
@@ -77,25 +84,30 @@
     KINDS.forEach(function (k) {
       kinds.appendChild(toggle(k.label, k.desc, !muted(settings, k.kind), function (on) {
         return invoke("set_notification_kind", { kind: k.kind, enabled: on });
-      }));
+      }, !settings.notifications_enabled));
     });
     document.getElementById("carte-notif").setAttribute("aria-busy", "false");
 
     var app = document.getElementById("lignes-app");
     app.textContent = "";
     app.appendChild(toggle(
-      "Rester dans la zone de notification",
+      "Garder Studi’OS actif quand je ferme la fenêtre",
       "Fermer la fenêtre la réduit au lieu de quitter.",
       !!settings.close_to_tray,
       function (on) { return invoke("set_close_to_tray", { enabled: on }); }
     ));
     app.appendChild(toggle(
-      "Lancer au démarrage",
+      "Lancer Studi’OS au démarrage de l’ordinateur",
       "Ouvrir Studi’OS à l’ouverture de session.",
       !!settings.autostart,
       function (on) { return invoke("set_autostart", { enabled: on }); }
     ));
     document.getElementById("carte-app").setAttribute("aria-busy", "false");
+
+    if (focusKey) {
+      var again = document.querySelector('button[data-key="' + focusKey.replace(/"/g, '\\"') + '"]');
+      if (again) again.focus();
+    }
   }
 
   function load() {
