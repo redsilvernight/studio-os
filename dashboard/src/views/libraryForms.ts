@@ -124,7 +124,6 @@ export function dependencyRowHtml(values: Partial<DependencyInput> = {}): string
     `<span class="repeat-row" data-row="dependency">` +
     `<label class="cell">Type <select data-field="kind">${kindOptions}</select></label>` +
     `<label class="cell">Clé stable <input data-field="stable_key" value="${esc(values.stable_key ?? "")}" placeholder="clé stable" /></label>` +
-    `<label class="cell">Identifiant de la définition (facultatif) <input data-field="resource_id" value="${esc(values.resource_id ?? "")}" placeholder="UUID pour distinguer studio et personnel" /></label>` +
     `<label class="cell">Version <input data-field="version" type="number" min="1" value="${esc(values.version ?? "")}" placeholder="1" /></label>` +
     `<label class="cell">Relation <input data-field="relation" value="${esc(values.relation ?? "")}" placeholder="déduite si vide" /></label>` +
     `<button type="button" data-remove-row aria-label="Retirer la dépendance">Retirer</button>` +

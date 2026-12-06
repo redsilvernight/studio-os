@@ -106,10 +106,10 @@ function paneHtml(id: string, title: string, detail: string, text: string): stri
 }
 
 const HUNK_OPTIONS: readonly (readonly [HunkChoice, string])[] = [
-  ["theirs", "Accepter le nouveau commun"],
-  ["ours", "Rejeter (garder ma version)"],
+  ["theirs", "Prendre la nouvelle version commune"],
+  ["ours", "Garder ma version"],
   ["both", "Garder les deux"],
-  ["base", "Revenir à la base"],
+  ["base", "Revenir à la version d'origine"],
 ];
 
 function hunkChoiceHtml(index: number): string {
@@ -117,29 +117,29 @@ function hunkChoiceHtml(index: number): string {
     ([value, label]) =>
       `<label><input type="radio" name="library-merge-hunk-${index}" value="${value}" data-merge-hunk="${index}"> ${esc(label)}</label>`,
   ).join("");
-  return `<fieldset class="library-merge-choice"><legend>Choix pour le conflit ${index + 1}</legend>${options}</fieldset>`;
+  return `<fieldset class="library-merge-choice"><legend>Votre choix pour le point ${index + 1}</legend>${options}</fieldset>`;
 }
 
 function conflictsHtml(result: LibraryMergeResult, canApply: boolean): string {
   if (result.conflicts.length === 0) {
-    return dsStatus("success", "Aucun conflit : le résultat ci-dessus s'applique tel quel.");
+    return dsStatus("success", "Rien à trancher : le résultat ci-dessus s'applique tel quel.");
   }
   const items = result.conflicts
     .map((conflict, index) => {
       return (
-        `<li><h4>Conflit ${index + 1} — ligne ${conflict.start_line}</h4>` +
+        `<li><h4>Point ${index + 1} — ligne ${conflict.start_line}</h4>` +
         `<p><button type="button" class="ds-btn" data-merge-conflict-link="${index + 1}">Voir dans l'aperçu</button></p>` +
         `<div class="library-merge-conflict-texts">` +
-        `<div><h5>Base commune</h5><pre class="mono">${esc(conflict.base) === "" ? "—" : esc(conflict.base)}</pre></div>` +
+        `<div><h5>Version d'origine</h5><pre class="mono">${esc(conflict.base) === "" ? "—" : esc(conflict.base)}</pre></div>` +
         `<div><h5>Ma version</h5><pre class="mono">${esc(conflict.ours) === "" ? "—" : esc(conflict.ours)}</pre></div>` +
-        `<div><h5>Nouveau commun</h5><pre class="mono">${esc(conflict.theirs) === "" ? "—" : esc(conflict.theirs)}</pre></div>` +
+        `<div><h5>Nouvelle version commune</h5><pre class="mono">${esc(conflict.theirs) === "" ? "—" : esc(conflict.theirs)}</pre></div>` +
         `</div>${canApply ? hunkChoiceHtml(index) : ""}</li>`
       );
     })
     .join("");
   return (
-    `<p role="status">${dsBadge(`${plural(result.conflicts.length, "conflit")}`, "warning")} ` +
-    `Les blocs en conflit apparaissent dans l’aperçu.</p>` +
+    `<p role="status">${dsBadge(`${plural(result.conflicts.length, "point")} à trancher`, "warning")} ` +
+    `Ces points sont signalés dans l’aperçu.</p>` +
     `<ol class="library-merge-conflicts">${items}</ol>`
   );
 }
@@ -152,12 +152,11 @@ function previewHtml(result: LibraryMergeResult): string {
     .map((line, index) => {
       const marker = markers.get(index + 1);
       if (marker !== undefined) {
-        return `<span class="library-merge-marker" tabindex="-1" id="library-merge-conflict-${marker}">${esc(line)}</span>`;
+        return `<span class="library-merge-marker" tabindex="-1" id="library-merge-conflict-${marker}">▼ point ${marker} à trancher</span>`;
       }
       const trimmed = line.trimStart();
-      if (trimmed.startsWith("=======") || trimmed.startsWith(">>>>>>>")) {
-        return `<span class="library-merge-marker">${esc(line)}</span>`;
-      }
+      if (trimmed.startsWith("=======")) return `<span class="library-merge-marker">— ci-dessus : ma version · ci-dessous : version commune —</span>`;
+      if (trimmed.startsWith(">>>>>>>")) return `<span class="library-merge-marker">▲ fin du point à trancher</span>`;
       return esc(line);
     })
     .join("\n");
@@ -168,14 +167,14 @@ function previewHtml(result: LibraryMergeResult): string {
 export function libraryMergeHtml(data: LibraryMergeData, canApply = false): string {
   const { inputs, result } = data;
   return (
-    `<div class="library-merge-panes" role="group" aria-label="Trois volets : base commune, ma version, nouveau commun" data-merge-panes>` +
-    `${paneHtml("library-merge-base", "Base commune", "origine partagée", inputs.base)}` +
-    `${paneHtml("library-merge-ours", "Ma version", "override publié", inputs.ours)}` +
-    `${paneHtml("library-merge-theirs", "Nouveau commun", "commun mis à jour", inputs.theirs)}` +
+    `<div class="library-merge-panes" role="group" aria-label="Trois volets : version d'origine, ma version, nouvelle version commune" data-merge-panes>` +
+    `${paneHtml("library-merge-base", "Version d'origine", "ce dont ma version est partie", inputs.base)}` +
+    `${paneHtml("library-merge-ours", "Ma version", "ma copie personnalisée", inputs.ours)}` +
+    `${paneHtml("library-merge-theirs", "Nouvelle version commune", "la mise à jour du studio", inputs.theirs)}` +
     `</div>` +
     `<section aria-label="Aperçu du résultat" data-merge-preview><h3>Aperçu du résultat</h3>` +
     `${previewHtml(result)}</section>` +
-    `<section aria-label="Conflits"><h3>Conflits</h3>${conflictsHtml(result, canApply)}</section>`
+    `<section aria-label="Points à trancher"><h3>Points à trancher</h3>${conflictsHtml(result, canApply)}</section>`
   );
 }
 
@@ -184,18 +183,18 @@ function applyZoneHtml(content: string): string {
   return (
     `<section class="library-merge-apply" aria-label="Appliquer la fusion" data-merge-apply-zone>` +
     `<h3>Résultat à publier</h3>` +
-    `<p class="ds-list-sub">Changer un choix de bloc régénère le résultat. Le texte reste modifiable avant publication ; ` +
-    `le serveur valide le schéma du kind et n'écrit rien en cas d'erreur.</p>` +
+    `<p class="ds-list-sub">Changer un choix régénère le résultat. Le texte reste modifiable avant l'enregistrement ; ` +
+    `rien n'est écrit si le serveur le refuse. Les lignes commençant par &lt;&lt;&lt;&lt;&lt;&lt;&lt;, ======= ou &gt;&gt;&gt;&gt;&gt;&gt;&gt; marquent un point encore à trancher.</p>` +
     `<label for="library-merge-result">Résultat de la fusion (modifiable)</label>` +
     `<textarea id="library-merge-result" class="library-merge-result mono" rows="12" spellcheck="false" data-merge-result>${esc(content)}</textarea>` +
     `<p role="status" data-merge-remaining>${remainingConflicts(content)} conflit${sfx(remainingConflicts(content))} restant${sfx(remainingConflicts(content))}</p>` +
     `<p class="ds-list-sub" data-merge-validation>${esc(problem ?? "Prêt à publier.")}</p>` +
     `<div class="library-merge-actions">` +
-    `<button type="button" class="ds-btn ds-btn--primary ds-btn--sm" data-merge-publish${problem === null ? "" : " disabled"}>Publier le résultat</button>` +
-    `<button type="button" class="ds-btn ds-btn--sm" data-merge-keep>Garder mon override</button>` +
-    `<button type="button" class="ds-btn ds-btn--danger ds-btn--sm" data-merge-revert>Revenir au commun</button>` +
+    `<button type="button" class="ds-btn ds-btn--primary ds-btn--sm" data-merge-publish${problem === null ? "" : " disabled"}>Enregistrer la fusion</button>` +
+    `<button type="button" class="ds-btn ds-btn--sm" data-merge-keep>Garder ma version</button>` +
+    `<button type="button" class="ds-btn ds-btn--danger ds-btn--sm" data-merge-revert>Reprendre la version commune</button>` +
     `</div>` +
-    `<p class="ds-list-sub">Revenir au commun déprécie mon override ; il reste dans l'historique et la sauvegarde locale se restaure avec <code>library restore</code>.</p>` +
+    `<p class="ds-list-sub">Reprendre la version commune abandonne ma version personnalisée ; elle reste dans l'historique et la sauvegarde locale se restaure avec <code>library restore</code>.</p>` +
     `<p role="alert" data-merge-msg></p></section>`
   );
 }
@@ -204,8 +203,8 @@ function applyZoneHtml(content: string): string {
 export function libraryMergeSectionHtml(merge: LibraryMergeData, canApply = false): string {
   const head =
     `<section class="ds-panel library-merge" aria-labelledby="library-merge-title">` +
-    `<header><h2 id="library-merge-title">Comparaison trois volets</h2></header><div class="body">` +
-    `<p class="ds-list-sub">Base commune (origine), ma version (override), nouveau commun — puis aperçu du résultat. ` +
+    `<header><h2 id="library-merge-title">Fusionner ma version avec la mise à jour</h2></header><div class="body">` +
+    `<p class="ds-list-sub">Version d'origine, ma version, nouvelle version commune — puis aperçu du résultat. ` +
     `Astuce clavier : Tab pour entrer dans un volet, flèches ← → pour passer d'un volet à l'autre.</p>`;
   return `${head}${libraryMergeHtml(merge, canApply)}${canApply ? applyZoneHtml(merge.result.content) : ""}</div></section>`;
 }
@@ -215,9 +214,9 @@ export function libraryMergeSectionHtml(merge: LibraryMergeData, canApply = fals
 /* ------------------------------------------------------------------ */
 
 const CONFIRMATIONS: Record<LibraryMergeChoiceInput["choice"], string> = {
-  merge: "Publier ce résultat comme nouvelle version de mon override ?",
-  keep_override: "Garder mon override tel quel et le rattacher au nouveau commun ?",
-  revert_to_common: "Revenir au commun ? Mon override sera déprécié ; l'historique est conservé.",
+  merge: "Enregistrer ce résultat comme nouvelle version de ma copie ?",
+  keep_override: "Garder ma version telle quelle et la rattacher à la nouvelle version commune ?",
+  revert_to_common: "Reprendre la version commune ? Ma version personnalisée sera abandonnée ; l'historique est conservé.",
 };
 
 function bindApplyZone(

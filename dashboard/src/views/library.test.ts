@@ -96,10 +96,10 @@ describe("libraryRootHtml (page #/library)", () => {
     }
     expect(html).toContain("Règles");
     expect(html).toContain("Compétences");
-    expect(html).toContain("Définitions d'agents");
-    expect(html).toContain("Flux de travail");
-    expect(html).toContain("Profils de modèles");
-    expect(html).toContain("Hooks");
+    expect(html).toContain("Profils d'agent");
+    expect(html).toContain("Méthodes");
+    expect(html).toContain("Profils de modèle");
+    expect(html).toContain("Automatismes");
   });
 
   it("chaque catégorie ouvre sa liste via une route stable", () => {
@@ -119,7 +119,7 @@ describe("libraryRootHtml (page #/library)", () => {
   });
 
   it("titre la page en français", () => {
-    expect(html).toContain("<h1>Bibliothèque</h1>");
+    expect(html).toContain("<h1>Savoir-faire</h1>");
   });
 });
 
@@ -128,9 +128,9 @@ describe("libraryTabsHtml", () => {
     const html = libraryTabsHtml("workflows");
     expect(html).toContain(">Règles<");
     expect(html).toContain(">Compétences<");
-    expect(html).toContain(">Définitions d'agents<");
-    expect(html).toContain(">Flux de travail<");
-    expect(html).toContain(">Profils de modèles<");
+    expect(html).toContain(">Profils d'agent<");
+    expect(html).toContain(">Méthodes<");
+    expect(html).toContain(">Profils de modèle<");
     expect(html).toContain('href="#/library/workflows"');
     expect(html).toMatch(/class="tab active" href="#\/library\/workflows"/);
     expect(html).toContain('aria-current="page"');
@@ -141,9 +141,9 @@ describe("vocabulaire français (présentation seule)", () => {
   it("ne traduit jamais les valeurs de contrat", () => {
     expect(kindFr("rule").kind).toBe("rule");
     expect(kindFr("agent_definition").slug).toBe("agent-definitions");
-    expect(scopeLabel("studio")).toBe("Studio");
-    expect(scopeLabel("project")).toBe("Projet");
-    expect(scopeLabel("user")).toBe("Utilisateur");
+    expect(scopeLabel("studio")).toBe("Pour tout le studio");
+    expect(scopeLabel("project")).toBe("Pour ce projet");
+    expect(scopeLabel("user")).toBe("Pour moi");
     expect(statusLabelFr("draft")).toBe("Brouillon");
     expect(statusLabelFr("active")).toBe("Actif");
     expect(statusLabelFr("deprecated")).toBe("Déprécié");
@@ -198,8 +198,8 @@ describe("libraryKindPageHtml (liste #/library/<kind>)", () => {
   it("affiche l'en-tête FR, la création et la barre de recherche locale", () => {
     const html = libraryKindPageHtml("rule", all, blank);
     expect(html).toContain("<h1>Règles</h1>");
-    expect(html).toContain("Créer un élément");
-    expect(html).toContain("Administration / Bibliothèque");
+    expect(html).toContain("Créer");
+    expect(html).toContain("Administration / Savoir-faire");
     expect(html).toContain('role="search"');
     expect(html).toContain("Rechercher par clé stable");
     expect(html).toContain("2 éléments affichés sur 2 chargés");
@@ -209,7 +209,7 @@ describe("libraryKindPageHtml (liste #/library/<kind>)", () => {
   it("présente une liste documentaire : clé stable, portée, état, version active", () => {
     const html = libraryKindPageHtml("rule", all, blank);
     expect(html).toContain("coding-standard");
-    expect(html).toContain("Studio");
+    expect(html).toContain("Pour tout le studio");
     expect(html).toContain("Actif");
     expect(html).toContain("Version active : v2");
     expect(html).toContain("Brouillon");
@@ -369,7 +369,7 @@ describe("libraryDetailHtml (#/library/<kind>/<id>)", () => {
 
   it("affiche portée, état et version active en badges avec libellés", () => {
     const html = libraryDetailHtml(resource({}), versions, [], []);
-    expect(html).toContain("Studio");
+    expect(html).toContain("Pour tout le studio");
     expect(html).toContain("Actif");
     expect(html).toContain("Version active : v2");
     expect(html).toContain("← Retour aux règles");
@@ -655,5 +655,34 @@ describe("transverse UI-7", () => {
     expect(css).toContain("grid-template-columns: 1fr");
     expect(css).not.toContain("overflow-x: auto");
     expect(css).toContain("min-width: 200px");
+  });
+});
+
+describe("Savoir-faire : création en deux temps, titres lisibles, sans UUID", () => {
+  it("le bouton Créer de la page d'accueil ouvre d'abord le choix de la famille (6 familles)", () => {
+    const html = libraryRootHtml();
+    expect(html).toContain('id="library-new"');
+    expect(html).toContain("Que voulez-vous créer ?");
+    expect(html.match(/data-create-family="/g)).toHaveLength(6);
+    expect(html).toContain('data-create-family="hooks"');
+  });
+
+  it("affiche le titre lisible, la clé stable en second plan, et le retrouve par la recherche", () => {
+    const contents = new Map([["11111111-1111-4111-8111-111111111111", { title: "Style de code", summary: null }]]);
+    const html = resourcesTableHtml([resource({})], contents);
+    expect(html).toContain("Style de code");
+    expect(html).toContain("Identifiant : <code");
+    const state: LibraryListState = { query: "style de", scope: "all", status: "all" };
+    expect(filterLibraryResources([resource({})], state, contents)).toHaveLength(1);
+    expect(filterLibraryResources([resource({})], state)).toHaveLength(0);
+  });
+
+  it("choisit le projet par son nom, sans champ d'identifiant", () => {
+    const html = createFormFieldsHtml("rule", true, [{ id: "22222222-2222-4222-8222-222222222222", name: "Atelier" }]);
+    expect(html).toContain('<select name="project_id">');
+    expect(html).toContain(">Atelier</option>");
+    expect(html).not.toContain('placeholder="uuid"');
+    expect(libraryDetailHtml(resource({}), [], [], [], true, null, [{ id: "p", name: "Atelier" }])).toContain('name="lock_project_id"');
+    expect(libraryDetailHtml(resource({}), [], [], [])).not.toContain('placeholder="uuid"');
   });
 });
