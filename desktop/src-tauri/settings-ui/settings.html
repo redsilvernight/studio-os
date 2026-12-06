@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réglages — Studi’OS Desktop</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main class="page" aria-labelledby="titre">
+  <h1 id="titre">Réglages</h1>
+  <p class="sub">L’application bureau : notifications, zone de notification et démarrage.</p>
+
+  <div id="erreur" class="ban er" role="status" hidden>
+    <div><b>Les réglages n’ont pas pu être chargés</b><span id="erreur-detail"></span>
+      <div class="btns"><button id="reessayer" class="btn" type="button">Réessayer</button></div>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="t-notif" aria-busy="true" id="carte-notif">
+    <h2 id="t-notif">Notifications</h2>
+    <p class="hint">Être prévenu des demandes de validation, même quand la fenêtre est fermée.</p>
+    <div id="lignes-kinds"><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div></div>
+  </section>
+
+  <section class="card" aria-labelledby="t-app" aria-busy="true" id="carte-app">
+    <h2 id="t-app">Application</h2>
+    <div id="lignes-app"><div class="sk" style="width:70%"></div></div>
+  </section>
+</main>
+<script src="settings.js"></script>
+</body>
+</html>

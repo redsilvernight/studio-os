@@ -52,6 +52,7 @@ from studio_client.daemon.launch_settings_bridge import (
     load_machine_policy,
 )
 from studio_client.daemon.library_events import CURSOR_FILE_NAME, LibraryEventWatcher
+from studio_client.daemon.presence import ReviewQueueWatcher, snapshot_path
 from studio_client.daemon.project_projections import (
     RepoTarget,
     _fetch_bundle,
@@ -334,6 +335,7 @@ class DaemonRuntime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._watchers: list[PollingWatcher] = []
         self._library_watcher: LibraryEventWatcher | None = None
+        self._presence_watcher: ReviewQueueWatcher | None = None
         self._workspace_watches: WorkspaceWatchSet | None = None
         self._workspace_inputs: list[WorkspaceWatchLike] = []
         self._git_watch_inputs: list[GitWatchConfig] = list(config.git_watches)
@@ -381,6 +383,8 @@ class DaemonRuntime:
             self._heartbeat.request_stop()
         if self._library_watcher is not None:
             self._library_watcher.request_stop()
+        if self._presence_watcher is not None:
+            self._presence_watcher.request_stop()
         for watcher in self._watchers:
             watcher.request_stop()
         if self._workspace_watches is not None:
@@ -615,9 +619,18 @@ class DaemonRuntime:
                 if self._stop_requested:
                     library_watcher.request_stop()
 
+                presence_watcher = ReviewQueueWatcher(
+                    client,
+                    path=snapshot_path(self.data_root),
+                )
+                self._presence_watcher = presence_watcher
+                if self._stop_requested:
+                    presence_watcher.request_stop()
+
                 await asyncio.gather(
                     self._heartbeat.run(),
                     library_watcher.run(),
+                    presence_watcher.run(),
                     self._workspace_sync_loop(),
                     *(watcher.run() for watcher in self._watchers),
                     *([usage_loop.run()] if usage_loop is not None else []),
@@ -635,6 +648,7 @@ class DaemonRuntime:
             self._store = None
             self._replayer = None
             self._library_watcher = None
+            self._presence_watcher = None
             self._stop_event = None
             self._loop = None
             self._lock.release()
