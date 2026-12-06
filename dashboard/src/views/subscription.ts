@@ -129,7 +129,7 @@ export function subscriptionHtml(
 ): string {
   const studio = getActiveStudio();
   const header = settingsPageHeader(
-    "Abonnement",
+    initialTab === "usage" ? "Usage" : "Abonnement",
     "Formule, facturation et consommation du studio actif.",
     initialTab === "usage" ? "usage" : "subscription",
   );

@@ -11,6 +11,7 @@
 import { sfx } from "../format";
 import { getPlatform, type Platform } from "../platform";
 import { dsBadge, dsEmptyState, dsPageHeader, dsStateHtml } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 import type { WorkspaceStatus, IdentityView } from "../platform/generated/local-contracts.generated";
 import { getWorkspaceConfig, listWorkspaces, workspaceErrorMessage } from "../workspaces/api";
 import {
@@ -84,7 +85,7 @@ export interface IntegrationsView {
 }
 
 function header(): string {
-  return `<p class="ds-hero-eyebrow">Réglages / Moteurs IA</p>` + dsPageHeader("Intégrations IA", DESCRIPTION) + configTabsHtml("integrations");
+  return settingsTabsHtml("engines") + dsPageHeader("Intégrations IA", DESCRIPTION) + configTabsHtml("integrations");
 }
 
 export function integrationsWebHtml(): string {

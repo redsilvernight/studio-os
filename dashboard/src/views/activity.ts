@@ -519,7 +519,7 @@ function claimsPanelHtml(
   const form =
     `<details class="activity-claim-form" data-activity-claim-form${state.formOpen ? " open" : ""}>` +
     `<summary class="ds-btn ds-btn--sm">Occuper un fichier</summary>` +
-    `<form data-activity-claim-create>` +
+    `<form data-activity-claim-create novalidate>` +
     dsField(
       "activity-claim-path",
       "Fichier ou dossier",
@@ -854,6 +854,7 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
     };
   };
 
+  let claimConfirming = false;
   const submitClaim = async (form: HTMLFormElement): Promise<void> => {
     syncDraft(form);
     const error = form.querySelector<HTMLElement>("[data-activity-claim-error]");
@@ -868,11 +869,15 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
     }
     const hours = Number(state.draft.hours);
     const ttlSeconds = Math.round((Number.isFinite(hours) && hours > 0 ? hours : 1) * 3600);
-    if (submit !== null) submit.disabled = true; // avant la confirmation : un double clic n'empile pas deux modales
-    if (!(await confirmDs(`Occuper « ${path} » pendant ${formatDuration(ttlSeconds)} ?`, { title: "Occuper un fichier", confirmLabel: "Occuper" }))) {
-      if (submit !== null) submit.disabled = false;
+    if (claimConfirming) return; // un double clic n'empile pas deux modales (le focus reste sur le bouton)
+    claimConfirming = true;
+    const confirmedClaim = await confirmDs(`Occuper « ${path} » pendant ${formatDuration(ttlSeconds)} ?`, { title: "Occuper un fichier", confirmLabel: "Occuper" });
+    claimConfirming = false;
+    if (!confirmedClaim) {
+      if (submit?.isConnected === true && document.activeElement === document.body) submit.focus();
       return;
     }
+    if (submit !== null) submit.disabled = true;
     try {
       await createClaim(ctx.client, {
         project_id: ctx.projectId,
@@ -903,7 +908,11 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
     releasing.add(claimId); // un double clic n'empile pas deux modales
     const confirmed = await confirmDs(releaseClaimConfirmText(claim));
     releasing.delete(claimId);
-    if (!confirmed) return;
+    if (!confirmed) {
+      const trigger = root.querySelector<HTMLElement>(`[data-release-claim="${CSS.escape(claimId)}"]`);
+      if (trigger !== null && document.activeElement === document.body) trigger.focus();
+      return;
+    }
     try {
       await releaseClaim(ctx.client, claimId);
     } catch (error) {

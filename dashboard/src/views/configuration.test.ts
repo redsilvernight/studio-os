@@ -252,7 +252,7 @@ describe("runtimesPageHtml (rendu)", () => {
   it("rend une page Configuration française, sans table SQL, avec lien Inspecteur", () => {
     const html = runtimesPageHtml([runtime()]);
     expect(html).toContain("Réglages");
-    expect(html).toContain("Réglages / Moteurs IA");
+    expect(html).toContain('aria-label="Réglages"');
     expect(html).toContain("Moteurs IA enregistrés");
     expect(html).toContain("réglage qui permet d'exécuter un modèle");
     expect(html).toContain("#/reglages/avance/inspecteur");

@@ -54,6 +54,7 @@ import {
 } from "../machinesApi";
 import { listRuntimes, type RuntimeRegistration } from "../runtimesApi";
 import { showCapacityLimit } from "./systemStates";
+import { settingsTabsHtml } from "./settings";
 import {
   dsBadge,
   dsDrawerHtml,
@@ -90,7 +91,7 @@ async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 export function machinesLoadingHtml(): string {
   return (
     `<div class="machines">` +
-    `<p class="ds-hero-eyebrow">Réglages / Postes</p>` +
+    `${settingsTabsHtml("machines")}` +
     `${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
     `${dsSkeleton(4)}</div>`
   );
@@ -375,7 +376,7 @@ export interface MachinesPageData {
 
 export function machinesPageHtml(data: MachinesPageData): string {
   const header =
-    `<p class="ds-hero-eyebrow">Réglages / Postes</p>` +
+    `${settingsTabsHtml("machines")}` +
     dsPageHeader(
       UI_LABEL.machines,
       "Environnements enregistrés où le travail s'exécute — à distinguer des agents qui y travaillent.",
@@ -435,7 +436,7 @@ export function cardInfos(
 export async function renderMachines(root: HTMLElement, ctx: MachinesContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="machines"><p class="ds-hero-eyebrow">Réglages / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
+      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.")}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir vos postes.")}</div>`;
     return;
   }
@@ -470,7 +471,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
-      `<div class="machines"><p class="ds-hero-eyebrow">Réglages / Postes</p>${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
+      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Environnements enregistrés où le travail s'exécute.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
       `<div class="state error" role="alert">Impossible de charger les postes : ${esc(problems.join(" · "))}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);
