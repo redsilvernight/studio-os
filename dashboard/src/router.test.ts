@@ -83,6 +83,7 @@ describe("parseRoute", () => {
   it("parses the P12 Configuration routes", () => {
     expect(parseRoute("#/configuration")).toEqual({ name: "configRuntimes" });
     expect(parseRoute("#/configuration/runtimes")).toEqual({ name: "configRuntimes" });
+    expect(parseRoute("#/configuration/runtimes/nouveau")).toEqual({ name: "configRuntimes", create: true });
     expect(parseRoute("#/configuration/runtimes/rt1")).toEqual({ name: "configRuntime", id: "rt1" });
     expect(parseRoute("#/configuration/bindings")).toEqual({ name: "configBindings" });
     expect(parseRoute("#/configuration/application")).toEqual({ name: "configApplication" });

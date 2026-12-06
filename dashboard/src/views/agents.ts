@@ -159,11 +159,11 @@ export function agentIdentityNote(agent: Agent, all: Agent[]): string | null {
   const duplicates = agentDuplicateCount(agent, all);
   if (isLegacyAgentIdentity(agent)) {
     return duplicates > 0
-      ? `Ancienne identité · ${duplicates} autre${sfx(duplicates)} fiche${sfx(duplicates)} de ce modèle sur ce poste`
+      ? `Ancienne identité · ${duplicates} autre${sfx(duplicates)} fiche${sfx(duplicates)} de ce modèle sur cet appareil`
       : "Ancienne identité";
   }
   if (agentModelName(agent) === null && (agent.harness ?? "").trim() !== "") return "Modèle inconnu";
-  return duplicates > 0 ? `${duplicates} autre${sfx(duplicates)} fiche${sfx(duplicates)} de ce modèle sur ce poste` : null;
+  return duplicates > 0 ? `${duplicates} autre${sfx(duplicates)} fiche${sfx(duplicates)} de ce modèle sur cet appareil` : null;
 }
 
 /** Rôle déclaré (nature) : null quand non renseigné. */
@@ -915,7 +915,7 @@ export function agentEngineCardHtml(agent: Agent): string {
   push("Modèle", agent.model);
   push("Fournisseur", agent.provider);
   push("Outil IA", (agent.harness ?? "").trim() === "" && agentModelName(agent) !== null
-    ? "Tous les outils de ce poste — l'outil est attribué à chaque exécution"
+    ? "Tous les outils de cet appareil — l'outil est attribué à chaque exécution"
     : agent.harness);
   push("Appareil", machineLabel(agent.machine_id));
   const facts = rows.length === 0

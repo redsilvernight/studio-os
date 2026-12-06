@@ -200,7 +200,7 @@ async function renderRoute(
       await (await load(() => import("./views/library"))).renderLibraryDetail(staging, { client, authed }, route.kind, route.id);
       break;
     case "configRuntimes":
-      await (await load(() => import("./views/configuration"))).renderRuntimes(staging, { client, authed });
+      await (await load(() => import("./views/configuration"))).renderRuntimes(staging, { client, authed }, route.create === true);
       break;
     case "configRuntime":
       await (await load(() => import("./views/configuration"))).renderRuntimeDetail(staging, { client, authed }, route.id);

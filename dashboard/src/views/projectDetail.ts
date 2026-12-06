@@ -445,7 +445,7 @@ function coordinationItemHtml(item: CoordinationItem, projectId: string): string
 export function projectCoordinationHtml(items: CoordinationItem[] | null, projectId = ""): string {
   const body =
     items === null
-      ? `<p class="ds-list-sub" data-coordination-unavailable>À traiter indisponible : les signaux entre postes ne sont pas affichés.</p>`
+      ? `<p class="ds-list-sub" data-coordination-unavailable>À traiter indisponible : les signaux entre appareils ne sont pas affichés.</p>`
       : (() => {
           const pending = openItems(items);
           if (pending.length === 0) return `<p class="ds-list-sub">Rien à traiter.</p>`;

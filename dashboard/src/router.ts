@@ -27,7 +27,7 @@ export type Route =
   | { name: "vaultAtlas" }
   | { name: "library"; kind: LibraryKindSlug | null }
   | { name: "libraryDetail"; kind: LibraryKindSlug; id: string }
-  | { name: "configRuntimes" }
+  | { name: "configRuntimes"; create?: boolean }
   | { name: "configRuntime"; id: string }
   | { name: "configBindings" }
   | { name: "configProject"; tab: ProjectConfigTab }
@@ -116,6 +116,9 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "configuration") {
     if (parts.length === 1) return { name: "configRuntimes" };
     if (parts[1] === "runtimes" && parts.length === 2) return { name: "configRuntimes" };
+    if (parts[1] === "runtimes" && parts.length === 3 && parts[2] === "nouveau") {
+      return { name: "configRuntimes", create: true };
+    }
     if (parts[1] === "runtimes" && parts.length === 3 && parts[2] !== undefined) {
       return { name: "configRuntime", id: decode(parts[2]) };
     }

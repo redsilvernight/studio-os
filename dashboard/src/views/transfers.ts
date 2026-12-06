@@ -739,7 +739,7 @@ export function uploadModalBodyHtml(
     `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
-    `<button class="ds-btn" type="button" data-upload-retry hidden>Réessayer l'envoi</button>` +
+    `<button class="ds-btn" type="button" data-upload-retry hidden>Reprendre l'envoi</button>` +
     `<div data-upload-limit></div>` +
     `</form>`
   );
@@ -809,7 +809,7 @@ export function uploadPageBodyHtml(
     `<button class="ds-btn ds-btn--primary" hidden type="submit">Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
-    `<button class="ds-btn" type="button" data-upload-retry hidden>Réessayer l'envoi</button>` +
+    `<button class="ds-btn" type="button" data-upload-retry hidden>Reprendre l'envoi</button>` +
     `<div data-upload-limit></div>` +
     `</form>`
   );
@@ -1418,7 +1418,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           pending = { key, declared, file, resume };
         }
         const limited = setUploadLimit(form, error, ctx.client);
-        setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis réessayez.`);
+        setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
         if (progress !== null) progress.innerHTML = "";
         if (retry !== null) {
           retry.hidden = false;

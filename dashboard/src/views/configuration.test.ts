@@ -71,12 +71,17 @@ const binding = (overrides: Partial<RuntimeBinding> = {}): RuntimeBinding =>
   }) as RuntimeBinding;
 
 describe("configTabsHtml", () => {
+  it("ne répète pas « Moteurs IA » ni « Application », déjà dans la barre de Réglages", () => {
+    const html = configTabsHtml("runtimes");
+    expect(html).not.toContain(">Moteurs IA<");
+    expect(html).not.toContain(">Application<");
+    expect(html).not.toContain('href="#/reglages/application"');
+  });
+
   it("liste les domaines réels (Moteurs IA / Affectations / Projet) en français", () => {
     const html = configTabsHtml("bindings");
-    expect(html).toContain("#/reglages/moteurs");
     expect(html).toContain("#/reglages/moteurs/affectations");
     expect(html).toContain("#/reglages/avance/projet");
-    expect(html).toContain("Moteurs IA");
     expect(html).toContain("Affectations");
     expect(html).toContain("Projet");
     expect(html).toMatch(/class="tab active" href="#\/reglages\/moteurs\/affectations"/);

@@ -98,7 +98,7 @@ const OPEN_STATUSES: TaskStatus[] = ["in_progress", "blocked", "created"];
 
 export const TASK_SCOPES: { id: TasksScope; label: string; hint: string }[] = [
   { id: "all", label: "Toutes", hint: "Toutes les tâches actives, terminées sur demande." },
-  { id: "mine", label: "Mes tâches", hint: "Les tâches prises par vos postes, non terminées." },
+  { id: "mine", label: "Mes tâches", hint: "Les tâches prises par vos appareils, non terminées." },
   {
     id: "agent",
     label: "Prises par un agent",
@@ -479,7 +479,7 @@ export interface TasksPageData {
 
 function scopeEmptyState(data: TasksPageData): string {
   if (data.state.scope === "mine") {
-    return dsEmptyState("Aucune tâche prise par vos postes", "Prenez une tâche depuis sa fiche pour la retrouver ici.");
+    return dsEmptyState("Aucune tâche prise par vos appareils", "Prenez une tâche depuis sa fiche pour la retrouver ici.");
   }
   if (data.state.scope === "agent") {
     return dsEmptyState(

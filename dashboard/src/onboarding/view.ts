@@ -44,7 +44,7 @@ export function onboardingWebHtml(): string {
       "empty",
       {
         title: "Disponible dans Studi'OS Desktop",
-        message: "La configuration du poste se fait sur le poste, depuis l'application Studi'OS Desktop. Ce tableau de bord web reste autonome.",
+        message: "La configuration de l'appareil se fait sur l'appareil, depuis l'application Studi'OS Desktop. Ce tableau de bord web reste autonome.",
       },
     ) +
     `</section>`
@@ -94,10 +94,10 @@ function contextAside(session: SessionData, extra = ""): string {
   const rows = (label: string, value: string): string => `<div><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
   return (
     `<aside class="ds-card tool-context" aria-label="Contexte">` +
-    `<div><h2>Ce poste, à l'instant</h2><dl class="context-list">${rows("Serveur", server)}</dl></div>` +
+    `<div><h2>Cet appareil, à l'instant</h2><dl class="context-list">${rows("Serveur", server)}</dl></div>` +
     extra +
     `<div><h2>Sans serveur ?</h2><p>L'application démarre quand même. La suite attend un serveur joint.</p></div>` +
-    `<div><h2>Sur le web</h2><p>La configuration du poste se fait dans Studi'OS Desktop, pas ici.</p></div>` +
+    `<div><h2>Sur le web</h2><p>La configuration de l'appareil se fait dans Studi'OS Desktop, pas ici.</p></div>` +
     `</aside>`
   );
 }
@@ -163,12 +163,12 @@ async function probeServer(): Promise<{ ok: boolean; detail: string }> {
 
 async function readIdentity(platform: Platform): Promise<{ view: IdentityView | null; error: string | null }> {
   const answer = await platform.request("identity.get_view", {});
-  if (!answer.ok) return { view: null, error: "État du poste illisible." };
+  if (!answer.ok) return { view: null, error: "État de l'appareil illisible." };
   const view = answer.response.payload as unknown as IdentityView;
   const secret = view.secrets?.[0];
-  if (!secret) return { view, error: "État du poste illisible." };
+  if (!secret) return { view, error: "État de l'appareil illisible." };
   if (secret.status === "present") return { view, error: null };
-  if (secret.status === "absent") return { view, error: "Ce poste n'est pas encore enregistré." };
+  if (secret.status === "absent") return { view, error: "Cet appareil n'est pas encore enregistré." };
   return { view, error: "Le trousseau du système est indisponible." };
 }
 
@@ -331,7 +331,7 @@ async function paintConnexion(
     dsTechDetails(
       [
         { label: "Adresse appliquée", value: origin?.applied ?? "Non configurée", mono: true },
-        { label: "Adresse configurée", value: origin?.configured ?? "Valeur du poste", mono: true },
+        { label: "Adresse configurée", value: origin?.configured ?? "Valeur de l'appareil", mono: true },
         { label: "Redémarrage requis", value: origin?.restart_required === true ? "oui" : "non" },
       ],
       "Détails techniques — adresses et origine",
@@ -424,23 +424,23 @@ async function paintConnexion(
 export function enrollErrorMessage(error: LocalError): string {
   const reason = (error.details as Record<string, unknown> | undefined)?.["reason"];
   if (reason === "session_expired") return "Votre session a expiré : reconnectez-vous à l'étape « Connexion », puis réessayez.";
-  if (reason === "forbidden") return "Ce compte ne peut pas enregistrer de poste. Contactez l'administrateur de votre studio.";
+  if (reason === "forbidden") return "Ce compte ne peut pas enregistrer d'appareil. Contactez l'administrateur de votre studio.";
   if (reason === "server_unreachable") return "Serveur injoignable. Vérifiez votre connexion, puis réessayez.";
   if (reason === "credential_not_stored") {
-    return "Le poste a été créé sur le serveur mais son identifiant n'a pas pu être rangé dans le trousseau : révoquez-le depuis « Postes », puis réessayez.";
+    return "L'appareil a été créé sur le serveur mais son identifiant n'a pas pu être rangé dans le trousseau : révoquez-le depuis « Appareils », puis réessayez.";
   }
   if (error.code === "wrong_profile") {
     return "L'assistant local vise un autre serveur que votre session. Vérifiez l'adresse du serveur, redémarrez l'application puis réessayez.";
   }
-  if (error.code === "keyring_unavailable") return "Le trousseau du système est indisponible : le poste ne peut pas être enregistré.";
+  if (error.code === "keyring_unavailable") return "Le trousseau du système est indisponible : l'appareil ne peut pas être enregistré.";
   if (error.code === "capability_missing" || error.code === "not_supported") {
     return ENROLL_UPDATE_MESSAGE;
   }
-  return "L'enregistrement du poste a échoué. Réessayez dans quelques instants.";
+  return "L'enregistrement de l'appareil a échoué. Réessayez dans quelques instants.";
 }
 
 const ENROLL_UPDATE_MESSAGE =
-  "L'assistant local de cette version ne sait pas enregistrer le poste. Mettez l'application à jour ou demandez à un administrateur.";
+  "L'assistant local de cette version ne sait pas enregistrer l'appareil. Mettez l'application à jour ou demandez à un administrateur.";
 
 export { daemonGrantsEnroll };
 
@@ -459,9 +459,9 @@ function defaultMachineName(view: IdentityView | null): string {
 
 /** `null` = nom acceptable ; sinon le message de refus, borné comme le serveur. */
 function machineNameRefusal(name: string): string | null {
-  if (!name) return "Indiquez un nom pour ce poste.";
+  if (!name) return "Indiquez un nom pour cet appareil.";
   if (name.length > MAX_MACHINE_NAME) {
-    return `Le nom du poste est limité à ${MAX_MACHINE_NAME} caractères.`;
+    return `Le nom de l'appareil est limité à ${MAX_MACHINE_NAME} caractères.`;
   }
   return null;
 }
@@ -507,7 +507,7 @@ function machineChoiceHtml(machines: AdoptableMachine[]): string {
     .join("");
   return (
     `<fieldset class="ds-fieldset" data-testid="enroll-machine-choice">` +
-    `<legend>Ce poste est-il déjà enregistré ?</legend>` +
+    `<legend>Cet appareil est-il déjà enregistré ?</legend>` +
     `<p class="settings-intro">Une machine non révoquée de votre compte existe déjà : reprenez-la pour conserver son identifiant, ou créez une nouvelle machine.</p>` +
     `<label class="ds-radio"><input type="radio" name="enroll-mode" value="new" checked />` +
     `<span>Créer une nouvelle machine</span></label>` +
@@ -542,17 +542,17 @@ async function paintVerification(
       ? `<p class="settings-intro" data-testid="enroll-unavailable">${esc(ENROLL_UPDATE_MESSAGE)}</p>`
       : ""
     : authed
-      ? `<label class="settings-field">Nom de ce poste` +
+      ? `<label class="settings-field">Nom de cet appareil` +
         `<input id="enroll-machine-name" name="machine_name" type="text" autocomplete="off" maxlength="${MAX_MACHINE_NAME}" value="${esc(defaultMachineName(view))}" /></label>` +
         machineChoiceHtml(machines) +
-        `<div class="settings-actions" data-testid="enroll-machine"><button class="ds-btn ds-btn--primary" type="button" data-action="enroll">Enregistrer ce poste</button></div>`
-      : `<p class="settings-intro" data-testid="enroll-needs-login">Connectez-vous à l'étape « Connexion » pour enregistrer ce poste.</p>`;
+        `<div class="settings-actions" data-testid="enroll-machine"><button class="ds-btn ds-btn--primary" type="button" data-action="enroll">Enregistrer cet appareil</button></div>`
+      : `<p class="settings-intro" data-testid="enroll-needs-login">Connectez-vous à l'étape « Connexion » pour enregistrer cet appareil.</p>`;
   const body =
     errorHtml(session.error) +
     noticeHtml(session.notice) +
     `<dl class="settings-rows">` +
     `<div class="settings-row"><dt>Assistant local</dt><dd>${esc(daemonText)}</dd></div>` +
-    `<div class="settings-row"><dt>Ce poste</dt><dd>${esc(error ?? "Reconnu — prêt à travailler.")}</dd></div>` +
+    `<div class="settings-row"><dt>Cet appareil</dt><dd>${esc(error ?? "Reconnu — prêt à travailler.")}</dd></div>` +
     `</dl>` +
     enrollHtml +
     (machineReady || canEnroll
@@ -596,7 +596,7 @@ async function paintVerification(
         } else if (answer.ok) {
           const outcome = (answer.response.payload as { outcome?: string }).outcome;
           session.error = null;
-          session.notice = outcome === "already_enrolled" ? "Ce poste était déjà enregistré." : "Poste enregistré.";
+          session.notice = outcome === "already_enrolled" ? "Cet appareil était déjà enregistré." : "Appareil enregistré.";
         } else {
           session.error = enrollErrorMessage(answer.error);
         }
@@ -840,7 +840,7 @@ async function paintFinal(
   const machine = (await readIdentity(platform)).error === null ? "Reconnu" : "À vérifier";
   const rows: Array<[string, string]> = [
     ["Studio", session.state.studioName ?? "Aucun studio choisi"],
-    ["Ce poste", machine],
+    ["Cet appareil", machine],
     ["Serveur Studi'OS", serverOk ? "Connecté" : "Injoignable (réessayez ou modifiez l'adresse)"],
   ];
   const body =
@@ -886,7 +886,7 @@ async function paintTermine(
     session,
     step,
     "termine",
-    `<p class="settings-notice" role="status">Votre poste est prêt. Les dossiers se configurent depuis « Dossiers du projet », sans obligation.</p>` +
+    `<p class="settings-notice" role="status">Votre appareil est prêt. Les dossiers se configurent depuis « Dossiers du projet », sans obligation.</p>` +
       `<div class="settings-actions"><a class="ds-btn ds-btn--primary" href="#/">Ouvrir le tableau de bord</a> ` +
       `<a class="ds-btn" href="#/reglages/dossiers">Aller aux espaces de travail</a></div>`,
   );

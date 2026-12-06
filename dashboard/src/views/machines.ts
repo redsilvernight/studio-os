@@ -97,7 +97,7 @@ export function machinesLoadingHtml(): string {
   return (
     `<div class="machines">` +
     `${settingsTabsHtml("machines")}` +
-    `${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.")}` +
+    `${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [ADD_DEVICE_ACTION])}` +
     `${dsSkeleton(4)}</div>`
   );
 }
@@ -222,10 +222,15 @@ export function machinesListHtml(rows: MachineRow[], infos: Map<string, MachineC
   );
 }
 
+/** Un appareil s'ajoute en installant l'application : la page Application la propose au téléchargement. */
+const INSTALL_APP_HREF = "#/reglages/application";
+const ADD_DEVICE_ACTION = { label: "Ajouter un appareil", href: INSTALL_APP_HREF, variant: "primary" as const };
+
 export function machinesEmptyHtml(): string {
   return dsEmptyState(
     "Aucun appareil pour l'instant",
     "Installez l'application Studi'OS sur un ordinateur : il apparaît ici dès sa première connexion.",
+    { label: "Télécharger l'application", href: INSTALL_APP_HREF },
   );
 }
 
@@ -406,6 +411,7 @@ export function machinesPageHtml(data: MachinesPageData): string {
       UI_LABEL.machines,
       "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.",
       [
+        ADD_DEVICE_ACTION,
         { label: "Revoir l'appareil sans activité", id: "machines-review" },
         { label: UI_LABEL.refresh, id: "machines-reload" },
       ],
@@ -503,7 +509,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
-      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [{ label: UI_LABEL.refresh, id: "machines-reload" }])}` +
+      `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [ADD_DEVICE_ACTION, { label: UI_LABEL.refresh, id: "machines-reload" }])}` +
       `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(problems.join(" · "))}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);

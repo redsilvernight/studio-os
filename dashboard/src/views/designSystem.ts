@@ -337,7 +337,7 @@ export function designSystemHtml(): string {
     ])}
     ${lot1Demo()}
     ${demoCard("Thèmes", "Le même jeu de tokens, deux rendus : clair et sombre, côte à côte.", [
-      demoSection("Les deux thèmes", "Les panneaux ci-dessous forcent leur thème : la comparaison ne dépend pas du thème actif sur le poste. Le sélecteur de la barre latérale choisit « Système », « Clair » ou « Sombre » pour toute la page.", themePreviews()),
+      demoSection("Les deux thèmes", "Les panneaux ci-dessous forcent leur thème : la comparaison ne dépend pas du thème actif sur l'appareil. Le sélecteur de la barre latérale choisit « Système », « Clair » ou « Sombre » pour toute la page.", themePreviews()),
     ])}
   </div>
   <aside class="ds-card tool-context" aria-label="Notices, progression et dialogues">

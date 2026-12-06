@@ -213,7 +213,7 @@ describe("A5 — enregistrement du poste sans admin (DEC-0130)", () => {
     expect(enrolls).toHaveLength(1);
     expect(enrolls[0]!.payload).toMatchObject({ profile: PROFILE, human_session: "session-token", replace_existing: false });
     expect(String(enrolls[0]!.payload["machine_name"])).toContain("Studi'OS Desktop");
-    expect(root.querySelector("[data-testid=onboarding-notice]")?.textContent).toContain("Poste enregistré.");
+    expect(root.querySelector("[data-testid=onboarding-notice]")?.textContent).toContain("Appareil enregistré.");
     expect(root.querySelector<HTMLButtonElement>("[data-action=next]")!.disabled).toBe(false);
     expect(root.innerHTML).not.toContain("session-token");
   });
@@ -322,11 +322,11 @@ describe("A5 — enregistrement du poste sans admin (DEC-0130)", () => {
 
   it.each([
     [{ code: "permission_denied", details: { reason: "session_expired" } }, "Votre session a expiré"],
-    [{ code: "permission_denied", details: { reason: "forbidden" } }, "ne peut pas enregistrer de poste"],
+    [{ code: "permission_denied", details: { reason: "forbidden" } }, "ne peut pas enregistrer d'appareil"],
     [{ code: "internal_error", details: { reason: "server_unreachable" } }, "Serveur injoignable"],
-    [{ code: "keyring_unavailable", details: { reason: "credential_not_stored" } }, "révoquez-le depuis « Postes »"],
+    [{ code: "keyring_unavailable", details: { reason: "credential_not_stored" } }, "révoquez-le depuis « Appareils »"],
     [{ code: "wrong_profile", details: {} }, "vise un autre serveur"],
-    [{ code: "capability_missing", details: {} }, "ne sait pas enregistrer le poste"],
+    [{ code: "capability_missing", details: {} }, "ne sait pas enregistrer l'appareil"],
   ])("refus %o : message fixe", async (error, expected) => {
     const { platform } = enrollingDesktop({
       status: () => "absent",

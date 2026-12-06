@@ -137,7 +137,7 @@ export function workspaceErrorMessage(error: LocalError | null | undefined): str
     case "not_supported":
       return "Cette fonction n'est disponible que dans Studi'OS Desktop.";
     case "workspace_config_missing":
-      return "Aucun dossier n'est encore associé sur ce poste.";
+      return "Aucun dossier n'est encore associé sur cet appareil.";
     case "workspace_inaccessible":
       return "Le dossier est inaccessible. Vérifiez son emplacement et vos droits.";
     case "workspace_moved":

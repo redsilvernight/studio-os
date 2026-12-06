@@ -557,8 +557,8 @@ describe("identité par modèle et par poste (DEC-0225)", () => {
     expect(isLegacyAgentIdentity(legacy)).toBe(true);
     expect(isLegacyAgentIdentity(canonical)).toBe(true);
     const all = [canonical, legacy, otherPc];
-    expect(agentIdentityNote(legacy, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur ce poste");
-    expect(agentIdentityNote(canonical, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur ce poste");
+    expect(agentIdentityNote(legacy, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur cet appareil");
+    expect(agentIdentityNote(canonical, all)).toBe("Ancienne identité · 1 autre fiche de ce modèle sur cet appareil");
     expect(agentIdentityNote(otherPc, all)).toBe("Ancienne identité");
   });
 

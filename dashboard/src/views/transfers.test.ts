@@ -419,6 +419,7 @@ describe("uploadModalBodyHtml", () => {
 
   it("reprise : réessai prévu, brouillon restauré", () => {
     expect(html).toContain("data-upload-retry");
+    expect(html).toContain("Reprendre l'envoi");
     const draft: UploadDraft = {
       recipientId: RECIPIENT_ID,
       projectId: PROJECT_ID,

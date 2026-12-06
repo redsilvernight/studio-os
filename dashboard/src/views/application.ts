@@ -33,7 +33,6 @@ import type { ConnectionSnapshot } from "../connection";
 import { esc } from "../ui";
 import { dsEmptyState, dsPageHeader } from "../ds/ds";
 import { settingsTabsHtml } from "./settings";
-import { configTabsHtml } from "./configuration";
 import { originRefusalMessage } from "../originRefusal";
 import { loadOnboardingState, saveOnboardingState } from "../onboarding/state";
 import { stepById } from "../onboarding/steps";
@@ -243,7 +242,7 @@ function legacyOutboxHtml(section: DesktopSection): string {
     row("État", esc(outbox.exists ? "Présente" : "Absente")) +
     row(UI_LABEL.content, esc(outbox.has_queued_work ? "Travail en attente" : "Vide")) +
     row("Détail par table", esc(counts)) +
-    `</dl><p class="settings-intro">Cette file date d'avant l'identité de ce poste. Elle est en lecture seule.</p></div>`
+    `</dl><p class="settings-intro">Cette file date d'avant l'identité de cet appareil. Elle est en lecture seule.</p></div>`
   );
 }
 
@@ -364,7 +363,7 @@ export function applicationPageHtml(
   form: ApplicationFormState = {},
   diag: DesktopDiagnostics | null = null,
 ): string {
-  const head = `${settingsTabsHtml("application")}${dsPageHeader(UI_LABEL.configuration, DESCRIPTION)}${configTabsHtml("application")}`;
+  const head = `${settingsTabsHtml("application")}${dsPageHeader(UI_LABEL.configuration, DESCRIPTION)}`;
   let body: string;
   if (mode === "desktop") {
     body =

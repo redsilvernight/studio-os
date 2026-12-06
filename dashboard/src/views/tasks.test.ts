@@ -458,7 +458,7 @@ describe("tasksPageHtml nominal", () => {
   });
 
   it("vides propres à chaque filtre", () => {
-    expect(tasksPageHtml(pageData({ ...blank, scope: "mine" }, []))).toContain("Aucune tâche prise par vos postes");
+    expect(tasksPageHtml(pageData({ ...blank, scope: "mine" }, []))).toContain("Aucune tâche prise par vos appareils");
     expect(tasksPageHtml(pageData({ ...blank, scope: "agent" }, []))).toContain("Aucune tâche prise par un agent");
     expect(tasksPageHtml(pageData({ ...blank, scope: "abandoned" }, []))).toContain("Aucune tâche abandonnée");
     expect(tasksPageHtml(pageData(everything, []))).toContain("Aucune tâche");

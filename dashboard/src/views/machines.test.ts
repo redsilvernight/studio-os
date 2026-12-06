@@ -419,12 +419,18 @@ describe("rattachement à un poste", () => {
 });
 
 describe("empty / erreur partielle", () => {
-  it("l'état vide explique la machine sans CTA fictif", () => {
+  it("l'état vide propose de télécharger l'application (lien réel vers Application)", () => {
     const html = machinesEmptyHtml();
     expect(html).toContain("Aucun appareil pour l'instant");
     expect(html).toMatch(/application Studi.OS/);
-    expect(html).not.toContain("<a");
+    expect(html).toMatch(/<a [^>]*href="#\/reglages\/application"[^>]*>Télécharger l.application<\/a>/);
     expect(html).not.toContain("<button");
+  });
+
+  it("« Ajouter un appareil » est l'action principale de la page, liste vide ou non", () => {
+    for (const html of [machinesPageHtml(pageData()), machinesPageHtml(pageData({ rows: [] }))]) {
+      expect(html).toMatch(/<a class="ds-btn ds-btn--primary" href="#\/reglages\/application">Ajouter un appareil<\/a>/);
+    }
   });
 
   it("aucun résultat de filtre invite à ajuster, sans tout perdre", () => {
