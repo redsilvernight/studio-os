@@ -578,7 +578,7 @@ export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed
   ).join("");
   return (
     `${vaultModeNavHtml("library")}` +
-    `<p class="ds-hero-eyebrow">Réglages / Savoir-faire</p>` +
+    `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
     `${dsPageHeader(UI_LABEL.library, "Connaissances réutilisables : règles, compétences et réglages.", [{ label: "Créer un élément", href: "#/connaissances/savoir-faire/rules", variant: "primary" }, { label: "Notes", href: "#/connaissances/notes" }])}` +
     `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
     `<ul class="library-cats">${cards}</ul>${workProfilePackFormHtml()}`
@@ -755,7 +755,7 @@ export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResourc
   const fr = kindFr(kind);
   const visible = filterLibraryResources(resources, state);
   const header =
-    `<p class="ds-hero-eyebrow">Réglages / Savoir-faire</p>` +
+    `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
     dsPageHeader(fr.plural, fr.description, [{ label: "Créer un élément", id: "library-new", variant: "primary" }]);
   let body: string;
   if (resources.length === 0) {

@@ -1,5 +1,5 @@
 /**
- * « Quoi de neuf » — notes de version du Desktop (patch notes).
+ * « Quoi de neuf ? » — notes de version du Desktop (patch notes).
  *
  * Les notes sont embarquées dans l'application (module généré, aucun appel
  * réseau) et rédigées dans « desktop/release-notes/<version>.md ». Au démarrage,
@@ -150,7 +150,7 @@ export function renderNoteMarkdown(markdown: string): string {
   return html.join("");
 }
 
-function whatsNewModalHtml(entries: ReleaseNoteEntry[], title = "Quoi de neuf"): string {
+function whatsNewModalHtml(entries: ReleaseNoteEntry[], title = "Quoi de neuf ?"): string {
   const body = entries
     .map(
       (entry) =>
@@ -166,11 +166,11 @@ function whatsNewModalHtml(entries: ReleaseNoteEntry[], title = "Quoi de neuf"):
 }
 
 /**
- * Ouvre la fenêtre « Quoi de neuf ». Les notes sont rendues comme données
+ * Ouvre la fenêtre « Quoi de neuf ? ». Les notes sont rendues comme données
  * citées ; la fenêtre se ferme au clavier (Échap) et au bouton Fermer, et le
  * focus revient au déclencheur.
  */
-export function openWhatsNew(root: ParentNode, entries: ReleaseNoteEntry[], title = "Quoi de neuf"): HTMLElement | null {
+export function openWhatsNew(root: ParentNode, entries: ReleaseNoteEntry[], title = "Quoi de neuf ?"): HTMLElement | null {
   if (entries.length === 0) return null;
   const doc = (root instanceof Document ? root : root.ownerDocument) ?? document;
   let host = doc.getElementById(WHATS_NEW_HOST_ID);
@@ -197,7 +197,7 @@ export function whatsNewSectionHtml(notes: Record<string, string> = RELEASE_NOTE
     `<section class="settings-domain" data-testid="whats-new-section"><h2>Notes de version</h2>` +
     `<p class="settings-intro">Les nouveautés de chaque mise à jour, de la plus récente à la plus ancienne.</p>` +
     `<div class="settings-actions"><button class="ds-btn ds-btn--ghost" type="button" data-action="open-whats-new" ` +
-    `data-testid="open-whats-new">Ouvrir « Quoi de neuf » (${esc(latest.version)})</button></div>` +
+    `data-testid="open-whats-new">Ouvrir « Quoi de neuf ? » (${esc(latest.version)})</button></div>` +
     `<ul class="settings-refs" data-testid="whats-new-versions">${versions}</ul>` +
     `</section>`
   );

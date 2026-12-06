@@ -229,7 +229,7 @@ export function vaultListHtml(
   // explicite reste annoncé (l'arbre ne donne ni total ni filtre par type).
   const truncatedMsg = opts.truncated === true ? " — liste tronquée, affinez la recherche ou affichez la suite" : "";
   const hint = opts.searching && opts.total !== undefined
-    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total} résultat${sfx(opts.total)}${truncatedMsg} — recherche serveur</p>`
+    ? `<p class="ds-list-sub" role="status">${shown} sur ${opts.total}${truncatedMsg} — recherche serveur</p>`
     : `<p class="ds-list-sub" role="status">${shown}${truncatedMsg}${opts.hasMore === true ? " — suite disponible" : " — fin de la liste"}.</p>`;
   const typeHint = !opts.searching && opts.typeFiltered === true
     ? `<p class="ds-list-sub" role="status">Filtre de type appliqué aux notes chargées (l'arbre ne filtre pas par type) : affichez la suite pour en charger plus.</p>`
@@ -314,7 +314,7 @@ export function vaultPageHtml(
 ): string {
   const header = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) + vaultModeNavHtml("list");
   if (opts.error !== undefined) {
-    return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Vault indisponible.</strong>${esc(opts.error)}</div>`;
+    return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Notes indisponibles.</strong>${esc(opts.error)}</div>`;
   }
   return `${header}${vaultToolbarHtml(state, projects)}<div class="vault-split"><div>` +
     vaultListHtml(notes, {

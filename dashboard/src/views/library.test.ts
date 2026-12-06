@@ -206,7 +206,7 @@ describe("libraryKindPageHtml (liste #/connaissances/savoir-faire/<kind>)", () =
     const html = libraryKindPageHtml("rule", all, blank);
     expect(html).toContain("<h1>Règles</h1>");
     expect(html).toContain("Créer un élément");
-    expect(html).toContain("Réglages / Savoir-faire");
+    expect(html).toContain("Connaissances / Savoir-faire");
     expect(html).toContain('role="search"');
     expect(html).toContain("Rechercher par clé stable");
     expect(html).toContain("2 éléments affichés sur 2 chargés");

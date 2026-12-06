@@ -141,7 +141,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
 
   it("annonce les résultats et la troncature quand une recherche court", () => {
     const html = vaultPageHtml(blank, [], [summary()], { searching: true, truncated: true, total: 12 });
-    expect(html).toContain("12 résultats");
+    expect(html).toContain("sur 12");
     expect(html).toContain("liste tronquée");
     expect(html).toContain("recherche serveur");
   });
@@ -165,7 +165,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
       total: 112,
       hasMore: true,
     });
-    expect(searchMore).toContain("sur 112 résultats");
+    expect(searchMore).toContain("sur 112");
     expect(searchMore).toContain("Afficher la suite");
   });
 
@@ -191,7 +191,7 @@ describe("vaultPageHtml (page #/connaissances/notes)", () => {
 
   it("affiche l'échec de chargement sans laisser une liste vide silencieuse", () => {
     const html = vaultPageHtml(blank, [], [], { searching: false, error: "HTTP 503" });
-    expect(html).toContain("Vault indisponible.");
+    expect(html).toContain("Notes indisponibles.");
     expect(html).toContain("HTTP 503");
   });
 });

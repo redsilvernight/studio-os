@@ -89,11 +89,11 @@ describe("update check at start", () => {
     expect(target.installUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("le bandeau de compatibilité serveur ne masque pas l'installation détectée", async () => {
-    document.body.insertAdjacentHTML("beforeend", '<div id="client-update-banner">Autre version conseillée</div>');
+  it("annonce la version prête avec ses deux actions maquette", async () => {
     await checkUpdateAtStart(platform({ ok: true, status: { state: "available", current: "1", version: "2", notes: null } }));
-    expect(document.getElementById("client-update-banner")?.textContent).toBe("Autre version conseillée");
-    expect(banner().querySelector("button")?.textContent).toBe("Installer");
+    expect(banner().textContent).toContain("Une nouvelle version est prête (2).");
+    expect(banner().textContent).toContain("Installation en 1 minute");
+    expect(banner().querySelector('[data-testid="update-whats-new"]')?.textContent).toBe("Quoi de neuf ?");
   });
 });
 
@@ -134,7 +134,7 @@ describe("plus tard (report de session)", () => {
     // La prochaine réponse positive repart d'un état propre.
     await checkUpdateAtStart(available("3"));
     expect(banner().hidden).toBe(false);
-    expect(banner().querySelector("button")?.textContent).toBe("Installer");
+    expect(banner().querySelector("button")?.textContent).toBe("Installer et redémarrer");
   });
 
   it("dismissUpdateBanner sur une page sans bandeau ne fait rien", () => {

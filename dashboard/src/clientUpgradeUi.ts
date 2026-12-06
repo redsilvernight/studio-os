@@ -37,7 +37,7 @@ function upgradePanelHtml(info: UpgradeInfo, desktop: boolean): string {
       titleId: TITLE_ID,
       message: URGENT_COPY,
       primary: { label: desktop ? "Mettre à jour" : "Recharger la page", id: "client-upgrade-action" },
-      secondary: { label: "Voir ce qui change", id: "client-upgrade-whats-new" },
+      secondary: { label: "Quoi de neuf ?", id: "client-upgrade-whats-new" },
       testId: "client-upgrade-required-card",
       details: [{ label: "Réponse du serveur", value: upgradeRequiredText(info) }],
       detailsSummary: "Détails de la réponse",

@@ -52,7 +52,7 @@ export interface VaultAtlasContext {
 }
 
 const HEADER_TITLE = "Carte des notes";
-const HEADER_DESC = "Notes reliées entre elles. Cliquez une pastille pour la lire, ou cherchez par titre pour ouvrir une note sans toucher la caméra.";
+const HEADER_DESC = "Notes visibles, reliées entre elles. Cliquez une pastille pour la lire.";
 /** Statuts filtrables (superseded a sa propre bascule, archived n'est pas chargé). */
 const ATLAS_STATUSES: VaultNoteStatus[] = ["draft", "proposed", "validated"];
 /** Plafond de la liste clavier : au-delà, affiner par recherche ou filtres. */
@@ -217,7 +217,7 @@ export function atlasStatusLine(view: AtlasView, graph: AtlasGraph, selected: st
     : view.nodes.filter((n) => n.kind === "note").length;
   void selected;
   void graph;
-  const parts = [`${notes} note${sfx(notes)} visible${sfx(notes)}`];
+  const parts = [`${notes} note${sfx(notes)} visible${sfx(notes)}, reliée${sfx(notes)} entre elles. Cliquez une pastille pour la lire`];
   if (graph.truncated) parts.push("chargement plafonné, affinez par projet");
   return `${parts.join(" — ")}.`;
 }
@@ -501,7 +501,7 @@ export async function renderVaultAtlas(root: HTMLElement, ctx: VaultAtlasContext
       renderer?.destroy();
       renderer = null;
       root.innerHTML = header() +
-        `<div class="ds-notice ds-notice--danger" role="alert"><strong>Vault indisponible.</strong>${esc(describeError(error))}</div>`;
+        `<div class="ds-notice ds-notice--danger" role="alert"><strong>La carte est indisponible.</strong>${esc(describeError(error))}</div>`;
       return false;
     }
   };

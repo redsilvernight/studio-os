@@ -77,7 +77,7 @@ export function paintUpdateBanner(root: Document): void {
     ? `Version ${available} : téléchargement, vérification et installation en cours. L'application redémarrera automatiquement.`
     : phase === "restarting"
       ? `Version ${available} installée. Redémarrage de l'application nécessaire.`
-      : phase === "error" ? failure : `Une mise à jour de l'application est disponible (${available}).`;
+      : phase === "error" ? failure : `Une nouvelle version est prête (${available}). Installation en 1 minute, l'application redémarre ensuite.`;
   if (phase === "error") text.setAttribute("role", "alert");
   banner.append(text, " ");
   if (phase === "installing") {
@@ -92,7 +92,7 @@ export function paintUpdateBanner(root: Document): void {
   button.disabled = phase === "installing";
   button.textContent = phase === "installing" ? "Installation en cours…"
     : phase === "restarting" ? "Redémarrer l'application"
-      : phase === "error" ? "Réessayer l'installation" : "Installer";
+      : phase === "error" ? "Réessayer l'installation" : "Installer et redémarrer";
   button.addEventListener("click", () => {
     if (phase !== "restarting") {
       void install(root);
@@ -107,6 +107,17 @@ export function paintUpdateBanner(root: Document): void {
     });
   });
   banner.append(button);
+  if (phase === "available") {
+    const whatsNew = root.createElement("button");
+    whatsNew.type = "button";
+    whatsNew.className = "ds-btn ds-btn--ghost ds-btn--sm";
+    whatsNew.dataset.testid = "update-whats-new";
+    whatsNew.textContent = "Quoi de neuf ?";
+    whatsNew.addEventListener("click", () => {
+      void import("./releaseNotes").then((module) => module.openWhatsNew(document, module.allNotes()));
+    });
+    banner.append(" ", whatsNew);
+  }
   if (phase === "available" || phase === "error") {
     const later = root.createElement("button");
     later.type = "button";

@@ -25,7 +25,7 @@ describe("mise à jour requise (fiche 16)", () => {
     expect(overlay?.textContent).toContain("Cette version de Studi'OS n'est plus acceptée par le serveur.");
     // Web : recharger la page ; le libellé Desktop n'apparaît pas ici.
     expect(overlay?.textContent).toContain("Recharger la page");
-    expect(overlay?.textContent).toContain("Voir ce qui change");
+    expect(overlay?.textContent).toContain("Quoi de neuf ?");
     expect(overlay?.querySelector(".ds-statecard-dot")).not.toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("mise à jour requise sur Desktop", () => {
   it("propose toujours l'action Mettre à jour, jamais une impasse", () => {
     showClientUpgradeRequired(INFO, desktop());
     expect(action().textContent).toBe("Mettre à jour");
-    expect(document.querySelector("#client-upgrade-whats-new")?.textContent).toBe("Voir ce qui change");
+    expect(document.querySelector("#client-upgrade-whats-new")?.textContent).toBe("Quoi de neuf ?");
     expect(action().disabled).toBe(false);
   });
 
