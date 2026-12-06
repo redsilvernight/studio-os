@@ -8,7 +8,7 @@ import { applyAccountAction, listUserMemberships } from "../accountsApi";
 import type { DirectoryUser } from "../membersApi";
 import { parseRoute } from "../router";
 import { shellNavGroups } from "../shell";
-import { accountsRestrictedHtml, accountsTableHtml, membershipsHtml } from "./accounts";
+import { teamRestrictedHtml, accountsTableHtml, membershipsHtml } from "./accounts";
 
 const SELF = "aaaaaaaa-0000-4111-8111-000000000001";
 const OTHER = "bbbbbbbb-0000-4111-8111-000000000002";
@@ -34,8 +34,8 @@ describe("vue Comptes", () => {
   });
 
   it("explique la restriction admin sans rien lister", () => {
-    const html = accountsRestrictedHtml();
-    expect(html).toContain("réservée au rôle admin");
+    const html = teamRestrictedHtml();
+    expect(html).toContain("réservée aux administrateurs du studio");
     expect(html).not.toContain("<table");
   });
 

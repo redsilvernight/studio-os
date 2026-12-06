@@ -40,6 +40,7 @@ import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, s
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
+  activeStudioRole,
   getActiveStudio,
   selectStudio,
   setStudios,
@@ -157,7 +158,19 @@ async function renderRoute(
       await (await load(() => import("./views/machines"))).renderMachines(staging, { client, baseUrl, authed });
       break;
     case "accounts":
-      await (await load(() => import("./views/accounts"))).renderAccounts(staging, { client, authed });
+      await (await load(() => import("./views/accounts"))).renderAccounts(staging, { client, baseUrl, authed });
+      break;
+    case "account":
+      await (await load(() => import("./views/myAccount"))).renderMyAccount(staging, { client, authed });
+      break;
+    case "usage":
+      (await load(() => import("./views/subscription"))).renderSubscription(staging, activeStudioRole() ?? "member", {
+        baseUrl,
+        initialTab: "usage",
+      });
+      break;
+    case "privacy":
+      await (await load(() => import("./views/studioData"))).renderPrivacySettings(staging, { baseUrl, client, authed });
       break;
     case "admin":
       await (await load(() => import("./views/admin"))).renderAdmin(staging, { client, authed });
@@ -223,7 +236,7 @@ async function renderRoute(
       await (await load(() => import("./views/studioSuspended"))).renderStudioSuspended(staging, { baseUrl, authed }, route.id);
       break;
     case "studioData":
-      await (await load(() => import("./views/studioData"))).renderStudioData(staging, { baseUrl, authed }, route.id);
+      await (await load(() => import("./views/studioData"))).renderStudioData(staging, { baseUrl, client, authed }, route.id);
       break;
     case "onboarding":
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());

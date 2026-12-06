@@ -3,7 +3,7 @@
  *
  * - Fonctions expertes : chaque destination de la navigation d'avant la V2
  *   (baseline.md, « Mesures communes ») reste atteignable en ≤ 2 interactions
- *   depuis la coque Atelier — lien direct ou famille sous Réglages. La palette
+ *   depuis la coque Atelier — lien direct, ou onglet / liste sous Réglages. La palette
  *   Ctrl K reflète désormais les 10 entrées de la coque, pas les routes
  *   historiques ; l'accès rapide passe par Réglages.
  * - Liens profonds : chaque variante de route (y compris l'alias #/reglages)
@@ -18,7 +18,7 @@ import { expectClean, go, login, newCaptured, P1, T1, LIB_ID, watchErrors } from
 interface LegacyTarget {
   was: string;
   href: string;
-  /** Lien direct de la coque Atelier, ou famille de la page Réglages. */
+  /** Lien direct de la coque Atelier, ou lien de la page Réglages. */
   via: "sidebar" | "admin";
 }
 
@@ -38,6 +38,7 @@ const ADMIN_TARGETS: readonly LegacyTarget[] = [
   { was: "Comptes", href: "#/reglages/equipe-acces", via: "admin" },
   { was: "Paramètres", href: "#/reglages/moteurs", via: "admin" },
   { was: "Dossiers (Desktop)", href: "#/reglages/dossiers", via: "admin" },
+  { was: "Mesures d'infrastructure", href: "#/reglages/mesures", via: "admin" },
 ];
 
 const INSPECTOR_TARGET: LegacyTarget = { was: "Inspecteur", href: "#/reglages/avance/inspecteur", via: "admin" };
@@ -65,10 +66,10 @@ async function reachLegacyTarget(page: Page, target: LegacyTarget): Promise<numb
     await sidebarLink.click();
     return 1;
   }
-  // Coque Atelier : une entrée Réglages, puis la famille dans la page.
+  // Coque Atelier : une entrée Réglages, puis un onglet ou la liste « Autres réglages ».
   await page.locator('.app-sidebar a[href="#/reglages"]').click();
   await expect(page.locator("#view h1")).toContainText("Réglages");
-  await page.locator(`#view .admin-fams a[href="${target.href}"]`).click();
+  await page.locator(`#view :is(nav[aria-label="Réglages"], [aria-label="Autres réglages"]) a[href="${target.href}"]`).click();
   return 2;
 }
 
@@ -94,7 +95,7 @@ test("expert function « Inspecteur » reachable in ≤ 2 clicks from the simple
   await expectLegacyReachable(page, INSPECTOR_TARGET);
 });
 
-test("Ctrl K palette lists the shell destinations and reaches expert families via Réglages", async ({ page }) => {
+test("Ctrl K palette lists the shell destinations and reaches expert pages via Réglages", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page, "#/", newCaptured());
   await page.keyboard.press("Control+k");
@@ -104,14 +105,14 @@ test("Ctrl K palette lists the shell destinations and reaches expert families vi
   expect([...hrefs].sort()).toEqual(PALETTE_TARGETS.map((target) => target.href).sort());
   for (const target of ADMIN_TARGETS) expect(hrefs, target.was).not.toContain(target.href);
 
-  // Accès rapide conservé : la palette ouvre Réglages, d'où partent les familles.
+  // Accès rapide conservé : la palette ouvre Réglages, d'où partent les onglets.
   await page.locator("#app-palette-input").fill("réglages");
   const options = page.locator("#app-palette-list [role=option]");
   await expect(options).toHaveCount(1);
   await expect(options.first()).toHaveAttribute("data-href", "#/reglages");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/reglages$/);
-  await expect(page.locator("#view .admin-fams a[href='#/fichiers']")).toBeVisible();
+  await expect(page.locator(".app-sidebar a[href='#/fichiers']")).toBeVisible();
 });
 
 const DEEP_LINKS = [

@@ -15,6 +15,9 @@ export type Route =
   | { name: "agent"; id: string }
   | { name: "machines" }
   | { name: "accounts" }
+  | { name: "account" }
+  | { name: "usage" }
+  | { name: "privacy" }
   | { name: "admin" }
   | { name: "adminMeasures" }
   | { name: "decisions" }
@@ -86,6 +89,9 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "agents") return notFound(hash);
   if (parts[0] === "machines" && parts.length === 1) return { name: "machines" };
   if (parts[0] === "accounts" && parts.length === 1) return { name: "accounts" };
+  if (parts[0] === "account" && parts.length === 1) return { name: "account" };
+  if (parts[0] === "usage" && parts.length === 1) return { name: "usage" };
+  if (parts[0] === "privacy" && parts.length === 1) return { name: "privacy" };
   if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 2 && parts[1] === "mesures") return { name: "adminMeasures" };
   if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 1) return { name: "admin" };
   if (parts[0] === "decisions" && parts.length === 1) return { name: "decisions" };

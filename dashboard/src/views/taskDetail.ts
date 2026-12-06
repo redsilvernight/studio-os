@@ -102,7 +102,7 @@ import {
   type LaunchPanelData,
   type LaunchPanelState,
 } from "./taskLaunchPanel";
-import { sfx } from "../format";
+import { plural, sfx } from "../format";
 import { UI_LABEL } from "../language";
 
 export interface TaskDetailContext {
@@ -716,6 +716,11 @@ export function taskDetailHtml(data: TaskDetailData): string {
     data.taskClaims === null
       ? ""
       : `<p class="ds-list-sub">Fichiers occupés liés : ${data.taskClaims} — <a href="#/projets/${esc(task.project_id)}/reservations">voir l'onglet Fichiers occupés du projet</a>.</p>`;
+  const planRefs = task.roadmap_refs ?? [];
+  const planLine =
+    planRefs.length === 0
+      ? ""
+      : `<p class="ds-list-sub">Liée à ${plural(planRefs.length, "étape de plan", "étapes de plan")} — <a href="#/projets/${esc(task.project_id)}/plan">voir le plan du projet</a>.</p>`;
   // Deux colonnes (maquette « Atelier ») : ce qu'on fait à gauche, ce qu'on
   // consulte à droite.
   return `<div class="tasks task-detail">` +
@@ -730,7 +735,7 @@ export function taskDetailHtml(data: TaskDetailData): string {
     `<div data-msg class="ds-list-sub" role="status" aria-live="polite"></div>` +
     `</div><div class="task-detail-side">${propsAsideHtml(task)}` +
     `${coordinationSectionHtml(data.coordination)}${taskUsageSectionHtml(data.usage)}` +
-    `${foldedMechanicsHtml(data)}${techDetailsHtml(task)}${claimsLine}` +
+    `${foldedMechanicsHtml(data)}${techDetailsHtml(task)}${claimsLine}${planLine}` +
     `</div></div></div>`;
 }
 

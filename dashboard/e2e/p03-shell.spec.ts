@@ -90,7 +90,7 @@ test("Ctrl K opens the « Aller à… » palette and navigates to the Studio gro
   const options = page.locator("#app-palette-list [role=option]");
   await expect(input).toBeFocused();
   // The palette mirrors the shell (no global search): "configuration" is a
-  // family of Réglages, not a standalone destination anymore.
+  // section of Réglages, not a standalone destination anymore.
   await input.fill("configuration");
   await expect(options).toHaveCount(0);
   await input.fill("réglages");
@@ -102,7 +102,7 @@ test("Ctrl K opens the « Aller à… » palette and navigates to the Studio gro
 
   // The former "configuration" destination stays one click away in Réglages.
   await expect(page.locator("#view h1")).toContainText("Réglages");
-  await page.locator('#view .admin-fams a[href="#/reglages/moteurs"]').click();
+  await page.locator('#view nav[aria-label="Réglages"] a[href="#/reglages/moteurs"]').click();
   await expect(page).toHaveURL(/#\/reglages\/moteurs$/);
   // La reprise de focus de la route arrive après le rendu : l'attendre, sinon elle vole celui du bouton.
   await expect(page.locator("#view")).toBeFocused();
@@ -114,14 +114,17 @@ test("Ctrl K opens the « Aller à… » palette and navigates to the Studio gro
   await expect(page.locator("#palette-open")).toBeFocused();
 });
 
-test("P05-admin overview: one entry, six families, no identifier by default", async ({ page }) => {
+test("P05-admin overview: one entry, every surface reachable, no identifier by default", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page);
   await page.goto("/#/reglages");
   const view = page.locator("#view");
   await expect(view.locator("h1")).toContainText("Réglages");
-  for (const href of ["#/reglages/appareils", "#/reglages/equipe-acces", "#/fichiers", "#/connaissances/savoir-faire", "#/reglages/moteurs", "#/reglages/dossiers"]) {
+  for (const href of ["#/reglages/appareils", "#/reglages/equipe-acces", "#/reglages/moteurs", "#/reglages/dossiers", "#/reglages/mesures"]) {
     await expect(view.locator(`a[href="${href}"]`).first()).toBeVisible();
+  }
+  for (const href of ["#/fichiers", "#/connaissances/savoir-faire"]) {
+    await expect(page.locator(`.app-sidebar a[href="${href}"]`)).toBeVisible();
   }
   await expect(view).not.toContainText("Connecté");
 });

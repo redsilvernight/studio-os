@@ -15,11 +15,15 @@
  * illustrations de la maquette : aucun endpoint de statistiques n'existe dans
  * le contrat — le texte par défaut est celui de la fiche.
  */
-import { describeError, esc } from "../ui";
-import { ApiError } from "../api";
+import { describeError, esc, fmtTime } from "../ui";
+import { ApiError, parseErrorBody, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
-import { dsField, dsNotify, dsPageHeader, dsSkeleton, dsTechDetails, focusDsErrorBox, openDsDialog } from "../ds/ds";
+import { dsEmptyState, dsField, dsNotify, dsSkeleton, dsTechDetails, focusDsErrorBox, openDsDialog } from "../ds/ds";
 import { dsIcon } from "../ds/lot1";
+import { getActiveStudio } from "../studioStore";
+import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
+import { settingsPageHeader } from "./settings";
+import type { components } from "../openapi-schema";
 import {
   cancelStudioDeletion,
   createStudioExport,
@@ -34,6 +38,57 @@ import "./studioLifecycle.css";
 export interface StudioDataContext {
   baseUrl: string;
   authed: boolean;
+  /** Lecture du journal break-glass (propriétaire / administrateur). */
+  client?: StudioClient;
+}
+
+export type BreakGlassAuditRead = components["schemas"]["BreakGlassAuditRead"];
+
+/** État du journal d'accès : lecture réservée, chargement, erreur, vide ou entrées. */
+export interface AccessJournal {
+  canRead: boolean;
+  events: BreakGlassAuditRead[];
+  loading?: boolean;
+  error?: string;
+}
+
+const ACCESS_EVENT_LABEL: Record<string, string> = {
+  requested: "Demande d'accès",
+  approved: "Accès accordé",
+  denied: "Accès refusé",
+  expired: "Accès expiré",
+  revoked: "Accès révoqué",
+};
+
+/** Journal d'accès exceptionnel : chaque ligne dit qui, quand et quoi. */
+export function accessJournalHtml(journal: AccessJournal): string {
+  const intro =
+    `<p class="ds-list-sub">Par défaut, personne chez Studi'OS ne lit le contenu de votre studio. ` +
+    `Chaque accès d'exception demandé ou accordé est journalisé ici, sans contenu.</p>`;
+  let body: string;
+  if (!journal.canRead) {
+    body = `<p class="ds-list-sub" role="note">Le journal d'accès est visible par le propriétaire et les administrateurs du studio.</p>`;
+  } else if (journal.loading === true) {
+    body = dsSkeleton(2);
+  } else if (journal.error !== undefined) {
+    body = `<div class="ds-notice ds-notice--danger" role="alert">Journal indisponible. ${esc(journal.error)}</div>`;
+  } else if (journal.events.length === 0) {
+    body = `<p class="ds-list-sub">Aucun accès exceptionnel enregistré.</p>`;
+  } else {
+    body =
+      `<ul class="ds-list">` +
+      journal.events
+        .map((event) => {
+          const label = ACCESS_EVENT_LABEL[event.event] ?? "Accès exceptionnel";
+          return (
+            `<li class="ds-list-item"><div class="grow"><div class="ds-list-title">${esc(label)}</div>` +
+            `<div class="ds-list-sub">${esc(event.actor)} · ${esc(fmtTime(event.at))}</div></div></li>`
+          );
+        })
+        .join("") +
+      `</ul>`;
+  }
+  return `<section class="ds-card" aria-label="Journal d'accès"><h2>Journal d'accès</h2>${intro}${body}</section>`;
 }
 
 export const DELETE_DIALOG_ID = "studio-delete-dialog";
@@ -175,6 +230,7 @@ export function studioDataPageHtml(options: {
   exportState: StudioExportState;
   isOwner: boolean;
   empty?: boolean;
+  accessJournal?: AccessJournal;
 }): string {
   const grace =
     options.deletionScheduledAt === null ? "" : studioDeletionGraceHtml(options.deletionScheduledAt);
@@ -202,10 +258,11 @@ export function studioDataPageHtml(options: {
     options.deletionScheduledAt === null &&
     (options.exportState.kind === "none" || options.exportState.kind === "limit") &&
     options.empty !== true;
+  const journal = options.accessJournal === undefined ? "" : accessJournalHtml(options.accessJournal);
   return (
-    dsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.") +
+    settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
     grace +
-    `<div class="studio-sections">${exportArea}${showDanger ? studioDangerZoneHtml({ isOwner: options.isOwner }) : ""}</div>` +
+    `<div class="studio-sections">${journal}${exportArea}${showDanger ? studioDangerZoneHtml({ isOwner: options.isOwner }) : ""}</div>` +
     studioDeletionDialogHtml(options.studioName)
   );
 }
@@ -259,6 +316,10 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
   }
 
   let currentExport: StudioExportState = { kind: "none" };
+  let journal: AccessJournal =
+    studio.role === "owner" || studio.role === "admin"
+      ? { canRead: true, events: [], loading: true }
+      : { canRead: false, events: [] };
 
   const paint = (exportState: StudioExportState): void => {
     currentExport = exportState;
@@ -267,6 +328,7 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
       deletionScheduledAt: studio.deletion_scheduled_at ?? null,
       exportState,
       isOwner: studio.role === "owner",
+      accessJournal: journal,
     });
     wire();
   };
@@ -349,5 +411,47 @@ export async function renderStudioData(root: HTMLElement, ctx: StudioDataContext
     });
   };
 
+  const loadJournal = async (): Promise<void> => {
+    if (!journal.canRead) return;
+    if (ctx.client === undefined) {
+      journal = { canRead: true, events: [], error: "Lecture indisponible dans ce contexte." };
+      paint(currentExport);
+      return;
+    }
+    try {
+      const result = await ctx.client.GET("/api/v1/studios/{studio_id}/break-glass/audit", {
+        params: { path: { studio_id: studio.id } },
+      });
+      if (!result.response.ok || result.data === undefined) {
+        throw new ApiError(parseErrorBody(result.response.status, result.error));
+      }
+      journal = { canRead: true, events: result.data };
+    } catch (error) {
+      journal = { canRead: true, events: [], error: describeError(error) };
+    }
+    // Réponse tardive : écran quitté ou modale ouverte, ne rien repeindre.
+    if (!root.isConnected || root.querySelector('[role="dialog"], dialog[open]') !== null) return;
+    paint(currentExport);
+  };
+
   paint({ kind: "none" });
+  void loadJournal();
+}
+
+/** Réglages › Confidentialité : résout le studio actif, puis réutilise l'écran N7. */
+export async function renderPrivacySettings(root: HTMLElement, ctx: StudioDataContext): Promise<void> {
+  const studio = getActiveStudio();
+  if (studio === null) {
+    root.innerHTML =
+      settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
+      dsEmptyState("Aucun studio", "Choisissez un studio pour consulter sa confidentialité.");
+    return;
+  }
+  if (studio.id === SINGLE_STUDIO_FALLBACK.id) {
+    root.innerHTML =
+      settingsPageHeader("Confidentialité", "Qui peut voir quoi, et les accès exceptionnels au studio.", "privacy") +
+      dsEmptyState("Aucun studio d'équipe", "Ce serveur n'a pas de studio d'équipe : il n'y a pas d'accès exceptionnel à consulter.");
+    return;
+  }
+  await renderStudioData(root, ctx, studio.id);
 }

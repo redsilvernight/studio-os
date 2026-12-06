@@ -8,7 +8,7 @@ import type {
 } from "../platform/generated/local-contracts.generated";
 import { fetchIdentity } from "../identityApi";
 import { describeError, esc } from "../ui";
-import { dsPageHeader } from "../ds/ds";
+import { settingsPageHeader } from "./settings";
 import {
   confirmRoots,
   detectedFolderName,
@@ -147,7 +147,7 @@ function cardsHtml(state: PageState): string {
 }
 
 export function workspacesPageHtml(mode: "web" | "desktop", outcome: FolderPickOutcome | null, state?: PageState): string {
-  const header = `<p class="ds-hero-eyebrow">Réglages / Dossiers du projet</p>` + dsPageHeader("Dossiers du projet", "Projets, dossiers locaux et poste.");
+  const header = settingsPageHeader("Dossiers du projet", "Projets, dossiers locaux et poste.", "workspaces");
   if (mode === "web") return `${header}<section class="ds-card" data-testid="workspaces-web"><p>Les dossiers locaux sont gérés dans Studi'OS Desktop.</p><p class="ds-list-sub">Le navigateur permet de consulter les projets ; l'association d'un dossier, son suivi et son ouverture restent propres à chaque poste Desktop.</p><a class="ds-btn" href="#/projets">Ouvrir les projets</a></section>`;
   return `${header}<section class="ds-card" data-testid="workspaces-desktop">` +
     `${state?.error ? `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>` : ""}` +

@@ -16,11 +16,12 @@
  * données conservées). L'onglet « Usage » montre les compteurs du plan
  * (`GET /studios/{id}/entitlements`), lisibles par tout membre.
  */
-import { dsBadge, dsModalHtml, dsProgress, dsTabsHtml, initDsTabs, dsPageHeader, dsStateHtml, closeDsDialog, focusDsErrorBox, openDsDialog } from "../ds/ds";
+import { dsBadge, dsModalHtml, dsProgress, dsTabsHtml, initDsTabs, dsStateHtml, closeDsDialog, focusDsErrorBox, openDsDialog } from "../ds/ds";
 import { formatNumber, formatVolume } from "../format";
 import { esc } from "../ui";
 import { getActiveStudio } from "../studioStore";
 import type { StudioRole } from "../studiosApi";
+import { settingsPageHeader } from "./settings";
 import {
   BILLING_PRICES,
   billingErrorMessage,
@@ -35,12 +36,16 @@ import {
   type StudioEntitlements,
 } from "../billingApi";
 
+export type SubscriptionTab = "plan" | "usage";
+
 export interface SubscriptionOptions {
   baseUrl: string;
   /** Retour de Stripe, déjà extrait de l'URL. */
   checkoutReturn?: CheckoutReturn | null;
   /** Redirection vers l'URL Stripe (injectable pour les tests). */
   redirect?: (url: string) => void;
+  /** Onglet ouvert à l'arrivée : `#/abonnement` ouvre le plan, `#/reglages/usage` l'usage. */
+  initialTab?: SubscriptionTab;
 }
 
 function planTone(plan: string): "success" | "info" | "neutral" {
@@ -117,21 +122,29 @@ function proCard(): string {
   );
 }
 
-export function subscriptionHtml(role: StudioRole, checkoutReturn?: CheckoutReturn | null): string {
+export function subscriptionHtml(
+  role: StudioRole,
+  checkoutReturn?: CheckoutReturn | null,
+  initialTab: SubscriptionTab = "plan",
+): string {
   const studio = getActiveStudio();
-  const header = dsPageHeader("Abonnement", "Formule et facturation du studio actif.");
-  if (role !== "owner") {
+  const header = settingsPageHeader(
+    initialTab === "usage" ? "Usage" : "Abonnement",
+    "Formule, facturation et consommation du studio actif.",
+    initialTab === "usage" ? "usage" : "subscription",
+  );
+  const restricted =
+    dsStateHtml("empty", {
+      title: "Réservé au propriétaire",
+      message: `La gestion de l'abonnement${studio === null ? "" : ` de « ${studio.name} »`} est réservée au propriétaire du studio. Demandez-lui de modifier la formule. L'usage reste lisible par tous les membres.`,
+      action: { label: "Retour à Aujourd'hui", href: "#/" },
+    });
+  const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
+  if (studio === null) {
     return (
       `${header}` +
-      dsStateHtml("empty", {
-        title: "Réservé au propriétaire",
-        message: `La gestion de l'abonnement${studio === null ? "" : ` de « ${studio.name} »`} est réservée au propriétaire du studio. Demandez-lui de modifier la formule.`,
-        action: { label: "Retour à Aujourd'hui", href: "#/" },
-      })
+      dsStateHtml("empty", { title: "Aucun studio", message: "Aucun studio n'est disponible pour le moment." })
     );
-  }
-  if (studio === null) {
-    return `${header}` + dsStateHtml("empty", { title: "Aucun studio", message: "Aucun studio n'est disponible pour le moment." });
   }
   const pro = isPro(studio.plan);
   const status = studio.status === "suspended" ? dsBadge("Suspendu", "danger") : dsBadge("Actif", "success");
@@ -152,8 +165,7 @@ export function subscriptionHtml(role: StudioRole, checkoutReturn?: CheckoutRetu
       { label: "Continuer", id: "sub-confirm-ok", variant: "primary" },
     ],
   });
-  const plan = current + (pro ? proCard() : freeCard());
-  const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
+  const plan = role !== "owner" ? restricted : current + (pro ? proCard() : freeCard());
   return (
     `${header}<div id="sub-feedback">${returnNotice(checkoutReturn, pro)}</div><div id="sub-billing" role="status"></div>` +
     dsTabsHtml(
@@ -162,28 +174,23 @@ export function subscriptionHtml(role: StudioRole, checkoutReturn?: CheckoutRetu
         { id: "plan", label: "Abonnement", panel: plan },
         { id: "usage", label: "Usage", panel: usage },
       ],
-      "plan",
+      initialTab,
       "Abonnement et usage",
     ) +
-    modal
+    (role === "owner" ? modal : "")
   );
 }
 
 export function renderSubscription(view: HTMLElement, role: StudioRole, options?: SubscriptionOptions): void {
   const checkoutReturn =
     options?.checkoutReturn !== undefined ? options.checkoutReturn : parseCheckoutReturn(window.location.search, window.location.hash);
-  view.innerHTML = subscriptionHtml(role, checkoutReturn);
+  const initialTab: SubscriptionTab = options?.initialTab ?? "plan";
+  view.innerHTML = subscriptionHtml(role, checkoutReturn, initialTab);
   const studio = getActiveStudio();
-  if (options === undefined || studio === null || role !== "owner") return;
+  if (options === undefined || studio === null) return;
   initDsTabs(view, "sub");
-  const billing = view.querySelector<HTMLElement>("#sub-billing");
   const usage = view.querySelector<HTMLElement>("#sub-usage");
-  getBillingStatus(options.baseUrl, studio.id).then(
-    (status) => {
-      if (billing !== null) billing.innerHTML = billingNoticeHtml(status);
-    },
-    () => undefined,
-  );
+  // L'usage est lisible par tous les membres ; seule la facturation est réservée au propriétaire.
   getEntitlements(options.baseUrl, studio.id).then(
     (entitlements) => {
       if (usage !== null) usage.innerHTML = usageHtml(entitlements);
@@ -191,6 +198,14 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
     (error: unknown) => {
       if (usage !== null) usage.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert">${esc(billingErrorMessage(error))}</div>`;
     },
+  );
+  if (role !== "owner") return;
+  const billing = view.querySelector<HTMLElement>("#sub-billing");
+  getBillingStatus(options.baseUrl, studio.id).then(
+    (status) => {
+      if (billing !== null) billing.innerHTML = billingNoticeHtml(status);
+    },
+    () => undefined,
   );
   const redirect = options.redirect ?? ((url: string) => window.location.assign(url));
   const feedback = view.querySelector<HTMLElement>("#sub-feedback");

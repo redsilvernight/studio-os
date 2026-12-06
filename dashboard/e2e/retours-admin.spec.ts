@@ -41,19 +41,19 @@ test("administration : données saines, portée et actualisation explicites", as
 test("administration : problèmes réels actionnables et lisibles sur375px", async ({ page }, testInfo) => {
   await adminFixture(page, "attention");
   const cards = page.locator(".admin-indicator");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) })).toContainText("1 hors ligne");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Réglages", exact: true }) })).toContainText("À compléter");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Validations", exact: true }) })).toContainText("1 en attente");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) })).toContainText("1 appareil sans signe de vie récent");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Moteurs IA", exact: true }) })).toContainText("Aucun moteur actif");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "À valider", exact: true }) })).toContainText("1 en attente");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) })).toContainText("1 Ko utilisés");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/appareils");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Réglages", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/moteurs/affectations");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Validations", exact: true }) }).locator("a")).toHaveAttribute("href", "#/a-valider");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/appareils");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Moteurs IA", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/moteurs/affectations");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "À valider", exact: true }) }).locator("a")).toHaveAttribute("href", "#/a-valider");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) }).locator("a")).toHaveAttribute("href", "#/fichiers");
   await page.setViewportSize({ width: 375, height: 812 });
   if ((await page.locator("#nav-open").getAttribute("aria-expanded")) === "true") await page.locator("#nav-close").click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("admin-375.png"), fullPage: true });
-  await cards.filter({ has: page.getByRole("heading", { name: "Postes", exact: true }) }).locator("a").click();
+  await cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a").click();
   await expect(page).toHaveURL(/#\/reglages\/appareils$/);
   await expect(page.locator("#view h1")).toHaveText("Postes");
 });

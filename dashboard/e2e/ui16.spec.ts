@@ -234,7 +234,7 @@ test.describe("UI-16 erreurs, confirmations, formulaires", () => {
     await view.locator("[data-release]").click();
     const message = await answerConfirm(page, false);
     expect(message).toContain("Libérer le fichier occupé « ");
-    expect(message).toContain("détenue par la machine");
+    expect(message).toContain("détenu par la machine");
     expect(captured.claimReleases).toEqual([]);
     await view.locator("[data-release]").click();
     await answerConfirm(page, true);

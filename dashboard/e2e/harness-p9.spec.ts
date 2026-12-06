@@ -154,7 +154,7 @@ test.describe("integrations (web)", () => {
     await expect(page.getByTestId("integrations-web")).toContainText("Fonction de Studi'OS Desktop");
     await expect(page.locator("[data-harness]")).toHaveCount(0);
     await expect(page.locator("main [role=alert]")).toHaveCount(0);
-    await expect(page.locator('a.tab[aria-current="page"]')).toHaveText("Intégrations IA");
+    await expect(page.getByRole("navigation", { name: "Sections de la configuration" }).locator('a.tab[aria-current="page"]')).toHaveText("Intégrations IA");
     expect(cspErrors).toEqual([]);
   });
 });

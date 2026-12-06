@@ -180,7 +180,7 @@ function buildItems(plan: AdmissionDryRun, state: PanelState): AdmissionBatchIte
 
 function buildBody(state: PanelState): AdmissionBatchRequest | null {
   const plan = state.plan;
-  if (plan === null || state.harnessId === "") return null;
+  if (plan === null || state.harnessId === "" || typeof plan.plan_digest !== "string" || plan.plan_digest === "") return null;
   const items = buildItems(plan, state);
   if (items.length === 0 || items.length > MAX_BATCH_ITEMS || items.some((item) => item.machine_id === "")) return null;
   return { plan_digest: plan.plan_digest, harness_id: state.harnessId, items, expires_in_seconds: DEFAULT_LAUNCH_TTL_SECONDS };

@@ -216,6 +216,8 @@ export interface RoadmapDataSource {
   ): Promise<Roadmap | null>;
   /** Attribute the plan, or clear it with `null`; guarded by `roadmap.version`. */
   assignRoadmap?(roadmap: Roadmap, userId: string | null): Promise<Roadmap>;
+  /** Replace the checked criteria of one step; guarded by the step version. */
+  setStepCriteria?(roadmap: Roadmap, step: RoadmapStep, checked: number[]): Promise<Roadmap>;
   /** Apply a lifecycle transition guarded by `roadmap.version` (409 version_conflict when stale). */
   transitionRoadmap(
     roadmap: Roadmap,

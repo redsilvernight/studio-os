@@ -81,6 +81,7 @@ import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { projectLabel } from "../actorNames";
 import { confirmDs } from "../ds/confirm";
 import { dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, focusDsErrorBox, type DsTone } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 // Styles colocalisés : la page reste autonome sans toucher au CSS global.
 import "./configuration.css";
 import { sfx } from "../format";
@@ -114,7 +115,7 @@ export function configTabsHtml(active: ConfigTab): string {
 }
 
 function settingsHeader(title: string, description: string, actions: { label: string; id: string }[] = []): string {
-  return `<p class="ds-hero-eyebrow">Réglages / Moteurs IA</p>` + dsPageHeader(title, description, actions.map((action) => ({ label: action.label, id: action.id })));
+  return settingsTabsHtml("engines") + dsPageHeader(title, description, actions.map((action) => ({ label: action.label, id: action.id })));
 }
 
 // ---------------------------------------------------------------------------

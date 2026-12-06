@@ -76,7 +76,7 @@ export interface TasksContext {
 export type TasksView = "list" | "board";
 
 /** Filtres « Atelier » (fiche 25) : plus de vues nommées séparées. */
-export type TasksScope = "all" | "mine" | "agent" | "abandoned";
+export type TasksScope = "all" | "mine" | "agent" | "plan" | "abandoned";
 
 export interface TasksPageState {
   scope: TasksScope;
@@ -92,6 +92,8 @@ export interface TasksPageMessage {
 }
 
 const STATUSES: TaskStatus[] = ["created", "in_progress", "blocked", "completed", "abandoned"];
+/** Filtres dont les terminées se chargent sur demande. */
+const SCOPES_WITH_COMPLETED: TasksScope[] = ["all", "agent", "plan"];
 const OPEN_STATUSES: TaskStatus[] = ["in_progress", "blocked", "created"];
 
 export const TASK_SCOPES: { id: TasksScope; label: string; hint: string }[] = [
@@ -102,6 +104,7 @@ export const TASK_SCOPES: { id: TasksScope; label: string; hint: string }[] = [
     label: "Prises par un agent",
     hint: "Les tâches ouvertes prises par un agent (filtre local, sans filtre serveur dédié).",
   },
+  { id: "plan", label: "Liées à un plan", hint: "Les tâches rattachées à une étape d'un plan (filtre local, sans filtre serveur dédié)." },
   { id: "abandoned", label: "Abandonnées", hint: "Les tâches closes sans livraison." },
 ];
 
@@ -131,7 +134,7 @@ export interface TasksPageCursor extends TasksScopeRequest {
 
 export function tasksScopeCursors(scope: TasksScope, includeCompleted = false): TasksPageCursor[] {
   const requests = tasksScopeRequests(scope);
-  if ((scope === "all" || scope === "agent") && includeCompleted) {
+  if (SCOPES_WITH_COMPLETED.includes(scope) && includeCompleted) {
     requests.push({ status: ["completed"], limit: TASK_PAGE_LIMIT });
   }
   return requests.map((request) => ({ ...request, offset: 0, exhausted: false }));
@@ -191,6 +194,7 @@ export function filterTasks(
     ) {
       return false;
     }
+    if (state.scope === "plan" && (task.roadmap_refs ?? []).length === 0) return false;
     if (state.projectId !== "" && task.project_id !== state.projectId) return false;
     if (query === "") return true;
     const haystack = `${task.title}\n${task.description ?? ""}\n${projectNames[task.project_id] ?? ""}`.toLowerCase();
@@ -483,6 +487,9 @@ function scopeEmptyState(data: TasksPageData): string {
       "Confiez une tâche à un agent depuis sa fiche pour la retrouver ici.",
     );
   }
+  if (data.state.scope === "plan") {
+    return dsEmptyState("Aucune tâche liée à un plan", "Les tâches créées par un plan validé apparaissent ici.");
+  }
   if (data.state.scope === "abandoned") {
     return dsEmptyState("Aucune tâche abandonnée", "Les tâches abandonnées apparaissent ici, sans livraison.");
   }
@@ -540,12 +547,12 @@ export function tasksPageHtml(data: TasksPageData): string {
     body = board ? tasksBoardHtml(visible, options) : tasksListHtml(visible, options, data.state.scope, data.completedVisible !== false);
   }
   const reloadButton = `<button class="ds-btn ds-btn--ghost" type="button" data-reload>Actualiser</button>`;
-  const supportsCompleted = (data.state.scope === "all" || data.state.scope === "agent") && data.completedVisible === false;
+  const supportsCompleted = SCOPES_WITH_COMPLETED.includes(data.state.scope) && data.completedVisible === false;
   const footer =
     `<div class="tasks-footer">${reloadButton}` +
     (data.exhausted ? "" : `<button class="ds-btn" type="button" data-more${data.moreLoading ? " disabled" : ""}>${data.moreLoading ? "Chargement…" : "Afficher plus de tâches"}</button>`) +
     (supportsCompleted && (!board || visible.length === 0) ? `<button class="ds-btn" type="button" data-completed>Afficher les tâches terminées</button>` : "") +
-    (data.state.scope === "all" || data.state.scope === "agent" ? `<p class="ds-list-sub" role="status">${inScope.length} tâche${sfx(inScope.length)} chargée${sfx(inScope.length)}${data.exhausted ? "" : " · D'autres tâches sont disponibles (+)."}${data.completedVisible === false ? " · Les terminées ne sont pas encore chargées." : ""}</p>` : "") +
+    (SCOPES_WITH_COMPLETED.includes(data.state.scope) ? `<p class="ds-list-sub" role="status">${inScope.length} tâche${sfx(inScope.length)} chargée${sfx(inScope.length)}${data.exhausted ? "" : " · D'autres tâches sont disponibles (+)."}${data.completedVisible === false ? " · Les terminées ne sont pas encore chargées." : ""}</p>` : "") +
     `</div>`;
   const readonlyNote = data.authed
     ? ""
