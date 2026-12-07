@@ -473,7 +473,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   Additif : `reason` (texte <= 500, sans NUL, optionnel) motive le changement de
   `status` (ex. blocage) et revient en `Task.status_reason` (nullable) ; il
   remplace le motif precedent, est efface par un `status` sans `reason` ou par un
-  claim ; `reason` sans `status` -> `422 reason_requires_status`.
+  claim ; `reason` sans `status` -> `422 reason_requires_status`. Les blancs
+  autour de `reason` sont retires ; un `reason` vide ou blanc vaut absent.
 - POST /tasks/{id}/claim — claim idempotent (L2, additif/clarification,
   DEC-0160) : reclamer une tache encore `in_progress`, deja tenue par la
   meme machine avec le meme agent, est un no-op (aucun bump de `version`,

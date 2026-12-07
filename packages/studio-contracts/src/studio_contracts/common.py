@@ -12,6 +12,12 @@ def reject_nul(value: str | None) -> str | None:
     return value
 
 
+def normalize_reason(value: str | None) -> str | None:
+    """Status reason: NUL rejected, surrounding blanks stripped, blank means no reason."""
+    value = reject_nul(value)
+    return (value.strip() or None) if value is not None else None
+
+
 class ContractModel(BaseModel):
     """Base for every schema that crosses an API/event/MCP boundary (TECH/02-05_*.md)."""
 

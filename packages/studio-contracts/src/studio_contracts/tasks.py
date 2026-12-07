@@ -5,7 +5,12 @@ from uuid import UUID
 
 from pydantic import Field, field_validator
 
-from studio_contracts.common import ContractModel, IdempotentCreate, VersionedModel, reject_nul
+from studio_contracts.common import (
+    ContractModel,
+    IdempotentCreate,
+    VersionedModel,
+    normalize_reason,
+)
 
 
 class TaskStatus(StrEnum):
@@ -59,4 +64,4 @@ class TaskUpdate(ContractModel):
     # Only valid together with `status`; replaces the previous reason.
     reason: str | None = Field(default=None, max_length=500)
 
-    _reason_without_nul = field_validator("reason")(reject_nul)
+    _reason_normalized = field_validator("reason")(normalize_reason)
