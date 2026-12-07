@@ -62,7 +62,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
     expect(html).toContain("Actualisation manuelle");
     expect(html).toContain("La synchronisation des autres appareils n'est pas observable");
     expect(html).toContain('href="#/fichiers"');
-    expect(html).toContain("1 Ko utilisés");
+    expect(html).toContain("1 Kio utilisés");
   });
 
   it("appareil sans signe de vie : compte serveur, nom et page de résolution", () => {
@@ -109,7 +109,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
   it("quota épuisé : signale la consommation réelle", () => {
     const data = snapshot();
     data.storage = { data: { consumed_bytes: 4096, quota_bytes: 4096, remaining_bytes: 0 } };
-    expect(adminIndicators(data).find((card) => card.title === "Stockage")).toMatchObject({ value: "4 Ko utilisés sur 4 Ko", href: "#/fichiers", attention: true });
+    expect(adminIndicators(data).find((card) => card.title === "Stockage")).toMatchObject({ value: "4 Kio utilisés sur 4 Kio", href: "#/fichiers", attention: true });
   });
 });
 

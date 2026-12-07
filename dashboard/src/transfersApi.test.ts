@@ -4,11 +4,19 @@ import {
   acknowledgeDownload,
   createTransfer,
   deleteTransfer,
+  findResumableUpload,
   partRange,
   sha256Hex,
   uploadPhaseLabel,
   uploadTransfer,
 } from "./transfersApi";
+import {
+  UPLOAD_RESUME_STORAGE_KEY,
+  UPLOAD_RESUME_TTL_MS,
+  fileFingerprint,
+  findUploadResume,
+  saveUploadResume,
+} from "./uploadResume";
 
 type Fake = Record<"POST", ReturnType<typeof vi.fn>>;
 const fakeClient = (impl: Fake): StudioClient => impl as unknown as StudioClient;
@@ -103,8 +111,39 @@ function transfer(size: number) {
   return { id: "tr1", size_bytes: size, content_type: "application/octet-stream" } as never;
 }
 
-async function fileOf(size: number): Promise<File> {
-  return new File([new Uint8Array(size).fill(7)], "a.bin", { type: "application/octet-stream" });
+function declaredTransfer(size: number, status: "created" | "ready" = "created") {
+  return {
+    id: "tr1",
+    transfer_code: "T-1",
+    sender_user_id: "u1",
+    category: "temporary",
+    filename: "a.bin",
+    object_key: "k",
+    content_type: "application/octet-stream",
+    size_bytes: size,
+    status,
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+const LAST_MODIFIED = 1_690_000_000_000;
+
+async function fileOf(size: number, name = "a.bin", lastModified = LAST_MODIFIED): Promise<File> {
+  return new File([new Uint8Array(size).fill(7)], name, { type: "application/octet-stream", lastModified });
+}
+
+function memoryStore() {
+  const items = new Map<string, string>();
+  return {
+    items,
+    getItem: (key: string): string | null => items.get(key) ?? null,
+    setItem: (key: string, value: string): void => {
+      items.set(key, value);
+    },
+    removeItem: (key: string): void => {
+      items.delete(key);
+    },
+  };
 }
 
 describe("uploadTransfer", () => {
@@ -196,5 +235,125 @@ describe("uploadTransfer", () => {
   it("refuses a local file whose size disagrees with the declared transfer", async () => {
     const file = await fileOf(3);
     await expect(uploadTransfer(fakeClient({ POST: vi.fn() }), transfer(5), file)).rejects.toThrow(/expects 5/);
+  });
+
+  it("persiste l'envoi interrompu et le reprend après rechargement sans renvoyer les parties confirmées", async () => {
+    const store = memoryStore();
+    vi.stubGlobal("localStorage", store);
+    const firstFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith("/2")) throw new Error("network down");
+      return { ok: true, status: 200, headers: new Headers({ ETag: '"etag-1"' }) };
+    });
+    vi.stubGlobal("fetch", firstFetch);
+    const POST = vi.fn().mockResolvedValueOnce(
+      ok({
+        transfer_id: "tr1",
+        multipart: true,
+        upload_id: "up-1",
+        part_urls: { "1": "https://storage/part/1", "2": "https://storage/part/2" },
+        part_size_bytes: 4,
+      }),
+    );
+
+    await expect(uploadTransfer(fakeClient({ POST }), transfer(6), await fileOf(6))).rejects.toThrow(/network down/);
+
+    // L'état survit à la page : ids, empreinte et partie confirmée, sans URL signée.
+    expect(findUploadResume(await fileOf(6))).toMatchObject({
+      transferId: "tr1",
+      uploadId: "up-1",
+      fingerprint: fileFingerprint(await fileOf(6)),
+      parts: { 1: "etag-1" },
+    });
+    expect(store.getItem(UPLOAD_RESUME_STORAGE_KEY)).not.toContain("https://storage");
+
+    // « Rechargement » : le transfert est retrouvé côté serveur puis repris.
+    const GET = vi.fn().mockResolvedValue(ok(declaredTransfer(6)));
+    const recovered = await findResumableUpload(fakeClient({ GET } as unknown as Fake), await fileOf(6));
+    expect(recovered).toMatchObject({ transfer: { id: "tr1" }, resume: { uploadId: "up-1" } });
+    if (recovered === null) throw new Error("reprise attendue");
+
+    const secondFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ ETag: '"etag-2"' }),
+    });
+    vi.stubGlobal("fetch", secondFetch);
+    const POST2 = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({
+          transfer_id: "tr1",
+          upload_id: "up-1",
+          part_size_bytes: 4,
+          part_urls: { "2": "https://storage/part/2" },
+          uploaded_parts: { "1": '"etag-1"' },
+        }),
+      )
+      .mockResolvedValueOnce(ok(declaredTransfer(6, "ready")));
+
+    await uploadTransfer(fakeClient({ POST: POST2 }), recovered.transfer, await fileOf(6), () => {}, recovered.resume);
+
+    expect(POST2.mock.calls[0]?.[0]).toBe("/api/v1/transfers/{transfer_id}/upload/refresh-parts");
+    expect((POST2.mock.calls[0]?.[1] as { body: unknown }).body).toEqual({ upload_id: "up-1" });
+    expect(secondFetch).toHaveBeenCalledTimes(1);
+    expect((POST2.mock.calls[1]?.[1] as { body: unknown }).body).toMatchObject({
+      upload_id: "up-1",
+      parts: { 1: "etag-1", 2: "etag-2" },
+    });
+    // Envoi terminé : l'état de reprise est purgé.
+    expect(findUploadResume(await fileOf(6))).toBeNull();
+  });
+
+  it("repart de zéro pour un fichier différent, sans consulter le serveur", async () => {
+    const store = memoryStore();
+    vi.stubGlobal("localStorage", store);
+    saveUploadResume({
+      transferId: "tr1",
+      uploadId: "up-1",
+      fingerprint: fileFingerprint(await fileOf(6)),
+    });
+    const GET = vi.fn();
+
+    await expect(findResumableUpload(fakeClient({ GET } as unknown as Fake), await fileOf(7))).resolves.toBeNull();
+    expect(GET).not.toHaveBeenCalled();
+  });
+
+  it("repart de zéro sans planter sur un état corrompu", async () => {
+    const store = memoryStore();
+    vi.stubGlobal("localStorage", store);
+    store.setItem(UPLOAD_RESUME_STORAGE_KEY, "{not json");
+    const GET = vi.fn();
+
+    await expect(findResumableUpload(fakeClient({ GET } as unknown as Fake), await fileOf(6))).resolves.toBeNull();
+    expect(GET).not.toHaveBeenCalled();
+    expect(store.getItem(UPLOAD_RESUME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("repart de zéro quand l'état persisté a expiré", async () => {
+    const store = memoryStore();
+    vi.stubGlobal("localStorage", store);
+    saveUploadResume(
+      { transferId: "tr1", uploadId: "up-1", fingerprint: fileFingerprint(await fileOf(6)) },
+      { store, now: Date.now() - UPLOAD_RESUME_TTL_MS - 1000 },
+    );
+    const GET = vi.fn();
+
+    await expect(findResumableUpload(fakeClient({ GET } as unknown as Fake), await fileOf(6))).resolves.toBeNull();
+    expect(GET).not.toHaveBeenCalled();
+    expect(findUploadResume(await fileOf(6))).toBeNull();
+  });
+
+  it("purge l'état et repart de zéro quand le transfert n'est plus reprenable", async () => {
+    const store = memoryStore();
+    vi.stubGlobal("localStorage", store);
+    saveUploadResume({
+      transferId: "tr1",
+      uploadId: "up-1",
+      fingerprint: fileFingerprint(await fileOf(6)),
+    });
+    const GET = vi.fn().mockResolvedValue(ok(declaredTransfer(6, "ready")));
+
+    await expect(findResumableUpload(fakeClient({ GET } as unknown as Fake), await fileOf(6))).resolves.toBeNull();
+    expect(findUploadResume(await fileOf(6))).toBeNull();
   });
 });

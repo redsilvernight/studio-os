@@ -39,6 +39,8 @@ export interface DsPageAction {
   href?: string;
   id?: string;
   variant?: "primary" | "secondary" | "ghost" | "danger";
+  /** Action momentanément impossible (ex. stockage plein) : annoncée, jamais masquée. */
+  disabled?: boolean;
 }
 
 /** En-tête de page : un titre, une description courte, des actions rares. */
@@ -48,10 +50,14 @@ export function dsPageHeader(title: string, description = "", actions: DsPageAct
       const variant = action.variant ?? "secondary";
       const cls = variant === "secondary" ? "ds-btn" : `ds-btn ds-btn--${variant}`;
       const id = action.id !== undefined ? ` id="${esc(action.id)}"` : "";
+      const disabled = action.disabled === true ? ` disabled aria-disabled="true"` : "";
       if (action.href !== undefined) {
-        return `<a class="${cls}" href="${esc(action.href)}"${id}>${esc(action.label)}</a>`;
+        // Un lien désactivé n'a pas de href : `disabled` est sans effet sur <a>.
+        return action.disabled === true
+          ? `<a class="${cls}" role="link" aria-disabled="true"${id}>${esc(action.label)}</a>`
+          : `<a class="${cls}" href="${esc(action.href)}"${id}>${esc(action.label)}</a>`;
       }
-      return `<button class="${cls}" type="button"${id}>${esc(action.label)}</button>`;
+      return `<button class="${cls}" type="button"${id}${disabled}>${esc(action.label)}</button>`;
     })
     .join("");
   const desc = description === "" ? "" : `<p>${esc(description)}</p>`;

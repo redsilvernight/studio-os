@@ -12,15 +12,25 @@
  *   single PUT with the matching `Content-MD5` header → complete;
  * - large file: initiate → multipart parts (64 MiB) PUT in bounded parallel →
  *   complete with each part's ETag.
- * Multipart part state is in-memory only: a retry on the same page resumes
- * (`upload/refresh-parts`, storage is the truth), but no token or upload state is
- * ever persisted locally, so a reload restarts the file.
+ * Multipart progress is persisted through `uploadResume` (transfer id, upload
+ * id, file fingerprint, confirmed part ETags; bounded, 24 h TTL, cleared on
+ * success). A retry on the same page resumes from `upload/refresh-parts`
+ * (storage is the truth); after a reload the view calls
+ * `findResumableUpload(client, file)` to recover the declared transfer and
+ * resume state, then replays `uploadTransfer`. No signed URL, token or byte is
+ * ever persisted — only opaque ids, ETags and the file fingerprint.
  */
 import type { StudioClient } from "./api";
 import { ApiError, parseErrorBody } from "./api";
 import { newIdempotencyKey } from "./claimsApi";
 import { md5Base64 } from "./md5";
 import type { components } from "./openapi-schema";
+import {
+  clearUploadResume,
+  fileFingerprint,
+  findUploadResume,
+  saveUploadResume,
+} from "./uploadResume";
 
 export type Transfer = components["schemas"]["Transfer"];
 export type TransferCreate = components["schemas"]["TransferCreate"];
@@ -172,7 +182,11 @@ export interface UploadProgress {
   totalBytes: number;
 }
 
-/** Reprise d'un envoi multipart : mémoire de page seulement, remplie par `uploadTransfer`. */
+/**
+ * Reprise d'un envoi multipart : état de page rempli par `uploadTransfer`.
+ * L'état durable (rechargement) est lu via `findResumableUpload` et tenu à
+ * jour automatiquement par `uploadTransfer`.
+ */
 export interface ResumeState {
   uploadId?: string;
 }
@@ -213,6 +227,16 @@ export async function uploadTransfer(
       `local file is ${file.size} bytes but transfer ${transfer.id} expects ${transfer.size_bytes}`,
     );
   }
+  const fingerprint = fileFingerprint(file);
+  const persistedParts: Record<number, string> = {};
+  const persist = (uploadId: string): void => {
+    saveUploadResume({
+      transferId: transfer.id,
+      uploadId,
+      fingerprint,
+      parts: { ...persistedParts },
+    });
+  };
   const bytes = new Uint8Array(await file.arrayBuffer());
   onProgress({ phase: "hashing", uploadedBytes: 0, totalBytes: file.size });
 
@@ -244,6 +268,7 @@ export async function uploadTransfer(
     });
     onProgress({ phase: "completing", uploadedBytes: file.size, totalBytes: file.size });
     const done = await completeUpload(client, transfer.id, { size_bytes: file.size, sha256 });
+    clearUploadResume(transfer.id);
     onProgress({ phase: "done", uploadedBytes: file.size, totalBytes: file.size });
     return done;
   }
@@ -262,9 +287,14 @@ export async function uploadTransfer(
   let uploaded = 0;
   for (const [key, etag] of Object.entries(resumed?.uploaded_parts ?? {})) {
     const [start, end] = partRange(Number(key), partSize, file.size);
-    parts[Number(key)] = etag.replace(/^"|"$/g, "");
+    const normalized = etag.replace(/^"|"$/g, "");
+    parts[Number(key)] = normalized;
+    persistedParts[Number(key)] = normalized;
     uploaded += end - start;
   }
+  // État enregistré avant le premier PUT : un rechargement retrouve le
+  // transfert et l'upload même si aucune partie n'est encore confirmée.
+  persist(uploadId);
   onProgress({ phase: "uploading", uploadedBytes: uploaded, totalBytes: file.size });
 
   await runBounded(partNumbers, PART_CONCURRENCY, async (partNumber) => {
@@ -279,7 +309,10 @@ export async function uploadTransfer(
         `storage did not expose the ETag for part ${partNumber} (CORS must expose it); cannot complete multipart`,
       );
     }
-    parts[partNumber] = etag.replace(/^"|"$/g, "");
+    const normalized = etag.replace(/^"|"$/g, "");
+    parts[partNumber] = normalized;
+    persistedParts[partNumber] = normalized;
+    persist(uploadId);
     uploaded += chunk.byteLength;
     onProgress({ phase: "uploading", uploadedBytes: uploaded, totalBytes: file.size });
   });
@@ -291,8 +324,51 @@ export async function uploadTransfer(
     upload_id: uploadId,
     parts,
   });
+  clearUploadResume(transfer.id);
   onProgress({ phase: "done", uploadedBytes: file.size, totalBytes: file.size });
   return done;
+}
+
+/** Envoi interrompu retrouvé pour un fichier, prêt à rejouer avec `uploadTransfer`. */
+export interface ResumableUpload {
+  transfer: Transfer;
+  resume: ResumeState;
+}
+
+/**
+ * Retrouve l'envoi interrompu du fichier re-sélectionné (même nom, même
+ * taille, même `lastModified`) : renvoie le transfert déjà déclaré et l'état
+ * à repasser à `uploadTransfer`. `null` — sans exception — si rien ne
+ * correspond, si l'état est expiré/illisible ou si le transfert n'est plus
+ * reprenable (déjà prêt, expiré, autre fichier) ; l'état local correspondant
+ * est alors purgé.
+ *
+ * La vue peut donc, au choix du fichier, faire :
+ * `const found = await findResumableUpload(client, file)` puis réutiliser
+ * `found.transfer` (au lieu de `createTransfer`) et `found.resume`.
+ */
+export async function findResumableUpload(
+  client: StudioClient,
+  file: File,
+): Promise<ResumableUpload | null> {
+  const record = findUploadResume(file);
+  if (record === null) return null;
+  let transfer: Transfer;
+  try {
+    transfer = await getTransfer(client, record.transferId);
+  } catch {
+    // Réseau ou transfert supprimé : on repart de zéro, l'état expirera seul.
+    return null;
+  }
+  const resumable =
+    (transfer.status === "created" || transfer.status === "uploading") &&
+    transfer.size_bytes === file.size &&
+    transfer.filename === file.name;
+  if (!resumable) {
+    clearUploadResume(record.transferId);
+    return null;
+  }
+  return { transfer, resume: { uploadId: record.uploadId } };
 }
 
 export function uploadPhaseLabel(progress: UploadProgress): string {

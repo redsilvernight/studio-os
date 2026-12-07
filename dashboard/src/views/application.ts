@@ -383,7 +383,7 @@ export function applicationPageHtml(
         "Ces réglages se font dans l'application",
         "Le serveur et les mises à jour se règlent dans l'application Studi'OS installée sur votre ordinateur. " +
           "Cette page web utilise le serveur qui l'héberge. Application Desktop non utilisée.",
-        { label: "Voir comment l'installer", href: "#/help" },
+        { label: "Ouvrir l'Aide — prise en main", href: "#/aide" },
       ) +
       `</section>`;
   }

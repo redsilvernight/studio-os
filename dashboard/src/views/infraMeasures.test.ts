@@ -17,7 +17,7 @@ describe("infraMeasuresHtml", () => {
   it("affiche un tableau et une courbe étiquetée par série, sans contenu", () => {
     const html = infraMeasuresHtml(report);
     expect(html).toContain("Table PostgreSQL · events");
-    expect(html).toContain("2 Ko");
+    expect(html).toContain("2 Kio");
     expect(html.match(/<svg/g)).toHaveLength(2);
     expect(html).toContain('role="img"');
     expect(html.match(/<h1>/g)).toHaveLength(1);

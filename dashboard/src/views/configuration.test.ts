@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { RuntimeRegistration, RuntimeStatus } from "../runtimesApi";
 import type { RuntimeBinding } from "../bindingsApi";
 import type { RuntimeCapabilities, RuntimeTarget } from "../libraryFormat";
+import { resetActorNames, setActorNames } from "../actorNames";
 import {
+  bindingCardHtml,
   bindingScopeLabel,
   bindingScopeDescription,
   bindingTargetHtml,
@@ -107,6 +109,21 @@ describe("runtimeTargetSummary", () => {
 
   it("affiche un tiret sans ancre", () => {
     expect(runtimeTargetSummary(target({}))).toContain("—");
+  });
+
+  it("nomme l'appareil et n'affiche jamais son identifiant (UUID)", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    setActorNames([{ id: machineUuid, display_name: "Atelier" }], null);
+    try {
+      const named = runtimeTargetSummary(target({ machine_id: machineUuid }));
+      expect(named).toContain("Atelier");
+      expect(named).not.toContain(machineUuid);
+    } finally {
+      resetActorNames();
+    }
+    const unknown = runtimeTargetSummary(target({ machine_id: machineUuid }));
+    expect(unknown).toContain("Appareil sans nom");
+    expect(unknown).not.toContain(machineUuid);
   });
 });
 
@@ -251,6 +268,16 @@ describe("bindingTargetHtml", () => {
     const html = bindingTargetHtml(binding(), new Map());
     expect(html).toContain("Moteur sans nom");
     expect(html).not.toContain("rt-1");
+  });
+
+  it("carte d'affectation : une phrase, aucun identifiant technique (UUID) affiché", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    const anchor = binding({
+      target: target({ runtime_id: null, machine_id: machineUuid, harness_ref: "claude-code", provider_ref: null, model_ref: null }),
+    });
+    const card = bindingCardHtml(anchor, new Map());
+    expect(card).toContain("Pour review-helper, utiliser");
+    expect(card).not.toContain(machineUuid);
   });
 });
 

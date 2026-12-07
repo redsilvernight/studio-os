@@ -66,15 +66,15 @@ const ctx: TransfersFilterContext = {
 };
 
 describe("humanBytes", () => {
-  it("respecte les bornes octets / Ko / Mo / Go", () => {
+  it("respecte les bornes octets / Kio / Mio / Gio", () => {
     expect(humanBytes(0)).toBe("0 octets");
     expect(humanBytes(1)).toBe("1 octet");
     expect(humanBytes(1023)).toBe("1023 octets");
-    expect(humanBytes(1024)).toBe("1 Ko");
-    expect(humanBytes(1536)).toBe("1,5 Ko");
-    expect(humanBytes(1024 * 1024)).toBe("1 Mo");
-    expect(humanBytes(1024 * 1024 * 1024)).toBe("1 Go");
-    expect(humanBytes(1024 * 1024 * 1024 * 1024)).toBe("1 To");
+    expect(humanBytes(1024)).toBe("1 Kio");
+    expect(humanBytes(1536)).toBe("1,5 Kio");
+    expect(humanBytes(1024 * 1024)).toBe("1 Mio");
+    expect(humanBytes(1024 * 1024 * 1024)).toBe("1 Gio");
+    expect(humanBytes(1024 * 1024 * 1024 * 1024)).toBe("1 Tio");
   });
 
   it("reste honnête quand la taille est absente ou invalide", () => {
@@ -218,7 +218,7 @@ describe("erreurs actionnables", () => {
       serverVersion: null,
       details: { error_code: "transfer_too_large", size_bytes: 10, max_size_bytes: 1024 * 1024 * 1024 },
     });
-    expect(transferErrorMessage(tooLarge)).toContain("1 Go");
+    expect(transferErrorMessage(tooLarge)).toContain("1 Gio");
 
     const quota = new ApiError({
       status: 507,
@@ -227,7 +227,7 @@ describe("erreurs actionnables", () => {
       serverVersion: null,
       details: { quota_bytes: 10 * 1024 * 1024 * 1024, consumed_bytes: 9 * 1024 * 1024 * 1024 },
     });
-    expect(transferErrorMessage(quota)).toContain("1 Go restants");
+    expect(transferErrorMessage(quota)).toContain("1 Gio restants");
   });
 
   it("retombe sur un message générique sinon", () => {
