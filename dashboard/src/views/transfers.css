@@ -260,6 +260,54 @@
   gap: var(--ds-space-2);
 }
 
+/* Carte « Stockage du studio » (fiche E6) : toujours visible, avant l'envoi. */
+.transfer-storage {
+  display: grid;
+  gap: var(--ds-space-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  padding: var(--ds-space-4);
+}
+
+.transfer-storage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-1) var(--ds-space-4);
+}
+
+.transfer-storage-head span {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.transfer-storage-head b {
+  overflow-wrap: anywhere;
+}
+
+.transfer-storage.is-full progress {
+  accent-color: var(--ds-danger);
+}
+
+/* Le titre de la carte porte déjà les volumes : le libellé reste aux lecteurs d'écran. */
+.transfer-storage .ds-progress-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.transfer-limit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+}
+
 /* Erreur de téléchargement à l'endroit du clic : invisible quand vide. */
 .transfer-row [data-transfer-download-error]:empty,
 .transfer-drawer-summary [data-transfer-download-error]:empty {
