@@ -76,7 +76,7 @@ import { formReader } from "./libraryForms";
 import { kindFr, statusLabelFr } from "./library";
 import { uiState } from "../store";
 import { machineLabel, machineRef } from "../actorNames";
-import { CONFIRM_RELEASE_LOCK, describeError, esc, fmtTime, statusBlock } from "../ui";
+import { describeError, esc, fmtTime, statusBlock } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { projectChoices, projectLabel } from "../actorNames";
 import { confirmDs } from "../ds/confirm";
@@ -1222,8 +1222,50 @@ function bindBindingsToolbar(
 }
 
 // ---------------------------------------------------------------------------
-// Projet (ressources, verrous, overrides)
+// Projet (ressources, versions figées, versions personnalisées)
 // ---------------------------------------------------------------------------
+
+export type ProjectConfigTab = "resources" | "locks" | "overrides";
+
+export interface ProjectChoice {
+  id: string;
+  name: string;
+}
+
+export interface ProjectOverrideSection {
+  title: string;
+  description: string;
+  empty: string;
+}
+
+const PROJECT_TAB_LABELS: Record<ProjectConfigTab, string> = {
+  resources: "Ressources du projet",
+  locks: "Versions figées",
+  overrides: "Versions personnalisées",
+};
+
+export const PROJECT_LOCK_HELP =
+  "Une version figée garde une ressource à une version précise pour ce projet. La version réellement utilisée reste décidée par le serveur.";
+
+export const PROJECT_OVERRIDE_SECTIONS: readonly ProjectOverrideSection[] = [
+  {
+    title: "Pour ce projet",
+    description: "Version personnalisée choisie explicitement pour ce projet.",
+    empty: "Aucune version personnalisée pour ce projet.",
+  },
+  {
+    title: "Par défaut du projet",
+    description: "Repli utilisé pour ce projet quand aucune version personnalisée ne s'applique.",
+    empty: "Aucun défaut pour ce projet.",
+  },
+  {
+    title: "Par défaut du studio",
+    description: "Repli commun à tout le studio, quand le projet n'en définit pas.",
+    empty: "Aucun défaut visible pour tout le studio.",
+  },
+];
+
+const PROJECT_FALLBACK_RESOURCE = "Ressource sans nom";
 
 let projectConfigOverride: string | null = null;
 
@@ -1235,60 +1277,81 @@ function effectiveProjectId(): string | null {
   return projectConfigOverride ?? uiState.selectedProjectId;
 }
 
-export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides"): Promise<void> {
-  const head = configTabsHtml("project");
+/** Titre de la sous-vue : le nom du projet, jamais son UUID. */
+export function projectConfigHeading(projectId: string | null): string {
+  return projectId === null ? "Réglages du projet" : projectLabel(projectId);
+}
+
+export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab): Promise<void> {
   const tabs = projectTabsHtml(tab);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}` +
+      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire la configuration de projet.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}${dsSkeleton(3)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}${dsSkeleton(3)}</div>`;
   const projectId = effectiveProjectId();
   let body: string;
   try {
-    body = projectId === null ? statusBlock("empty", "Saisissez un identifiant de projet pour voir ses ressources, versions figées et versions personnalisées.") : await projectTabBody(ctx, projectId, tab);
+    body =
+      projectId === null
+        ? statusBlock("empty", "Choisissez un projet pour voir ses ressources")
+        : await projectTabBody(ctx, projectId, tab);
   } catch (error) {
     body = statusBlock("error", describeError(error));
   }
   root.innerHTML =
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}` +
-    `<section class="settings-domain"><h2>Réglages du projet</h2>` +
-    `<p class="settings-intro">${projectId === null ? "Aucun projet actif" : `Projet ${esc(projectId)}`}</p>` +
+    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
+    `<section class="settings-domain"><h2>${esc(projectConfigHeading(projectId))}</h2>` +
+    (tab === "locks" ? `<p class="settings-intro">${esc(PROJECT_LOCK_HELP)}</p>` : "") +
     `${projectSelectorHtml(projectId)}${body}</section></div>`;
   bindProjectTab(root, ctx, tab, projectId);
 }
 
-function projectSelectorHtml(projectId: string | null): string {
+export function projectSelectorHtml(projectId: string | null, choices: readonly ProjectChoice[] = projectChoices()): string {
+  const all: ProjectChoice[] = [...choices];
+  if (projectId !== null && !all.some((choice) => choice.id === projectId)) {
+    all.push({ id: projectId, name: projectLabel(projectId) });
+  }
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  const options = all
+    .map((choice) => `<option value="${esc(choice.id)}"${choice.id === projectId ? " selected" : ""}>${esc(choice.name)}</option>`)
+    .join("");
   return (
-    `<form class="inline-form" data-project-select>` +
-    `<label>Projet <input name="project_id" value="${esc(projectId ?? "")}" placeholder="uuid" /></label>` +
-    `<button type="submit" class="ds-btn">Charger</button>` +
-    `<span class="meta">${projectId === null ? "sélectionnez un projet ici ou dans la Vue d'ensemble" : "projet actif"}</span></form>`
+    `<form class="inline-form settings-project-picker" data-project-select>` +
+    `<label class="settings-filter" for="settings-project-select"><span>Projet</span>` +
+    `<select class="ds-select" id="settings-project-select" name="project_id">` +
+    `<option value="">Choisissez un projet…</option>${options}</select></label>` +
+    `<button type="submit" class="ds-btn">Afficher</button>` +
+    `<span class="meta">${projectId === null ? "Choisissez un projet pour voir ses ressources" : "Le choix reste mémorisé pour cette session."}</span></form>`
   );
 }
 
-function projectTabsHtml(active: "resources" | "locks" | "overrides"): string {
-  const labels: Record<"resources" | "locks" | "overrides", string> = { resources: "Ressources", locks: "Versions figées", overrides: "Versions personnalisées" };
-  return `<nav class="tabs" aria-label="Sections de configuration de projet">${(["resources", "locks", "overrides"] as const)
-    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/reglages/avance/projet/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(labels[name])}</a>`)
+export function projectTabsHtml(active: ProjectConfigTab): string {
+  return `<nav class="tabs" aria-label="Sections du projet">${(["resources", "locks", "overrides"] as const)
+    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/reglages/avance/projet/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(PROJECT_TAB_LABELS[name])}</a>`)
     .join("")}</nav>`;
 }
 
-async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: "resources" | "locks" | "overrides"): Promise<string> {
+async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: ProjectConfigTab): Promise<string> {
   if (tab === "resources") return projectResourcesHtml(ctx, projectId);
   if (tab === "locks") return projectLocksHtml(ctx, projectId);
   return projectOverridesHtml(ctx, projectId);
 }
 
-function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides", projectId: string | null): void {
+function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab, projectId: string | null): void {
   const selector = root.querySelector<HTMLFormElement>("[data-project-select]");
+  const applySelection = (): void => {
+    const select = root.querySelector<HTMLSelectElement>("#settings-project-select");
+    setProjectConfigProject(select?.value ?? "");
+    void renderProjectConfig(root, ctx, tab);
+  };
   selector?.addEventListener("submit", (event) => {
     event.preventDefault();
-    setProjectConfigProject(formReader(selector).text("project_id"));
-    void renderProjectConfig(root, ctx, tab);
+    applySelection();
   });
+  root.querySelector<HTMLSelectElement>("#settings-project-select")?.addEventListener("change", applySelection);
   if (tab !== "locks" || projectId === null) return;
   const lockForm = root.querySelector<HTMLFormElement>("[data-lock]");
   lockForm?.addEventListener("submit", (event) => {
@@ -1298,7 +1361,7 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
     const version = Number(read.text("lock_version"));
     const msg = lockForm.querySelector("[data-msg]");
     if (resourceId === "" || !Number.isInteger(version) || version < 1) {
-      if (msg !== null) msg.textContent = "Un identifiant de ressource et une version ≥ 1 sont requis.";
+      if (msg !== null) msg.textContent = "Choisissez une ressource dans la liste et une version ≥ 1.";
       return;
     }
     const submit = lockForm.querySelector<HTMLButtonElement>("button[type=submit]");
@@ -1316,7 +1379,11 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
     button.addEventListener("click", async () => {
       const lockId = button.dataset["releaseLock"];
       if (lockId === undefined) return;
-      if (!(await confirmDs(CONFIRM_RELEASE_LOCK))) return;
+      const confirmed = await confirmDs(
+        "Libérer cette version figée ? La ressource ne sera plus maintenue à cette version pour ce projet ; la version réellement utilisée reste décidée par le serveur.",
+        { title: "Libérer la version figée", confirmLabel: "Libérer", danger: true },
+      );
+      if (!confirmed) return;
       button.disabled = true;
       releaseLibraryLock(ctx.client, lockId)
         .then(() => {
@@ -1330,8 +1397,8 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
   });
 }
 
-async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const resources: LibraryResource[] = await listLibraryResources(ctx.client, { projectId });
+export function projectResourcesTableHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) return statusBlock("empty", "Aucune ressource de savoir-faire propre à ce projet.");
   const rows = resources
     .map(
       (resource) =>
@@ -1340,53 +1407,125 @@ async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string
         `<td>${resource.active_version === 0 ? '<span class="meta">aucune</span>' : `v${resource.active_version}`}</td><td>${esc(statusLabelFr(resource.status))}</td></tr>`,
     )
     .join("");
-  const table =
-    resources.length === 0
-      ? statusBlock("empty", "Aucune ressource de savoir-faire propre à ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de savoir-faire du projet</caption><thead><tr><th scope="col">Identifiant</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return `<h3>Ressources</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>${table}`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de savoir-faire du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const locks: LibraryProjectLock[] = await listLibraryLocks(ctx.client, projectId);
-  const rows = locks
-    .map(
-      (lock) =>
-        `<tr><td><code class="mono">${esc(lock.resource_id)}</code></td><td>v${lock.locked_version}</td>` +
-        `<td>${esc(FALLBACK_LABEL.user)}</td><td>${fmtTime(lock.created_at)}</td>` +
-        `<td class="actions"><button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer ce verrou">Libérer</button></td></tr>`,
-    )
-    .join("");
-  const table =
-    locks.length === 0
-      ? statusBlock("empty", "Aucune version figée pour ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Versions figées du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Version verrouillée</th><th scope="col">Créé par</th><th scope="col">Créé le</th><th scope="col"><span class="ds-sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const resources: LibraryResource[] = await listLibraryResources(ctx.client, { projectId, limit: 200 });
   return (
-    `<h3>Versions figées</h3><p class="meta">RESOURCE | VERSION VERROUILLÉE — le verrou fige une version pour ce projet ; la version effective n'est décidée que par le serveur (voir Inspecteur).</p>${table}` +
-    `<form class="inline-form" data-lock>` +
-    `<label>Identifiant de ressource <input name="resource_id" placeholder="uuid" required /></label>` +
-    `<label>Version <input name="lock_version" type="number" min="1" required /></label>` +
-    `<button type="submit" class="ds-btn">Poser le verrou</button>` +
+    `<h3>Ressources du projet</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>` +
+    projectResourcesTableHtml(resources)
+  );
+}
+
+function projectResourceName(resources: LibraryResource[], resourceId: string): string {
+  return resources.find((resource) => resource.id === resourceId)?.stable_key ?? PROJECT_FALLBACK_RESOURCE;
+}
+
+export function projectLockDetailsHtml(lock: LibraryProjectLock): string {
+  return (
+    `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+    `<div><dt>Ressource</dt><dd><code class="mono">${esc(lock.resource_id)}</code></dd></div>` +
+    `<div><dt>Projet</dt><dd><code class="mono">${esc(lock.project_id)}</code></dd></div>` +
+    `<div><dt>Version figée</dt><dd>v${lock.locked_version}</dd></div>` +
+    `<div><dt>Identifiant de la version figée</dt><dd><code class="mono">${esc(lock.id)}</code></dd></div>` +
+    `<div><dt>Créée par</dt><dd><code class="mono">${esc(lock.created_by_user_id ?? FALLBACK_LABEL.user)}</code></dd></div>` +
+    `</dl></details>`
+  );
+}
+
+export function projectLocksListHtml(locks: LibraryProjectLock[], resources: LibraryResource[]): string {
+  if (locks.length === 0) return dsEmptyState("Aucune version figée", "Aucune version figée pour ce projet.");
+  const rows = locks
+    .map((lock) => {
+      const name = projectResourceName(resources, lock.resource_id);
+      return (
+        `<li class="ds-list-item settings-lock-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(name)}</span>` +
+        `<div class="ds-list-sub">figée en v${lock.locked_version} · par ${esc(FALLBACK_LABEL.user)} · ${fmtTime(lock.created_at)}</div>` +
+        projectLockDetailsHtml(lock) +
+        `</div><div class="settings-row-side">` +
+        `<button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer la version figée de ${esc(name)}">Libérer…</button>` +
+        `</div></li>`
+      );
+    })
+    .join("");
+  return `<ul class="ds-list settings-lock-list">${rows}</ul>`;
+}
+
+export function projectLockFormHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) {
+    return `<p class="meta">Aucune ressource du projet à figer pour le moment.</p>`;
+  }
+  const options = [...resources]
+    .sort((a, b) => a.stable_key.localeCompare(b.stable_key))
+    .map((resource) => `<option value="${esc(resource.id)}">${esc(resource.stable_key)}</option>`)
+    .join("");
+  return (
+    `<form class="inline-form settings-lock-form" data-lock>` +
+    `<label class="settings-filter"><span>Ressource</span>` +
+    `<select class="ds-select" name="resource_id" required><option value="">Choisir une ressource…</option>${options}</select></label>` +
+    `<label class="settings-filter"><span>Version</span>` +
+    `<input class="ds-input" name="lock_version" type="number" min="1" step="1" value="1" required /></label>` +
+    `<button type="submit" class="ds-btn ds-btn--primary">Figer</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form>`
   );
 }
 
+async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const [locks, resources] = await Promise.all([
+    listLibraryLocks(ctx.client, projectId),
+    listLibraryResources(ctx.client, { projectId, limit: 200 }),
+  ]);
+  return `<h3>Versions figées</h3>${projectLocksListHtml(locks, resources)}${projectLockFormHtml(resources)}`;
+}
+
+export function projectBindingsListHtml(bindings: RuntimeBinding[]): string {
+  const rows = bindings
+    .map(
+      (binding) =>
+        `<li class="ds-list-item settings-binding-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(kindFr(binding.target_kind).singular)} · ${esc(binding.target_stable_key)}</span>` +
+        `<div class="ds-list-sub">${runtimeTargetSummary(binding.target)}</div>` +
+        `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+        `<div><dt>Profil</dt><dd><code class="mono">${esc(binding.target_stable_key)}</code></dd></div>` +
+        `<div><dt>Type</dt><dd><code class="mono">${esc(binding.target_kind)}</code></dd></div>` +
+        `<div><dt>Niveau</dt><dd><code class="mono">${esc(binding.level)}</code></dd></div>` +
+        `<div><dt>Projet</dt><dd><code class="mono">${esc(binding.project_id ?? "—")}</code></dd></div>` +
+        `<div><dt>Identifiant</dt><dd><code class="mono">${esc(binding.id)}</code></dd></div>` +
+        `<div><dt>Créée le</dt><dd>${fmtTime(binding.created_at)}</dd></div>` +
+        `</dl></details></div></li>`,
+    )
+    .join("");
+  return `<ul class="ds-list settings-list">${rows}</ul>`;
+}
+
+export function projectBindingSectionHtml(
+  section: ProjectOverrideSection,
+  bindings: RuntimeBinding[] | null,
+  errorMessage: string | null,
+): string {
+  const body =
+    errorMessage !== null
+      ? `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(errorMessage)}</div>`
+      : bindings === null || bindings.length === 0
+        ? dsEmptyState("Aucune entrée", section.empty)
+        : projectBindingsListHtml(bindings);
+  return `<section class="settings-project-scope"><h3>${esc(section.title)}</h3><p class="meta">${esc(section.description)}</p>${body}</section>`;
+}
+
 async function projectOverridesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const [overrides, defaults, studioDefaults] = await Promise.all([
+  const results = await Promise.all([
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_override" })),
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_default" })),
     settle(listRuntimeBindings(ctx.client, { level: "studio_default" })),
   ]);
-  const section = (title: string, meta: string, result: Settled<RuntimeBinding[]>, empty: string): string => {
-    const body = result.ok
-      ? bindingsTableHtml(result.value, empty)
-      : `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(describeError(result.error))}</div>`;
-    return `<h3>${esc(title)}</h3><p class="meta">${esc(meta)}</p>${body}`;
-  };
+  const sections = PROJECT_OVERRIDE_SECTIONS.map((section, index) => {
+    const result = results[index]!;
+    return projectBindingSectionHtml(section, result.ok ? result.value : null, result.ok ? null : describeError(result.error));
+  }).join("");
   return (
-    section("Versions personnalisées de projet", "Épinglage explicite pour ce projet.", overrides, "Aucun override de projet.") +
-    section("Défauts de projet", "Repli pour ce projet, distinct d'un override.", defaults, "Aucun défaut de projet.") +
-    section("Défauts de studio", "Affichés uniquement si le serveur les renvoie pour votre compte.", studioDefaults, "Aucun défaut de studio visible.") +
-    `<p><a href="#/reglages/avance/inspecteur">Ouvrir l'Diagnostic</a> pour voir quel niveau gagne réellement pour une AgentDefinition donnée.</p>`
+    sections +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel niveau gagne réellement pour une définition d'agent donnée.</p>`
   );
 }
