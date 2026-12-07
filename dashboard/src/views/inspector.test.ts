@@ -406,6 +406,19 @@ describe("resolutionFailureHtml", () => {
     expect(html).toContain('role="alert"');
   });
 
+  it("escapes server data in the failure message", () => {
+    const error = new ApiError(parseErrorBody(422, { detail: { error_code: "runtime_incompatible", unsatisfied: ["<img src=x>"] } }));
+    const html = resolutionFailureHtml(resolutionErrorView(error));
+    expect(html).toContain("&lt;img src=x&gt;");
+    expect(html).not.toContain("<img");
+  });
+
+  it("offers another project on 403 only when a project was chosen", () => {
+    const view = resolutionErrorView(new ApiError(parseErrorBody(403, { detail: { error_code: "forbidden", message: "no" } })));
+    expect(resolutionFailureHtml(view)).toContain("Choisir un autre projet");
+    expect(resolutionFailureHtml(view, null, false)).not.toContain("Choisir un autre projet");
+  });
+
   it("renders a masked 404 without revealing ownership", () => {
     const error = new ApiError(parseErrorBody(404, { detail: { error_code: "definition_not_found" } }));
     const html = resolutionFailureHtml(resolutionErrorView(error));

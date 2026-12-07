@@ -6,6 +6,7 @@ import type { RuntimeCapabilities, RuntimeTarget } from "../libraryFormat";
 import {
   PROJECT_LOCK_HELP,
   PROJECT_OVERRIDE_SECTIONS,
+  lockableResources,
   projectBindingSectionHtml,
   projectConfigHeading,
   projectLockFormHtml,
@@ -88,7 +89,7 @@ describe("projectTabsHtml", () => {
     expect(html.match(/class="tab[ "]/g)).toHaveLength(3);
     expect(html).toContain("Ressources du projet");
     expect(html).toContain("Versions figées");
-    expect(html).toContain("Versions personnalisées");
+    expect(html).toContain("Moteurs affectés");
     expect(html).toContain('href="#/reglages/avance/projet/resources"');
     expect(html).toContain('class="tab active" href="#/reglages/avance/projet/locks"');
     expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/verrou|override/i);
@@ -156,6 +157,23 @@ describe("projectLocksListHtml", () => {
   });
 });
 
+describe("lockableResources", () => {
+  it("keeps studio, user and own-project resources, drops other projects' ones", () => {
+    const studio = resource({ id: "r-studio", scope: "studio", project_id: null });
+    const user = resource({ id: "r-user", scope: "user", project_id: null });
+    const own = resource({ id: "r-own" });
+    const other = resource({ id: "r-other", project_id: "project-2" });
+    expect(lockableResources([studio, user, own, other], "project-1").map((r) => r.id)).toEqual(["r-studio", "r-user", "r-own"]);
+  });
+
+  it("names a lock on a studio resource and offers it in the form", () => {
+    const studio = resource({ id: "r-studio", stable_key: "studio-rule", scope: "studio", project_id: null });
+    const lockable = lockableResources([studio], "project-1");
+    expect(projectLocksListHtml([lock({ resource_id: "r-studio" })], lockable)).toContain("studio-rule");
+    expect(projectLockFormHtml(lockable)).toContain('value="r-studio">studio-rule');
+  });
+});
+
 describe("projectLockFormHtml", () => {
   it("fige une ressource choisie par son nom, à une version ≥ 1", () => {
     const html = projectLockFormHtml([resource(), resource({ id: "resource-2", stable_key: "build-helper" })]);
@@ -167,9 +185,9 @@ describe("projectLockFormHtml", () => {
     expect(html).not.toContain('placeholder="uuid"');
   });
 
-  it("n'affiche pas de formulaire sans ressource de projet", () => {
+  it("n'affiche pas de formulaire sans ressource à figer", () => {
     const html = projectLockFormHtml([]);
-    expect(html).toContain("Aucune ressource du projet à figer");
+    expect(html).toContain("Aucune ressource à figer");
     expect(html).not.toContain("<form");
   });
 });
@@ -209,7 +227,7 @@ describe("projectBindingSectionHtml", () => {
     expect(html).toContain("Réseau indisponible");
   });
 
-  it("liste une version personnalisée avec ses détails techniques", () => {
+  it("liste un moteur affecté avec ses détails techniques", () => {
     const html = projectBindingSectionHtml(PROJECT_OVERRIDE_SECTIONS[0]!, [binding()], null);
     expect(html).toContain("review-helper");
     expect(html).toContain("claude-code");

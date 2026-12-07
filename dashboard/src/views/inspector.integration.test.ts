@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { fetchAgentProjects } from "../agentsApi";
-import { listLibraryResources } from "../libraryApi";
+import { listAllLibraryResources } from "../libraryApi";
 import { listRuntimes } from "../runtimesApi";
 import { postResolution } from "../resolutionApi";
 import { uiState } from "../store";
 import { renderInspector } from "./inspector";
 
 vi.mock("../agentsApi", () => ({ fetchAgentProjects: vi.fn() }));
-vi.mock("../libraryApi", () => ({ listLibraryResources: vi.fn() }));
+vi.mock("../libraryApi", () => ({ listAllLibraryResources: vi.fn() }));
 vi.mock("../runtimesApi", () => ({ listRuntimes: vi.fn() }));
 vi.mock("../resolutionApi", async (original) => ({
   ...await original<typeof import("../resolutionApi")>(), postResolution: vi.fn(),
@@ -25,7 +25,7 @@ beforeEach(() => {
   root = document.createElement("div");
   document.body.append(root);
   vi.mocked(fetchAgentProjects).mockResolvedValue(projects as Awaited<ReturnType<typeof fetchAgentProjects>>);
-  vi.mocked(listLibraryResources).mockResolvedValue([{ stable_key: "review-helper" }, { stable_key: "other-agent" }] as Awaited<ReturnType<typeof listLibraryResources>>);
+  vi.mocked(listAllLibraryResources).mockResolvedValue([{ stable_key: "review-helper" }, { stable_key: "other-agent" }] as Awaited<ReturnType<typeof listAllLibraryResources>>);
   vi.mocked(listRuntimes).mockResolvedValue([{ id: "rt9", harness_ref: "opencode", model_ref: "model_b", machine_id: null }] as Awaited<ReturnType<typeof listRuntimes>>);
   vi.mocked(postResolution).mockRejectedValue(new Error("Resolution unavailable"));
 });
@@ -88,6 +88,15 @@ describe("Inspector project selection", () => {
         }),
       ),
     );
+  });
+
+  it("asks for an engine instead of silently ignoring a trial key alone", async () => {
+    await renderInspector(root, ctx);
+    root.querySelector<HTMLSelectElement>('select[name="stable_key"]')!.value = "review-helper";
+    root.querySelector<HTMLInputElement>('input[name="override_stable_key"]')!.value = "other-agent";
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(root.querySelector("[data-msg]")?.textContent).toContain("Choisissez un moteur pour l'essai"));
+    expect(postResolution).not.toHaveBeenCalled();
   });
 
   it("offers an action on failure that focuses the right field", async () => {

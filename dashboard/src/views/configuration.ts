@@ -49,8 +49,8 @@ import {
 } from "../bindingsApi";
 import {
   createLibraryLock,
+  listAllLibraryResources,
   listLibraryLocks,
-  listLibraryResources,
   listLibraryVersions,
   releaseLibraryLock,
   type LibraryProjectLock,
@@ -1033,7 +1033,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const [bindings, runtimes, library, machines] = await Promise.all([
     settle(listRuntimeBindings(ctx.client)),
     settle(listRuntimes(ctx.client)),
-    settle(listLibraryResources(ctx.client, { limit: 200 })),
+    settle(listAllLibraryResources(ctx.client)),
     loadMachineOptions(ctx.client),
   ]);
   if (!bindings.ok) {
@@ -1241,7 +1241,7 @@ export interface ProjectOverrideSection {
 const PROJECT_TAB_LABELS: Record<ProjectConfigTab, string> = {
   resources: "Ressources du projet",
   locks: "Versions figées",
-  overrides: "Versions personnalisées",
+  overrides: "Moteurs affectés",
 };
 
 export const PROJECT_LOCK_HELP =
@@ -1250,12 +1250,12 @@ export const PROJECT_LOCK_HELP =
 export const PROJECT_OVERRIDE_SECTIONS: readonly ProjectOverrideSection[] = [
   {
     title: "Pour ce projet",
-    description: "Version personnalisée choisie explicitement pour ce projet.",
-    empty: "Aucune version personnalisée pour ce projet.",
+    description: "Moteur affecté explicitement pour ce projet.",
+    empty: "Aucun moteur affecté pour ce projet.",
   },
   {
     title: "Par défaut du projet",
-    description: "Repli utilisé pour ce projet quand aucune version personnalisée ne s'applique.",
+    description: "Repli utilisé pour ce projet quand aucun moteur affecté ne s'applique.",
     empty: "Aucun défaut pour ce projet.",
   },
   {
@@ -1411,11 +1411,16 @@ export function projectResourcesTableHtml(resources: LibraryResource[]): string 
 }
 
 async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const resources: LibraryResource[] = await listLibraryResources(ctx.client, { projectId, limit: 200 });
+  const resources: LibraryResource[] = await listAllLibraryResources(ctx.client, { projectId });
   return (
     `<h3>Ressources du projet</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>` +
     projectResourcesTableHtml(resources)
   );
+}
+
+/** Figeables pour ce projet : studio, utilisateur, ou propres à ce projet (pas ceux d'un autre projet). */
+export function lockableResources(resources: LibraryResource[], projectId: string): LibraryResource[] {
+  return resources.filter((resource) => resource.scope !== "project" || resource.project_id === projectId);
 }
 
 function projectResourceName(resources: LibraryResource[], resourceId: string): string {
@@ -1455,7 +1460,7 @@ export function projectLocksListHtml(locks: LibraryProjectLock[], resources: Lib
 
 export function projectLockFormHtml(resources: LibraryResource[]): string {
   if (resources.length === 0) {
-    return `<p class="meta">Aucune ressource du projet à figer pour le moment.</p>`;
+    return `<p class="meta">Aucune ressource à figer pour le moment.</p>`;
   }
   const options = [...resources]
     .sort((a, b) => a.stable_key.localeCompare(b.stable_key))
@@ -1473,10 +1478,11 @@ export function projectLockFormHtml(resources: LibraryResource[]): string {
 }
 
 async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const [locks, resources] = await Promise.all([
+  const [locks, readable] = await Promise.all([
     listLibraryLocks(ctx.client, projectId),
-    listLibraryResources(ctx.client, { projectId, limit: 200 }),
+    listAllLibraryResources(ctx.client),
   ]);
+  const resources = lockableResources(readable, projectId);
   return `<h3>Versions figées</h3>${projectLocksListHtml(locks, resources)}${projectLockFormHtml(resources)}`;
 }
 

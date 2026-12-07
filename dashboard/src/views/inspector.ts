@@ -22,7 +22,7 @@ import {
   type CapabilityRequirement,
   type LibraryKind,
 } from "../libraryFormat";
-import { listLibraryResources } from "../libraryApi";
+import { listAllLibraryResources } from "../libraryApi";
 import { fetchAgentProjects, type AgentProject } from "../agentsApi";
 import { postResolution, resolutionErrorView, type ResolvedAgentDefinition, type ResolutionErrorView } from "../resolutionApi";
 import { listRuntimes, type RuntimeRegistration } from "../runtimesApi";
@@ -332,21 +332,26 @@ function failureActionHtml(action: FailureAction): string {
   return `<button type="button" class="ds-btn ds-btn--sm" id="inspector-retry">${esc(action.label)}</button>`;
 }
 
-function failureNotice(title: string, message: string, action: FailureAction, tech: { label: string; value: string }[]): string {
+/** `message` est du texte brut, échappé ici. */
+function failureNotice(title: string, message: string, action: FailureAction | null, tech: { label: string; value: string }[]): string {
   return (
-    `<div class="ds-notice ds-notice--danger" role="alert"><strong>${esc(title)}</strong><div>${message}</div>` +
-    `<div class="inspector-failure-action">${failureActionHtml(action)}</div>` +
+    `<div class="ds-notice ds-notice--danger" role="alert"><strong>${esc(title)}</strong><div>${esc(message)}</div>` +
+    (action === null ? "" : `<div class="inspector-failure-action">${failureActionHtml(action)}</div>`) +
     dsTechDetails(tech.map((row) => ({ ...row, mono: true }))) +
     `</div>`
   );
 }
 
-export function resolutionFailureHtml(view: ResolutionErrorView, resolved: ResolvedAgentDefinition | null = null): string {
+export function resolutionFailureHtml(
+  view: ResolutionErrorView,
+  resolved: ResolvedAgentDefinition | null = null,
+  projectChosen = true,
+): string {
   if (resolved !== null) return "";
   const code = { label: "Code", value: view.code ?? `HTTP ${view.status}` };
   if (view.code === "runtime_incompatible") {
-    const missing = view.unsatisfied.length > 0 ? view.unsatisfied.map((item) => esc(item)).join(" · ") : "des capacités non précisées";
-    const level = view.bindingLevel !== null ? ` (${esc(bindingLevelLabel(view.bindingLevel))})` : "";
+    const missing = view.unsatisfied.length > 0 ? view.unsatisfied.join(" · ") : "des capacités non précisées";
+    const level = view.bindingLevel !== null ? ` (${bindingLevelLabel(view.bindingLevel)})` : "";
     return failureNotice(
       "Le moteur prévu ne convient pas",
       `Le moteur affecté${level} n'offre pas tout ce que le profil demande : il manque ${missing}. Studi'OS ne choisit jamais un autre moteur à votre place.`,
@@ -371,7 +376,8 @@ export function resolutionFailureHtml(view: ResolutionErrorView, resolved: Resol
     );
   }
   if (view.forbidden) {
-    return failureNotice("Accès refusé", "Votre compte n'a pas le droit de lancer ce diagnostic.", { label: "Choisir un autre projet", field: "project_id" }, [
+    const action = projectChosen ? { label: "Choisir un autre projet", field: "project_id" } : null;
+    return failureNotice("Accès refusé", "Votre compte n'a pas le droit de lancer ce diagnostic.", action, [
       code,
       { label: "Message", value: view.message },
     ]);
@@ -545,7 +551,7 @@ export async function renderInspector(root: HTMLElement, ctx: InspectorContext):
     () => { runtimes = []; },
   );
   try {
-    const resources = await listLibraryResources(ctx.client, { kind: "agent_definition" });
+    const resources = await listAllLibraryResources(ctx.client, { kind: "agent_definition" });
     const seen = new Set<string>();
     for (const resource of resources) {
       if (seen.has(resource.stable_key)) continue;
@@ -595,8 +601,8 @@ function readInspectorInput(form: HTMLFormElement): InspectorInput {
     providerRef: read.text("override_provider_ref"),
     modelRef: read.text("override_model_ref"),
   };
-  // L'essai s'active dès qu'un moteur ou un détail technique est renseigné.
-  const enableOverride = [override.runtimeId, override.machineId, override.harnessRef, override.providerRef, override.modelRef].some((value) => value.trim() !== "");
+  // L'essai s'active dès qu'un moteur ou un détail technique est renseigné (la clé seule demande un moteur).
+  const enableOverride = [override.stableKey, override.runtimeId, override.machineId, override.harnessRef, override.providerRef, override.modelRef].some((value) => value.trim() !== "");
   return { stableKey: read.text("stable_key"), projectId: read.text("project_id"), enableOverride, override };
 }
 
@@ -725,7 +731,7 @@ async function executeResolution(
       return { text: "Serveur injoignable : réessayez quand la connexion revient.", error: true };
     }
     const view = resolutionErrorView(error);
-    result.innerHTML = resolutionFailureHtml(view);
+    result.innerHTML = resolutionFailureHtml(view, null, request.project_id != null);
     return { text: "Le diagnostic n'a pas abouti : voir l'explication et l'action proposée.", error: true };
   }
 }
