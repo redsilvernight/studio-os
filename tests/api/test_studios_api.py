@@ -21,6 +21,7 @@ from studio_api.main import app
 from studio_api.services import provisioning as provisioning_service
 from studio_api.settings import Settings, get_settings
 
+from tests.api.test_entitlements import _assert_plan_limit, _set_free_limit
 from tests.api.test_public_registration import PASSWORD
 
 pytestmark = pytest.mark.isolation
@@ -642,3 +643,37 @@ async def test_signed_up_member_cannot_provision_in_the_inviting_studio(
         headers=headers,
     )
     assert project.status_code == 403, project.text
+
+
+@pytest.mark.usefixtures("open_instance")
+async def test_invitation_refused_when_the_member_limit_is_reached(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    _, owner = await _user_machine(db_session)
+    studio = await _studio(client, owner, f"Full {uuid.uuid4().hex[:6]}")
+    await _set_free_limit(db_session, "members", 1)
+
+    response = await _invite(client, owner, str(studio["id"]), f"{uuid.uuid4()}@example.test")
+
+    _assert_plan_limit(response, "members", 1, 1)  # type: ignore[arg-type]
+    listed = await client.get(f"/api/v1/studios/{studio['id']}/invitations", headers=owner)
+    assert listed.json() == []
+
+
+@pytest.mark.usefixtures("open_instance")
+async def test_invitation_replay_after_the_limit_returns_the_original(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    _, owner = await _user_machine(db_session)
+    studio = await _studio(client, owner, f"Replay {uuid.uuid4().hex[:6]}")
+    url = f"/api/v1/studios/{studio['id']}/invitations"
+    body = {"email": f"{uuid.uuid4()}@example.test", "role": "member"}
+    headers = {**owner, "Idempotency-Key": str(uuid.uuid4())}
+    first = await client.post(url, json=body, headers=headers)
+    assert first.status_code == 201, first.text
+
+    await _set_free_limit(db_session, "members", 1)
+    replay = await client.post(url, json=body, headers=headers)
+
+    assert replay.status_code == 201
+    assert replay.json()["id"] == first.json()["id"]

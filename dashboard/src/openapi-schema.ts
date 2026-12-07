@@ -343,7 +343,7 @@ export interface paths {
         put?: never;
         /**
          * Create Invitation
-         * @description Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` — ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one.
+         * @description Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` — ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one. A studio that already reached its member ceiling answers `402 plan_limit_reached`.
          */
         post: operations["create_invitation_api_v1_studios__studio_id__invitations_post"];
         delete?: never;
@@ -13338,6 +13338,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;

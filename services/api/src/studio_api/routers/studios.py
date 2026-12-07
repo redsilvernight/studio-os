@@ -348,9 +348,10 @@ async def get_studio_retention(
         "`transfer-ownership` only. The response never reveals whether the "
         "address already has an account; the single-use secret is sent by "
         "e-mail only. A new invitation for the same address invalidates the "
-        "previous pending one."
+        "previous pending one. A studio that already reached its member "
+        "ceiling answers `402 plan_limit_reached`."
     ),
-    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+    responses={**RESP_401_UNAUTHORIZED, **RESP_402_PLAN_LIMIT, **RESP_403_FORBIDDEN},
 )
 async def create_invitation(
     studio_id: uuid.UUID,

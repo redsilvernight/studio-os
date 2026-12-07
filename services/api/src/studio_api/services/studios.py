@@ -340,6 +340,11 @@ async def invite(
     studio = await session.get(StudioModel, principal.studio_id)
     if studio is None:
         raise forbidden("studio", "write")
+    # Fail at the invitation, not at the invitee's click: a full studio cannot
+    # take one more member (the check at acceptance stays the last guard).
+    await entitlements_service.enforce_capacity(
+        session, principal.studio_id, entitlements_service.MEMBERS, 1
+    )
     normalized = normalize_email(email)
     now = datetime.now(UTC)
     await session.execute(
