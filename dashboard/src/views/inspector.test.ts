@@ -213,7 +213,7 @@ describe("resolutionResultHtml", () => {
 
   it("prints the server's winner even when local data would suggest otherwise", () => {
     const html = resolutionResultHtml(resolved());
-    expect(html).toContain("project override");
+    expect(html).toContain("choisi pour ce projet");
     expect(html).not.toMatch(/\buser\b/i);
   });
 
@@ -247,7 +247,7 @@ describe("runtimeHtml / modelProfileHtml", () => {
 
   it("renders runtime refs, declared capabilities and a Settings link", () => {
     const html = runtimeHtml(resolved().runtime);
-    expect(html).toContain("project override");
+    expect(html).toContain("choisi pour ce projet");
     expect(html).toContain("rt1");
     expect(html).toContain("opencode");
     expect(html).toContain("provider_a");
@@ -319,7 +319,7 @@ describe("compatibilityComparisonHtml", () => {
 describe("rulesTableHtml / skillsTableHtml", () => {
   it("shows the dependency path provenance and Library link", () => {
     const html = rulesTableHtml(resolved().rules);
-    expect(html).toContain("applies rule");
+    expect(html).toContain("applique la règle");
     expect(html).toContain("review-helper");
     expect(html).toContain("#/connaissances/savoir-faire/rules/r1");
     expect(html).toContain('class="ds-table-wrap"');
@@ -343,7 +343,7 @@ describe("rulesTableHtml / skillsTableHtml", () => {
     const html = skillsTableHtml(resolved().skills);
     expect(html).toContain("code-review");
     expect(html).toContain("#/connaissances/savoir-faire/skills/s1");
-    expect(html).toContain("version pin");
+    expect(html).toContain("version figée");
   });
 });
 
@@ -355,8 +355,8 @@ describe("provenanceReasonsHtml", () => {
     expect(html).toContain("Pourquoi la compétence code-review");
     expect(html).toContain("Pourquoi ce ModelProfile");
     expect(html).toContain("Quel binding a gagné");
-    expect(html).toContain("project override");
-    expect(html).toContain("runtime binding");
+    expect(html).toContain("choisi pour ce projet");
+    expect(html).toContain("affectation de moteur");
   });
 
   it("says no binding won when the server selected none", () => {
@@ -368,7 +368,7 @@ describe("provenanceReasonsHtml", () => {
   it("surfaces a session override source", () => {
     const fixture = resolved();
     fixture.runtime!.provenance = { source: "session_override", binding_level: "session", via: "agent_definition:review-helper", locked: false };
-    expect(provenanceReasonsHtml(fixture)).toContain("temporary session override");
+    expect(provenanceReasonsHtml(fixture)).toContain("essai ponctuel (non enregistré)");
   });
 });
 
@@ -387,7 +387,7 @@ describe("resolutionFailureHtml", () => {
     );
     const html = resolutionFailureHtml(resolutionErrorView(error));
     expect(html).toContain("runtime_incompatible");
-    expect(html).toContain("project override");
+    expect(html).toContain("choisi pour ce projet");
     expect(html).toContain("capability_x");
     expect(html).toContain("Aucun repli automatique");
     expect(html).toContain('role="alert"');
@@ -431,7 +431,7 @@ describe("identityHtml", () => {
     const html = identityHtml(resolved());
     expect(html).toContain("review-helper");
     expect(html).toContain("v4");
-    expect(html).toContain("project lock");
+    expect(html).toContain("figée pour ce projet");
     expect(html).toContain("Pour tout le studio");
     expect(html).toContain("#/connaissances/savoir-faire/agent-definitions/a1");
   });

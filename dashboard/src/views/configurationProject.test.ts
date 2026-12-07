@@ -85,13 +85,13 @@ describe("projectConfigHeading", () => {
 describe("projectTabsHtml", () => {
   it("nomme les trois onglets attendus, une seule barre", () => {
     const html = projectTabsHtml("locks");
-    expect(html.match(/class="tab/g)).toHaveLength(3);
+    expect(html.match(/class="tab[ "]/g)).toHaveLength(3);
     expect(html).toContain("Ressources du projet");
     expect(html).toContain("Versions figées");
     expect(html).toContain("Versions personnalisées");
     expect(html).toContain('href="#/reglages/avance/projet/resources"');
     expect(html).toContain('class="tab active" href="#/reglages/avance/projet/locks"');
-    expect(html).not.toMatch(/verrou|override/i);
+    expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/verrou|override/i);
   });
 });
 

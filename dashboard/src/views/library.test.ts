@@ -507,7 +507,7 @@ describe("versionContentHtml", () => {
       "model_profile",
       version({ content_schema: "studio.library.model_profile/v1", requirements: { coding: true } }),
     );
-    expect(html).toContain("Coding");
+    expect(html).toContain("Code");
     expect(html).toContain("Inspecteur");
     expect(html).not.toContain("Compatible");
     expect(html).not.toContain("compatible");
@@ -577,7 +577,7 @@ describe("dependenciesTableHtml", () => {
     expect(html).toContain("Compétence");
     expect(html).toContain("code-review");
     expect(html).toContain("v5");
-    expect(html).toContain("uses skill");
+    expect(html).toContain("utilise la compétence");
     expect(dependenciesTableHtml([])).toContain("Aucune dépendance");
   });
 });
