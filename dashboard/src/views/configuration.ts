@@ -1061,7 +1061,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
     degraded +
     `<div id="settings-bindings-list">${body}</div>` +
     `${createBindingFormHtml(runtimeList, stableKeys, machines)}` +
-    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir l'Inspecteur</a> pour voir quel niveau gagne réellement à la résolution.</p>` +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel choix l'emporte réellement.</p>` +
     `</section></div>`;
   bindBindings(root, ctx, bindings.value, runtimesById, library.ok ? library.value : []);
 }

@@ -90,7 +90,7 @@ describe("buildResolutionRequest", () => {
   it("requires an AgentDefinition stable key", () => {
     expect(buildResolutionRequest({ stableKey: "  ", projectId: "", enableOverride: false, override: overrideFixture })).toEqual({
       ok: false,
-      error: "an AgentDefinition stable key is required",
+      error: "Choisissez un profil d'agent.",
     });
   });
 
@@ -121,7 +121,7 @@ describe("buildResolutionRequest", () => {
       enableOverride: true,
       override: { ...overrideFixture, stableKey: "review-helper" },
     });
-    expect(built).toEqual({ ok: false, error: "session override needs a runtime id or at least one inline anchor" });
+    expect(built).toEqual({ ok: false, error: "Choisissez un moteur pour l'essai, ou renseignez au moins un détail technique." });
   });
 
   it("rejects an invalid target kind", () => {
@@ -132,17 +132,27 @@ describe("buildResolutionRequest", () => {
       override: { ...overrideFixture, targetKind: "invalid_kind", stableKey: "review-profile", runtimeId: "rt1" },
     });
     expect(built.ok).toBe(false);
-    if (!built.ok) expect(built.error).toContain("must be agent_definition or model_profile");
+    if (!built.ok) expect(built.error).toContain("profil de modèle");
   });
 });
 
 describe("inspectorFormHtml", () => {
-  it("renders form with stable key input and datalist", () => {
-    const html = inspectorFormHtml("review-helper", "p1", ["review-helper", "other-agent"]);
-    expect(html).toContain('name="stable_key"');
-    expect(html).toContain('value="review-helper"');
-    expect(html).toContain('id="agent-keys"');
-    expect(html).toContain("other-agent");
+  it("lists agent profiles in a select, keeps an unknown prefilled key selectable", () => {
+    const agents = [{ key: "review-helper", label: "review-helper" }, { key: "other-agent", label: "Autre <agent>" }];
+    const html = inspectorFormHtml("review-helper", "p1", agents);
+    expect(html).toContain('<select name="stable_key" required>');
+    expect(html).toContain('value="review-helper" selected>');
+    expect(html).toContain("Autre &lt;agent&gt;");
+    expect(html).not.toContain('<input name="stable_key"');
+    expect(inspectorFormHtml("from-url", null, agents)).toContain('value="from-url" selected>from-url');
+  });
+
+  it("lists registered engines for the trial", () => {
+    const runtimes = [{ id: "rt9", harness_ref: "opencode", model_ref: "model_b", machine_id: null }] as Parameters<typeof inspectorFormHtml>[4];
+    const html = inspectorFormHtml(null, null, [], [], runtimes);
+    expect(html).toContain('<select name="override_runtime_id">');
+    expect(html).toContain('value="rt9">opencode · model_b');
+    expect(inspectorFormHtml(null, null, [])).toContain("Aucun moteur enregistré");
   });
 
   it("selects the accessible current project by name", () => {
@@ -157,25 +167,26 @@ describe("inspectorFormHtml", () => {
     const html = inspectorFormHtml(null, "inaccessible", []);
     expect(html).not.toContain('value="inaccessible"');
     expect(html).toContain("Aucun projet accessible");
-    expect(html).toContain('value="">Sans contexte projet');
+    expect(html).toContain('value="">Aucun projet en particulier');
   });
 
   it("renders the ephemeral session override section collapsed, with contract fields only", () => {
     const html = inspectorFormHtml(null, null, []);
     expect(html).toContain("<details");
-    expect(html).toContain("Remplacement de session éphémère");
-    for (const field of ["enable_override", "override_target_kind", "override_stable_key", "override_runtime_id", "override_machine_id", "override_harness_ref", "override_provider_ref", "override_model_ref"]) {
+    expect(html).toContain("Essayer avec un autre moteur (sans rien enregistrer)");
+    expect(html).toContain('<details class="ds-tech"><summary>Détails techniques');
+    for (const field of ["override_target_kind", "override_stable_key", "override_runtime_id", "override_machine_id", "override_harness_ref", "override_provider_ref", "override_model_ref"]) {
       expect(html).toContain(`name="${field}"`);
     }
-    expect(html).toContain("session_overrides");
+    expect(html).not.toContain("session_overrides");
   });
 
   it("uses French labels and keeps technical ids canonical", () => {
     const html = inspectorFormHtml(null, null, []);
-    expect(html).toContain("Identifiant du profil d'agent");
-    expect(html).toContain("Projet (contexte optionnel)");
-    expect(html).toContain("Résoudre");
-    expect(html).toContain("POST /resolutions");
+    expect(html).toContain("Pour quel profil d'agent ?");
+    expect(html).toContain("Dans quel projet ?");
+    expect(html).toContain("Lancer le diagnostic");
+    expect(html).not.toContain("POST /resolutions");
   });
 
   it("has no inline styles or event handlers (CSP)", () => {
@@ -200,7 +211,7 @@ describe("resolutionResultHtml", () => {
     expect(html).toContain("model_a");
     expect(html).toContain("Compatible");
     expect(html).toContain("Pourquoi cette version");
-    expect(html).toContain("Quel binding a gagné");
+    expect(html).toContain("Quelle affectation a été retenue");
   });
 
   it("cross-links rules/skills/profile to Library and the runtime to Settings", () => {
@@ -228,7 +239,7 @@ describe("resolutionResultHtml", () => {
   it("keeps raw JSON secondary inside a details element", () => {
     const html = resolutionResultHtml(resolved());
     expect(html).toContain("<details");
-    expect(html).toContain("Données brutes (JSON filtré)");
+    expect(html).toContain("Détails bruts");
     expect(html).toContain('<pre class="code">');
   });
 });
@@ -236,12 +247,12 @@ describe("resolutionResultHtml", () => {
 describe("runtimeHtml / modelProfileHtml", () => {
   it("distinguishes 'no binding selected' from a failure", () => {
     const html = runtimeHtml(null);
-    expect(html).toContain("Aucune affectation runtime sélectionné");
+    expect(html).toContain("Aucune affectation de moteur sélectionnée");
     expect(html).toContain("résultat valide");
   });
 
   it("says a missing ModelProfile means no capability requirement", () => {
-    expect(modelProfileHtml(null)).toContain("Aucun ModelProfile lié");
+    expect(modelProfileHtml(null)).toContain("Aucun profil de modèle lié");
     expect(modelProfileHtml(null)).toContain("n'exprime aucune exigence");
   });
 
@@ -259,7 +270,7 @@ describe("runtimeHtml / modelProfileHtml", () => {
     const fixture = resolved();
     fixture.runtime!.target.machine_id = "m-1234567890abcdef";
     const html = runtimeHtml(fixture.runtime);
-    expect(html).toContain("Machine :");
+    expect(html).toContain("Appareil :");
     expect(html).toContain("#/reglages/appareils");
     expect(html).not.toContain("#/reglages/appareils/");
   });
@@ -278,8 +289,8 @@ describe("runtimeHtml / modelProfileHtml", () => {
 describe("compatibilityComparisonHtml", () => {
   it("reports the canonical Compatible verdict with requirements and capabilities", () => {
     const html = compatibilityComparisonHtml(resolved());
-    expect(html).toContain("Exigences (ModelProfile)");
-    expect(html).toContain("Capacités runtime (déclarées)");
+    expect(html).toContain("Ce que le profil demande");
+    expect(html).toContain("Ce que le moteur offre");
     expect(html).toContain("Compatible");
     expect(html).toContain("status ok");
   });
@@ -353,8 +364,8 @@ describe("provenanceReasonsHtml", () => {
     expect(html).toContain("Pourquoi cette version");
     expect(html).toContain("Pourquoi la règle coding-standard");
     expect(html).toContain("Pourquoi la compétence code-review");
-    expect(html).toContain("Pourquoi ce ModelProfile");
-    expect(html).toContain("Quel binding a gagné");
+    expect(html).toContain("Pourquoi ce profil de modèle");
+    expect(html).toContain("Quelle affectation a été retenue");
     expect(html).toContain("choisi pour ce projet");
     expect(html).toContain("affectation de moteur");
   });
@@ -362,7 +373,7 @@ describe("provenanceReasonsHtml", () => {
   it("says no binding won when the server selected none", () => {
     const fixture = resolved();
     fixture.runtime = null;
-    expect(provenanceReasonsHtml(fixture)).toContain("pas de binding runtime applicable");
+    expect(provenanceReasonsHtml(fixture)).toContain("pas d'affectation de moteur applicable");
   });
 
   it("surfaces a session override source", () => {
@@ -389,14 +400,17 @@ describe("resolutionFailureHtml", () => {
     expect(html).toContain("runtime_incompatible");
     expect(html).toContain("choisi pour ce projet");
     expect(html).toContain("capability_x");
-    expect(html).toContain("Aucun repli automatique");
+    expect(html).toContain("ne choisit jamais un autre moteur");
+    expect(html).toContain('data-inspector-focus="override_runtime_id">Choisir un autre moteur');
+    expect(html).toContain('<details class="ds-tech">');
     expect(html).toContain('role="alert"');
   });
 
   it("renders a masked 404 without revealing ownership", () => {
     const error = new ApiError(parseErrorBody(404, { detail: { error_code: "definition_not_found" } }));
     const html = resolutionFailureHtml(resolutionErrorView(error));
-    expect(html).toContain("Non trouvé");
+    expect(html).toContain("Profil introuvable");
+    expect(html).toContain('data-inspector-focus="stable_key">Choisir un autre profil');
     expect(html).not.toMatch(/own/i);
     expect(html).not.toMatch(/propriété/i);
   });
@@ -409,7 +423,8 @@ describe("resolutionFailureHtml", () => {
   it("renders an auth error with its status", () => {
     const error = new ApiError(parseErrorBody(401, { detail: { error_code: "unauthorized", message: "Invalid token" } }));
     const html = resolutionFailureHtml(resolutionErrorView(error));
-    expect(html).toContain("Non autorisé");
+    expect(html).toContain("Session expirée");
+    expect(html).toContain("Se reconnecter");
     expect(html).toContain("401");
   });
 
@@ -417,7 +432,7 @@ describe("resolutionFailureHtml", () => {
     const error = new ApiError(parseErrorBody(500, { detail: { error_code: "internal_error", message: "Server error" } }));
     const html = resolutionFailureHtml(resolutionErrorView(error));
     expect(html).toContain("internal_error");
-    expect(html).toContain("internal_error (HTTP 500)");
+    expect(html).toContain('id="inspector-retry"');
   });
 
   it("returns empty string on success (resolved provided)", () => {
@@ -462,8 +477,8 @@ describe("raw data safety (allowlist, no secrets)", () => {
 
   it("wraps raw data in a details element", () => {
     const html = rawJsonHtml(resolved());
-    expect(html).toContain('<details class="editor inspector-raw">');
-    expect(html).toContain("Données brutes (JSON filtré)");
+    expect(html).toContain('<details class="ds-tech inspector-raw">');
+    expect(html).toContain("Détails bruts");
     expect(html).toContain('<pre class="code">');
   });
 });
@@ -471,8 +486,8 @@ describe("raw data safety (allowlist, no secrets)", () => {
 describe("French UI / CSP", () => {
   it("user-facing text is in French", () => {
     const html = resolutionResultHtml(resolved());
-    expect(html).toContain("Identité résolue");
-    expect(html).toContain("Moteur IA sélectionné");
+    expect(html).toContain("Profil d'agent");
+    expect(html).toContain("Moteur retenu");
     expect(html).toContain("Compatibilité");
     expect(html).toContain("Pourquoi ce résultat");
   });
@@ -543,9 +558,10 @@ describe("V2 alignment (wireframes/tools.html)", () => {
     const html = resolutionResultHtml(resolved());
     const hero = html.slice(0, html.indexOf("tool-columns"));
     expect(hero).toContain('class="ds-hero inspector-hero"');
-    expect(hero).toContain("Identité résolue :");
+    expect(hero).toContain("opencode · provider_a · model_a fera ce travail");
     expect(hero).toContain("Compatible");
     expect(hero.match(/ds-btn--primary/g) ?? []).toHaveLength(1);
+    expect(hero).toContain('data-inspector-jump="inspector-provenance">Pourquoi ?');
     expect(hero).toContain('data-inspector-jump="inspector-compatibility"');
   });
 
@@ -553,8 +569,8 @@ describe("V2 alignment (wireframes/tools.html)", () => {
     const html = resolutionResultHtml(resolved());
     const aside = html.slice(html.indexOf('class="ds-card tool-context"'));
     expect(aside).toContain('id="inspector-provenance"');
-    expect(aside).toContain("Quel binding a gagné");
-    expect(aside).toContain("Échecs structurés");
+    expect(aside).toContain("Quelle affectation a été retenue");
+    expect(aside).not.toContain("Échecs structurés");
     expect(html.indexOf('id="inspector-provenance"')).toBeGreaterThan(html.indexOf("tool-columns"));
   });
 

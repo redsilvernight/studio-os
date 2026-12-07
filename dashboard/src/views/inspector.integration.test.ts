@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { fetchAgentProjects } from "../agentsApi";
 import { listLibraryResources } from "../libraryApi";
+import { listRuntimes } from "../runtimesApi";
 import { postResolution } from "../resolutionApi";
 import { uiState } from "../store";
 import { renderInspector } from "./inspector";
 
 vi.mock("../agentsApi", () => ({ fetchAgentProjects: vi.fn() }));
 vi.mock("../libraryApi", () => ({ listLibraryResources: vi.fn() }));
+vi.mock("../runtimesApi", () => ({ listRuntimes: vi.fn() }));
 vi.mock("../resolutionApi", async (original) => ({
   ...await original<typeof import("../resolutionApi")>(), postResolution: vi.fn(),
 }));
@@ -23,7 +25,8 @@ beforeEach(() => {
   root = document.createElement("div");
   document.body.append(root);
   vi.mocked(fetchAgentProjects).mockResolvedValue(projects as Awaited<ReturnType<typeof fetchAgentProjects>>);
-  vi.mocked(listLibraryResources).mockResolvedValue([]);
+  vi.mocked(listLibraryResources).mockResolvedValue([{ stable_key: "review-helper" }, { stable_key: "other-agent" }] as Awaited<ReturnType<typeof listLibraryResources>>);
+  vi.mocked(listRuntimes).mockResolvedValue([{ id: "rt9", harness_ref: "opencode", model_ref: "model_b", machine_id: null }] as Awaited<ReturnType<typeof listRuntimes>>);
   vi.mocked(postResolution).mockRejectedValue(new Error("Resolution unavailable"));
 });
 
@@ -45,7 +48,7 @@ describe("Inspector project selection", () => {
 
   it("submits the selected internal id without asking the user for an UUID", async () => {
     await renderInspector(root, ctx);
-    root.querySelector<HTMLInputElement>('[name="stable_key"]')!.value = "review-helper";
+    root.querySelector<HTMLSelectElement>('[name="stable_key"]')!.value = "review-helper";
     root.querySelector<HTMLSelectElement>('[name="project_id"]')!.value = "p1";
     root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(postResolution).toHaveBeenCalledWith(ctx.client, expect.objectContaining({ project_id: "p1", stable_key: "review-helper" })));
@@ -66,5 +69,37 @@ describe("Inspector project selection", () => {
     root.querySelector<HTMLButtonElement>("[data-projects-retry]")!.click();
     await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[name="project_id"]')?.value).toBe("p2"));
     expect(fetchAgentProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("picks the agent and the trial engine from lists, never a typed key", async () => {
+    await renderInspector(root, ctx);
+    expect(root.querySelector('input[name="stable_key"]')).toBeNull();
+    const agent = root.querySelector<HTMLSelectElement>('select[name="stable_key"]')!;
+    expect(Array.from(agent.options).map((o) => o.value)).toEqual(["", "review-helper", "other-agent"]);
+    agent.value = "other-agent";
+    root.querySelector<HTMLSelectElement>('select[name="override_runtime_id"]')!.value = "rt9";
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(postResolution).toHaveBeenCalledWith(
+        ctx.client,
+        expect.objectContaining({
+          stable_key: "other-agent",
+          session_overrides: [expect.objectContaining({ target_kind: "agent_definition", target_stable_key: "other-agent" })],
+        }),
+      ),
+    );
+  });
+
+  it("offers an action on failure that focuses the right field", async () => {
+    const { ApiError, parseErrorBody } = await import("../api");
+    vi.mocked(postResolution).mockRejectedValue(
+      new ApiError(parseErrorBody(422, { detail: { error_code: "runtime_incompatible", unsatisfied: ["coding"] } })),
+    );
+    await renderInspector(root, { ...ctx, stableKey: "review-helper" });
+    await vi.waitFor(() => expect(root.querySelector("[data-inspector-focus]")).not.toBeNull());
+    expect(root.textContent).toContain("Choisir un autre moteur");
+    root.querySelector<HTMLButtonElement>("[data-inspector-focus]")!.click();
+    expect(document.activeElement?.getAttribute("name")).toBe("override_runtime_id");
+    expect(root.querySelector<HTMLDetailsElement>("[data-inspector-trial]")!.open).toBe(true);
   });
 });
