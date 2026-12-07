@@ -30,7 +30,6 @@ import {
   fileFingerprint,
   findUploadResume,
   saveUploadResume,
-  type UploadFileFingerprint,
 } from "./uploadResume";
 
 export type Transfer = components["schemas"]["Transfer"];
