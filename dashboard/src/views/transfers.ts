@@ -82,6 +82,7 @@ import type { components } from "../openapi-schema";
 import { searchStudioMembers, type DirectoryUser } from "../membersApi";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
+import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
 import { loadUiMode } from "../uiMode";
 import { addPlanOwnerContact, planLimitFromError, planLimitHtml } from "./systemStates";
 import "./listRows.css";
@@ -194,19 +195,32 @@ export interface StudioDirectory {
 }
 
 /**
+ * Studio de l'annuaire : celui du sélecteur, sinon (liste pas encore chargée,
+ * studio local de repli) celui que le serveur résout pour l'appelant.
+ */
+async function directoryStudioId(client: StudioClient): Promise<string | null> {
+  const active = getActiveStudio();
+  if (active !== null && active.id !== SINGLE_STUDIO_FALLBACK.id) return active.id;
+  const result = await client.GET("/api/v1/studio", {});
+  if (result.response.status === 404) return null;
+  if (result.response.ok && result.data !== undefined) return result.data.id;
+  throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
+/**
  * Membres du studio actif, triés par nom (français insensible aux accents).
  * Lisible par tout membre du studio, y compris `viewer`. En échec : liste
  * vide + motif à afficher (repli « Toute l'équipe » conservé).
  */
 export async function loadStudioDirectory(client: StudioClient): Promise<StudioDirectory> {
-  const studioId = getActiveStudio()?.id ?? null;
-  if (studioId === null) {
-    return {
-      members: [],
-      unavailable: "Aucun studio actif : l'annuaire des membres est indisponible.",
-    };
-  }
   try {
+    const studioId = await directoryStudioId(client);
+    if (studioId === null) {
+      return {
+        members: [],
+        unavailable: "Aucun studio actif : l'annuaire des membres est indisponible.",
+      };
+    }
     const result = await client.GET("/api/v1/studios/{studio_id}/members", {
       params: { path: { studio_id: studioId } },
     });
@@ -613,23 +627,52 @@ export function transfersNoMatchHtml(): string {
   });
 }
 
+export interface StorageFigures {
+  used: number;
+  total: number;
+  remaining: number;
+  /** Vrai quand la limite la plus proche est celle du plan du studio. */
+  plan: boolean;
+}
+
+/**
+ * Limite qui refusera l'envoi en premier : quota du compartiment (507) ou
+ * plafond de stockage du plan du studio (402, `null` = illimité).
+ */
+export function storageFigures(consumption: TransferConsumption): StorageFigures {
+  const bucket = {
+    used: consumption.consumed_bytes,
+    total: consumption.quota_bytes,
+    remaining: consumption.remaining_bytes,
+    plan: false,
+  };
+  const limit = consumption.plan_storage_limit_bytes;
+  if (limit === null || limit === undefined) return bucket;
+  const used = consumption.plan_storage_used_bytes ?? 0;
+  const remaining = Math.max(limit - used, 0);
+  return bucket.total <= 0 || remaining < bucket.remaining ? { used, total: limit, remaining, plan: true } : bucket;
+}
+
 /** Quota en barre DS ; indisponible = signalé, jamais deviné. */
 export function quotaBarHtml(consumption: TransferConsumption | null): string {
   if (consumption === null) {
     return `<p class="ds-list-sub" data-quota>Quota indisponible pour le moment : la limite sera vérifiée par le serveur à l'envoi.</p>`;
   }
+  const { used, total, remaining } = storageFigures(consumption);
   return (
     `<div data-quota>${dsProgress(
-      consumption.consumed_bytes,
-      consumption.quota_bytes,
-      `${humanBytes(consumption.consumed_bytes)} utilisés sur ${humanBytes(consumption.quota_bytes)} (${humanBytes(consumption.remaining_bytes)} disponibles)`,
+      used,
+      total,
+      `${humanBytes(used)} utilisés sur ${humanBytes(total)} (${humanBytes(remaining)} disponibles)`,
     )}</div>`
   );
 }
 
 /** Écriture refusée par le plan (E6) : l'espace restant est nul, jamais négatif. */
 export function isQuotaFull(consumption: TransferConsumption | null): boolean {
-  return consumption !== null && consumption.quota_bytes > 0 && consumption.remaining_bytes <= 0;
+  if (consumption === null) return false;
+  const { total, remaining } = storageFigures(consumption);
+  return total > 0 && remaining <= 0;
 }
 
 /**
@@ -645,16 +688,17 @@ export function storageCardHtml(consumption: TransferConsumption | null): string
       `</section>`
     );
   }
-  const title = consumption.project_id !== null && consumption.project_id !== undefined
+  const figures = storageFigures(consumption);
+  const title = !figures.plan && consumption.project_id !== null && consumption.project_id !== undefined
     ? "Stockage du projet"
     : "Stockage du studio";
   const full = isQuotaFull(consumption);
-  const used = humanBytes(consumption.consumed_bytes);
-  const total = humanBytes(consumption.quota_bytes);
+  const used = humanBytes(figures.used);
+  const total = humanBytes(figures.total);
   return (
     `<section class="transfer-storage${full ? " is-full" : ""}" data-storage-quota aria-label="${esc(title)}">` +
     `<div class="transfer-storage-head"><span>${esc(title)}</span><b>${esc(used)} sur ${esc(total)}</b></div>` +
-    dsProgress(consumption.consumed_bytes, consumption.quota_bytes, `${used} utilisés sur ${total}`) +
+    dsProgress(figures.used, figures.total, `${used} utilisés sur ${total}`) +
     `</section>`
   );
 }
@@ -665,8 +709,9 @@ export function storageCardHtml(consumption: TransferConsumption | null): string
  */
 export function storageLimitHtml(consumption: TransferConsumption | null): string {
   if (consumption === null || !isQuotaFull(consumption)) return "";
-  const used = humanBytes(consumption.consumed_bytes);
-  const total = humanBytes(consumption.quota_bytes);
+  const figures = storageFigures(consumption);
+  const used = humanBytes(figures.used);
+  const total = humanBytes(figures.total);
   return (
     `<div class="transfers-notice transfers-notice--warning transfer-storage-full" role="status" data-storage-full>` +
     `<p><strong>Stockage plein : ${esc(used)} sur ${esc(total)}</strong></p>` +
@@ -804,7 +849,8 @@ export function quotaAvailabilityLine(consumption: TransferConsumption | null): 
   if (consumption === null) {
     return "Quota indisponible pour le moment : l'espace sera revérifié avant l'envoi.";
   }
-  return `${humanBytes(consumption.remaining_bytes)} disponibles sur ${humanBytes(consumption.quota_bytes)}`;
+  const { total, remaining } = storageFigures(consumption);
+  return `${humanBytes(remaining)} disponibles sur ${humanBytes(total)}`;
 }
 
 /**

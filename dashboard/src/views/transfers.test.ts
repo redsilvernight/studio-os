@@ -308,6 +308,7 @@ describe("quota et limite (E6)", () => {
     consumed_bytes: 1024,
     quota_bytes: 1024,
     remaining_bytes: 0,
+    plan_storage_used_bytes: 0,
   };
 
   it("la carte Stockage du studio est toujours visible et nomme les volumes", () => {

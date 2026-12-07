@@ -2454,7 +2454,7 @@ export interface paths {
         };
         /**
          * Get Consumption
-         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given. Requires access to the project (or, for the unscoped bucket, at least one project), else `403 forbidden`. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
+         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given, plus the studio storage ceiling of the plan (`plan_storage_limit_bytes`, `null` = unlimited) and its current use (`plan_storage_used_bytes`), the two limits a creation is checked against (`507 quota_exceeded`, `402 plan_limit_reached`). A project requires access to it, else `403 forbidden`; the unscoped bucket is readable by any member of the active studio (`viewer` included), a project-less caller too. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
          */
         get: operations["get_consumption_api_v1_transfers_consumption_get"];
         put?: never;
@@ -10939,6 +10939,13 @@ export interface components {
             quota_bytes: number;
             /** Remaining Bytes */
             remaining_bytes: number;
+            /** Plan Storage Limit Bytes */
+            plan_storage_limit_bytes?: number | null;
+            /**
+             * Plan Storage Used Bytes
+             * @default 0
+             */
+            plan_storage_used_bytes: number;
         };
         /** TransferCreate */
         TransferCreate: {

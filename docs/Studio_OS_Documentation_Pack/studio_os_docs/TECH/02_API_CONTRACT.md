@@ -1813,7 +1813,12 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
 - GET /transfers/consumption?project_id={id} — vue de consommation
   (DEC-0019) : `project_id` optionnel (bucket non-scope si absent),
   reponse `TransferConsumption` (`consumed_bytes`, `quota_bytes`,
-  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`. Un
+  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`, plus
+  le plafond de stockage du plan du studio (`plan_storage_limit_bytes`,
+  `null` = illimite ; `plan_storage_used_bytes`, la lecture appliquee par le
+  `402 plan_limit_reached`). Le client affiche la limite la plus proche des
+  deux. Sans `project_id`, lisible par tout membre du studio (y compris
+  `viewer` sans projet) ; avec `project_id`, acces au projet requis. Un
   client Bloc B doit traiter `transfer_too_large`/`quota_exceeded` comme des
   erreurs actionnables (afficher `remaining_bytes`, pas un echec generique) ;
   appeler cet endpoint avant un gros upload pour eviter un aller-retour
