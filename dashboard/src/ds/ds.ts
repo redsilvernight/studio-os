@@ -78,11 +78,16 @@ export function dsMetric(label: string, value: string | number): string {
 }
 
 /** État vide : explication + action. */
-export function dsEmptyState(title: string, message: string, action?: { label: string; href: string }): string {
+export function dsEmptyState(
+  title: string,
+  message: string,
+  action?: { label: string; href: string; external?: boolean },
+): string {
+  const target = action?.external === true ? ' target="_blank" rel="noopener noreferrer"' : "";
   const link =
     action === undefined
       ? ""
-      : `<a class="ds-btn ds-btn--primary" href="${esc(action.href)}">${esc(action.label)}</a>`;
+      : `<a class="ds-btn ds-btn--primary" href="${esc(action.href)}"${target}>${esc(action.label)}</a>`;
   return `<div class="ds-empty" role="status"><span class="ds-empty-icon" aria-hidden="true">○</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${link}</div>`;
 }
 

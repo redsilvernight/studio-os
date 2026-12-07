@@ -57,6 +57,7 @@ import {
   type LibraryResource,
 } from "../libraryApi";
 import {
+  bindingStableKey,
   buildBindingCreate,
   buildRuntimeCreate,
   buildRuntimeUpdate,
@@ -690,7 +691,7 @@ export function runtimeDetailHtml(
     `<div class="settings-ref"><dt>Source des capacités</dt><dd><code class="mono">${esc(runtime.capability_source)}</code></dd></div>` +
     `<div class="settings-ref"><dt>Créé le</dt><dd>${fmtTime(runtime.created_at)}</dd></div>` +
     `<div class="settings-ref"><dt>Mis à jour le</dt><dd>${fmtTime(runtime.updated_at)}</dd></div>` +
-    `</dl><h4>Métadonnées</h4>${metadataHtml}</details>`;
+    `</dl><h4>Capacités déclarées (détail)</h4>${capabilitySummary(runtime.capabilities)}<h4>Métadonnées</h4>${metadataHtml}</details>`;
   return (
     `<section class="settings-domain"><h2>Réglages du moteur IA</h2>` +
     `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle d'IA pour vos agents. Ce n'est ni un agent, ni un appareil.</p>` +
@@ -702,7 +703,7 @@ export function runtimeDetailHtml(
     refLine("Modèle", runtime.model_ref) +
     refLine("Outil IA", runtime.harness_ref) +
     `</dl>` +
-    `<h3>Capacités déclarées</h3>${capabilitySummary(runtime.capabilities)}` +
+    `<h3>Capacités déclarées</h3>${capabilitySentences(runtime.capabilities)}` +
     `<h3>Affectations qui utilisent ce moteur</h3>${bindingsBlock}` +
     `<p class="meta settings-origin">Origine du choix effectif : voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>` +
     updateRuntimeFormHtml(runtime, machines) +
@@ -944,12 +945,12 @@ export function runtimeBindingsTableHtml(bindings: RuntimeBinding[]): string {
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td>` +
         `<td>${nonEmpty(binding.project_id) ? esc(projectLabel(binding.project_id)) : '<span class="meta">—</span>'}</td><td>${fmtTime(binding.created_at)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: string): string {
@@ -957,11 +958,11 @@ export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: stri
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td><td>${runtimeTargetSummary(binding.target)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Moteur IA visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Moteur IA visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function bindingsEmptyHtml(): string {
@@ -990,12 +991,20 @@ export function capabilityGapsNoticeHtml(gaps: CapabilityGap[]): string {
   );
 }
 
-function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: string[], machines: MachineOption[] | null): string {
+export interface ProfileChoice {
+  kind: "agent_definition" | "model_profile";
+  stableKey: string;
+}
+
+export function createBindingFormHtml(runtimes: RuntimeRegistration[], profiles: ProfileChoice[], machines: MachineOption[] | null): string {
   const names = machineNamesFrom(machines);
   const runtimeOptions = runtimes
     .map((runtime) => `<option value="${esc(runtime.id)}">${esc(runtimeOptionLabel(runtime, names))}</option>`)
     .join("");
-  const datalist = stableKeys.map((key) => `<option value="${esc(key)}"></option>`).join("");
+  const profileOptions = profiles
+    .map((p) => `<option value="${esc(p.stableKey)}" data-kind="${esc(p.kind)}"${p.kind === "agent_definition" ? "" : " hidden disabled"}>${esc(p.stableKey)}</option>`)
+    .join("");
+  const noProfile = profiles.length === 0 ? "aucun profil enregistré — voir Expert" : "choisir un profil";
   const defaultProject = uiState.selectedProjectId ?? "";
   return (
     `<details class="editor settings-editor"><summary>Nouvelle affectation</summary><form class="stack-form" data-binding-create>` +
@@ -1003,11 +1012,11 @@ function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: stri
     `<label class="stack">Pour qui <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
     `<label class="stack">Projet (pour les choix « pour ce projet ») <select name="project_id"><option value="">Tous les projets</option>${projectChoices().map((p) => `<option value="${esc(p.id)}"${p.id === defaultProject ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` +
     `<label class="stack">Pour <select name="target_kind"><option value="agent_definition">Profil d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
-    `<label class="stack">Nom du profil <input name="target_stable_key" list="settings-stable-keys" required placeholder="ex. Relecteur" autocomplete="off" /></label>` +
-    `<datalist id="settings-stable-keys">${datalist}</datalist>` +
+    `<label class="stack">Profil <select name="target_stable_key"><option value="">— ${noProfile} —</option>${profileOptions}</select></label>` +
     `<label class="stack">Utiliser ce moteur <select name="runtime_id"><option value="">— choisir un moteur —</option>${runtimeOptions}</select></label>` +
     `<div data-gaps aria-live="polite"></div>` +
     `<details class="settings-subeditor"><summary>Expert : ancres directes (sans moteur enregistré)</summary>` +
+    `<label class="stack">Autre profil (nom exact, remplace la liste) <input name="target_stable_key_other" autocomplete="off" /></label>` +
     machineFieldHtml(machines, null) +
     harnessFieldHtml("settings-harness-binding", null) +
     `<label class="stack">Fournisseur <input name="provider_ref" autocomplete="off" /></label>` +
@@ -1047,9 +1056,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   }
   const runtimeList = runtimes.ok ? runtimes.value : [];
   const runtimesById = new Map(runtimeList.map((runtime) => [runtime.id, runtime]));
-  const stableKeys = library.ok
-    ? [...new Set(library.value.filter((resource) => resource.kind === "agent_definition" || resource.kind === "model_profile").map((resource) => resource.stable_key))].sort()
-    : [];
+  const profiles = profileChoices(library.ok ? library.value : []);
   const visible = filterBindings(bindings.value, bindingsState);
   const body = bindings.value.length === 0 ? bindingsEmptyHtml() : visible.length === 0 ? bindingsNoMatchHtml() : bindingsListHtml(visible, runtimesById);
   const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Moteurs IA indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
@@ -1060,7 +1067,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
     (bindings.value.length === 0 ? "" : bindingsToolbarHtml(bindingsState, visible.length, bindings.value.length)) +
     degraded +
     `<div id="settings-bindings-list">${body}</div>` +
-    `${createBindingFormHtml(runtimeList, stableKeys, machines)}` +
+    `${createBindingFormHtml(runtimeList, profiles, machines)}` +
     `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel choix l'emporte réellement.</p>` +
     `</section></div>`;
   bindBindings(root, ctx, bindings.value, runtimesById, library.ok ? library.value : []);
@@ -1095,7 +1102,10 @@ function bindBindings(
         if (submit !== null) submit.disabled = false;
       });
   });
-  if (form !== null) bindCapabilityGaps(form, ctx, runtimesById, resources);
+  if (form !== null) {
+    bindProfileKindFilter(form);
+    bindCapabilityGaps(form, ctx, runtimesById, resources);
+  }
   bindBindingDeletes(root, ctx);
 }
 
@@ -1106,6 +1116,36 @@ async function activeRequirement(ctx: ConfigurationContext, resource: LibraryRes
   const active = versions.find((version) => version.version === resource.active_version);
   const requirements = active?.content["requirements"];
   return typeof requirements === "object" && requirements !== null ? (requirements as CapabilityRequirement) : null;
+}
+
+/** Profils proposés à l'affectation : agents et profils de modèle de la Library, sans doublon. */
+export function profileChoices(resources: LibraryResource[]): ProfileChoice[] {
+  const seen = new Set<string>();
+  const out: ProfileChoice[] = [];
+  for (const resource of resources) {
+    if (resource.kind !== "agent_definition" && resource.kind !== "model_profile") continue;
+    const id = `${resource.kind}:${resource.stable_key}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ kind: resource.kind, stableKey: resource.stable_key });
+  }
+  return out.sort((a, b) => a.stableKey.localeCompare(b.stableKey));
+}
+
+/** La liste « Profil » ne montre que les profils du type choisi dans « Pour ». */
+function bindProfileKindFilter(form: HTMLFormElement): void {
+  const kind = form.querySelector<HTMLSelectElement>("select[name=target_kind]");
+  const profile = form.querySelector<HTMLSelectElement>("select[name=target_stable_key]");
+  if (kind === null || profile === null) return;
+  kind.addEventListener("change", () => {
+    for (const option of Array.from(profile.options)) {
+      if (option.value === "") continue;
+      const off = option.dataset.kind !== kind.value;
+      option.hidden = off;
+      option.disabled = off;
+    }
+    if (profile.selectedOptions[0]?.disabled === true) profile.value = "";
+  });
 }
 
 function bindCapabilityGaps(
@@ -1122,7 +1162,7 @@ function bindCapabilityGaps(
     generation += 1;
     const current = generation;
     const read = formReader(form);
-    const stableKey = read.text("target_stable_key").trim();
+    const stableKey = bindingStableKey(read);
     const profile =
       read.text("target_kind") === "model_profile" && stableKey !== ""
         ? resources.find((resource) => resource.kind === "model_profile" && resource.stable_key === stableKey)

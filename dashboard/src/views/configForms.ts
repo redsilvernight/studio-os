@@ -367,6 +367,11 @@ function sortedEntries(record: Record<string, string>): [string, string][] {
   return Object.entries(record).sort(([a], [b]) => a.localeCompare(b));
 }
 
+/** Profil visé : la saisie Expert « Autre profil » prime sur la liste. */
+export function bindingStableKey(read: FormReader): string {
+  return read.text("target_stable_key_other").trim() || read.text("target_stable_key").trim();
+}
+
 export function buildBindingCreate(read: FormReader): ConfigBuildResult<RuntimeBindingCreate> {
   const level = read.text("level");
   if (!(STORED_RUNTIME_LEVELS as readonly string[]).includes(level)) {
@@ -380,8 +385,8 @@ export function buildBindingCreate(read: FormReader): ConfigBuildResult<RuntimeB
   if (targetKind !== "agent_definition" && targetKind !== "model_profile") {
     return { ok: false, error: "le type de cible doit être agent_definition ou model_profile", field: "target_kind" };
   }
-  const stableKey = read.text("target_stable_key").trim();
-  if (stableKey === "") return { ok: false, error: "la clé stable cible est requise", field: "target_stable_key" };
+  const stableKey = bindingStableKey(read);
+  if (stableKey === "") return { ok: false, error: "choisissez un profil", field: "target_stable_key" };
 
   const capabilities = readCapabilities(read);
   if (!capabilities.ok) return capabilities;

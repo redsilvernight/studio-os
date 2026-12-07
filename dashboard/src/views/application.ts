@@ -8,6 +8,7 @@
  * cycle de vie (démarrer, arrêter, journaux) appartient à P4.
  */
 import { apiBaseUrl } from "../api";
+import { DESKTOP_DOWNLOAD_URL } from "../config";
 import { getDesktopShell, paintShellStatus, refreshDaemon, type DesktopShell } from "../desktopShell";
 import {
   getPlatform,
@@ -382,8 +383,8 @@ export function applicationPageHtml(
       dsEmptyState(
         "Ces réglages se font dans l'application",
         "Le serveur et les mises à jour se règlent dans l'application Studi'OS installée sur votre ordinateur. " +
-          "Cette page web utilise le serveur qui l'héberge. Application Desktop non utilisée.",
-        { label: "Ouvrir l'Aide — prise en main", href: "#/aide" },
+          "Cette page web utilise le serveur qui l'héberge. Déjà installée ? Ouvrez-la sur votre ordinateur.",
+        { label: "Télécharger l'application", href: DESKTOP_DOWNLOAD_URL, external: true },
       ) +
       `</section>`;
   }

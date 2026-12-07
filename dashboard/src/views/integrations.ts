@@ -9,6 +9,7 @@
  * abonnement, ni clé de fournisseur : aucun champ de ce type n'existe ici.
  */
 import { sfx } from "../format";
+import { DESKTOP_DOWNLOAD_URL } from "../config";
 import { getPlatform, type Platform } from "../platform";
 import { dsBadge, dsEmptyState, dsPageHeader, dsStateHtml } from "../ds/ds";
 import { settingsTabsHtml } from "./settings";
@@ -96,7 +97,7 @@ export function integrationsWebHtml(): string {
       "La connexion des outils IA se fait depuis l'application",
       "Cette page web ne peut pas lire les fichiers de votre ordinateur. Installez l'application Studi'OS pour connecter Claude Code, OpenCode et les autres. " +
         "Déjà installée ? Ouvrez-la puis revenez dans Réglages > Moteurs IA.",
-      { label: "Ouvrir l'Aide — prise en main", href: "#/aide" },
+      { label: "Télécharger l'application", href: DESKTOP_DOWNLOAD_URL, external: true },
     ) +
     `</section>`
   );
