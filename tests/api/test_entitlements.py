@@ -370,6 +370,15 @@ async def test_consumption_exposes_the_plan_storage_ceiling_and_use(
     project: ProjectModel,
 ) -> None:
     await _measure_storage(db_session, project, 123_456)
+    foreign = StudioModel(slug=f"foreign-{uuid.uuid4().hex[:10]}", name="Foreign")
+    db_session.add(foreign)
+    await db_session.flush()
+    foreign_project = ProjectModel(
+        slug=f"foreign-{uuid.uuid4().hex[:10]}", name="Foreign", studio_id=foreign.id
+    )
+    db_session.add(foreign_project)
+    await db_session.flush()
+    await _measure_storage(db_session, foreign_project, 999_999)
 
     response = await client.get("/api/v1/transfers/consumption", headers=_auth(machine))
 
@@ -398,11 +407,22 @@ async def test_consumption_reports_an_unlimited_plan_storage_as_null(
 
 
 @pytest.mark.isolation
-async def test_unscoped_consumption_is_readable_by_a_member_without_project(
+async def test_unscoped_consumption_is_readable_by_a_viewer_without_project(
     client: AsyncClient,
+    db_session: AsyncSession,
     machine: tuple[MachineModel, str],
     project: ProjectModel,
 ) -> None:
+    owner, _ = machine
+    await db_session.execute(
+        update(StudioMembershipModel)
+        .where(
+            StudioMembershipModel.studio_id == INTERNAL_STUDIO_ID,
+            StudioMembershipModel.user_id == owner.owner_user_id,
+        )
+        .values(role="viewer")
+    )
+    await db_session.flush()
     unscoped = await client.get("/api/v1/transfers/consumption", headers=_auth(machine))
     scoped = await client.get(
         "/api/v1/transfers/consumption",

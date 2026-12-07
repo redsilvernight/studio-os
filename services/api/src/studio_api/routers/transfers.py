@@ -148,9 +148,7 @@ async def get_consumption(
     settings = get_settings()
     consumed = await transfers_service.compute_consumption(session, project_id, principal.studio_id)
     quota = settings.transfer_project_quota_bytes
-    plan_limit, plan_used = await entitlements_service.capacity_usage(
-        session, principal.studio_id, entitlements_service.STORAGE_BYTES
-    )
+    plan_limit, plan_used = await entitlements_service.storage_usage(session, principal.studio_id)
     return TransferConsumption(
         project_id=project_id,
         consumed_bytes=consumed,
