@@ -495,6 +495,14 @@ async def test_update_task_reason_follows_status(
     assert claimed.status_code == 200
     assert claimed.json()["status_reason"] is None
 
+    abandoned = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(claimed.json()["version"])},
+        json={"status": "abandoned", "reason": "remplacée par une autre tâche"},
+    )
+    assert abandoned.status_code == 200, abandoned.text
+    assert abandoned.json()["status_reason"] == "remplacée par une autre tâche"
+
 
 async def test_list_tasks_claimed_filter(
     client: AsyncClient,

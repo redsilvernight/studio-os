@@ -202,8 +202,7 @@ async def handoff(
                 )
                 or (task_update.status is not None and refreshed.status != task_update.status.value)
                 or (
-                    task_update.reason is not None
-                    and refreshed.status_reason != (task_update.reason.strip() or None)
+                    task_update.reason is not None and refreshed.status_reason != task_update.reason
                 )
             ):
                 raise

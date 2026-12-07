@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, field_validator
 
-from studio_contracts.common import ContractModel, IdempotentCreate, reject_nul
+from studio_contracts.common import ContractModel, IdempotentCreate, normalize_reason
 
 
 class AIWorkStatus(StrEnum):
@@ -82,4 +82,4 @@ class AIWorkLogUpdate(ContractModel):
     tests_run: list[str] | None = None
     session_id: UUID | None = None
 
-    _reason_without_nul = field_validator("reason")(reject_nul)
+    _reason_normalized = field_validator("reason")(normalize_reason)

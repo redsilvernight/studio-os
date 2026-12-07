@@ -629,3 +629,35 @@ async def test_handoff_keeps_another_machines_session_claim_active(
     by_id = {c["id"]: c for c in claims.json()}
     assert by_id[theirs_id]["status"] == "active"
     assert by_id[theirs_id]["claimed_by_machine_id"] == str(second[0].id)
+
+
+async def test_handoff_retry_converges_on_same_reason_only(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    machine: tuple[MachineModel, str],
+    agent: AgentModel,
+    project: ProjectModel,
+) -> None:
+    task = await _task(client, auth_headers, project)
+    await _claim_task(client, auth_headers, str(task["id"]))
+    session_id = await _session(client, auth_headers, machine, agent, str(task["id"]))
+    version = await _task_version(client, auth_headers, str(task["id"]))
+    body = {
+        "project_id": str(project.id),
+        "session_id": session_id,
+        "expected_version": version,
+        "task_status": {"status": "blocked", "reason": "attend la revue"},
+        "agent_id": str(agent.id),
+        "summary": "Converge with reason",
+    }
+    first = await client.post("/api/v1/handoff", headers=auth_headers, json=body)
+    assert first.status_code == 200, first.text
+
+    padded = {**body, "task_status": {"status": "blocked", "reason": "  attend la revue "}}
+    retry = await client.post("/api/v1/handoff", headers=auth_headers, json=padded)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["ai_work_id"] == first.json()["ai_work_id"]
+
+    other = {**body, "task_status": {"status": "blocked", "reason": "autre motif"}}
+    conflict = await client.post("/api/v1/handoff", headers=auth_headers, json=other)
+    assert conflict.status_code == 409

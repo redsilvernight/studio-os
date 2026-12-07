@@ -261,7 +261,7 @@ async def update_ai_work(
         work.summary = work_in.summary
     if work_in.status is not None:
         work.status = work_in.status.value
-        work.status_reason = (work_in.reason or "").strip() or None
+        work.status_reason = work_in.reason
         if work_in.status in (AIWorkStatus.COMPLETED, AIWorkStatus.FAILED):
             work.ended_at = datetime.now(UTC)
     if work_in.changed_files is not None:

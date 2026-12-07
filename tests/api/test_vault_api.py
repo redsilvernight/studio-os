@@ -338,7 +338,9 @@ async def test_tree_note_type_filter_and_total(
     await _create(client, auth_headers, _note_payload("studio", f"{base}-c", note_type="lesson"))
     params = {"scope": "studio", "prefix": f"{base}-"}
 
-    everything = (await client.get("/api/v1/vault/tree", headers=auth_headers, params=params)).json()
+    everything = (
+        await client.get("/api/v1/vault/tree", headers=auth_headers, params=params)
+    ).json()
     assert everything["total"] == 3
 
     rules = (

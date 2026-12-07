@@ -249,7 +249,7 @@ async def update_task(
                 },
             )
         task.status = task_in.status.value
-        task.status_reason = (task_in.reason or "").strip() or None
+        task.status_reason = task_in.reason
         if task.status == "abandoned":
             task.claimed_by_machine_id = None
             task.claimed_by_agent_id = None
