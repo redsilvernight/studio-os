@@ -10,7 +10,10 @@ import {
   bindingTargetHtml,
   capabilitySummary,
   configTabsHtml,
+  createBindingFormHtml,
   createRuntimeFormHtml,
+  profileChoices,
+  runtimeBindingsTableHtml,
   filterBindings,
   capabilitySentences,
   filterRuntimes,
@@ -306,7 +309,43 @@ describe("runtimesPageHtml (rendu)", () => {
   });
 });
 
+describe("affectation sans saisie d'identifiant (fiche 56)", () => {
+  it("propose les profils de la Library dans une liste, la saisie libre reste en Expert", () => {
+    const profiles = profileChoices([
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "model_profile", stable_key: "rapide" },
+      { kind: "rule", stable_key: "style" },
+    ] as never);
+    expect(profiles).toEqual([
+      { kind: "model_profile", stableKey: "rapide" },
+      { kind: "agent_definition", stableKey: "worker" },
+    ]);
+    const html = createBindingFormHtml([], profiles, null);
+    expect(html).toContain('<select name="target_stable_key">');
+    expect(html).not.toContain('<input name="target_stable_key"');
+    expect(html.match(/<option value="(rapide|worker)"/g)).toEqual(['<option value="rapide"', '<option value="worker"']);
+    const expert = html.slice(html.indexOf("Expert : ancres directes"));
+    expect(expert).toContain('name="target_stable_key_other"');
+  });
+
+  it("le détail d'un moteur nomme le profil sans « Clé logique » ni code brut", () => {
+    const html = runtimeBindingsTableHtml([binding({ target_stable_key: "worker" })]);
+    expect(html).not.toContain("Clé logique");
+    expect(html).not.toContain('<code class="mono">worker</code>');
+    expect(html).toContain("<td>worker</td>");
+  });
+});
+
 describe("runtimeDetailHtml", () => {
+  it("présente les capacités en phrases, clé = valeur seulement en technique (fiche 55)", () => {
+    const html = runtimeDetailHtml(runtime({ capabilities: caps({ coding: true }) }), [], null);
+    const [human, technical] = html.split("Informations techniques");
+    expect(human).toContain("Peut écrire du code");
+    expect(human).not.toContain(" = ");
+    expect(technical).toContain("Code = oui");
+  });
+
   it("hiérarchise les informations humaines, technique replié, liens réels", () => {
     const html = runtimeDetailHtml(runtime({ machine_id: "m-1", runtime_metadata: { region: "eu" } }), [], null);
     expect(html).toContain("Réglages du moteur IA");

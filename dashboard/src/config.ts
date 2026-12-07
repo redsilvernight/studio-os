@@ -17,3 +17,6 @@ export function joinUrl(base: string, path: string): string {
   if (base === "") return path;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+/** Page publique de la dernière version de Studi'OS Desktop (release GitHub `desktop-prod`). */
+export const DESKTOP_DOWNLOAD_URL = "https://github.com/redsilvernight/studio-os/releases/tag/desktop-prod";

@@ -583,10 +583,10 @@ test("binding creation reads the level and target_kind selects (D1 regression)",
     "form[data-binding-create] select[name=target_kind]",
     "model_profile",
   );
-  await page.fill("form[data-binding-create] input[name=target_stable_key]", "review-profile");
   await page
     .locator("form[data-binding-create] summary", { hasText: "Expert : ancres directes" })
     .click();
+  await page.fill("form[data-binding-create] input[name=target_stable_key_other]", "review-profile");
   await page.fill("form[data-binding-create] input[name=model_ref]", "model_a");
   await page.locator("form[data-binding-create] button[type=submit]").click();
 

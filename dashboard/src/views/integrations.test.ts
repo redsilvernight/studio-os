@@ -243,8 +243,10 @@ describe("Settings › Intégrations IA (web)", () => {
     expect(root.textContent).toContain("La connexion des outils IA se fait depuis l'application");
     expect(root.querySelector("[data-harness]")).toBeNull();
     expect(root.querySelector("form, [data-action], [role=alert]")).toBeNull();
-    // Issue utile : une action (aide à l'installation) au lieu d'un écran vide.
-    expect(root.querySelector("a[href='#/aide']")).not.toBeNull();
+    // Issue utile : le lien de téléchargement au lieu d'un écran vide.
+    const link = root.querySelector<HTMLAnchorElement>("a[href='https://github.com/redsilvernight/studio-os/releases/tag/desktop-prod']");
+    expect(link?.textContent).toBe("Télécharger l'application");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(root.textContent).toContain("Déjà installée ? Ouvrez-la");
     expect(root.textContent).not.toMatch(/bridge|pont|Tauri|introuvable|erreur/i);
   });
