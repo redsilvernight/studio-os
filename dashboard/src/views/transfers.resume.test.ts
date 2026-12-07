@@ -33,8 +33,8 @@ describe("reprise après rechargement", () => {
     form.dispatchEvent(new Event("submit", { cancelable: true }));
 
     await vi.waitFor(() => expect(api.uploadTransfer).toHaveBeenCalled());
-    expect(api.uploadTransfer.mock.calls[0][1]).toBe(declared);
-    expect(api.uploadTransfer.mock.calls[0][4]).toEqual({ uploadId: "u-1" });
+    expect(api.uploadTransfer.mock.calls[0]?.[1]).toBe(declared);
+    expect(api.uploadTransfer.mock.calls[0]?.[4]).toEqual({ uploadId: "u-1" });
     expect(POST).not.toHaveBeenCalled();
   });
 });
