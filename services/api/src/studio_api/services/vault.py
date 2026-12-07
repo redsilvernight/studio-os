@@ -595,6 +595,7 @@ async def list_tree(
     include_archived: bool,
     limit: int,
     cursor: str | None,
+    note_type: VaultNoteType | None = None,
 ) -> VaultTreePage:
     stmt = select(VaultNoteModel).where(studio_clause(principal, VaultNoteModel.studio_id))
     if scope is VaultScope.STUDIO:
@@ -622,8 +623,11 @@ async def list_tree(
         stmt = stmt.where(VaultNoteModel.slug.startswith(prefix, autoescape=True))
     if status_filter is not None:
         stmt = stmt.where(VaultNoteModel.status == status_filter.value)
+    if note_type is not None:
+        stmt = stmt.where(VaultNoteModel.note_type == note_type.value)
     if not include_archived:
         stmt = stmt.where(VaultNoteModel.status != VaultNoteStatus.ARCHIVED.value)
+    total = await session.scalar(select(func.count()).select_from(stmt.subquery()))
     if cursor is not None:
         slug_cursor, id_cursor = _decode_tree_cursor(cursor)
         stmt = stmt.where(
@@ -642,7 +646,7 @@ async def list_tree(
         rows = rows[:limit]
     links_by_note = await _load_links_for_notes(session, [row.id for row in rows])
     items = [to_summary(row, links_by_note.get(row.id, [])) for row in rows]
-    return VaultTreePage(items=items, next_cursor=next_cursor)
+    return VaultTreePage(items=items, next_cursor=next_cursor, total=total)
 
 
 async def list_versions(

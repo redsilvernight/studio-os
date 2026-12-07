@@ -194,7 +194,8 @@ async def get_version(
         "opaque keyset cursor. `scope` narrows to studio or project (project "
         "requires `project_id`); without a scope, a caller sees studio notes "
         "plus the notes of its accessible projects. Archived notes are "
-        "excluded unless `include_archived`."
+        "excluded unless `include_archived`. `note_type` keeps one note type; `total` "
+        "counts all matching notes, independently of `limit` and `cursor`."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
@@ -205,6 +206,7 @@ async def tree(
     project_id: UUID | None = Query(default=None),
     prefix: str | None = Query(default=None),
     status_filter: VaultNoteStatus | None = Query(default=None, alias="status"),
+    note_type: VaultNoteType | None = Query(default=None),
     include_archived: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None),
@@ -219,6 +221,7 @@ async def tree(
         include_archived,
         limit,
         cursor,
+        note_type,
     )
 
 

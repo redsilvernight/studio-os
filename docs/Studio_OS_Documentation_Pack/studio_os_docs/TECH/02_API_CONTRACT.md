@@ -461,6 +461,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   (booleen, defaut `false` ; `true` = taches reclamees par une machine dont
   le proprietaire est l'utilisateur authentifie). Combinables avec
   `project_id`, `limit`, `offset` ; tri et visibilite inchanges.
+  `claimed` (booleen optionnel ; `true` = reclamee par une machine ou un
+  agent quelconque, `false` = non reclamee ; absent = tous), additif.
 - POST /tasks
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
@@ -764,9 +766,11 @@ Notes a deux portees (`studio`, `project`) ; schemas `studio_contracts.vault`.
 - GET /vault/notes/{id}/versions?limit&cursor -> `VaultVersionPage` ;
   GET /vault/notes/{id}/versions/{version} -> `VaultNoteVersion`. Chaque
   ecriture acceptee (creation incluse) ajoute une version immuable.
-- GET /vault/tree?scope&project_id&prefix&status&include_archived&limit&cursor
+- GET /vault/tree?scope&project_id&prefix&status&note_type&include_archived&limit&cursor
   -> `VaultTreePage` (resumes sans `body`, tri par slug, curseur opaque ;
-  `limit` 1..200, defaut 50 ; archivees exclues par defaut).
+  `limit` 1..200, defaut 50 ; archivees exclues par defaut). Additif :
+  `note_type` (un `VaultNoteType`) filtre par type ; `total` (entier) compte
+  toutes les notes correspondant aux filtres, hors `limit` et `cursor`.
 - Droits : portee `project` = memberships (`403 forbidden` sinon). Portee
   `studio` : lecture pour tout compte actif ; creation/modification en
   `draft|proposed` pour tout role autorise a ecrire ; `validated`,

@@ -451,3 +451,34 @@ async def test_list_tasks_status_and_mine_filters(
     assert {t["title"] for t in unfiltered.json()} >= {"todo"}
     bad = await client.get("/api/v1/tasks", headers=auth_headers, params={"status": "nope"})
     assert bad.status_code == 422
+
+
+async def test_list_tasks_claimed_filter(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    ids = {}
+    for key in ("free", "taken"):
+        created = await client.post(
+            "/api/v1/tasks",
+            headers=auth_headers,
+            json={"project_id": str(project.id), "title": f"claimed filter {key}"},
+        )
+        ids[key] = created.json()["id"]
+    await client.post(f"/api/v1/tasks/{ids['taken']}/claim", headers=auth_headers)
+
+    async def listed(claimed: bool | None) -> set[str]:
+        params: dict[str, str] = {"project_id": str(project.id)}
+        if claimed is not None:
+            params["claimed"] = str(claimed).lower()
+        response = await client.get("/api/v1/tasks", headers=auth_headers, params=params)
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()}
+
+    assert ids["taken"] in await listed(True)
+    assert ids["free"] not in await listed(True)
+    assert ids["free"] in await listed(False)
+    assert ids["taken"] not in await listed(False)
+    assert {ids["free"], ids["taken"]} <= await listed(None)
