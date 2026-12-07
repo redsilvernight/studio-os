@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -360,3 +361,55 @@ async def test_studios_per_account_limit_refuses_creation_but_not_listing(
     _assert_plan_limit(second, "studios_per_account", 1, 1)
     listed = await client.get("/api/v1/studios", headers=_auth(admin_machine))
     assert listed.status_code == 200
+
+
+async def test_consumption_exposes_the_plan_storage_ceiling_and_use(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+) -> None:
+    await _measure_storage(db_session, project, 123_456)
+
+    response = await client.get("/api/v1/transfers/consumption", headers=_auth(machine))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["plan_storage_limit_bytes"] == 2 * GIB
+    assert body["plan_storage_used_bytes"] == 123_456
+
+
+async def test_consumption_reports_an_unlimited_plan_storage_as_null(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    machine: tuple[MachineModel, str],
+) -> None:
+    await db_session.execute(
+        update(PlanLimitModel)
+        .where(PlanLimitModel.plan_code == "free", PlanLimitModel.limit_key == "storage_bytes")
+        .values(max_value=None)
+    )
+    await db_session.flush()
+
+    response = await client.get("/api/v1/transfers/consumption", headers=_auth(machine))
+
+    assert response.status_code == 200
+    assert response.json()["plan_storage_limit_bytes"] is None
+
+
+@pytest.mark.isolation
+async def test_unscoped_consumption_is_readable_by_a_member_without_project(
+    client: AsyncClient,
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+) -> None:
+    unscoped = await client.get("/api/v1/transfers/consumption", headers=_auth(machine))
+    scoped = await client.get(
+        "/api/v1/transfers/consumption",
+        headers=_auth(machine),
+        params={"project_id": str(project.id)},
+    )
+
+    assert unscoped.status_code == 200
+    assert unscoped.json()["project_id"] is None
+    assert scoped.status_code == 403

@@ -348,6 +348,16 @@ async def studio_entitlements(
     )
 
 
+async def capacity_usage(
+    session: AsyncSession, studio_id: uuid.UUID, limit_key: str
+) -> tuple[int | None, int]:
+    """`(ceiling, current)` of a cumulative limit, the reading `enforce_capacity`
+    applies; `ceiling` is `None` when the plan leaves it unlimited."""
+    maximum = await max_value_for_key(session, studio_id, limit_key)
+    counters = await refresh_counters(session, studio_id)
+    return maximum, _counter_value(counters, limit_key)
+
+
 async def enforce_capacity(
     session: AsyncSession, studio_id: uuid.UUID, limit_key: str, requested: int
 ) -> None:

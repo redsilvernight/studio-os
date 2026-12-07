@@ -15,6 +15,7 @@ from studio_contracts.transfers import (
     UploadPartsRefreshResponse,
 )
 
+from studio_api.db.models.studio import StudioRole
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
@@ -29,10 +30,11 @@ from studio_api.openapi_meta import (
     RESP_422_TRANSFER_INTEGRITY,
     RESP_507_QUOTA_EXCEEDED,
 )
+from studio_api.services import entitlements as entitlements_service
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import projects as projects_service
 from studio_api.services import transfers as transfers_service
-from studio_api.services.authz import ensure_optional_project_in_studio
+from studio_api.services.authz import ensure_optional_project_in_studio, ensure_studio_role
 from studio_api.settings import get_settings
 from studio_api.storage.provider import get_storage
 
@@ -123,9 +125,13 @@ async def create_transfer(
     description=(
         "Read quota consumption (`consumed_bytes`, `quota_bytes`, "
         "`remaining_bytes`) for a project, or for the unscoped bucket "
-        "when no project is given. Requires access to the project (or, "
-        "for the unscoped bucket, at least one project), else `403 "
-        "forbidden`. "
+        "when no project is given, plus the studio storage ceiling of the "
+        "plan (`plan_storage_limit_bytes`, `null` = unlimited) and its "
+        "current use (`plan_storage_used_bytes`), the two limits a creation "
+        "is checked against (`507 quota_exceeded`, `402 plan_limit_reached`). "
+        "A project requires access to it, else `403 forbidden`; the unscoped "
+        "bucket is readable by any member of the active studio (`viewer` "
+        "included), a project-less caller too. "
         "Call before a large upload to avoid a rejected creation — the "
         "reading is advisory, another upload may still win the race."
     ),
@@ -134,16 +140,24 @@ async def create_transfer(
 async def get_consumption(
     session: DbSession, principal: CurrentPrincipal, project_id: UUID | None = Query(default=None)
 ) -> TransferConsumption:
-    transfers_service.ensure_transfer_scope(principal, project_id)
-    await ensure_optional_project_in_studio(session, principal, project_id, "read")
+    if project_id is None:
+        ensure_studio_role(principal, StudioRole.VIEWER)
+    else:
+        transfers_service.ensure_transfer_scope(principal, project_id)
+        await ensure_optional_project_in_studio(session, principal, project_id, "read")
     settings = get_settings()
     consumed = await transfers_service.compute_consumption(session, project_id, principal.studio_id)
     quota = settings.transfer_project_quota_bytes
+    plan_limit, plan_used = await entitlements_service.capacity_usage(
+        session, principal.studio_id, entitlements_service.STORAGE_BYTES
+    )
     return TransferConsumption(
         project_id=project_id,
         consumed_bytes=consumed,
         quota_bytes=quota,
         remaining_bytes=max(quota - consumed, 0),
+        plan_storage_limit_bytes=plan_limit,
+        plan_storage_used_bytes=plan_used,
     )
 
 

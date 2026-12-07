@@ -14,7 +14,7 @@ function snapshot(): AdminOverviewData {
     runtimes: { data: [{ id: "r1", status: "active", harness_ref: "codex", provider_ref: "openai", model_ref: "configured" } as never] },
     bindings: { data: [{ id: "b1", target: { runtime_id: "r1" } } as never] },
     queue: { data: { items: [], generated_at: "2026-10-20T09:59:00Z" } },
-    storage: { data: { consumed_bytes: 1024, quota_bytes: 4096, remaining_bytes: 3072 } },
+    storage: { data: { consumed_bytes: 1024, quota_bytes: 4096, remaining_bytes: 3072, plan_storage_used_bytes: 0 } },
     daemon: null,
   };
 }
@@ -108,7 +108,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
 
   it("quota épuisé : signale la consommation réelle", () => {
     const data = snapshot();
-    data.storage = { data: { consumed_bytes: 4096, quota_bytes: 4096, remaining_bytes: 0 } };
+    data.storage = { data: { consumed_bytes: 4096, quota_bytes: 4096, remaining_bytes: 0, plan_storage_used_bytes: 0 } };
     expect(adminIndicators(data).find((card) => card.title === "Stockage")).toMatchObject({ value: "4 Kio utilisés sur 4 Kio", href: "#/fichiers", attention: true });
   });
 });
