@@ -625,6 +625,57 @@ export function quotaBarHtml(consumption: TransferConsumption | null): string {
   );
 }
 
+/** Écriture refusée par le plan (E6) : l'espace restant est nul, jamais négatif. */
+export function isQuotaFull(consumption: TransferConsumption | null): boolean {
+  return consumption !== null && consumption.quota_bytes > 0 && consumption.remaining_bytes <= 0;
+}
+
+/**
+ * Carte « Stockage du studio » (fiche E6) : toujours visible, y compris vide.
+ * Le quota du projet sélectionné dans l'envoi est dit par la ligne de la zone
+ * de dépôt ; cette carte reste la référence du studio.
+ */
+export function storageCardHtml(consumption: TransferConsumption | null): string {
+  if (consumption === null) {
+    return (
+      `<section class="transfer-storage" data-storage-quota aria-label="Stockage du studio">` +
+      `<p class="ds-list-sub" role="status">Quota indisponible pour le moment : la limite sera vérifiée par le serveur à l'envoi.</p>` +
+      `</section>`
+    );
+  }
+  const title = consumption.project_id !== null && consumption.project_id !== undefined
+    ? "Stockage du projet"
+    : "Stockage du studio";
+  const full = isQuotaFull(consumption);
+  const used = humanBytes(consumption.consumed_bytes);
+  const total = humanBytes(consumption.quota_bytes);
+  return (
+    `<section class="transfer-storage${full ? " is-full" : ""}" data-storage-quota aria-label="${esc(title)}">` +
+    `<div class="transfer-storage-head"><span>${esc(title)}</span><b>${esc(used)} sur ${esc(total)}</b></div>` +
+    dsProgress(consumption.consumed_bytes, consumption.quota_bytes, `${used} utilisés sur ${total}`) +
+    `</section>`
+  );
+}
+
+/**
+ * Bandeau de limite E6 : l'écriture est refusée, la lecture et l'export
+ * restent permis. Affiché avant l'envoi, jamais une popup native.
+ */
+export function storageLimitHtml(consumption: TransferConsumption | null): string {
+  if (consumption === null || !isQuotaFull(consumption)) return "";
+  const used = humanBytes(consumption.consumed_bytes);
+  const total = humanBytes(consumption.quota_bytes);
+  return (
+    `<div class="transfers-notice transfers-notice--warning transfer-storage-full" role="status" data-storage-full>` +
+    `<p><strong>Stockage plein : ${esc(used)} sur ${esc(total)}</strong></p>` +
+    `<p>Les nouveaux envois sont refusés. Vous pouvez toujours ouvrir, télécharger et exporter vos fichiers, ou en supprimer pour libérer de la place.</p>` +
+    `<div class="transfer-limit-actions">` +
+    `<a class="ds-btn ds-btn--primary" href="#/abonnement">Voir l'abonnement</a>` +
+    `<button class="ds-btn" type="button" id="transfer-free-space">Libérer de l'espace</button>` +
+    `</div></div>`
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Envoi : glisser-déposer + bouton clavier, destinataire par nom.     */
 /* ------------------------------------------------------------------ */
@@ -695,6 +746,7 @@ export function uploadModalBodyHtml(
   tasks: Task[],
   draft: UploadDraft | null,
 ): string {
+  const full = isQuotaFull(consumption);
   const categoryOptions = CATEGORY_OPTIONS.map(
     (option) => `<option value="${option.value}"${draft?.category === option.value ? " selected" : ""}>${esc(option.label)}</option>`,
   ).join("");
@@ -736,7 +788,7 @@ export function uploadModalBodyHtml(
     taskSelectHtml(tasks, draft) +
     dsField("transfer-category", "Catégorie", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Version de test (Build) : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
     `<p class="ds-list-sub" data-retention role="status" aria-live="polite"></p>` +
-    `<button class="ds-btn ds-btn--primary" type="submit">Envoyer le fichier</button>` +
+    `<button class="ds-btn ds-btn--primary" type="submit"${full ? " disabled" : ""}>Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
     `<button class="ds-btn" type="button" data-upload-retry hidden>Reprendre l'envoi</button>` +
@@ -765,6 +817,7 @@ export function uploadPageBodyHtml(
   directory: StudioDirectory,
   draft: UploadDraft | null,
 ): string {
+  const full = isQuotaFull(consumption);
   const projectOptions =
     `<option value="">Aucun projet (fichiers du studio)</option>` +
     projects
@@ -793,7 +846,6 @@ export function uploadPageBodyHtml(
     `<input class="ds-sr-only" type="file" id="page-transfer-file" name="file" required aria-label="Choisir un fichier à envoyer" />` +
     `<p class="ds-list-sub" data-file-info role="status" aria-live="polite"></p>` +
     (draft === null ? "" : `<p class="ds-list-sub">${esc(fileHint)}</p>`) +
-    quotaBarHtml(consumption) +
     `</div>` +
     `<div class="transfer-send-card">` +
     dsField(
@@ -806,7 +858,7 @@ export function uploadPageBodyHtml(
     dsField("page-transfer-category", "Conserver", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Version de test (Build) : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
     `</div>` +
     directoryNote +
-    `<button class="ds-btn ds-btn--primary" hidden type="submit">Envoyer le fichier</button>` +
+    `<button class="ds-btn ds-btn--primary" hidden type="submit"${full ? " disabled" : ""}>Envoyer le fichier</button>` +
     `<div data-upload-progress class="transfer-upload-progress" role="status" aria-live="polite"></div>` +
     `<p data-upload-error class="ds-field-error" role="alert"></p>` +
     `<button class="ds-btn" type="button" data-upload-retry hidden>Reprendre l'envoi</button>` +
@@ -850,10 +902,11 @@ export interface TransfersPageData {
 }
 
 export function transfersPageHtml(data: TransfersPageData): string {
+  const quotaFull = isQuotaFull(data.consumption);
   const header = dsPageHeader(
     "Fichiers",
     "Envoyez un fichier à une personne ou à toute l'équipe, retrouvez ce qu'on vous a envoyé.",
-    [{ label: "Envoyer un fichier", id: "transfer-upload-open", variant: "primary" }],
+    [{ label: "Envoyer un fichier", id: "transfer-upload-open", variant: "primary", disabled: quotaFull }],
   );
   const degraded =
     data.problems.length === 0
@@ -884,6 +937,7 @@ export function transfersPageHtml(data: TransfersPageData): string {
   });
   return (
     `<div class="transfers">${header}${degraded}` +
+    `${storageLimitHtml(data.consumption)}${storageCardHtml(data.consumption)}` +
     `${send}` +
     `<div id="transfers-list">${body}</div>` +
     `${drawer}${modal}</div>`
@@ -1090,12 +1144,10 @@ function bindToolbar(root: HTMLElement, ctx: TransfersContext, data: TransfersPa
     data.state.projectId = project.value;
     refreshList(root, ctx, data);
     root.querySelector<HTMLElement>("[data-transfers-project]")?.focus();
-    void refreshPageQuota(root, ctx, data);
   });
   root.querySelector("[data-reset]")?.addEventListener("click", () => {
     data.state = initialTransfersViewState();
     refreshList(root, ctx, data);
-    void refreshPageQuota(root, ctx, data);
   });
   root.querySelector('[data-ds-tabs="transfers-tabs"]')?.addEventListener("click", (event) => {
     const tab = (event.target as Element).closest("[data-ds-tab]");
@@ -1106,21 +1158,13 @@ function bindToolbar(root: HTMLElement, ctx: TransfersContext, data: TransfersPa
     refreshList(root, ctx, data, true);
   });
   initDsTabs(root, "transfers-tabs");
-}
-
-async function refreshPageQuota(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): Promise<void> {
-  let consumption: TransferConsumption | null;
-  try {
-    consumption = await getConsumption(ctx.client, data.state.projectId === "" ? undefined : data.state.projectId);
-  } catch {
-    consumption = null;
-  }
-  data.consumption = consumption;
-  root.querySelectorAll("[data-quota]").forEach((host) => {
-    host.outerHTML = quotaBarHtml(consumption);
-  });
-  root.querySelectorAll("[data-quota-line]").forEach((line) => {
-    line.textContent = quotaAvailabilityLine(consumption);
+  // Les flèches changent l'onglet dans le DOM (initDsTabs) : la mémoire de vue
+  // suit, sinon une recherche ramènerait l'ancien onglet.
+  root.querySelector('[data-ds-tabs="transfers-tabs"] [role="tablist"]')?.addEventListener("keydown", (event) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes((event as KeyboardEvent).key)) return;
+    const selected = (event.currentTarget as Element).querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    const next = selected?.getAttribute("data-ds-tab") as TransfersTab | null;
+    if (next !== null) data.state.tab = next;
   });
 }
 
@@ -1194,6 +1238,7 @@ function bindDeleteTransfer(body: Element, root: HTMLElement, ctx: TransfersCont
       }
       data.transfers = data.transfers.map((item) => item.id === transfer.id ? deleted : item);
       refreshList(root, ctx, data);
+      await refreshStorageState(root, ctx, data);
       body.innerHTML = transferDrawerBodyHtml(deleted, data.ctx, data.userNameById, data.identity ?? null, data.expert);
       dsNotify(`Fichier « ${transfer.filename} » supprimé.`, "success");
       if (!refreshed) body.insertAdjacentHTML("afterbegin", `<p role="status" class="ds-notice ds-notice--warning">Suppression effectuée. Les dates de l'historique n'ont pas pu être rechargées ; actualisez la page pour les consulter.</p>`);
@@ -1219,6 +1264,49 @@ function bindUploadOpen(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open, #transfers-empty-upload").forEach((button) => {
     button.addEventListener("click", () => openDsDialog(root, "transfer-upload", button));
   });
+}
+
+/** E6 « Libérer de l'espace » : mène à la liste pour supprimer un fichier. */
+function bindFreeSpace(root: HTMLElement): void {
+  root.querySelector("#transfer-free-space")?.addEventListener("click", () => {
+    const list = root.querySelector<HTMLElement>("#transfers-list");
+    list?.scrollIntoView({ block: "start" });
+    root.querySelector<HTMLElement>("[data-transfer-details]")?.focus();
+  });
+}
+
+/**
+ * Après une suppression, le quota du studio a changé : carte, bandeau et
+ * bouton d'envoi suivent sans recharger la page.
+ */
+async function refreshStorageState(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): Promise<void> {
+  let consumption: TransferConsumption | null;
+  try {
+    consumption = await getConsumption(ctx.client);
+  } catch {
+    consumption = null;
+  }
+  data.consumption = consumption;
+  root.querySelector("[data-storage-quota]")?.replaceWith(storageCardHtml(consumption));
+  const banner = root.querySelector("[data-storage-full]");
+  const nextBanner = storageLimitHtml(consumption);
+  if (banner !== null) {
+    if (nextBanner === "") banner.remove();
+    else banner.outerHTML = nextBanner;
+  } else if (nextBanner !== "") {
+    root.querySelector("[data-storage-quota]")?.insertAdjacentHTML("beforebegin", nextBanner);
+  }
+  const full = isQuotaFull(consumption);
+  const open = root.querySelector<HTMLButtonElement>("#transfer-upload-open");
+  if (open !== null) {
+    open.disabled = full;
+    if (full) open.setAttribute("aria-disabled", "true");
+    else open.removeAttribute("aria-disabled");
+  }
+  root.querySelectorAll<HTMLButtonElement>('form[data-upload] button[type="submit"]').forEach((button) => {
+    button.disabled = full;
+  });
+  bindFreeSpace(root);
 }
 
 interface PendingUpload {
@@ -1328,10 +1416,12 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       .then((consumption) => {
         if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(consumption);
         if (quotaLine !== null) quotaLine.textContent = quotaAvailabilityLine(consumption);
+        if (submit !== null) submit.disabled = isQuotaFull(consumption);
       })
       .catch(() => {
         if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(null);
         if (quotaLine !== null) quotaLine.textContent = quotaAvailabilityLine(null);
+        if (submit !== null) submit.disabled = false;
       });
   });
 
@@ -1444,5 +1534,6 @@ function bindTransfers(root: HTMLElement, ctx: TransfersContext, data: Transfers
   bindListButtons(root, ctx, data);
   bindDownloadButtons(root, root, ctx);
   bindUploadOpen(root);
+  bindFreeSpace(root);
   bindUploadForm(root, ctx, data);
 }

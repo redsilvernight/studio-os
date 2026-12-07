@@ -80,6 +80,7 @@ interface StubOptions {
   failTransfers?: boolean;
   upload?: boolean;
   uploadError?: boolean;
+  fullQuota?: boolean;
   captured?: { create?: unknown; initiateMd5?: boolean };
 }
 
@@ -95,7 +96,7 @@ function apiStub(opts: StubOptions = {}) {
       return;
     }
     if (url.includes("/api/v1/transfers/consumption")) {
-      await json(200, CONSUMPTION);
+      await json(200, opts.fullQuota === true ? { ...CONSUMPTION, consumed_bytes: CONSUMPTION.quota_bytes, remaining_bytes: 0 } : CONSUMPTION);
       return;
     }
     if (url.includes("/api/v1/transfers/") && url.includes("/upload/initiate")) {
@@ -177,6 +178,8 @@ test.describe("UI-10 page Fichiers", () => {
     await expect(view.locator("h1")).toContainText("Fichiers");
     // Dépôt + quota + carte des choix, avant les onglets (maquette p71).
     await expect(view.locator(".transfer-send")).toBeVisible();
+    await expect(view.locator(".transfer-storage")).toContainText("Stockage du studio");
+    await expect(view.locator(".transfer-storage")).toContainText("5 Mio sur 10 Mio");
     await expect(view).toContainText("Glissez un fichier ici");
     await expect(view).toContainText("cliquez pour le choisir");
     await expect(view).toContainText("disponibles sur");
@@ -196,7 +199,7 @@ test.describe("UI-10 page Fichiers", () => {
     await expect(view).toContainText("Disponible");
     await expect(view).toContainText("En attente d'envoi");
     await expect(view).toContainText("Supprimé");
-    await expect(view).toContainText("1,5 Ko");
+    await expect(view).toContainText("1,5 Kio");
 
     // Contexte réel uniquement : projet + tâche vers les routes existantes.
     await expect(view.locator(`a[href="#/projets/${P1}"]`)).toHaveCount(1);
@@ -226,6 +229,14 @@ test.describe("UI-10 page Fichiers", () => {
     await login(page);
     const view = page.locator("#view");
     await expect(view.locator(".transfer-row")).toHaveCount(3);
+
+    // Flèches clavier : le tablist change d'onglet comme au clic.
+    const ongoing = view.locator('[data-ds-tab="ongoing"]');
+    await ongoing.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(view.locator('[data-ds-tab="available"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator("#transfers-tabs-panel-available")).toBeVisible();
+    await view.locator('[data-ds-tab="ongoing"]').click();
 
     await view.locator("#transfers-search").fill("notes");
     await expect(view.locator("#transfers-tabs-panel-ongoing .transfer-row")).toHaveCount(1);
@@ -353,7 +364,24 @@ test.describe("UI-10 page Fichiers", () => {
     });
     await modal.locator('button[type="submit"]').click();
     await expect(modal.locator("[data-upload-error]")).toContainText("taille maximale");
-    await expect(modal.locator("[data-upload-error]")).toContainText("1 Go");
+    await expect(modal.locator("[data-upload-error]")).toContainText("1 Gio");
+    expect(csp).toEqual([]);
+    expect(fatal).toEqual([]);
+  });
+
+  test("quota plein : bandeau E6, envoi désactivé, lecture permise", async ({ page }) => {
+    const { csp, fatal } = watchErrors(page);
+    await login(page, { fullQuota: true });
+    const view = page.locator("#view");
+    const banner = view.locator("[data-storage-full]");
+    await expect(banner).toContainText("Stockage plein : 10 Mio sur 10 Mio");
+    await expect(banner).toContainText("Les nouveaux envois sont refusés.");
+    await expect(banner).toContainText("toujours ouvrir, télécharger et exporter");
+    await expect(banner.locator('a[href="#/abonnement"]')).toBeVisible();
+    await expect(banner.locator("#transfer-free-space")).toBeVisible();
+    await expect(view.locator("#transfer-upload-open")).toBeDisabled();
+    await view.locator('[data-ds-tab="available"]').click();
+    await expect(view.locator('#transfers-tabs-panel-available [data-transfer-download]')).toHaveCount(1);
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });

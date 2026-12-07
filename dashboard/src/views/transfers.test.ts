@@ -14,11 +14,14 @@ import type { components } from "../openapi-schema";
 import {
   countTransfersTabs,
   initialTransfersViewState,
+  isQuotaFull,
   isTransfersViewDefaultState,
   quotaAvailabilityLine,
   recipientDisplayName,
   resolveInitialTransfersTab,
   senderDisplayName,
+  storageCardHtml,
+  storageLimitHtml,
   transferCategoryLabel,
   transferRetentionNote,
   transferStatusHtml,
@@ -134,7 +137,7 @@ describe("transfersPageHtml nominal", () => {
     expect(html).toContain("maquette-niveau-2.zip");
     expect(html).not.toContain("· TRF-ABCD1234"); // code réservé aux Détails
     expect(html).toContain("Version de test (Build)");
-    expect(html).toContain("48 Mo");
+    expect(html).toContain("48 Mio");
     expect(html).toContain("Disponible");
     expect(html).not.toContain("<table>");
     expect(html).toContain('id="transfer-upload-open"');
@@ -155,7 +158,9 @@ describe("transfersPageHtml nominal", () => {
     expect(html).not.toContain(`>${RECIPIENT_ID}<`);
   });
 
-  it("quota en barre avec texte, pas en ligne seule", () => {
+  it("quota du studio en carte, en barre avec texte, jamais une ligne seule", () => {
+    expect(html).toContain("Stockage du studio");
+    expect(html).toContain("512 octets sur 1 Kio");
     expect(html).toContain("<progress");
     expect(html).toContain("disponibles");
   });
@@ -294,6 +299,54 @@ describe("onglets", () => {
     expect(resolveInitialTransfersTab(all, NOW)).toBe("ongoing");
     expect(resolveInitialTransfersTab([all[2]!], NOW)).toBe("available");
     expect(resolveInitialTransfersTab([], NOW)).toBe("available");
+  });
+});
+
+describe("quota et limite (E6)", () => {
+  const FULL: TransferConsumption = {
+    project_id: null,
+    consumed_bytes: 1024,
+    quota_bytes: 1024,
+    remaining_bytes: 0,
+  };
+
+  it("la carte Stockage du studio est toujours visible et nomme les volumes", () => {
+    const html = transfersPageHtml(pageData());
+    expect(html).toContain("Stockage du studio");
+    expect(html).toContain("512 octets sur 1 Kio");
+    expect(html).toContain("<progress");
+  });
+
+  it("quota indisponible : carte conservée, motif signalé, rien de deviné", () => {
+    const html = transfersPageHtml(pageData({ consumption: null }));
+    expect(html).toContain("Stockage du studio");
+    expect(html).toContain("Quota indisponible pour le moment");
+  });
+
+  it("stockage plein : écriture refusée, lecture et export toujours permis", () => {
+    const html = transfersPageHtml(pageData({ consumption: FULL }));
+    expect(html).toContain("Stockage plein : 1 Kio sur 1 Kio");
+    expect(html).toContain("Les nouveaux envois sont refusés.");
+    expect(html).toContain("toujours ouvrir, télécharger et exporter");
+    expect(html).toContain("Voir l'abonnement");
+    expect(html).toContain("Libérer de l'espace");
+    expect(storageLimitHtml(FULL)).toContain('role="status"');
+    expect(storageLimitHtml(pageData().consumption)).toBe("");
+  });
+
+  it("stockage plein : le bouton d'envoi reste annoncé mais désactivé", () => {
+    const html = transfersPageHtml(pageData({ consumption: FULL }));
+    expect(html).toContain('id="transfer-upload-open" disabled aria-disabled="true"');
+  });
+
+  it("un quota nul ou absent ne bloque jamais l'envoi", () => {
+    expect(isQuotaFull(null)).toBe(false);
+    expect(isQuotaFull({ ...FULL, quota_bytes: 0, remaining_bytes: 0 })).toBe(false);
+    expect(isQuotaFull(FULL)).toBe(true);
+  });
+
+  it("la carte distingue le quota d'un projet", () => {
+    expect(storageCardHtml({ ...FULL, project_id: PROJECT_ID })).toContain("Stockage du projet");
   });
 });
 
@@ -454,7 +507,6 @@ describe("uploadPageBodyHtml", () => {
     expect(html).toContain('name="file"');
     expect(html).toContain("Glissez un fichier ici");
     expect(html).toContain("disponibles sur");
-    expect(html).toContain("<progress");
     expect(html).toContain('type="submit">Envoyer le fichier<');
     expect(html).toContain("data-upload-retry");
   });
