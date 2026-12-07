@@ -48,11 +48,11 @@ describe("labels", () => {
     expect(statusTone("active")).toBe("ok");
     expect(statusTone("deprecated")).toBe("bad");
     expect(statusTone("draft")).toBe("warn");
-    expect(bindingLevelLabel("session")).toContain("session");
-    expect(bindingLevelLabel("project_override")).toBe("project override");
-    expect(versionOriginLabel("lock")).toBe("project lock");
-    expect(provenanceSourceLabel("session_override")).toContain("temporary session override");
-    expect(relationLabel("uses_skill")).toBe("uses skill");
+    expect(bindingLevelLabel("session")).toBe("essai ponctuel");
+    expect(bindingLevelLabel("project_override")).toBe("choisi pour ce projet");
+    expect(versionOriginLabel("lock")).toBe("figée pour ce projet");
+    expect(provenanceSourceLabel("session_override")).toContain("essai ponctuel (non enregistré)");
+    expect(relationLabel("uses_skill")).toBe("utilise la compétence");
   });
 });
 
@@ -86,20 +86,20 @@ describe("provenanceReason", () => {
   it("names a project lock for a locked version", () => {
     const provenance: Provenance = { source: "project_lock", version: 3, scope: "studio", version_origin: "lock", locked: true };
     const reason = provenanceReason(provenance);
-    expect(reason).toContain("project lock");
+    expect(reason).toContain("version figée du projet");
     expect(reason).toContain("v3");
   });
 
   it("names the winning binding level for a runtime binding", () => {
     const provenance: Provenance = { source: "runtime_binding", binding_level: "project_override", via: "agent_definition:review-helper", locked: false };
     const reason = provenanceReason(provenance);
-    expect(reason).toContain("project override");
+    expect(reason).toContain("choisi pour ce projet");
     expect(reason).toContain("agent_definition:review-helper");
   });
 
   it("names a session override", () => {
     const provenance: Provenance = { source: "session_override", binding_level: "session", via: "model_profile:review-profile", locked: false };
-    expect(provenanceReason(provenance)).toContain("session");
+    expect(provenanceReason(provenance)).toContain("essai ponctuel");
   });
 });
 

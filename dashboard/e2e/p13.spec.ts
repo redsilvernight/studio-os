@@ -336,13 +336,12 @@ test("inspector displays the server's winning level, not a local guess", async (
   await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
   await expect(result).toContainText("review-agent");
-  await expect(result).toContainText("project override");
-  await expect(result).toContainText("Provider :");
+  await expect(result).toContainText("choisi pour ce projet");
+  await expect(result).toContainText("Fournisseur :");
   await expect(result).toContainText("provider_a");
-  await expect(result).toContainText("Model :");
+  await expect(result).toContainText("Modèle :");
   await expect(result).toContainText("model_a");
-  await expect(result).toContainText("Quel binding a gagné");
-  await expect(result).toContainText("project override");
+  await expect(result).toContainText("Quelle affectation a été retenue");
 
   expect(errors).toEqual([]);
 });
@@ -359,16 +358,15 @@ test("inspector session override wins, is sent ephemerally and does not persist"
   await bootAuthedDashboard(page);
 
   await goHash(page, "#/reglages/avance/inspecteur");
-  await page.fill("input[name=stable_key]", "review-agent");
-  await page.locator("summary", { hasText: "Remplacement de session éphémère" }).click();
-  await page.check("input[name=enable_override]");
+  await page.selectOption("select[name=stable_key]", "review-agent");
+  await page.locator("summary", { hasText: "Essayer avec un autre moteur" }).click();
+  await page.locator("[data-inspector-trial] summary", { hasText: "Détails techniques" }).click();
   await page.fill("input[name=override_stable_key]", "review-agent");
   await page.fill("input[name=override_model_ref]", "session-model");
   await page.locator("form[data-resolve] button[type=submit]").click();
 
-  await expect(page.locator("[data-result]")).toContainText("session (ephemeral)");
-  await expect(page.locator("[data-result]")).toContainText("temporary session override");
-  await expect(page.locator("[data-msg]")).toContainText("Résolution terminée");
+  await expect(page.locator("[data-result]")).toContainText("essai ponctuel");
+  await expect(page.locator("[data-msg]")).toContainText("Diagnostic terminé");
 
   const body = captured.body as {
     stable_key?: string;
@@ -404,10 +402,13 @@ test("inspector renders runtime_incompatible with the selected binding and no fa
 
   await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const failure = page.locator(".ds-notice--danger");
+  await expect(failure).toContainText("Le moteur prévu ne convient pas");
+  await expect(failure).toContainText("choisi pour ce projet");
+  await expect(failure).toContainText("il manque coding: required");
+  await expect(failure).toContainText("ne choisit jamais un autre moteur");
   await expect(failure).toContainText("runtime_incompatible");
-  await expect(failure).toContainText("Binding sélectionné : project override");
-  await expect(failure).toContainText("Exigences non satisfaites : coding: required");
-  await expect(failure).toContainText("Aucun repli automatique");
+  await failure.getByRole("button", { name: "Choisir un autre moteur" }).click();
+  await expect(page.locator("select[name=override_runtime_id]")).toBeFocused();
 
   expect(errors).toEqual([]);
 });
@@ -421,8 +422,8 @@ test("inspector masks a 404 without leaking ownership", async ({ page }) => {
 
   await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const failure = page.locator(".ds-notice--danger");
-  await expect(failure).toContainText("Non trouvé");
-  await expect(failure).toContainText("ne révèle jamais laquelle");
+  await expect(failure).toContainText("Profil introuvable");
+  await expect(failure).toContainText("n'existe pas, ou il n'est pas visible");
   await expect(failure).not.toContainText(/\bown/i);
 
   expect(errors).toEqual([]);
@@ -435,8 +436,8 @@ test("inspector shows the canonical Compatible verdict with requirements and cap
 
   await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
-  await expect(result).toContainText("Exigences (ModelProfile)");
-  await expect(result).toContainText("Capacités runtime (déclarées)");
+  await expect(result).toContainText("Ce que le profil demande");
+  await expect(result).toContainText("Ce que le moteur offre");
   await expect(result).toContainText("Compatible");
 
   expect(errors).toEqual([]);
@@ -450,7 +451,7 @@ test("inspector never shows Compatible when no runtime was selected (unknown != 
 
   await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
-  await expect(result).toContainText("Aucune affectation runtime sélectionné");
+  await expect(result).toContainText("Aucune affectation de moteur sélectionnée");
   await expect(result).toContainText("résultat valide");
   await expect(result).not.toContainText("Compatible");
 
@@ -467,7 +468,7 @@ test("inspector deep link from the Library prefills and resolves", async ({ page
   await page.getByRole("link", { name: "Inspecter la résolution" }).click();
 
   await expect(page).toHaveURL(/#\/reglages\/avance\/inspecteur\/review-agent$/);
-  await expect(page.locator("input[name=stable_key]")).toHaveValue("review-agent");
+  await expect(page.locator("select[name=stable_key]")).toHaveValue("review-agent");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
   expect(errors).toEqual([]);
@@ -479,9 +480,10 @@ test("inspector is keyboard operable and survives back/forward", async ({ page }
   await bootAuthedDashboard(page);
 
   await goHash(page, "#/reglages/avance/inspecteur");
-  const input = page.locator("input[name=stable_key]");
-  await input.fill("review-agent");
-  await input.press("Enter");
+  await page.locator("select[name=stable_key]").selectOption("review-agent");
+  const submit = page.getByRole("button", { name: "Lancer le diagnostic" });
+  await submit.focus();
+  await submit.press("Enter");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
   await goHash(page, `#/reglages/avance/inspecteur/review-agent`);

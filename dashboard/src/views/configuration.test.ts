@@ -130,8 +130,8 @@ describe("runtimeTargetSummary", () => {
 describe("capabilitySummary", () => {
   it("résume les capacités déclarées sans score ni déduction", () => {
     const html = capabilitySummary(caps({ coding: true, context_window: 128000, tools: ["shell"] }));
-    expect(html).toContain("Coding = yes");
-    expect(html).toContain("Context window = 128000");
+    expect(html).toContain("Code = oui");
+    expect(html).toContain("Mémoire (jetons) = 128000");
     expect(html).not.toMatch(/puissance|\/100|score/i);
   });
 
