@@ -96,7 +96,7 @@ export function integrationsWebHtml(): string {
       "La connexion des outils IA se fait depuis l'application",
       "Cette page web ne peut pas lire les fichiers de votre ordinateur. Installez l'application Studi'OS pour connecter Claude Code, OpenCode et les autres. " +
         "Déjà installée ? Ouvrez-la puis revenez dans Réglages > Moteurs IA.",
-      { label: "Voir comment l'installer", href: "#/help" },
+      { label: "Ouvrir l'Aide — prise en main", href: "#/aide" },
     ) +
     `</section>`
   );

@@ -152,7 +152,13 @@ function refLine(label: string, value: string | null | undefined): string {
 export function runtimeTargetSummary(target: RuntimeTarget): string {
   const entries = runtimeTargetEntries(target);
   if (entries.length === 0) return '<span class="meta">—</span>';
-  return entries.map((entry) => `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`).join(" · ");
+  return entries
+    .map((entry) => {
+      // Un appareil se nomme, jamais par son identifiant (règle actorNames, C2).
+      if (entry.key === "machine_id") return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : ${esc(machineLabel(entry.value))}`;
+      return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`;
+    })
+    .join(" · ");
 }
 
 const TARGET_LABELS: Record<string, string> = {
@@ -742,7 +748,7 @@ function revokeRuntimeFormHtml(runtime: RuntimeRegistration): string {
   const disabled = runtime.status === "revoked" ? "disabled" : "";
   return (
     `<details class="editor settings-editor settings-danger"><summary>Révoquer ce moteur</summary><form class="stack-form" data-revoke>` +
-    `<p class="meta">La révocation est logique : la ligne reste consultable mais n'est plus « live », et les bindings qui la visent retombent. Aucune suppression physique n'existe.</p>` +
+    `<p class="meta">Le moteur reste consultable mais n'est plus utilisé ; les affectations qui le visent n'auront plus d'effet. Rien n'est supprimé définitivement.</p>` +
     `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le moteur</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div>` +
     `</form></details>`
@@ -849,7 +855,7 @@ const BINDING_SCOPE_LABELS: Record<string, string> = {
 };
 
 const BINDING_SCOPE_DESCRIPTIONS: Record<string, string> = {
-  user: "Choix personnel du propriétaire pour cette clé logique. Privé : jamais visible des autres utilisateurs.",
+  user: "Choix personnel du propriétaire pour ce profil. Privé : jamais visible des autres utilisateurs.",
   project_override: "Choix stocké explicitement au niveau d'un projet (remplacement).",
   project_default: "Choix de repli stocké pour un projet.",
   studio_default: "Choix de repli stocké au niveau du studio.",
@@ -903,12 +909,12 @@ export function bindingsToolbarHtml(state: BindingsPageState, shown: number, tot
     .map((level) => `<option value="${esc(level)}"${state.scope === level ? " selected" : ""}>${esc(bindingScopeLabel(level))}</option>`)
     .join("");
   return (
-    `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargés">` +
+    `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargées">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les affectations déjà chargées</label>` +
-    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher par clé logique…" autocomplete="off" /></div>` +
-    `<label class="settings-filter"><span>Niveau</span><select class="ds-select" id="settings-bindings-scope">` +
-    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tous les niveaux</option>${scopeOptions}</select></label>` +
+    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher un profil, un moteur…" autocomplete="off" /></div>` +
+    `<label class="settings-filter"><span>Pour qui</span><select class="ds-select" id="settings-bindings-scope">` +
+    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tout le monde</option>${scopeOptions}</select></label>` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isBindingsDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
     `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} affectation${sfx(shown)} affichée${sfx(shown)} sur ${total}.</p>` +
     `</div>`
@@ -966,7 +972,7 @@ function bindingsEmptyHtml(): string {
 }
 
 function bindingsNoMatchHtml(): string {
-  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre de niveau pour retrouver vos affectations déjà chargées.");
+  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre « Pour qui » pour retrouver vos affectations déjà chargées.");
 }
 
 /** Bloc « Écarts déclarés » : indicatif, jamais bloquant — le serveur tranche. */

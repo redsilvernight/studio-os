@@ -243,6 +243,9 @@ describe("Settings › Intégrations IA (web)", () => {
     expect(root.textContent).toContain("La connexion des outils IA se fait depuis l'application");
     expect(root.querySelector("[data-harness]")).toBeNull();
     expect(root.querySelector("form, [data-action], [role=alert]")).toBeNull();
+    // Issue utile : une action (aide à l'installation) au lieu d'un écran vide.
+    expect(root.querySelector("a[href='#/aide']")).not.toBeNull();
+    expect(root.textContent).toContain("Déjà installée ? Ouvrez-la");
     expect(root.textContent).not.toMatch(/bridge|pont|Tauri|introuvable|erreur/i);
   });
 });
