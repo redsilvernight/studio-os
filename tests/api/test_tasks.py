@@ -484,6 +484,15 @@ async def test_update_task_reason_follows_status(
     assert alone.status_code == 422
     assert alone.json()["detail"]["error_code"] == "reason_requires_status"
 
+    blank = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"reason": "   "},
+    )
+    assert blank.status_code == 200, blank.text
+    assert blank.json()["status_reason"] == "attend la décision API"
+    blocked = blank
+
     nul = await client.patch(
         url,
         headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},

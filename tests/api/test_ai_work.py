@@ -325,6 +325,10 @@ async def test_update_ai_work_reason_follows_status(
     assert alone.status_code == 422
     assert alone.json()["detail"]["error_code"] == "reason_requires_status"
 
+    blank = await client.patch(url, headers=auth_headers, json={"reason": "   "})
+    assert blank.status_code == 200
+    assert blank.json()["status_reason"] is None
+
     too_long = await client.patch(
         url, headers=auth_headers, json={"status": "failed", "reason": "x" * 501}
     )
