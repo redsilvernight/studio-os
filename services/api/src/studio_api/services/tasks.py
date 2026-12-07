@@ -230,6 +230,11 @@ async def update_task(
             detail={"error_code": "version_conflict", "server_version": task.version},
         )
     previous_status = task.status
+    if task_in.reason is not None and task_in.status is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error_code": "reason_requires_status"},
+        )
     if task_in.title is not None:
         task.title = task_in.title
     if task_in.description is not None:
@@ -244,6 +249,7 @@ async def update_task(
                 },
             )
         task.status = task_in.status.value
+        task.status_reason = (task_in.reason or "").strip() or None
         if task.status == "abandoned":
             task.claimed_by_machine_id = None
             task.claimed_by_agent_id = None
@@ -301,6 +307,7 @@ async def claim_task(
     task.claimed_by_machine_id = machine_id
     task.claimed_by_agent_id = agent_id
     task.status = "in_progress"
+    task.status_reason = None
     task.version += 1
     return await commit_with_event(
         session,

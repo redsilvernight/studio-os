@@ -3860,6 +3860,8 @@ export interface components {
             summary: string;
             /** @default started */
             status: components["schemas"]["AIWorkStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /**
              * Changed Files
              * @default []
@@ -3940,6 +3942,8 @@ export interface components {
             /** Summary */
             summary?: string | null;
             status?: components["schemas"]["AIWorkStatus"] | null;
+            /** Reason */
+            reason?: string | null;
             /** Changed Files */
             changed_files?: string[] | null;
             /** Tests Run */
@@ -10225,6 +10229,8 @@ export interface components {
             description?: string | null;
             /** @default created */
             status: components["schemas"]["TaskStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /** Claimed By Machine Id */
             claimed_by_machine_id?: string | null;
             /** Claimed By Agent Id */
@@ -10770,6 +10776,8 @@ export interface components {
             /** Description */
             description?: string | null;
             status?: components["schemas"]["TaskStatus"] | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * Timeline

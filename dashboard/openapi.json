@@ -21709,6 +21709,17 @@
       "$ref": "#/components/schemas/AIWorkStatus",
       "default": "started"
      },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
      "changed_files": {
       "items": {
        "type": "string"
@@ -21948,6 +21959,18 @@
         "type": "null"
        }
       ]
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
      },
      "changed_files": {
       "anyOf": [
@@ -36172,6 +36195,17 @@
       "$ref": "#/components/schemas/TaskStatus",
       "default": "created"
      },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
      "claimed_by_machine_id": {
       "anyOf": [
        {
@@ -37310,6 +37344,18 @@
         "type": "null"
        }
       ]
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
      }
     },
     "additionalProperties": false,

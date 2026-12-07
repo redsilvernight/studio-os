@@ -5,6 +5,13 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+def reject_nul(value: str | None) -> str | None:
+    """PostgreSQL text cannot hold NUL: reject it (422) instead of a 500 at commit."""
+    if value is not None and "\x00" in value:
+        raise ValueError("value must not contain NUL characters")
+    return value
+
+
 class ContractModel(BaseModel):
     """Base for every schema that crosses an API/event/MCP boundary (TECH/02-05_*.md)."""
 

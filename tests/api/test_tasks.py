@@ -453,6 +453,49 @@ async def test_list_tasks_status_and_mine_filters(
     assert bad.status_code == 422
 
 
+async def test_update_task_reason_follows_status(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    created = await client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={"project_id": str(project.id), "title": "Reason task"},
+    )
+    task = created.json()
+    assert task["status_reason"] is None
+    url = f"/api/v1/tasks/{task['id']}"
+
+    blocked = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(task["version"])},
+        json={"status": "blocked", "reason": "  attend la décision API  "},
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["status_reason"] == "attend la décision API"
+
+    alone = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"reason": "orphelin"},
+    )
+    assert alone.status_code == 422
+    assert alone.json()["detail"]["error_code"] == "reason_requires_status"
+
+    nul = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"status": "blocked", "reason": "a" + chr(0)},
+    )
+    assert nul.status_code == 422
+
+    claimed = await client.post(f"{url}/claim", headers=auth_headers)
+    assert claimed.status_code == 200
+    assert claimed.json()["status_reason"] is None
+
+
 async def test_list_tasks_claimed_filter(
     client: AsyncClient,
     auth_headers: dict[str, str],

@@ -192,7 +192,7 @@ async def handoff(
             if refreshed is None:
                 raise
             # Convergence compares every field of TaskUpdate (title,
-            # description, status): keep this exhaustive if TaskUpdate grows,
+            # description, status, reason): keep this exhaustive if TaskUpdate grows,
             # otherwise a retry could silently swallow a new field (DEC-0163).
             if (
                 (task_update.title is not None and refreshed.title != task_update.title)
@@ -201,6 +201,10 @@ async def handoff(
                     and refreshed.description != task_update.description
                 )
                 or (task_update.status is not None and refreshed.status != task_update.status.value)
+                or (
+                    task_update.reason is not None
+                    and refreshed.status_reason != (task_update.reason.strip() or None)
+                )
             ):
                 raise
             task = refreshed

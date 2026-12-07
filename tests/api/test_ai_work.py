@@ -296,3 +296,40 @@ async def test_create_ai_work_refuses_review_resolution_status(
         )
         assert response.status_code == 409
         assert response.json()["detail"]["error_code"] == "invalid_status_transition"
+
+
+async def test_update_ai_work_reason_follows_status(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    agent: AgentModel,
+) -> None:
+    created = await client.post(
+        "/api/v1/ai-work",
+        headers=auth_headers,
+        json={"project_id": str(project.id), "agent_id": str(agent.id), "summary": "Reason test"},
+    )
+    url = f"/api/v1/ai-work/{created.json()['id']}"
+    assert created.json()["status_reason"] is None
+
+    failed = await client.patch(
+        url, headers=auth_headers, json={"status": "failed", "reason": "  tests rouges  "}
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status_reason"] == "tests rouges"
+
+    cleared = await client.patch(url, headers=auth_headers, json={"status": "started"})
+    assert cleared.json()["status_reason"] is None
+
+    alone = await client.patch(url, headers=auth_headers, json={"reason": "orphelin"})
+    assert alone.status_code == 422
+    assert alone.json()["detail"]["error_code"] == "reason_requires_status"
+
+    too_long = await client.patch(
+        url, headers=auth_headers, json={"status": "failed", "reason": "x" * 501}
+    )
+    assert too_long.status_code == 422
+    nul = await client.patch(
+        url, headers=auth_headers, json={"status": "failed", "reason": "a" + chr(0)}
+    )
+    assert nul.status_code == 422

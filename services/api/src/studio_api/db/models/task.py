@@ -17,6 +17,7 @@ class TaskModel(UUIDPKMixin, TimestampMixin, VersionMixin, Base):
     title: Mapped[str]
     description: Mapped[str | None] = mapped_column(default=None)
     status: Mapped[str] = mapped_column(default="created")
+    status_reason: Mapped[str | None] = mapped_column(default=None)
     claimed_by_machine_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("machines.id"), default=None
     )

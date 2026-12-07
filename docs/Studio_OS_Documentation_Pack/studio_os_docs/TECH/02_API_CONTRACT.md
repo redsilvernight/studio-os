@@ -470,6 +470,10 @@ public de bootstrap, pas de secret d'environnement dedie.
   `completed` -> `409 invalid_transition`. Reouverture explicite vers
   `created` autorisee. Une tache `abandoned` n'est ni active (`/projects/{id}/state`)
   ni candidate ; une etape de roadmap l'ignore dans sa derivation.
+  Additif : `reason` (texte <= 500, sans NUL, optionnel) motive le changement de
+  `status` (ex. blocage) et revient en `Task.status_reason` (nullable) ; il
+  remplace le motif precedent, est efface par un `status` sans `reason` ou par un
+  claim ; `reason` sans `status` -> `422 reason_requires_status`.
 - POST /tasks/{id}/claim — claim idempotent (L2, additif/clarification,
   DEC-0160) : reclamer une tache encore `in_progress`, deja tenue par la
   meme machine avec le meme agent, est un no-op (aucun bump de `version`,
@@ -478,7 +482,7 @@ public de bootstrap, pas de secret d'environnement dedie.
   `null`) recoit `409 already_claimed`, sans changer le detenteur. Liberer
   explicitement le claim avant son transfert. Reclamer une tache liberee,
   ou bloquee/terminee avec le meme detenteur, est une reprise reelle
-  (version + `task.started`). Les claims concurrents sont serialises. Accepte
+  (version + `task.started`) ; un claim efface `status_reason`. Les claims concurrents sont serialises. Accepte
   `Idempotency-Key` (meme cle + meme corps = claim d'origine, corps
   different = `409 idempotency_key_payload_mismatch`). Rupture de comportement
   intra-poste annoncee par la version contractuelle 4 ; enveloppe inchangee.
@@ -922,7 +926,10 @@ ou annonce. `additional_available` permet la lecture progressive.
   d'une autre machine `403`, d'une autre tache ou d'un autre projet `409
   invalid_session` ; les clients existants qui envoyaient un `session_id`
   arbitraire doivent le corriger.
-- PATCH /ai-work/{id}
+- PATCH /ai-work/{id} — additif : `reason` (texte <= 500, sans NUL, optionnel)
+  motive le changement de `status` (ex. retouche demandee) et revient en
+  `AIWorkLog.status_reason` (nullable) ; memes regles que `PATCH /tasks/{id}`
+  (`reason` sans `status` -> `422 reason_requires_status`).
 - GET /ai-work
 
 Durcissement documente (CC-1, meme categorie que DEC-0025/DEC-0036) :
