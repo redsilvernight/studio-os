@@ -32,6 +32,7 @@ import {
   createTransfer,
   deleteTransfer,
   downloadUrl,
+  findResumableUpload,
   getConsumption,
   getTransfer,
   listTransfers,
@@ -1454,8 +1455,16 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
     void (async () => {
       const key = pending?.key ?? newIdempotencyKey();
       let declared = pending?.declared ?? null;
-      const resume: ResumeState = pending?.resume ?? {};
+      let resume: ResumeState = pending?.resume ?? {};
       try {
+        if (declared === null) {
+          // Envoi interrompu par un rechargement : même fichier → reprise des parties manquantes.
+          const found = await findResumableUpload(ctx.client, file).catch(() => null);
+          if (found !== null) {
+            declared = found.transfer;
+            resume = found.resume;
+          }
+        }
         if (declared === null) {
           // N4 : sans vérification de l'espace, par prudence, rien n'est lancé.
           if (progress !== null) progress.innerHTML = `<p class="ds-list-sub" role="status">Vérification de l'espace disponible…</p>`;
