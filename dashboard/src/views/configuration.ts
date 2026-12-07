@@ -1004,7 +1004,7 @@ export function createBindingFormHtml(runtimes: RuntimeRegistration[], profiles:
   const profileOptions = profiles
     .map((p) => `<option value="${esc(p.stableKey)}" data-kind="${esc(p.kind)}"${p.kind === "agent_definition" ? "" : " hidden disabled"}>${esc(p.stableKey)}</option>`)
     .join("");
-  const noProfile = profiles.length === 0 ? "aucun profil enregistré — voir Expert" : "choisir un profil";
+  const noProfile = profiles.length === 0 ? "aucun profil enregistré — voir Expert" : "choisir un profil, sinon voir Expert";
   const defaultProject = uiState.selectedProjectId ?? "";
   return (
     `<details class="editor settings-editor"><summary>Nouvelle affectation</summary><form class="stack-form" data-binding-create>` +
@@ -1133,7 +1133,7 @@ export function profileChoices(resources: LibraryResource[]): ProfileChoice[] {
 }
 
 /** La liste « Profil » ne montre que les profils du type choisi dans « Pour ». */
-function bindProfileKindFilter(form: HTMLFormElement): void {
+export function bindProfileKindFilter(form: HTMLFormElement): void {
   const kind = form.querySelector<HTMLSelectElement>("select[name=target_kind]");
   const profile = form.querySelector<HTMLSelectElement>("select[name=target_stable_key]");
   if (kind === null || profile === null) return;
