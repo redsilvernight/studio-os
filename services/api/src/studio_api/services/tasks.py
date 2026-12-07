@@ -49,6 +49,7 @@ async def list_tasks(
     mine: bool = False,
     roadmap_id: uuid.UUID | None = None,
     linked: bool | None = None,
+    claimed: bool | None = None,
 ) -> list[TaskModel]:
     # Without ORDER BY, Postgres returns physical order: rows rewritten by an
     # update (claims → in_progress) drift past the first page, and offset
@@ -72,6 +73,12 @@ async def list_tasks(
     if mine:
         owned = select(MachineModel.id).where(MachineModel.owner_user_id == principal.user.id)
         stmt = stmt.where(TaskModel.claimed_by_machine_id.in_(owned))
+    if claimed is not None:
+        stmt = stmt.where(
+            TaskModel.claimed_by_machine_id.is_not(None)
+            if claimed
+            else TaskModel.claimed_by_machine_id.is_(None)
+        )
     if roadmap_id is not None or linked is not None:
         link = (
             select(RoadmapStepTaskLinkModel.id)

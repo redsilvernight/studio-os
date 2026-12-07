@@ -733,7 +733,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step. All filters are optional and additive; each task carries `roadmap_refs`.
+         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step; `claimed` (true/false) keeps tasks claimed or not by any machine or agent. All filters are optional and additive; each task carries `roadmap_refs`.
          */
         get: operations["list_tasks_api_v1_tasks_get"];
         put?: never;
@@ -3620,7 +3620,7 @@ export interface paths {
         };
         /**
          * Tree
-         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`.
+         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`. `note_type` keeps one note type; `total` counts all matching notes, independently of `limit` and `cursor`.
          */
         get: operations["tree_api_v1_vault_tree_get"];
         put?: never;
@@ -12089,12 +12089,15 @@ export interface components {
          * VaultTreePage
          * @description A page of the vault tree: summaries (no `body`) ordered by slug, plus an
          *     opaque cursor to fetch the next page (`null` when the last page was read).
+         *     `total` counts every note matching the filters, ignoring `limit` and `cursor`.
          */
         VaultTreePage: {
             /** Items */
             items: components["schemas"]["VaultNoteSummary"][];
             /** Next Cursor */
             next_cursor?: string | null;
+            /** Total */
+            total?: number | null;
         };
         /**
          * VaultVersionPage
@@ -14799,6 +14802,7 @@ export interface operations {
                 mine?: boolean;
                 roadmap_id?: string | null;
                 linked?: boolean | null;
+                claimed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -29323,6 +29327,7 @@ export interface operations {
                 project_id?: string | null;
                 prefix?: string | null;
                 status?: components["schemas"]["VaultNoteStatus"] | null;
+                note_type?: components["schemas"]["VaultNoteType"] | null;
                 include_archived?: boolean;
                 limit?: number;
                 cursor?: string | null;
