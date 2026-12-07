@@ -52,7 +52,10 @@ export function dsPageHeader(title: string, description = "", actions: DsPageAct
       const id = action.id !== undefined ? ` id="${esc(action.id)}"` : "";
       const disabled = action.disabled === true ? ` disabled aria-disabled="true"` : "";
       if (action.href !== undefined) {
-        return `<a class="${cls}" href="${esc(action.href)}"${id}${disabled}>${esc(action.label)}</a>`;
+        // Un lien désactivé n'a pas de href : `disabled` est sans effet sur <a>.
+        return action.disabled === true
+          ? `<a class="${cls}" role="link" aria-disabled="true"${id}>${esc(action.label)}</a>`
+          : `<a class="${cls}" href="${esc(action.href)}"${id}>${esc(action.label)}</a>`;
       }
       return `<button class="${cls}" type="button"${id}${disabled}>${esc(action.label)}</button>`;
     })

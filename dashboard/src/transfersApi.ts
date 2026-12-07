@@ -334,7 +334,6 @@ export async function uploadTransfer(
 export interface ResumableUpload {
   transfer: Transfer;
   resume: ResumeState;
-  file: UploadFileFingerprint;
 }
 
 /**
@@ -370,7 +369,7 @@ export async function findResumableUpload(
     clearUploadResume(record.transferId);
     return null;
   }
-  return { transfer, resume: { uploadId: record.uploadId }, file: record.fingerprint };
+  return { transfer, resume: { uploadId: record.uploadId } };
 }
 
 export function uploadPhaseLabel(progress: UploadProgress): string {

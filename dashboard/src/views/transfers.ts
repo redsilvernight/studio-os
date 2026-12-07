@@ -43,6 +43,7 @@ import {
   type TransferConsumption,
   type UploadProgress,
 } from "../transfersApi";
+import { clearUploadResume } from "../uploadResume";
 import {
   effectiveStatus,
   expiryLabelFr,
@@ -1418,6 +1419,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(consumption);
         if (quotaLine !== null) quotaLine.textContent = quotaAvailabilityLine(consumption);
         if (submit !== null) submit.disabled = isQuotaFull(consumption);
+        if (retry !== null) retry.disabled = isQuotaFull(consumption);
       })
       .catch(() => {
         if (quotaHost !== null) quotaHost.outerHTML = quotaBarHtml(null);
@@ -1460,7 +1462,14 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         if (declared === null) {
           // Envoi interrompu par un rechargement : même fichier → reprise des parties manquantes.
           const found = await findResumableUpload(ctx.client, file).catch(() => null);
-          if (found !== null) {
+          // Reprise seulement si l'envoi vise les mêmes destinataire, projet, tâche et catégorie.
+          const same = found !== null &&
+            (found.transfer.recipient_user_id ?? "") === recipientId &&
+            (found.transfer.project_id ?? "") === projectId &&
+            (found.transfer.task_id ?? "") === taskId &&
+            found.transfer.category === category;
+          if (found !== null && !same) clearUploadResume(found.transfer.id);
+          if (found !== null && same) {
             declared = found.transfer;
             resume = found.resume;
           }
