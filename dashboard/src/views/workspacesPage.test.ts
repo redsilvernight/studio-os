@@ -339,6 +339,8 @@ describe("R7 fiche 17 : réparations sans impasse", () => {
     const root = document.createElement("div");
     document.body.append(root);
     await renderWorkspaces(root, base, ctx);
+    expect(root.textContent).not.toContain("Ouvrir le projet");
+    expect(root.querySelector("[data-workspace-move]")).toBeNull();
     root.querySelector<HTMLButtonElement>('[data-workspace-repair="detach"]')!.click();
     await flush();
     expect(document.querySelector("[data-ds-confirm-message]")?.textContent).toContain("ne supprime rien");
