@@ -515,3 +515,7 @@ _.terms_accepted_at  # studio_api/services/accounts.py
 # plan_storage_*: champs Pydantic du contrat TransferConsumption, lus par sérialisation
 _.plan_storage_limit_bytes  # studio_contracts/transfers.py
 _.plan_storage_used_bytes  # studio_contracts/transfers.py
+
+# MemberRead : compteurs lus via la sérialisation de GET /studios/{id}/members (owner/admin).
+_.active_session_count  # studio_api/routers/studios.py
+_.device_count  # studio_api/routers/studios.py

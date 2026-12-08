@@ -421,7 +421,7 @@ export interface paths {
         };
         /**
          * List Members
-         * @description Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`.
+         * @description Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`. `status` is the member's account state (`pending` while its email is not verified). `active_session_count` (open work sessions on this studio's projects) and `device_count` (non-revoked devices of the account, machines of one workstation counted once) are filled for an `owner`/`admin` caller only, `null` otherwise.
          */
         get: operations["list_members_api_v1_studios__studio_id__members_get"];
         put?: never;
@@ -2806,7 +2806,7 @@ export interface paths {
         };
         /**
          * List Users
-         * @description Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email and capped by `limit`. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
+         * @description Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email, skipped by `offset` and capped by `limit`; the `X-Total-Count` response header carries the number of matching accounts so a client can page. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
          */
         get: operations["list_users_api_v1_users_get"];
         put?: never;
@@ -2910,7 +2910,7 @@ export interface paths {
         };
         /**
          * List Studio Members
-         * @description Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order and `status` as `GET /users`.
+         * @description Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order, paging (`offset`, `X-Total-Count`) and `status` as `GET /users`.
          */
         get: operations["list_studio_members_api_v1_studio_members_get"];
         put?: never;
@@ -7228,6 +7228,12 @@ export interface components {
             granted_by_user_id: string | null;
             /** Created At */
             created_at: string | null;
+            /** @default active */
+            status: components["schemas"]["AccountStatus"];
+            /** Active Session Count */
+            active_session_count?: number | null;
+            /** Device Count */
+            device_count?: number | null;
         };
         /** MemberRoleRequest */
         MemberRoleRequest: {
@@ -25032,6 +25038,7 @@ export interface operations {
             query?: {
                 q?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -25042,6 +25049,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -25490,6 +25499,7 @@ export interface operations {
             query?: {
                 q?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -25500,6 +25510,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {

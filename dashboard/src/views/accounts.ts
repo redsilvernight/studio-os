@@ -27,7 +27,7 @@ import {
   type DsTone,
 } from "../ds/ds";
 import { fetchIdentity } from "../identityApi";
-import { searchStudioMembers, searchUsers, type DirectoryUser, type ProjectMember } from "../membersApi";
+import { directoryPage, type DirectoryPage, type DirectoryUser, type ProjectMember } from "../membersApi";
 import { describeError, esc } from "../ui";
 import { projectLabel } from "../actorNames";
 import { UI_LABEL } from "../language";
@@ -93,8 +93,19 @@ function actionsHtml(user: DirectoryUser, selfId: string | null): string {
   );
 }
 
-/** Maximum accepté par le serveur ; au-delà, la recherche sert à filtrer. */
-const DIRECTORY_LIMIT = 200;
+const DIRECTORY_PAGE_SIZE = 50;
+
+export function directoryPagerHtml(offset: number, shown: number, total: number): string {
+  if (total <= shown && offset === 0) return "";
+  const first = shown === 0 ? 0 : offset + 1;
+  const prev = offset > 0 ? "" : " disabled";
+  const next = offset + shown < total ? "" : " disabled";
+  return (
+    `<nav class="settings-actions" aria-label="Pages des comptes"><span class="ds-list-sub">Comptes ${first}–${offset + shown} sur ${total}</span>` +
+    `<button type="button" class="ds-btn ds-btn--sm" data-directory-page="${Math.max(0, offset - DIRECTORY_PAGE_SIZE)}"${prev}>Précédents</button>` +
+    `<button type="button" class="ds-btn ds-btn--sm" data-directory-page="${offset + DIRECTORY_PAGE_SIZE}"${next}>Suivants</button></nav>`
+  );
+}
 
 export function accountsTableHtml(users: DirectoryUser[], selfId: string | null): string {
   if (users.length === 0) return dsEmptyState("Aucun compte trouvé", "Modifiez la recherche pour élargir les résultats.");
@@ -232,6 +243,17 @@ function memberControlsHtml(member: StudioMember, options: StudioTeamOptions): s
   );
 }
 
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count > 1 ? "s" : ""}`;
+}
+
+export function memberActivityText(member: StudioMember): string {
+  const sessions = member.active_session_count;
+  const devices = member.device_count;
+  if (sessions === null || sessions === undefined || devices === null || devices === undefined) return "";
+  return ` · ${plural(sessions, "session")} en cours · ${plural(devices, "appareil")}`;
+}
+
 /** Carte « Membres du studio » + invitations en attente + dialogue d'invitation. */
 export function studioTeamHtml(
   members: StudioMember[],
@@ -259,7 +281,9 @@ export function studioTeamHtml(
           (member) =>
             `<li class="ds-list-item">${dsAvatar(member.display_name)}` +
             `<div class="grow"><div class="ds-list-title">${esc(member.display_name)}${member.user_id === options.selfId ? " (vous)" : ""}</div>` +
-            `<div class="ds-list-sub">${esc(member.email)} · ${esc(studioRoleLabel(member.role))}</div></div>` +
+            `<div class="ds-list-sub">${esc(member.email)} · ${esc(studioRoleLabel(member.role))}${memberActivityText(member)}</div>` +
+            (member.status === "pending" ? statusBadge(member.status) : "") +
+            `</div>` +
             `<div class="settings-actions">${memberControlsHtml(member, options)}</div></li>`,
         )
         .join("") +
@@ -286,7 +310,13 @@ export function studioTeamHtml(
 /* Rendu                                                               */
 /* ------------------------------------------------------------------ */
 
-export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, query = "", notice = ""): Promise<void> {
+export async function renderAccounts(
+  root: HTMLElement,
+  ctx: AccountsContext,
+  query = "",
+  notice = "",
+  offset = 0,
+): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML =
       settingsPageHeader("Équipe et accès", "", "team") +
@@ -333,17 +363,16 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
     if (invitationsResult.status === "fulfilled") invitations = invitationsResult.value;
   }
 
-  let users: DirectoryUser[] | null = null;
+  let page: DirectoryPage | null = null;
   let usersError: string | null = null;
   if (isInstanceAdmin) {
     try {
-      // An admin created after migration 0048 has no `is_operator` flag: the
-      // instance directory answers 403, so fall back on the active studio's
-      // own directory.
-      users = await searchUsers(ctx.client, query, DIRECTORY_LIMIT).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 403) return searchStudioMembers(ctx.client, query, DIRECTORY_LIMIT);
-        throw error;
-      });
+      page = await directoryPage(ctx.client, query, DIRECTORY_PAGE_SIZE, offset);
+      // Page devenue vide (comptes retirés entre deux chargements) : revenir à la dernière page.
+      if (page.users.length === 0 && offset > 0 && page.total > 0) {
+        offset = Math.floor((page.total - 1) / DIRECTORY_PAGE_SIZE) * DIRECTORY_PAGE_SIZE;
+        page = await directoryPage(ctx.client, query, DIRECTORY_PAGE_SIZE, offset);
+      }
     } catch (error) {
       usersError = describeError(error);
     }
@@ -376,12 +405,9 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
         `<div data-msg class="ds-list-sub" role="status">${esc(notice)}</div>` +
         (usersError !== null
           ? `<div class="ds-notice ds-notice--danger" role="alert"><strong>Comptes indisponibles.</strong> ${esc(usersError)}</div>`
-          : users === null
+          : page === null
             ? ""
-            : accountsTableHtml(users, identity.user_id) +
-              (users.length >= DIRECTORY_LIMIT
-                ? `<p class="ds-list-sub" role="note">Les ${DIRECTORY_LIMIT} premiers comptes seulement : affinez la recherche pour trouver les autres.</p>`
-                : "")) +
+            : accountsTableHtml(page.users, identity.user_id) + directoryPagerHtml(offset, page.users.length, page.total)) +
         `</section>`;
 
   root.innerHTML = pageHtml(team + accounts, studio?.name);
@@ -403,7 +429,7 @@ export async function renderAccounts(root: HTMLElement, ctx: AccountsContext, qu
     };
     bindTeam(root, ctx, query, members, state, studioManager, studio.id);
   }
-  if (isInstanceAdmin) bindAccounts(root, ctx, query);
+  if (isInstanceAdmin) bindAccounts(root, ctx, query, offset);
 }
 
 function bindTeam(
@@ -507,7 +533,7 @@ function bindTeam(
   wireInvitationSection(root, { baseUrl: ctx.baseUrl, client: ctx.client }, state);
 }
 
-function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string): void {
+function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string, offset: number): void {
   const msg = root.querySelector<HTMLElement>("[data-msg]");
   const fail = (text: string): void => {
     if (msg === null) return;
@@ -519,6 +545,16 @@ function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string): v
     const form = event.currentTarget as HTMLFormElement;
     void renderAccounts(root, ctx, String(new FormData(form).get("q") ?? "").trim());
   });
+  root.querySelectorAll<HTMLButtonElement>("[data-directory-page]").forEach((button, index) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      // Le rendu remplace la vue : rendre le focus au même bouton du pager (ou à l'autre s'il est désactivé).
+      void renderAccounts(root, ctx, query, "", Number(button.dataset["directoryPage"] ?? "0")).then(() => {
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>("[data-directory-page]")];
+        (buttons[index]?.disabled === false ? buttons[index] : buttons.find((b) => !b.disabled))?.focus();
+      });
+    });
+  });
   root.querySelectorAll<HTMLButtonElement>("[data-account-action]").forEach((button) => {
     button.addEventListener("click", async () => {
       const action = button.dataset["accountAction"] as AccountAction;
@@ -526,7 +562,7 @@ function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string): v
       if (action === "revoke-sessions" && !(await confirmDs(CONFIRM_REVOKE_SESSIONS, { title: "Déconnecter de partout", confirmLabel: "Déconnecter" }))) return;
       button.disabled = true;
       applyAccountAction(ctx.client, button.dataset["user"] ?? "", action)
-        .then(() => renderAccounts(root, ctx, query, ACTION_DONE[action]))
+        .then(() => renderAccounts(root, ctx, query, ACTION_DONE[action], offset))
         .catch((error: unknown) => {
           button.disabled = false;
           fail(describeError(error));

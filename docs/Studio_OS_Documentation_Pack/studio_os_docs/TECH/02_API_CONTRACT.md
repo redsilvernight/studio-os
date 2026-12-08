@@ -239,7 +239,7 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
 | `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
-| `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus |
+| `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus ; additif (tache b355fe34) : `status` (`pending` = e-mail non verifie, `active`, `disabled`) ; `active_session_count` (sessions ouvertes sur les projets du studio) et `device_count` (appareils non revoques du compte) renseignes pour `owner`/`admin`, `null` sinon |
 | `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |
 | `POST /studios/{id}/transfer-ownership` | 200 | `owner` : la cible devient `owner`, l'appelant `admin`, meme commit |
 | `POST /studios/{id}/exports` | 201 | `owner` : archive ZIP datee dans le stockage objet |
@@ -419,6 +419,10 @@ projet, `[]` par defaut ; un client N-1 l'ignore).
   annuaire du studio actif pour choisir un membre de projet : memes `q`,
   `limit`, tri et reponse `list[User]` que `GET /users`, limite aux comptes
   membres du studio actif ; autre role de studio : `403`.
+- Pagination de l'annuaire (`GET /users`, `GET /studio/members`, additif, tache
+  b355fe34) : `offset` optionnel (≥0, defaut 0, `422` si negatif) ; l'en-tete
+  `X-Total-Count` (expose en CORS) porte le nombre total de comptes filtres par
+  `q`, independamment de `limit`/`offset`. Le corps reste `list[User]`.
 - Note de version (authz par studio, `API_CONTRACT_VERSION` inchangee, additif) :
   les routes `/users*`, `/machines` (vue de tous les comptes), `/infra*` et le CLI
   `admin_cli` passent de « role global `admin` » a `is_operator` (migration `0048`
