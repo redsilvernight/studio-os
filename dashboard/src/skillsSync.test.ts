@@ -80,8 +80,8 @@ describe("skills sync indicator", () => {
     const html = skillsDetailHtml(status({ state: "not_synced", error_message: "C:\\Users\\me\\secret" }), false);
     expect(html).not.toContain("secret");
     expect(html).toContain("hors ligne");
-    expect(skillsIndicatorHtml(status({ state: "conflicts", conflicts: ["a", "b"] }))).toContain("conflits à résoudre (2 conflits)");
-    expect(skillsIndicatorHtml(null, true)).toContain("état indisponible");
+    expect(skillsIndicatorHtml(status({ state: "conflicts", conflicts: ["a", "b"] }))).toContain("choix à faire (2 conflits)");
+    expect(skillsIndicatorHtml(null, true)).toContain("Savoir-faire : état indisponible");
   });
 
   it("distinguishes conflicts from pending updates in the indicator", () => {
@@ -189,8 +189,9 @@ describe("skills sync indicator", () => {
     document.getElementById("skills-sync")?.click();
     await flush();
     const rule = document.querySelector<HTMLElement>('[data-skill="rule:delegate"]');
-    expect(rule?.textContent).toContain("Rule");
-    expect(rule?.textContent).toContain(".agents/rules/delegate.md");
+    expect(rule?.textContent).toContain("Règle");
+    expect(rule?.querySelector("details.ds-tech")?.textContent).toContain(".agents/rules/delegate.md");
+    expect(rule?.querySelector(".skills-sync-identity")?.textContent).not.toContain(".agents/");
     const choice = document.querySelector<HTMLSelectElement>('[data-skills-choice="agent:reviewer"]')!;
     choice.value = "library";
     choice.dispatchEvent(new Event("change"));
@@ -215,7 +216,7 @@ describe("skills sync indicator", () => {
     choice.dispatchEvent(new Event("change"));
     document.querySelector<HTMLElement>('[data-skills-action="apply"]')?.click();
     const confirmation = document.querySelector(".skills-sync-confirmation")?.textContent ?? "";
-    expect(confirmation).toContain("version personnelle");
+    expect(confirmation).toContain("version personnalisée");
     expect(confirmation).toContain("delegate");
     document.querySelector<HTMLElement>('[data-skills-action="confirm"]')?.click();
     await flush();
@@ -355,5 +356,43 @@ describe("skills sync indicator", () => {
     document.querySelector<HTMLElement>('[data-skills-action="toggle"]')?.click();
     await flush();
     expect(calls).toContain('skills.configure:{"auto_sync":false}');
+  });
+});
+
+describe("R7 fiche 18 : alertes de synchronisation persistantes", () => {
+  it("keeps the alert through relaunches and dialog openings until the choices are applied", async () => {
+    let state: SkillsSyncStatus = status({ state: "conflicts", conflicts: ["k"] });
+    const platform = platformWith(() => state);
+    mountSkillsSync(platform);
+    await flush();
+    const alert = document.getElementById("skills-sync-alert");
+    expect(alert?.textContent).toContain("choix à faire");
+    expect(document.querySelectorAll(".ds-toast")).toHaveLength(0);
+    document.querySelector<HTMLButtonElement>("[data-skills-alert-open]")!.click();
+    await flush();
+    expect(document.getElementById("skills-sync-dialog")?.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById("skills-sync-alert")).not.toBeNull();
+    resetSkillsSyncForTests();
+    document.getElementById("skills-sync")?.remove();
+    mountSkillsSync(platform);
+    await flush();
+    expect(document.getElementById("skills-sync-alert")).not.toBeNull();
+    state = status({ state: "up_to_date" });
+    document.querySelector<HTMLElement>('[data-skills-action="refresh"]')?.click();
+    await flush();
+    expect(document.getElementById("skills-sync-alert")).toBeNull();
+  });
+
+  it("offers the three plain choices for a locally modified element", async () => {
+    mountSkillsSync(platformWith(() => status({ state: "conflicts", conflicts: ["k"] })));
+    await flush();
+    document.getElementById("skills-sync")?.click();
+    await flush();
+    const choice = document.querySelector<HTMLSelectElement>('[data-skills-choice="skill:delegate"]')!;
+    expect([...choice.options].slice(1).map((option) => option.textContent)).toEqual([
+      "Garder ma version",
+      "Prendre celle du studio",
+      "Garder la mienne, rien que pour moi",
+    ]);
   });
 });

@@ -6,11 +6,14 @@ import type {
   LocalWorkspaceConfig,
   WorkspaceStatus,
 } from "../platform/generated/local-contracts.generated";
+import { DESKTOP_DOWNLOAD_URL } from "../config";
+import { confirmDs } from "../ds/confirm";
 import { fetchIdentity } from "../identityApi";
 import { describeError, esc } from "../ui";
 import { settingsPageHeader } from "./settings";
 import {
   confirmRoots,
+  detachWorkspace,
   detectedFolderName,
   findLinkedWorkspace,
   linkDetectedRepository,
@@ -19,7 +22,12 @@ import {
   saveWorkspaceConfig,
   workspaceErrorMessage,
 } from "../workspaces/api";
-import { toWorkspaceViewModel, workspaceDetailHtml, workspaceListHtml } from "../workspaces/workspaces";
+import {
+  toWorkspaceViewModel,
+  workspaceDetailHtml,
+  workspaceListHtml,
+  type WorkspaceHealthView,
+} from "../workspaces/workspaces";
 
 export type FolderPickOutcome =
   | { kind: "selected"; path: string; displayName: string }
@@ -58,6 +66,38 @@ export function detectedReasonLabel(reason: string): string {
     case "server_error": return "Erreur serveur lors de la détection";
     default: return "Dépôt non suivi";
   }
+}
+
+export type RepairAction = "confirm_candidate" | "choose_folder" | "restore_access" | "detach" | "reload";
+
+const REPAIR_LABELS: Readonly<Record<RepairAction, string>> = {
+  confirm_candidate: "Confirmer ce nouvel emplacement",
+  choose_folder: "Choisir un autre dossier",
+  restore_access: "Rétablir l'accès",
+  detach: "Dissocier",
+  reload: "Actualiser",
+};
+
+/**
+ * Fiche 17 (GATE) : tout état autre que « Prêt » propose au moins une
+ * réparation réelle, sans quitter l'écran.
+ */
+export function repairActionsFor(health: WorkspaceHealthView, hasCandidate: boolean): RepairAction[] {
+  switch (health) {
+    case "valid": return [];
+    case "moved": return [...(hasCandidate ? ["confirm_candidate" as const] : []), "choose_folder", "detach"];
+    case "inaccessible": return ["restore_access", "choose_folder", "detach"];
+    case "config_invalid": return ["choose_folder", "detach"];
+    case "project_unavailable": return ["detach"];
+    case "config_missing": return ["reload"];
+  }
+}
+
+function repairButtonsHtml(workspaceId: string, actions: RepairAction[], busy: boolean): string {
+  if (actions.length === 0) return "";
+  return `<div class="ws-repair">${actions.map((action, index) =>
+    `<button type="button" class="ds-btn${index === 0 ? " ds-btn--primary" : ""}" data-workspace-repair="${action}" data-workspace-id="${esc(workspaceId)}"${busy ? " disabled" : ""}>${esc(REPAIR_LABELS[action])}</button>`,
+  ).join("")}</div>`;
 }
 
 export function toFolderOutcome(result: PickResult): FolderPickOutcome {
@@ -134,11 +174,14 @@ function cardsHtml(state: PageState): string {
     if (project) view.projectName = project.name;
     const machine = state.identity?.machine?.machine_name ?? state.identity?.workstation_name ?? "Appareil non enregistré";
     const edit = state.editing === item.workspace_id && config;
+    const ready = view.health === "valid";
+    const busy = state.busy ? " disabled" : "";
     return `<li class="ds-card" data-workspace="${esc(item.workspace_id)}">${workspaceDetailHtml(view)}` +
-      `<p>Appareil : ${esc(machine)} · Dossier vérifié sur cet appareil</p>` +
-      `<div class="settings-actions">${config ? `<a class="ds-btn" href="#/projets/${esc(config.project_id)}">Ouvrir le projet</a> <button type="button" class="ds-btn" data-workspace-edit="${esc(item.workspace_id)}">Configurer le dossier</button> <a class="ds-btn" href="#/reglages/connexions-ia/${esc(item.workspace_id)}">Configurer les outils</a>` : ""}</div>` +
-      (edit ? `<form data-workspace-config="${esc(item.workspace_id)}"><h3>Réglages de ce dossier</h3><label><input name="watchers" type="checkbox"${config.features?.watchers !== false ? " checked" : ""}> Activer le suivi Git de ce dossier</label>` +
-        `<p class="ds-list-sub">Le suivi observe les dépôts Git existants lorsque l'assistant local est démarré. Un dossier sans dépôt reste utilisable.</p><p><button type="submit" class="ds-btn ds-btn--primary"${state.busy ? " disabled" : ""}>Enregistrer le suivi</button> <button type="button" class="ds-btn" data-workspace-move="${esc(item.workspace_id)}"${state.busy ? " disabled" : ""}>Choisir le nouvel emplacement</button></p></form>` +
+      repairButtonsHtml(item.workspace_id, repairActionsFor(view.health, view.candidatePath !== null), state.busy) +
+      `<p>Appareil : ${esc(machine)}${ready ? " · Dossier vérifié sur cet appareil" : ""}</p>` +
+      `<div class="settings-actions">${config ? `<a class="ds-btn" href="#/projets/${esc(config.project_id)}">Ouvrir le projet</a> <button type="button" class="ds-btn" data-workspace-move="${esc(item.workspace_id)}"${busy}>Changer d'emplacement</button> <a class="ds-btn" href="#/reglages/connexions-ia/${esc(item.workspace_id)}">Connexions IA</a> <button type="button" class="ds-btn" data-workspace-edit="${esc(item.workspace_id)}">Réglages du dossier</button>` : ""}</div>` +
+      (edit ? `<form data-workspace-config="${esc(item.workspace_id)}"><h3>Réglages de ce dossier</h3><label><input name="watchers" type="checkbox" role="switch"${config.features?.watchers !== false ? " checked" : ""}> Suivre les changements Git</label>` +
+        `<p class="ds-list-sub">Studi'OS repère les nouveaux commits et branches de ce dossier quand l'application est ouverte. Un dossier sans Git reste utilisable.</p><p><button type="submit" class="ds-btn ds-btn--primary"${busy}>Enregistrer</button></p></form>` +
         // P3 : la mémoire, l'environnement et l'assistant IA du dossier sont
         // montés ici (module dédié, chargement différé) ; le travailleur B y
         // ajoute sa propre section « Dépôts détectés » sans conflit.
@@ -147,14 +190,13 @@ function cardsHtml(state: PageState): string {
 }
 
 export function workspacesPageHtml(mode: "web" | "desktop", outcome: FolderPickOutcome | null, state?: PageState): string {
-  const header = settingsPageHeader("Dossiers du projet", "Projets, dossiers locaux et appareil.", "workspaces");
-  if (mode === "web") return `${header}<section class="ds-card" data-testid="workspaces-web"><p>Les dossiers locaux sont gérés dans Studi'OS Desktop.</p><p class="ds-list-sub">Le navigateur permet de consulter les projets ; l'association d'un dossier, son suivi et son ouverture restent propres à chaque appareil Desktop.</p><a class="ds-btn" href="#/projets">Ouvrir les projets</a></section>`;
+  const header = settingsPageHeader("Dossiers du projet", "Les dossiers de vos projets sur cet appareil.", "workspaces");
+  if (mode === "web") return `${header}<section class="ds-card" data-testid="workspaces-web"><p>Les dossiers du projet se relient depuis l'application Studi'OS installée sur votre ordinateur.</p><p class="ds-list-sub">Chaque appareil garde ses propres dossiers ; le navigateur affiche les projets.</p><p class="settings-actions"><a class="ds-btn ds-btn--primary" href="${esc(DESKTOP_DOWNLOAD_URL)}" target="_blank" rel="noopener noreferrer">Télécharger l'application</a> <a class="ds-btn" href="#/projets">Ouvrir les projets</a></p></section>`;
   return `${header}<section class="ds-card" data-testid="workspaces-desktop">` +
-    `${state?.error ? `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>` : ""}` +
+    `${state?.error ? `<div class="ds-notice ds-notice--danger" role="alert"><p>${esc(state.error)}</p><button type="button" class="ds-btn" data-workspaces-retry>Réessayer</button></div>` : ""}` +
     `${state?.notice ? `<p role="status">${esc(state.notice)}</p>` : ""}` +
     `${state ? cardsHtml(state) : workspaceListHtml([])}` +
-    `${state ? detectedSectionHtml(state, outcome) : ""}` +
-    `<details class="ds-tech"><summary>Détails techniques</summary><p>Les chemins, les associations et la configuration du suivi restent locaux à cet appareil et à ce profil serveur.</p></details></section>`;
+    `${state ? detectedSectionHtml(state, outcome) : ""}</section>`;
 }
 
 export async function renderWorkspaces(root: HTMLElement, platform: Platform = getPlatform(), ctx: WorkspacesContext | null = null): Promise<void> {
@@ -174,14 +216,15 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
       if (config) void save(config, null, form.querySelector<HTMLInputElement>('[name="watchers"]')?.checked ?? false);
     }));
     root.querySelectorAll<HTMLButtonElement>("[data-workspace-move]").forEach((button) => button.addEventListener("click", () => {
-      const config = state.items.find((item) => item.workspace_id === button.dataset["workspaceMove"])?.config;
-      if (!config) return;
-      button.disabled = true;
-      void pickWorkspaceFolder(platform).then((picked) => {
-        if (picked.kind === "selected") return save(config, picked);
-        state.outcome = picked; paint(); return undefined;
-      });
+      void chooseFolder(button.dataset["workspaceMove"] ?? "");
     }));
+    root.querySelectorAll<HTMLButtonElement>("[data-workspace-repair]").forEach((button) => button.addEventListener("click", () => {
+      void repair(button.dataset["workspaceRepair"] as RepairAction, button.dataset["workspaceId"] ?? "");
+    }));
+    root.querySelector<HTMLButtonElement>("[data-workspaces-retry]")?.addEventListener("click", () => {
+      state.error = ""; state.notice = "";
+      void refresh().then(paint);
+    });
     // Branchement P3 minimal : la configuration par dossier (mémoire,
     // environnement, harnais) vit dans son propre module.
     const setupHost = state.editing ? root.querySelector<HTMLElement>(`[data-folder-setup="${state.editing}"]`) : null;
@@ -246,7 +289,52 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
     } catch (error) { state.error = describeError(error); }
     state.busy = false; paint();
   };
-  root.innerHTML = `<p role="status">Chargement des espaces de travail de cet appareil…</p>`;
+  const chooseFolder = async (workspaceId: string): Promise<void> => {
+    const item = state.items.find((candidate) => candidate.workspace_id === workspaceId);
+    if (!item?.config || state.busy) return;
+    const picked = await pickWorkspaceFolder(platform);
+    if (picked.kind !== "selected") { state.outcome = picked; paint(); return; }
+    const current = toWorkspaceViewModel(item)?.folderName ?? "ce dossier";
+    const ok = await confirmDs(`Relier « ${picked.displayName} » à ce projet à la place de « ${current} » ? Aucun fichier n'est déplacé ni supprimé.`, { title: "Changer d'emplacement", confirmLabel: "Utiliser ce dossier" });
+    if (ok) await save(item.config, picked);
+  };
+  const repair = async (action: RepairAction, workspaceId: string): Promise<void> => {
+    const item = state.items.find((candidate) => candidate.workspace_id === workspaceId);
+    if (!item || state.busy) return;
+    const view = toWorkspaceViewModel(item);
+    if (action === "choose_folder") { await chooseFolder(workspaceId); return; }
+    if (action === "reload" || action === "restore_access") {
+      state.error = ""; state.notice = "";
+      await refresh();
+      const after = state.items.find((candidate) => candidate.workspace_id === workspaceId);
+      if (action === "restore_access" && after?.health === "inaccessible") {
+        state.notice = "Le dossier est toujours inaccessible. Branchez le disque qui le contient ou autorisez son accès, puis réessayez ; sinon choisissez un autre dossier.";
+      } else if (action === "restore_access") {
+        state.notice = "Accès au dossier rétabli.";
+      }
+      paint();
+      return;
+    }
+    if (action === "confirm_candidate") {
+      const candidate = typeof item.candidate_root === "string" ? item.candidate_root : "";
+      if (!item.config || candidate === "") return;
+      const name = view?.candidateFolder ?? candidate;
+      const ok = await confirmDs(`Utiliser « ${name} » comme nouvel emplacement de ce dossier ? Aucun fichier n'est déplacé ni supprimé.`, { title: "Confirmer ce nouvel emplacement", confirmLabel: "Confirmer ce nouvel emplacement" });
+      if (ok) await save(item.config, { kind: "selected", path: candidate, displayName: name });
+      return;
+    }
+    const ok = await confirmDs(`Dissocier « ${view?.folderName ?? "ce dossier"} » de ce projet sur cet appareil ? Dissocier ne supprime rien sur votre ordinateur.`, { title: "Dissocier le dossier", confirmLabel: "Dissocier", danger: true });
+    if (!ok) return;
+    state.busy = true; state.error = ""; state.notice = ""; paint();
+    const result = await detachWorkspace(platform, workspaceId);
+    if (result.ok) {
+      state.notice = "Dossier dissocié. Rien n'a été supprimé sur votre ordinateur.";
+      if (state.editing === workspaceId) state.editing = null;
+      await refresh();
+    } else state.error = workspaceErrorMessage(result.error);
+    state.busy = false; paint();
+  };
+  root.innerHTML = `<p role="status">Chargement des dossiers de cet appareil…</p>`;
   try {
     const [identity] = await Promise.all([
       platform.request("identity.get_view"),

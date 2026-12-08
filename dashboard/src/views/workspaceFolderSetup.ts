@@ -340,7 +340,7 @@ function bindHarnessCards(
 
 /**
  * Configure la mémoire, l'environnement et l'assistant IA d'un dossier.
- * Monté par « Espaces de travail » (« Configurer le dossier »), jamais par
+ * Monté par « Dossiers du projet » (« Réglages du dossier »), jamais par
  * l'assistant de premier lancement.
  */
 export async function renderFolderSetup(

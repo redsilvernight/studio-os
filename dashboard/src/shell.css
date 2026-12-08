@@ -701,6 +701,13 @@ a.app-connection:hover .app-connection-label {
   overflow-y: auto;
   padding-right: var(--ds-space-2);
 }
+.skills-sync-alert-region {
+  position: fixed;
+  left: var(--ds-space-4);
+  bottom: var(--ds-space-4);
+  z-index: 50;
+  max-width: min(32rem, calc(100vw - 2 * var(--ds-space-4)));
+}
 .skills-sync-subtitle,
 .skills-sync-help {
   color: var(--ds-text-muted);

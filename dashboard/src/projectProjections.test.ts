@@ -30,6 +30,12 @@ describe("project projections section", () => {
     expect(html).not.toContain("<b>");
   });
 
+  it("names the target repository and keeps file paths in the expert details", () => {
+    const html = projectProjectionsHtml(status(), false, new Map([[WORKSPACE, "jeu-phare"]]));
+    expect(html).toContain("Confirmer l'écriture dans « jeu-phare »");
+    expect(html.split('<details class="ds-tech">')[0]).not.toContain("AGENTS.md");
+  });
+
   it("disables the confirmation while an operation runs", () => {
     expect(projectProjectionsHtml(status(), true)).toContain(" disabled");
   });

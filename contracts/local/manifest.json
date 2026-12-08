@@ -341,6 +341,7 @@
     "WatcherConfig",
     "WorkspaceConfirmRootsRequest",
     "WorkspaceConfirmRootsResult",
+    "WorkspaceDetachResult",
     "WorkspaceGetConfigRequest",
     "WorkspaceGitStatus",
     "WorkspaceListResult",
@@ -770,6 +771,10 @@
     {
       "model": "WorkspaceConfirmRootsResult",
       "name": "workspace.confirm.result"
+    },
+    {
+      "model": "WorkspaceDetachResult",
+      "name": "workspace.detach.result"
     },
     {
       "model": "DetectedRepositoryListResult",

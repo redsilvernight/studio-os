@@ -14,6 +14,7 @@ import {
   detectedSectionHtml,
   pickWorkspaceFolder,
   renderWorkspaces,
+  repairActionsFor,
   toFolderOutcome,
   workspacesPageHtml,
   type PageState,
@@ -246,8 +247,8 @@ describe("Dossiers du projet navigation", () => {
   it("titles the page Dossiers du projet with a folded technical block", () => {
     expect(workspacesPageHtml("desktop", null)).toContain("Dossiers du projet");
     expect(workspacesPageHtml("desktop", null)).toContain('aria-label="Réglages"');
-    expect(workspacesPageHtml("desktop", null)).toContain("Détails techniques");
-    expect(workspacesPageHtml("web", null)).toContain("Studi'OS Desktop");
+    expect(workspacesPageHtml("desktop", null)).not.toContain("Détails techniques");
+    expect(workspacesPageHtml("web", null)).toContain("Télécharger l'application");
   });
 
   it("mounts the per-folder setup (memory, environment, harness) when configuring a folder", async () => {
@@ -294,5 +295,58 @@ describe("Dossiers du projet navigation", () => {
     expect(root.querySelector('[data-testid="folder-setup-memory"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="folder-setup-environment"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="folder-setup-harness"]')).not.toBeNull();
+  });
+});
+
+describe("R7 fiche 17 : réparations sans impasse", () => {
+  it("offers a real repair for every non-ready state and nothing when ready", () => {
+    expect(repairActionsFor("valid", false)).toEqual([]);
+    for (const health of ["moved", "inaccessible", "config_invalid", "project_unavailable", "config_missing"] as const) {
+      expect(repairActionsFor(health, false).length, health).toBeGreaterThan(0);
+    }
+    expect(repairActionsFor("moved", true)[0]).toBe("confirm_candidate");
+    expect(repairActionsFor("moved", false)).not.toContain("confirm_candidate");
+    expect(repairActionsFor("project_unavailable", false)).toEqual(["detach"]);
+  });
+
+  it("dissocie après confirmation sans rien supprimer, et la liste se met à jour", async () => {
+    const ws = "11111111-1111-4111-8111-111111111111";
+    const at = "2026-09-22T10:00:00Z";
+    const config = {
+      schema_version: 1,
+      workspace_id: ws,
+      profile: { profile_id: "main", server_origin: "https://studio.example" },
+      project_id: PROJECT.id,
+      project_slug: "mon-jeu",
+      roots: { workspace_root: "C:\Work\game", repo_roots: [] },
+      features: {},
+      created_at: at,
+      updated_at: at,
+    };
+    let attached = true;
+    const calls: string[] = [];
+    const base = fakeDesktop({
+      request: (async (command: string) => {
+        calls.push(command);
+        if (command === "workspace.list") {
+          return { ok: true, response: { payload: { items: attached ? [{ workspace_id: ws, health: "project_unavailable", action: "detach_workspace", config }] : [] } } };
+        }
+        if (command === "workspace.detach") { attached = false; return { ok: true, response: { payload: { workspace_id: ws } } }; }
+        return { ok: false, error: { code: "not_supported" } };
+      }) as never,
+    });
+    const ctx = { authed: true, client: { GET: async () => ({ response: { ok: true }, data: [PROJECT] }) } } as never;
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderWorkspaces(root, base, ctx);
+    root.querySelector<HTMLButtonElement>('[data-workspace-repair="detach"]')!.click();
+    await flush();
+    expect(document.querySelector("[data-ds-confirm-message]")?.textContent).toContain("ne supprime rien");
+    document.querySelector<HTMLButtonElement>('[data-ds-confirm="ok"]')!.click();
+    await flush(80);
+    expect(calls).toContain("workspace.detach");
+    expect(root.textContent).toContain("Rien n'a été supprimé");
+    expect(root.querySelector("[data-workspace-repair]")).toBeNull();
+    root.remove();
   });
 });

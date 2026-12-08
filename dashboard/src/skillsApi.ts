@@ -59,7 +59,7 @@ export function skillsPreviewErrorMessage(error: LocalError): string {
   }
   if (error.code === "internal_error") {
     return error.retryable
-      ? "Impossible de charger les versions de la Library : le serveur est temporairement indisponible ou trop sollicité. Patientez un instant puis réessayez."
+      ? "Impossible de charger les versions du studio : le serveur est temporairement indisponible ou trop sollicité. Patientez un instant puis réessayez."
       : "Impossible de charger les versions de la Library. Réessayez ; si le problème persiste, consultez les diagnostics de l'assistant local.";
   }
   if (["daemon_unavailable", "capability_missing", "not_supported", "permission_denied"].includes(error.code)) {
@@ -80,13 +80,13 @@ export function configureSkillsSync(platform: Platform, autoSync: boolean): Prom
 }
 
 export const SYNC_STATE_LABELS: Record<SkillSyncStatusState, string> = {
-  in_progress: "Library : synchronisation…",
-  up_to_date: "Library à jour",
-  updated: "Library mise à jour",
-  update_pending: "Library : mise à jour disponible",
-  conflicts: "Library : conflits à résoudre",
-  not_synced: "Library non synchronisée",
-  disabled: "Library : synchro désactivée",
+  in_progress: "Savoir-faire : synchronisation…",
+  up_to_date: "Savoir-faire à jour",
+  updated: "Savoir-faire mis à jour",
+  update_pending: "Savoir-faire : mise à jour disponible",
+  conflicts: "Savoir-faire : choix à faire",
+  not_synced: "Savoir-faire non synchronisé",
+  disabled: "Savoir-faire : synchro désactivée",
 };
 
 export const SYNC_STATE_LEVELS: Record<SkillSyncStatusState, "ok" | "info" | "warn" | "error"> = {
@@ -101,13 +101,13 @@ export const SYNC_STATE_LEVELS: Record<SkillSyncStatusState, "ok" | "info" | "wa
 
 /** Message fixe : jamais le texte brut du démon (aucun chemin ni contenu de skill). */
 export const SYNC_STATE_MESSAGES: Record<SkillSyncStatusState, string> = {
-  in_progress: "La synchronisation de la Library (skills, rules, agents) est en cours.",
-  up_to_date: "Les skills, rules et agents de la Library sont à jour sur cet appareil.",
-  updated: "Des skills, rules ou agents de la Library ont été ajoutés ou mis à jour sur cet appareil.",
-  update_pending: "Une nouvelle version de la Library est disponible. Rien n'a été écrit sur cet appareil avant votre confirmation.",
+  in_progress: "Le savoir-faire du studio (compétences, règles, profils d'agent) se synchronise.",
+  up_to_date: "Les compétences, règles et profils d'agent du studio sont à jour sur cet appareil.",
+  updated: "Des compétences, règles ou profils d'agent du studio ont été ajoutés ou mis à jour sur cet appareil.",
+  update_pending: "Une nouvelle version du savoir-faire du studio est disponible. Rien n'est écrit sur cet appareil avant votre confirmation.",
   conflicts:
-    "Des skills, rules ou agents modifiés à la main n'ont pas été écrasés. Comparez les versions et choisissez celle à garder pour chaque fichier.",
+    "Vous avez modifié certaines compétences, règles ou profils d'agent : rien n'a été écrasé. Choisissez la version à garder pour chacun.",
   not_synced:
-    "La synchronisation n'a pas pu aboutir (hors ligne, non connecté ou erreur). Elle sera retentée au prochain démarrage.",
+    "La synchronisation n'a pas abouti (hors ligne, non connecté ou erreur). Elle sera retentée au prochain démarrage.",
   disabled: "La synchronisation automatique est désactivée sur cet appareil.",
 };

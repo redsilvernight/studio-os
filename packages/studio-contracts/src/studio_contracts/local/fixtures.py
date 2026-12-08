@@ -163,6 +163,7 @@ from studio_contracts.local.workspace import (
     WorkspaceAction,
     WorkspaceConfirmRootsRequest,
     WorkspaceConfirmRootsResult,
+    WorkspaceDetachResult,
     WorkspaceGitStatus,
     WorkspaceHealth,
     WorkspaceRoots,
@@ -1239,6 +1240,7 @@ def build_fixtures() -> list[LocalFixture]:
         ]
     )
     fixtures["workspace.detected.empty"] = DetectedRepositoryListResult(items=[])
+    fixtures["workspace.detach.result"] = WorkspaceDetachResult(workspace_id=WORKSPACE_ID)
 
     fixtures["identity.view.ok"] = _identity_view(_secret_status(SecretStatus.PRESENT, None))
     fixtures["identity.view.secret_absent"] = _identity_view(

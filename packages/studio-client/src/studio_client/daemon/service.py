@@ -169,6 +169,7 @@ _WORKSPACE_COMMANDS = frozenset(
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
         BridgeCommand.WORKSPACE_GIT_STATUS,
         BridgeCommand.WORKSPACE_SAVE_CONFIG,
+        BridgeCommand.WORKSPACE_DETACH,
     }
 )
 _WORKSPACE_STORE_MESSAGES = {
@@ -208,6 +209,7 @@ SERVED = frozenset(
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
         BridgeCommand.WORKSPACE_GIT_STATUS,
         BridgeCommand.WORKSPACE_SAVE_CONFIG,
+        BridgeCommand.WORKSPACE_DETACH,
         BridgeCommand.KNOWLEDGE_STATUS,
         BridgeCommand.KNOWLEDGE_INIT_VAULT,
         BridgeCommand.KNOWLEDGE_SEARCH,
@@ -1100,11 +1102,15 @@ class BridgeService:
             return bridge.confirm(WorkspaceConfirmRootsRequest.model_validate(payload))
         if request.command is BridgeCommand.WORKSPACE_GIT_STATUS:
             return bridge.git_status(WorkspaceScope.model_validate(payload), profile)
-        saved = bridge.save(WorkspaceSaveConfigRequest.model_validate(payload), profile)
+        result: LocalContractModel
+        if request.command is BridgeCommand.WORKSPACE_DETACH:
+            result = bridge.detach(WorkspaceScope.model_validate(payload), profile)
+        else:
+            result = bridge.save(WorkspaceSaveConfigRequest.model_validate(payload), profile)
         features = self.controller.local_features
         if features is not None:
             features.refresh(profile)
-        return saved
+        return result
 
     def _local_feature(self, request: BridgeRequest) -> LocalContractModel:
         features = self.controller.local_features
