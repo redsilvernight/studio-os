@@ -79,6 +79,11 @@ export interface StudioMember {
   created_at: string;
   display_name: string;
   email: string;
+  /** `pending` : e-mail pas encore vérifié. */
+  status?: "pending" | "active" | "disabled";
+  /** Renseignés pour owner/admin seulement, `null` sinon. */
+  active_session_count?: number | null;
+  device_count?: number | null;
 }
 
 export interface InvitationAcceptance {

@@ -29,13 +29,17 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from studio_api.db.models.machine import MachineModel
+from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.studio import (
     StudioInvitationModel,
     StudioMembershipModel,
     StudioModel,
     StudioRole,
 )
+from studio_api.db.models.task import TaskModel
 from studio_api.db.models.user import UserModel
+from studio_api.db.models.work_session import WorkSessionModel
 from studio_api.mailer import OutgoingEmail
 from studio_api.security import hash_token
 from studio_api.services import entitlements as entitlements_service
@@ -520,6 +524,50 @@ async def list_members(
         .order_by(StudioMembershipModel.created_at, StudioMembershipModel.user_id)
     )
     return [(membership, user) for membership, user in result.all()]
+
+
+@dataclass(frozen=True)
+class MemberActivity:
+    active_sessions: int
+    devices: int
+
+
+async def member_activity(
+    session: AsyncSession, studio_id: uuid.UUID, user_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, MemberActivity]:
+    """Open work sessions on this studio's projects and physical devices
+    (non-revoked machines grouped by workstation) of each listed account."""
+    if not user_ids:
+        return {}
+    sessions = await session.execute(
+        select(MachineModel.owner_user_id, func.count(WorkSessionModel.id))
+        .join(WorkSessionModel, WorkSessionModel.machine_id == MachineModel.id)
+        .join(TaskModel, TaskModel.id == WorkSessionModel.task_id)
+        .join(ProjectModel, ProjectModel.id == TaskModel.project_id)
+        .where(
+            MachineModel.owner_user_id.in_(user_ids),
+            WorkSessionModel.ended_at.is_(None),
+            ProjectModel.studio_id == studio_id,
+        )
+        .group_by(MachineModel.owner_user_id)
+    )
+    devices = await session.execute(
+        select(
+            MachineModel.owner_user_id,
+            func.count(func.distinct(func.coalesce(MachineModel.workstation_id, MachineModel.id))),
+        )
+        .where(
+            MachineModel.owner_user_id.in_(user_ids),
+            MachineModel.credential_revoked_at.is_(None),
+        )
+        .group_by(MachineModel.owner_user_id)
+    )
+    session_counts = {user_id: int(count) for user_id, count in sessions.all()}
+    device_counts = {user_id: int(count) for user_id, count in devices.all()}
+    return {
+        user_id: MemberActivity(session_counts.get(user_id, 0), device_counts.get(user_id, 0))
+        for user_id in user_ids
+    }
 
 
 async def _membership(

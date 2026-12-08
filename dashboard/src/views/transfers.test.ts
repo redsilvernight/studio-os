@@ -51,6 +51,7 @@ function member(overrides: Partial<MemberRead> = {}): MemberRead {
     user_id: RECIPIENT_ID,
     email: "sam@example.test",
     display_name: "Sam",
+    status: "active",
     role: "developer",
     granted_by_user_id: null,
     created_at: "2026-01-01T00:00:00Z",

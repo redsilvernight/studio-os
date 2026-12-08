@@ -1354,7 +1354,7 @@
      "studios"
     ],
     "summary": "List Members",
-    "description": "Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`.",
+    "description": "Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`. `status` is the member's account state (`pending` while its email is not verified). `active_session_count` (open work sessions on this studio's projects) and `device_count` (non-revoked devices of the account, machines of one workstation counted once) are filled for an `owner`/`admin` caller only, `null` otherwise.",
     "operationId": "list_members_api_v1_studios__studio_id__members_get",
     "security": [
      {
@@ -15427,7 +15427,7 @@
      "users"
     ],
     "summary": "List Users",
-    "description": "Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email and capped by `limit`. Each User carries its derived account `status` (`pending`, `active`, `disabled`).",
+    "description": "Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email, skipped by `offset` and capped by `limit`; the `X-Total-Count` response header carries the number of matching accounts so a client can page. Each User carries its derived account `status` (`pending`, `active`, `disabled`).",
     "operationId": "list_users_api_v1_users_get",
     "security": [
      {
@@ -15463,6 +15463,17 @@
        "default": 50,
        "title": "Limit"
       }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
      }
     ],
     "responses": {
@@ -15476,6 +15487,14 @@
           "$ref": "#/components/schemas/User"
          },
          "title": "Response List Users Api V1 Users Get"
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "Number of matching accounts, regardless of `limit`/`offset`.",
+        "schema": {
+         "type": "integer"
         }
        }
       }
@@ -15945,7 +15964,7 @@
      "studio"
     ],
     "summary": "List Studio Members",
-    "description": "Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order and `status` as `GET /users`.",
+    "description": "Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order, paging (`offset`, `X-Total-Count`) and `status` as `GET /users`.",
     "operationId": "list_studio_members_api_v1_studio_members_get",
     "security": [
      {
@@ -15981,6 +16000,17 @@
        "default": 50,
        "title": "Limit"
       }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
      }
     ],
     "responses": {
@@ -15994,6 +16024,14 @@
           "$ref": "#/components/schemas/User"
          },
          "title": "Response List Studio Members Api V1 Studio Members Get"
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "Number of matching accounts, regardless of `limit`/`offset`.",
+        "schema": {
+         "type": "integer"
         }
        }
       }
@@ -29286,6 +29324,32 @@
        }
       ],
       "title": "Created At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/AccountStatus",
+      "default": "active"
+     },
+     "active_session_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Session Count"
+     },
+     "device_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Device Count"
      }
     },
     "type": "object",

@@ -38,9 +38,11 @@ async def list_users(
     query: str | None,
     limit: int,
     studio_id: uuid.UUID | None = None,
-) -> list[UserModel]:
+    offset: int = 0,
+) -> tuple[list[UserModel], int]:
     """Case-insensitive substring match on display name or email; `%` and `_`
-    in `query` are literal. `studio_id` bounds the list to that studio's members."""
+    in `query` are literal. `studio_id` bounds the list to that studio's members.
+    Returns the requested page and the total number of matching accounts."""
     stmt = select(UserModel)
     if studio_id is not None:
         stmt = stmt.where(
@@ -57,10 +59,13 @@ async def list_users(
             UserModel.display_name.ilike(pattern, escape="\\")
             | UserModel.email.ilike(pattern, escape="\\")
         )
+    total = await session.scalar(select(func.count()).select_from(stmt.subquery()))
     result = await session.execute(
-        stmt.order_by(UserModel.display_name, UserModel.email).limit(limit)
+        stmt.order_by(UserModel.display_name, UserModel.email, UserModel.id)
+        .offset(offset)
+        .limit(limit)
     )
-    return list(result.scalars().all())
+    return list(result.scalars().all()), int(total or 0)
 
 
 async def users_by_id(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, UserModel]:

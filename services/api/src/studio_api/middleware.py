@@ -416,6 +416,7 @@ def setup_middleware(app: FastAPI, settings: Settings) -> None:
                 settings.request_id_header,
                 UPDATE_HEADER,
                 LATEST_HEADER,
+                "X-Total-Count",
             ],
         )
 

@@ -95,6 +95,20 @@ describe("transfert de propriété (fiche E4)", () => {
     expect(html).not.toContain(`data-member-transfer="${SELF}"`);
   });
 
+  it("affiche l'activité fournie aux gestionnaires et la vérification en attente", () => {
+    const html = studioTeamHtml(
+      [
+        { ...teamMember("admin-1", "admin", "Alice"), active_session_count: 2, device_count: 1 },
+        { ...teamMember("member-1", "member", "Bob"), status: "pending", active_session_count: null, device_count: null },
+      ],
+      [],
+      options,
+    );
+    expect(html).toContain("2 sessions en cours · 1 appareil");
+    expect(html).toContain("En attente de vérification");
+    expect(html.match(/en cours/g)).toHaveLength(1);
+  });
+
   it("ne propose aucun transfert quand on n'est pas propriétaire", () => {
     const html = studioTeamHtml(members, [], { ...options, isOwner: false });
     expect(html).not.toContain("data-member-transfer");
