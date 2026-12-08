@@ -126,6 +126,39 @@ test("R8 aucun défilement horizontal de 360 à 1920 px", async ({ page }) => {
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
+test("R8 fiche 15 — tablette : rail d'icônes, libellé complet, sans volet flottant", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await login(page, "#/", newCaptured(), { role: "owner" });
+  for (const hash of ["#/", "#/reglages/equipe-acces", "#/reglages/avance/inspecteur"]) {
+    await open(page, hash);
+    await expect(page.locator(".app-tabbar")).toBeHidden();
+    const rail = await page.evaluate(() => {
+      const sidebar = document.querySelector<HTMLElement>(".app-sidebar")!;
+      const edge = sidebar.getBoundingClientRect().right;
+      // Tout contenu de navigation reste dans le rail (pas de volet qui en sort).
+      const outside = [...sidebar.querySelectorAll<HTMLElement>(".app-nav *")]
+        .filter((node) => {
+          const r = node.getBoundingClientRect();
+          return r.width > 1 && r.height > 1 && r.right > edge + 1;
+        })
+        .map((node) => `${node.tagName.toLowerCase()}.${String(node.className).split(" ")[0]}`);
+      // Libellé raccourci visible : le libellé complet est au survol (title).
+      const unnamed = [...sidebar.querySelectorAll<HTMLAnchorElement>("a.app-navlink")]
+        .filter((link) => {
+          const full = link.querySelector(".app-navlabel")?.textContent?.trim() ?? "";
+          const shown = link.innerText.trim();
+          return shown !== full && link.title !== full;
+        })
+        .map((link) => link.getAttribute("href"));
+      return { width: sidebar.getBoundingClientRect().width, outside, unnamed, details: sidebar.querySelectorAll("details").length };
+    });
+    expect(rail.width, hash).toBeLessThanOrEqual(100);
+    expect(rail.details, hash).toBe(0);
+    expect(rail.outside, `${hash} : ${rail.outside.join(", ")}`).toEqual([]);
+    expect(rail.unnamed, `${hash} : ${rail.unnamed.join(", ")}`).toEqual([]);
+  }
+});
+
 test("R8 GATE fiche 15 — approuver en deux touches à 390 px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const captured = newCaptured();

@@ -415,7 +415,7 @@ export function syncNav(
 
 const RAIL_QUERY = "(min-width: 901px) and (max-width: 1399.98px)";
 
-/** Rail d'icônes (901–1399 px) : l'Administration y sort en volet flottant. */
+/** Rail d'icônes (901–1399 px). Legacy : la coque actuelle n'a plus de groupe repliable, donc aucun volet flottant (fiche 15). */
 function railMode(): boolean {
   return typeof matchMedia === "function" && matchMedia(RAIL_QUERY).matches;
 }
