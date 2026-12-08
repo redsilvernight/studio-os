@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { breadcrumbHtml, setCrumbName } from "./breadcrumb";
 import { parseRoute } from "./router";
 import {
-  mountAdminFlyout,
   paintConnection,
   paintReviewCount,
   shellHtml,
@@ -321,15 +320,6 @@ describe("notFoundHtml (fiche 16)", () => {
 
   it("escapes the hash", () => {
     expect(notFoundHtml('#/"<x>', true)).not.toContain("<x>");
-  });
-});
-
-describe("mountAdminFlyout (P03-shell, legacy)", () => {
-  it("is a no-op without collapsible groups but keeps the rail contract", () => {
-    document.body.innerHTML = shellHtml(parseRoute("#/inspector"), true);
-    expect(document.querySelectorAll("details.app-navgroup--secondary")).toHaveLength(0);
-    expect(() => mountAdminFlyout()).not.toThrow();
-    expect(document.querySelector('[href="#/equipe-ia"]')?.getAttribute("aria-current")).toBe("page");
   });
 });
 

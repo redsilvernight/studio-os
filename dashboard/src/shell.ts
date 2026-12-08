@@ -413,50 +413,6 @@ export function syncNav(
   }
 }
 
-const RAIL_QUERY = "(min-width: 901px) and (max-width: 1399.98px)";
-
-/** Rail d'icônes (901–1399 px). Legacy : la coque actuelle n'a plus de groupe repliable, donc aucun volet flottant (fiche 15). */
-function railMode(): boolean {
-  return typeof matchMedia === "function" && matchMedia(RAIL_QUERY).matches;
-}
-
-let flyoutListeners = false;
-
-/**
- * Volets repliés du rail : fermés par défaut (même sur une page du groupe,
- * pour ne jamais couvrir le contenu), refermés après un choix, un clic
- * ailleurs ou Échap. En barre complète, ils se déplient en place.
- */
-export function mountAdminFlyout(root: ParentNode = document): void {
-  const admins = (): HTMLDetailsElement[] =>
-    [...root.querySelectorAll<HTMLDetailsElement>("details.app-navgroup--secondary")];
-  const fit = (): void => {
-    for (const node of admins()) {
-      node.open = railMode() ? false : node.querySelector(".app-navlink.active") !== null;
-    }
-  };
-  fit();
-  if (flyoutListeners || typeof matchMedia !== "function") return;
-  flyoutListeners = true;
-  matchMedia(RAIL_QUERY).addEventListener("change", fit);
-  document.addEventListener("click", (event) => {
-    if (!railMode()) return;
-    const target = event.target as Element | null;
-    for (const node of admins()) {
-      if (!node.open) continue;
-      if (target?.closest(".app-navgroup--secondary > ul a") || !node.contains(target)) node.open = false;
-    }
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !railMode()) return;
-    for (const node of admins()) {
-      if (!node.open || !node.contains(event.target as Node)) continue;
-      node.open = false;
-      node.querySelector("summary")?.focus();
-    }
-  });
-}
-
 /** Remplace l'unique indicateur de connexion (navigateur ou Desktop). */
 export function paintConnection(view: ConnectionView, root: ParentNode): void {
   const existing = root.querySelector("#connection-status");

@@ -120,16 +120,12 @@
   display: grid;
   gap: 2px;
 }
-.app-navgroup--secondary {
-  position: relative;
-}
 .app-navgroup--admin {
   margin-top: auto;
   padding-top: var(--ds-space-2);
   border-top: 1px solid var(--ds-nav-line);
 }
-.app-navlink,
-.app-navgroup--secondary summary {
+.app-navlink {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -145,24 +141,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.app-navgroup--secondary summary {
-  list-style: none;
-  color: var(--ds-navy-muted);
-}
-.app-navgroup--secondary summary::-webkit-details-marker {
-  display: none;
-}
-.app-navlink,
-.app-navgroup--secondary summary {
+.app-navlink {
   transition: background-color var(--ds-motion-hover) var(--ds-ease), color var(--ds-motion-hover) var(--ds-ease);
 }
-.app-navlink:hover,
-.app-navgroup--secondary summary:hover {
+.app-navlink:hover {
   background: var(--ds-nav-hover);
-  color: var(--ds-navy-active);
-}
-.app-navgroup--secondary[open] summary,
-.app-navgroup--secondary:has(.app-navlink.active) summary {
   color: var(--ds-navy-active);
 }
 .app-navlink.active {
@@ -170,32 +153,9 @@
   color: var(--ds-navy-active);
   font-weight: 600;
 }
-.app-navlink .app-icon,
-.app-navgroup--secondary summary .app-icon {
+.app-navlink .app-icon {
   flex: none;
   opacity: 0.85;
-}
-
-/* Rail : l'Administration ouverte sort en volet à droite du rail. */
-.app-navgroup--secondary[open] > ul {
-  position: absolute;
-  left: calc(100% + var(--ds-space-3));
-  bottom: 0;
-  z-index: 70;
-  min-width: 220px;
-  max-height: calc(100vh - 2 * var(--ds-space-4));
-  overflow-y: auto;
-  padding: var(--ds-space-2);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-navy);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
-}
-.app-navgroup--secondary[open] > ul .app-navlink {
-  flex-direction: row;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-3);
-  font-size: var(--ds-text-base);
-  text-align: left;
 }
 
 /* Mode de navigation complet (P06) : groupes secondaires déployés en permanence. */
@@ -464,21 +424,12 @@ a.app-connection:hover .app-connection-label {
   .app-theme-select {
     font-size: var(--ds-text-sm);
   }
-  .app-navlink,
-  .app-navgroup--secondary summary {
+  .app-navlink {
     flex-direction: row;
     gap: var(--ds-space-3);
     padding: var(--ds-space-2) var(--ds-space-3);
     font-size: var(--ds-text-base);
     text-align: left;
-  }
-  /* L'Administration se déplie en place. */
-  .app-navgroup--secondary[open] > ul {
-    position: static;
-    min-width: 0;
-    padding: 0 0 0 var(--ds-space-4);
-    background: none;
-    box-shadow: none;
   }
   .app-me {
     flex-direction: row;
