@@ -5,11 +5,13 @@ import { parseRoute } from "./router";
 import {
   mountAdminFlyout,
   paintConnection,
+  paintReviewCount,
   shellHtml,
   shellNavGroups,
   studioSelectorHtml,
   connectionStatusHtml,
   syncStudioSelector,
+  tabbarHtml,
 } from "./shell";
 import { notFoundHtml } from "./views/notFound";
 
@@ -357,5 +359,40 @@ describe("breadcrumbHtml (R2-adresses)", () => {
 
   it("garde l'identifiant du projet dans le lien et l'échappe", () => {
     expect(breadcrumbHtml({ name: "project", id: 'a"b', tab: "tasks" })).toContain('href="#/projets/a&quot;b"');
+  });
+});
+
+describe("tabbarHtml (R8, fiche 15)", () => {
+  it("lists the four quick tabs then Plus, marking the current one", () => {
+    const html = tabbarHtml(parseRoute("#/a-valider"));
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    const nav = root.querySelector("nav.app-tabbar");
+    expect(nav?.getAttribute("aria-label")).toBe("Navigation rapide");
+    const links = [...root.querySelectorAll("a.app-tablink")];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#/", "#/projets", "#/a-valider", "#/equipe-ia"]);
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.getAttribute("href"))).toEqual(["#/a-valider"]);
+    const more = root.querySelector("#nav-more");
+    expect(more?.getAttribute("aria-controls")).toBe("app-sidebar");
+    expect(more?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("is part of the shell", () => {
+    expect(authedShell({ name: "dashboard" })).toContain('aria-label="Navigation rapide"');
+  });
+
+  it("paints the review counter with accessible text and hides it at zero or on failure", () => {
+    const root = document.createElement("div");
+    root.innerHTML = tabbarHtml({ name: "dashboard" });
+    const badge = root.querySelector<HTMLElement>("#tabbar-review-count");
+    paintReviewCount(2, root);
+    expect(badge?.hidden).toBe(false);
+    expect(badge?.textContent).toBe("2 éléments en attente");
+    paintReviewCount(1, root);
+    expect(badge?.textContent).toBe("1 élément en attente");
+    paintReviewCount(0, root);
+    expect(badge?.hidden).toBe(true);
+    paintReviewCount(null, root);
+    expect(badge?.hidden).toBe(true);
   });
 });

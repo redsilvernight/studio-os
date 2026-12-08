@@ -192,6 +192,9 @@ export function mountPalette(entries: () => PaletteEntry[], ...providers: Array<
   if (node.hasAttribute("data-palette-wired")) return;
   node.setAttribute("data-palette-wired", "true");
   opener?.addEventListener("click", () => openPalette(source(), opener));
+  // Recherche toujours en haut de l'écran sur mobile (fiche 15).
+  const topOpener = document.getElementById("palette-open-top");
+  topOpener?.addEventListener("click", () => openPalette(source(), topOpener));
   node.addEventListener("click", (event) => {
     if (event.target === node) closePalette();
   });
