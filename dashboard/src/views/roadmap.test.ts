@@ -6,6 +6,7 @@ import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
 import { isRoadmapManagerRole, roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
 import type { Roadmap, RoadmapDataSource, RoadmapPendingProposal } from "../roadmapTypes";
+import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
 describe("Roadmap workspace", () => {
   beforeEach(() => {
@@ -843,5 +844,40 @@ describe("roadmap assignee", () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain("Cette personne n'a pas accès à ce projet."));
     expect(root.querySelector<HTMLSelectElement>("[data-roadmap-assignee]")!.value).toBe("");
     root.remove();
+  });
+});
+
+describe("Roadmap — import JSON", () => {
+  beforeEach(() => {
+    document.body.innerHTML = `<div id="ds-toast-region"></div><main id="root"></main>`;
+  });
+
+  function chooseFile(root: HTMLElement, content: string): void {
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File([content], "plan.json", { type: "application/json" })] });
+    input.dispatchEvent(new Event("change"));
+  }
+
+  it("un plan exporté se réimporte : remplacement du plan et confirmation", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const exported = serializeRoadmapDocument(roadmapToDocument((await source.load(roadmapFixtureProjectIds.active))!));
+    const replaceDocument = vi.spyOn(source, "replaceDocument");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    chooseFile(root, exported);
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Plan importé."));
+    expect(replaceDocument).toHaveBeenCalledWith(roadmapFixtureProjectIds.active, parseRoadmapDocument(exported));
+  });
+
+  it("un fichier invalide : message français, rien n'est remplacé", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const replaceDocument = vi.spyOn(source, "replaceDocument");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    chooseFile(root, "{ pas du json");
+    await vi.waitFor(() => expect(root.querySelector("[role=alert]")?.textContent).toContain("Import impossible."));
+    expect(root.querySelector("[role=alert]")?.textContent).toContain("Le fichier n'est pas un JSON valide.");
+    expect(root.querySelector("[role=alert]")?.textContent).not.toMatch(/Invalid|malformed/i);
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 });
