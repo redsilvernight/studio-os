@@ -191,6 +191,11 @@ describe("shellHtml (R2-coque, fiche E1)", () => {
     expect(html).toContain('href="#/taches" aria-current="page"');
   });
 
+  it("marks the team link current on the inspector route", () => {
+    document.body.innerHTML = shellHtml(parseRoute("#/inspector"), true);
+    expect(document.querySelector('[href="#/equipe-ia"]')?.getAttribute("aria-current")).toBe("page");
+  });
+
   it("exposes the mobile drawer contract (menu button, scrim, labelled nav)", () => {
     const html = authedShell({ name: "dashboard" });
     expect(html).toContain('id="nav-open"');

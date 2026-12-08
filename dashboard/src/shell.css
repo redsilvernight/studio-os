@@ -140,8 +140,6 @@
   text-align: center;
   white-space: nowrap;
   cursor: pointer;
-}
-.app-navlink {
   transition: background-color var(--ds-motion-hover) var(--ds-ease), color var(--ds-motion-hover) var(--ds-ease);
 }
 .app-navlink:hover {
