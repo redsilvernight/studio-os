@@ -36,7 +36,7 @@ import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
-import { mountAdminFlyout, paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
+import { paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
@@ -722,7 +722,6 @@ function mountShell(): void {
   mountSkillsSync(getPlatform());
   paintUpdateBanner(document);
   wirePalette();
-  mountAdminFlyout();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
   mountStudioSelector(shellClient);
   if (getDesktopShell() === null && hasToken()) void probeWebServer(resolveApiUrl(apiBaseUrl()), true);
