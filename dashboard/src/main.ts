@@ -454,25 +454,27 @@ let drawerOpener: HTMLElement | null = null;
 function openDrawer(opener: HTMLElement | null = document.getElementById("nav-open")): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = opener;
   if (sidebar === null || scrim === null) return;
   drawerOpener = opener;
   sidebar.classList.add("open");
   scrim.hidden = false;
-  openBtn?.setAttribute("aria-expanded", "true");
+  opener?.setAttribute("aria-expanded", "true");
   sidebar.querySelector<HTMLAnchorElement>("a.app-navlink")?.focus();
 }
 
 function closeDrawer(restoreFocus = true): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = drawerOpener ?? document.getElementById("nav-open");
+  const opener = drawerOpener;
   if (sidebar === null || scrim === null) return;
   if (!sidebar.classList.contains("open")) return;
+  drawerOpener = null;
   sidebar.classList.remove("open");
   scrim.hidden = true;
-  openBtn?.setAttribute("aria-expanded", "false");
-  if (restoreFocus) openBtn?.focus();
+  opener?.setAttribute("aria-expanded", "false");
+  // Ouvreur masqué entre-temps (viewport élargi) : repli sur le menu du haut.
+  const target = opener !== null && opener.offsetParent !== null ? opener : document.getElementById("nav-open");
+  if (restoreFocus) target?.focus();
 }
 
 export function isDrawerOpen(): boolean {
@@ -512,16 +514,30 @@ export function webConnectionView(authed: boolean): Parameters<typeof paintConne
   return { level: "ok", label: "Connecté" };
 }
 
+/** La barre d'onglets n'existe qu'à ≤ 900 px (shell.css) : pas d'appel au-delà. */
+const tabbarMedia = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 900px)") : null;
+let reviewCountSeq = 0;
+let reviewCountAuthed = false;
+
 /** Compteur « À valider » de la barre mobile ; un échec le masque (jamais un chiffre inventé). */
 function refreshReviewCount(authed: boolean): void {
-  if (!authed) return paintReviewCount(null);
+  reviewCountAuthed = authed;
+  const seq = ++reviewCountSeq;
+  if (!authed || tabbarMedia?.matches !== true) return paintReviewCount(null);
+  const paint = (count: number | null): void => {
+    if (seq === reviewCountSeq) paintReviewCount(count); // une réponse tardive ne repeint pas un compte périmé
+  };
   void createApiClient(resolveApiUrl(apiBaseUrl()))
     .GET("/api/v1/review-queue")
     .then(
-      (result) => paintReviewCount(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
-      () => paintReviewCount(null),
+      (result) => paint(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
+      () => paint(null),
     );
 }
+
+tabbarMedia?.addEventListener("change", (event) => {
+  if (event.matches) refreshReviewCount(reviewCountAuthed);
+});
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
