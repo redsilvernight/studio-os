@@ -44,7 +44,7 @@ test("administration : problèmes réels actionnables et lisibles sur375px", asy
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) })).toContainText("0 en ligne sur 1");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Moteurs IA", exact: true }) })).toContainText("Aucun moteur actif");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "À valider", exact: true }) })).toContainText("1 en attente");
-  await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) })).toContainText("1 Ko utilisés");
+  await expect(cards.filter({ has: page.getByRole("heading", { name: "Stockage", exact: true }) })).toContainText("1 Kio utilisés");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Appareils", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/appareils");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "Moteurs IA", exact: true }) }).locator("a")).toHaveAttribute("href", "#/reglages/moteurs/affectations");
   await expect(cards.filter({ has: page.getByRole("heading", { name: "À valider", exact: true }) }).locator("a")).toHaveAttribute("href", "#/a-valider");

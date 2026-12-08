@@ -6,12 +6,6 @@
  * et compteurs par type réel. Responsive : empilement naturel sur mobile, pas de
  * scroll horizontal global. Aucun mouvement : pas de transition sur les cartes.
  */
-@media (max-width: 640px) {
-  .app-col main {
-    padding: var(--ds-space-4);
-  }
-}
-
 /* Onglets principaux */
 [data-ds-tabs="decisions-main"] {
   margin-bottom: var(--ds-space-6);
@@ -419,12 +413,18 @@
     gap: var(--ds-space-2);
   }
 
-  .review-card-actions {
+  /* Fiche 15 : actions empilées sur toute la largeur, cibles confortables. */
+  .review-card-actions,
+  .review-hero .ds-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
   }
 
-  .review-card-actions .ds-btn {
-    flex: 1;
+  .review-card-actions .ds-btn,
+  .review-hero .ds-hero-actions .ds-btn {
+    width: 100%;
+    min-height: var(--ds-target);
   }
 }
 

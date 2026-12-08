@@ -36,7 +36,7 @@ import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
-import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
+import { mountAdminFlyout, paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
@@ -448,11 +448,15 @@ function focusView(): void {
   document.getElementById("view")?.focus({ preventScroll: true });
 }
 
-function openDrawer(): void {
+/** Bouton qui a ouvert le tiroir (menu du haut ou « Plus » de la barre mobile) : le focus y revient. */
+let drawerOpener: HTMLElement | null = null;
+
+function openDrawer(opener: HTMLElement | null = document.getElementById("nav-open")): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = document.getElementById("nav-open");
+  const openBtn = opener;
   if (sidebar === null || scrim === null) return;
+  drawerOpener = opener;
   sidebar.classList.add("open");
   scrim.hidden = false;
   openBtn?.setAttribute("aria-expanded", "true");
@@ -462,7 +466,7 @@ function openDrawer(): void {
 function closeDrawer(restoreFocus = true): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = document.getElementById("nav-open") as HTMLButtonElement | null;
+  const openBtn = drawerOpener ?? document.getElementById("nav-open");
   if (sidebar === null || scrim === null) return;
   if (!sidebar.classList.contains("open")) return;
   sidebar.classList.remove("open");
@@ -508,8 +512,20 @@ export function webConnectionView(authed: boolean): Parameters<typeof paintConne
   return { level: "ok", label: "Connecté" };
 }
 
+/** Compteur « À valider » de la barre mobile ; un échec le masque (jamais un chiffre inventé). */
+function refreshReviewCount(authed: boolean): void {
+  if (!authed) return paintReviewCount(null);
+  void createApiClient(resolveApiUrl(apiBaseUrl()))
+    .GET("/api/v1/review-queue")
+    .then(
+      (result) => paintReviewCount(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
+      () => paintReviewCount(null),
+    );
+}
+
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
+  refreshReviewCount(authed);
   const crumbSlot = document.getElementById("breadcrumb-slot");
   if (crumbSlot !== null) {
     // Route relue à l'arrivée du chunk : une navigation entre-temps l'emporte.
@@ -706,7 +722,8 @@ function mountShell(): void {
       applyThemeMode(mode);
     });
   }
-  document.getElementById("nav-open")?.addEventListener("click", () => openDrawer());
+  document.getElementById("nav-open")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
+  document.getElementById("nav-more")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
   document.getElementById("nav-close")?.addEventListener("click", () => closeDrawer());
   document.getElementById("app-scrim")?.addEventListener("click", () => closeDrawer());
   app.querySelector(".ds-skip-link")?.addEventListener("click", (event) => {

@@ -149,7 +149,37 @@ function labelHtml(label: string, short?: string): string {
 function navItemHtml(item: ShellNavItem): string {
   const current = item.active ? ' aria-current="page"' : "";
   const pill = item.pill === undefined ? "" : `<span class="app-navpill">${esc(item.pill)}</span>`;
-  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}${labelHtml(item.label, item.short)}${pill}</a></li>`;
+  // Rail : le libellé complet reste lisible au survol (fiche 15).
+  const title = item.short !== undefined && item.short !== item.label ? ` title="${esc(item.label)}"` : "";
+  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}${title}>${icon(item.icon)}${labelHtml(item.label, item.short)}${pill}</a></li>`;
+}
+
+/** Onglets de la barre mobile (fiche 15) ; « Plus » ouvre la navigation complète. */
+const TABBAR_HREFS = ["#/", "#/projets", "#/a-valider", "#/equipe-ia"] as const;
+
+/**
+ * Barre d'onglets en bas (≤ 900 px, fiche 15) : Aujourd'hui · Projets ·
+ * À valider (compteur) · Équipe IA · Plus. Masquée au-delà par le CSS.
+ */
+export function tabbarHtml(route: Route): string {
+  const items = shellNavGroups(route)[0]?.items.filter((item) => (TABBAR_HREFS as readonly string[]).includes(item.href)) ?? [];
+  const links = items
+    .map((item) => {
+      const current = item.active ? ' aria-current="page"' : "";
+      const count = item.href === "#/a-valider" ? `<span class="app-tabbar-count" id="tabbar-review-count" hidden></span>` : "";
+      return `<li><a class="app-tablink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}<span class="app-tablabel">${esc(item.label)}</span>${count}</a></li>`;
+    })
+    .join("");
+  const more = `<li><button class="app-tablink" type="button" id="nav-more" aria-controls="app-sidebar" aria-expanded="false">${icon("menu")}<span class="app-tablabel">Plus</span></button></li>`;
+  return `<nav class="app-tabbar" aria-label="Navigation rapide"><ul>${links}${more}</ul></nav>`;
+}
+
+/** Compteur « À valider » de la barre d'onglets : nombre visible + texte accessible. */
+export function paintReviewCount(count: number | null, root: ParentNode = document): void {
+  const badge = root.querySelector<HTMLElement>("#tabbar-review-count");
+  if (badge === null) return;
+  badge.hidden = count === null || count <= 0;
+  badge.innerHTML = count === null || count <= 0 ? "" : `${count}<span class="ds-sr-only"> élément${count > 1 ? "s" : ""} en attente</span>`;
 }
 
 function navGroupHtml(group: ShellNavGroup, index: number): string {
@@ -346,6 +376,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <header class="app-topbar">
       <button class="app-iconbtn app-iconbtn--light" type="button" id="nav-open" aria-label="Ouvrir la navigation" aria-controls="app-sidebar" aria-expanded="false">${icon("menu")}</button>
       <span class="app-brand-name app-topbar-brand">Studi'OS</span>
+      <button class="app-iconbtn app-iconbtn--light app-topbar-search" type="button" id="palette-open-top" aria-haspopup="dialog" aria-controls="app-palette" aria-label="Rechercher ou aller à…">${icon("goto")}</button>
     </header>
     <div id="conflict-banner" class="conflict-banner" role="status" hidden></div>
     <div id="studio-suspended-banner" class="studio-suspended-banner" hidden></div>
@@ -354,6 +385,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <div id="breadcrumb-slot"></div>
     <main id="view" tabindex="-1"></main>
   </div>
+  ${tabbarHtml(route)}
 </div>
 ${paletteHtml()}
 <div id="ds-toast-region" class="ds-toasts" role="status" aria-live="polite"></div>`;
@@ -368,7 +400,7 @@ export function syncNav(
   role: StudioRole = "owner",
   plan = "Gratuit",
 ): void {
-  const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink");
+  const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink, .app-tabbar a.app-tablink");
   const targets = new Map<string, boolean>();
   for (const group of shellNavGroups(route, desktop, mode, role, plan)) {
     for (const item of group.items) targets.set(item.href, item.active);
