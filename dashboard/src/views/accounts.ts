@@ -368,6 +368,11 @@ export async function renderAccounts(
   if (isInstanceAdmin) {
     try {
       page = await directoryPage(ctx.client, query, DIRECTORY_PAGE_SIZE, offset);
+      // Page devenue vide (comptes retirés entre deux chargements) : revenir à la dernière page.
+      if (page.users.length === 0 && offset > 0 && page.total > 0) {
+        offset = Math.floor((page.total - 1) / DIRECTORY_PAGE_SIZE) * DIRECTORY_PAGE_SIZE;
+        page = await directoryPage(ctx.client, query, DIRECTORY_PAGE_SIZE, offset);
+      }
     } catch (error) {
       usersError = describeError(error);
     }
@@ -540,10 +545,14 @@ function bindAccounts(root: HTMLElement, ctx: AccountsContext, query: string, of
     const form = event.currentTarget as HTMLFormElement;
     void renderAccounts(root, ctx, String(new FormData(form).get("q") ?? "").trim());
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-directory-page]").forEach((button) => {
+  root.querySelectorAll<HTMLButtonElement>("[data-directory-page]").forEach((button, index) => {
     button.addEventListener("click", () => {
       button.disabled = true;
-      void renderAccounts(root, ctx, query, "", Number(button.dataset["directoryPage"] ?? "0"));
+      // Le rendu remplace la vue : rendre le focus au même bouton du pager (ou à l'autre s'il est désactivé).
+      void renderAccounts(root, ctx, query, "", Number(button.dataset["directoryPage"] ?? "0")).then(() => {
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>("[data-directory-page]")];
+        (buttons[index]?.disabled === false ? buttons[index] : buttons.find((b) => !b.disabled))?.focus();
+      });
     });
   });
   root.querySelectorAll<HTMLButtonElement>("[data-account-action]").forEach((button) => {

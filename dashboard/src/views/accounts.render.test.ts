@@ -132,7 +132,7 @@ describe("renderAccounts — fiche E4", () => {
     const user = (n: number) => ({ id: `u-${n}`, email: `u${n}@example.test`, display_name: `U${n}`, role: "developer", status: "active" });
     mocks.directoryPage.mockResolvedValueOnce({ users: Array.from({ length: 50 }, (_, i) => user(i)), total: 51 });
     mocks.directoryPage.mockResolvedValueOnce({ users: [user(50)], total: 51 });
-    const root = document.createElement("div");
+    const root = document.body.appendChild(document.createElement("div"));
 
     await renderAccounts(root, ctx, "u");
 
@@ -144,5 +144,21 @@ describe("renderAccounts — fiche E4", () => {
     await vi.waitFor(() => expect(root.textContent).toContain("Comptes 51–51 sur 51"));
     expect(mocks.directoryPage).toHaveBeenLastCalledWith(ctx.client, "u", 50, 50);
     expect(root.querySelector<HTMLButtonElement>('[data-directory-page="100"]')?.disabled).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-directory-page="0"]')));
+    root.remove();
+  });
+
+  it("revient à la dernière page quand la page demandée est devenue vide", async () => {
+    mocks.fetchIdentity.mockResolvedValue({ ...IDENTITY, role: "admin" });
+    mocks.listStudioMembers.mockResolvedValue([MEMBER]);
+    const user = (n: number) => ({ id: `u-${n}`, email: `u${n}@example.test`, display_name: `U${n}`, role: "developer", status: "active" });
+    mocks.directoryPage.mockResolvedValueOnce({ users: [], total: 50 });
+    mocks.directoryPage.mockResolvedValueOnce({ users: Array.from({ length: 50 }, (_, i) => user(i)), total: 50 });
+    const root = document.createElement("div");
+
+    await renderAccounts(root, ctx, "", "", 50);
+
+    expect(mocks.directoryPage).toHaveBeenLastCalledWith(ctx.client, "", 50, 0);
+    expect(root.querySelector("[data-directory-page]")).toBeNull();
   });
 });
