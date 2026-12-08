@@ -110,6 +110,7 @@ from studio_contracts.local.workspace import (
     LocalWorkspaceConfig,
     WorkspaceConfirmRootsRequest,
     WorkspaceConfirmRootsResult,
+    WorkspaceDetachResult,
     WorkspaceGetConfigRequest,
     WorkspaceGitStatus,
     WorkspaceListResult,
@@ -166,6 +167,7 @@ class BridgeCommand(StrEnum):
     WORKSPACE_CONFIRM_ROOTS = "workspace.confirm_roots"
     WORKSPACE_GIT_STATUS = "workspace.git_status"
     WORKSPACE_SAVE_CONFIG = "workspace.save_config"
+    WORKSPACE_DETACH = "workspace.detach"
     KNOWLEDGE_STATUS = "knowledge.status"
     KNOWLEDGE_INIT_VAULT = "knowledge.init_vault"
     KNOWLEDGE_SEARCH = "knowledge.search"
@@ -327,6 +329,13 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             BridgeCommand.WORKSPACE_SAVE_CONFIG,
             WorkspaceSaveConfigRequest,
             LocalWorkspaceConfig,
+            "workspace.config",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.WORKSPACE_DETACH,
+            WorkspaceScope,
+            WorkspaceDetachResult,
             "workspace.config",
             mutating=True,
         ),

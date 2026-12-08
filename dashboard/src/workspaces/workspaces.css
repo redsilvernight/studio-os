@@ -24,10 +24,6 @@
   overflow-wrap: anywhere;
 }
 
-.ws-empty {
-  color: var(--ws-muted, #666);
-}
-
 .ws-chip {
   margin-left: auto;
   font-size: 0.8em;
@@ -68,13 +64,34 @@
   margin: 0.5rem 0;
 }
 
-.ws-details {
-  margin-top: 0.75rem;
+.ws-features {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
 }
 
-.ws-details summary {
-  cursor: pointer;
+.ws-feature {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ws-feature-state {
   font-weight: 600;
+}
+
+.ws-feature-state[data-on="false"] {
+  color: var(--ws-muted, #666);
+  font-weight: 400;
+}
+
+.ws-repair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
 }
 
 .ws-flow ol {

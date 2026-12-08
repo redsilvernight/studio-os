@@ -5,6 +5,7 @@ import type {
   DetectedRepositoryListResult,
   DetectedRepositoryView,
   LocalWorkspaceConfig,
+  WorkspaceDetachResult,
   WorkspaceListResult,
   WorkspaceStatus,
 } from "../platform/generated/local-contracts.generated";
@@ -123,4 +124,9 @@ export function findLinkedWorkspace(items: WorkspaceStatus[], projectId: string,
 
 export function getWorkspaceConfig(platform: Platform, workspaceId: string): Promise<WorkspaceOutcome<LocalWorkspaceConfig>> {
   return callWorkspace(platform, "workspace.get_config", { workspace_id: workspaceId });
+}
+
+/** Dissocie un dossier : retire sa config du registre local, ne touche jamais au dossier. */
+export function detachWorkspace(platform: Platform, workspaceId: string): Promise<WorkspaceOutcome<WorkspaceDetachResult>> {
+  return callWorkspace(platform, "workspace.detach", { workspace_id: workspaceId });
 }

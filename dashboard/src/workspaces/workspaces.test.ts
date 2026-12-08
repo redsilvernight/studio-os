@@ -39,7 +39,9 @@ const view: WorkspaceViewModel = {
   folderName: "jeu-phare",
   health: "valid",
   action: "none",
+  folderPath: null,
   candidateFolder: null,
+  candidatePath: null,
   repoCount: 1,
   features: [{ name: "Surveillance", on: false }],
   watchSummary: null,
@@ -61,8 +63,8 @@ describe("workspaceActionLabel", () => {
     expect(workspaceActionLabel("none")).toBe("");
   });
 
-  it("never promises deletion on detach", () => {
-    expect(workspaceActionLabel("detach_workspace")).toContain("rien ne sera supprimé");
+  it("describes the state instead of an instruction", () => {
+    expect(workspaceActionLabel("detach_workspace")).toBe("Ce projet n'existe plus sur le serveur.");
   });
 });
 
@@ -89,13 +91,15 @@ describe("toWorkspaceViewModel (derived from the canonical P1 WorkspaceStatus)",
     expect(model.projectName).toBe("demo-game");
     expect(model.folderName).toBe("demo-game");
     expect(model.repoCount).toBe(1);
-    expect(model.features.find((f) => f.name === "Surveillance")?.on).toBe(true);
+    expect(model.features.find((f) => f.name === "Suivre les changements Git")?.on).toBe(true);
     expect(model.watchSummary).not.toBeNull();
   });
 
   it("proposes the candidate root of a moved workspace", () => {
     const moved = canonicalStatuses.find(({ data }) => data.health === "moved")!;
-    expect(toWorkspaceViewModel(moved.data)?.candidateFolder).toBe("D:/Projects/demo-game");
+    const model = toWorkspaceViewModel(moved.data);
+    expect(model?.candidateFolder).toBe("demo-game");
+    expect(model?.candidatePath).toBe("D:/Projects/demo-game");
   });
 
   it("refuses the former camelCase shape", () => {
@@ -119,19 +123,21 @@ describe("toWorkspaceViewModel (derived from the canonical P1 WorkspaceStatus)",
     expect(toWorkspaceViewModel({ workspace_id: "w", health: "valid", action: "none", config: "x" })).toBeNull();
   });
 
-  it("never copies secrets or paths from the config into the view", () => {
+  it("never copies secrets and keeps paths in the folded expert details", () => {
     const valid = canonicalStatuses.find(({ data }) => data.health === "valid")!;
     const html = workspaceDetailHtml(toWorkspaceViewModel(valid.data)!);
     expect(html).not.toContain("lookup_key");
     expect(html).not.toContain("studio-os.machine");
-    expect(html).not.toContain("C:/Work");
+    expect(html.split('<details class="ds-tech">')[0]).not.toContain("C:/Work");
+    expect(html).toContain("C:/Work/demo-game");
   });
 });
 
 describe("workspaceListHtml", () => {
   it("shows an empty state without jargon", () => {
     const html = workspaceListHtml([]);
-    expect(html).toContain("Aucun dossier lié");
+    expect(html).toContain("Aucun dossier pour l'instant");
+    expect(html).toContain("Ajouter un dossier");
   });
 
   it("escapes names", () => {
@@ -146,18 +152,18 @@ describe("workspaceDetailHtml", () => {
     const html = workspaceDetailHtml(view);
     expect(html).toContain("<details");
     expect(html).toContain("Dépôts");
-    expect(html).toContain("Fonctions locales");
+    expect(html).toContain("Fonctions de ce dossier");
   });
 
   it("shows the relocation candidate when the folder moved", () => {
-    const html = workspaceDetailHtml({ ...view, health: "moved", candidateFolder: "D:/nouveau" });
+    const html = workspaceDetailHtml({ ...view, health: "moved", candidateFolder: "nouveau", candidatePath: "D:/nouveau" });
     expect(html).toContain("Dossier déplacé");
     expect(html).toContain("D:/nouveau");
   });
 
   it("stays readable when everything is off", () => {
     const html = workspaceDetailHtml({ ...view, features: [] });
-    expect(html).toContain("Tout est coupé");
+    expect(html).toContain("Aucune fonction activée");
   });
 });
 
@@ -176,6 +182,6 @@ describe("flows", () => {
 
 describe("navigation entry", () => {
   it("exposes an isolated mount point for P3", () => {
-    expect(workspaceNavEntry()).toEqual({ hash: P5_WORKSPACE_ROUTE, label: "Dossiers" });
+    expect(workspaceNavEntry()).toEqual({ hash: P5_WORKSPACE_ROUTE, label: "Dossiers du projet" });
   });
 });

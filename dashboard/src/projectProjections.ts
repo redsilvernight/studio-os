@@ -27,14 +27,21 @@ export function applyProjectProjections(
 
 const FILE_STATE_LABELS = { absent: "à créer", obsolete: "à mettre à jour", modified: "modifié localement" } as const;
 
-export function projectProjectionsHtml(status: ProjectProjectionsStatus | null, busy: boolean): string {
+/** `folders` : nom du dossier de chaque espace (workspace_id → nom), pour nommer le dépôt visé. */
+export function projectProjectionsHtml(
+  status: ProjectProjectionsStatus | null,
+  busy: boolean,
+  folders: ReadonlyMap<string, string> = new Map(),
+): string {
   const updates = status?.updates ?? [];
   if (updates.length === 0) return "";
   const items = updates.map((update) => {
     const files = (update.files ?? []).map((file) => `<li>${esc(file.path)} — ${FILE_STATE_LABELS[file.state]}</li>`).join("");
-    return `<li class="project-projections-item"><p>${(update.files ?? []).length} fichier${sfx((update.files ?? []).length)} générés à écrire dans un dépôt du projet.</p>` +
-      `<details><summary>Fichiers concernés</summary><ul>${files}</ul></details>` +
-      `<button class="ds-btn ds-btn--primary" type="button" data-project-projections-apply="${esc(update.workspace_id)}"${busy ? " disabled" : ""}>Confirmer l'écriture dans le dépôt</button></li>`;
+    const folder = folders.get(update.workspace_id);
+    const target = folder ? `« ${esc(folder)} »` : "le dépôt";
+    return `<li class="project-projections-item"><p>${(update.files ?? []).length} fichier${sfx((update.files ?? []).length)} à écrire dans ${target}.</p>` +
+      `<details class="ds-tech"><summary>Fichiers concernés</summary><ul>${files}</ul></details>` +
+      `<button class="ds-btn ds-btn--primary" type="button" data-project-projections-apply="${esc(update.workspace_id)}"${busy ? " disabled" : ""}>Confirmer l'écriture dans ${target}</button></li>`;
   }).join("");
   return `<h3 class="skills-sync-section-title">Dépôts du projet à mettre à jour</h3>` +
     `<p class="skills-sync-help">Rien n'est écrit dans un dépôt avant votre confirmation. Les fichiers générés sont ignorés par git ; vos autres fichiers de réglage ne sont jamais modifiés.</p>` +
