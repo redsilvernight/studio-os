@@ -277,6 +277,14 @@ describe("machineDrawerBodyHtml", () => {
     expect(html).not.toMatch(/Supprimer|Redémarrer|Déconnecter/);
   });
 
+  it("vocabulaire maquette : ni « canonique » ni « Statut technique », technique réservé à Expert", () => {
+    expect(html).not.toMatch(/canonique|Statut technique/);
+    expect(html).toContain("Statut brut");
+    expect(html).toContain('class="machine-technical machine-expert-only"');
+    const noVersion = machineDrawerBodyHtml(row({ version: null, ownerUserId: null, lastSeenAt: null }), [], [], [], NOW);
+    expect(noVersion).not.toMatch(/canonique/);
+  });
+
   it("aucune section vide : messages sobres quand rien n'est lié", () => {
     const bare = machineDrawerBodyHtml(row({ machineId: M2, displayName: null }), [], [], [], NOW);
     expect(bare).toContain("Aucune session observée");

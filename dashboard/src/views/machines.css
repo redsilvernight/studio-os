@@ -153,3 +153,12 @@
   margin: 0 0 var(--ds-space-3);
   font-weight: 600;
 }
+
+/* Données techniques (identifiant, propriétaire, statut brut) : Expert seulement. */
+.machine-expert-only {
+  display: none !important;
+}
+
+[data-ui-mode="expert"] details.machine-expert-only {
+  display: block !important;
+}
