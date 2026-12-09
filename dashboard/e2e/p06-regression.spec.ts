@@ -211,12 +211,12 @@ test("expert mode: switch in Réglages, remembered, adds nothing that moves the 
   expectClean(watch, [/graph|knowledge|inspector/i]);
 });
 
-test("expert mode survives a reload and rail widths stay usable", async ({ page }) => {
+test("expert mode survives a reload and sidebar widths stay usable", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript((key) => localStorage.setItem(key, "expert"), UI_MODE_KEY);
   await login(page, "#/", newCaptured());
   await expect(page.locator("html")).toHaveAttribute("data-ui-mode", "expert");
-  // Rail d'icônes : les entrées de la coque restent accessibles, la page ne déborde pas.
+  // Barre complète : les entrées de la coque restent accessibles, la page ne déborde pas.
   const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
   expect(overflow).toBe(0);
   await expect(page.locator(".app-sidebar a.app-navlink")).toHaveCount(PALETTE_TARGETS.length);

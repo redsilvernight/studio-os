@@ -21,7 +21,7 @@ import brandLogoUrl from "./assets/studio-os-logo.png";
 export interface ShellNavItem {
   href: string;
   label: string;
-  /** Libellé court du rail d'icônes (défaut : `label`). */
+  /** Libellé court (masqué) (défaut : `label`). */
   short?: string;
   icon: string;
   active: boolean;
@@ -138,8 +138,8 @@ export function shellNavGroups(
 }
 
 /**
- * Libellé complet + libellé court (rail) ; un seul est visible à la fois. Le
- * complet reste le nom accessible (masqué visuellement en rail, jamais retiré).
+ * Libellé complet + libellé court (court) ; un seul est visible à la fois. Le
+ * complet reste le nom accessible (masqué visuellement dans le tiroir fermé, jamais retiré).
  */
 function labelHtml(label: string, short?: string): string {
   if (short === undefined || short === label) return `<span class="app-navlabel">${esc(label)}</span>`;
@@ -150,7 +150,7 @@ function navItemHtml(item: ShellNavItem): string {
   const current = item.active ? ' aria-current="page"' : "";
   const pill = item.pill === undefined ? "" : `<span class="app-navpill">${esc(item.pill)}</span>`;
   const count = item.href === "#/a-valider" ? `<span class="app-navbadge" id="nav-review-count" hidden></span>` : "";
-  // Rail : le libellé complet reste lisible au survol (fiche 15).
+  // Le libellé complet reste lisible au survol (fiche 15).
   const title = item.short !== undefined && item.short !== item.label ? ` title="${esc(item.label)}"` : "";
   return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}${title}>${icon(item.icon)}${labelHtml(item.label, item.short)}${count}${pill}</a></li>`;
 }
@@ -317,7 +317,7 @@ function webConnection(authed: boolean): ConnectionView {
 
 /**
  * L'unique indicateur de connexion/santé (C4). Le libellé reste dans le DOM
- * en mode rail (visuellement masqué) : point de couleur + texte accessible.
+ * dans le tiroir fermé (visuellement masqué) : point de couleur + texte accessible.
  */
 export function connectionStatusHtml(view: ConnectionView): string {
   const tag = view.href === undefined ? "span" : "a";
