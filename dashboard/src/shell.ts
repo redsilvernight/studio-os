@@ -123,7 +123,6 @@ export function shellNavGroups(
     studio.splice(1, 0, {
       href: "#/abonnement",
       label: "Abonnement",
-     
       icon: "card",
       active: is("subscription"),
       pill: plan,
