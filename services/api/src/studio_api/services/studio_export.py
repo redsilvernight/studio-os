@@ -354,6 +354,9 @@ async def create_backup(
     plan's `on_demand_backups_per_day` and kept `backup_daily_retention_days`."""
     studio = await get_owned_studio(session, principal, studio_id)
     created_at = now or datetime.now(UTC)
+    await session.execute(
+        select(StudioModel.id).where(StudioModel.id == studio.id).with_for_update()
+    )
     await entitlements_service.enforce_on_demand_backup(session, studio.id, created_at)
     retention_days = await entitlements_service.backup_retention_days(session, studio.id)
     return await _store_archive(
