@@ -60,20 +60,6 @@
   display: none;
 }
 
-/* Libellés : le complet est affiché dans la barre et le tiroir ; le court, masqué (le complet
-   reste le nom accessible). */
-.app-lbl-full {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-.app-lbl-short {
-  display: inline;
-}
-
 /* Palette « Aller à… » (Ctrl K). */
 .app-cmdk {
   display: flex;
@@ -401,17 +387,7 @@ a.app-connection:hover .app-connection-label {
   }
 }
 
-/* Barre complète : mêmes règles pour le tiroir (≤ 900 px) et la barre (> 900 px) : toujours. */
-.app-lbl-full {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip: auto;
-}
-.app-lbl-short {
-  display: none;
-}
+/* Barre complète (tiroir ≤ 900 px et barre > 900 px : toujours). */
 .app-cmdk,
 .app-theme {
   justify-content: flex-start;
