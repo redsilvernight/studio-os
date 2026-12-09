@@ -1,14 +1,33 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
+
+
+def _has_nul(value: Any) -> bool:
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_has_nul(k) or _has_nul(v) for k, v in value.items())
+    if isinstance(value, list | tuple):
+        return any(_has_nul(v) for v in value)
+    return False
 
 
 class ContractModel(BaseModel):
     """Base for every schema that crosses an API/event/MCP boundary (TECH/02-05_*.md)."""
 
     model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_nul(cls, data: Any) -> Any:
+        # PostgreSQL text/jsonb cannot hold NUL: reject it (422) instead of a 500 at commit.
+        if isinstance(data, dict) and _has_nul(data):
+            raise ValueError("NUL characters are not allowed")
+        return data
 
 
 class TimestampedModel(ContractModel):

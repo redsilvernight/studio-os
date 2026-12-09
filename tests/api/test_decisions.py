@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from httpx import AsyncClient
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
@@ -311,3 +312,18 @@ async def test_supersede_decision_emits_decision_superseded_event(
         and e["payload"].get("decision_id") == decision["id"]
     ]
     assert len(matching) == 1
+
+
+@pytest.mark.parametrize("field", ["title", "body"])
+async def test_create_decision_rejects_nul(
+    client: AsyncClient, admin_auth_headers: dict[str, str], field: str
+) -> None:
+    payload = {
+        "title": "t",
+        "body": "b",
+        "proposed_by_type": "user",
+        "proposed_by_id": str(uuid.uuid4()),
+    }
+    payload[field] = "a\u0000b"
+    response = await client.post("/api/v1/decisions", headers=admin_auth_headers, json=payload)
+    assert response.status_code == 422
