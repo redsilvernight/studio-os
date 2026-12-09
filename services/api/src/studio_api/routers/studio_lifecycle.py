@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel
+from studio_contracts.common import NulFreeModel
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import RESP_401_UNAUTHORIZED, RESP_403_FORBIDDEN, RESP_404_NOT_FOUND
@@ -24,7 +24,7 @@ from studio_api.storage.provider import get_storage
 router = APIRouter(prefix="/api/v1/studios", tags=["studios"])
 
 
-class DeletionConfirmation(BaseModel):
+class DeletionConfirmation(NulFreeModel):
     """The owner retypes the studio slug: a destructive action needs a
     deliberate, non-replayable confirmation."""
 

@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.models.retention import RetentionKind, RetentionPurgeNoticeModel
 from studio_api.db.models.studio import (
@@ -92,7 +93,7 @@ class StudioRetentionRead(BaseModel):
     export_url: str
 
 
-class StudioCreateRequest(BaseModel):
+class StudioCreateRequest(NulFreeModel):
     name: str = Field(..., min_length=1, max_length=100, examples=["Ada's Studio"])
 
     @field_validator("name")
@@ -104,7 +105,7 @@ class StudioCreateRequest(BaseModel):
         return stripped
 
 
-class InvitationCreateRequest(BaseModel):
+class InvitationCreateRequest(NulFreeModel):
     email: EmailAddress
     role: StudioRole = StudioRole.MEMBER
 
@@ -119,7 +120,7 @@ class InvitationRead(BaseModel):
     created_at: datetime | None
 
 
-class InvitationPreviewRequest(BaseModel):
+class InvitationPreviewRequest(NulFreeModel):
     token: str = Field(..., min_length=1, max_length=256)
 
 
@@ -131,7 +132,7 @@ class InvitationPreviewResponse(BaseModel):
     email: str | None = None
 
 
-class InvitationAcceptRequest(BaseModel):
+class InvitationAcceptRequest(NulFreeModel):
     token: str = Field(..., min_length=1, max_length=256)
 
 
@@ -149,11 +150,11 @@ class MemberRead(BaseModel):
     created_at: datetime | None
 
 
-class MemberRoleRequest(BaseModel):
+class MemberRoleRequest(NulFreeModel):
     role: StudioRole
 
 
-class TransferOwnershipRequest(BaseModel):
+class TransferOwnershipRequest(NulFreeModel):
     user_id: uuid.UUID
 
 

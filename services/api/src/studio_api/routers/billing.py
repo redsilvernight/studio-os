@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.models.studio import StudioRole
 from studio_api.deps import CurrentPrincipal, DbSession
@@ -30,7 +31,7 @@ _MAX_WEBHOOK_BYTES = 262_144
 BillingClient = Annotated[httpx.AsyncClient, Depends(billing_service.get_billing_client)]
 
 
-class CheckoutRequest(BaseModel):
+class CheckoutRequest(NulFreeModel):
     interval: billing_service.BillingInterval = "month"
 
 
