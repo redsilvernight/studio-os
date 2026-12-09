@@ -308,19 +308,19 @@ export function machineDrawerBodyHtml(
         `</ul>`);
 
   const technical =
-    `<details class="machine-technical"><summary>Informations techniques</summary><dl class="machine-facts">` +
+    `<details class="machine-technical machine-expert-only"><summary>Informations techniques</summary><dl class="machine-facts">` +
     `<div><dt>Identifiant complet</dt><dd><code class="mono">${esc(row.machineId)}</code></dd></div>` +
     `<div><dt>Nom enregistré</dt><dd>${row.displayName === null || row.displayName.trim() === "" ? "Non renseigné" : esc(row.displayName)}</dd></div>` +
-    `<div><dt>Propriétaire</dt><dd>${row.ownerUserId === null ? "Inconnu — lecture canonique indisponible" : esc(FALLBACK_LABEL.user)}</dd></div>` +
-    `<div><dt>Dernier signal reçu par le serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — pas de lecture canonique" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
-    `<div><dt>Statut technique</dt><dd><code class="mono">${esc(row.status)}</code> (${row.statusSource === "canonical" ? "canonique" : "déduit"})</dd></div>` +
+    `<div><dt>Propriétaire</dt><dd>${row.ownerUserId === null ? "Inconnu — non communiqué par le serveur" : esc(FALLBACK_LABEL.user)}</dd></div>` +
+    `<div><dt>Dernier signal reçu par le serveur</dt><dd>${row.lastSeenAt === null ? "Indisponible — non communiqué par le serveur" : machineTimeHtml(row.lastSeenAt, now)}</dd></div>` +
+    `<div><dt>Statut brut</dt><dd><code class="mono">${esc(row.status)}</code> (${row.statusSource === "canonical" ? "confirmé par le serveur" : "déduit de l'activité"})</dd></div>` +
     `</dl>` +
     `<p class="ds-list-sub">Révocation : par le propriétaire de la machine ou un administrateur, non proposée dans cette interface.</p></details>`;
 
   return (
     `<h3 class="machine-drawer-title">${esc(machineDisplayTitle(row))}</h3>` +
     (row.version === null
-      ? `<p class="ds-list-sub">Renommer indisponible sans lecture canonique des appareils.</p>`
+      ? `<p class="ds-list-sub">Renommer indisponible : le serveur n'a pas renvoyé les informations de cet appareil.</p>`
       : `<button class="ds-btn ds-btn--sm" type="button" data-machine-rename="${esc(row.machineId)}" data-machine-version="${esc(String(row.version))}">Renommer l'appareil</button>`) +
     summary +
     usage +
@@ -354,7 +354,7 @@ export function machineWorkstationSectionHtml(row: MachineRow, allRows: MachineR
   if (row.version === null) {
     return (
       `<section class="machine-workstation" aria-labelledby="machine-workstation-heading">${heading}` +
-      `<p class="ds-list-sub">Rattachement indisponible sans lecture canonique des postes.</p></section>`
+      `<p class="ds-list-sub">Rattachement indisponible : le serveur n'a pas renvoyé les informations de cet appareil.</p></section>`
     );
   }
   const candidates = workstationCandidates(row, allRows);
@@ -504,8 +504,8 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   if (!agents.ok) problems.push(`agents indisponibles (${describeError(agents.error)})`);
   if (!sessions.ok) problems.push(`sessions indisponibles (${describeError(sessions.error)})`);
   if (!events.ok) problems.push(`événements indisponibles (${describeError(events.error)})`);
-  if (!runtimes.ok) problems.push(`runtimes indisponibles (${describeError(runtimes.error)})`);
-  if (!canonical.ok) problems.push(`lecture canonique indisponible (${describeError(canonical.error)})`);
+  if (!runtimes.ok) problems.push(`moteurs IA indisponibles (${describeError(runtimes.error)})`);
+  if (!canonical.ok) problems.push(`liste des appareils indisponible (${describeError(canonical.error)})`);
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
