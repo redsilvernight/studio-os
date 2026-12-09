@@ -126,7 +126,7 @@ test("R8 aucun défilement horizontal de 360 à 1920 px", async ({ page }) => {
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
-test("R8 fiche 15 — tablette : rail d'icônes, libellé complet, sans volet flottant", async ({ page }) => {
+test("R8 fiche 15 — tablette : barre complète (plus de rail), libellé complet, sans volet flottant", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await login(page, "#/", newCaptured(), { role: "owner" });
   for (const hash of ["#/", "#/reglages/equipe-acces", "#/reglages/avance/inspecteur"]) {
@@ -135,7 +135,7 @@ test("R8 fiche 15 — tablette : rail d'icônes, libellé complet, sans volet fl
     const rail = await page.evaluate(() => {
       const sidebar = document.querySelector<HTMLElement>(".app-sidebar")!;
       const edge = sidebar.getBoundingClientRect().right;
-      // Tout contenu de navigation reste dans le rail (pas de volet qui en sort).
+      // Tout contenu de navigation reste dans la barre (pas de volet qui en sort).
       const outside = [...sidebar.querySelectorAll<HTMLElement>(".app-nav *")]
         .filter((node) => {
           const r = node.getBoundingClientRect();
@@ -152,7 +152,7 @@ test("R8 fiche 15 — tablette : rail d'icônes, libellé complet, sans volet fl
         .map((link) => link.getAttribute("href"));
       return { width: sidebar.getBoundingClientRect().width, outside, unnamed, details: sidebar.querySelectorAll("details").length };
     });
-    expect(rail.width, hash).toBeLessThanOrEqual(100);
+    expect(rail.width, hash).toBeGreaterThan(200);
     expect(rail.details, hash).toBe(0);
     expect(rail.outside, `${hash} : ${rail.outside.join(", ")}`).toEqual([]);
     expect(rail.unnamed, `${hash} : ${rail.unnamed.join(", ")}`).toEqual([]);

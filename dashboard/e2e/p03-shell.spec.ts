@@ -1,6 +1,6 @@
 /**
- * UX V2 P03-shell: adaptive shell at the three target widths (icon rail under
- * 1400 px, full sidebar above), Atelier navigation (7 daily entries + Studio
+ * UX V2 P03-shell: adaptive shell at the target widths (full sidebar
+ * above 900 px), Atelier navigation (7 daily entries + Studio
  * group at the foot), a single connection status (C4) and the Ctrl K
  * « Aller à… » palette.
  */
@@ -26,23 +26,18 @@ async function login(page: Page): Promise<void> {
   await expect(page.locator(".app-sidebar")).toBeVisible();
 }
 
-const WIDTHS = [
-  { width: 1280, rail: true },
-  { width: 1600, rail: false },
-  { width: 2560, rail: false },
-];
+const WIDTHS = [1280, 1600, 2560];
 
-for (const { width, rail } of WIDTHS) {
-  test(`shell at ${width}px: ${rail ? "icon rail" : "full sidebar"}, Studio group at the foot`, async ({ page }) => {
+for (const width of WIDTHS) {
+  test(`shell at ${width}px: full sidebar, Studio group at the foot`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
     const sidebar = page.locator(".app-sidebar");
     const box = await sidebar.boundingBox();
     expect(box?.x).toBe(0);
-    if (rail) expect(box?.width).toBeLessThan(100);
-    else expect(box?.width).toBeGreaterThan(200);
+    expect(box?.width).toBeGreaterThan(200);
 
-    // The seven daily entries stay visible; the short label is used in the rail.
+    // The seven daily entries stay visible with their full label.
     const daily = page.locator(".app-navgroup").first().locator("a.app-navlink");
     await expect(daily).toHaveCount(7);
     expect(await daily.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")))).toEqual([
@@ -55,7 +50,7 @@ for (const { width, rail } of WIDTHS) {
       "#/fichiers",
     ]);
     for (const link of await daily.all()) await expect(link).toBeVisible();
-    await expect(page.locator('.app-sidebar a[href="#/a-valider"] .app-lbl-short')).toBeVisible({ visible: rail });
+    await expect(page.locator('.app-sidebar a[href="#/a-valider"] .app-lbl-short')).toBeHidden();
     await expect(page.locator('.app-sidebar a[href="#/a-valider"]')).toHaveAccessibleName("À valider");
 
     // Studio sits below the daily group, separated at the foot (E1 mockup).
