@@ -1453,6 +1453,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         // Si l'échec vient de la déclaration, elle sera rejouée à l'identique.
         if (declared !== null && file.size !== declared.size_bytes) {
           pending = { key: newIdempotencyKey(), declared: null, file };
+          saveStoredResume(null);
         } else {
           pending = { key, declared, file, resume };
           saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
