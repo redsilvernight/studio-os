@@ -83,6 +83,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("POST", "/api/v1/studios/{studio_id}/billing/portal"): "instance",
     # Studio lifecycle (0051): owner-only, tenant-level, never a project's data.
     ("POST", "/api/v1/studios/{studio_id}/exports"): "instance",
+    ("POST", "/api/v1/studios/{studio_id}/backups"): "instance",
     ("GET", "/api/v1/studios/{studio_id}/exports/{export_id}"): "instance",
     ("POST", "/api/v1/studios/{studio_id}/deletion"): "instance",
     ("DELETE", "/api/v1/studios/{studio_id}/deletion"): "instance",

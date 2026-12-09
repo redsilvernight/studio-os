@@ -19,7 +19,7 @@ from __future__ import annotations
 import time
 import uuid
 from collections import deque
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
 from fastapi import HTTPException, status
@@ -34,6 +34,7 @@ from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.plan import PlanLimitModel, PlanModel, StudioPlanCounterModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.studio import StudioMembershipModel, StudioModel
+from studio_api.db.models.studio_export import BACKUP_KIND, StudioExportModel
 from studio_api.db.models.transfer import TransferModel
 from studio_api.services import event_stream
 from studio_api.settings import get_settings
@@ -47,6 +48,8 @@ MACHINES = "machines"
 STUDIOS_PER_ACCOUNT = "studios_per_account"
 VAULT_VERSIONS_PER_NOTE = "vault_versions_per_note"
 REQUESTS_PER_MINUTE = "requests_per_minute"
+ON_DEMAND_BACKUPS_PER_DAY = "on_demand_backups_per_day"
+BACKUP_DAILY_RETENTION_DAYS = "backup_daily_retention_days"
 
 MEASURED_STORAGE_METRIC = "storage_bytes"
 MEASURED_SSE_METRIC = "sse_connections"
@@ -414,6 +417,40 @@ async def enforce_per_item(
         return
     if requested > maximum:
         raise plan_limit_reached(limit_key, max_value=maximum, current=0, requested=requested)
+
+
+async def enforce_on_demand_backup(
+    session: AsyncSession, studio_id: uuid.UUID, now: datetime
+) -> None:
+    """Refuse an on-demand backup past the plan's per-day ceiling (a ceiling of
+    0 refuses every backup). Counts the backups taken in the last 24 hours."""
+    maximum = await max_value_for_key(session, studio_id, ON_DEMAND_BACKUPS_PER_DAY)
+    if maximum is None:
+        return
+    current = (
+        await session.scalar(
+            select(func.count())
+            .select_from(StudioExportModel)
+            .where(
+                StudioExportModel.studio_id == studio_id,
+                StudioExportModel.kind == BACKUP_KIND,
+                StudioExportModel.created_at > now - timedelta(days=1),
+            )
+        )
+        or 0
+    )
+    if current + 1 > maximum:
+        raise plan_limit_reached(
+            ON_DEMAND_BACKUPS_PER_DAY, max_value=maximum, current=current, requested=1
+        )
+
+
+async def backup_retention_days(session: AsyncSession, studio_id: uuid.UUID) -> int:
+    """How long a backup stays downloadable, from the plan. shortcut: an
+    undeclared or unlimited ceiling falls back to the export retention setting,
+    revisit when a plan needs unlimited backup retention."""
+    days = await max_value_for_key(session, studio_id, BACKUP_DAILY_RETENTION_DAYS)
+    return get_settings().export_retention_days if days is None else days
 
 
 def reset_request_windows() -> None:

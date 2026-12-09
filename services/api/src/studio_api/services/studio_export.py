@@ -33,10 +33,11 @@ from studio_api.db.models.decision import DecisionModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.roadmap import RoadmapModel
 from studio_api.db.models.studio import StudioMembershipModel, StudioModel, StudioRole
-from studio_api.db.models.studio_export import StudioExportModel
+from studio_api.db.models.studio_export import BACKUP_KIND, EXPORT_KIND, StudioExportModel
 from studio_api.db.models.task import TaskModel
 from studio_api.db.models.transfer import TransferModel
 from studio_api.db.models.user import UserModel
+from studio_api.services import entitlements as entitlements_service
 from studio_api.services.authz import Principal
 from studio_api.settings import Settings
 from studio_api.storage.provider import StorageProvider
@@ -275,23 +276,21 @@ async def get_owned_studio(
     return _owned_studio(studio, principal, studio_id)
 
 
-async def create_export(
+async def _store_archive(
     session: AsyncSession,
     storage: StorageProvider,
-    settings: Settings,
     principal: Principal,
-    studio_id: uuid.UUID,
-    now: datetime | None = None,
+    studio: StudioModel,
+    kind: str,
+    created_at: datetime,
+    retention_days: int,
 ) -> StudioExportModel:
-    """Build and store one archive. Never consults a plan or a quota: the
-    export path must keep working on an over-quota, read-only studio."""
-    studio = await get_owned_studio(session, principal, studio_id)
-    created_at = now or datetime.now(UTC)
     export_id = uuid.uuid4()
     archive = await build_export_archive(session, storage, studio, export_id, created_at)
     logger.info(
-        "studio %s export %s built (%s file(s) archived, %s skipped)",
+        "studio %s %s %s built (%s file(s) archived, %s skipped)",
         studio.id,
+        kind,
         export_id,
         archive.file_count,
         archive.skipped_files,
@@ -312,13 +311,54 @@ async def create_export(
         studio_id=studio.id,
         requested_by_user_id=principal.user.id,
         object_key=archive.object_key,
+        kind=kind,
         created_at=created_at,
-        expires_at=created_at + timedelta(days=settings.export_retention_days),
+        expires_at=created_at + timedelta(days=retention_days),
     )
     session.add(row)
     await session.commit()
     await session.refresh(row)
     return row
+
+
+async def create_export(
+    session: AsyncSession,
+    storage: StorageProvider,
+    settings: Settings,
+    principal: Principal,
+    studio_id: uuid.UUID,
+    now: datetime | None = None,
+) -> StudioExportModel:
+    """Build and store one archive. Never consults a plan or a quota: the
+    export path must keep working on an over-quota, read-only studio."""
+    studio = await get_owned_studio(session, principal, studio_id)
+    return await _store_archive(
+        session,
+        storage,
+        principal,
+        studio,
+        EXPORT_KIND,
+        now or datetime.now(UTC),
+        settings.export_retention_days,
+    )
+
+
+async def create_backup(
+    session: AsyncSession,
+    storage: StorageProvider,
+    principal: Principal,
+    studio_id: uuid.UUID,
+    now: datetime | None = None,
+) -> StudioExportModel:
+    """On-demand studio backup: the same archive as an export, gated by the
+    plan's `on_demand_backups_per_day` and kept `backup_daily_retention_days`."""
+    studio = await get_owned_studio(session, principal, studio_id)
+    created_at = now or datetime.now(UTC)
+    await entitlements_service.enforce_on_demand_backup(session, studio.id, created_at)
+    retention_days = await entitlements_service.backup_retention_days(session, studio.id)
+    return await _store_archive(
+        session, storage, principal, studio, BACKUP_KIND, created_at, retention_days
+    )
 
 
 async def get_export(
