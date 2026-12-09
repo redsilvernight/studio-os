@@ -485,7 +485,7 @@ export function isDrawerOpen(): boolean {
  * Coque Atelier (R2, fiche E1) : navigation selon le rôle du studio actif,
  * connexion web prouvée par sonde /healthz (jamais un défaut).
  *
- * `webReachable` : null = sonde en cours (« Connexion… »), true = « Connecté »,
+ * `webReachable` : null = sonde en cours (« Connexion… »), true = « Tout est synchronisé »,
  * false = « Serveur injoignable » + Réessayer. Le Desktop garde son propre
  * moniteur (paintShellStatus repeint après nous).
  */

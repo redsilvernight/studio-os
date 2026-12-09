@@ -219,14 +219,14 @@ describe("shellHtml (P03-shell)", () => {
     return new DOMParser().parseFromString(html, "text/html");
   }
 
-  it("renders exactly one connection status and no other « Connecté » (C4)", () => {
+  it("renders exactly one connection status and no other « Tout est synchronisé » (C4)", () => {
     for (const authed of [true, false]) {
       const doc = parse(shellHtml(parseRoute("#/"), authed));
       const statuses = doc.querySelectorAll('[data-testid="connection-status"]');
       expect(statuses).toHaveLength(1);
       expect(statuses[0]?.closest(".app-me")).not.toBeNull();
       const text = doc.body.textContent ?? "";
-      expect(text.split("Connecté").length - 1).toBe(authed ? 1 : 0);
+      expect(text.split("Tout est synchronisé").length - 1).toBe(authed ? 1 : 0);
     }
   });
 

@@ -7,7 +7,7 @@
  *
  * Navigation = routes existantes uniquement ; cinq destinations
  * quotidiennes, « Administration » (vue d'ensemble + 6 familles) et
- * « Outils experts » repliés en pied, palette « Aller à… »
+ * « Outils experts » repliés en pied, palette « Rechercher ou lancer… »
  * (Ctrl K) sur ces mêmes destinations — pas de recherche globale : aucun
  * backend ne la supporte. Un seul statut de connexion, sous l'avatar (C4).
  */
@@ -312,7 +312,7 @@ function connectionActionHtml(action: ConnectionAction, href: string | undefined
 
 /** État de connexion côté navigateur : seul le jeton est connu. */
 function webConnection(authed: boolean): ConnectionView {
-  return authed ? { level: "ok", label: "Connecté" } : { level: "info", label: "Non connecté" };
+  return authed ? { level: "ok", label: "Tout est synchronisé" } : { level: "info", label: "Non connecté" };
 }
 
 /**
