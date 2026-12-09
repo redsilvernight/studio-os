@@ -82,6 +82,9 @@ const BREAK_GLASS_SCOPE_LABEL: Record<string, string> = {
   support: "journaux techniques pour l'assistance, sans contenu",
 };
 
+/** Fenêtre de décision côté serveur (REQUEST_WINDOW : 24 h). */
+const BREAK_GLASS_REQUEST_WINDOW_MS = 24 * 3600 * 1000;
+
 function scopeLabel(scope: string): string {
   return BREAK_GLASS_SCOPE_LABEL[scope] ?? `portée inconnue (${scope})`;
 }
@@ -99,7 +102,19 @@ export function breakGlassRemaining(expiresAt: string | null, now: Date = new Da
 }
 
 /** « Demande en attente · à accorder ou refuser » (fiche N6). */
-export function pendingBreakGlassHtml(request: BreakGlassRequestRead, canDecide = false): string {
+export function pendingBreakGlassHtml(
+  request: BreakGlassRequestRead,
+  canDecide = false,
+  now: Date = new Date(),
+): string {
+  const lapse = breakGlassRemaining(
+    new Date(new Date(request.requested_at).getTime() + BREAK_GLASS_REQUEST_WINDOW_MS).toISOString(),
+    now,
+  );
+  const expiry =
+    lapse === null
+      ? "Une demande non traitée expire seule au bout de 24 heures."
+      : `Une demande non traitée expire seule : il reste ${lapse}.`;
   const decisions =
     canDecide === false
       ? `<p class="ds-list-sub" role="note">Seul le propriétaire accorde ou refuse un accès.</p>`
@@ -110,7 +125,7 @@ export function pendingBreakGlassHtml(request: BreakGlassRequestRead, canDecide 
     `<section class="ds-card" data-break-glass-pending="${esc(request.id)}" aria-label="Demande d'accès d'exception">` +
     `<h2>Le support demande un accès d'exception</h2>` +
     `<p class="ds-list-sub">Motif : « ${esc(request.reason)} » · Portée demandée : ${esc(scopeLabel(request.scope))} · ` +
-    `Une demande non traitée expire seule au bout de 24 heures.</p>` +
+    `${expiry}</p>` +
     decisions +
     `</section>`
   );
@@ -143,7 +158,7 @@ export function breakGlassRequestsHtml(journal: AccessJournal, now: Date = new D
   const requests = journal.requests ?? [];
   const pending = requests
     .filter((request) => request.status === "requested")
-    .map((request) => pendingBreakGlassHtml(request, journal.canDecide === true));
+    .map((request) => pendingBreakGlassHtml(request, journal.canDecide === true, now));
   const active = requests
     .filter((request) => request.status === "approved")
     .map((request) => activeBreakGlassHtml(request, journal.canDecide === true, now))
@@ -180,9 +195,14 @@ export function accessJournalHtml(journal: AccessJournal, now: Date = new Date()
       journal.events
         .map((event) => {
           const label = ACCESS_EVENT_LABEL[event.event] ?? "Accès exceptionnel";
+          const request = journal.requests?.find((candidate) => candidate.id === event.request_id);
+          const detail =
+            request === undefined
+              ? ""
+              : ` · Portée : ${esc(scopeLabel(request.scope))} · Motif : « ${esc(request.reason)} »`;
           return (
             `<li class="ds-list-item"><div class="grow"><div class="ds-list-title">${esc(label)}</div>` +
-            `<div class="ds-list-sub">${esc(event.actor)} · ${esc(fmtTime(event.at))}</div></div></li>`
+            `<div class="ds-list-sub">${esc(event.actor)} · ${esc(fmtTime(event.at))}${detail}</div></div></li>`
           );
         })
         .join("") +
