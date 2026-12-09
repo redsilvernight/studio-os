@@ -50,7 +50,6 @@ for (const width of WIDTHS) {
       "#/fichiers",
     ]);
     for (const link of await daily.all()) await expect(link).toBeVisible();
-    await expect(page.locator('.app-sidebar a[href="#/a-valider"] .app-lbl-short')).toBeHidden();
     await expect(page.locator('.app-sidebar a[href="#/a-valider"]')).toHaveAccessibleName("À valider");
 
     // Studio sits below the daily group, separated at the foot (E1 mockup).

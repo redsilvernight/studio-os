@@ -142,20 +142,11 @@ test("R8 fiche 15 — tablette : barre complète (plus de rail), libellé comple
           return r.width > 1 && r.height > 1 && r.right > edge + 1;
         })
         .map((node) => `${node.tagName.toLowerCase()}.${String(node.className).split(" ")[0]}`);
-      // Libellé raccourci visible : le libellé complet est au survol (title).
-      const unnamed = [...sidebar.querySelectorAll<HTMLAnchorElement>("a.app-navlink")]
-        .filter((link) => {
-          const full = link.querySelector(".app-navlabel")?.textContent?.trim() ?? "";
-          const shown = link.innerText.trim();
-          return shown !== full && link.title !== full;
-        })
-        .map((link) => link.getAttribute("href"));
-      return { width: sidebar.getBoundingClientRect().width, outside, unnamed, details: sidebar.querySelectorAll("details").length };
+      return { width: sidebar.getBoundingClientRect().width, outside, details: sidebar.querySelectorAll("details").length };
     });
     expect(rail.width, hash).toBeGreaterThan(200);
     expect(rail.details, hash).toBe(0);
     expect(rail.outside, `${hash} : ${rail.outside.join(", ")}`).toEqual([]);
-    expect(rail.unnamed, `${hash} : ${rail.unnamed.join(", ")}`).toEqual([]);
   }
 });
 

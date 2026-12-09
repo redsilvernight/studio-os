@@ -21,8 +21,6 @@ import brandLogoUrl from "./assets/studio-os-logo.png";
 export interface ShellNavItem {
   href: string;
   label: string;
-  /** Libellé court (masqué) (défaut : `label`). */
-  short?: string;
   icon: string;
   active: boolean;
   /** Pastille de formule (Abonnement) : texte seul, jamais la couleur seule. */
@@ -89,12 +87,12 @@ export function shellNavGroups(
   void desktop;
   void mode;
   const main: ShellNavItem[] = [
-    { href: "#/", label: "Aujourd'hui", short: "Auj.", icon: "home", active: is("dashboard") },
+    { href: "#/", label: "Aujourd'hui", icon: "home", active: is("dashboard") },
     { href: "#/projets", label: "Projets", icon: "folder", active: is("projects", "project") },
     { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
-    { href: "#/a-valider", label: "À valider", short: "Valider", icon: "decision", active: is("decisions") },
-    { href: "#/equipe-ia", label: "Équipe IA", short: "Équipe", icon: "agents", active: is("agents", "agent", "inspector") },
-    { href: "#/connaissances/savoir-faire", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/a-valider", label: "À valider", icon: "decision", active: is("decisions") },
+    { href: "#/equipe-ia", label: "Équipe IA", icon: "agents", active: is("agents", "agent", "inspector") },
+    { href: "#/connaissances/savoir-faire", label: "Connaissances", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
     { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },
   ];
   const studio: ShellNavItem[] = [
@@ -125,7 +123,6 @@ export function shellNavGroups(
     studio.splice(1, 0, {
       href: "#/abonnement",
       label: "Abonnement",
-      short: "Abon.",
       icon: "card",
       active: is("subscription"),
       pill: plan,
@@ -137,22 +134,11 @@ export function shellNavGroups(
   ];
 }
 
-/**
- * Libellé complet + libellé court (court) ; un seul est visible à la fois. Le
- * complet reste le nom accessible (masqué visuellement dans le tiroir fermé, jamais retiré).
- */
-function labelHtml(label: string, short?: string): string {
-  if (short === undefined || short === label) return `<span class="app-navlabel">${esc(label)}</span>`;
-  return `<span class="app-navlabel app-lbl-full">${esc(label)}</span><span class="app-navlabel app-lbl-short" aria-hidden="true">${esc(short)}</span>`;
-}
-
 function navItemHtml(item: ShellNavItem): string {
   const current = item.active ? ' aria-current="page"' : "";
   const pill = item.pill === undefined ? "" : `<span class="app-navpill">${esc(item.pill)}</span>`;
   const count = item.href === "#/a-valider" ? `<span class="app-navbadge" id="nav-review-count" hidden></span>` : "";
-  // Le libellé complet reste lisible au survol (fiche 15).
-  const title = item.short !== undefined && item.short !== item.label ? ` title="${esc(item.label)}"` : "";
-  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}${title}>${icon(item.icon)}${labelHtml(item.label, item.short)}${count}${pill}</a></li>`;
+  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}<span class="app-navlabel">${esc(item.label)}</span>${count}${pill}</a></li>`;
 }
 
 /** Onglets de la barre mobile (fiche 15) ; « Plus » ouvre la navigation complète. */
@@ -277,7 +263,7 @@ function themeSelectorHtml(mode: ThemeMode): string {
     (value) => `<option value="${value}"${value === mode ? " selected" : ""}>${esc(THEME_LABELS[value])}</option>`,
   ).join("");
   return (
-    `<div class="app-theme"><label class="app-theme-label app-lbl-full" for="theme-select">Thème</label>` +
+    `<div class="app-theme"><label class="app-theme-label" for="theme-select">Thème</label>` +
     `<select class="app-theme-select" id="theme-select" data-testid="theme-select" aria-label="Thème">${options}</select></div>`
   );
 }
@@ -365,7 +351,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
   <aside class="app-sidebar" id="app-sidebar">
     <div class="app-brand"><img class="app-brand-mark" src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span class="app-brand-name">Studi'OS</span><button class="app-iconbtn" type="button" id="nav-close" aria-label="Fermer la navigation">${icon("close")}</button></div>
     <div id="studio-slot">${studioSelectorHtml({ status: "loading" })}</div>
-    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Rechercher ou lancer… (Ctrl K)">${icon("goto")}<span class="app-lbl-full">Rechercher ou lancer…</span><kbd class="app-lbl-full" aria-hidden="true">Ctrl K</kbd></button>
+    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Rechercher ou lancer… (Ctrl K)">${icon("goto")}<span>Rechercher ou lancer…</span><kbd aria-hidden="true">Ctrl K</kbd></button>
     <nav class="app-nav" aria-label="Navigation principale">${groups}</nav>
     ${themeSelectorHtml(theme)}
     <div class="app-me${authed ? "" : " app-me--guest"}">

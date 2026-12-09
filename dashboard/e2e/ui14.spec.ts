@@ -247,7 +247,7 @@ async function activeId(page: Page): Promise<string> {
     const active = document.activeElement;
     if (active === null) return "(null)";
     if (active.id !== "") return `#${active.id}`;
-    // Texte lu (les libellés courts sont aria-hidden).
+    // Texte lu (les éléments aria-hidden sont ignorés).
     const copy = active.cloneNode(true) as Element;
     for (const hidden of copy.querySelectorAll("[aria-hidden=true]")) hidden.remove();
     return (copy.textContent ?? "").trim().slice(0, 40);
