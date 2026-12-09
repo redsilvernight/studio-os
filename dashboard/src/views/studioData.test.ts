@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "../router";
 import {
   DELETION_CONSEQUENCES_DEFAULT,
+  accessJournalHtml,
   activeBreakGlassHtml,
   breakGlassApproveDialogHtml,
   breakGlassRemaining,
@@ -198,5 +199,45 @@ describe("N7 · dialogue de suppression sans chiffres inventés", () => {
   it("ne cite aucun volume propre à un autre studio", () => {
     const html = studioDeletionDialogHtml("Atelier Phare");
     expect(html).not.toMatch(/1 240|1,8 Gio|4 projets/);
+  });
+});
+
+describe("N6 · expiration et détail du journal", () => {
+  const request = (patch: Partial<BreakGlassRequestRead> = {}): BreakGlassRequestRead => ({
+    id: "r1",
+    studio_id: "s1",
+    operator_ref: "op",
+    reason: "diagnostic de synchronisation",
+    scope: "support",
+    requested_at: "2026-11-15T10:00:00Z",
+    status: "requested",
+    decided_by_user_id: null,
+    decided_at: null,
+    expires_at: null,
+    ...patch,
+  });
+
+  it("une demande en attente annonce le temps réel avant expiration", () => {
+    const html = pendingBreakGlassHtml(request(), true, new Date("2026-11-15T22:00:00Z"));
+    expect(html).toContain("il reste 12 h");
+  });
+
+  it("une demande dont la fenêtre est close est déclarée expirée, sans boutons", () => {
+    const html = pendingBreakGlassHtml(request(), true, new Date("2026-11-17T10:00:00Z"));
+    expect(html).toContain("Cette demande a expiré.");
+    expect(html).not.toContain("data-bg-approve");
+  });
+
+  it("une date de demande invalide ne fait pas tomber la vue", () => {
+    const html = pendingBreakGlassHtml(request({ requested_at: "nope" }), true);
+    expect(html).toContain("au bout de 24 heures");
+    expect(html).toContain("data-bg-approve");
+  });
+
+  it("le journal rattache motif et portée à chaque entrée", () => {
+    const event = { id: "e1", event: "denied", request_id: "r1", studio_id: "s1", actor: "owner", at: "2026-11-15T11:00:00Z" };
+    const html = accessJournalHtml({ canRead: true, events: [event], requests: [request({ status: "denied" })] });
+    expect(html).toContain("Motif : « diagnostic de synchronisation »");
+    expect(html).toContain("journaux techniques");
   });
 });
