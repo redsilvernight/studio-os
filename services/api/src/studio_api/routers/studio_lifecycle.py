@@ -59,6 +59,31 @@ async def create_export(
     }
 
 
+@router.post(
+    "/{studio_id}/backups",
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Take an on-demand backup of the studio (same archive as an export). "
+        "`owner` only; refused with `402 plan_limit_reached` past the plan's "
+        "`on_demand_backups_per_day`, and downloadable for the plan's "
+        "`backup_daily_retention_days` through `GET /studios/{studio_id}/exports/{id}`."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def create_backup(
+    studio_id: UUID,
+    session: DbSession,
+    principal: CurrentPrincipal,
+) -> dict[str, Any]:
+    backup = await export_service.create_backup(session, get_storage(), principal, studio_id)
+    return {
+        "id": backup.id,
+        "studio_id": backup.studio_id,
+        "created_at": backup.created_at,
+        "expires_at": backup.expires_at,
+    }
+
+
 @router.get(
     "/{studio_id}/exports/{export_id}",
     description=(

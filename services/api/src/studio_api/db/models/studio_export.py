@@ -3,11 +3,14 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import DateTime, ForeignKey, String, func, text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from studio_api.db.models.base import Base, UUIDPKMixin
+
+EXPORT_KIND = "export"
+BACKUP_KIND = "backup"
 
 
 class StudioExportModel(UUIDPKMixin, Base):
@@ -33,5 +36,8 @@ class StudioExportModel(UUIDPKMixin, Base):
         default=None,
     )
     object_key: Mapped[str]
+    kind: Mapped[str] = mapped_column(
+        String(16), default=EXPORT_KIND, server_default=text("'export'")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
