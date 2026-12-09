@@ -1228,6 +1228,42 @@ interface PendingUpload {
   resume?: ResumeState;
 }
 
+/**
+ * Reprise d'envoi après rechargement : seule la clé d'idempotence et l'upload_id survivent
+ * (sessionStorage, par onglet). Le fichier n'est pas conservable : il faut le rechoisir, la
+ * correspondance se fait sur nom, taille et champs du formulaire.
+ */
+const RESUME_STORAGE_KEY = "studio.transfers.upload-resume";
+
+export interface StoredResume {
+  match: string;
+  key: string;
+  uploadId?: string;
+}
+
+export function resumeMatch(file: File, fields: readonly string[]): string {
+  return JSON.stringify([file.name, file.size, ...fields]);
+}
+
+export function loadStoredResume(match: string): StoredResume | null {
+  try {
+    const raw = sessionStorage.getItem(RESUME_STORAGE_KEY);
+    const stored = raw === null ? null : (JSON.parse(raw) as StoredResume);
+    return stored !== null && stored.match === match && typeof stored.key === "string" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredResume(stored: StoredResume | null): void {
+  try {
+    if (stored === null) sessionStorage.removeItem(RESUME_STORAGE_KEY);
+    else sessionStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify(stored));
+  } catch {
+    // shortcut: stockage indisponible (navigation privée, quota), la reprise reste en mémoire seulement.
+  }
+}
+
 function bindUploadForm(root: HTMLElement, ctx: TransfersContext, data: TransfersPageData): void {
   root.querySelectorAll<HTMLFormElement>("form[data-upload]").forEach((form) => {
     bindOneUploadForm(form, root, ctx, data);
@@ -1362,9 +1398,11 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
     }
 
     void (async () => {
-      const key = pending?.key ?? newIdempotencyKey();
+      const match = resumeMatch(file, [projectId, recipientId, taskId, category]);
+      const stored = pending === null ? loadStoredResume(match) : null;
+      const key = pending?.key ?? stored?.key ?? newIdempotencyKey();
       let declared = pending?.declared ?? null;
-      const resume: ResumeState = pending?.resume ?? {};
+      const resume: ResumeState = pending?.resume ?? (stored?.uploadId === undefined ? {} : { uploadId: stored.uploadId });
       try {
         if (declared === null) {
           // N4 : sans vérification de l'espace, par prudence, rien n'est lancé.
@@ -1402,6 +1440,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         }, resume);
         lastDraft = { recipientId, projectId, taskId, category, fileName: file.name };
         pending = null;
+        saveStoredResume(null);
         if (form.closest("#transfer-upload") !== null) {
           closeDsDialog(root, "transfer-upload");
         }
@@ -1416,6 +1455,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           pending = { key: newIdempotencyKey(), declared: null, file };
         } else {
           pending = { key, declared, file, resume };
+          saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
         }
         const limited = setUploadLimit(form, error, ctx.client);
         setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
