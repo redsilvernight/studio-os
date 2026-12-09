@@ -3,10 +3,9 @@
  * nuit adaptative + contenu. Tokens partagés, aucune seconde couche de
  * tokens (seuls les 4 bleu nuit vivent en tokens.css).
  *
- * Trois régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
+ * Deux régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
  * - ≤ 900 px : tiroir + barre supérieure (bouton menu) ;
- * - 901–1399 px : rail d'icônes 76 px, libellés courts sous l'icône ;
- * - ≥ 1400 px : barre latérale complète 248 px.
+ * - ≥ 901 px : barre latérale complète 248 px (plus de rail d'icônes).
  * Au-delà de 900 px il n'y a plus de barre supérieure : rien n'y vit.
  */
 
@@ -384,8 +383,8 @@ a.app-connection:hover .app-connection-label {
   outline-color: #fff;
 }
 
-/* Barre complète ≥ 1400 px. */
-@media (min-width: 1400px) {
+/* Barre complète ≥ 901 px. */
+@media (min-width: 901px) {
   .app-shell {
     grid-template-columns: 248px minmax(0, 1fr);
   }
@@ -402,8 +401,8 @@ a.app-connection:hover .app-connection-label {
   }
 }
 
-/* Barre complète : mêmes règles pour le tiroir (≤ 900 px) et ≥ 1400 px. */
-@media (min-width: 1400px), (max-width: 900px) {
+/* Barre complète : mêmes règles pour le tiroir (≤ 900 px) et ≥ 901 px, soit toujours. */
+@media (min-width: 901px), (max-width: 900px) {
   .app-lbl-full {
     position: static;
     width: auto;
@@ -1024,38 +1023,4 @@ button.app-studio-btn[aria-expanded="true"] .app-icon {
 }
 .app-navlink.active .app-navpill {
   color: var(--ds-navy-active);
-}
-/* Rail (901–1399 px) : avatar seul, texte masqué mais accessible ; le menu
-   sort en volet à droite du rail. */
-@media (min-width: 901px) and (max-width: 1399.98px) {
-  .app-studio-text,
-  .app-studio-btn > .app-icon {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .app-studio-btn,
-  .app-studio-current {
-    justify-content: center;
-    padding: var(--ds-space-2) 2px;
-  }
-  .app-studio-menu {
-    left: calc(100% + var(--ds-space-3));
-    right: auto;
-    top: 0;
-    min-width: 240px;
-  }
-  .app-studio-menu .app-studio-text {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-  }
-  .app-navpill {
-    display: none;
-  }
 }

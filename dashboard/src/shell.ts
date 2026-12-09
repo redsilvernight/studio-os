@@ -1,8 +1,8 @@
 /**
  * AppShell StudiOS (UI-2, refondu en UX V2 P03-shell).
  *
- * Barre latérale adaptative : tiroir sous 900 px, rail d'icônes jusqu'à
- * 1400 px, barre complète au-delà (wireframes P02). Rendu en chaînes HTML
+ * Barre latérale adaptative : tiroir sous 900 px, barre complète au-delà
+ * (wireframes P02). Rendu en chaînes HTML
  * (architecture vanilla conservée), comportements montés par main.ts.
  *
  * Navigation = routes existantes uniquement ; cinq destinations

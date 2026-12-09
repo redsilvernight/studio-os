@@ -27,7 +27,7 @@ async function login(page: Page): Promise<void> {
 }
 
 const WIDTHS = [
-  { width: 1280, rail: true },
+  { width: 1280, rail: false },
   { width: 1600, rail: false },
   { width: 2560, rail: false },
 ];
