@@ -511,19 +511,15 @@ export function webConnectionView(authed: boolean): Parameters<typeof paintConne
     };
   }
   if (webReachable === null) return { level: "info", label: "Connexion…" };
-  return { level: "ok", label: "Connecté" };
+  return { level: "ok", label: "Tout est synchronisé" };
 }
 
-/** La barre d'onglets n'existe qu'à ≤ 900 px (shell.css) : pas d'appel au-delà. */
-const tabbarMedia = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 900px)") : null;
 let reviewCountSeq = 0;
-let reviewCountAuthed = false;
 
-/** Compteur « À valider » de la barre mobile ; un échec le masque (jamais un chiffre inventé). */
+/** Compteur « À valider » (barre latérale et barre mobile) ; un échec le masque (jamais un chiffre inventé). */
 function refreshReviewCount(authed: boolean): void {
-  reviewCountAuthed = authed;
   const seq = ++reviewCountSeq;
-  if (!authed || tabbarMedia?.matches !== true) return paintReviewCount(null);
+  if (!authed) return paintReviewCount(null);
   const paint = (count: number | null): void => {
     if (seq === reviewCountSeq) paintReviewCount(count); // une réponse tardive ne repeint pas un compte périmé
   };
@@ -534,10 +530,6 @@ function refreshReviewCount(authed: boolean): void {
       () => paint(null),
     );
 }
-
-tabbarMedia?.addEventListener("change", (event) => {
-  if (event.matches) refreshReviewCount(reviewCountAuthed);
-});
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());

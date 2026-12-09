@@ -184,7 +184,7 @@ export function summarizeShellStatus(input: ShellStatusInput): ShellStatus {
     return { level: "info", reason: "restart_required", label: "Redémarrage requis" };
   }
   if (input.connection.state === "connected") {
-    return { level: "ok", reason: "connected", label: "Connecté" };
+    return { level: "ok", reason: "connected", label: "Tout est synchronisé" };
   }
   return { level: "info", reason: "connecting", label: "Connexion…" };
 }
