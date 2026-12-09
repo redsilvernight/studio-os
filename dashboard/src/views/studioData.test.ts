@@ -222,9 +222,16 @@ describe("N6 · expiration et détail du journal", () => {
     expect(html).toContain("il reste 12 h");
   });
 
-  it("une demande en attente reste lisible quand la fenêtre est close", () => {
+  it("une demande dont la fenêtre est close est déclarée expirée, sans boutons", () => {
     const html = pendingBreakGlassHtml(request(), true, new Date("2026-11-17T10:00:00Z"));
+    expect(html).toContain("Cette demande a expiré.");
+    expect(html).not.toContain("data-bg-approve");
+  });
+
+  it("une date de demande invalide ne fait pas tomber la vue", () => {
+    const html = pendingBreakGlassHtml(request({ requested_at: "nope" }), true);
     expect(html).toContain("au bout de 24 heures");
+    expect(html).toContain("data-bg-approve");
   });
 
   it("le journal rattache motif et portée à chaque entrée", () => {

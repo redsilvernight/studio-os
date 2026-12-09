@@ -107,16 +107,17 @@ export function pendingBreakGlassHtml(
   canDecide = false,
   now: Date = new Date(),
 ): string {
-  const lapse = breakGlassRemaining(
-    new Date(new Date(request.requested_at).getTime() + BREAK_GLASS_REQUEST_WINDOW_MS).toISOString(),
-    now,
-  );
-  const expiry =
-    lapse === null
+  const deadline = Date.parse(request.requested_at) + BREAK_GLASS_REQUEST_WINDOW_MS;
+  const lapse = Number.isFinite(deadline) ? breakGlassRemaining(new Date(deadline).toISOString(), now) : null;
+  const lapsed = Number.isFinite(deadline) && lapse === null;
+  const expiry = lapsed
+    ? "Cette demande a expiré."
+    : lapse === null
       ? "Une demande non traitée expire seule au bout de 24 heures."
       : `Une demande non traitée expire seule : il reste ${lapse}.`;
-  const decisions =
-    canDecide === false
+  const decisions = lapsed
+    ? ""
+    : canDecide === false
       ? `<p class="ds-list-sub" role="note">Seul le propriétaire accorde ou refuse un accès.</p>`
       : `<div class="studio-actions">` +
         `<button type="button" class="ds-btn ds-btn--primary" data-bg-approve="${esc(request.id)}">Accorder…</button>` +
