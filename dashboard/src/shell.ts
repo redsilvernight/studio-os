@@ -7,7 +7,7 @@
  *
  * Navigation = routes existantes uniquement ; cinq destinations
  * quotidiennes, « Administration » (vue d'ensemble + 6 familles) et
- * « Outils experts » repliés en pied, palette « Aller à… »
+ * « Outils experts » repliés en pied, palette « Rechercher ou lancer… »
  * (Ctrl K) sur ces mêmes destinations — pas de recherche globale : aucun
  * backend ne la supporte. Un seul statut de connexion, sous l'avatar (C4).
  */
@@ -149,9 +149,10 @@ function labelHtml(label: string, short?: string): string {
 function navItemHtml(item: ShellNavItem): string {
   const current = item.active ? ' aria-current="page"' : "";
   const pill = item.pill === undefined ? "" : `<span class="app-navpill">${esc(item.pill)}</span>`;
+  const count = item.href === "#/a-valider" ? `<span class="app-navbadge" id="nav-review-count" hidden></span>` : "";
   // Rail : le libellé complet reste lisible au survol (fiche 15).
   const title = item.short !== undefined && item.short !== item.label ? ` title="${esc(item.label)}"` : "";
-  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}${title}>${icon(item.icon)}${labelHtml(item.label, item.short)}${pill}</a></li>`;
+  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}${title}>${icon(item.icon)}${labelHtml(item.label, item.short)}${count}${pill}</a></li>`;
 }
 
 /** Onglets de la barre mobile (fiche 15) ; « Plus » ouvre la navigation complète. */
@@ -174,12 +175,13 @@ export function tabbarHtml(route: Route): string {
   return `<nav class="app-tabbar" aria-label="Navigation rapide"><ul>${links}${more}</ul></nav>`;
 }
 
-/** Compteur « À valider » de la barre d'onglets : nombre visible + texte accessible. */
+/** Compteur « À valider » (barre latérale et barre d'onglets) : nombre visible + texte accessible. */
 export function paintReviewCount(count: number | null, root: ParentNode = document): void {
-  const badge = root.querySelector<HTMLElement>("#tabbar-review-count");
-  if (badge === null) return;
-  badge.hidden = count === null || count <= 0;
-  badge.innerHTML = count === null || count <= 0 ? "" : `${count}<span class="ds-sr-only"> élément${count > 1 ? "s" : ""} en attente</span>`;
+  const empty = count === null || count <= 0;
+  for (const badge of root.querySelectorAll<HTMLElement>("#tabbar-review-count, #nav-review-count")) {
+    badge.hidden = empty;
+    badge.innerHTML = empty ? "" : `${count}<span class="ds-sr-only"> élément${count > 1 ? "s" : ""} en attente</span>`;
+  }
 }
 
 function navGroupHtml(group: ShellNavGroup, index: number): string {
@@ -310,7 +312,7 @@ function connectionActionHtml(action: ConnectionAction, href: string | undefined
 
 /** État de connexion côté navigateur : seul le jeton est connu. */
 function webConnection(authed: boolean): ConnectionView {
-  return authed ? { level: "ok", label: "Connecté" } : { level: "info", label: "Non connecté" };
+  return authed ? { level: "ok", label: "Tout est synchronisé" } : { level: "info", label: "Non connecté" };
 }
 
 /**
@@ -363,7 +365,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
   <aside class="app-sidebar" id="app-sidebar">
     <div class="app-brand"><img class="app-brand-mark" src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span class="app-brand-name">Studi'OS</span><button class="app-iconbtn" type="button" id="nav-close" aria-label="Fermer la navigation">${icon("close")}</button></div>
     <div id="studio-slot">${studioSelectorHtml({ status: "loading" })}</div>
-    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Aller à… (Ctrl K)">${icon("goto")}<span class="app-lbl-full">Aller à…</span><kbd class="app-lbl-full" aria-hidden="true">Ctrl K</kbd></button>
+    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Rechercher ou lancer… (Ctrl K)">${icon("goto")}<span class="app-lbl-full">Rechercher ou lancer…</span><kbd class="app-lbl-full" aria-hidden="true">Ctrl K</kbd></button>
     <nav class="app-nav" aria-label="Navigation principale">${groups}</nav>
     ${themeSelectorHtml(theme)}
     <div class="app-me${authed ? "" : " app-me--guest"}">

@@ -616,6 +616,23 @@ a.app-connection:hover .app-connection-label {
   display: none;
 }
 
+/* Pastille rouge « À valider » de la barre latérale : nombre + texte, jamais la couleur seule. */
+.app-navbadge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-danger);
+  color: var(--ds-danger-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.app-navbadge[hidden] {
+  display: none;
+}
+
 /* Mouvement réduit demandé par le système : le tiroir s'ouvre et se ferme
    sans glissement (il reste utilisable, sans animation). */
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,7 @@
 /**
  * One simple Desktop status, with details on demand.
  *
- * The shell shows a single pill (« Connecté », « Serveur injoignable »…) and
+ * The shell shows a single pill (« Tout est synchronisé », « Serveur injoignable »…) and
  * leaves the detail to Settings › Application. This module only summarises
  * states the contracts already define; it never invents a daemon or provider
  * state. Priority (first match wins): protocol incompatible, server
@@ -184,7 +184,7 @@ export function summarizeShellStatus(input: ShellStatusInput): ShellStatus {
     return { level: "info", reason: "restart_required", label: "Redémarrage requis" };
   }
   if (input.connection.state === "connected") {
-    return { level: "ok", reason: "connected", label: "Connecté" };
+    return { level: "ok", reason: "connected", label: "Tout est synchronisé" };
   }
   return { level: "info", reason: "connecting", label: "Connexion…" };
 }

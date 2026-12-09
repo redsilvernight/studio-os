@@ -152,7 +152,7 @@ function statusTilesHtml(section: DesktopSection): string {
     "server-section",
     "Serveur",
     status.level as Tone,
-    esc(status.label),
+    esc(status.reason === "connected" ? "Connecté" : status.label),
     `<p class="app-tile-hint"><code class="mono" data-testid="server-effective">${esc(shown)}</code></p>${retry}`,
     'data-testid="server-summary"',
   );
