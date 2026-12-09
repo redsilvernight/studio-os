@@ -504,7 +504,7 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   if (!agents.ok) problems.push(`agents indisponibles (${describeError(agents.error)})`);
   if (!sessions.ok) problems.push(`sessions indisponibles (${describeError(sessions.error)})`);
   if (!events.ok) problems.push(`événements indisponibles (${describeError(events.error)})`);
-  if (!runtimes.ok) problems.push(`runtimes indisponibles (${describeError(runtimes.error)})`);
+  if (!runtimes.ok) problems.push(`moteurs IA indisponibles (${describeError(runtimes.error)})`);
   if (!canonical.ok) problems.push(`liste des appareils indisponible (${describeError(canonical.error)})`);
 
   if (rows.length === 0 && problems.length > 0) {
