@@ -9,6 +9,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.session import get_session
 from studio_api.deps import CurrentPrincipal
@@ -22,7 +23,7 @@ from studio_api.settings import Settings, get_settings
 router = APIRouter(tags=["auth"])
 
 
-class TokenRequest(BaseModel):
+class TokenRequest(NulFreeModel):
     email: str = Field(..., examples=["admin@example.com"])
     password: str = Field(..., examples=["super-secret"])
     persistent: bool = Field(
@@ -48,7 +49,7 @@ class TokenResponse(BaseModel):
     )
 
 
-class RefreshRequest(BaseModel):
+class RefreshRequest(NulFreeModel):
     refresh_token: str = Field(..., min_length=1, max_length=256)
 
 

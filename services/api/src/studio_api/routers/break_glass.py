@@ -15,6 +15,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.models.break_glass import (
     MAX_BREAK_GLASS_HOURS,
@@ -34,7 +35,7 @@ router = APIRouter(prefix="/api/v1/studios", tags=["studios"])
 Operator = Annotated[Principal, Depends(require_operator)]
 
 
-class BreakGlassCreate(BaseModel):
+class BreakGlassCreate(NulFreeModel):
     reason: str = Field(..., min_length=1, max_length=2000)
     scope: BreakGlassScope = BreakGlassScope.METADATA
 
@@ -47,7 +48,7 @@ class BreakGlassCreate(BaseModel):
         return stripped
 
 
-class BreakGlassApproval(BaseModel):
+class BreakGlassApproval(NulFreeModel):
     duration_hours: int = Field(..., ge=1, le=MAX_BREAK_GLASS_HOURS)
 
 

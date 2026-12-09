@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.session import get_session
 from studio_api.deps import CurrentPrincipal
@@ -54,7 +55,7 @@ NewPassword = Annotated[
 ]
 
 
-class EmailField(BaseModel):
+class EmailField(NulFreeModel):
     email: str = Field(
         ...,
         min_length=3,
@@ -64,7 +65,7 @@ class EmailField(BaseModel):
     )
 
 
-class TokenBody(BaseModel):
+class TokenBody(NulFreeModel):
     token: str = Field(..., min_length=16, max_length=256)
 
 
@@ -86,7 +87,7 @@ class ResetPasswordRequest(TokenBody):
     new_password: NewPassword
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(NulFreeModel):
     current_password: str = Field(..., max_length=PASSWORD_MAX_BYTES * 4)
     new_password: NewPassword
 
