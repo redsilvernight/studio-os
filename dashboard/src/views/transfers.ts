@@ -1009,7 +1009,7 @@ export async function renderTransfers(root: HTMLElement, ctx: TransfersContext):
       `<div class="transfers">${dsPageHeader("Fichiers", "Envoyez un fichier à une personne ou à toute l'équipe.")}` +
       dsStateHtml("empty", {
         title: UI_LABEL.signInRequired,
-        message: "Définissez un jeton pour voir les fichiers de votre studio.",
+        message: "Connectez-vous pour voir les fichiers de votre studio.",
       }) +
       `</div>`;
     return;
