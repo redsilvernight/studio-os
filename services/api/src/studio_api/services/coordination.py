@@ -179,7 +179,7 @@ async def emit(
             status.HTTP_429_TOO_MANY_REQUESTS,
             detail={
                 "error_code": "coordination_rate_limited",
-                "message": f"at most {COORDINATION_SESSION_LIMIT} signals per session",
+                "message": f"at most {COORDINATION_SESSION_LIMIT} signals per session or per user",
             },
         )
 
