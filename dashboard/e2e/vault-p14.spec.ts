@@ -11,6 +11,7 @@
  *   5. un 409 affiche un message puis recharge la version du serveur ;
  *   6. l'historique liste les versions et permet d'en afficher une.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const STAMP = "2026-09-17T10:00:00Z";
@@ -282,5 +283,21 @@ test("a readonly account decides nothing anywhere", async ({ page }) => {
   await expect(page.locator("[data-vault-reject]")).toHaveCount(0);
   expect(state.calls.some((call) => call.startsWith("patch"))).toBe(false);
 
+  expect(errors).toEqual([]);
+});
+test("sous 1100 px, le titre ouvre l'aperçu au-dessus de la liste, sans violation axe", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  const state: StubState = { role: "admin", calls: [], conflictOnce: false };
+  const errors = await openVault(page, state);
+  await page.locator(".vault-item .ds-list-title a", { hasText: "Stratégie de cache" }).click();
+  const preview = page.locator(".vault-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Stratégie de cache");
+  expect(page.url()).not.toContain(NOTE_ID);
+  const previewTop = (await preview.boundingBox())?.y ?? Infinity;
+  const listTop = (await page.locator(".vault-list").boundingBox())?.y ?? -Infinity;
+  expect(previewTop).toBeLessThan(listTop);
+  const results = await new AxeBuilder({ page }).include("#view").analyze();
+  expect(results.violations).toEqual([]);
   expect(errors).toEqual([]);
 });

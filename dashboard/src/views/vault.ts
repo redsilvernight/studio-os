@@ -610,14 +610,13 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
         void paint().then(() => root.querySelector<HTMLInputElement>(`[data-vault-scope="${scope}"]`)?.focus());
       });
     });
-    // Grand écran : le titre ouvre l'aperçu à côté de la liste ; ailleurs, le lien mène à la page.
+    // Le titre ouvre l'aperçu : à côté de la liste dès 1100 px, au-dessus en dessous ; Ctrl/Maj/Cmd mènent à la page.
     root.querySelector(".vault-list")?.addEventListener("click", (event) => {
       const mouse = event as MouseEvent;
       const link = (event.target as Element).closest(".ds-list-title a");
       const id = link?.closest<HTMLElement>("[data-id]")?.dataset["id"];
       const host = root.querySelector<HTMLElement>(".vault-preview");
       if (id === undefined || host === null || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) return;
-      if (typeof matchMedia !== "function" || !matchMedia("(min-width: 1100px)").matches) return;
       event.preventDefault();
       root.querySelectorAll(".vault-item .ds-list-title a").forEach((other) => other.removeAttribute("aria-current"));
       link?.setAttribute("aria-current", "true");
@@ -628,6 +627,7 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
         });
       };
       renderVaultPreview(host, ctx, id, refresh);
+      if (typeof matchMedia === "function" && !matchMedia("(min-width: 1100px)").matches) host.scrollIntoView?.({ block: "start" });
     });
     root.querySelector("#vault-project")?.addEventListener("change", (event) => {
       state.projectId = (event.target as HTMLSelectElement).value || null;
