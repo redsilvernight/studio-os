@@ -377,7 +377,7 @@ depuis les appels authentifies rattaches (pas de heartbeat) ; `status` et
 ## Decision
 `id`, `readable_id` (unique, format `DEC-XXXX`), `project_id` (FK Project,
 nullable — une decision peut etre globale), `task_id` (FK Task, nullable),
-`title`, `body`, `status` (`proposed|accepted|superseded`),
+`title`, `body`, `status` (`proposed|accepted|superseded|refused`),
 `proposed_by_type` (`user|agent|system`), `proposed_by_id`, `created_at`.
 Append-only.
 

@@ -30,11 +30,13 @@ from studio_api.services.authz import (
 _ALLOWED_TRANSITIONS: dict[DecisionStatus, frozenset[DecisionStatus]] = {
     DecisionStatus.ACCEPTED: frozenset({DecisionStatus.PROPOSED}),
     DecisionStatus.SUPERSEDED: frozenset({DecisionStatus.PROPOSED, DecisionStatus.ACCEPTED}),
+    DecisionStatus.REFUSED: frozenset({DecisionStatus.PROPOSED}),
 }
 
 _TRANSITION_EVENT_TYPES: dict[DecisionStatus, EventType] = {
     DecisionStatus.ACCEPTED: EventType.DECISION_ACCEPTED,
     DecisionStatus.SUPERSEDED: EventType.DECISION_SUPERSEDED,
+    DecisionStatus.REFUSED: EventType.DECISION_REFUSED,
 }
 
 
@@ -233,6 +235,12 @@ async def accept_decision(
     session: AsyncSession, principal: Principal, decision_id: uuid.UUID
 ) -> DecisionModel:
     return await _transition_decision(session, principal, decision_id, DecisionStatus.ACCEPTED)
+
+
+async def refuse_decision(
+    session: AsyncSession, principal: Principal, decision_id: uuid.UUID
+) -> DecisionModel:
+    return await _transition_decision(session, principal, decision_id, DecisionStatus.REFUSED)
 
 
 async def supersede_decision(

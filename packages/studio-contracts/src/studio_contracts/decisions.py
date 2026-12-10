@@ -11,6 +11,8 @@ class DecisionStatus(StrEnum):
     PROPOSED = "proposed"
     ACCEPTED = "accepted"
     SUPERSEDED = "superseded"
+    REFUSED = "refused"
+    """A proposal turned down (`proposed -> refused`, terminal, additive)."""
 
 
 class Decision(ContractModel):

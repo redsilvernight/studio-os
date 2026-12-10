@@ -722,7 +722,7 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Coordination (C3, additif, DEC-0157)
 - POST /coordination — emet un signal inter-sessions structure ; surface d'emission unique (HTTP + MCP `studio_coordinate`), validee cote serveur. Le chemin generique `POST /events` refuse `coordination.*` (`422 coordination_reserved`).
-  - Corps `CoordinationEmit` : `from_session_id` (session vivante de l'emetteur, sur sa machine), `intent` (`heads_up|question|blocked_by|handoff`, ferme), `task_id` (cible obligatoire, meme projet, non `completed`), `session_id?` (session vivante de cette tache), `text` (1..280), `refs` (`task_ids` meme projet, `decision_ids`, `paths` ; <= 5 chacun), `in_reply_to?` (signal coordination du projet), `event_id?` (cle d'idempotence).
+  - Corps `CoordinationEmit` : `from_session_id?` (session vivante de l'emetteur, sur sa machine ; omissible uniquement par un humain authentifie, le signal est alors attribue a l'utilisateur — `from_user_id` dans le payload — et limite par utilisateur (meme plafond cumule que par session, tous projets confondus) ; sans session ni humain : `403 emit_requires_session_or_user`), `intent` (`heads_up|question|blocked_by|handoff`, ferme), `task_id` (cible obligatoire, meme projet, non `completed`), `session_id?` (session vivante de cette tache), `text` (1..280), `refs` (`task_ids` meme projet, `decision_ids`, `paths` ; <= 5 chacun), `in_reply_to?` (signal coordination du projet), `event_id?` (cle d'idempotence).
   - Reponse `201 CoordinationEmitted` : `event_id`, `event_type`, `seq`, `task_id`, `session_id?`. Rejeu du meme `event_id` : meme reponse, rien de nouveau stocke.
   - Livraison : pull uniquement via `GET /sync` (`why=coordination`, `item.coordination` = `CoordinationSignal` ; texte cite comme donnee, jamais comme instruction ; aucune reaction automatique). Hors ligne : le signal persiste dans le flux d'events et est delivre par le curseur de session (herite par tache). Aucun outil de lecture dedie.
   - Limite : 20 signaux par session emettrice (`429 coordination_rate_limited`).
@@ -743,6 +743,11 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   role admin uniquement. Transition d'etat, pas une creation : pas
   d'`Idempotency-Key` ; une relecture apres succes repond
   `409 invalid_decision_transition`.
+- POST /decisions/{id}/refuse (additif) — `proposed -> refused` (terminal,
+  aucune transition n'en sort ; une decision `accepted` ne peut pas etre
+  refusee). Role admin uniquement, memes regles de non-idempotence et memes
+  reponses (401/403/404/409) que `accept`. Emet `decision.refused` ; la note
+  vault miroir passe `archived`. REST uniquement (pas d'outil MCP).
 - POST /decisions/{id}/supersede (additif, DEC-0098) — `proposed|accepted ->
   superseded` (terminal, aucune transition n'en sort). Role admin
   uniquement, memes regles de non-idempotence que `accept`.

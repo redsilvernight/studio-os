@@ -172,6 +172,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("GET", "/api/v1/decisions"): _P,
     ("POST", "/api/v1/decisions"): _P,
     ("POST", "/api/v1/decisions/{decision_id}/accept"): _P,
+    ("POST", "/api/v1/decisions/{decision_id}/refuse"): _P,
     ("POST", "/api/v1/decisions/{decision_id}/supersede"): _P,
     ("POST", "/api/v1/vault/notes"): _P,
     ("GET", "/api/v1/vault/notes/{note_id}"): _P,

@@ -224,6 +224,10 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
         Probe("/api/v1/decisions/{decision}/accept", {}, expect="role"),
         Probe(f"/api/v1/decisions/{_UNKNOWN}/accept", {}, expect="role"),
     ),
+    ("POST", "/api/v1/decisions/{decision_id}/refuse"): (
+        Probe("/api/v1/decisions/{decision}/refuse", {}, expect="role"),
+        Probe(f"/api/v1/decisions/{_UNKNOWN}/refuse", {}, expect="role"),
+    ),
     ("POST", "/api/v1/decisions/{decision_id}/supersede"): (
         Probe("/api/v1/decisions/{decision}/supersede", {}, expect="role"),
         Probe(f"/api/v1/decisions/{_UNKNOWN}/supersede", {}, expect="role"),

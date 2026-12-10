@@ -80,6 +80,7 @@ _SERVER_STATUS = {
     "accepted": VaultNoteStatus.VALIDATED,
     "proposed": VaultNoteStatus.PROPOSED,
     "superseded": VaultNoteStatus.SUPERSEDED,
+    "refused": VaultNoteStatus.ARCHIVED,
 }
 
 

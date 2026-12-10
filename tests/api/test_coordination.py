@@ -411,6 +411,37 @@ async def test_human_reply_targets_asker_session_and_refuses_machine_token(
     assert unknown.json()["detail"]["error_code"] == "invalid_coordination"
 
 
+async def test_human_emits_without_session_machine_token_cannot(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    task, mine, _theirs, _second_headers = await _world(
+        client, auth_headers, machine, project, db_session
+    )
+    body = {"intent": "heads_up", "task_id": task["id"], "text": "from the dashboard"}
+    refused = await _emit(client, auth_headers, **body)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["error_code"] == "emit_requires_session_or_user"
+
+    user = await db_session.get(UserModel, machine[0].owner_user_id)
+    assert user is not None
+    token = create_access_token(user, machine[0], get_settings())
+    human = {"Authorization": f"Bearer {token}"}
+    key = str(uuid.uuid4())
+    sent = await _emit(client, human, **body, event_id=key)
+    assert sent.status_code == 201, sent.text
+    again = await _emit(client, human, **body, event_id=key)
+    assert again.status_code == 201
+    assert again.json()["seq"] == sent.json()["seq"]
+
+    synced = await _sync(client, auth_headers, session_id=mine["id"])
+    texts = [i["coordination"]["text"] for i in _coordination_items(synced.json())]
+    assert "from the dashboard" in texts
+
+
 async def test_human_reply_edge_cases(
     client: AsyncClient,
     auth_headers: dict[str, str],

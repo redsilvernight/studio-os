@@ -44,9 +44,11 @@ class CoordinationEmit(ContractModel):
     (rate-limit and attribution unit). `task_id` is the mandatory target;
     `session_id` optionally narrows it to one live session of that task.
     `event_id` is the optional client idempotency key (replay returns the
-    original signal, nothing new is stored)."""
+    original signal, nothing new is stored). `from_session_id` may be omitted
+    only by an authenticated human (dashboard, no work session): the signal is
+    then attributed to the user and rate-limited per user."""
 
-    from_session_id: UUID
+    from_session_id: UUID | None = None
     intent: CoordinationIntent
     task_id: UUID
     session_id: UUID | None = None

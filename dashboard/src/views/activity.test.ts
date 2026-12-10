@@ -83,6 +83,7 @@ describe("timelineEventLabel", () => {
       "decision.created",
       "decision.accepted",
       "decision.superseded",
+      "decision.refused",
       "library.version.created",
       "library.version.activated",
       "library.resource.deprecated",

@@ -26,6 +26,8 @@ _NOTE_STATUS: dict[str, VaultNoteStatus] = {
     DecisionStatus.PROPOSED.value: VaultNoteStatus.PROPOSED,
     DecisionStatus.ACCEPTED.value: VaultNoteStatus.VALIDATED,
     DecisionStatus.SUPERSEDED.value: VaultNoteStatus.SUPERSEDED,
+    # No vault migration: a refused proposal is archived (hidden by default).
+    DecisionStatus.REFUSED.value: VaultNoteStatus.ARCHIVED,
 }
 
 

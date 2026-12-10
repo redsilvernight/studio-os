@@ -50,7 +50,7 @@ session.started, session.ended
 
 resource.claimed, resource.renewed, resource.released, resource.conflict
 
-decision.proposed, decision.created, decision.accepted, decision.superseded (DEC-0098)
+decision.proposed, decision.created, decision.accepted, decision.superseded (DEC-0098), decision.refused (additif, `proposed -> refused`)
 
 agent.started, agent.stopped
 
