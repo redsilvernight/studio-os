@@ -301,5 +301,7 @@ test("sous 1100 px, le titre ouvre l'aperçu au-dessus de la liste, sans violati
   expect(previewTop).toBeLessThan(listTop);
   const results = await new AxeBuilder({ page }).include("#view").analyze();
   expect(results.violations).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

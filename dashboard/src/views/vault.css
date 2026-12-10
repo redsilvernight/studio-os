@@ -212,7 +212,7 @@
 
 .vault-version-label {
   flex: 1;
-  min-width: 200px;
+  min-width: min(200px, 100%);
   font-weight: 600;
   font-size: var(--ds-text-sm);
   overflow-wrap: anywhere;
