@@ -270,7 +270,7 @@ function vaultToolbarHtml(
   const sortOptions = (Object.keys(VAULT_SORT_LABEL) as VaultSort[])
     .map((key) => `<option value="${esc(key)}"${sort === key ? " selected" : ""}>${esc(VAULT_SORT_LABEL[key])}</option>`)
     .join("");
-  return `<div class="vault-toolbar" role="search" aria-label="Filtrer le vault">` +
+  return `<div class="vault-toolbar" role="search" aria-label="Filtrer les notes">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="vault-query">Rechercher dans les notes</label>` +
     `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
@@ -488,7 +488,7 @@ async function fetchProjects(client: StudioClient): Promise<Project[]> {
 export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) +
-      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger le vault.");
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger les notes.");
     return;
   }
   root.innerHTML = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) + dsSkeleton(4);

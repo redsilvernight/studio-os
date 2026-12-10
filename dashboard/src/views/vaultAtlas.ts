@@ -413,7 +413,7 @@ function prefersReducedMotion(): boolean {
 
 export async function renderVaultAtlas(root: HTMLElement, ctx: VaultAtlasContext): Promise<void> {
   if (!ctx.authed) {
-    root.innerHTML = header() + dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger le vault.");
+    root.innerHTML = header() + dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger les notes.");
     return;
   }
   root.innerHTML = header() + dsSkeleton(4);
