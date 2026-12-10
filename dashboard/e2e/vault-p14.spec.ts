@@ -285,6 +285,7 @@ test("a readonly account decides nothing anywhere", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
 test("sous 1100 px, le titre ouvre l'aperçu au-dessus de la liste, sans violation axe", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   const state: StubState = { role: "admin", calls: [], conflictOnce: false };
@@ -294,6 +295,7 @@ test("sous 1100 px, le titre ouvre l'aperçu au-dessus de la liste, sans violati
   await expect(preview).toBeVisible();
   await expect(preview).toContainText("Stratégie de cache");
   expect(page.url()).not.toContain(NOTE_ID);
+  await expect(preview).toBeFocused();
   const previewTop = (await preview.boundingBox())?.y ?? Infinity;
   const listTop = (await page.locator(".vault-list").boundingBox())?.y ?? -Infinity;
   expect(previewTop).toBeLessThan(listTop);

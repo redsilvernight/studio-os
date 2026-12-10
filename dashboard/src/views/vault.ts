@@ -627,7 +627,11 @@ export async function renderVault(root: HTMLElement, ctx: VaultContext): Promise
         });
       };
       renderVaultPreview(host, ctx, id, refresh);
-      if (typeof matchMedia === "function" && !matchMedia("(min-width: 1100px)").matches) host.scrollIntoView?.({ block: "start" });
+      if (typeof matchMedia === "function" && !matchMedia("(min-width: 1100px)").matches) {
+        host.setAttribute("tabindex", "-1");
+        host.focus({ preventScroll: true });
+        host.scrollIntoView?.({ block: "start" });
+      }
     });
     root.querySelector("#vault-project")?.addEventListener("change", (event) => {
       state.projectId = (event.target as HTMLSelectElement).value || null;
