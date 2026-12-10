@@ -432,6 +432,51 @@
     }
    }
   },
+  "/api/v1/auth/verify-email/preview": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Preview Verification",
+    "description": "Tell whether a verification secret can still be consumed, without consuming it. Always 200; only the holder of the secret learns anything.",
+    "operationId": "preview_verification_api_v1_auth_verify_email_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenPreviewResponse"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "`registration_unavailable`: public registration is closed."
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/auth/forgot-password": {
    "post": {
     "tags": [
@@ -25862,7 +25907,7 @@
       "type": "string",
       "maxLength": 254,
       "minLength": 3,
-      "pattern": "^[^@\\s]+@[^@\\s]+$",
+      "pattern": "^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$",
       "title": "Email",
       "examples": [
        "ada@example.com"
@@ -37393,6 +37438,21 @@
     ],
     "title": "TimelineDay"
    },
+   "TokenBody": {
+    "properties": {
+     "token": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 16,
+      "title": "Token"
+     }
+    },
+    "type": "object",
+    "required": [
+     "token"
+    ],
+    "title": "TokenBody"
+   },
    "TokenMeasurement": {
     "properties": {
      "value": {
@@ -37422,6 +37482,20 @@
     "type": "object",
     "title": "TokenMeasurement",
     "description": "Token count. The unit is fixed by the field it lives in, so a token\nmetric can never be filled with a duration."
+   },
+   "TokenPreviewResponse": {
+    "properties": {
+     "valid": {
+      "type": "boolean",
+      "title": "Valid",
+      "description": "`true` while the verification link can still be consumed."
+     }
+    },
+    "type": "object",
+    "required": [
+     "valid"
+    ],
+    "title": "TokenPreviewResponse"
    },
    "TokenRequest": {
     "properties": {

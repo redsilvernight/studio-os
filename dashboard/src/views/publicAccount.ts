@@ -13,6 +13,7 @@ import type { StudioClient } from "../api";
 import {
   createIdempotencyKeyer,
   passwordProblem,
+  previewVerification,
   requestEmailFlow,
   resetPassword,
   verifyEmail,
@@ -47,6 +48,8 @@ export interface PublicAccountDeps {
   client: StudioClient;
   go(screen: PublicScreen): void;
   toLogin(): void;
+  /** Hosted inside another page (assistant): no second `main` nor `h1`. */
+  embedded?: boolean;
 }
 
 /** Fixed text for every failure kind (A5 : chaque état d'erreur a son écran). */
@@ -126,14 +129,17 @@ function termsHtml(): string {
           <span>J'accepte les ${terms} et la ${privacy}.</span></label>`;
 }
 
+let embeddedRender = false;
+
 function box(screen: string, title: string, body: string, back: string | null = "Retour à la connexion"): string {
-  return `<main class="login-box" data-testid="account-screen" data-screen="${screen}">
+  const [frame, heading] = embeddedRender ? ["div", "h2"] : ["main", "h1"];
+  return `<${frame} class="login-box" data-testid="account-screen" data-screen="${screen}">
       <p class="login-logo">Studi'OS</p>
-      <h1 class="account-title">${esc(title)}</h1>
+      <${heading} class="account-title" tabindex="-1">${esc(title)}</${heading}>
       ${body}
       ${back === null ? "" : `<p class="meta login-links"><a href="#" data-action="login">${esc(back)}</a></p>`}
       ${supportLinkHtml()}
-    </main>`;
+    </${frame}>`;
 }
 
 const ALERT = `<div class="error" role="alert" data-testid="account-error" hidden></div>`;
@@ -313,6 +319,7 @@ function field(form: HTMLFormElement, name: string): string {
 }
 
 export function renderPublicAccount(container: HTMLElement, screen: PublicScreen, deps: PublicAccountDeps): void {
+  embeddedRender = deps.embedded === true;
   container.innerHTML = screenHtml(screen);
   const keyer = createIdempotencyKeyer();
 
@@ -344,6 +351,17 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
     const missing = 12 - [...passwordInput.value].length;
     rule.textContent = missing > 0 ? `12 caractères minimum (il en manque ${missing}).` : "12 caractères minimum : c'est bon.";
   });
+
+  // Écrans sans champ (boîte mail, vérifiée, lien invalide) : le titre reprend le focus.
+  (container.querySelector<HTMLInputElement>("form input") ?? container.querySelector<HTMLElement>(".account-title"))?.focus();
+
+  if (screen.name === "verify") {
+    void previewVerification(deps.client, screen.token).then((state) => {
+      if (state === "invalid" && container.querySelector("[data-screen=verify]") !== null) {
+        deps.go({ name: "failure", kind: "invalid_or_expired_token", flow: "verify" });
+      }
+    });
+  }
 
   const form = container.querySelector<HTMLFormElement>("form[data-form]");
   if (form === null) return;
@@ -421,6 +439,4 @@ export function renderPublicAccount(container: HTMLElement, screen: PublicScreen
       );
     }
   });
-
-  container.querySelector<HTMLInputElement>("form input")?.focus();
 }

@@ -60,7 +60,7 @@ class EmailField(NulFreeModel):
         ...,
         min_length=3,
         max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+$",
+        pattern=r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$",
         examples=["ada@example.com"],
     )
 
@@ -96,6 +96,13 @@ class AcceptedResponse(BaseModel):
     status: str = Field(
         "accepted",
         description="Always `accepted`, whether or not an e-mail was sent.",
+    )
+
+
+class TokenPreviewResponse(BaseModel):
+    valid: bool = Field(
+        ...,
+        description="`true` while the verification link can still be consumed.",
     )
 
 
@@ -321,6 +328,27 @@ async def verify_email(
             payload.display_name,
             payload.accept_terms,
         ),
+    )
+
+
+@router.post(
+    "/auth/verify-email/preview",
+    response_model=TokenPreviewResponse,
+    description=(
+        "Tell whether a verification secret can still be consumed, without "
+        "consuming it. Always 200; only the holder of the secret learns "
+        "anything."
+    ),
+    responses={**_UNAVAILABLE_REGISTRATION},
+)
+async def preview_verification(
+    payload: TokenBody,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> TokenPreviewResponse:
+    _require_registration(settings)
+    return TokenPreviewResponse(
+        valid=await accounts_service.verification_is_usable(session, payload.token)
     )
 
 

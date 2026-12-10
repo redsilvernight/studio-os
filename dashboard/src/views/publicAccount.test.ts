@@ -4,11 +4,12 @@ import type { StudioClient } from "../api";
 import type { AccountErrorKind } from "../publicAccountApi";
 import { ACCOUNT_MESSAGES, renderPublicAccount, setInvitedEmail, type PublicScreen, type TerminalKind } from "./publicAccount";
 
-const SECRET = "s3cr3t-verification-token-0123456789";
+const SECRET = `lien-${"a1b2".repeat(8)}`;
 
 interface Harness {
   root: HTMLElement;
   POST: ReturnType<typeof vi.fn>;
+  PREVIEW: ReturnType<typeof vi.fn>;
   screens: PublicScreen[];
   toLogin: ReturnType<typeof vi.fn>;
 }
@@ -17,14 +18,23 @@ function reply(status: number, error?: unknown) {
   return async () => ({ response: new Response(null, { status }), error });
 }
 
-function mount(screen: PublicScreen, post: (...args: unknown[]) => Promise<unknown> = reply(202)): Harness {
+const previewReply = (valid: boolean) => async () => ({ response: new Response(null, { status: 200 }), data: { valid } });
+
+function mount(
+  screen: PublicScreen,
+  post: (...args: unknown[]) => Promise<unknown> = reply(202),
+  preview: (...args: unknown[]) => Promise<unknown> = previewReply(true),
+): Harness {
   const root = document.createElement("div");
   document.body.replaceChildren(root);
   const POST = vi.fn(post);
+  const PREVIEW = vi.fn(preview);
   const screens: PublicScreen[] = [];
   const toLogin = vi.fn();
   const deps = {
-    client: { POST } as unknown as StudioClient,
+    client: {
+      POST: (path: string, init: unknown) => (path.endsWith("/verify-email/preview") ? PREVIEW(path, init) : POST(path, init)),
+    } as unknown as StudioClient,
     go: (next: PublicScreen) => {
       screens.push(next);
       renderPublicAccount(root, next, deps);
@@ -32,7 +42,7 @@ function mount(screen: PublicScreen, post: (...args: unknown[]) => Promise<unkno
     toLogin,
   };
   renderPublicAccount(root, screen, deps);
-  return { root, POST, screens, toLogin };
+  return { root, POST, PREVIEW, screens, toLogin };
 }
 
 function fill(root: HTMLElement, values: Record<string, string>): void {
@@ -62,6 +72,28 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("aperçu du lien de vérification", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("sends an already used or expired link straight to the failure screen", async () => {
+    const h = mount({ name: "verify", token: SECRET }, reply(202), previewReply(false));
+    await settle();
+    expect(h.screens).toEqual([{ name: "failure", kind: "invalid_or_expired_token", flow: "verify" }]);
+    expect(h.PREVIEW).toHaveBeenCalledWith("/api/v1/auth/verify-email/preview", { body: { token: SECRET } });
+  });
+
+  it("keeps the form when the link is usable or the check fails", async () => {
+    const usable = mount({ name: "verify", token: SECRET });
+    const broken = mount({ name: "verify", token: SECRET }, reply(202), async () => {
+      throw new Error("réseau");
+    });
+    await settle();
+    expect(usable.screens).toEqual([]);
+    expect(broken.screens).toEqual([]);
+    expect(screenOf(broken.root)).toBe("verify");
+  });
 });
 
 describe("conditions d'utilisation", () => {

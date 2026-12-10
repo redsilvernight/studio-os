@@ -27,6 +27,8 @@ export interface LoginOptions {
   onServerChange?: () => void;
   /** A5: show « Créer un compte » / « Mot de passe oublié ? ». */
   onAccountAction?: (action: "register" | "forgot" | "resend") => void;
+  /** Hosted inside another page (assistant): no second `main` nor `h1`. */
+  embedded?: boolean;
 }
 
 /** Fixed French messages (A5): the server's text is never shown. */
@@ -34,7 +36,7 @@ export const LOGIN_MESSAGES = {
   invalid:
     "Adresse ou mot de passe incorrect. Si vous venez de vous inscrire, ouvrez d'abord le lien reçu par e-mail. Vérifiez-les puis réessayez.",
   rateLimited: "Trop de tentatives depuis cette connexion. Patientez une minute puis réessayez.",
-  unreachable: "Serveur injoignable. Vérifiez votre connexion et l'adresse du serveur, puis réessayez.",
+  unreachable: "Serveur injoignable. Vérifiez votre connexion ou changez l'adresse du serveur, puis réessayez.",
   unreachableWeb: "Studi'OS est injoignable. Vérifiez votre connexion, puis réessayez.",
   failed: "Échec de la connexion. Réessayez dans quelques instants.",
   unexpected: "Réponse inattendue. Réessayez dans quelques instants.",
@@ -151,11 +153,12 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       : options.notice
         ? `<p class="state" role="status" data-testid="login-notice">${esc(options.notice)}</p>`
         : "";
+  const [frame, heading] = options.embedded === true ? ["div", "h2"] : ["main", "h1"];
   container.innerHTML = `
-    <main class="login-box">
+    <${frame} class="login-box">
       <p class="login-logo">Studi'OS</p>
       ${sessionCard}
-      <h1 class="account-title">Content de vous revoir</h1>
+      <${heading} class="account-title">Content de vous revoir</${heading}>
       <p class="meta">Connectez-vous pour retrouver vos projets et votre équipe IA.</p>
       <form id="login-form" novalidate>
         <label>Adresse e-mail
@@ -172,7 +175,7 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
       ${supportLinkHtml()}
       ${options.desktop ? serverLineHtml() : ""}
       ${loadUiMode() === "expert" ? deviceCodeHtml() : ""}
-    </main>
+    </${frame}>
   `;
 
   const form = container.querySelector<HTMLFormElement>("#login-form");

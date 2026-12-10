@@ -45,6 +45,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("POST", "/api/v1/auth/register"): "public",
     ("POST", "/api/v1/auth/resend-verification"): "public",
     ("POST", "/api/v1/auth/verify-email"): "public",
+    ("POST", "/api/v1/auth/verify-email/preview"): "public",
     ("POST", "/api/v1/auth/forgot-password"): "public",
     ("POST", "/api/v1/auth/reset-password"): "public",
     ("POST", "/api/v1/invitations/preview"): "public",

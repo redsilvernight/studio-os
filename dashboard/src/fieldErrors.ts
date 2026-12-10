@@ -29,5 +29,5 @@ export function showFieldErrors(form: HTMLFormElement, checks: FieldError[]): bo
 }
 
 export function emailProblem(email: string): string | null {
-  return /^[^@\s]+@[^@\s]+$/.test(email) && email.length <= 254 ? null : "Saisissez une adresse e-mail valide.";
+  return /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(email) && email.length <= 254 ? null : "Saisissez une adresse e-mail valide.";
 }
