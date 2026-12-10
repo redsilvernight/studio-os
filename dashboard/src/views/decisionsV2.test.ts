@@ -12,6 +12,7 @@ import {
   REVIEW_IMPACT,
   REVIEW_CHANNEL,
   DECISION_STATUS_LABEL,
+  DECISION_STATUS_TONE,
   PROPOSER_TYPE_LABEL,
   reviewQueueItemDetail,
   reviewCardKey,
@@ -488,7 +489,7 @@ describe("héros de la file", () => {
     expect(html).toContain("Fin du contenu.");
     expect(html).toContain("&lt;script&gt;interdit&lt;/script&gt;");
     expect(html).toContain('data-decision-accept="rw2"');
-    expect(html).toContain('data-decision-supersede="rw2"');
+    expect(html).toContain('data-decision-refuse="rw2"');
     expect(html).toContain("Refuser");
     expect(html).toContain(`href="#/projets/${P1}"`);
     expect(html).not.toContain("Contenu indisponible");
@@ -659,7 +660,8 @@ describe("decisionHtml", () => {
     const html = decisionHtml(decision("d1", "proposed"), true, true);
     expect(html).toContain('data-decision-accept="d1"');
     expect(html).toContain("Accepter");
-    expect(html).toContain('data-decision-supersede="d1"');
+    expect(html).toContain('data-decision-refuse="d1"');
+    expect(html).not.toContain("data-decision-supersede");
     expect(html).toContain("Refuser");
     expect(html).not.toContain("disabled");
   });
@@ -675,17 +677,29 @@ describe("decisionHtml", () => {
     const html = decisionHtml(decision("d2", "accepted"), true, true);
     expect(html).not.toContain("data-decision-accept");
     expect(html).toContain('data-decision-supersede="d2"');
+    expect(html).not.toContain("data-decision-refuse");
+  });
+
+  it("refused : terminal, tonalité danger, aucune action de transition", () => {
+    const html = decisionHtml(decision("d4", "refused"), true, true);
+    expect(html).toContain("Refusée");
+    expect(DECISION_STATUS_TONE.refused).toBe("danger");
+    expect(html).not.toContain("data-decision-accept");
+    expect(html).not.toContain("data-decision-refuse");
+    expect(html).not.toContain("data-decision-supersede");
   });
 
   it("superseded : terminal, aucune action de transition", () => {
     const html = decisionHtml(decision("d3", "superseded"), true, true);
     expect(html).not.toContain("data-decision-accept");
+    expect(html).not.toContain("data-decision-refuse");
     expect(html).not.toContain("data-decision-supersede");
   });
 
   it("non authed : aucune action de transition affichée", () => {
     const html = decisionHtml(decision("d1", "proposed"), false, false);
     expect(html).not.toContain("data-decision-accept");
+    expect(html).not.toContain("data-decision-refuse");
     expect(html).not.toContain("data-decision-supersede");
   });
 });
@@ -763,6 +777,11 @@ describe("historique : tri, filtre, pagination", () => {
     const html = decisionsHtml(list, true, true, undefined, undefined, { filter: "proposed", page: 1 });
     expect(html).toContain('data-decisions-filter="proposed"');
     expect(html).not.toContain('data-decisions-filter="superseded"');
+    expect(html).not.toContain('data-decisions-filter="refused"');
+    const withRefused = decisionsHtml([dated("c", "refused", 5), ...list], true, true, undefined, undefined, { filter: "refused", page: 1 });
+    expect(withRefused).toContain('data-decisions-filter="refused"');
+    expect(withRefused).toContain("Refusées");
+    expect((withRefused.match(/<li /g) ?? []).length).toBe(1);
     expect((html.match(/<li /g) ?? []).length).toBe(1);
     expect(html).not.toContain("Dernière décision");
   });
@@ -862,10 +881,10 @@ describe("confirmation sans saisie (refus, retouche)", () => {
     expect(confirmDialogBodyHtml({ effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
   });
 
-  it("refus décision : libellé Refuser, effet réel = statut Remplacée sans remplacement", () => {
-    expect(DECISION_STATUS_LABEL.superseded).toBe("Remplacée");
-    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée et passera au statut « Remplacée », sans décision de remplacement enregistrée.", confirmLabel: "Confirmer le refus" });
-    expect(html).toContain("Remplacée");
+  it("refus décision : libellé Refuser, effet réel = statut Refusée", () => {
+    expect(DECISION_STATUS_LABEL.refused).toBe("Refusée");
+    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).", confirmLabel: "Confirmer le refus" });
+    expect(html).toContain("Refusée");
     expect(html).not.toContain("<textarea");
   });
 });

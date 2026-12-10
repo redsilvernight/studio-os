@@ -15,7 +15,7 @@
  *     tri requested_at décroissant. Le héros promeut l'objet à décider le plus
  *     récent, quel que soit son type.
  *   - "Historique des décisions" : liste des décisions enregistrées
- *     (proposed/accepted/superseded) avec création en modale (POST /decisions
+ *     (proposed/accepted/superseded/refused) avec création en modale (POST /decisions
  *     + Idempotency-Key). La création ne demande aucun identifiant : projet et
  *     tâche se choisissent dans des sélecteurs avec recherche, le proposant
  *     est l'utilisateur courant.
@@ -24,10 +24,9 @@
  * une retouche » (travail IA) passent par une modale de confirmation
  * accessible (ds, focus piégé, Échap = annuler) qui annonce l'effet réel —
  * jamais de popup native, et aucun champ motif : ni
- * POST /decisions/{id}/supersede ni PATCH /ai-work/{id} n'en prévoient, et
- * aucun statut « Refusée » n'existe côté serveur (seuls
- * proposed/accepted/superseded) ; le refus reste enregistré comme
- * « Remplacée ».
+ * POST /decisions/{id}/refuse ni PATCH /ai-work/{id} n'en prévoient ;
+ * le refus d'une proposition passe au statut terminal « Refusée »
+ * (distinct de « Remplacée »).
  *
  * Liens vers Agents (#/equipe-ia/<id>), Tâches (#/taches/<id>), Projets
  * (#/projets/<id>) et Roadmap quand les IDs sont fiables. Aucun bouton
@@ -95,12 +94,14 @@ export const DECISION_STATUS_LABEL: Record<string, string> = {
   proposed: "Proposée",
   accepted: "Acceptée",
   superseded: "Remplacée",
+  refused: "Refusée",
 };
 
 export const DECISION_STATUS_TONE: Record<string, "neutral" | "info" | "warning" | "success" | "danger"> = {
   proposed: "info",
   accepted: "success",
   superseded: "warning",
+  refused: "danger",
 };
 
 export const PROPOSER_TYPE_LABEL: Record<string, string> = {
@@ -300,7 +301,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
       const allowed = authed && isAdmin;
       return [
         { label: "Accepter", element: "button", attribute: `data-decision-accept="${esc(item.id)}"`, variant: "primary", disabled: !allowed },
-        { label: "Refuser", element: "button", attribute: `data-decision-supersede="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
+        { label: "Refuser", element: "button", attribute: `data-decision-refuse="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
       ];
     }
     case "roadmap_proposal": {
@@ -548,6 +549,15 @@ async function acceptDecision(client: StudioClient, decisionId: string): Promise
   throw new ApiError(parseErrorBody(result.response.status, result.error));
 }
 
+/** Refuse une proposition (transition proposed -> refused, admin uniquement). */
+async function refuseDecision(client: StudioClient, decisionId: string): Promise<Decision> {
+  const result = await client.POST("/api/v1/decisions/{decision_id}/refuse", {
+    params: { path: { decision_id: decisionId } },
+  });
+  if (result.response.ok && result.data !== undefined) return result.data;
+  throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
 /** Supersede une décision (transition, admin uniquement — DEC-0098). */
 async function supersedeDecision(client: StudioClient, decisionId: string, replacementId?: string): Promise<Decision> {
   const result = await client.POST("/api/v1/decisions/{decision_id}/supersede", {
@@ -560,12 +570,14 @@ async function supersedeDecision(client: StudioClient, decisionId: string, repla
 
 /** Statuts depuis lesquels chaque transition est autorisée (miroir du service). */
 const ACCEPTABLE_FROM = new Set(["proposed"]);
-const SUPERSEDABLE_FROM = new Set(["proposed", "accepted"]);
+const REFUSABLE_FROM = new Set(["proposed"]);
+const SUPERSEDABLE_FROM = new Set(["accepted"]);
 
 function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
   const canAccept = ACCEPTABLE_FROM.has(decision.status);
+  const canRefuse = REFUSABLE_FROM.has(decision.status);
   const canSupersede = SUPERSEDABLE_FROM.has(decision.status);
-  if (!canAccept && !canSupersede) return "";
+  if (!canAccept && !canRefuse && !canSupersede) return "";
   const disabled = isAdmin ? "" : " disabled";
   const hint = isAdmin
     ? ""
@@ -575,8 +587,11 @@ function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
     (canAccept
       ? `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-decision-accept="${esc(decision.id)}"${disabled}>Accepter</button>`
       : "") +
+    (canRefuse
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-refuse="${esc(decision.id)}"${disabled}>Refuser</button>`
+      : "") +
     (canSupersede
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}" data-decision-current="${esc(decision.status)}"${disabled}>${decision.status === "proposed" ? "Refuser" : "Remplacer"}</button>`
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}"${disabled}>Remplacer</button>`
       : "") +
     hint +
     `</div>`
@@ -719,13 +734,14 @@ export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boole
 }
 
 /** Filtre d'état de l'historique : un statut, ou tout. */
-export type DecisionFilter = "all" | "proposed" | "accepted" | "superseded";
+export type DecisionFilter = "all" | "proposed" | "accepted" | "superseded" | "refused";
 
 export const DECISION_FILTERS: ReadonlyArray<{ id: DecisionFilter; label: string }> = [
   { id: "all", label: "Toutes" },
   { id: "proposed", label: UI_LABEL.pending },
   { id: "accepted", label: "Acceptées" },
   { id: "superseded", label: "Remplacées" },
+  { id: "refused", label: "Refusées" },
 ];
 
 export const DECISIONS_PAGE_SIZE = 6;
@@ -1127,7 +1143,7 @@ function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: Decisions
 }
 
 /**
- * Accept/supersede buttons appear both on Review Queue `decision_proposal`
+ * Accept/refuse/supersede buttons appear both on Review Queue `decision_proposal`
  * items and on the Decisions list itself (DEC-0098) — one handler, bound in
  * both panels, that resolves the transition then refreshes both (a
  * transition always changes whether the Decision still belongs in the
@@ -1140,13 +1156,13 @@ function bindDecisionTransitionButtons(
   isAdmin: boolean,
 ): void {
   const buttons = panel.querySelectorAll<HTMLButtonElement>(
-    "[data-decision-accept], [data-decision-supersede]",
+    "[data-decision-accept], [data-decision-refuse], [data-decision-supersede]",
   );
   buttons.forEach((button) => {
     button.addEventListener("click", () => {
-      const id = button.dataset.decisionAccept ?? button.dataset.decisionSupersede ?? "";
+      const id = button.dataset.decisionAccept ?? button.dataset.decisionRefuse ?? button.dataset.decisionSupersede ?? "";
       const isAccept = button.dataset.decisionAccept !== undefined;
-      if (!isAccept && button.dataset.decisionCurrent === "accepted") {
+      if (button.dataset.decisionSupersede !== undefined) {
         openReplacementDialog(root, ctx, isAdmin, id, button);
         return;
       }
@@ -1155,11 +1171,11 @@ function bindDecisionTransitionButtons(
           id: "decision-refuse-modal",
           title: "Refuser la proposition",
           body: {
-            effect: "La proposition sera écartée et passera au statut « Remplacée », sans décision de remplacement enregistrée.",
+            effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).",
             confirmLabel: "Confirmer le refus",
           },
         }, async () => {
-          await supersedeDecision(ctx.client, id);
+          await refuseDecision(ctx.client, id);
           dsNotify("Décision refusée.", "success");
           await refreshDecisionsAndReview(root, ctx, isAdmin);
         });
@@ -1191,7 +1207,7 @@ function bindDecisionTransitionButtons(
  * Refus d'une décision proposée et retouche d'un travail IA : confirmation
  * explicite dans une modale accessible (ds, focus piégé, Échap = annuler) —
  * jamais de popup native. Le texte annonce l'effet réel de la transition.
- * Aucun champ motif : aucun endpoint n'en prévoit (ni `supersede`, ni
+ * Aucun champ motif : aucun endpoint n'en prévoit (ni `refuse`, ni
  * `PATCH /ai-work`), et rien n'est inventé côté API.
  */
 export interface ConfirmDialogBody {

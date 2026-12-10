@@ -101,6 +101,10 @@ PROBES: dict[str, tuple[Probe, ...]] = {
         Probe({"decision_id": "{decision}"}, "role"),
         Probe({"decision_id": _UNKNOWN}, "role"),
     ),
+    "studio_refuse_decision": (
+        Probe({"decision_id": "{decision}"}, "role"),
+        Probe({"decision_id": _UNKNOWN}, "role"),
+    ),
     "studio_supersede_decision": (
         Probe({"decision_id": "{decision}"}, "role"),
         Probe({"decision_id": _UNKNOWN}, "role"),

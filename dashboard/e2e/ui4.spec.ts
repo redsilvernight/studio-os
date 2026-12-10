@@ -360,7 +360,7 @@ test.describe("UI-4 projets et workspace", () => {
     // `proposed` (accepter, remplacer) sont proposées ; pour un non-admin
     // elles restent visibles mais désactivées, avec la raison affichée.
     const accept = view.locator("[data-decision-accept]");
-    const supersede = view.locator("[data-decision-supersede]");
+    const supersede = view.locator("[data-decision-refuse]");
     await expect(accept).toHaveCount(1);
     await expect(supersede).toHaveCount(1);
     await expect(accept).toHaveText("Accepter");

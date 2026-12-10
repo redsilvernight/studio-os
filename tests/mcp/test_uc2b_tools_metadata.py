@@ -68,6 +68,7 @@ WRITE_TOOLS = {
     "studio_release_resource",
     "studio_add_decision",
     "studio_accept_decision",
+    "studio_refuse_decision",
     "studio_supersede_decision",
     "studio_vault_write",
     "studio_start_work",

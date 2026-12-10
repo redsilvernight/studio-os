@@ -35,6 +35,7 @@ from studio_mcp.tools.decisions import (
     studio_accept_decision,
     studio_add_decision,
     studio_get_decisions,
+    studio_refuse_decision,
     studio_supersede_decision,
 )
 from studio_mcp.tools.discovery import studio_discover_capabilities
@@ -271,6 +272,15 @@ def create_server() -> MCPServer:
             "Accept a proposed Decision (proposed -> accepted). Admin role only. Not a "
             "creation: no idempotency_key — retrying an already-accepted decision fails "
             "with invalid_decision_transition."
+        ),
+    )
+    server.add_tool(
+        studio_refuse_decision,
+        name="studio_refuse_decision",
+        description=(
+            "Refuse a proposed Decision (proposed -> refused, terminal). Admin role only. "
+            "Not a creation: no idempotency_key — retrying an already-refused decision "
+            "fails with invalid_decision_transition."
         ),
     )
     server.add_tool(

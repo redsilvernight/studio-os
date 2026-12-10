@@ -129,6 +129,22 @@ async def studio_accept_decision(decision_id: str, ctx: Context) -> dict[str, An
     return await run_tool(ctx, _handler)
 
 
+async def studio_refuse_decision(decision_id: str, ctx: Context) -> dict[str, Any]:
+    """Refuse a proposed Decision (`proposed` -> `refused`, terminal). Admin
+    role only. Not a creation: no `idempotency_key` — retrying after success
+    fails the same way a second HTTP refuse would
+    (`invalid_decision_transition`)."""
+
+    async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
+        parsed = parse_uuid(decision_id, "decision_id")
+        if isinstance(parsed, dict):
+            return parsed
+        decision = await decisions_service.refuse_decision(session, principal, parsed)
+        return _compact_decision(decision)
+
+    return await run_tool(ctx, _handler)
+
+
 async def studio_supersede_decision(
     decision_id: str, ctx: Context, superseded_by: str | None = None
 ) -> dict[str, Any]:
