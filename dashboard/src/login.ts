@@ -10,7 +10,7 @@ import { acceptTokens, persistentSessionAvailable, type TokenBody } from "./pers
 import { joinUrl } from "./config";
 import { getPlatform } from "./platform";
 import { esc } from "./ui";
-import { emailProblem, showFieldErrors } from "./fieldErrors";
+import { existingEmailProblem, showFieldErrors } from "./fieldErrors";
 import { originRefusalMessage } from "./originRefusal";
 import { setToken } from "./auth";
 import { loadUiMode } from "./uiMode";
@@ -238,7 +238,7 @@ export function renderLogin(container: HTMLElement, onLogin: () => void, options
     const email = emailInput?.value.trim() ?? "";
     const password = passwordInput?.value ?? "";
     const invalid = showFieldErrors(form, [
-      ["email", emailProblem(email)],
+      ["email", existingEmailProblem(email)],
       ["password", password === "" ? "Saisissez votre mot de passe." : null],
     ]);
     if (invalid) return;
