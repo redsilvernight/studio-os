@@ -176,6 +176,49 @@ async def test_superseded_decision_is_terminal(
     assert supersede_again.json()["detail"]["error_code"] == "invalid_decision_transition"
 
 
+async def test_refuse_decision_from_proposed_is_terminal(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    admin_auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    machine_model, _ = machine
+    decision = await _create_decision(client, auth_headers, project, machine_model.id)
+
+    response = await client.post(
+        f"/api/v1/decisions/{decision['id']}/refuse", headers=admin_auth_headers
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "refused"
+
+    for action in ("accept", "supersede", "refuse"):
+        again = await client.post(
+            f"/api/v1/decisions/{decision['id']}/{action}", headers=admin_auth_headers
+        )
+        assert again.status_code == 409
+        assert again.json()["detail"]["error_code"] == "invalid_decision_transition"
+
+
+async def test_refuse_accepted_decision_is_rejected_and_needs_admin(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    admin_auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    machine_model, _ = machine
+    decision = await _create_decision(client, auth_headers, project, machine_model.id)
+    denied = await client.post(f"/api/v1/decisions/{decision['id']}/refuse", headers=auth_headers)
+    assert denied.status_code == 403
+
+    await client.post(f"/api/v1/decisions/{decision['id']}/accept", headers=admin_auth_headers)
+    response = await client.post(
+        f"/api/v1/decisions/{decision['id']}/refuse", headers=admin_auth_headers
+    )
+    assert response.status_code == 409
+
+
 async def test_accept_global_decision_without_project_commits_without_an_event(
     client: AsyncClient,
     auth_headers: dict[str, str],

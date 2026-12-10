@@ -62,31 +62,47 @@ async def emit(
 ) -> CoordinationEmitted:
     ensure_can_write(principal, "coordination")
 
-    emitter = await session.get(WorkSessionModel, body.from_session_id)
-    if emitter is None or emitter.ended_at is not None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail={
-                "error_code": "session_not_found",
-                "message": "unknown or ended emitting session",
-            },
-        )
-    emitter_task = await tasks_service.read_task(session, principal, emitter.task_id)
-    if emitter_task is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "not_found", "message": "task not found"},
-        )
-    ensure_machine_owned(principal, emitter.machine_id, "session", "coordinate")
-    project_id = emitter_task.project_id
+    emitter: WorkSessionModel | None = None
+    if body.from_session_id is None:
+        # Human emission (dashboard, no work session): attributed to the user.
+        if not principal.human_authenticated:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                detail={"error_code": "emit_requires_session_or_user"},
+            )
+        anchor = await tasks_service.read_task(session, principal, body.task_id)
+        if anchor is None:
+            raise _invalid("target task must exist")
+        project_id = anchor.project_id
+        emitter_key = {"from_user_id": str(principal.user.id)}
+    else:
+        emitter = await session.get(WorkSessionModel, body.from_session_id)
+        if emitter is None or emitter.ended_at is not None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                detail={
+                    "error_code": "session_not_found",
+                    "message": "unknown or ended emitting session",
+                },
+            )
+        emitter_task = await tasks_service.read_task(session, principal, emitter.task_id)
+        if emitter_task is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                detail={"error_code": "not_found", "message": "task not found"},
+            )
+        ensure_machine_owned(principal, emitter.machine_id, "session", "coordinate")
+        project_id = emitter_task.project_id
+        emitter_key = {"from_session_id": str(emitter.id)}
 
     if body.event_id is not None:
         existing = await session.get(EventModel, body.event_id)
         if existing is not None:
+            ((key, value),) = emitter_key.items()
             if (
                 not existing.event_type.startswith(COORDINATION_EVENT_PREFIX)
                 or existing.project_id != project_id
-                or (existing.payload or {}).get("from_session_id") != str(emitter.id)
+                or (existing.payload or {}).get(key) != value
             ):
                 raise HTTPException(
                     status.HTTP_409_CONFLICT,
@@ -139,21 +155,23 @@ async def emit(
         ):
             raise _invalid("in_reply_to must be a coordination signal of the same project")
 
-    await session.refresh(emitter, with_for_update=True)
-    if emitter.ended_at is not None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail={
-                "error_code": "session_not_found",
-                "message": "unknown or ended emitting session",
-            },
-        )
+    if emitter is not None:
+        await session.refresh(emitter, with_for_update=True)
+        if emitter.ended_at is not None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                detail={
+                    "error_code": "session_not_found",
+                    "message": "unknown or ended emitting session",
+                },
+            )
+    ((limit_key, limit_value),) = emitter_key.items()
     sent = await session.scalar(
         select(func.count())
         .select_from(EventModel)
         .where(
             EventModel.event_type.like(f"{COORDINATION_EVENT_PREFIX}%"),
-            EventModel.payload["from_session_id"].astext == str(emitter.id),
+            EventModel.payload[limit_key].astext == limit_value,
         )
     )
     if (sent or 0) >= COORDINATION_SESSION_LIMIT:
@@ -166,14 +184,16 @@ async def emit(
         )
 
     machine = principal.machine
-    if emitter.agent_id is not None:
+    if emitter is None:
+        actor_type, actor_id = "user", principal.user.id
+    elif emitter.agent_id is not None:
         actor_type, actor_id = "agent", emitter.agent_id
     else:
         actor_type, actor_id = "system", machine.id
     payload: dict[str, object] = {
         "intent": body.intent,
         "task_id": str(target.id),
-        "from_session_id": str(emitter.id),
+        **emitter_key,
         "text": body.text,
         "refs": {
             "task_ids": [str(t) for t in refs.task_ids],
@@ -200,7 +220,8 @@ async def emit(
             payload=payload,
         ),
     )
-    await sessions_service.touch_session(session, emitter.id)
+    if emitter is not None:
+        await sessions_service.touch_session(session, emitter.id)
     return _emitted(event)
 
 

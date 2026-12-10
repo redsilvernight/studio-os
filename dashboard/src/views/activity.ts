@@ -80,6 +80,7 @@ const EVENT_LABEL: Record<string, string> = {
   "decision.created": "Décision créée",
   "decision.accepted": "Décision acceptée",
   "decision.superseded": "Décision remplacée",
+  "decision.refused": "Décision refusée",
   "library.version.created": "Version de savoir-faire créée",
   "library.version.activated": "Version de savoir-faire activée",
   "library.resource.deprecated": "Ressource de savoir-faire dépréciée",

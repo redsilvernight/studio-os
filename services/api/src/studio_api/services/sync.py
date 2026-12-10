@@ -59,6 +59,7 @@ _DECISION_EVENT_TYPES = frozenset(
         "decision.created",
         "decision.accepted",
         "decision.superseded",
+        "decision.refused",
     }
 )
 _COORDINATION_PREFIX = "coordination."

@@ -546,7 +546,7 @@ async def _select_decisions(
     rows = [
         d
         for d in await decisions_service.list_decisions(session, principal, project_id=project_id)
-        if d.status != "superseded"
+        if d.status not in ("superseded", "refused")
     ]
     terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
     weights = _decision_term_weights(rows)

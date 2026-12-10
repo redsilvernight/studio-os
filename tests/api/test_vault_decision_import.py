@@ -143,6 +143,11 @@ def test_server_only_keeps_number_and_project_scope() -> None:
     assert plan.max_number == 191
 
 
+def test_refused_server_decision_is_archived_not_reproposed() -> None:
+    plan = imp.plan_import([], [_dec("DEC-0192", "Refusee", origin="server", status="refused")])
+    assert plan.notes[0].status is VaultNoteStatus.ARCHIVED
+
+
 def test_url_password_is_dropped_not_the_note() -> None:
     body = "DSN `postgresql+asyncpg://studio:studio@localhost:5432/db` de test."
     plan = imp.plan_import([_dec("DEC-0010", "Tests", origin="file", body=body)], [])

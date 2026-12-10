@@ -192,7 +192,7 @@ function visibleText(html: string): string {
 
 function decision(
   id = "d1",
-  status: "proposed" | "accepted" | "superseded" = "proposed",
+  status: Decision["status"] = "proposed",
   projectId: string | null = P1,
   taskId: string | null = T1,
 ): Decision {

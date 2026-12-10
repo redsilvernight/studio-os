@@ -125,6 +125,28 @@ async def accept_decision(
 
 
 @router.post(
+    "/{decision_id}/refuse",
+    response_model=Decision,
+    description=(
+        "Refuse a proposed Decision (`proposed` -> `refused`, terminal). Admin "
+        "role only. State transition, not a creation: no `Idempotency-Key` — "
+        "retrying after success answers `409 invalid_decision_transition`."
+    ),
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_DECISION_TRANSITION,
+    },
+)
+async def refuse_decision(
+    decision_id: UUID, session: DbSession, principal: CurrentPrincipal
+) -> Decision:
+    decision = await decisions_service.refuse_decision(session, principal, decision_id)
+    return Decision.model_validate(decision)
+
+
+@router.post(
     "/{decision_id}/supersede",
     response_model=Decision,
     description=(
