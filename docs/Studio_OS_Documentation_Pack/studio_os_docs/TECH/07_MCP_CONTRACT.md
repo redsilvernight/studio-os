@@ -33,6 +33,7 @@ studio_release_resource
 studio_get_decisions
 studio_add_decision
 studio_accept_decision
+studio_refuse_decision
 studio_supersede_decision
 studio_get_recent_changes
 studio_get_sessions

@@ -33,10 +33,10 @@ async function fixture(page: Page, hash: string, role = "admin", coordination = 
     }
     if (path.endsWith("/review-queue")) return json({ generated_at: "2026-10-20T10:00:00Z", items: proposed.status === "proposed" ? [{ kind: "decision_proposal", id: proposed.id, readable_id: proposed.readable_id, project_id: projectId, task_id: proposed.task_id, title: proposed.title, proposed_by_type: "user", requested_at: proposed.created_at }] : [] });
     if (path.endsWith("/decisions")) return json(decisions);
-    if (/\/decisions\/[^/]+\/(accept|supersede)$/.test(path)) {
+    if (/\/decisions\/[^/]+\/(accept|refuse|supersede)$/.test(path)) {
       writes.push({ path, body: request.postData() ? request.postDataJSON() : null });
       const item = decisions.find((decision) => path.includes(`/${decision.id}/`))!;
-      item.status = path.endsWith("/accept") ? "accepted" : "superseded";
+      item.status = path.endsWith("/accept") ? "accepted" : path.endsWith("/refuse") ? "refused" : "superseded";
       return json(item);
     }
     if (path.endsWith(`/projects/${projectId}/state`)) return json({ project_id: projectId, active_tasks: [], active_claims: [], recent_events: [], active_sessions: [] });
@@ -113,10 +113,10 @@ test("décision complète : refuser une proposition (confirmée) et lier un remp
   await expect(page.locator(".review-hero h2")).toHaveText("Une proposition précise");
   await expect(page.locator(".review-hero .decision-item-body")).toContainText("Fin de la décision.");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeEnabled();
-  await page.locator(".review-hero [data-decision-supersede]").click();
+  await page.locator(".review-hero [data-decision-refuse]").click();
   await page.getByRole("button", { name: "Confirmer le refus" }).click();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toEqual({ path: "/api/v1/decisions/d-proposed/supersede", body: null });
+  expect(writes[0]).toEqual({ path: "/api/v1/decisions/d-proposed/refuse", body: null });
   await page.getByRole("tab", { name: "Historique des décisions" }).click();
   await page.locator('[data-decision-supersede="d-accepted"]').click();
   await expect(page.locator("#replace-decision-modal")).toBeVisible();
@@ -129,6 +129,6 @@ test("décision complète : refuser une proposition (confirmée) et lier un remp
 test("décisions : droits développeur conservés sur toutes les actions", async ({ page }) => {
   await fixture(page, "#/a-valider", "developer");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeDisabled();
-  await expect(page.locator(".review-hero [data-decision-supersede]")).toBeDisabled();
+  await expect(page.locator(".review-hero [data-decision-refuse]")).toBeDisabled();
   await expect(page.locator(".review-hero")).toContainText("Réservé au rôle admin");
 });
