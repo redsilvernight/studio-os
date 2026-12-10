@@ -184,6 +184,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/verify-email/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Verification
+         * @description Tell whether a verification secret can still be consumed, without consuming it. Always 200; only the holder of the secret learns anything.
+         */
+        post: operations["preview_verification_api_v1_auth_verify_email_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -10813,6 +10833,11 @@ export interface components {
             /** Events */
             events: components["schemas"]["EventEnvelope"][];
         };
+        /** TokenBody */
+        TokenBody: {
+            /** Token */
+            token: string;
+        };
         /**
          * TokenMeasurement
          * @description Token count. The unit is fixed by the field it lives in, so a token
@@ -10829,6 +10854,14 @@ export interface components {
              * @constant
              */
             unit: "tokens";
+        };
+        /** TokenPreviewResponse */
+        TokenPreviewResponse: {
+            /**
+             * Valid
+             * @description `true` while the verification link can still be consumed.
+             */
+            valid: boolean;
         };
         /** TokenRequest */
         TokenRequest: {
@@ -12769,6 +12802,46 @@ export interface operations {
             };
             /** @description `idempotency_key_payload_mismatch`: same secret, different body. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_verification_api_v1_auth_verify_email_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPreviewResponse"];
+                };
+            };
+            /** @description `registration_unavailable`: public registration is closed. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

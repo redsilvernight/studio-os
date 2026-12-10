@@ -251,6 +251,38 @@ def test_startup_refuses_inconsistent_email_settings() -> None:
 # --- Registration and verification ------------------------------------------
 
 
+@pytest.mark.parametrize("email", ["a@b", "a@.com", "a@b.", "a@b..c", "a b@c.d", "@c.d"])
+async def test_register_refuses_a_malformed_address(
+    client: AsyncClient, open_instance: Settings, outbox: Outbox, email: str
+) -> None:
+    status_code, _ = await _register(client, email)
+    assert status_code == 422
+    assert outbox.messages == []
+
+
+async def test_preview_tells_whether_the_link_is_still_usable_without_consuming_it(
+    client: AsyncClient, open_instance: Settings, outbox: Outbox
+) -> None:
+    email = _email()
+    await _register(client, email)
+    secret = outbox.last_secret(email)
+
+    async def preview(token: str) -> tuple[int, object]:
+        response = await client.post("/api/v1/auth/verify-email/preview", json={"token": token})
+        return response.status_code, response.json()
+
+    assert await preview(secret) == (200, {"valid": True})
+    assert await preview(secret) == (200, {"valid": True})
+    assert await preview("y" * 43) == (200, {"valid": False})
+    assert (await _verify(client, secret))[0] == 200
+    assert await preview(secret) == (200, {"valid": False})
+
+
+async def test_preview_is_unavailable_when_registration_is_closed(client: AsyncClient) -> None:
+    response = await client.post("/api/v1/auth/verify-email/preview", json={"token": "x" * 43})
+    assert response.status_code == 404
+
+
 async def test_register_verify_then_login(
     client: AsyncClient, db_session: AsyncSession, open_instance: Settings, outbox: Outbox
 ) -> None:

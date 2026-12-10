@@ -102,6 +102,17 @@ export function verifyEmail(
   return settle(() => client.POST("/api/v1/auth/verify-email", { body: input }));
 }
 
+/** « invalid » seulement sur réponse claire ; tout doute laisse le formulaire. */
+export async function previewVerification(client: StudioClient, token: string): Promise<"valid" | "invalid" | "unknown"> {
+  try {
+    const { data, response } = await client.POST("/api/v1/auth/verify-email/preview", { body: { token } });
+    if (!response.ok || typeof data?.valid !== "boolean") return "unknown";
+    return data.valid ? "valid" : "invalid";
+  } catch {
+    return "unknown";
+  }
+}
+
 export function resetPassword(client: StudioClient, input: { token: string; new_password: string }): Promise<AccountOutcome> {
   return settle(() => client.POST("/api/v1/auth/reset-password", { body: input }));
 }

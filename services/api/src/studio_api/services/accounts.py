@@ -227,6 +227,22 @@ async def resend_verification(
     return await _send_verification(session, settings, user)
 
 
+async def verification_is_usable(session: AsyncSession, secret: str) -> bool:
+    result = await session.execute(
+        select(AccountTokenModel.id)
+        .join(UserModel, UserModel.id == AccountTokenModel.user_id)
+        .where(
+            AccountTokenModel.token_hash == hash_token(secret),
+            AccountTokenModel.purpose == AccountTokenPurpose.EMAIL_VERIFICATION,
+            AccountTokenModel.consumed_at.is_(None),
+            AccountTokenModel.expires_at > datetime.now(UTC),
+            UserModel.disabled_at.is_(None),
+            UserModel.email_verified_at.is_(None),
+        )
+    )
+    return result.first() is not None
+
+
 async def verify_email(
     session: AsyncSession,
     secret: str,

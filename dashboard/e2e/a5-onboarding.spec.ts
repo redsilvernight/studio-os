@@ -11,7 +11,7 @@ import { expect, test, type Page, type Request, type Route } from "@playwright/t
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const USER = "aaaaaaaa-0000-4111-8111-00000000a5a5";
 const P1 = "11111111-2222-4333-8444-5555555555a5";
-const SECRET = "A5-verification-secret-0123456789abcdef";
+const SECRET = `lien-${"a1b2".repeat(8)}`;
 const PASSWORD = "correct horse battery";
 
 const b64url = (value: string): string => Buffer.from(value).toString("base64url");
@@ -31,6 +31,7 @@ const PROJECT = {
 interface Stub {
   registration: "open" | "closed";
   verifyStatus: number;
+  previewValid?: boolean;
   forgotStatus: number;
   loginStatus: number;
   projects: unknown[];
@@ -59,6 +60,7 @@ function apiStub(stub: Stub) {
     if (url.endsWith("/api/v1/auth/register") || url.endsWith("/api/v1/auth/resend-verification")) {
       return stub.registration === "open" ? json(202, { status: "accepted" }) : json(404, coded("registration_unavailable"));
     }
+    if (url.endsWith("/api/v1/auth/verify-email/preview")) return json(200, { valid: stub.previewValid ?? stub.verifyStatus === 200 });
     if (url.endsWith("/api/v1/auth/verify-email")) {
       return stub.verifyStatus === 200 ? json(200, { status: "verified" }) : json(stub.verifyStatus, coded("invalid_or_expired_token"));
     }
@@ -200,6 +202,33 @@ test.describe("A5 onboarding Web", () => {
     expect(seen.fatal).toEqual([]);
   });
 
+  test("retour du navigateur : de « Mot de passe oublié » à la connexion, sans quitter l'application", async ({ page }) => {
+    await page.route("**/api/**", apiStub(newStub()));
+    await page.goto("/");
+    await page.locator("a[data-account-action=forgot]").click();
+    await expect(screen(page, "forgot")).toBeVisible();
+    await page.goBack();
+    await expect(page.locator("#login-form")).toBeVisible();
+    await expect(page.locator("h1")).toHaveCount(1);
+    await page.goForward();
+    await expect(screen(page, "forgot")).toBeVisible();
+  });
+
+  test("#/inscription en étant connecté : retour à l'accueil, pas de page introuvable", async ({ page }) => {
+    await page.route("**/healthz", (route) => route.fulfill({ status: 200, json: { status: "ok" } }));
+    await page.route("**/api/**", apiStub(newStub({ projects: [PROJECT] })));
+    await page.goto("/");
+    await page.fill("#login-email", "ada@example.test");
+    await page.fill("#login-password", PASSWORD);
+    await page.locator("#login-form button[type=submit]").click();
+    await expect(page.locator("#view")).toContainText("Jeu Phare");
+    await page.evaluate(() => {
+      location.hash = "#/inscription";
+    });
+    await expect(page.locator("body")).not.toContainText("Cette page n'existe pas");
+    expect(new URL(page.url()).hash).toBe("#/");
+  });
+
   test("lien sans secret puis lien expiré : écran dédié et nouveau lien", async ({ page }) => {
     const seen = watch(page);
     const stub = newStub({ verifyStatus: 400 });
@@ -210,6 +239,11 @@ test.describe("A5 onboarding Web", () => {
     await submitAccountForm(page);
     await expect(screen(page, "resend")).toBeVisible();
 
+    await page.goto(`/verify-email#token=${SECRET}`);
+    await expect(screen(page, "failure-invalid_or_expired_token")).toBeVisible();
+    expect(stub.requests.some((r) => r.url().endsWith("/api/v1/auth/verify-email"))).toBe(false);
+
+    stub.previewValid = true;
     await page.goto(`/verify-email#token=${SECRET}`);
     await page.fill("input[name=display_name]", "Ada");
     await page.fill("input[name=password]", PASSWORD);

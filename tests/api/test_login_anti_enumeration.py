@@ -102,6 +102,9 @@ def test_no_public_route_can_reveal_a_duplicate() -> None:
         ("POST", "/api/v1/auth/register"),
         ("POST", "/api/v1/auth/resend-verification"),
         ("POST", "/api/v1/auth/verify-email"),
+        # Non-consuming, takes only a verification secret: answers whether the
+        # link the caller holds is still usable, never anything about an address.
+        ("POST", "/api/v1/auth/verify-email/preview"),
         ("POST", "/api/v1/auth/forgot-password"),
         ("POST", "/api/v1/auth/reset-password"),
         # Non-consuming, takes only an invitation secret: it names the studio

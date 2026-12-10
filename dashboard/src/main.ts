@@ -263,6 +263,7 @@ async function renderRoute(
 async function render(): Promise<void> {
   const my = renderGuard.next();
   // Ancienne adresse (lien partagé, favori) : réécrite sans entrée d'historique.
+  if (publicHashScreen(location.hash) !== null) history.replaceState(null, "", "#/");
   const canonical = canonicalHash(location.hash);
   if (canonical !== location.hash && parseRoute(location.hash).name !== "notFound") history.replaceState(null, "", canonical);
   const route = parseRoute(location.hash);
@@ -793,6 +794,7 @@ function mountLogin(notice?: string, sessionEnded = false): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   setInvitedEmail(null);
+  publicShown = false;
   app.innerHTML = loginOverlayHtml();
   bindShortcut();
   renderLogin(
@@ -815,7 +817,7 @@ function mountLogin(notice?: string, sessionEnded = false): void {
       onServerChange: () => void mountLogin(),
       onAccountAction: (action) => {
         pendingInvitationHash = parseRoute(location.hash).name === "invitationAccept" ? location.hash : null;
-        history.replaceState(null, "", PUBLIC_HASH[action]);
+        history.pushState(null, "", PUBLIC_HASH[action]);
         mountPublic({ name: action });
       },
     },
@@ -861,9 +863,12 @@ async function announceInvitation(app: HTMLElement): Promise<void> {
 }
 
 /** A5 : écrans publics (inscription, vérification, récupération), sans token. */
+let publicShown = false;
+
 function mountPublic(screen: PublicScreen): void {
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
+  publicShown = true;
   renderPublicAccount(app, screen, {
     client: createApiClient(resolveApiUrl(apiBaseUrl())),
     go: mountPublic,
@@ -894,6 +899,13 @@ function publicEntry(): PublicScreen | null {
 }
 
 function start(): void {
+  // Retour/avance du navigateur entre la connexion et les écrans publics.
+  window.addEventListener("hashchange", () => {
+    if (hasToken() || !publicShown && publicHashScreen(location.hash) === null) return;
+    const screen = publicHashScreen(location.hash);
+    if (screen !== null) mountPublic({ name: screen });
+    else mountLogin();
+  });
   const entry = publicEntry();
   if (entry !== null) {
     mountPublic(entry);

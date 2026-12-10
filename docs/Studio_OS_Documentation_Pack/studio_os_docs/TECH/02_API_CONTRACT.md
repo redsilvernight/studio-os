@@ -202,6 +202,14 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   `pending` devient `active` et ses autres liens de verification expirent.
   Secret inconnu, expire, deja consomme ou compte non `pending` :
   `400 invalid_or_expired_token`.
+- POST /auth/verify-email/preview — body `token` ; `200 {"valid": bool}`,
+  toujours 200 : `true` seulement si le secret est connu, non consomme,
+  non expire et le compte encore `pending`. Ne consomme rien ; meme 404
+  `registration_unavailable` que `register` quand l'inscription est fermee.
+  Sert a afficher « lien deja utilise » avant la saisie du mot de passe.
+- Adresse e-mail (`register`, `resend-verification`, `forgot-password`) : un
+  domaine contenant au moins un point, sans etiquette vide (`a@b`, `a@b.`,
+  `a@.com` refuses en 422).
 - POST /auth/forgot-password — body `email` ; `Idempotency-Key` obligatoire.
   Lien de reinitialisation pour un compte non `disabled`. Disponible quel que
   soit le flag, des qu'un backend e-mail est configure, sinon

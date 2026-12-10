@@ -392,12 +392,13 @@ async function paintConnexion(
           session.error = null;
           void again();
         },
-        { onAccountAction: (action) => showAccount({ name: action }) },
+        { onAccountAction: (action) => showAccount({ name: action }), embedded: true },
       );
     const deps: PublicAccountDeps = {
       client: createApiClient(apiBaseUrl()),
       go: (screen) => showAccount(screen),
       toLogin: showLogin,
+      embedded: true,
     };
     const showAccount = (screen: PublicScreen): void => {
       renderPublicAccount(host, screen, deps);
