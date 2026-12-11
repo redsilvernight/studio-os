@@ -219,7 +219,9 @@ function visibleNotes(view: AtlasView): number {
 /** Phrase d'en-tête de la fiche 46 : « N notes visibles, reliées entre elles. Cliquez une pastille pour la lire. » */
 export function atlasHeaderDesc(view: AtlasView): string {
   const n = visibleNotes(view);
-  return `${n} note${sfx(n)} visible${sfx(n)}, reliée${sfx(n)} entre elles. Cliquez une pastille pour la lire.`;
+  if (n === 0) return "Aucune note visible.";
+  if (n === 1) return "1 note visible. Cliquez la pastille pour la lire.";
+  return `${n} notes visibles, reliées entre elles. Cliquez une pastille pour la lire.`;
 }
 
 /** Ligne d'état réduite (fiche 46) : « n notes visibles », plus l'avertissement de plafond. */

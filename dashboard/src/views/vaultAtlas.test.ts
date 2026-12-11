@@ -52,6 +52,15 @@ describe("vault atlas view", () => {
     expect(html).toContain("Cliquez une pastille pour la lire");
   });
 
+  it("adapte la phrase d'en-tête à 0 et 1 note visible", () => {
+    const view = applyFilters(graph, defaultFilters());
+    const notes = view.nodes.filter((n) => n.kind === "note");
+    expect(notes.length).toBeGreaterThan(1);
+    const only = { ...view, clusters: [], nodes: notes.slice(0, 1) };
+    expect(atlasHeaderDesc(only)).toBe("1 note visible. Cliquez la pastille pour la lire.");
+    expect(atlasHeaderDesc({ ...view, clusters: [], nodes: [] })).toBe("Aucune note visible.");
+  });
+
   it("échappe les titres et liste les correspondances d'abord", () => {
     const view = applyFilters(graph, { ...defaultFilters(), query: "secret" });
     const list = atlasVisibleListHtml(view, null);
