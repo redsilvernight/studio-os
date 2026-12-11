@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
+import { renderUsageCompactInto } from "./projectDetail";
 import type { UsageAggregate, UsageSummary } from "../usageApi";
 import {
   costRoundedText,
@@ -347,5 +348,32 @@ describe("base du coût et part d'abonnement", () => {
 
   it("n'ajoute aucune mention d'abonnement quand le projet n'en déclare pas", () => {
     expect(visibleText(usageSummaryHtml(summary()))).not.toContain("abonnement");
+  });
+});
+
+describe("renderUsageCompactInto", () => {
+  const now = Date.parse("2026-10-13T12:00:00Z");
+  const ctx = (client: StudioClient) => ({ client, projectId: PROJECT, authed: true, now: () => now });
+
+  it("ajoute « dont … cette semaine » avec un second appel sur 7 jours", async () => {
+    const get = vi.fn(async () => ({ data: summary(), error: undefined, response: new Response(null, { status: 200 }) }));
+    const root = document.createElement("div");
+    await renderUsageCompactInto(root, ctx({ GET: get } as unknown as StudioClient));
+    const sinces = get.mock.calls.map((call) => (call as unknown as [string, { params: { query: { since: string } } }])[1].params.query.since);
+    expect(sinces).toEqual([usageSince("30d", now), usageSince("7d", now)]);
+    expect(root.querySelector("[data-usage-week]")?.textContent).toContain("cette semaine");
+  });
+
+  it("garde le coût 30 jours si la semaine échoue", async () => {
+    let calls = 0;
+    const get = vi.fn(async () => ({
+      data: calls++ === 0 ? summary() : undefined,
+      error: undefined,
+      response: new Response(null, { status: calls === 1 ? 200 : 500 }),
+    }));
+    const root = document.createElement("div");
+    await renderUsageCompactInto(root, ctx({ GET: get } as unknown as StudioClient));
+    expect(root.querySelector("[data-usage-compact]")).not.toBeNull();
+    expect(root.querySelector("[data-usage-week]")).toBeNull();
   });
 });

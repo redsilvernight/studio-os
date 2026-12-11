@@ -216,7 +216,7 @@ describe("projectBlockerItems", () => {
     } as never;
     const items = projectBlockerItems(ID, state, NOW);
     expect(items[0]).toMatchObject({ actionLabel: "Lire et décider", href: `#/taches/t1`, tone: "warning" });
-    expect(items[1]).toMatchObject({ actionLabel: "Voir le fichier", href: `#/projets/${ID}/reservations`, tone: "info" });
+    expect(items[1]).toMatchObject({ actionLabel: "Voir", href: `#/projets/${ID}/reservations`, tone: "info" });
   });
 
   it("une question ouverte devient un blocage actionnable « Répondre »", () => {
@@ -259,7 +259,7 @@ describe("projectOverviewHtml", () => {
     expect(html).not.toContain("Fichiers occupés en ce moment");
     // Le fichier qui expire reste visible comme avertissement dans « À débloquer ».
     expect(html).toContain("occupé");
-    expect(html).toContain("Voir le fichier");
+    expect(html).toContain(">Voir</a>");
     expect(html).not.toContain("/decisions");
     expect(workspaceHeaderHtml(project)).toContain(`/reservations`);
   });
