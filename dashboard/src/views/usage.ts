@@ -112,16 +112,21 @@ function honestText(status: string, known: string | null, coverage: Coverage): s
   }
 }
 
+/** Montant par devise (jamais additionné) ; vide hors devises mélangées. */
+function currencyListHtml(cost: AmountTotal): string {
+  const parts = (cost.by_currency ?? [])
+    .map(
+      (amount) =>
+        `<li data-usage-currency="${esc(amount.currency)}" data-usage-value="${esc(amount.known_sum)}">` +
+        `${esc(formatAmount(amount.known_sum, amount.currency))} (${esc(plural(amount.entries, "entrée", "entrées"))})</li>`,
+    )
+    .join("");
+  return parts === "" ? "" : `<ul class="usage-currencies">${parts}</ul>`;
+}
+
 function amountValueHtml(cost: AmountTotal, kind: string): string {
   if (cost.status === "mixed_currency") {
-    const parts = (cost.by_currency ?? [])
-      .map(
-        (amount) =>
-          `<li data-usage-currency="${esc(amount.currency)}" data-usage-value="${esc(amount.known_sum)}">` +
-          `${esc(formatAmount(amount.known_sum, amount.currency))} (${esc(plural(amount.entries, "entrée", "entrées"))})</li>`,
-      )
-      .join("");
-    return `${honestValueHtml(cost.status, null, null, cost, kind)}${parts === "" ? "" : `<ul class="usage-currencies">${parts}</ul>`}`;
+    return `${honestValueHtml(cost.status, null, null, cost, kind)}${currencyListHtml(cost)}`;
   }
   const raw = cost.known_sum ?? null;
   return honestValueHtml(cost.status, raw, raw === null ? null : formatAmount(raw, cost.currency), cost, kind);
@@ -243,7 +248,7 @@ export function usageNoticeHtml(total: UsageAggregate): string {
     parts.push("Les coûts sont en plusieurs devises : montants détaillés ci-dessous, sans total.");
   }
   if (parts.length === 0) return "";
-  return `<div class="ds-notice ds-notice--warning usage-notice" role="note">${parts.join(" ")}</div>`;
+  return `<div class="ds-notice ds-notice--warning usage-notice" role="note"><span>${parts.join(" ")}</span></div>`;
 }
 
 /** Bloc total : trois tuiles, bandeau ambre, part d'abonnement, sources. */
@@ -266,7 +271,7 @@ function usageTotalHtml(total: UsageAggregate): string {
     `<div class="usage-tiles">` +
     `<div class="usage-tile"><span class="usage-tile-label">Coût</span>` +
     `<span class="usage-tile-value" data-usage-metric="cost" data-usage-status="${esc(total.cost.status)}"${costRaw === null ? "" : ` data-usage-value="${esc(costRaw)}"`}>${esc(cost.display)}</span>` +
-    `<span class="ds-list-sub">${esc(cost.quality)}</span></div>` +
+    `<span class="ds-list-sub">${esc(cost.quality)}</span>${total.cost.status === "mixed_currency" ? currencyListHtml(total.cost) : ""}</div>` +
     `<div class="usage-tile"><span class="usage-tile-label">Durée de travail</span>` +
     `<span class="usage-tile-value" data-usage-metric="duration" data-usage-status="${esc(total.duration.status)}"${durationRaw === null ? "" : ` data-usage-value="${esc(durationRaw)}"`}>${durationRaw === null ? "inconnu" : esc(formatSeconds(durationRaw))}</span>` +
     `<span class="ds-list-sub">${esc(statusLabel(total.duration.status))}</span></div>` +
