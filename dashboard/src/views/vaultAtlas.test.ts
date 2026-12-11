@@ -10,6 +10,7 @@ import {
   atlasPerfText,
   atlasRegionsHtml,
   atlasStatusExpertHtml,
+  atlasHeaderDesc,
   atlasStatusLine,
   atlasVisibleListHtml,
   readAtlasMode,
@@ -60,7 +61,8 @@ describe("vault atlas view", () => {
 
   it("réduit la ligne d'état et replie le détail en expert", () => {
     const view = applyFilters(graph, { ...defaultFilters(), query: "secret" });
-    expect(atlasStatusLine(view, graph)).toBe("2 notes visibles, reliées entre elles. Cliquez une pastille pour la lire.");
+    expect(atlasStatusLine(view, graph)).toBe("2 notes visibles.");
+    expect(atlasHeaderDesc(view)).toBe("2 notes visibles, reliées entre elles. Cliquez une pastille pour la lire.");
     expect(atlasStatusExpertHtml(view, graph)).toContain("1 correspondance");
   });
 
@@ -98,7 +100,7 @@ describe("vault atlas view", () => {
     expect(view.groups.length).toBeGreaterThan(0);
     expect(view.communities).toHaveLength(1);
     expect(view.communities[0]?.members.sort()).toEqual(["a", "b"]);
-    expect(atlasStatusLine(view, graph, "a")).toBe("2 notes visibles, reliées entre elles. Cliquez une pastille pour la lire.");
+    expect(atlasStatusLine(view, graph)).toBe("2 notes visibles.");
     const expert = atlasStatusExpertHtml(view, graph, "a");
     expect(expert).toContain("regroupement");
     expect(expert).toContain("reliée");

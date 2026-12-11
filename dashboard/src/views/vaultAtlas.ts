@@ -210,14 +210,22 @@ export function atlasLegendHtml(): string {
     `<li><span class="vault-atlas-ring" aria-hidden="true"></span>Brouillon</li></ul>`;
 }
 
-/** Ligne d'état réduite : le nombre de notes visibles, plus l'avertissement de plafond. */
-export function atlasStatusLine(view: AtlasView, graph: AtlasGraph, selected: string | null = null): string {
-  const notes = view.clusters.length > 0
+function visibleNotes(view: AtlasView): number {
+  return view.clusters.length > 0
     ? view.clusters.reduce((sum, c) => sum + c.count, 0)
     : view.nodes.filter((n) => n.kind === "note").length;
-  void selected;
-  void graph;
-  const parts = [`${notes} note${sfx(notes)} visible${sfx(notes)}, reliée${sfx(notes)} entre elles. Cliquez une pastille pour la lire`];
+}
+
+/** Phrase d'en-tête de la fiche 46 : « N notes visibles, reliées entre elles. Cliquez une pastille pour la lire. » */
+export function atlasHeaderDesc(view: AtlasView): string {
+  const n = visibleNotes(view);
+  return `${n} note${sfx(n)} visible${sfx(n)}, reliée${sfx(n)} entre elles. Cliquez une pastille pour la lire.`;
+}
+
+/** Ligne d'état réduite (fiche 46) : « n notes visibles », plus l'avertissement de plafond. */
+export function atlasStatusLine(view: AtlasView, graph: AtlasGraph): string {
+  const n = visibleNotes(view);
+  const parts = [`${n} note${sfx(n)} visible${sfx(n)}`];
   if (graph.truncated) parts.push("chargement plafonné, affinez par projet");
   return `${parts.join(" — ")}.`;
 }
@@ -514,7 +522,9 @@ export async function renderVaultAtlas(root: HTMLElement, ctx: VaultAtlasContext
     const regions = root.querySelector("#atlas-regions");
     if (regions !== null) regions.innerHTML = atlasRegionsHtml(view);
     const status = root.querySelector("#atlas-status");
-    if (status !== null) status.textContent = atlasStatusLine(view, graph, selected);
+    if (status !== null) status.textContent = atlasStatusLine(view, graph);
+    const desc = root.querySelector(".ds-page-header p");
+    if (desc !== null) desc.textContent = atlasHeaderDesc(view);
     const expert = root.querySelector("#atlas-expert");
     if (expert !== null) expert.textContent = atlasStatusExpertHtml(view, graph, selected);
     updatePerf();
