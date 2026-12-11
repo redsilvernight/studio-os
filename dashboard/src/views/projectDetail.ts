@@ -250,6 +250,8 @@ export function projectHealthSummary(state: ProjectState, now: number): { state:
 export interface ProjectBlocker {
   label: string;
   actionLabel: string;
+  /** Nom accessible quand le libellé court ne suffit pas hors contexte. */
+  ariaLabel?: string;
   href: string;
   tone: "warning" | "info";
 }
@@ -285,6 +287,7 @@ export function projectBlockerItems(
     items.push({
       label: `Avertissement : fichier occupé ${claim.resource_path}, libération proche`,
       actionLabel: "Voir",
+      ariaLabel: `Voir le fichier ${claim.resource_path}`,
       href: `#/projets/${esc(projectId)}/reservations`,
       tone: "info",
     });
@@ -297,7 +300,7 @@ export function projectBlockersHtml(items: ProjectBlocker[]): string {
   const rows = items.slice(0, 3).map(
     (item) =>
       `<li class="ds-list-item workspace-blocker workspace-blocker--${item.tone}"><div class="grow">${esc(item.label)}</div>` +
-      `<a href="${item.href}">${esc(item.actionLabel)}</a></li>`,
+      `<a href="${item.href}"${item.ariaLabel === undefined ? "" : ` aria-label="${esc(item.ariaLabel)}"`}>${esc(item.actionLabel)}</a></li>`,
   );
   const rest = items.length - 3;
   return `<ul class="ds-list">${rows.join("")}</ul>` +
@@ -388,7 +391,7 @@ export function projectOverviewHtml(
     `<div class="workspace-col-main">` +
     (Array.isArray(step) ? step.map((entry) => projectWhereHtml(project, entry) + morePlansHtml(project, entry.morePlans)).join("") : projectWhereHtml(project, step)) +
     `<div class="workspace-summary-card"><section class="workspace-section" aria-label="À débloquer">${dsSectionHeader("À débloquer")}<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></section></div>` +
-    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", ariaLabel: "Voir les tâches en cours", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
     `</div><div class="workspace-col-side">` +
     summarySlot("agents") +
     summarySlot("coordination") +
@@ -540,7 +543,7 @@ export async function renderAgentsSummaryInto(root: HTMLElement, ctx: AgentsSumm
         `<div class="ds-list-sub"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a> · ${esc(taskStatusLabel(task.status))}</div></div></li>`,
     );
     root.innerHTML = `<section class="workspace-section" aria-label="Agents au travail">` +
-      dsSectionHeader("Agents au travail", { label: "Voir les tâches", href: `#/projets/${esc(ctx.projectId)}/taches` }) +
+      dsSectionHeader("Agents au travail", { label: "Voir les tâches", ariaLabel: "Voir les tâches des agents au travail", href: `#/projets/${esc(ctx.projectId)}/taches` }) +
       `<ul class="ds-list">${rows.join("")}</ul>` +
       (working.length > rows.length ? `<p class="ds-list-sub">+ ${working.length - rows.length} autre${sfx(working.length - rows.length)}.</p>` : "") +
       `</section>`;
@@ -593,7 +596,7 @@ export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompac
     ]);
     root.innerHTML = usageCompactShell(
       `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
-        (week === null ? "" : `<div class="ds-list-sub" data-usage-week>dont ${costValueHtml(week.total.cost)} sur 7 jours</div>`) +
+        (week === null || !["exact", "estimated"].includes(week.total.cost.status) ? "" : `<div class="ds-list-sub" data-usage-week>dont ${costValueHtml(week.total.cost)} sur 7 jours</div>`) +
         `<button class="ds-btn ds-btn--sm" type="button" data-usage-open>Voir le détail</button>`,
     );
     root.querySelector<HTMLButtonElement>("[data-usage-open]")?.addEventListener("click", () => {

@@ -384,4 +384,16 @@ describe("renderUsageCompactInto", () => {
     expect(root.querySelector("[data-usage-compact]")).not.toBeNull();
     expect(root.querySelector("[data-usage-week]")).toBeNull();
   });
+
+  it("masque la ligne 7 jours quand son statut n'est ni exact ni estimé", async () => {
+    const get = vi.fn(async (_path: string, init: Call[1]) => ({
+      data: init.params.query.since === usageSince("7d", now) ? summary() : costSummary("12.4"),
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    }));
+    const root = document.createElement("div");
+    await renderUsageCompactInto(root, ctx({ GET: get } as unknown as StudioClient));
+    expect(root.querySelector("[data-usage-compact]")).not.toBeNull();
+    expect(root.querySelector("[data-usage-week]")).toBeNull();
+  });
 });
