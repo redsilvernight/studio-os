@@ -341,9 +341,8 @@ function usageGroupsHtml(summary: UsageSummary): string {
   const truncated = summary.truncated
     ? `<p class="ds-list-sub" data-usage-truncated>Liste limitée aux ${groups.length} groupes les plus récents ; le total couvre toute la période.</p>`
     : "";
-  const caption = (USAGE_GROUPINGS.find((g) => g.id === summary.group_by)?.label ?? "").toLowerCase();
   return (
-    `<div class="usage-detail" data-usage-groups><h3 class="usage-detail-title">Détail <span class="ds-list-sub">${esc(caption)}</span></h3>` +
+    `<div class="usage-detail" data-usage-groups><h3 class="usage-detail-title">Détail</h3>` +
     `<ul class="usage-rows">${rows}</ul></div>${truncated}`
   );
 }
