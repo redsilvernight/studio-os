@@ -354,23 +354,31 @@ describe("base du coût et part d'abonnement", () => {
 describe("renderUsageCompactInto", () => {
   const now = Date.parse("2026-10-13T12:00:00Z");
   const ctx = (client: StudioClient) => ({ client, projectId: PROJECT, authed: true, now: () => now });
+  const costSummary = (known: string) =>
+    summary({ total: aggregate({ cost: { status: "exact", known_sum: known, currency: "USD", by_currency: [], ...coverage(2) } }) });
+  type Call = [string, { params: { query: { since: string } } }];
+  const since = (call: unknown) => (call as Call)[1].params.query.since;
 
-  it("ajoute « dont … cette semaine » avec un second appel sur 7 jours", async () => {
-    const get = vi.fn(async () => ({ data: summary(), error: undefined, response: new Response(null, { status: 200 }) }));
+  it("ajoute « dont … sur 7 jours » : la valeur vient de l'appel sur 7 jours", async () => {
+    const get = vi.fn(async (_path: string, init: Call[1]) => ({
+      data: init.params.query.since === usageSince("7d", now) ? costSummary("3.1") : costSummary("12.4"),
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    }));
     const root = document.createElement("div");
     await renderUsageCompactInto(root, ctx({ GET: get } as unknown as StudioClient));
-    const sinces = get.mock.calls.map((call) => (call as unknown as [string, { params: { query: { since: string } } }])[1].params.query.since);
-    expect(sinces).toEqual([usageSince("30d", now), usageSince("7d", now)]);
-    expect(root.querySelector("[data-usage-week]")?.textContent).toContain("cette semaine");
+    expect(get.mock.calls.map(since).sort()).toEqual([usageSince("30d", now), usageSince("7d", now)].sort());
+    expect(root.querySelector("[data-usage-compact] [data-usage-value]")?.getAttribute("data-usage-value")).toBe("12.4");
+    const week = root.querySelector("[data-usage-week]");
+    expect(week?.textContent).toContain("sur 7 jours");
+    expect(week?.querySelector("[data-usage-value]")?.getAttribute("data-usage-value")).toBe("3.1");
   });
 
-  it("garde le coût 30 jours si la semaine échoue", async () => {
-    let calls = 0;
-    const get = vi.fn(async () => ({
-      data: calls++ === 0 ? summary() : undefined,
-      error: undefined,
-      response: new Response(null, { status: calls === 1 ? 200 : 500 }),
-    }));
+  it("garde le coût 30 jours si l'appel sur 7 jours échoue", async () => {
+    const get = vi.fn(async (_path: string, init: Call[1]) => {
+      const failing = init.params.query.since === usageSince("7d", now);
+      return { data: failing ? undefined : costSummary("12.4"), error: undefined, response: new Response(null, { status: failing ? 500 : 200 }) };
+    });
     const root = document.createElement("div");
     await renderUsageCompactInto(root, ctx({ GET: get } as unknown as StudioClient));
     expect(root.querySelector("[data-usage-compact]")).not.toBeNull();

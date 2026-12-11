@@ -593,7 +593,7 @@ export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompac
     ]);
     root.innerHTML = usageCompactShell(
       `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
-        (week === null ? "" : `<div class="ds-list-sub" data-usage-week>dont ${costValueHtml(week.total.cost)} cette semaine</div>`) +
+        (week === null ? "" : `<div class="ds-list-sub" data-usage-week>dont ${costValueHtml(week.total.cost)} sur 7 jours</div>`) +
         `<button class="ds-btn ds-btn--sm" type="button" data-usage-open>Voir le détail</button>`,
     );
     root.querySelector<HTMLButtonElement>("[data-usage-open]")?.addEventListener("click", () => {
