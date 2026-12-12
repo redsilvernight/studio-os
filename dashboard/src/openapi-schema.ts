@@ -23874,7 +23874,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`). */
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23978,7 +23978,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`). */
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24077,6 +24077,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "transfer_already_ready"
+                     *       }
                      *     }
                      */
                     "application/json": unknown;

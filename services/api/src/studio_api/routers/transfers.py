@@ -258,6 +258,7 @@ async def refresh_upload_parts(
         **RESP_401_UNAUTHORIZED,
         **RESP_403_FORBIDDEN,
         **RESP_404_NOT_FOUND,
+        **RESP_409_TRANSFER_STATE,
         **RESP_422_TRANSFER_INTEGRITY,
     },
 )

@@ -238,6 +238,22 @@ async def list_transfers(
     return list(result.scalars().all())
 
 
+async def _refuse_deleted_upload(
+    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
+) -> None:
+    """Row-locks the transfer until commit so a concurrent deletion cannot slip
+    between the check and the write. Presigned URLs outlive a deletion: bytes
+    that landed afterwards are purged here."""
+    await session.refresh(transfer, with_for_update=True)
+    if transfer.status != "deleted":
+        return
+    await _purge_storage(storage, transfer, "upload")
+    raise HTTPException(
+        status.HTTP_409_CONFLICT,
+        detail={"error_code": "transfer_deleted"},
+    )
+
+
 async def initiate_upload(
     session: AsyncSession,
     principal: Principal,
@@ -249,6 +265,7 @@ async def initiate_upload(
     ensure_transfer_scope(principal, transfer.project_id, "write")
     await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if transfer.status == "ready":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -301,6 +318,7 @@ async def refresh_upload_parts(
     ensure_transfer_scope(principal, transfer.project_id, "write")
     await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if transfer.status == "ready":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -368,6 +386,7 @@ async def complete_upload(
     ensure_transfer_scope(principal, transfer.project_id, "write")
     await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if size_bytes != transfer.size_bytes:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -484,11 +503,7 @@ async def _abort_dangling_multipart_uploads(storage: StorageProvider, object_key
             await storage.abort_multipart_upload(object_key, str(upload["upload_id"]))
 
 
-async def _do_delete(
-    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
-) -> None:
-    if transfer.status == "deleted":
-        return
+async def _purge_storage(storage: StorageProvider, transfer: TransferModel, action: str) -> None:
     try:
         await _abort_dangling_multipart_uploads(storage, transfer.object_key)
         await storage.delete_object(transfer.object_key)
@@ -498,9 +513,19 @@ async def _do_delete(
             detail={
                 "error_code": "storage_unavailable",
                 "resource": "transfer",
-                "action": "delete",
+                "action": action,
             },
         ) from exc
+
+
+async def _do_delete(
+    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
+) -> None:
+    await session.refresh(transfer, with_for_update=True)
+    if transfer.status == "deleted":
+        await session.commit()
+        return
+    await _purge_storage(storage, transfer, "delete")
     transfer.status = "deleted"
     transfer.deleted_at = datetime.now(UTC)
     await session.commit()
