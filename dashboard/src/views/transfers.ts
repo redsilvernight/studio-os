@@ -1222,6 +1222,8 @@ function bindUploadOpen(root: HTMLElement): void {
 }
 
 interface PendingUpload {
+  /** Fichier et champs de la tentative : un changement impose une nouvelle déclaration. */
+  match: string;
   key: string;
   declared: Transfer | null;
   file: File;
@@ -1242,7 +1244,7 @@ export interface StoredResume {
 }
 
 export function resumeMatch(file: File, fields: readonly string[]): string {
-  return JSON.stringify([file.name, file.size, ...fields]);
+  return JSON.stringify([file.name, file.size, file.lastModified, ...fields]);
 }
 
 export function loadStoredResume(match: string): StoredResume | null {
@@ -1383,9 +1385,6 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       setUploadError(form, "Choisissez un fichier non vide.");
       return;
     }
-    if (pending !== null && (pending.file.name !== file.name || pending.file.size !== file.size)) {
-      pending = null;
-    }
     const recipientId = recipientSelect?.value ?? "";
     const projectId = projectSelect?.value ?? "";
     const taskId = form.querySelector<HTMLSelectElement>('select[name="task_id"]')?.value ?? "";
@@ -1397,12 +1396,29 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       progress.innerHTML = uploadProgressHtml({ phase: "hashing", uploadedBytes: 0, totalBytes: file.size });
     }
 
+    const match = resumeMatch(file, [projectId, recipientId, taskId, category]);
+    if (pending !== null && pending.match !== match) pending = null;
+
     void (async () => {
-      const match = resumeMatch(file, [projectId, recipientId, taskId, category]);
       const stored = pending === null ? loadStoredResume(match) : null;
-      const key = pending?.key ?? stored?.key ?? newIdempotencyKey();
+      let key = pending?.key ?? stored?.key ?? newIdempotencyKey();
+      const resumed = pending !== null || stored !== null;
       let declared = pending?.declared ?? null;
       const resume: ResumeState = pending?.resume ?? (stored?.uploadId === undefined ? {} : { uploadId: stored.uploadId });
+      // Écrit avant l'envoi et à chaque morceau : un rechargement ne passe pas par le `catch`.
+      const remember = (): void =>
+        saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
+      // Après un échec, les morceaux encore en vol n'écrivent plus rien.
+      let over = false;
+      const input = {
+        project_id: projectId === "" ? null : projectId,
+        task_id: taskId === "" ? null : taskId,
+        recipient_user_id: recipientId === "" ? null : recipientId,
+        category,
+        filename: file.name,
+        content_type: file.type === "" ? "application/octet-stream" : file.type,
+        size_bytes: file.size,
+      };
       try {
         if (declared === null) {
           // N4 : sans vérification de l'espace, par prudence, rien n'est lancé.
@@ -1425,19 +1441,25 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
             if (submit !== null) submit.disabled = false;
             return;
           }
-          declared = await createTransfer(ctx.client, {
-            project_id: projectId === "" ? null : projectId,
-            task_id: taskId === "" ? null : taskId,
-            recipient_user_id: recipientId === "" ? null : recipientId,
-            category,
-            filename: file.name,
-            content_type: file.type === "" ? "application/octet-stream" : file.type,
-            size_bytes: file.size,
-          }, key);
+          remember();
+          declared = await createTransfer(ctx.client, input, key);
         }
-        const done = await uploadTransfer(ctx.client, declared, file, (state) => {
-          if (progress !== null) progress.innerHTML = uploadProgressHtml(state);
-        }, resume);
+        // La clé rejouée rend la déclaration d'origine : son état réel se relit.
+        const current = resumed ? await getTransfer(ctx.client, declared.id) : null;
+        if (current?.status === "deleted" || current?.status === "expired") {
+          key = newIdempotencyKey();
+          delete resume.uploadId;
+          declared = null;
+          remember();
+          declared = await createTransfer(ctx.client, input, key);
+        }
+        const done = current?.status === "ready" || current?.status === "downloaded"
+          ? current
+          : await uploadTransfer(ctx.client, declared, file, (state) => {
+              if (over) return;
+              remember();
+              if (progress !== null) progress.innerHTML = uploadProgressHtml(state);
+            }, resume);
         lastDraft = { recipientId, projectId, taskId, category, fileName: file.name };
         pending = null;
         saveStoredResume(null);
@@ -1451,12 +1473,13 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       } catch (error) {
         // Reprise conservée : la déclaration et la clé sont réutilisées.
         // Si l'échec vient de la déclaration, elle sera rejouée à l'identique.
+        over = true;
         if (declared !== null && file.size !== declared.size_bytes) {
-          pending = { key: newIdempotencyKey(), declared: null, file };
+          pending = { match, key: newIdempotencyKey(), declared: null, file };
           saveStoredResume(null);
         } else {
-          pending = { key, declared, file, resume };
-          saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
+          pending = { match, key, declared, file, resume };
+          remember();
         }
         const limited = setUploadLimit(form, error, ctx.client);
         setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);

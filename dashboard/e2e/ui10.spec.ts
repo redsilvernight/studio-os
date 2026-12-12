@@ -319,6 +319,21 @@ test.describe("UI-10 page Fichiers", () => {
     expect(fatal).toEqual([]);
   });
 
+  test("rechargement en plein envoi : la reprise est déjà enregistrée dans l'onglet", async ({ page }) => {
+    await login(page, { upload: true });
+    // Le stockage ne répond jamais : la page est rechargée pendant le PUT.
+    await page.route("http://storage.test/**", () => {});
+    await page.locator("#view #transfer-upload-open").click();
+    const modal = page.locator("#transfer-upload");
+    await modal.locator('input[type="file"]').setInputFiles({ name: "tiny.bin", mimeType: "application/octet-stream", buffer: Buffer.from("abc") });
+    const put = page.waitForRequest("http://storage.test/**");
+    await modal.locator('button[type="submit"]').click();
+    await put;
+    await page.reload();
+    const stored = await page.evaluate(() => sessionStorage.getItem("studio.transfers.upload-resume"));
+    expect(JSON.parse(stored ?? "null")).toMatchObject({ key: expect.any(String), match: expect.stringContaining("tiny.bin") });
+  });
+
   test("téléchargement : aucune URL signée exposée dans l'interface", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page);
