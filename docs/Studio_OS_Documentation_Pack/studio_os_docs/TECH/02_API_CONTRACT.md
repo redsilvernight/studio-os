@@ -1856,6 +1856,16 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
   (DEC-0025). Chemin single-PUT : re-verification `content_md5` en defense en
   profondeur -> `422 {"detail": {"error_code": "content_md5_mismatch"}}` si
   l'objet reel ne correspond pas a ce qui a ete presigne.
+- Transfert `deleted` sur `upload/initiate`, `upload/refresh-parts` et
+  `upload/complete` -> `409 {"detail": {"error_code": "transfer_deleted"}}` :
+  un envoi ne ressuscite jamais un transfert supprime. Les URLs presignees
+  survivent a la suppression, donc le serveur purge au passage l'objet et les
+  multipart pendants (`503 storage_unavailable` si la purge echoue ; rejouer).
+  Durcissement d'etat : l'erreur est definitive, le client abandonne l'envoi.
+  Client N-1 : une reprise multipart sur un transfert supprime recoit
+  `transfer_deleted` au lieu de `unknown_upload_id`.
+  Limite : des octets arrives sans aucun appel API ulterieur restent orphelins
+  dans le stockage.
 - POST /transfers/{id}/download-url — `403 forbidden` (DEC-0036) si
   l'appelant n'a aucun des 4 acces de la regle Transfer sur ce transfert
   precis (voir `TECH/04_AUTH_SYNC_CONTRACT.md` section Autorisation).

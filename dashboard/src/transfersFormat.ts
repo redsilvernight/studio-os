@@ -185,6 +185,9 @@ export function transferErrorMessage(error: unknown): string {
       const left = typeof used === "number" && typeof max === "number" ? `Il reste ${humanBytes(Math.max(max - used, 0))} sur ${humanBytes(max)}. ` : "";
       return `Stockage plein. ${left}Cet envoi est refusé ; vos fichiers restent consultables et exportables.`;
     }
+    if (error.errorCode === "transfer_deleted") {
+      return "Ce fichier a été supprimé pendant l'envoi.";
+    }
     if (error.errorCode === "missing_content_md5") {
       return "Le stockage exige l'empreinte MD5 du fichier (nouvel essai automatique).";
     }

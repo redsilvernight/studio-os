@@ -11,7 +11,7 @@ import httpx
 import pytest
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
-from studio_client.errors import TransferError
+from studio_client.errors import StudioApiError, TransferError
 from studio_client.outbox import OutboxReplayer, OutboxStore, OutboxTable, connect
 from studio_client.retry import RetryPolicy
 from studio_client.tokens import MemoryTokenStore
@@ -538,6 +538,69 @@ async def test_upload_multipart_unknown_upload_id_purges_local_state(tmp_path: P
         client = TransferClient(api, store, http_client=httpx.AsyncClient())
         try:
             with pytest.raises(TransferError, match="no longer known to storage"):
+                await client.upload(transfer, file_path)
+        finally:
+            await client.aclose()
+
+    assert store.get_multipart_upload(str(transfer.id)) is None
+
+
+async def test_upload_multipart_deleted_transfer_purges_local_state(tmp_path: Path) -> None:
+    file_path = tmp_path / "big.bin"
+    file_path.write_bytes(b"A" * 10)
+    transfer = _transfer(size_bytes=10)
+
+    store = _store(tmp_path)
+    store.save_multipart_upload(
+        str(transfer.id),
+        "upload-dead",
+        str(file_path),
+        10,
+        {1: "http://storage.test/part1-stale"},
+        datetime.now(UTC) - timedelta(minutes=5),
+    )
+
+    def api_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/upload/refresh-parts"):
+            return httpx.Response(409, json={"detail": {"error_code": "transfer_deleted"}})
+        raise AssertionError(f"unexpected call: {request.url}")
+
+    async with _api_client(api_handler) as api:
+        client = TransferClient(api, store, http_client=httpx.AsyncClient())
+        try:
+            with pytest.raises(StudioApiError, match="transfer_deleted"):
+                await client.upload(transfer, file_path)
+        finally:
+            await client.aclose()
+
+    assert store.get_multipart_upload(str(transfer.id)) is None
+
+
+async def test_upload_multipart_part_404_after_deletion_purges_local_state(
+    tmp_path: Path,
+) -> None:
+    file_path = tmp_path / "big.bin"
+    file_path.write_bytes(b"A" * 10)
+    transfer = _transfer(size_bytes=10)
+
+    store = _store(tmp_path)
+    store.save_multipart_upload(
+        str(transfer.id),
+        "upload-dead",
+        str(file_path),
+        10,
+        {1: "http://storage.test/part1"},
+        datetime.now(UTC) + timedelta(minutes=30),
+    )
+
+    def api_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"detail": {"error_code": "transfer_deleted"}})
+
+    storage = httpx.MockTransport(lambda request: httpx.Response(404))
+    async with _api_client(api_handler) as api:
+        client = TransferClient(api, store, http_client=httpx.AsyncClient(transport=storage))
+        try:
+            with pytest.raises(StudioApiError, match="transfer_deleted"):
                 await client.upload(transfer, file_path)
         finally:
             await client.aclose()

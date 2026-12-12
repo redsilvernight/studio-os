@@ -101,3 +101,25 @@ describe("reprise après rechargement", () => {
     expect((init as { body?: { category?: string } }).body?.category).toBe(category.value);
   });
 });
+
+describe("suppression pendant l'envoi", () => {
+  it.each([
+    ["refus de l'API", refusal(409, { error_code: "transfer_deleted" }), "created"],
+    ["échec côté stockage, transfert relu supprimé", refusal(500, {}), "deleted"],
+  ])("%s : dit que le fichier a été supprimé", async (_cas, failure, status) => {
+    const declared = { id: "t1", filename: "a.txt", size_bytes: 3, status: "created" };
+    const GET = vi.fn(async (path: string) => {
+      if (path === "/api/v1/transfers/{transfer_id}") return ok({ ...declared, status });
+      if (path === "/api/v1/transfers/consumption") return ok({ consumed_bytes: 1, quota_bytes: 100, remaining_bytes: 99 });
+      return ok(path === "/api/v1/auth/me" ? developer : []);
+    });
+    const POST = vi.fn(async (path: string) => (path === "/api/v1/transfers" ? ok(declared) : failure));
+    const root = document.getElementById("root")!;
+    await renderTransfers(root, { client: { GET, POST } as unknown as StudioClient, authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-upload]")!;
+    Object.defineProperty(form.querySelector('input[type="file"]')!, "files", { value: [new File(["abc"], "a.txt")] });
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(form.querySelector("[data-upload-error]")?.textContent).toContain("supprimé pendant l'envoi"));
+    expect(form.querySelector("[data-upload-error]")?.textContent).not.toContain("est conservé");
+  });
+});

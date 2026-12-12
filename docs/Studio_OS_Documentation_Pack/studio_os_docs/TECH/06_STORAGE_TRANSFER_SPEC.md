@@ -24,6 +24,9 @@ Studio API gere autorisation et metadonnees. MinIO/S3 stocke les octets. Le clie
    re-verifie taille + `content_md5` via `head_object` (defense en
    profondeur, `422 content_md5_mismatch` sinon) puis passe `ready`.
 
+Transfert supprime pendant l'envoi : initiate, refresh-parts et complete
+repondent `409 transfer_deleted` et purgent objet et multipart.
+
 ## Multipart gros fichier
 1. Initiate multipart. La reponse porte `part_urls_expires_at` (DEC-0037,
    additif) — le client peut se refraichir avant meme un premier 403.

@@ -268,7 +268,9 @@ async def test_delete_transfer_aborts_dangling_multipart_upload(
         json={"upload_id": upload_id},
     )
     assert refresh.status_code == 409
-    assert refresh.json()["detail"]["error_code"] == "unknown_upload_id"
+    assert refresh.json()["detail"]["error_code"] == "transfer_deleted"
+    remaining = await get_storage().list_multipart_uploads()
+    assert all(u["upload_id"] != upload_id for u in remaining)
 
 
 async def test_abort_stale_multipart_uploads_worker(

@@ -586,7 +586,9 @@ RESP_409_TRANSFER_STATE: ErrorResponses = {
         "multipart `upload_id` is unknown for this transfer "
         "(`unknown_upload_id` — discard local upload state and start over "
         "with `upload/initiate`), or the resumed part size differs from "
-        "the server constant (`part_size_mismatch`).",
+        "the server constant (`part_size_mismatch`), or the transfer was "
+        "deleted (`transfer_deleted`: stop uploading, what reached storage "
+        "is purged).",
         {"detail": {"error_code": "transfer_already_ready"}},
     )
 }

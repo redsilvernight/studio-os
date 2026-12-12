@@ -85,6 +85,15 @@ class TransferClient:
                 f"transfer {transfer.id} expects {transfer.size_bytes}"
             )
 
+        try:
+            return await self._resume_or_start(transfer, file_path)
+        except StudioApiError as exc:
+            if exc.error_code == "transfer_deleted":
+                with transaction(self._store.connection):
+                    self._store.delete_multipart_upload(str(transfer.id))
+            raise
+
+    async def _resume_or_start(self, transfer: Transfer, file_path: Path) -> Transfer:
         state = self._store.get_multipart_upload(str(transfer.id))
         if state is not None:
             return await self._upload_multipart(transfer, file_path, state)
@@ -218,7 +227,7 @@ class TransferClient:
             needs_refresh = False
             try:
                 response = await _put_part(part_number, state.part_urls[part_number], chunk)
-                needs_refresh = response.status_code == 403
+                needs_refresh = response.status_code in (403, 404)
             except TransferError:
                 # A transport-level failure on this first attempt is treated
                 # the same as an expired-URL 403 (DEC-0037): some
@@ -266,7 +275,7 @@ class TransferClient:
                 async with asyncio.TaskGroup() as tg:
                     for part_number in pending:
                         tg.create_task(_bounded(part_number))
-            except* TransferError as eg:
+            except* (TransferError, StudioApiError) as eg:
                 # Parts already accepted by storage before the first failure
                 # are already persisted (each `_upload_part` records its own
                 # completion) — surfacing one representative error is enough
