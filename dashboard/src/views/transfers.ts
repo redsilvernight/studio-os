@@ -1222,6 +1222,8 @@ function bindUploadOpen(root: HTMLElement): void {
 }
 
 interface PendingUpload {
+  /** Fichier et champs de la tentative : un changement impose une nouvelle déclaration. */
+  match: string;
   key: string;
   declared: Transfer | null;
   file: File;
@@ -1383,9 +1385,6 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       setUploadError(form, "Choisissez un fichier non vide.");
       return;
     }
-    if (pending !== null && (pending.file.name !== file.name || pending.file.size !== file.size || pending.file.lastModified !== file.lastModified)) {
-      pending = null;
-    }
     const recipientId = recipientSelect?.value ?? "";
     const projectId = projectSelect?.value ?? "";
     const taskId = form.querySelector<HTMLSelectElement>('select[name="task_id"]')?.value ?? "";
@@ -1397,8 +1396,10 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       progress.innerHTML = uploadProgressHtml({ phase: "hashing", uploadedBytes: 0, totalBytes: file.size });
     }
 
+    const match = resumeMatch(file, [projectId, recipientId, taskId, category]);
+    if (pending !== null && pending.match !== match) pending = null;
+
     void (async () => {
-      const match = resumeMatch(file, [projectId, recipientId, taskId, category]);
       const stored = pending === null ? loadStoredResume(match) : null;
       let key = pending?.key ?? stored?.key ?? newIdempotencyKey();
       const resumed = pending !== null || stored !== null;
@@ -1474,10 +1475,10 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         // Si l'échec vient de la déclaration, elle sera rejouée à l'identique.
         over = true;
         if (declared !== null && file.size !== declared.size_bytes) {
-          pending = { key: newIdempotencyKey(), declared: null, file };
+          pending = { match, key: newIdempotencyKey(), declared: null, file };
           saveStoredResume(null);
         } else {
-          pending = { key, declared, file, resume };
+          pending = { match, key, declared, file, resume };
           remember();
         }
         const limited = setUploadLimit(form, error, ctx.client);

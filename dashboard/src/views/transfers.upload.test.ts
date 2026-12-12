@@ -84,4 +84,20 @@ describe("reprise après rechargement", () => {
     expect(keys[0]).toContain("old");
     expect(keys[1]).not.toContain("old");
   });
+
+  it("champ changé après un échec : nouvelle déclaration avec la nouvelle valeur", async () => {
+    const POST = await resume("created");
+    const form = document.querySelector<HTMLFormElement>("form[data-upload]")!;
+    const retry = form.querySelector<HTMLButtonElement>("[data-upload-retry]")!;
+    await vi.waitFor(() => expect(retry.hidden).toBe(false));
+    const category = form.querySelector<HTMLSelectElement>('select[name="category"]')!;
+    category.value = [...category.options].map((o) => o.value).find((v) => v !== category.value)!;
+    expect(category.value).not.toBe("temporary");
+    POST.mockClear();
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(POST.mock.calls.some(([path]) => path === "/api/v1/transfers")).toBe(true));
+    const [, init] = POST.mock.calls.find(([path]) => path === "/api/v1/transfers")!;
+    expect(JSON.stringify(init.params?.header)).not.toContain("old");
+    expect((init as { body?: { category?: string } }).body?.category).toBe(category.value);
+  });
 });
