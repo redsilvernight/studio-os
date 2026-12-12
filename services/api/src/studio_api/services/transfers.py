@@ -596,11 +596,7 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
         TransferModel.status == "deleted",
         TransferModel.deleted_at >= datetime.now(UTC) - ORPHAN_SWEEP_WINDOW,
     )
-    for transfer in (await session.execute(recently_deleted)).scalars().all():
-        try:
-            await _purge_storage(storage, transfer, "delete")
-        except HTTPException:
-            logger.warning("orphan sweep failed for transfer %s", transfer.id, exc_info=True)
+    orphan_candidates = (await session.execute(recently_deleted)).scalars().all()
     stmt = select(TransferModel).where(
         TransferModel.expires_at.is_not(None),
         TransferModel.expires_at <= datetime.now(UTC),
@@ -610,4 +606,9 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
     expired = list(result.scalars().all())
     for transfer in expired:
         await _do_delete(session, storage, transfer)
+    for transfer in orphan_candidates:
+        try:
+            await _purge_storage(storage, transfer, "delete")
+        except HTTPException:
+            logger.warning("orphan sweep failed for transfer %s", transfer.id, exc_info=True)
     return expired
