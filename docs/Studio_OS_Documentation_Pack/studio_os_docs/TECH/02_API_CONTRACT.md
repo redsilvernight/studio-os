@@ -1862,6 +1862,8 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
   survivent a la suppression, donc le serveur purge au passage l'objet et les
   multipart pendants (`503 storage_unavailable` si la purge echoue ; rejouer).
   Durcissement d'etat : l'erreur est definitive, le client abandonne l'envoi.
+  Client N-1 : une reprise multipart sur un transfert supprime recoit
+  `transfer_deleted` au lieu de `unknown_upload_id`.
   Limite : des octets arrives sans aucun appel API ulterieur restent orphelins
   dans le stockage.
 - POST /transfers/{id}/download-url — `403 forbidden` (DEC-0036) si
