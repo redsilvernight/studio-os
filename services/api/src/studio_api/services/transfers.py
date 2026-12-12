@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -40,6 +41,7 @@ from studio_api.storage.provider import StorageProvider, safe_object_key
 MULTIPART_THRESHOLD_BYTES = 128 * 1024 * 1024
 PART_SIZE_BYTES = 64 * 1024 * 1024
 ORPHAN_SWEEP_WINDOW = timedelta(days=7)
+logger = logging.getLogger(__name__)
 
 _RETENTION_DAYS = {
     TransferCategory.TEMPORARY: 7,
@@ -595,7 +597,10 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
         TransferModel.deleted_at >= datetime.now(UTC) - ORPHAN_SWEEP_WINDOW,
     )
     for transfer in (await session.execute(recently_deleted)).scalars().all():
-        await _purge_storage(storage, transfer, "delete")
+        try:
+            await _purge_storage(storage, transfer, "delete")
+        except HTTPException:
+            logger.warning("orphan sweep failed for transfer %s", transfer.id, exc_info=True)
     stmt = select(TransferModel).where(
         TransferModel.expires_at.is_not(None),
         TransferModel.expires_at <= datetime.now(UTC),

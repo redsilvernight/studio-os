@@ -212,3 +212,14 @@ async def test_upload_route_reports_storage_unavailable_when_the_purge_fails(
 def test_upload_routes_document_storage_unavailable(route: str) -> None:
     operation = app.openapi()["paths"][f"/api/v1/transfers/{{transfer_id}}/upload/{route}"]["post"]
     assert "503" in operation["responses"]
+
+
+async def test_failed_orphan_sweep_does_not_block_the_worker(
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    transfer_id = await _create(client, auth_headers, len(_PAYLOAD))
+    await _delete(client, auth_headers, transfer_id)
+
+    failure = EndpointConnectionError(endpoint_url="http://storage.test")
+    with patch.object(StorageProvider, "delete_object", AsyncMock(side_effect=failure)):
+        assert await transfers_service.expire_transfers(db_session, get_storage()) == []

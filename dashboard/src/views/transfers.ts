@@ -1055,7 +1055,10 @@ function setUploadLimit(root: HTMLElement, error: unknown, client?: StudioClient
 
 /** Erreur de téléchargement à l'endroit du clic + notification. */
 function reportDownloadError(scope: ParentNode, root: HTMLElement, error: unknown): void {
-  const message =
+  const gone = error instanceof ApiError && error.errorCode === "transfer_deleted";
+  const message = gone
+    ? "Ce fichier a été supprimé."
+    :
     error instanceof ApiError && error.status === 403
       ? "Téléchargement refusé : vos droits sur ce fichier ont changé."
       : error instanceof ApiError && error.errorCode === "storage_unavailable"
@@ -1063,7 +1066,7 @@ function reportDownloadError(scope: ParentNode, root: HTMLElement, error: unknow
         : transferErrorMessage(error);
   const box = scope.querySelector<HTMLElement>("[data-transfer-download-error]");
   if (box !== null) {
-    box.textContent = `${message} Cliquez à nouveau sur « Télécharger » pour réessayer.`;
+    box.textContent = gone ? message : `${message} Cliquez à nouveau sur « Télécharger » pour réessayer.`;
   }
   dsNotify(`Échec du téléchargement : ${message}`, "danger");
 }
@@ -1377,7 +1380,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
 
   let attempt = 0;
   const runUpload = (): void => {
-    const current = ++attempt;
+    const currentAttempt = ++attempt;
     setUploadError(form, "");
     setUploadLimit(form, null);
     if (progress !== null) progress.innerHTML = "";
@@ -1498,7 +1501,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
         // En multipart, la suppression ne se voit que côté stockage (PUT refusé) : relire le transfert.
         if (limited || deleted || declared === null) return;
         const reread = await getTransfer(ctx.client, declared.id).catch(() => null);
-        if (current === attempt && reread?.status === "deleted") setUploadError(form, deletedMessage);
+        if (currentAttempt === attempt && reread?.status === "deleted") setUploadError(form, deletedMessage);
       }
     })();
   };
