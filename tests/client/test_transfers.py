@@ -576,6 +576,38 @@ async def test_upload_multipart_deleted_transfer_purges_local_state(tmp_path: Pa
     assert store.get_multipart_upload(str(transfer.id)) is None
 
 
+async def test_upload_multipart_part_404_after_deletion_purges_local_state(
+    tmp_path: Path,
+) -> None:
+    file_path = tmp_path / "big.bin"
+    file_path.write_bytes(b"A" * 10)
+    transfer = _transfer(size_bytes=10)
+
+    store = _store(tmp_path)
+    store.save_multipart_upload(
+        str(transfer.id),
+        "upload-dead",
+        str(file_path),
+        10,
+        {1: "http://storage.test/part1"},
+        datetime.now(UTC) + timedelta(minutes=30),
+    )
+
+    def api_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"detail": {"error_code": "transfer_deleted"}})
+
+    storage = httpx.MockTransport(lambda request: httpx.Response(404))
+    async with _api_client(api_handler) as api:
+        client = TransferClient(api, store, http_client=httpx.AsyncClient(transport=storage))
+        try:
+            with pytest.raises(StudioApiError, match="transfer_deleted"):
+                await client.upload(transfer, file_path)
+        finally:
+            await client.aclose()
+
+    assert store.get_multipart_upload(str(transfer.id)) is None
+
+
 async def test_download_full_file_no_range_header(tmp_path: Path) -> None:
     transfer = _transfer(size_bytes=5)
     dest = tmp_path / "out.bin"

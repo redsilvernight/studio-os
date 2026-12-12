@@ -227,7 +227,7 @@ class TransferClient:
             needs_refresh = False
             try:
                 response = await _put_part(part_number, state.part_urls[part_number], chunk)
-                needs_refresh = response.status_code == 403
+                needs_refresh = response.status_code in (403, 404)
             except TransferError:
                 # A transport-level failure on this first attempt is treated
                 # the same as an expired-URL 403 (DEC-0037): some
@@ -275,7 +275,7 @@ class TransferClient:
                 async with asyncio.TaskGroup() as tg:
                     for part_number in pending:
                         tg.create_task(_bounded(part_number))
-            except* TransferError as eg:
+            except* (TransferError, StudioApiError) as eg:
                 # Parts already accepted by storage before the first failure
                 # are already persisted (each `_upload_part` records its own
                 # completion) — surfacing one representative error is enough
