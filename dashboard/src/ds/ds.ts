@@ -60,9 +60,9 @@ export function dsPageHeader(title: string, description = "", actions: DsPageAct
 }
 
 /** En-tête de section avec lien « Voir tout » optionnel. */
-export function dsSectionHeader(title: string, seeAll?: { label: string; href: string }): string {
+export function dsSectionHeader(title: string, seeAll?: { label: string; href: string; ariaLabel?: string }): string {
   const link =
-    seeAll === undefined ? "" : `<a href="${esc(seeAll.href)}">${esc(seeAll.label)}</a>`;
+    seeAll === undefined ? "" : `<a href="${esc(seeAll.href)}"${seeAll.ariaLabel === undefined ? "" : ` aria-label="${esc(seeAll.ariaLabel)}"`}>${esc(seeAll.label)}</a>`;
   return `<div class="ds-section-header"><h2>${esc(title)}</h2>${link}</div>`;
 }
 

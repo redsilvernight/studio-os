@@ -250,6 +250,8 @@ export function projectHealthSummary(state: ProjectState, now: number): { state:
 export interface ProjectBlocker {
   label: string;
   actionLabel: string;
+  /** Nom accessible quand le libellé court ne suffit pas hors contexte. */
+  ariaLabel?: string;
   href: string;
   tone: "warning" | "info";
 }
@@ -284,7 +286,8 @@ export function projectBlockerItems(
     if (new Date(claim.expires_at).getTime() - now > CLAIM_EXPIRY_SOON_MS) continue;
     items.push({
       label: `Avertissement : fichier occupé ${claim.resource_path}, libération proche`,
-      actionLabel: "Voir le fichier",
+      actionLabel: "Voir",
+      ariaLabel: `Voir le fichier ${claim.resource_path}`,
       href: `#/projets/${esc(projectId)}/reservations`,
       tone: "info",
     });
@@ -297,7 +300,7 @@ export function projectBlockersHtml(items: ProjectBlocker[]): string {
   const rows = items.slice(0, 3).map(
     (item) =>
       `<li class="ds-list-item workspace-blocker workspace-blocker--${item.tone}"><div class="grow">${esc(item.label)}</div>` +
-      `<a href="${item.href}">${esc(item.actionLabel)}</a></li>`,
+      `<a href="${item.href}"${item.ariaLabel === undefined ? "" : ` aria-label="${esc(item.ariaLabel)}"`}>${esc(item.actionLabel)}</a></li>`,
   );
   const rest = items.length - 3;
   return `<ul class="ds-list">${rows.join("")}</ul>` +
@@ -379,8 +382,7 @@ export function projectOverviewHtml(
       : `<ul class="ds-list">${taskPreview
           .map(
             (task: Task) =>
-              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div>` +
-              `<div class="ds-list-sub">${esc(TASK_STATUS_LABEL[task.status] ?? task.status)}</div></div>${dsBadge(TASK_STATUS_LABEL[task.status] ?? task.status, taskTone(task.status))}</li>`,
+              `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div></div>${dsBadge(TASK_STATUS_LABEL[task.status] ?? task.status, taskTone(task.status))}</li>`,
           )
           .join("")}</ul>${state.active_tasks.length > taskPreview.length ? `<p class="ds-list-sub">+ ${state.active_tasks.length - taskPreview.length} autre${sfx(state.active_tasks.length - taskPreview.length)}.</p>` : ""}`;
 
@@ -389,7 +391,7 @@ export function projectOverviewHtml(
     `<div class="workspace-col-main">` +
     (Array.isArray(step) ? step.map((entry) => projectWhereHtml(project, entry) + morePlansHtml(project, entry.morePlans)).join("") : projectWhereHtml(project, step)) +
     `<div class="workspace-summary-card"><section class="workspace-section" aria-label="À débloquer">${dsSectionHeader("À débloquer")}<div data-hero-blockers>${projectBlockersHtml(blockers)}</div></section></div>` +
-    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
+    `<div class="workspace-summary-card"><section class="workspace-section" aria-label="Tâches en cours">${dsSectionHeader("Tâches en cours", { label: "Voir les tâches", ariaLabel: "Voir les tâches en cours", href: `#/projets/${esc(project.id)}/taches` })}${tasksBody}</section></div>` +
     `</div><div class="workspace-col-side">` +
     summarySlot("agents") +
     summarySlot("coordination") +
@@ -541,7 +543,7 @@ export async function renderAgentsSummaryInto(root: HTMLElement, ctx: AgentsSumm
         `<div class="ds-list-sub"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a> · ${esc(taskStatusLabel(task.status))}</div></div></li>`,
     );
     root.innerHTML = `<section class="workspace-section" aria-label="Agents au travail">` +
-      dsSectionHeader("Agents au travail", { label: "Voir les tâches", href: `#/projets/${esc(ctx.projectId)}/taches` }) +
+      dsSectionHeader("Agents au travail", { label: "Voir les tâches", ariaLabel: "Voir les tâches des agents au travail", href: `#/projets/${esc(ctx.projectId)}/taches` }) +
       `<ul class="ds-list">${rows.join("")}</ul>` +
       (working.length > rows.length ? `<p class="ds-list-sub">+ ${working.length - rows.length} autre${sfx(working.length - rows.length)}.</p>` : "") +
       `</section>`;
@@ -585,13 +587,16 @@ export async function renderUsageCompactInto(root: HTMLElement, ctx: UsageCompac
   root.innerHTML = usageCompactShell(dsSkeleton(1));
   try {
     const since = usageSince("30d", (ctx.now ?? Date.now)());
-    const summary = await fetchUsageSummary(ctx.client, {
-      projectId: ctx.projectId,
-      groupBy: "none",
-      ...(since === undefined ? {} : { since }),
-    });
+    const query = { projectId: ctx.projectId, groupBy: "none" as const };
+    const weekSince = usageSince("7d", (ctx.now ?? Date.now)());
+    const [summary, week] = await Promise.all([
+      fetchUsageSummary(ctx.client, { ...query, ...(since === undefined ? {} : { since }) }),
+      // Au mieux : sans la semaine, le coût sur 30 jours reste affiché.
+      fetchUsageSummary(ctx.client, { ...query, ...(weekSince === undefined ? {} : { since: weekSince }) }).catch(() => null),
+    ]);
     root.innerHTML = usageCompactShell(
       `<p class="workspace-usage-value" data-usage-compact>${costValueHtml(summary.total.cost)}</p>` +
+        (week === null || !["exact", "estimated"].includes(week.total.cost.status) ? "" : `<div class="ds-list-sub" data-usage-week>dont ${costValueHtml(week.total.cost)} sur 7 jours</div>`) +
         `<button class="ds-btn ds-btn--sm" type="button" data-usage-open>Voir le détail</button>`,
     );
     root.querySelector<HTMLButtonElement>("[data-usage-open]")?.addEventListener("click", () => {
