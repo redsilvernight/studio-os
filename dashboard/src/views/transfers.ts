@@ -1055,7 +1055,10 @@ function setUploadLimit(root: HTMLElement, error: unknown, client?: StudioClient
 
 /** Erreur de téléchargement à l'endroit du clic + notification. */
 function reportDownloadError(scope: ParentNode, root: HTMLElement, error: unknown): void {
-  const message =
+  const gone = error instanceof ApiError && error.errorCode === "transfer_deleted";
+  const message = gone
+    ? "Ce fichier a été supprimé."
+    :
     error instanceof ApiError && error.status === 403
       ? "Téléchargement refusé : vos droits sur ce fichier ont changé."
       : error instanceof ApiError && error.errorCode === "storage_unavailable"
@@ -1063,7 +1066,7 @@ function reportDownloadError(scope: ParentNode, root: HTMLElement, error: unknow
         : transferErrorMessage(error);
   const box = scope.querySelector<HTMLElement>("[data-transfer-download-error]");
   if (box !== null) {
-    box.textContent = `${message} Cliquez à nouveau sur « Télécharger » pour réessayer.`;
+    box.textContent = gone ? message : `${message} Cliquez à nouveau sur « Télécharger » pour réessayer.`;
   }
   dsNotify(`Échec du téléchargement : ${message}`, "danger");
 }
@@ -1375,7 +1378,9 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
 
   categorySelect?.addEventListener("change", showRetention);
 
+  let attempt = 0;
   const runUpload = (): void => {
+    const currentAttempt = ++attempt;
     setUploadError(form, "");
     setUploadLimit(form, null);
     if (progress !== null) progress.innerHTML = "";
@@ -1482,11 +1487,10 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           remember();
         }
         const limited = setUploadLimit(form, error, ctx.client);
-        // En multipart, la suppression ne se voit que côté stockage (PUT refusé) : relire le transfert.
-        const deleted = (error instanceof ApiError && error.errorCode === "transfer_deleted")
-          || (declared !== null && (await getTransfer(ctx.client, declared.id).catch(() => null))?.status === "deleted");
+        const deletedMessage = "Ce fichier a été supprimé pendant l'envoi. « Reprendre l'envoi » le renvoie comme un nouveau fichier.";
+        const deleted = error instanceof ApiError && error.errorCode === "transfer_deleted";
         setUploadError(form, limited ? "" : deleted
-          ? "Ce fichier a été supprimé pendant l'envoi. « Reprendre l'envoi » le renvoie comme un nouveau fichier."
+          ? deletedMessage
           : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
         if (progress !== null) progress.innerHTML = "";
         if (retry !== null) {
@@ -1494,6 +1498,10 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           retry.disabled = false;
         }
         if (submit !== null) submit.disabled = false;
+        // En multipart, la suppression ne se voit que côté stockage (PUT refusé) : relire le transfert.
+        if (limited || deleted || declared === null) return;
+        const reread = await getTransfer(ctx.client, declared.id).catch(() => null);
+        if (currentAttempt === attempt && reread?.status === "deleted") setUploadError(form, deletedMessage);
       }
     })();
   };

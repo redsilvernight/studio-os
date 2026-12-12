@@ -23906,6 +23906,24 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
         };
     };
     refresh_upload_parts_api_v1_transfers__transfer_id__upload_refresh_parts_post: {
@@ -24004,6 +24022,24 @@ export interface operations {
                      * @example {
                      *       "detail": {
                      *         "error_code": "missing_content_md5"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
                      *       }
                      *     }
                      */
@@ -24114,6 +24150,24 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
         };
     };
     get_download_url_api_v1_transfers__transfer_id__download_url_post: {
@@ -24177,6 +24231,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "transfer_deleted"
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -24259,7 +24329,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description The transfer is deleted (`transfer_deleted`): a download acknowledgement never resurrects a deleted transfer. Re-read the transfer if another client may have removed it. */
+            /** @description The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it. */
             409: {
                 headers: {
                     [name: string]: unknown;

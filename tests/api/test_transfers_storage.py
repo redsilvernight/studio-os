@@ -13,7 +13,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.plan import PlanLimitModel
 from studio_api.db.models.transfer import TransferModel
-from studio_api.storage.provider import StorageProvider
+from studio_api.storage.provider import StorageProvider, get_storage
 
 pytestmark = pytest.mark.infra("minio")
 
@@ -296,7 +296,7 @@ async def test_upload_initiate_rejects_already_ready_transfer(
 
 
 async def test_delete_transfer_removes_object_from_minio(
-    client: AsyncClient, auth_headers: dict[str, str]
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
 ) -> None:
     payload = b"delete-me"
     sha256 = hashlib.sha256(payload).hexdigest()
@@ -334,14 +334,15 @@ async def test_delete_transfer_removes_object_from_minio(
     after = await client.get(f"/api/v1/transfers/{transfer_id}", headers=auth_headers)
     assert after.json()["deleted_at"] == first.json()["deleted_at"]
 
-    # Object is gone from MinIO: a fresh download URL now points at nothing.
+    transfer = await db_session.get(TransferModel, uuid.UUID(transfer_id))
+    assert transfer is not None
+    # Object is gone from MinIO and no download URL is issued for it.
     download = await client.post(
         f"/api/v1/transfers/{transfer_id}/download-url", headers=auth_headers
     )
-    download_url = download.json()["download_url"]
-    async with httpx.AsyncClient() as raw:
-        get_response = await raw.get(download_url)
-    assert get_response.status_code == 404
+    assert download.status_code == 409
+    with pytest.raises(ClientError):
+        await get_storage().head_object(transfer.object_key)
 
 
 @pytest.mark.parametrize("status", ["created", "uploading", "ready", "downloaded", "expired"])

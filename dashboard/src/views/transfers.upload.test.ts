@@ -122,4 +122,21 @@ describe("suppression pendant l'envoi", () => {
     await vi.waitFor(() => expect(form.querySelector("[data-upload-error]")?.textContent).toContain("supprimé pendant l'envoi"));
     expect(form.querySelector("[data-upload-error]")?.textContent).not.toContain("est conservé");
   });
+
+  it("réseau bloqué à la relecture : l'erreur et la reprise s'affichent sans l'attendre", async () => {
+    const declared = { id: "t1", filename: "a.txt", size_bytes: 3, status: "created" };
+    const GET = vi.fn((path: string) => {
+      if (path === "/api/v1/transfers/{transfer_id}") return new Promise<never>(() => {});
+      if (path === "/api/v1/transfers/consumption") return Promise.resolve(ok({ consumed_bytes: 1, quota_bytes: 100, remaining_bytes: 99 }));
+      return Promise.resolve(ok(path === "/api/v1/auth/me" ? developer : []));
+    });
+    const POST = vi.fn(async (path: string) => (path === "/api/v1/transfers" ? ok(declared) : refusal(500, {})));
+    const root = document.getElementById("root")!;
+    await renderTransfers(root, { client: { GET, POST } as unknown as StudioClient, authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-upload]")!;
+    Object.defineProperty(form.querySelector('input[type="file"]')!, "files", { value: [new File(["abc"], "a.txt")] });
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(form.querySelector("[data-upload-error]")?.textContent).toContain("est conservé"));
+    expect(form.querySelector<HTMLButtonElement>("[data-upload-retry]")!.hidden).toBe(false);
+  });
 });

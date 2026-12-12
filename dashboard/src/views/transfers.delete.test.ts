@@ -109,6 +109,15 @@ describe("téléchargement", () => {
       open.mockRestore();
     }
   });
+
+  it("fichier supprimé entre-temps : le dit sans inviter à réessayer", async () => {
+    const failure = new ApiError({ status: 409, errorCode: "transfer_deleted", message: "supprimé", serverVersion: null });
+    const { root } = await mount(204, failure);
+    root.querySelector<HTMLButtonElement>("[data-transfer-download]")!.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector("[data-transfer-download-error]")?.textContent).toBe("Ce fichier a été supprimé."),
+    );
+  });
 });
 
 describe("modale d'envoi", () => {

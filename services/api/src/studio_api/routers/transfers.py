@@ -27,6 +27,7 @@ from studio_api.openapi_meta import (
     RESP_409_TRANSFER_STATE,
     RESP_413_TRANSFER_TOO_LARGE,
     RESP_422_TRANSFER_INTEGRITY,
+    RESP_503_TRANSFER_STORAGE,
     RESP_507_QUOTA_EXCEEDED,
 )
 from studio_api.services import idempotency as idempotency_service
@@ -186,6 +187,7 @@ async def get_transfer(
         **RESP_404_NOT_FOUND,
         **RESP_409_TRANSFER_STATE,
         **RESP_422_TRANSFER_INTEGRITY,
+        **RESP_503_TRANSFER_STORAGE,
     },
 )
 async def initiate_upload(
@@ -220,6 +222,7 @@ async def initiate_upload(
         **RESP_404_NOT_FOUND,
         **RESP_409_TRANSFER_STATE,
         **RESP_422_TRANSFER_INTEGRITY,
+        **RESP_503_TRANSFER_STORAGE,
     },
 )
 async def refresh_upload_parts(
@@ -260,6 +263,7 @@ async def refresh_upload_parts(
         **RESP_404_NOT_FOUND,
         **RESP_409_TRANSFER_STATE,
         **RESP_422_TRANSFER_INTEGRITY,
+        **RESP_503_TRANSFER_STORAGE,
     },
 )
 async def complete_upload(
@@ -290,7 +294,12 @@ async def complete_upload(
         "support HTTP `Range`, so a partial download resumes where it "
         "stopped."
     ),
-    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_TRANSFER_DELETED,
+    },
 )
 async def get_download_url(
     transfer_id: UUID, session: DbSession, principal: CurrentPrincipal

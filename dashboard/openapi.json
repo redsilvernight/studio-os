@@ -14103,6 +14103,20 @@
         }
        }
       }
+     },
+     "503": {
+      "description": "Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "storage_unavailable",
+          "resource": "transfer",
+          "action": "upload"
+         }
+        }
+       }
+      }
      }
     }
    }
@@ -14206,6 +14220,20 @@
         "example": {
          "detail": {
           "error_code": "missing_content_md5"
+         }
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "storage_unavailable",
+          "resource": "transfer",
+          "action": "upload"
          }
         }
        }
@@ -14317,6 +14345,20 @@
         }
        }
       }
+     },
+     "503": {
+      "description": "Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "storage_unavailable",
+          "resource": "transfer",
+          "action": "upload"
+         }
+        }
+       }
+      }
      }
     }
    }
@@ -14387,6 +14429,18 @@
        "application/json": {
         "example": {
          "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "transfer_deleted"
+         }
         }
        }
       }
@@ -14475,7 +14529,7 @@
       }
      },
      "409": {
-      "description": "The transfer is deleted (`transfer_deleted`): a download acknowledgement never resurrects a deleted transfer. Re-read the transfer if another client may have removed it.",
+      "description": "The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it.",
       "content": {
        "application/json": {
         "example": {

@@ -595,9 +595,8 @@ RESP_409_TRANSFER_STATE: ErrorResponses = {
 
 RESP_409_TRANSFER_DELETED: ErrorResponses = {
     409: _json_response(
-        "The transfer is deleted (`transfer_deleted`): a download "
-        "acknowledgement never resurrects a deleted transfer. Re-read the "
-        "transfer if another client may have removed it.",
+        "The transfer is deleted (`transfer_deleted`): no download URL is "
+        "issued and a download acknowledgement never resurrects it.",
         {"detail": {"error_code": "transfer_deleted"}},
     )
 }
@@ -662,6 +661,20 @@ RESP_401_WEBHOOK_SIGNATURE: ErrorResponses = {
         "with no machine-readable code, so a prober learns nothing. Retry "
         "with the correct `STUDIO_GITHUB_WEBHOOK_SECRET`.",
         {"detail": "invalid webhook signature"},
+    )
+}
+
+RESP_503_TRANSFER_STORAGE: ErrorResponses = {
+    503: _json_response(
+        "Object storage failed while purging a deleted transfer "
+        "(`storage_unavailable`): retry the request.",
+        {
+            "detail": {
+                "error_code": "storage_unavailable",
+                "resource": "transfer",
+                "action": "upload",
+            }
+        },
     )
 }
 

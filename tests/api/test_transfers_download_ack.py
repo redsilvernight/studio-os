@@ -107,3 +107,19 @@ async def test_acknowledge_deleted_transfer_is_409(
     )
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["error_code"] == "transfer_deleted"
+
+
+async def test_download_url_of_deleted_transfer_is_409(
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    transfer_id = await _create_transfer(client, auth_headers)
+    transfer = await db_session.get(TransferModel, uuid.UUID(transfer_id))
+    assert transfer is not None
+    transfer.status = "deleted"
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/transfers/{transfer_id}/download-url", headers=auth_headers
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "transfer_deleted"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
@@ -536,6 +537,53 @@ async def test_upload_multipart_unknown_upload_id_purges_local_state(tmp_path: P
 
     async with _api_client(api_handler) as api:
         client = TransferClient(api, store, http_client=httpx.AsyncClient())
+        try:
+            with pytest.raises(TransferError, match="no longer known to storage"):
+                await client.upload(transfer, file_path)
+        finally:
+            await client.aclose()
+
+    assert store.get_multipart_upload(str(transfer.id)) is None
+
+
+async def test_upload_multipart_parts_404_then_unknown_upload_id(tmp_path: Path) -> None:
+    """Two parts refused at once: the first `unknown_upload_id` purges the
+    local state, the second refresh finds none and must still report it."""
+    file_path = tmp_path / "big.bin"
+    file_path.write_bytes(b"A" * 20)
+    transfer = _transfer(size_bytes=20)
+
+    store = _store(tmp_path)
+    store.save_multipart_upload(
+        str(transfer.id),
+        "upload-dead",
+        str(file_path),
+        10,
+        {1: "http://storage.test/part1", 2: "http://storage.test/part2"},
+        datetime.now(UTC) + timedelta(minutes=10),
+    )
+    first_refreshed = asyncio.Event()
+
+    def api_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/upload/refresh-parts"):
+            first_refreshed.set()
+            return httpx.Response(409, json={"detail": {"error_code": "unknown_upload_id"}})
+        raise AssertionError(f"unexpected call: {request.url}")
+
+    async def storage_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("part2"):
+            # Answers only once part 1 has purged the local state, within the
+            # same event-loop step so cancellation cannot reach it first.
+            while store.get_multipart_upload(str(transfer.id)) is not None:
+                await asyncio.sleep(0)
+        return httpx.Response(404, text="NoSuchUpload")
+
+    async with _api_client(api_handler) as api:
+        client = TransferClient(
+            api,
+            store,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(storage_handler)),
+        )
         try:
             with pytest.raises(TransferError, match="no longer known to storage"):
                 await client.upload(transfer, file_path)

@@ -211,6 +211,9 @@ studio_request_transfer_download
 studio_acknowledge_transfer_download
 studio_delete_transfer
 
+`studio_request_transfer_download(transfer_id)` repond `transfer_deleted` pour un
+transfert supprime, sans URL.
+
 `studio_acknowledge_transfer_download(transfer_id)` enregistre la reception
 d'un transfert apres son telechargement via l'URL presignee — jamais les
 octets du fichier. Meme regle d'acces que la lecture, avec un role d'ecriture

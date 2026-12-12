@@ -1864,11 +1864,13 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
   Durcissement d'etat : l'erreur est definitive, le client abandonne l'envoi.
   Client N-1 : une reprise multipart sur un transfert supprime recoit
   `transfer_deleted` au lieu de `unknown_upload_id`.
-  Limite : des octets arrives sans aucun appel API ulterieur restent orphelins
-  dans le stockage.
+  Des octets arrives sans aucun appel API ulterieur sont purges par le passage
+  suivant de `studio-admin transfers expire` (voir `TECH/06`).
 - POST /transfers/{id}/download-url — `403 forbidden` (DEC-0036) si
   l'appelant n'a aucun des 4 acces de la regle Transfer sur ce transfert
   precis (voir `TECH/04_AUTH_SYNC_CONTRACT.md` section Autorisation).
+  Transfert `deleted` -> `409 {"detail": {"error_code": "transfer_deleted"}}`,
+  aucune URL emise (auparavant : URL vers un objet absent).
 - POST /transfers/{id}/downloaded — accuse de reception emis par le client
   apres un telechargement reussi via l'URL presignee (les octets ne transitent
   jamais par l'API) ; c'est cet appel qui renseigne `downloaded_at` et fait
