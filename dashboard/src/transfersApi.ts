@@ -12,9 +12,9 @@
  *   single PUT with the matching `Content-MD5` header → complete;
  * - large file: initiate → multipart parts (64 MiB) PUT in bounded parallel →
  *   complete with each part's ETag.
- * Multipart part state is in-memory only: a retry on the same page resumes
- * (`upload/refresh-parts`, storage is the truth), but no token or upload state is
- * ever persisted locally, so a reload restarts the file.
+ * Resume: `upload/refresh-parts` asks the storage which parts it already has.
+ * The view keeps the idempotency key and `upload_id` in sessionStorage (never a
+ * token nor a URL), so a retry also works after a reload of the same tab.
  */
 import type { StudioClient } from "./api";
 import { ApiError, parseErrorBody } from "./api";
@@ -172,7 +172,7 @@ export interface UploadProgress {
   totalBytes: number;
 }
 
-/** Reprise d'un envoi multipart : mémoire de page seulement, remplie par `uploadTransfer`. */
+/** Reprise d'un envoi multipart, rempli par `uploadTransfer`. */
 export interface ResumeState {
   uploadId?: string;
 }

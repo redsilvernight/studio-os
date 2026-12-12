@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { clearToken, setToken } from "../auth";
 import { resetIdentityCache, type AuthIdentity } from "../identityApi";
-import { renderTransfers } from "./transfers";
+import { renderTransfers, resumeMatch, saveStoredResume } from "./transfers";
 
 const developer: AuthIdentity = { user_id: "dev", display_name: "Dev", email: "dev@example.test", role: "developer", machine_id: "machine" };
 
@@ -46,5 +46,42 @@ describe("envoi par un developer", () => {
     );
     await vi.waitFor(() => expect(form.querySelector("[data-upload-limit]")?.innerHTML).not.toBe(""));
     expect(POST).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("reprise après rechargement", () => {
+  const declared = { id: "t1", filename: "a.txt", size_bytes: 3, status: "created" };
+
+  async function resume(status: string) {
+    const file = new File(["abc"], "a.txt", { lastModified: 1 });
+    saveStoredResume({ match: resumeMatch(file, ["", "", "", "temporary"]), key: "old" });
+    const GET = vi.fn(async (path: string) => {
+      if (path === "/api/v1/transfers/{transfer_id}") return ok({ ...declared, status });
+      if (path === "/api/v1/transfers/consumption") return ok({ consumed_bytes: 1, quota_bytes: 100, remaining_bytes: 99 });
+      return ok(path === "/api/v1/auth/me" ? developer : []);
+    });
+    // La déclaration répond, la suite de l'envoi est refusée.
+    const POST = vi.fn(async (path: string, _init: { params?: { header?: Record<string, string> } }) =>
+      path === "/api/v1/transfers" ? ok(declared) : refusal(500, {}));
+    const root = document.getElementById("root")!;
+    await renderTransfers(root, { client: { GET, POST } as unknown as StudioClient, authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-upload]")!;
+    Object.defineProperty(form.querySelector('input[type="file"]')!, "files", { value: [file] });
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    return POST;
+  }
+
+  it("fichier déjà arrivé : succès sans renvoi", async () => {
+    const POST = await resume("ready");
+    await vi.waitFor(() => expect(sessionStorage.getItem("studio.transfers.upload-resume")).toBeNull());
+    expect(POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("transfert supprimé entre-temps : nouvelle déclaration sous une nouvelle clé", async () => {
+    const POST = await resume("deleted");
+    await vi.waitFor(() => expect(POST.mock.calls.filter(([path]) => path === "/api/v1/transfers")).toHaveLength(2));
+    const keys = POST.mock.calls.slice(0, 2).map(([, init]) => JSON.stringify(init.params?.header));
+    expect(keys[0]).toContain("old");
+    expect(keys[1]).not.toContain("old");
   });
 });

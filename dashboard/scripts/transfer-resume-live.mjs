@@ -16,6 +16,9 @@ const dashboardDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(dashboardDir, "..");
 const storage = process.env.STUDIO_S3_ENDPOINT_URL ?? "http://127.0.0.1:9000";
 const shell = process.platform === "win32";
+if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(storage).hostname)) {
+  throw new Error(`STUDIO_S3_ENDPOINT_URL must be a local storage, got ${storage}`);
+}
 
 function run(command, args, env = {}) {
   const done = spawnSync(command, args, { cwd: dashboardDir, stdio: "inherit", shell, env: { ...process.env, ...env } });

@@ -126,6 +126,12 @@ test.describe("Reprise d'envoi (API et stockage réels)", () => {
       const hash = createHash("sha256");
       for await (const chunk of (await fetch(signed.download_url)).body as unknown as AsyncIterable<Uint8Array>) hash.update(chunk);
       expect(hash.digest("hex")).toBe(sha256);
+      // La base est jetable, pas le bucket : retirer l'objet envoyé.
+      const removed = await fetch(`${LIVE!.api}/api/v1/transfers/${transfer.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token.access_token}` },
+      });
+      expect(removed.ok).toBe(true);
 
       rmSync(path, { force: true });
     });

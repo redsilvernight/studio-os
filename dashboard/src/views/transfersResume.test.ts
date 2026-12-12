@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadStoredResume, resumeMatch, saveStoredResume } from "./transfers";
 
-const file = (name: string, size: number): File => ({ name, size }) as File;
+const file = (name: string, size: number, lastModified = 1): File => ({ name, size, lastModified }) as File;
 
 function stubStorage(): Map<string, string> {
   const data = new Map<string, string>();
@@ -28,6 +28,8 @@ describe("reprise d'envoi après rechargement", () => {
     const match = resumeMatch(file("a.bin", 10), ["p1"]);
     saveStoredResume({ match, key: "k1" });
     expect(loadStoredResume(resumeMatch(file("a.bin", 11), ["p1"]))).toBeNull();
+    // Même nom et même taille, mais fichier reconstruit.
+    expect(loadStoredResume(resumeMatch(file("a.bin", 10, 2), ["p1"]))).toBeNull();
     expect(loadStoredResume(resumeMatch(file("a.bin", 10), ["p2"]))).toBeNull();
   });
 
