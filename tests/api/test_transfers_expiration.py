@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from botocore.exceptions import ClientError
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.transfer import TransferModel
@@ -80,10 +81,9 @@ async def test_worker_deletes_expired_transfer_from_db_and_minio(
     download = await client.post(
         f"/api/v1/transfers/{transfer_id}/download-url", headers=auth_headers
     )
-    download_url = download.json()["download_url"]
-    async with httpx.AsyncClient() as raw:
-        get_response = await raw.get(download_url)
-    assert get_response.status_code == 404
+    assert download.status_code == 409
+    with pytest.raises(ClientError):
+        await get_storage().head_object(transfer.object_key)
 
 
 async def test_worker_never_touches_a_non_expired_transfer(

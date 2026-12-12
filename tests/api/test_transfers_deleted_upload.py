@@ -6,17 +6,20 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.studio import INTERNAL_STUDIO_ID, StudioModel
 from studio_api.db.models.transfer import TransferModel
+from studio_api.main import app
 from studio_api.services import transfers as transfers_service
-from studio_api.storage.provider import get_storage
+from studio_api.storage.provider import StorageProvider, get_storage
 
 pytestmark = pytest.mark.infra("minio")
 
@@ -133,3 +136,79 @@ async def test_multipart_routes_refuse_a_deleted_transfer(
     _assert_deleted(response)
     await _assert_stays_deleted(db_session, transfer_id)
     assert await storage.list_multipart_uploads(prefix=object_key) == []
+
+
+async def _put_after_delete(
+    client: AsyncClient, headers: dict[str, str], db_session: AsyncSession
+) -> str:
+    transfer_id = await _create(client, headers, len(_PAYLOAD))
+    initiate = await client.post(
+        f"/api/v1/transfers/{transfer_id}/upload/initiate",
+        headers=headers,
+        json={"content_md5": _MD5},
+    )
+    await _delete(client, headers, transfer_id)
+    async with httpx.AsyncClient() as raw:
+        put = await raw.put(
+            initiate.json()["upload_url"],
+            content=_PAYLOAD,
+            headers={"Content-Type": "application/octet-stream", "Content-MD5": _MD5},
+        )
+    assert put.status_code == 200
+    return await _assert_stays_deleted(db_session, transfer_id)
+
+
+async def test_worker_purges_bytes_that_landed_after_deletion_with_no_later_call(
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    object_key = await _put_after_delete(client, auth_headers, db_session)
+
+    assert await transfers_service.expire_transfers(db_session, get_storage()) == []
+
+    with pytest.raises(ClientError):
+        await get_storage().head_object(object_key)
+
+
+async def test_worker_stops_sweeping_old_deletions(
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    object_key = await _put_after_delete(client, auth_headers, db_session)
+    await db_session.execute(
+        update(TransferModel)
+        .where(TransferModel.object_key == object_key)
+        .values(deleted_at=datetime.now(UTC) - timedelta(days=8))
+    )
+
+    await transfers_service.expire_transfers(db_session, get_storage())
+
+    assert await get_storage().head_object(object_key)
+
+
+async def test_upload_route_reports_storage_unavailable_when_the_purge_fails(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    db_session: AsyncSession,
+) -> None:
+    transfer_id = await _create(client, auth_headers, len(_PAYLOAD))
+    await _delete(client, auth_headers, transfer_id)
+
+    failure = EndpointConnectionError(endpoint_url="http://storage.test")
+    with patch.object(StorageProvider, "delete_object", AsyncMock(side_effect=failure)):
+        response = await client.post(
+            f"/api/v1/transfers/{transfer_id}/upload/initiate",
+            headers=auth_headers,
+            json={"content_md5": _MD5},
+        )
+
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == {
+        "error_code": "storage_unavailable",
+        "resource": "transfer",
+        "action": "upload",
+    }
+
+
+@pytest.mark.parametrize("route", ["initiate", "refresh-parts", "complete"])
+def test_upload_routes_document_storage_unavailable(route: str) -> None:
+    operation = app.openapi()["paths"][f"/api/v1/transfers/{{transfer_id}}/upload/{route}"]["post"]
+    assert "503" in operation["responses"]

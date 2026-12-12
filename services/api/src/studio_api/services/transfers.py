@@ -39,6 +39,7 @@ from studio_api.storage.provider import StorageProvider, safe_object_key
 
 MULTIPART_THRESHOLD_BYTES = 128 * 1024 * 1024
 PART_SIZE_BYTES = 64 * 1024 * 1024
+ORPHAN_SWEEP_WINDOW = timedelta(days=7)
 
 _RETENTION_DAYS = {
     TransferCategory.TEMPORARY: 7,
@@ -449,6 +450,8 @@ async def complete_upload(
 def get_download_url(
     storage: StorageProvider, settings: Settings, transfer: TransferModel
 ) -> tuple[str, datetime]:
+    if transfer.status == "deleted":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"error_code": "transfer_deleted"})
     url = storage.presign_get(transfer.object_key)
     expires_at = datetime.now(UTC) + timedelta(seconds=settings.presigned_url_ttl_seconds)
     return url, expires_at
@@ -483,12 +486,14 @@ async def acknowledge_download(
     await ensure_optional_project_in_studio(session, principal, transfer.project_id, "read")
     ensure_transfer_access(principal, transfer, "read")
     ensure_can_write(principal, "transfer")
+    await session.refresh(transfer, with_for_update=True)
     if transfer.status == "deleted":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             detail={"error_code": "transfer_deleted"},
         )
     if transfer.downloaded_at is not None:
+        await session.commit()
         return transfer, True
     return await mark_downloaded(session, transfer), False
 
@@ -578,7 +583,19 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
     `status != "deleted"` filter excludes rows a previous run already
     cleared. Server-internal (not triggered by a caller), so it deletes
     directly rather than going through `delete_transfer`'s sender/admin
-    ownership check."""
+    ownership check.
+
+    Recently deleted transfers are purged again: a presigned PUT can land
+    after the deletion with no later API call. Only expired transfers are
+    returned."""
+    # shortcut: assumes this runs at least once per sweep window; older
+    # orphans are never revisited, widen ORPHAN_SWEEP_WINDOW if it does not.
+    recently_deleted = select(TransferModel).where(
+        TransferModel.status == "deleted",
+        TransferModel.deleted_at >= datetime.now(UTC) - ORPHAN_SWEEP_WINDOW,
+    )
+    for transfer in (await session.execute(recently_deleted)).scalars().all():
+        await _purge_storage(storage, transfer, "delete")
     stmt = select(TransferModel).where(
         TransferModel.expires_at.is_not(None),
         TransferModel.expires_at <= datetime.now(UTC),
