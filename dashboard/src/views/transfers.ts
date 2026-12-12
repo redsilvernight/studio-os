@@ -1403,6 +1403,9 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       const key = pending?.key ?? stored?.key ?? newIdempotencyKey();
       let declared = pending?.declared ?? null;
       const resume: ResumeState = pending?.resume ?? (stored?.uploadId === undefined ? {} : { uploadId: stored.uploadId });
+      // Écrit avant l'envoi et à chaque morceau : un rechargement ne passe pas par le `catch`.
+      const remember = (): void =>
+        saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
       try {
         if (declared === null) {
           // N4 : sans vérification de l'espace, par prudence, rien n'est lancé.
@@ -1425,6 +1428,7 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
             if (submit !== null) submit.disabled = false;
             return;
           }
+          remember();
           declared = await createTransfer(ctx.client, {
             project_id: projectId === "" ? null : projectId,
             task_id: taskId === "" ? null : taskId,
@@ -1435,9 +1439,15 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
             size_bytes: file.size,
           }, key);
         }
-        const done = await uploadTransfer(ctx.client, declared, file, (state) => {
+        const sending = declared;
+        const done = await uploadTransfer(ctx.client, sending, file, (state) => {
+          remember();
           if (progress !== null) progress.innerHTML = uploadProgressHtml(state);
-        }, resume);
+        }, resume).catch((error: unknown) => {
+          // Rechargement entre la finalisation et sa réponse : le fichier est déjà arrivé.
+          if (error instanceof ApiError && error.errorCode === "transfer_already_ready") return sending;
+          throw error;
+        });
         lastDraft = { recipientId, projectId, taskId, category, fileName: file.name };
         pending = null;
         saveStoredResume(null);
@@ -1451,12 +1461,13 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
       } catch (error) {
         // Reprise conservée : la déclaration et la clé sont réutilisées.
         // Si l'échec vient de la déclaration, elle sera rejouée à l'identique.
-        if (declared !== null && file.size !== declared.size_bytes) {
+        const deleted = error instanceof ApiError && error.errorCode === "transfer_deleted";
+        if (deleted || (declared !== null && file.size !== declared.size_bytes)) {
           pending = { key: newIdempotencyKey(), declared: null, file };
           saveStoredResume(null);
         } else {
           pending = { key, declared, file, resume };
-          saveStoredResume({ match, key, ...(resume.uploadId === undefined ? {} : { uploadId: resume.uploadId }) });
+          remember();
         }
         const limited = setUploadLimit(form, error, ctx.client);
         setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
