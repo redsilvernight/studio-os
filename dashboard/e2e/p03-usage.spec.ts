@@ -6,9 +6,10 @@
  * connu, durée exacte. Les valeurs affichées doivent être celles du serveur,
  * jamais un total exact fabriqué, et aucun UUID visible hors détails repliés.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { components } from "../src/openapi-schema";
-import { apiStub, expectClean, newCaptured, P1, T1, UUID_RE, watchErrors } from "./support/ui16-stub";
+import { apiStub, expectClean, globalOverflow, newCaptured, P1, T1, UUID_RE, watchErrors } from "./support/ui16-stub";
 
 type UsageSummary = components["schemas"]["UsageSummary"];
 type UsageAggregate = components["schemas"]["UsageAggregate"];
@@ -161,3 +162,24 @@ test("fiche tâche : section Consommation filtrée sur la tâche", async ({ page
   expect(query.get("project_id")).toBe(P1);
   expectClean(watch);
 });
+
+for (const [label, hash, expert] of [["fiche tâche", `#/taches/${T1}`, false], ["projet Expert", `#/projets/${P1}`, true]] as const) {
+  for (const width of [1400, 400]) {
+    test(`consommation (${label}) à ${width} px : sans défilement horizontal, violation axe ni erreur console`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const watch = watchErrors(page);
+      await loginUsage(page, hash, expert);
+      const section = page.locator("section[data-usage]");
+      await expect(section.locator('[data-usage-metric="cost"]').first()).toBeVisible({ timeout: 15_000 });
+      if (expert) {
+        const groups = section.locator("[data-usage-groups]");
+        await expect(groups).toBeVisible();
+        await expect(groups.locator("h3")).toHaveText("Détail");
+      }
+      expect(await globalOverflow(page)).toBe(0);
+      const results = await new AxeBuilder({ page }).include("section[data-usage]").analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+      expectClean(watch);
+    });
+  }
+}

@@ -169,6 +169,28 @@ describe("usageSummaryHtml (tuiles Atelier)", () => {
     expect(text).not.toMatch(/5(,00)? /);
   });
 
+  it("devises mélangées : la tuile coût liste chaque devise sans total, le bandeau est une phrase continue", () => {
+    const mixed = aggregate({
+      cost: {
+        status: "mixed_currency",
+        known_sum: null,
+        currency: null,
+        by_currency: [
+          { currency: "EUR", known_sum: "3", entries: 1 },
+          { currency: "USD", known_sum: "2.00", entries: 2 },
+        ],
+        bases: ["api_equivalent"],
+        ...coverage(3, 0),
+      },
+    });
+    const html = usageSummaryHtml({ ...summary(), total: mixed });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const items = [...doc.querySelectorAll(".usage-tile .usage-currencies li")].map((li) => li.textContent);
+    expect(items).toEqual(["3 EUR (1 entrée)", "2,00 USD (2 entrées)"]);
+    expect(doc.querySelector(".usage-notice > span > strong")).not.toBeNull();
+    expect(doc.querySelectorAll(".usage-notice > *").length).toBe(1);
+  });
+
   it("coût inconnu : « inconnu », aucune valeur ni zéro", () => {
     const html = costValueHtml({ status: "unknown", known_sum: null, currency: null, by_currency: [], ...coverage(0, 0, 3) });
     expect(html).toContain(">inconnu<");
