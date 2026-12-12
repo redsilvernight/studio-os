@@ -1482,7 +1482,12 @@ function bindOneUploadForm(form: HTMLFormElement, root: HTMLElement, ctx: Transf
           remember();
         }
         const limited = setUploadLimit(form, error, ctx.client);
-        setUploadError(form, limited ? "" : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
+        // En multipart, la suppression ne se voit que côté stockage (PUT refusé) : relire le transfert.
+        const deleted = (error instanceof ApiError && error.errorCode === "transfer_deleted")
+          || (declared !== null && (await getTransfer(ctx.client, declared.id).catch(() => null))?.status === "deleted");
+        setUploadError(form, limited ? "" : deleted
+          ? "Ce fichier a été supprimé pendant l'envoi. « Reprendre l'envoi » le renvoie comme un nouveau fichier."
+          : `${transferErrorMessage(error)} L'envoi est conservé : vérifiez le fichier puis choisissez « Reprendre l'envoi ».`);
         if (progress !== null) progress.innerHTML = "";
         if (retry !== null) {
           retry.hidden = false;
