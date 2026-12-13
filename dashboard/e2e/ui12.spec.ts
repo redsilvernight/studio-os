@@ -407,7 +407,9 @@ test.describe("UI-12 Configuration — Affectations", () => {
     await view.locator("details.settings-editor").filter({ hasText: "Nouvelle affectation" }).locator("> summary").click();
     const form = view.locator("[data-binding-create]");
     await form.locator('select[name="runtime_id"]').selectOption(RT1);
-    await form.locator('input[name="target_stable_key"]').fill("review-helper");
+    await expect(form.locator('input[name="target_stable_key"]')).toHaveCount(0);
+    await form.locator("details").filter({ hasText: "Expert" }).locator("> summary").click();
+    await form.locator('input[name="target_stable_key_other"]').fill("review-helper");
     await form.locator('button[type=submit]').click();
     await expect.poll(() => captured.createdBindings.length).toBe(1);
     expect(captured.idempotencyKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);

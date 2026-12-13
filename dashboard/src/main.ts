@@ -36,7 +36,7 @@ import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
 import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
-import { mountAdminFlyout, paintConnection, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
+import { paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
@@ -449,27 +449,33 @@ function focusView(): void {
   document.getElementById("view")?.focus({ preventScroll: true });
 }
 
-function openDrawer(): void {
+/** Bouton qui a ouvert le tiroir (menu du haut ou « Plus » de la barre mobile) : le focus y revient. */
+let drawerOpener: HTMLElement | null = null;
+
+function openDrawer(opener: HTMLElement | null = document.getElementById("nav-open")): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = document.getElementById("nav-open");
   if (sidebar === null || scrim === null) return;
+  drawerOpener = opener;
   sidebar.classList.add("open");
   scrim.hidden = false;
-  openBtn?.setAttribute("aria-expanded", "true");
+  opener?.setAttribute("aria-expanded", "true");
   sidebar.querySelector<HTMLAnchorElement>("a.app-navlink")?.focus();
 }
 
 function closeDrawer(restoreFocus = true): void {
   const sidebar = document.getElementById("app-sidebar");
   const scrim = document.getElementById("app-scrim");
-  const openBtn = document.getElementById("nav-open") as HTMLButtonElement | null;
+  const opener = drawerOpener;
   if (sidebar === null || scrim === null) return;
   if (!sidebar.classList.contains("open")) return;
+  drawerOpener = null;
   sidebar.classList.remove("open");
   scrim.hidden = true;
-  openBtn?.setAttribute("aria-expanded", "false");
-  if (restoreFocus) openBtn?.focus();
+  opener?.setAttribute("aria-expanded", "false");
+  // Ouvreur masqué entre-temps (viewport élargi) : repli sur le menu du haut.
+  const target = opener !== null && opener.offsetParent !== null ? opener : document.getElementById("nav-open");
+  if (restoreFocus) target?.focus();
 }
 
 export function isDrawerOpen(): boolean {
@@ -480,7 +486,7 @@ export function isDrawerOpen(): boolean {
  * Coque Atelier (R2, fiche E1) : navigation selon le rôle du studio actif,
  * connexion web prouvée par sonde /healthz (jamais un défaut).
  *
- * `webReachable` : null = sonde en cours (« Connexion… »), true = « Connecté »,
+ * `webReachable` : null = sonde en cours (« Connexion… »), true = « Tout est synchronisé »,
  * false = « Serveur injoignable » + Réessayer. Le Desktop garde son propre
  * moniteur (paintShellStatus repeint après nous).
  */
@@ -506,11 +512,29 @@ export function webConnectionView(authed: boolean): Parameters<typeof paintConne
     };
   }
   if (webReachable === null) return { level: "info", label: "Connexion…" };
-  return { level: "ok", label: "Connecté" };
+  return { level: "ok", label: "Tout est synchronisé" };
+}
+
+let reviewCountSeq = 0;
+
+/** Compteur « À valider » (barre latérale et barre mobile) ; un échec le masque (jamais un chiffre inventé). */
+function refreshReviewCount(authed: boolean): void {
+  const seq = ++reviewCountSeq;
+  if (!authed) return paintReviewCount(null);
+  const paint = (count: number | null): void => {
+    if (seq === reviewCountSeq) paintReviewCount(count); // une réponse tardive ne repeint pas un compte périmé
+  };
+  void createApiClient(resolveApiUrl(apiBaseUrl()))
+    .GET("/api/v1/review-queue")
+    .then(
+      (result) => paint(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
+      () => paint(null),
+    );
 }
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
+  refreshReviewCount(authed);
   const crumbSlot = document.getElementById("breadcrumb-slot");
   if (crumbSlot !== null) {
     // Route relue à l'arrivée du chunk : une navigation entre-temps l'emporte.
@@ -691,7 +715,6 @@ function mountShell(): void {
   mountSkillsSync(getPlatform());
   paintUpdateBanner(document);
   wirePalette();
-  mountAdminFlyout();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
   mountStudioSelector(shellClient);
   if (getDesktopShell() === null && hasToken()) void probeWebServer(resolveApiUrl(apiBaseUrl()), true);
@@ -707,7 +730,8 @@ function mountShell(): void {
       applyThemeMode(mode);
     });
   }
-  document.getElementById("nav-open")?.addEventListener("click", () => openDrawer());
+  document.getElementById("nav-open")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
+  document.getElementById("nav-more")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
   document.getElementById("nav-close")?.addEventListener("click", () => closeDrawer());
   document.getElementById("app-scrim")?.addEventListener("click", () => closeDrawer());
   app.querySelector(".ds-skip-link")?.addEventListener("click", (event) => {

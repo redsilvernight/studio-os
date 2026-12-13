@@ -1017,7 +1017,7 @@
      "studios"
     ],
     "summary": "Create Invitation",
-    "description": "Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` \u2014 ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one.",
+    "description": "Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` \u2014 ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one. A studio that already reached its member ceiling answers `402 plan_limit_reached`.",
     "operationId": "create_invitation_api_v1_studios__studio_id__invitations_post",
     "security": [
      {
@@ -1081,6 +1081,23 @@
        "application/json": {
         "example": {
          "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "plan_limit_reached",
+          "limit": "storage_bytes",
+          "upgrade_url": "/settings/subscription",
+          "max_value": 2147483648,
+          "current": 2147483648,
+          "requested": 1024
+         }
         }
        }
       }
@@ -1382,7 +1399,7 @@
      "studios"
     ],
     "summary": "List Members",
-    "description": "Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`.",
+    "description": "Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`. `status` is the member's account state (`pending` while its email is not verified). `active_session_count` (open work sessions on this studio's projects) and `device_count` (non-revoked devices of the account, machines of one workstation counted once) are filled for an `owner`/`admin` caller only, `null` otherwise.",
     "operationId": "list_members_api_v1_studios__studio_id__members_get",
     "security": [
      {
@@ -2857,7 +2874,7 @@
      "tasks"
     ],
     "summary": "List Tasks",
-    "description": "List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step. All filters are optional and additive; each task carries `roadmap_refs`.",
+    "description": "List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step; `claimed` (true/false) keeps tasks claimed or not by any machine or agent. All filters are optional and additive; each task carries `roadmap_refs`.",
     "operationId": "list_tasks_api_v1_tasks_get",
     "security": [
      {
@@ -2963,6 +2980,22 @@
         }
        ],
        "title": "Linked"
+      }
+     },
+     {
+      "name": "claimed",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Claimed"
       }
      }
     ],
@@ -6513,6 +6546,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/DecisionRefuse"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -6589,7 +6639,7 @@
      "decisions"
     ],
     "summary": "Supersede Decision",
-    "description": "Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal \u2014 no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` \u2014 retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement \u2014 the transition then records nothing but the status change.",
+    "description": "Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal \u2014 no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` \u2014 retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement \u2014 the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.",
     "operationId": "supersede_decision_api_v1_decisions__decision_id__supersede_post",
     "security": [
      {
@@ -13759,7 +13809,7 @@
      "transfers"
     ],
     "summary": "Get Consumption",
-    "description": "Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given. Requires access to the project (or, for the unscoped bucket, at least one project), else `403 forbidden`. Call before a large upload to avoid a rejected creation \u2014 the reading is advisory, another upload may still win the race.",
+    "description": "Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given, plus the studio storage ceiling of the plan (`plan_storage_limit_bytes`, `null` = unlimited) and its current use (`plan_storage_used_bytes`), the two limits a creation is checked against (`507 quota_exceeded`, `402 plan_limit_reached`). A project requires access to it, else `403 forbidden`; the unscoped bucket is readable by any member of the active studio (`viewer` included), a project-less caller too. Call before a large upload to avoid a rejected creation \u2014 the reading is advisory, another upload may still win the race.",
     "operationId": "get_consumption_api_v1_transfers_consumption_get",
     "security": [
      {
@@ -15600,7 +15650,7 @@
      "users"
     ],
     "summary": "List Users",
-    "description": "Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email and capped by `limit`. Each User carries its derived account `status` (`pending`, `active`, `disabled`).",
+    "description": "Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email, skipped by `offset` and capped by `limit`; the `X-Total-Count` response header carries the number of matching accounts so a client can page. Each User carries its derived account `status` (`pending`, `active`, `disabled`).",
     "operationId": "list_users_api_v1_users_get",
     "security": [
      {
@@ -15636,6 +15686,17 @@
        "default": 50,
        "title": "Limit"
       }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
      }
     ],
     "responses": {
@@ -15649,6 +15710,14 @@
           "$ref": "#/components/schemas/User"
          },
          "title": "Response List Users Api V1 Users Get"
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "Number of matching accounts, regardless of `limit`/`offset`.",
+        "schema": {
+         "type": "integer"
         }
        }
       }
@@ -16118,7 +16187,7 @@
      "studio"
     ],
     "summary": "List Studio Members",
-    "description": "Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order and `status` as `GET /users`.",
+    "description": "Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order, paging (`offset`, `X-Total-Count`) and `status` as `GET /users`.",
     "operationId": "list_studio_members_api_v1_studio_members_get",
     "security": [
      {
@@ -16154,6 +16223,17 @@
        "default": 50,
        "title": "Limit"
       }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
      }
     ],
     "responses": {
@@ -16167,6 +16247,14 @@
           "$ref": "#/components/schemas/User"
          },
          "title": "Response List Studio Members Api V1 Studio Members Get"
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "Number of matching accounts, regardless of `limit`/`offset`.",
+        "schema": {
+         "type": "integer"
         }
        }
       }
@@ -20556,7 +20644,7 @@
      "vault"
     ],
     "summary": "Tree",
-    "description": "List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`.",
+    "description": "List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`. `note_type` keeps one note type; `total` counts all matching notes, independently of `limit` and `cursor`.",
     "operationId": "tree_api_v1_vault_tree_get",
     "security": [
      {
@@ -20627,6 +20715,22 @@
         }
        ],
        "title": "Status"
+      }
+     },
+     {
+      "name": "note_type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/VaultNoteType"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Note Type"
       }
      },
      {
@@ -21968,6 +22072,17 @@
       "$ref": "#/components/schemas/AIWorkStatus",
       "default": "started"
      },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
      "changed_files": {
       "items": {
        "type": "string"
@@ -22207,6 +22322,18 @@
         "type": "null"
        }
       ]
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
      },
      "changed_files": {
       "anyOf": [
@@ -25542,6 +25669,17 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
      }
     },
     "additionalProperties": false,
@@ -25616,6 +25754,26 @@
     "additionalProperties": true,
     "type": "object"
    },
+   "DecisionRefuse": {
+    "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "DecisionRefuse",
+    "description": "Optional body of the refuse transition."
+   },
    "DecisionReview": {
     "properties": {
      "outcome": {
@@ -25670,6 +25828,18 @@
    },
    "DecisionSupersede": {
     "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
      "superseded_by": {
       "anyOf": [
        {
@@ -29490,6 +29660,32 @@
        }
       ],
       "title": "Created At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/AccountStatus",
+      "default": "active"
+     },
+     "active_session_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Session Count"
+     },
+     "device_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Device Count"
      }
     },
     "type": "object",
@@ -36416,6 +36612,17 @@
       "$ref": "#/components/schemas/TaskStatus",
       "default": "created"
      },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
      "claimed_by_machine_id": {
       "anyOf": [
        {
@@ -37554,6 +37761,18 @@
         "type": "null"
        }
       ]
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
      }
     },
     "additionalProperties": false,
@@ -37960,6 +38179,22 @@
      "remaining_bytes": {
       "type": "integer",
       "title": "Remaining Bytes"
+     },
+     "plan_storage_limit_bytes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Storage Limit Bytes"
+     },
+     "plan_storage_used_bytes": {
+      "type": "integer",
+      "title": "Plan Storage Used Bytes",
+      "default": 0
      }
     },
     "additionalProperties": false,
@@ -40732,6 +40967,17 @@
        }
       ],
       "title": "Next Cursor"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
      }
     },
     "additionalProperties": false,
@@ -40740,7 +40986,7 @@
      "items"
     ],
     "title": "VaultTreePage",
-    "description": "A page of the vault tree: summaries (no `body`) ordered by slug, plus an\nopaque cursor to fetch the next page (`null` when the last page was read)."
+    "description": "A page of the vault tree: summaries (no `body`) ordered by slug, plus an\nopaque cursor to fetch the next page (`null` when the last page was read).\n`total` counts every note matching the filters, ignoring `limit` and `cursor`."
    },
    "VaultVersionPage": {
     "properties": {

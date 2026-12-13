@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { resetActorNames, setActorNames } from "../actorNames";
 import type { ResourceClaim } from "../claimsApi";
-import { filterClaims, newestClaimsFirst, paginateClaims, releaseClaimConfirmText, rowsHtml } from "./claims";
+import { filterClaims, newestClaimsFirst, paginateClaims, releaseClaimConfirmText, rowsHtml, taskOptionsHtml } from "./claims";
 
 const claim = {
   id: "claim-1",
@@ -77,5 +77,17 @@ describe("libération d'une réservation", () => {
     expect(releaseButton(rowsHtml([claim], true))).not.toContain("disabled");
     expect(releaseButton(rowsHtml([{ ...claim, status: "released" } as ResourceClaim], true))).toContain("disabled");
     expect(releaseButton(rowsHtml([claim], false))).toContain("disabled");
+  });
+});
+
+describe("taskOptionsHtml", () => {
+  it("propose les tâches par titre, triées, sans saisie d'identifiant", () => {
+    const html = taskOptionsHtml([
+      { id: "t2", title: "Zèbre" },
+      { id: "t1", title: "<b>Alpha</b>" },
+    ]);
+    expect(html.indexOf("&lt;b&gt;Alpha")).toBeLessThan(html.indexOf("Zèbre"));
+    expect(html).toContain('<option value="t1">');
+    expect(html).not.toContain("<b>");
   });
 });

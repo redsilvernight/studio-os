@@ -498,6 +498,17 @@
     {
       "cancellable": false,
       "capability": "workspace.config",
+      "command": "workspace.detach",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": true,
+      "request": "WorkspaceScope",
+      "response": "WorkspaceDetachResult",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
+      "capability": "workspace.config",
       "command": "workspace.get_config",
       "max_request_bytes": 65536,
       "max_response_bytes": 1048576,

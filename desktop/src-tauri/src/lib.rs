@@ -622,6 +622,7 @@ mod tests {
             "workspace.confirm_roots",
             "workspace.git_status",
             "workspace.save_config",
+            "workspace.detach",
         ] {
             req["command"] = Value::String(command.into());
             let out = handle_request(&sc, req.clone());

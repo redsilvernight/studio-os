@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from studio_contracts.auth import User, UserCreate
 from studio_contracts.projects import ProjectMember
@@ -22,6 +22,18 @@ from studio_api.services import provisioning as provisioning_service
 from studio_api.services.authz import Principal
 
 OperatorPrincipal = Annotated[Principal, Depends(require_operator)]
+
+TOTAL_COUNT_HEADER = "X-Total-Count"
+RESP_200_TOTAL_COUNT: dict[int | str, dict[str, Any]] = {
+    200: {
+        "headers": {
+            TOTAL_COUNT_HEADER: {
+                "description": "Number of matching accounts, regardless of `limit`/`offset`.",
+                "schema": {"type": "integer"},
+            }
+        }
+    }
+}
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 studio_router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
@@ -57,18 +69,23 @@ class StudioRead(BaseModel):
         "lookup. To pick who to add to a project, a studio `owner`/`admin` uses "
         "`GET /studio/members`. `q` filters on a case-insensitive substring of "
         "the display name or email; results are sorted by display name "
-        "then email and capped by `limit`. Each User carries its derived "
+        "then email, skipped by `offset` and capped by `limit`; the "
+        "`X-Total-Count` response header carries the number of matching "
+        "accounts so a client can page. Each User carries its derived "
         "account `status` (`pending`, `active`, `disabled`)."
     ),
-    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+    responses={**RESP_200_TOTAL_COUNT, **RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
 async def list_users(
     session: DbSession,
+    response: Response,
     _operator: OperatorPrincipal,
     q: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[User]:
-    users = await provisioning_service.list_users(session, q, limit)
+    users, total = await provisioning_service.list_users(session, q, limit, offset=offset)
+    response.headers[TOTAL_COUNT_HEADER] = str(total)
     return [User.model_validate(u) for u in users]
 
 
@@ -79,18 +96,23 @@ async def list_users(
         "Directory of the accounts that are members of the active studio, used "
         "to pick who to add to a project. Requires `owner` or `admin` of the "
         "active studio (`403 forbidden` otherwise, before any lookup); never "
-        "lists another studio's accounts. Same filters, order and `status` as "
-        "`GET /users`."
+        "lists another studio's accounts. Same filters, order, paging "
+        "(`offset`, `X-Total-Count`) and `status` as `GET /users`."
     ),
-    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+    responses={**RESP_200_TOTAL_COUNT, **RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
 async def list_studio_members(
     session: DbSession,
+    response: Response,
     principal: Annotated[Principal, Depends(require_studio_role(StudioRole.ADMIN))],
     q: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[User]:
-    users = await provisioning_service.list_users(session, q, limit, principal.studio_id)
+    users, total = await provisioning_service.list_users(
+        session, q, limit, principal.studio_id, offset=offset
+    )
+    response.headers[TOTAL_COUNT_HEADER] = str(total)
     return [User.model_validate(u) for u in users]
 
 

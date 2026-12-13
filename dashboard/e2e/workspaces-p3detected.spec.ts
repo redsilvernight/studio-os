@@ -126,7 +126,7 @@ const bridgeCalls = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { __bridgeLog: string[] }).__bridgeLog);
 
 test.describe("workspaces P3-detected (web)", () => {
-  test("states this is a Desktop feature, with no detected section", async ({ page }) => {
+  test("offers the desktop app download, with no detected section", async ({ page }) => {
     const cspErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error" && CSP_RE.test(msg.text())) cspErrors.push(msg.text());
@@ -139,7 +139,7 @@ test.describe("workspaces P3-detected (web)", () => {
     await page.fill("#login-password", "e2e-secret");
     await page.locator("#login-form button[type=submit]").click();
     await expect(page.locator(".app-sidebar")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("workspaces-web")).toContainText("Studi'OS Desktop");
+    await expect(page.getByTestId("workspaces-web")).toContainText("Télécharger l'application");
     await expect(page.getByTestId("detected-repos")).toHaveCount(0);
     expect(cspErrors).toEqual([]);
   });

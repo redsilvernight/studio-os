@@ -29,7 +29,7 @@ function h(tag, attrs, ...children) {
     else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
     else node.setAttribute(key, value === true ? "" : String(value));
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
@@ -682,9 +682,10 @@ function studioRow(studio, extra) {
 }
 
 function studioTable(rows) {
+  // Défilement dans la carte, jamais de la page (360 px) ; région focusable au clavier.
   return h(
     "div",
-    { class: "card" },
+    { class: "card tw", role: "region", "aria-label": "Tableau des studios", tabindex: "0" },
     h(
       "table",
       { class: "tbl" },
@@ -1070,7 +1071,7 @@ async function viewSuspensions() {
         `${data.total} studio(s) suspendu(s).`,
         h(
           "div",
-          { class: "card" },
+          { class: "card tw", role: "region", "aria-label": "Tableau des studios suspendus", tabindex: "0" },
           h(
             "table",
             { class: "tbl" },
@@ -1290,7 +1291,7 @@ async function viewBreakGlass() {
         ),
         h(
           "div",
-          { class: "card" },
+          { class: "card tw", role: "region", "aria-label": "Tableau des demandes break-glass", tabindex: "0" },
           h(
             "table",
             { class: "tbl" },

@@ -4,7 +4,8 @@
  * quelque chose ou échoué, détail et actions (différences, réessayer).
  * Les messages affichés sont fixes : jamais le texte brut du démon.
  */
-import { dsModalHtml, dsNotify, openDsDialog } from "./ds/ds";
+import { dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
+import { dsPersistentNotice } from "./ds/lot1";
 import { esc } from "./ui";
 import { harnessErrorMessage } from "./harnessApi";
 import type { Platform } from "./platform";
@@ -33,12 +34,14 @@ const NOTIFIED_KEY = "studio.skills-sync.notified";
 const RUNNING_POLL_MS = 3000;
 const IDLE_POLL_MS = 60000;
 const DIALOG_ID = "skills-sync-dialog";
+const ALERT_ID = "skills-sync-alert";
 const SKILLS_CALL_TIMEOUT_MS = 30000;
 const TIMEOUT = Symbol("timeout");
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let current: SkillsSyncStatus | null = null;
 let projectUpdates: ProjectProjectionsStatus | null = null;
+let projectFolders = new Map<string, string>();
 let unavailable = false;
 let busy = false;
 let preview: SkillsPreviewResult | null = null;
@@ -52,7 +55,7 @@ const choices = new Map<string, "local" | "library" | "publish">();
 type PreviewEntry = NonNullable<SkillsPreviewResult["skills"]>[number];
 type EntryKind = NonNullable<PreviewEntry["kind"]>;
 
-const KIND_LABELS: Record<EntryKind, string> = { skill: "Skill", rule: "Rule", agent: "Agent" };
+const KIND_LABELS: Record<EntryKind, string> = { skill: "Compétence", rule: "Règle", agent: "Profil d'agent" };
 
 function withDeadline<T>(work: Promise<T>): Promise<T | typeof TIMEOUT> {
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -101,15 +104,16 @@ function skillRowHtml(skill: PreviewEntry): string {
   const state = local ? "Modifié localement" : missing ? "Absent" : "Mise à jour disponible";
   return `<li class="skills-sync-row" data-skill="${esc(id)}">` +
     `<div class="skills-sync-identity"><strong>${esc(key)}</strong><span class="ds-badge ds-badge--neutral">${kind}</span><span class="ds-badge ds-badge--${local ? "warning" : "neutral"}">${state}</span>` +
-    `<code>${esc(targetPath(skill, "agents"))}</code><small>Copies partagées et Claude Code</small></div>` +
+    `</div>` +
     `<select class="ds-input" data-skills-choice="${esc(id)}" aria-label="Version à utiliser pour ${kind} ${esc(key)}"${busy || !skill.preview_hash ? " disabled" : ""}>` +
     `<option value=""${selected === "" ? " selected" : ""}>Choisir une version…</option>` +
     `<option value="local"${selected === "local" ? " selected" : ""}${missing ? " disabled" : ""}>Garder ma version</option>` +
-    `<option value="library"${selected === "library" ? " selected" : ""}>Utiliser la Library</option>` +
-    (local ? `<option value="publish"${selected === "publish" ? " selected" : ""}>Publier comme mon override</option>` : "") +
+    `<option value="library"${selected === "library" ? " selected" : ""}>Prendre celle du studio</option>` +
+    (local ? `<option value="publish"${selected === "publish" ? " selected" : ""}>Garder la mienne, rien que pour moi</option>` : "") +
     `</select>` +
+    dsTechDetails(skill.targets.map((target) => ({ label: target.harness, value: targetPath(skill, target.harness), mono: true }))) +
     `<details class="skills-sync-comparison"><summary>Comparer les versions de ${esc(key)}</summary>` +
-    `<div class="skills-sync-legend"><span>− Ma version locale</span><span>+ Version Library · v${skill.version}</span></div>` +
+    `<div class="skills-sync-legend"><span>− Ma version</span><span>+ Version du studio · v${skill.version}</span></div>` +
     `<pre class="skills-sync-diff"><code>${diffHtml(skill.diff || "Aucune différence.")}</code></pre></details></li>`;
 }
 
@@ -127,7 +131,7 @@ function nameList(items: readonly string[] | undefined): string {
 export function skillsIndicatorHtml(status: SkillsSyncStatus | null, failed = false): string {
   const known = status !== null && !failed;
   const level = known ? SYNC_STATE_LEVELS[status.state] : "warn";
-  const label = known ? SYNC_STATE_LABELS[status.state] : "Library : état indisponible";
+  const label = known ? SYNC_STATE_LABELS[status.state] : "Savoir-faire : état indisponible";
   const conflicts = known ? (status.conflicts ?? []).length : 0;
   const updates = known ? (status.updated ?? []).length + (status.added ?? []).length : 0;
   const parts = [
@@ -157,23 +161,25 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
   const subtitle = pending.length ? `${pending.length} élément${sfx(pending.length)} à vérifier avant la mise à jour` : message;
   const confirmation = confirming
     ? `<section class="skills-sync-confirmation" aria-labelledby="skills-sync-confirm-title"><h3 id="skills-sync-confirm-title">Vérifier les choix</h3>` +
-      `<p>${replacements.length ? "Ces copies seront remplacées par la Library, après sauvegarde :" : "Vos versions locales seront conservées pour cette synchronisation."}</p>` +
-      (replacements.length ? `<ul>${replacements.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong><code>${skill.targets.filter((target) => target.state !== "current").map((target) => esc(targetPath(skill, target.harness))).join("<br>")}</code></li>`).join("")}</ul>` : "") +
+      `<p>${replacements.length ? "Ces éléments prendront la version choisie ; votre version actuelle est d'abord sauvegardée :" : "Vos versions seront conservées pour cette synchronisation."}</p>` +
+      (replacements.length ? `<ul>${replacements.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>` +
+        dsTechDetails(replacements.flatMap((skill) => skill.targets.filter((target) => target.state !== "current").map((target) => ({ label: skill.stable_key, value: targetPath(skill, target.harness), mono: true })))) : "") +
       (published.length
-        ? `<p>Votre version locale de ${published.length > 1 ? "ces éléments devient" : "cet élément devient"} une version personnelle de la Library, visible de vous seul et active pour cet appareil :</p>` +
+        ? `<p>Votre version de ${published.length > 1 ? "ces éléments devient" : "cet élément devient"} une version personnalisée, visible de vous seul et active sur cet appareil :</p>` +
           `<ul>${published.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>`
         : "") +
-      `<p class="skills-sync-help">Les copies modifiées sont sauvegardées dans ~/.studio-os/backups. Les éléments sans choix restent en attente.</p></section>` : "";
+      `<p class="skills-sync-help">Les éléments sans choix restent en attente.</p>` +
+      dsTechDetails([{ label: "Sauvegardes", value: "~/.studio-os/backups", mono: true }]) + `</section>` : "";
   return `<div class="skills-sync-content"><p class="skills-sync-subtitle">${esc(subtitle)}</p>` +
     (pending.some((skill) => skill.targets.some((target) => target.state === "locally_modified")) || status?.state === "conflicts"
-      ? `<p class="skills-sync-notice">Vos modifications locales ont été conservées.</p>` : "") +
+      ? `<p class="skills-sync-notice">Vos modifications ont été conservées.</p>` : "") +
     (previewLoading ? `<p role="status">Chargement des versions à comparer…</p>` : "") +
     (previewIssue ? `<p class="ds-error" role="alert">${esc(previewIssue)}</p>` : "") +
     (!compatible ? `<p class="ds-error" role="alert">Mettez à jour l'assistant local pour choisir une version par fichier.</p>` : "") +
     (!confirming && pending.length ? `<h3 class="skills-sync-section-title">Choisissez la version à utiliser</h3><ul class="skills-sync-list">${pending.map(skillRowHtml).join("")}</ul>` : "") +
     confirmation +
     (operationNote ? `<p class="skills-sync-help" role="status">${esc(operationNote)}</p>` : "") +
-    projectProjectionsHtml(projectUpdates, busy) +
+    projectProjectionsHtml(projectUpdates, busy, projectFolders) +
     `<details class="skills-sync-technical"><summary>Détails de synchronisation</summary>` +
     `<p>Dernière vérification : ${esc(formatDate(status?.last_check))}<br>Dernière synchronisation réussie : ${esc(formatDate(status?.last_successful_sync))}</p>` +
     (status?.added?.length ? `<h3>Ajoutés</h3>${nameList(status.added)}` : "") +
@@ -200,9 +206,41 @@ export function notificationKey(status: SkillsSyncStatus): string {
   return `${status.state}|${names(status.added)}|${names(status.updated)}|${names(status.conflicts)}|${sync}`;
 }
 
+const ALERTS: Partial<Record<SkillsSyncStatus["state"], { tone: "info" | "warning"; title: string; action: string }>> = {
+  update_pending: { tone: "info", title: "Mise à jour du savoir-faire à confirmer", action: "Voir les changements" },
+  conflicts: { tone: "warning", title: "Savoir-faire : choix à faire", action: "Choisir les versions" },
+  not_synced: { tone: "warning", title: "Savoir-faire non synchronisé", action: "Voir le détail" },
+};
+
+/**
+ * Fiche 18 : une alerte qui demande un geste reste affichée jusqu'à ce que
+ * l'état change (choix appliqués, synchro réussie), jamais un toast éphémère.
+ */
+function syncAlert(platform: Platform, status: SkillsSyncStatus): void {
+  const alert = ALERTS[status.state];
+  const existing = document.getElementById(ALERT_ID);
+  if (alert === undefined) { existing?.parentElement?.remove(); return; }
+  const key = notificationKey(status);
+  if (existing?.dataset["key"] === key) return;
+  existing?.parentElement?.remove();
+  const region = document.createElement("div");
+  region.className = "skills-sync-alert-region";
+  region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, SYNC_STATE_MESSAGES[status.state]);
+  const banner = region.firstElementChild as HTMLElement;
+  banner.dataset["key"] = key;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "ds-btn ds-btn--sm";
+  open.dataset["skillsAlertOpen"] = "";
+  open.textContent = alert.action;
+  open.addEventListener("click", () => openDetail(platform, open));
+  banner.append(open);
+  document.body.append(region);
+}
+
 function notifyIfChanged(status: SkillsSyncStatus): void {
   if (!document.getElementById(DIALOG_ID)?.hidden) return;
-  if (status.state === "in_progress" || status.state === "up_to_date" || status.state === "disabled") return;
+  if (status.state !== "updated") return;
   const key = notificationKey(status);
   try {
     if (localStorage.getItem(NOTIFIED_KEY) === key) return;
@@ -210,17 +248,8 @@ function notifyIfChanged(status: SkillsSyncStatus): void {
   } catch {
     // Best effort: a missing storage only means the toast may repeat.
   }
-  if (status.state === "updated") {
-    const count = (status.added ?? []).length + (status.updated ?? []).length;
-    dsNotify(`Library synchronisée : ${count} élément${sfx(count)} ajouté${sfx(count)} ou mis à jour.`, "success");
-  } else if (status.state === "update_pending") {
-    const count = (status.added ?? []).length + (status.updated ?? []).length;
-    dsNotify(`Library : ${count} mise${sfx(count)} à jour à confirmer.`, "info");
-  } else if (status.state === "conflicts") {
-    dsNotify(`Library : ${(status.conflicts ?? []).length} conflit${sfx((status.conflicts ?? []).length)} à résoudre.`, "warning");
-  } else {
-    dsNotify("Library non synchronisée (hors ligne, non connecté ou erreur).", "warning");
-  }
+  const count = (status.added ?? []).length + (status.updated ?? []).length;
+  dsNotify(`Savoir-faire synchronisé : ${count} élément${sfx(count)} ajouté${sfx(count)} ou mis à jour.`, "success");
   document.getElementById("ds-toast-region")?.lastElementChild?.setAttribute("data-skills-notice", "");
 }
 
@@ -398,13 +427,30 @@ async function refresh(platform: Platform, notify = true): Promise<void> {
   unavailable = outcome === null || !outcome.ok;
   if (outcome?.ok) {
     current = outcome.value;
+    syncAlert(platform, outcome.value);
     if (notify) notifyIfChanged(outcome.value);
   }
   const projects = await withDeadline(getProjectProjectionsStatus(platform)).catch(() => null);
-  if (projects !== null && projects !== TIMEOUT && projects.ok) projectUpdates = projects.value;
+  if (projects !== null && projects !== TIMEOUT && projects.ok) {
+    projectUpdates = projects.value;
+    if ((projects.value.updates ?? []).length > 0) projectFolders = await folderNames(platform);
+  }
   paint();
   if (timer !== null) clearTimeout(timer);
   timer = setTimeout(() => void refresh(platform), current?.state === "in_progress" ? RUNNING_POLL_MS : IDLE_POLL_MS);
+}
+
+async function folderNames(platform: Platform): Promise<Map<string, string>> {
+  const [{ listWorkspaces }, { toWorkspaceViewModel }] = await Promise.all([
+    import("./workspaces/api"),
+    import("./workspaces/workspaces"),
+  ]);
+  const listed = await withDeadline(listWorkspaces(platform)).catch(() => null);
+  if (listed === null || listed === TIMEOUT || !listed.ok) return projectFolders;
+  return new Map(listed.value.flatMap((item) => {
+    const view = toWorkspaceViewModel(item);
+    return view === null ? [] : [[view.workspaceId, view.folderName] as const];
+  }));
 }
 
 /** Monte l'indicateur sous la pastille de connexion (Desktop uniquement). */
@@ -422,7 +468,7 @@ export function mountSkillsSync(platform: Platform): void {
     const dialog = document.createElement("template");
     dialog.innerHTML = dsModalHtml({
       id: DIALOG_ID,
-      title: "Synchronisation de la Library",
+      title: "Synchronisation du savoir-faire",
       body: `<div id="${DIALOG_ID}-body"></div>`,
       actions: [],
     });
@@ -438,6 +484,8 @@ export function resetSkillsSyncForTests(): void {
   timer = null;
   current = null;
   projectUpdates = null;
+  projectFolders = new Map();
+  document.getElementById(ALERT_ID)?.parentElement?.remove();
   unavailable = false;
   busy = false;
   preview = null;

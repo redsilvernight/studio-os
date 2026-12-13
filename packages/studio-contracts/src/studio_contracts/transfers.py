@@ -150,3 +150,5 @@ class TransferConsumption(ContractModel):
     consumed_bytes: int
     quota_bytes: int
     remaining_bytes: int
+    plan_storage_limit_bytes: int | None = None
+    plan_storage_used_bytes: int = 0

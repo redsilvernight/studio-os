@@ -8,6 +8,8 @@
  * ce module expose seulement une entrée à monter.
  */
 
+import { dsTechDetails } from "../ds/ds";
+import { dsIllustratedEmpty } from "../ds/lot1";
 import { esc } from "../ui";
 
 export const P5_WORKSPACE_ROUTE = "#/reglages/dossiers";
@@ -18,7 +20,7 @@ export interface WorkspaceNavEntry {
 }
 
 export function workspaceNavEntry(): WorkspaceNavEntry {
-  return { hash: P5_WORKSPACE_ROUTE, label: "Dossiers" };
+  return { hash: P5_WORKSPACE_ROUTE, label: "Dossiers du projet" };
 }
 
 export type WorkspaceHealthView =
@@ -41,9 +43,11 @@ export interface WorkspaceViewModel {
   workspaceId: string;
   projectName: string;
   folderName: string;
+  folderPath: string | null;
   health: WorkspaceHealthView;
   action: WorkspaceActionView;
   candidateFolder: string | null;
+  candidatePath: string | null;
   repoCount: number | null;
   features: ReadonlyArray<{ name: string; on: boolean }>;
   watchSummary: string | null;
@@ -69,9 +73,9 @@ export const WORKSPACE_ACTIONS: ReadonlyArray<WorkspaceActionView> = [
 
 const FEATURE_LABELS: ReadonlyArray<readonly [string, string]> = [
   ["knowledge", "Connaissances"],
-  ["code_graph", "Graphe de code"],
-  ["harness", "Assistants"],
-  ["watchers", "Surveillance"],
+  ["code_graph", "Analyse du code"],
+  ["harness", "Connexions IA"],
+  ["watchers", "Suivre les changements Git"],
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,7 +100,9 @@ function lastSegment(path: string): string {
  * `contracts/local`). Ce n'est pas un second format de fil : seule la forme
  * canonique est acceptée. Fail-closed : une réponse inattendue donne `null`,
  * jamais un rendu partiel ; les champs inconnus (dont la configuration
- * complète, les références de secrets et les chemins) ne sont jamais recopiés.
+ * complète et les références de secrets) ne sont jamais recopiés. Les chemins
+ * complets ne servent qu'aux « Détails techniques » (mode Expert) ; le titre
+ * est le nom du projet (ou du dossier), jamais le slug.
  */
 export function toWorkspaceViewModel(payload: unknown): WorkspaceViewModel | null {
   if (!isRecord(payload)) return null;
@@ -104,19 +110,17 @@ export function toWorkspaceViewModel(payload: unknown): WorkspaceViewModel | nul
   if (typeof workspaceId !== "string" || workspaceId === "") return null;
   if (!isHealth(health) || !isAction(action)) return null;
   if (config !== null && config !== undefined && !isRecord(config)) return null;
-  let projectName = "Projet";
   let folderName = "Dossier local";
+  let folderPath: string | null = null;
   let repoCount: number | null = null;
   let features: Array<{ name: string; on: boolean }> = [];
   let watchers = false;
   if (isRecord(config)) {
-    if (typeof config.project_slug === "string" && config.project_slug !== "") {
-      projectName = config.project_slug;
-    }
     const roots = config.roots;
     if (isRecord(roots)) {
       if (typeof roots.workspace_root === "string" && roots.workspace_root !== "") {
         folderName = lastSegment(roots.workspace_root);
+        folderPath = roots.workspace_root;
       }
       if (Array.isArray(roots.repo_roots)) repoCount = roots.repo_roots.length;
     }
@@ -124,13 +128,16 @@ export function toWorkspaceViewModel(payload: unknown): WorkspaceViewModel | nul
     features = FEATURE_LABELS.map(([key, name]) => ({ name, on: flags[key] === true }));
     watchers = flags.watchers === true;
   }
+  const candidatePath = typeof candidate === "string" && candidate !== "" ? candidate : null;
   return {
     workspaceId,
-    projectName,
+    projectName: folderName,
     folderName,
+    folderPath,
     health,
     action,
-    candidateFolder: typeof candidate === "string" ? candidate : null,
+    candidateFolder: candidatePath === null ? null : lastSegment(candidatePath),
+    candidatePath,
     repoCount,
     features,
     watchSummary: health !== "valid" ? "Le suivi est suspendu : vérifiez le dossier avant de continuer." : watchers ? "Le suivi Git est configuré pour ce dossier ; il observe les dépôts existants lorsque l'assistant local est démarré." : "Le suivi Git est désactivé pour ce dossier.",
@@ -159,15 +166,15 @@ export function workspaceActionLabel(action: WorkspaceActionView): string {
     case "none":
       return "";
     case "create_config":
-      return "Choisissez un dossier pour commencer.";
+      return "Ce dossier n'est plus configuré sur cet appareil.";
     case "repair_config":
-      return "Vérifiez la configuration, puis réessayez.";
+      return "Les réglages de ce dossier sont illisibles.";
     case "confirm_relocation":
-      return "Confirmez le nouvel emplacement du dossier.";
+      return "Le dossier a changé d'emplacement sur cet appareil.";
     case "grant_access":
-      return "Rétablissez l'accès au dossier, ou dissociez-le.";
+      return "Cet appareil n'arrive plus à ouvrir le dossier.";
     case "detach_workspace":
-      return "Dissociez cet espace : rien ne sera supprimé.";
+      return "Ce projet n'existe plus sur le serveur.";
   }
 }
 
@@ -178,9 +185,14 @@ function healthChip(health: WorkspaceHealthView): string {
 export function workspaceListHtml(items: ReadonlyArray<WorkspaceViewModel>): string {
   if (items.length === 0) {
     return (
-      `<section class="ws-list"><p class="ws-empty">` +
-      `Aucun dossier lié pour l'instant. Ajoutez votre premier dossier pour relier ` +
-      `un projet à cet appareil.</p></section>`
+      `<section class="ws-list">` +
+      dsIllustratedEmpty(
+        "inbox",
+        "Aucun dossier pour l'instant",
+        "Ajoutez le dossier d'un projet pour le relier à cet appareil.",
+        { label: "Ajouter un dossier", href: "#/bienvenue" },
+      ) +
+      `</section>`
     );
   }
   const rows = items
@@ -195,29 +207,33 @@ export function workspaceListHtml(items: ReadonlyArray<WorkspaceViewModel>): str
   return `<section class="ws-list"><ul>${rows}</ul></section>`;
 }
 
-function reposSection(repoCount: number | null): string {
-  if (repoCount === null || repoCount === 0) {
-    return `<details class="ws-details"><summary>Dépôts</summary><p>Sans dépôt : ce dossier reste utilisable tel quel.</p></details>`;
-  }
-  const label = repoCount === 1 ? "1 dépôt suivi" : `${repoCount} dépôts suivis`;
-  return `<details class="ws-details"><summary>Dépôts</summary><p>${esc(label)}.</p></details>`;
+function techSection(view: WorkspaceViewModel): string {
+  const rows = [
+    ...(view.folderPath === null ? [] : [{ label: "Emplacement", value: view.folderPath, mono: true }]),
+    ...(view.candidatePath === null ? [] : [{ label: "Nouvel emplacement trouvé", value: view.candidatePath, mono: true }]),
+    ...(view.repoCount === null ? [] : [{ label: "Dépôts Git suivis", value: String(view.repoCount) }]),
+    { label: "Identifiant", value: view.workspaceId, mono: true },
+  ];
+  return dsTechDetails(rows);
 }
 
 function featuresSection(features: ReadonlyArray<{ name: string; on: boolean }>): string {
-  if (features.length === 0) {
-    return `<details class="ws-details"><summary>Fonctions locales</summary><p>Tout est coupé : le projet reste consultable.</p></details>`;
-  }
+  if (features.length === 0) return `<p class="ds-list-sub">Aucune fonction activée pour ce dossier.</p>`;
   const rows = features
-    .map((f) => `<li>${esc(f.name)} : ${f.on ? "activé" : "coupé"}</li>`)
+    .map(
+      (f) =>
+        `<li class="ws-feature"><span>${esc(f.name)}</span>` +
+        `<span class="ws-feature-state" data-on="${f.on ? "true" : "false"}">${f.on ? "Activé" : "Désactivé"}</span></li>`,
+    )
     .join("");
-  return `<details class="ws-details"><summary>Fonctions locales</summary><ul>${rows}</ul></details>`;
+  return `<ul class="ws-features" aria-label="Fonctions de ce dossier">${rows}</ul>`;
 }
 
 export function workspaceDetailHtml(view: WorkspaceViewModel): string {
   const next = workspaceActionLabel(view.action);
   const candidate =
     view.candidateFolder !== null
-      ? `<p class="ws-candidate">Emplacement probable : ${esc(view.candidateFolder)}</p>`
+      ? `<p class="ws-candidate">Nouvel emplacement trouvé : ${esc(view.candidateFolder)}</p>`
       : "";
   const watch =
     view.watchSummary !== null ? `<p class="ws-watch">${esc(view.watchSummary)}</p>` : "";
@@ -227,9 +243,9 @@ export function workspaceDetailHtml(view: WorkspaceViewModel): string {
     `<p class="ws-folder">${esc(view.folderName)}</p>` +
     (next === "" ? "" : `<p class="ws-next">${esc(next)}</p>`) +
     candidate +
-    reposSection(view.repoCount) +
     featuresSection(view.features) +
     watch +
+    techSection(view) +
     `</article>`
   );
 }

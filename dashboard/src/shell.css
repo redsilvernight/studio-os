@@ -3,10 +3,9 @@
  * nuit adaptative + contenu. Tokens partagés, aucune seconde couche de
  * tokens (seuls les 4 bleu nuit vivent en tokens.css).
  *
- * Trois régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
+ * Deux régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
  * - ≤ 900 px : tiroir + barre supérieure (bouton menu) ;
- * - 901–1399 px : rail d'icônes 76 px, libellés courts sous l'icône ;
- * - ≥ 1400 px : barre latérale complète 248 px.
+ * - > 900 px : barre latérale complète 248 px (plus de rail d'icônes).
  * Au-delà de 900 px il n'y a plus de barre supérieure : rien n'y vit.
  */
 
@@ -61,20 +60,6 @@
   display: none;
 }
 
-/* Libellés : complet en barre/tiroir, court sous l'icône en rail (le complet
-   reste le nom accessible, masqué visuellement). */
-.app-lbl-full {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-.app-lbl-short {
-  display: inline;
-}
-
 /* Palette « Aller à… » (Ctrl K). */
 .app-cmdk {
   display: flex;
@@ -120,16 +105,12 @@
   display: grid;
   gap: 2px;
 }
-.app-navgroup--secondary {
-  position: relative;
-}
 .app-navgroup--admin {
   margin-top: auto;
   padding-top: var(--ds-space-2);
   border-top: 1px solid var(--ds-nav-line);
 }
-.app-navlink,
-.app-navgroup--secondary summary {
+.app-navlink {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -144,25 +125,10 @@
   text-align: center;
   white-space: nowrap;
   cursor: pointer;
-}
-.app-navgroup--secondary summary {
-  list-style: none;
-  color: var(--ds-navy-muted);
-}
-.app-navgroup--secondary summary::-webkit-details-marker {
-  display: none;
-}
-.app-navlink,
-.app-navgroup--secondary summary {
   transition: background-color var(--ds-motion-hover) var(--ds-ease), color var(--ds-motion-hover) var(--ds-ease);
 }
-.app-navlink:hover,
-.app-navgroup--secondary summary:hover {
+.app-navlink:hover {
   background: var(--ds-nav-hover);
-  color: var(--ds-navy-active);
-}
-.app-navgroup--secondary[open] summary,
-.app-navgroup--secondary:has(.app-navlink.active) summary {
   color: var(--ds-navy-active);
 }
 .app-navlink.active {
@@ -170,32 +136,9 @@
   color: var(--ds-navy-active);
   font-weight: 600;
 }
-.app-navlink .app-icon,
-.app-navgroup--secondary summary .app-icon {
+.app-navlink .app-icon {
   flex: none;
   opacity: 0.85;
-}
-
-/* Rail : l'Administration ouverte sort en volet à droite du rail. */
-.app-navgroup--secondary[open] > ul {
-  position: absolute;
-  left: calc(100% + var(--ds-space-3));
-  bottom: 0;
-  z-index: 70;
-  min-width: 220px;
-  max-height: calc(100vh - 2 * var(--ds-space-4));
-  overflow-y: auto;
-  padding: var(--ds-space-2);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-navy);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
-}
-.app-navgroup--secondary[open] > ul .app-navlink {
-  flex-direction: row;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-3);
-  font-size: var(--ds-text-base);
-  text-align: left;
 }
 
 /* Mode de navigation complet (P06) : groupes secondaires déployés en permanence. */
@@ -211,7 +154,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-/* Sélecteur de thème (pied) : contrôle natif, lisible en rail comme en barre. */
+/* Sélecteur de thème (pied) : contrôle natif, lisible dans la barre et le tiroir. */
 .app-theme {
   display: flex;
   align-items: center;
@@ -252,7 +195,7 @@
   border-top: 1px solid var(--ds-nav-line);
 }
 /* Action d'un état dégradé : visible avec le libellé (barre complète, tiroir) ;
-   en rail, le point reste un lien vers le détail. */
+   le point reste un lien vers le détail. */
 .app-connection-action {
   display: none;
   padding: var(--ds-space-1) var(--ds-space-2);
@@ -308,7 +251,7 @@ a.app-connection:hover .app-connection-label {
 .app-connection--error .app-connection-dot {
   background: var(--ds-danger);
 }
-/* Rail : le libellé reste lu par les lecteurs d'écran, seul le point se voit. */
+/* Le libellé reste lu par les lecteurs d'écran, seul le point se voit. */
 .app-connection-label {
   position: absolute;
   width: 1px;
@@ -426,8 +369,8 @@ a.app-connection:hover .app-connection-label {
   outline-color: #fff;
 }
 
-/* Barre complète ≥ 1400 px. */
-@media (min-width: 1400px) {
+/* Barre complète au-delà de 900 px. */
+@media (min-width: 900.02px) {
   .app-shell {
     grid-template-columns: 248px minmax(0, 1fr);
   }
@@ -444,80 +387,59 @@ a.app-connection:hover .app-connection-label {
   }
 }
 
-/* Barre complète : mêmes règles pour le tiroir (≤ 900 px) et ≥ 1400 px. */
-@media (min-width: 1400px), (max-width: 900px) {
-  .app-lbl-full {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-  }
-  .app-lbl-short {
-    display: none;
-  }
-  .app-cmdk,
-  .app-theme {
-    justify-content: flex-start;
-    padding: 0;
-  }
-  .app-theme-select {
-    font-size: var(--ds-text-sm);
-  }
-  .app-navlink,
-  .app-navgroup--secondary summary {
-    flex-direction: row;
-    gap: var(--ds-space-3);
-    padding: var(--ds-space-2) var(--ds-space-3);
-    font-size: var(--ds-text-base);
-    text-align: left;
-  }
-  /* L'Administration se déplie en place. */
-  .app-navgroup--secondary[open] > ul {
-    position: static;
-    min-width: 0;
-    padding: 0 0 0 var(--ds-space-4);
-    background: none;
-    box-shadow: none;
-  }
-  .app-me {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .app-connection {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  /* Seconde pastille (synchro des skills) sur sa propre ligne : les deux
-     libellés gardent une largeur suffisante au lieu d'être tronqués (« Co… »,
-     « Skil… »). Le libellé complet reste aussi dans l'infobulle (title). */
-  .app-skills-sync {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .app-connection-label {
-    position: static;
-    width: auto;
-    height: auto;
-    min-width: 0;
-    overflow: hidden;
-    clip: auto;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .app-me--guest {
-    flex-wrap: wrap;
-  }
-  .app-me:has(.app-connection-action) {
-    flex-wrap: wrap;
-  }
-  .app-connection-action {
-    display: inline-flex;
-    order: 3;
-    flex-basis: 100%;
-    justify-content: center;
-  }
+/* Barre complète (tiroir ≤ 900 px et barre > 900 px : toujours). */
+.app-cmdk,
+.app-theme {
+  justify-content: flex-start;
+  padding: 0;
+}
+.app-theme-select {
+  font-size: var(--ds-text-sm);
+}
+.app-navlink {
+  flex-direction: row;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  font-size: var(--ds-text-base);
+  text-align: left;
+}
+.app-me {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.app-connection {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Seconde pastille (synchro des skills) sur sa propre ligne : les deux
+   libellés gardent une largeur suffisante au lieu d'être tronqués (« Co… »,
+   « Skil… »). Le libellé complet reste aussi dans l'infobulle (title). */
+.app-skills-sync {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app-connection-label {
+  position: static;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  overflow: hidden;
+  clip: auto;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-me--guest {
+  flex-wrap: wrap;
+}
+.app-me:has(.app-connection-action) {
+  flex-wrap: wrap;
+}
+.app-connection-action {
+  display: inline-flex;
+  order: 3;
+  flex-basis: 100%;
+  justify-content: center;
 }
 
 /* Tiroir sous 900 px. */
@@ -582,6 +504,106 @@ a.app-connection:hover .app-connection-label {
   .app-breadcrumb ol {
     width: calc(100% - 2 * var(--ds-space-4));
   }
+  .app-topbar-search {
+    margin-left: auto;
+  }
+  #palette-open-top {
+    display: inline-flex;
+  }
+  /* Barre d'onglets (fiche 15) : le contenu ne passe jamais dessous. */
+  .app-col main {
+    padding-bottom: calc(var(--app-tabbar-h) + var(--ds-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+  .app-shell .app-tabbar {
+    display: block;
+  }
+}
+
+/* Barre d'onglets mobile : masquée au-delà de 900 px (barre latérale). */
+:root {
+  --app-tabbar-h: 64px;
+}
+.app-tabbar {
+  display: none;
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: calc(var(--ds-z-drawer) - 1);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--ds-surface);
+  border-top: 1px solid var(--ds-border);
+}
+.app-tabbar ul {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-tablink {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--app-tabbar-h);
+  padding: var(--ds-space-1) 2px;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  font-size: var(--ds-text-xs);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-tablink.active {
+  border-top-color: var(--ds-brand);
+  color: var(--ds-text);
+  font-weight: 600;
+}
+.app-tablink:focus-visible {
+  outline-offset: -3px;
+}
+.app-tablabel {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.app-tabbar-count {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-brand);
+  color: var(--ds-surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.app-tabbar-count[hidden] {
+  display: none;
+}
+
+/* Pastille rouge « À valider » de la barre latérale : nombre + texte, jamais la couleur seule. */
+.app-navbadge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-danger);
+  color: var(--ds-danger-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.app-navbadge[hidden] {
+  display: none;
 }
 
 /* Mouvement réduit demandé par le système : le tiroir s'ouvre et se ferme
@@ -700,6 +722,13 @@ a.app-connection:hover .app-connection-label {
   min-height: 0;
   overflow-y: auto;
   padding-right: var(--ds-space-2);
+}
+.skills-sync-alert-region {
+  position: fixed;
+  left: var(--ds-space-4);
+  bottom: var(--ds-space-4);
+  z-index: 50;
+  max-width: min(32rem, calc(100vw - 2 * var(--ds-space-4)));
 }
 .skills-sync-subtitle,
 .skills-sync-help {
@@ -968,38 +997,4 @@ button.app-studio-btn[aria-expanded="true"] .app-icon {
 }
 .app-navlink.active .app-navpill {
   color: var(--ds-navy-active);
-}
-/* Rail (901–1399 px) : avatar seul, texte masqué mais accessible ; le menu
-   sort en volet à droite du rail. */
-@media (min-width: 901px) and (max-width: 1399.98px) {
-  .app-studio-text,
-  .app-studio-btn > .app-icon {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .app-studio-btn,
-  .app-studio-current {
-    justify-content: center;
-    padding: var(--ds-space-2) 2px;
-  }
-  .app-studio-menu {
-    left: calc(100% + var(--ds-space-3));
-    right: auto;
-    top: 0;
-    min-width: 240px;
-  }
-  .app-studio-menu .app-studio-text {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-  }
-  .app-navpill {
-    display: none;
-  }
 }

@@ -451,3 +451,94 @@ async def test_list_tasks_status_and_mine_filters(
     assert {t["title"] for t in unfiltered.json()} >= {"todo"}
     bad = await client.get("/api/v1/tasks", headers=auth_headers, params={"status": "nope"})
     assert bad.status_code == 422
+
+
+async def test_update_task_reason_follows_status(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    created = await client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={"project_id": str(project.id), "title": "Reason task"},
+    )
+    task = created.json()
+    assert task["status_reason"] is None
+    url = f"/api/v1/tasks/{task['id']}"
+
+    blocked = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(task["version"])},
+        json={"status": "blocked", "reason": "  attend la décision API  "},
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["status_reason"] == "attend la décision API"
+
+    alone = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"reason": "orphelin"},
+    )
+    assert alone.status_code == 422
+    assert alone.json()["detail"]["error_code"] == "reason_requires_status"
+
+    blank = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"reason": "   "},
+    )
+    assert blank.status_code == 200, blank.text
+    assert blank.json()["status_reason"] == "attend la décision API"
+    blocked = blank
+
+    nul = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(blocked.json()["version"])},
+        json={"status": "blocked", "reason": "a" + chr(0)},
+    )
+    assert nul.status_code == 422
+
+    claimed = await client.post(f"{url}/claim", headers=auth_headers)
+    assert claimed.status_code == 200
+    assert claimed.json()["status_reason"] is None
+
+    abandoned = await client.patch(
+        url,
+        headers={**auth_headers, "If-Match-Version": str(claimed.json()["version"])},
+        json={"status": "abandoned", "reason": "remplacée par une autre tâche"},
+    )
+    assert abandoned.status_code == 200, abandoned.text
+    assert abandoned.json()["status_reason"] == "remplacée par une autre tâche"
+
+
+async def test_list_tasks_claimed_filter(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+) -> None:
+    ids = {}
+    for key in ("free", "taken"):
+        created = await client.post(
+            "/api/v1/tasks",
+            headers=auth_headers,
+            json={"project_id": str(project.id), "title": f"claimed filter {key}"},
+        )
+        ids[key] = created.json()["id"]
+    await client.post(f"/api/v1/tasks/{ids['taken']}/claim", headers=auth_headers)
+
+    async def listed(claimed: bool | None) -> set[str]:
+        params: dict[str, str] = {"project_id": str(project.id)}
+        if claimed is not None:
+            params["claimed"] = str(claimed).lower()
+        response = await client.get("/api/v1/tasks", headers=auth_headers, params=params)
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()}
+
+    assert ids["taken"] in await listed(True)
+    assert ids["free"] not in await listed(True)
+    assert ids["free"] in await listed(False)
+    assert ids["taken"] not in await listed(False)
+    assert {ids["free"], ids["taken"]} <= await listed(None)

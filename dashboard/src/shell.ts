@@ -1,13 +1,13 @@
 /**
  * AppShell StudiOS (UI-2, refondu en UX V2 P03-shell).
  *
- * Barre latérale adaptative : tiroir sous 900 px, rail d'icônes jusqu'à
- * 1400 px, barre complète au-delà (wireframes P02). Rendu en chaînes HTML
+ * Barre latérale adaptative : tiroir sous 900 px, barre complète au-delà
+ * (wireframes P02). Rendu en chaînes HTML
  * (architecture vanilla conservée), comportements montés par main.ts.
  *
  * Navigation = routes existantes uniquement ; cinq destinations
  * quotidiennes, « Administration » (vue d'ensemble + 6 familles) et
- * « Outils experts » repliés en pied, palette « Aller à… »
+ * « Outils experts » repliés en pied, palette « Rechercher ou lancer… »
  * (Ctrl K) sur ces mêmes destinations — pas de recherche globale : aucun
  * backend ne la supporte. Un seul statut de connexion, sous l'avatar (C4).
  */
@@ -21,8 +21,6 @@ import brandLogoUrl from "./assets/studio-os-logo.png";
 export interface ShellNavItem {
   href: string;
   label: string;
-  /** Libellé court du rail d'icônes (défaut : `label`). */
-  short?: string;
   icon: string;
   active: boolean;
   /** Pastille de formule (Abonnement) : texte seul, jamais la couleur seule. */
@@ -89,12 +87,12 @@ export function shellNavGroups(
   void desktop;
   void mode;
   const main: ShellNavItem[] = [
-    { href: "#/", label: "Aujourd'hui", short: "Auj.", icon: "home", active: is("dashboard") },
+    { href: "#/", label: "Aujourd'hui", icon: "home", active: is("dashboard") },
     { href: "#/projets", label: "Projets", icon: "folder", active: is("projects", "project") },
     { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
-    { href: "#/a-valider", label: "À valider", short: "Valider", icon: "decision", active: is("decisions") },
-    { href: "#/equipe-ia", label: "Équipe IA", short: "Équipe", icon: "agents", active: is("agents", "agent", "inspector") },
-    { href: "#/connaissances/savoir-faire", label: "Connaissances", short: "Savoirs", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
+    { href: "#/a-valider", label: "À valider", icon: "decision", active: is("decisions") },
+    { href: "#/equipe-ia", label: "Équipe IA", icon: "agents", active: is("agents", "agent", "inspector") },
+    { href: "#/connaissances/savoir-faire", label: "Connaissances", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
     { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },
   ];
   const studio: ShellNavItem[] = [
@@ -125,7 +123,6 @@ export function shellNavGroups(
     studio.splice(1, 0, {
       href: "#/abonnement",
       label: "Abonnement",
-      short: "Abon.",
       icon: "card",
       active: is("subscription"),
       pill: plan,
@@ -137,19 +134,40 @@ export function shellNavGroups(
   ];
 }
 
-/**
- * Libellé complet + libellé court (rail) ; un seul est visible à la fois. Le
- * complet reste le nom accessible (masqué visuellement en rail, jamais retiré).
- */
-function labelHtml(label: string, short?: string): string {
-  if (short === undefined || short === label) return `<span class="app-navlabel">${esc(label)}</span>`;
-  return `<span class="app-navlabel app-lbl-full">${esc(label)}</span><span class="app-navlabel app-lbl-short" aria-hidden="true">${esc(short)}</span>`;
-}
-
 function navItemHtml(item: ShellNavItem): string {
   const current = item.active ? ' aria-current="page"' : "";
   const pill = item.pill === undefined ? "" : `<span class="app-navpill">${esc(item.pill)}</span>`;
-  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}${labelHtml(item.label, item.short)}${pill}</a></li>`;
+  const count = item.href === "#/a-valider" ? `<span class="app-navbadge" id="nav-review-count" hidden></span>` : "";
+  return `<li><a class="app-navlink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}<span class="app-navlabel">${esc(item.label)}</span>${count}${pill}</a></li>`;
+}
+
+/** Onglets de la barre mobile (fiche 15) ; « Plus » ouvre la navigation complète. */
+const TABBAR_HREFS = ["#/", "#/projets", "#/a-valider", "#/equipe-ia"] as const;
+
+/**
+ * Barre d'onglets en bas (≤ 900 px, fiche 15) : Aujourd'hui · Projets ·
+ * À valider (compteur) · Équipe IA · Plus. Masquée au-delà par le CSS.
+ */
+export function tabbarHtml(route: Route): string {
+  const items = shellNavGroups(route)[0]?.items.filter((item) => (TABBAR_HREFS as readonly string[]).includes(item.href)) ?? [];
+  const links = items
+    .map((item) => {
+      const current = item.active ? ' aria-current="page"' : "";
+      const count = item.href === "#/a-valider" ? `<span class="app-tabbar-count" id="tabbar-review-count" hidden></span>` : "";
+      return `<li><a class="app-tablink${item.active ? " active" : ""}" href="${esc(item.href)}"${current}>${icon(item.icon)}<span class="app-tablabel">${esc(item.label)}</span>${count}</a></li>`;
+    })
+    .join("");
+  const more = `<li><button class="app-tablink" type="button" id="nav-more" aria-controls="app-sidebar" aria-expanded="false">${icon("menu")}<span class="app-tablabel">Plus</span></button></li>`;
+  return `<nav class="app-tabbar" aria-label="Navigation rapide"><ul>${links}${more}</ul></nav>`;
+}
+
+/** Compteur « À valider » (barre latérale et barre d'onglets) : nombre visible + texte accessible. */
+export function paintReviewCount(count: number | null, root: ParentNode = document): void {
+  const empty = count === null || count <= 0;
+  for (const badge of root.querySelectorAll<HTMLElement>("#tabbar-review-count, #nav-review-count")) {
+    badge.hidden = empty;
+    badge.innerHTML = empty ? "" : `${count}<span class="ds-sr-only"> élément${count > 1 ? "s" : ""} en attente</span>`;
+  }
 }
 
 function navGroupHtml(group: ShellNavGroup, index: number): string {
@@ -245,7 +263,7 @@ function themeSelectorHtml(mode: ThemeMode): string {
     (value) => `<option value="${value}"${value === mode ? " selected" : ""}>${esc(THEME_LABELS[value])}</option>`,
   ).join("");
   return (
-    `<div class="app-theme"><label class="app-theme-label app-lbl-full" for="theme-select">Thème</label>` +
+    `<div class="app-theme"><label class="app-theme-label" for="theme-select">Thème</label>` +
     `<select class="app-theme-select" id="theme-select" data-testid="theme-select" aria-label="Thème">${options}</select></div>`
   );
 }
@@ -280,12 +298,12 @@ function connectionActionHtml(action: ConnectionAction, href: string | undefined
 
 /** État de connexion côté navigateur : seul le jeton est connu. */
 function webConnection(authed: boolean): ConnectionView {
-  return authed ? { level: "ok", label: "Connecté" } : { level: "info", label: "Non connecté" };
+  return authed ? { level: "ok", label: "Tout est synchronisé" } : { level: "info", label: "Non connecté" };
 }
 
 /**
  * L'unique indicateur de connexion/santé (C4). Le libellé reste dans le DOM
- * en mode rail (visuellement masqué) : point de couleur + texte accessible.
+ * dans le tiroir fermé (visuellement masqué) : point de couleur + texte accessible.
  */
 export function connectionStatusHtml(view: ConnectionView): string {
   const tag = view.href === undefined ? "span" : "a";
@@ -333,7 +351,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
   <aside class="app-sidebar" id="app-sidebar">
     <div class="app-brand"><img class="app-brand-mark" src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span class="app-brand-name">Studi'OS</span><button class="app-iconbtn" type="button" id="nav-close" aria-label="Fermer la navigation">${icon("close")}</button></div>
     <div id="studio-slot">${studioSelectorHtml({ status: "loading" })}</div>
-    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Aller à… (Ctrl K)">${icon("goto")}<span class="app-lbl-full">Aller à…</span><kbd class="app-lbl-full" aria-hidden="true">Ctrl K</kbd></button>
+    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Rechercher ou lancer… (Ctrl K)">${icon("goto")}<span>Rechercher ou lancer…</span><kbd aria-hidden="true">Ctrl K</kbd></button>
     <nav class="app-nav" aria-label="Navigation principale">${groups}</nav>
     ${themeSelectorHtml(theme)}
     <div class="app-me${authed ? "" : " app-me--guest"}">
@@ -346,6 +364,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <header class="app-topbar">
       <button class="app-iconbtn app-iconbtn--light" type="button" id="nav-open" aria-label="Ouvrir la navigation" aria-controls="app-sidebar" aria-expanded="false">${icon("menu")}</button>
       <span class="app-brand-name app-topbar-brand">Studi'OS</span>
+      <button class="app-iconbtn app-iconbtn--light app-topbar-search" type="button" id="palette-open-top" aria-haspopup="dialog" aria-controls="app-palette" aria-label="Rechercher ou aller à…">${icon("goto")}</button>
     </header>
     <div id="conflict-banner" class="conflict-banner" role="status" hidden></div>
     <div id="studio-suspended-banner" class="studio-suspended-banner" hidden></div>
@@ -354,6 +373,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <div id="breadcrumb-slot"></div>
     <main id="view" tabindex="-1"></main>
   </div>
+  ${tabbarHtml(route)}
 </div>
 ${paletteHtml()}
 <div id="ds-toast-region" class="ds-toasts" role="status" aria-live="polite"></div>`;
@@ -368,7 +388,7 @@ export function syncNav(
   role: StudioRole = "owner",
   plan = "Gratuit",
 ): void {
-  const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink");
+  const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink, .app-tabbar a.app-tablink");
   const targets = new Map<string, boolean>();
   for (const group of shellNavGroups(route, desktop, mode, role, plan)) {
     for (const item of group.items) targets.set(item.href, item.active);
@@ -379,50 +399,6 @@ export function syncNav(
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-}
-
-const RAIL_QUERY = "(min-width: 901px) and (max-width: 1399.98px)";
-
-/** Rail d'icônes (901–1399 px) : l'Administration y sort en volet flottant. */
-function railMode(): boolean {
-  return typeof matchMedia === "function" && matchMedia(RAIL_QUERY).matches;
-}
-
-let flyoutListeners = false;
-
-/**
- * Volets repliés du rail : fermés par défaut (même sur une page du groupe,
- * pour ne jamais couvrir le contenu), refermés après un choix, un clic
- * ailleurs ou Échap. En barre complète, ils se déplient en place.
- */
-export function mountAdminFlyout(root: ParentNode = document): void {
-  const admins = (): HTMLDetailsElement[] =>
-    [...root.querySelectorAll<HTMLDetailsElement>("details.app-navgroup--secondary")];
-  const fit = (): void => {
-    for (const node of admins()) {
-      node.open = railMode() ? false : node.querySelector(".app-navlink.active") !== null;
-    }
-  };
-  fit();
-  if (flyoutListeners || typeof matchMedia !== "function") return;
-  flyoutListeners = true;
-  matchMedia(RAIL_QUERY).addEventListener("change", fit);
-  document.addEventListener("click", (event) => {
-    if (!railMode()) return;
-    const target = event.target as Element | null;
-    for (const node of admins()) {
-      if (!node.open) continue;
-      if (target?.closest(".app-navgroup--secondary > ul a") || !node.contains(target)) node.open = false;
-    }
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !railMode()) return;
-    for (const node of admins()) {
-      if (!node.open || !node.contains(event.target as Node)) continue;
-      node.open = false;
-      node.querySelector("summary")?.focus();
-    }
-  });
 }
 
 /** Remplace l'unique indicateur de connexion (navigateur ou Desktop). */

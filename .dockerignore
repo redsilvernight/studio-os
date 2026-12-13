@@ -63,3 +63,4 @@ tests/
 *~
 .DS_Store
 Thumbs.db
+.sandbox-data/

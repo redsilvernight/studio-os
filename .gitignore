@@ -63,3 +63,6 @@ studi-os-credentials-*.txt
 # Private Library package: user scope never enters the tracked distribution.
 /library/packages/personal/
 /library/private/personal/
+
+# Copie locale de la base de prod pour la Binaweb Sandbox (données réelles, jamais versionnées).
+/.sandbox-data/
