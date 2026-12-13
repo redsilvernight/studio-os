@@ -51,11 +51,11 @@ test("skills choices are targeted, accessible and preserve dialog focus", async 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await openSkills(page);
-  const dialog = page.getByRole("dialog", { name: "Synchronisation de la Library" });
+  const dialog = page.getByRole("dialog", { name: "Synchronisation du savoir-faire" });
   await expect(dialog.locator("h2")).toBeFocused();
   await expect(page.locator("[data-skills-notice]")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Appliquer les choix" })).toBeDisabled();
-  const diff = dialog.locator('[data-skill="skill:delegate"] details');
+  const diff = dialog.locator('[data-skill="skill:delegate"] details.skills-sync-comparison');
   await expect(diff).not.toHaveAttribute("open");
   await diff.locator("summary").click();
   await expect(diff.locator("pre")).toContainText("Mes instructions locales");
@@ -63,7 +63,7 @@ test("skills choices are targeted, accessible and preserve dialog focus", async 
   const scan = await new AxeBuilder({ page }).include("#skills-sync-dialog").analyze();
   expect(scan.violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("skills-sync-desktop.png") });
-  await dialog.getByLabel("Version à utiliser pour Skill delegate").selectOption("library");
+  await dialog.getByLabel("Version à utiliser pour Compétence delegate").selectOption("library");
   await dialog.getByRole("button", { name: "Appliquer 1 choix" }).click();
   await expect(dialog.getByRole("button", { name: "Confirmer le remplacement" })).toBeFocused();
   await expect(dialog.locator(".skills-sync-confirmation")).toContainText(".agents/skills/delegate/SKILL.md");
@@ -83,9 +83,9 @@ test("skills choices are targeted, accessible and preserve dialog focus", async 
 test("skills dialog reflows at mobile width with visible footer actions", async ({ page }, testInfo) => {
   await openSkills(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  const dialog = page.getByRole("dialog", { name: "Synchronisation de la Library" });
-  await expect(dialog.getByLabel("Version à utiliser pour Skill delegate")).toBeVisible();
-  await dialog.getByLabel("Version à utiliser pour Skill delegate").selectOption("local");
+  const dialog = page.getByRole("dialog", { name: "Synchronisation du savoir-faire" });
+  await expect(dialog.getByLabel("Version à utiliser pour Compétence delegate")).toBeVisible();
+  await dialog.getByLabel("Version à utiliser pour Compétence delegate").selectOption("local");
   const apply = dialog.getByRole("button", { name: "Appliquer 1 choix" });
   await expect(apply).toBeInViewport();
   const bounds = await dialog.boundingBox();

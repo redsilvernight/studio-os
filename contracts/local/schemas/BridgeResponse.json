@@ -20,6 +20,7 @@
         "workspace.confirm_roots",
         "workspace.git_status",
         "workspace.save_config",
+        "workspace.detach",
         "knowledge.status",
         "knowledge.init_vault",
         "knowledge.search",

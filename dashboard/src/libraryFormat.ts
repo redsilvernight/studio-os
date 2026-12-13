@@ -82,11 +82,11 @@ export function statusTone(status: LibraryStatus): "ok" | "warn" | "bad" {
 }
 
 const LEVEL_LABELS: Record<RuntimeLevel, string> = {
-  session: "session (ephemeral)",
-  project_override: "project override",
-  user: "user",
-  project_default: "project default",
-  studio_default: "studio default",
+  session: "essai ponctuel",
+  project_override: "choisi pour ce projet",
+  user: "choisi pour moi",
+  project_default: "par défaut pour ce projet",
+  studio_default: "par défaut du studio",
 };
 
 /** Label for a stored/effective level. Never a ranking: see module header. */
@@ -95,9 +95,9 @@ export function bindingLevelLabel(level: RuntimeLevel): string {
 }
 
 const ORIGIN_LABELS: Record<VersionOrigin, string> = {
-  lock: "project lock",
-  active: "active pointer",
-  pin: "version pin",
+  lock: "figée pour ce projet",
+  active: "version active",
+  pin: "version figée",
 };
 
 export function versionOriginLabel(origin: VersionOrigin): string {
@@ -105,11 +105,11 @@ export function versionOriginLabel(origin: VersionOrigin): string {
 }
 
 const SOURCE_LABELS: Record<ProvenanceSource, string> = {
-  active_pointer: "active pointer",
-  project_lock: "project lock",
-  version_pin: "version pin",
-  runtime_binding: "runtime binding",
-  session_override: "temporary session override",
+  active_pointer: "version active",
+  project_lock: "version figée du projet",
+  version_pin: "version figée",
+  runtime_binding: "affectation de moteur",
+  session_override: "essai ponctuel (non enregistré)",
 };
 
 export function provenanceSourceLabel(source: ProvenanceSource): string {
@@ -117,13 +117,13 @@ export function provenanceSourceLabel(source: ProvenanceSource): string {
 }
 
 const RELATION_LABELS: Record<BindingRelation, string> = {
-  requires_model_profile: "requires model profile",
-  uses_skill: "uses skill",
-  applies_rule: "applies rule",
-  composes_agent: "composes agent",
-  references_workflow: "references workflow",
-  refines_skill_rule: "refines skill rule",
-  uses_hook: "uses hook",
+  requires_model_profile: "exige un profil de modèle",
+  uses_skill: "utilise la compétence",
+  applies_rule: "applique la règle",
+  composes_agent: "compose l'agent",
+  references_workflow: "référence la méthode",
+  refines_skill_rule: "précise la règle de compétence",
+  uses_hook: "utilise l'automatisme",
 };
 
 export function relationLabel(relation: BindingRelation): string {
@@ -140,24 +140,38 @@ function formatValue(value: string | number): string {
   return String(value);
 }
 
+/** Known qualitative levels, translated once for every table. */
+const LEVEL_VALUE_LABELS: Record<string, string> = {
+  high: "élevé",
+  medium: "moyen",
+  low: "faible",
+  yes: "oui",
+  no: "non",
+  required: "requis",
+};
+
+function readableValue(value: string | number): string {
+  return LEVEL_VALUE_LABELS[String(value)] ?? formatValue(value);
+}
+
 /** Readable projection of a ModelProfile requirement (only meaningful fields). */
 export function requirementEntries(requirement: CapabilityRequirement | null | undefined): Entry[] {
   if (requirement === null || requirement === undefined) return [];
   const entries: Entry[] = [];
   if (requirement.reasoning !== null && requirement.reasoning !== undefined)
-    entries.push({ key: "reasoning", label: "Reasoning", value: requirement.reasoning });
-  if (requirement.coding) entries.push({ key: "coding", label: "Coding", value: "required" });
+    entries.push({ key: "reasoning", label: "Raisonnement", value: readableValue(requirement.reasoning) });
+  if (requirement.coding) entries.push({ key: "coding", label: "Code", value: "requis" });
   if (requirement.context_window_min !== null && requirement.context_window_min !== undefined)
-    entries.push({ key: "context_window_min", label: "Context window ≥", value: formatValue(requirement.context_window_min) });
+    entries.push({ key: "context_window_min", label: "Mémoire minimale (jetons)", value: formatValue(requirement.context_window_min) });
   for (const tool of requirement.tools_required ?? [])
-    entries.push({ key: `tool:${tool}`, label: "Tool required", value: tool });
+    entries.push({ key: `tool:${tool}`, label: "Outil requis", value: tool });
   if (requirement.multimodal !== null && requirement.multimodal !== undefined)
-    entries.push({ key: "multimodal", label: "Multimodal", value: requirement.multimodal });
-  if (requirement.local_compatible) entries.push({ key: "local_compatible", label: "Local", value: "required" });
+    entries.push({ key: "multimodal", label: "Images", value: readableValue(requirement.multimodal) });
+  if (requirement.local_compatible) entries.push({ key: "local_compatible", label: "Fonctionne en local", value: "requis" });
   if (requirement.cost !== null && requirement.cost !== undefined)
-    entries.push({ key: "cost", label: "Cost", value: requirement.cost });
+    entries.push({ key: "cost", label: "Coût", value: readableValue(requirement.cost) });
   if (requirement.latency !== null && requirement.latency !== undefined)
-    entries.push({ key: "latency", label: "Latency", value: requirement.latency });
+    entries.push({ key: "latency", label: "Latence", value: readableValue(requirement.latency) });
   return entries;
 }
 
@@ -166,18 +180,18 @@ export function capabilityEntries(capabilities: RuntimeCapabilities | null | und
   if (capabilities === null || capabilities === undefined) return [];
   const entries: Entry[] = [];
   if (capabilities.reasoning !== null && capabilities.reasoning !== undefined)
-    entries.push({ key: "reasoning", label: "Reasoning", value: capabilities.reasoning });
-  if (capabilities.coding) entries.push({ key: "coding", label: "Coding", value: "yes" });
+    entries.push({ key: "reasoning", label: "Raisonnement", value: readableValue(capabilities.reasoning) });
+  if (capabilities.coding) entries.push({ key: "coding", label: "Code", value: "oui" });
   if (capabilities.context_window !== null && capabilities.context_window !== undefined)
-    entries.push({ key: "context_window", label: "Context window", value: formatValue(capabilities.context_window) });
-  for (const tool of capabilities.tools ?? []) entries.push({ key: `tool:${tool}`, label: "Tool", value: tool });
+    entries.push({ key: "context_window", label: "Mémoire (jetons)", value: formatValue(capabilities.context_window) });
+  for (const tool of capabilities.tools ?? []) entries.push({ key: `tool:${tool}`, label: "Outil", value: tool });
   if (capabilities.multimodal !== null && capabilities.multimodal !== undefined)
-    entries.push({ key: "multimodal", label: "Multimodal", value: capabilities.multimodal });
-  if (capabilities.local) entries.push({ key: "local", label: "Local", value: "yes" });
+    entries.push({ key: "multimodal", label: "Images", value: readableValue(capabilities.multimodal) });
+  if (capabilities.local) entries.push({ key: "local", label: "Fonctionne en local", value: "oui" });
   if (capabilities.cost !== null && capabilities.cost !== undefined)
-    entries.push({ key: "cost", label: "Cost", value: capabilities.cost });
+    entries.push({ key: "cost", label: "Coût", value: readableValue(capabilities.cost) });
   if (capabilities.latency !== null && capabilities.latency !== undefined)
-    entries.push({ key: "latency", label: "Latency", value: capabilities.latency });
+    entries.push({ key: "latency", label: "Latence", value: readableValue(capabilities.latency) });
   return entries;
 }
 

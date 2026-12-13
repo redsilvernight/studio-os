@@ -4,7 +4,9 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from studio_contracts.common import ContractModel, IdempotentCreate
+from pydantic import Field, field_validator
+
+from studio_contracts.common import ContractModel, IdempotentCreate, reject_nul
 
 
 class DecisionStatus(StrEnum):
@@ -29,6 +31,7 @@ class Decision(ContractModel):
     proposed_by_type: str
     proposed_by_id: UUID
     created_at: datetime
+    status_reason: str | None = None
 
 
 class DecisionCreate(IdempotentCreate):
@@ -40,7 +43,19 @@ class DecisionCreate(IdempotentCreate):
     proposed_by_id: UUID
 
 
-class DecisionSupersede(ContractModel):
+class DecisionRefuse(ContractModel):
+    """Optional body of the refuse transition."""
+
+    # Optional free-text motive shown to the author (additive, 500 chars max).
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_without_nul(cls, value: str | None) -> str | None:
+        return reject_nul(value)
+
+
+class DecisionSupersede(DecisionRefuse):
     """Body of the supersede transition. Every field is optional: an absent or
     empty body keeps the historical behavior (the Decision is simply
     superseded, no replacement recorded). `superseded_by` names the replacing

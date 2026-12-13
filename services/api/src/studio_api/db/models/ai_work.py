@@ -30,6 +30,7 @@ class AIWorkLogModel(UUIDPKMixin, Base):
     )
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(default="started")
+    status_reason: Mapped[str | None] = mapped_column(default=None)
     changed_files: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     tests_run: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

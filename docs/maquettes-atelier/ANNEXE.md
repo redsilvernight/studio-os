@@ -29,3 +29,6 @@ C0 connexion et MFA · C1 tableau de bord · C2 studios et suspension · C3 usag
 
 ## États sans objet justifiés
 E1/E2 : pas d'état vide (la coque et l'inscription existent toujours). N4/N7 : l'état « limite » ou « chargement » est porté par les variantes de la fiche.
+
+## Écarts E4 amendés (R4)
+Dialogues « Retirer un membre » et « Changer un rôle » : textes alignés sur le code livré (libellés génériques « la personne », sans prénom d’exemple ; l’ancienne mention « appareils refusés » est retirée car non promise par l’écran). Écran validé par DEC-0408, amendement tracé ici.

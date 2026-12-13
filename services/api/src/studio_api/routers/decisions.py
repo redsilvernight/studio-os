@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Header, Query, Request, status
-from studio_contracts.decisions import Decision, DecisionCreate, DecisionSupersede
+from studio_contracts.decisions import Decision, DecisionCreate, DecisionRefuse, DecisionSupersede
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
@@ -140,9 +140,14 @@ async def accept_decision(
     },
 )
 async def refuse_decision(
-    decision_id: UUID, session: DbSession, principal: CurrentPrincipal
+    decision_id: UUID,
+    session: DbSession,
+    principal: CurrentPrincipal,
+    body: DecisionRefuse | None = Body(default=None),
 ) -> Decision:
-    decision = await decisions_service.refuse_decision(session, principal, decision_id)
+    decision = await decisions_service.refuse_decision(
+        session, principal, decision_id, body.reason if body else None
+    )
     return Decision.model_validate(decision)
 
 
@@ -160,7 +165,8 @@ async def refuse_decision(
         "replacement and what it replaced stay traceable in both "
         "directions. Omit it (or omit the body) to supersede without "
         "naming a replacement — the transition then records nothing but the "
-        "status change."
+        "status change. Optional body `reason` (500 chars max) records why "
+        "and is returned as `status_reason`."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
@@ -176,13 +182,11 @@ async def supersede_decision(
     principal: CurrentPrincipal,
     body: DecisionSupersede | None = Body(default=None),
 ) -> Decision:
-    superseded_by = body.superseded_by if body else None
-    if superseded_by is None:
-        # Additive: a body-less supersede keeps calling the service exactly
-        # as before, so no existing call changes shape.
-        decision = await decisions_service.supersede_decision(session, principal, decision_id)
-    else:
-        decision = await decisions_service.supersede_decision(
-            session, principal, decision_id, superseded_by=superseded_by
-        )
+    decision = await decisions_service.supersede_decision(
+        session,
+        principal,
+        decision_id,
+        superseded_by=body.superseded_by if body else None,
+        reason=body.reason if body else None,
+    )
     return Decision.model_validate(decision)

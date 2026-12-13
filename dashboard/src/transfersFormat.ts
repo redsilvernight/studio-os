@@ -115,11 +115,11 @@ export function isDownloadable(
   return transfer.status === "ready" || transfer.status === "downloaded";
 }
 
-/** Taille humaine : octets, Ko, Mo, Go (base 1024, décimales françaises). */
+/** Taille humaine binaire : octets, Kio, Mio, Gio (décimales françaises, fiche E6). */
 export function humanBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024) return `${bytes} ${bytes === 1 ? "octet" : "octets"}`;
-  const units = ["Ko", "Mo", "Go", "To"] as const;
+  const units = ["Kio", "Mio", "Gio", "Tio"] as const;
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {

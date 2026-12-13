@@ -158,9 +158,6 @@ _.preserved_root  # studio_workspaces/store.py
 # migrate — PC0 à vérifier : tests seulement
 _.migrate  # studio_workspaces/store.py
 
-# dissociate — PC0 à vérifier : tests seulement
-_.dissociate  # studio_workspaces/store.py
-
 # write_marker — PC0 à vérifier : tests seulement
 _.write_marker  # studio_workspaces/store.py
 
@@ -514,3 +511,11 @@ _.trial_ends_at  # studio_api/services/billing.py
 # Preuve de consentement aux CGU : écrite à la vérification, relue en base (audit).
 
 _.terms_accepted_at  # studio_api/services/accounts.py
+
+# plan_storage_*: champs Pydantic du contrat TransferConsumption, lus par sérialisation
+_.plan_storage_limit_bytes  # studio_contracts/transfers.py
+_.plan_storage_used_bytes  # studio_contracts/transfers.py
+
+# MemberRead : compteurs lus via la sérialisation de GET /studios/{id}/members (owner/admin).
+_.active_session_count  # studio_api/routers/studios.py
+_.device_count  # studio_api/routers/studios.py

@@ -21,7 +21,7 @@ const base = { connection: conn("connected"), daemon: unknownDaemon, compatibili
 
 describe("summarizeShellStatus", () => {
   it("connected is the simple happy path", () => {
-    expect(summarizeShellStatus(base)).toMatchObject({ reason: "connected", level: "ok", label: "Connecté" });
+    expect(summarizeShellStatus(base)).toMatchObject({ reason: "connected", level: "ok", label: "Tout est synchronisé" });
   });
 
   it("covers connecting, unreachable, expired, daemon unavailable, incompatible, restart", () => {
@@ -137,7 +137,7 @@ describe("rendering", () => {
     const html = shellStatusHtml(status);
     expect(html).toContain('data-action="retry-status"');
     expect(html.match(/ id="connection-status"/g)).toHaveLength(1);
-    expect(shellStatusHtml({ level: "ok", reason: "connected", label: "Connecté" })).not.toContain("connection-action");
+    expect(shellStatusHtml({ level: "ok", reason: "connected", label: "Tout est synchronisé" })).not.toContain("connection-action");
   });
 
   it("words the server state", () => {

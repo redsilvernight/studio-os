@@ -20,6 +20,7 @@
  */
 import { planLimitFromError, showCapacityLimit } from "./systemStates";
 import { userError, esc } from "../ui";
+import { formatRelative, plural } from "../format";
 import { ApiError, type StudioClient } from "../api";
 import { confirmDs } from "../ds/confirm";
 import {
@@ -162,10 +163,25 @@ export function inviteSentHtml(email: string): string {
   );
 }
 
+function expiryLabel(expiresAt: string, now: number): string {
+  const ms = new Date(expiresAt).getTime() - now;
+  if (Number.isNaN(ms)) return `expire le ${formatDayLabel(expiresAt)}`;
+  if (ms <= 0) return `expirée le ${formatDayLabel(expiresAt)}`;
+  const days = Math.ceil(ms / 86_400_000);
+  return days < 1 ? "expire aujourd'hui" : `expire dans ${plural(days, "jour")}`;
+}
+
+/** « Envoyée il y a 2 h · expire dans 6 jours » (fiche E4). */
+export function invitationTimingLabel(invitation: StudioInvitation, now = Date.now()): string {
+  const sent = formatRelative(invitation.created_at, now);
+  const expiry = expiryLabel(invitation.expires_at, now);
+  return sent === null ? expiry : `Envoyée ${sent.charAt(0).toLowerCase()}${sent.slice(1)} · ${expiry}`;
+}
+
 function invitationRowHtml(invitation: StudioInvitation): string {
   return (
     `<li class="ds-list-item"><div class="grow"><div class="ds-list-title">${esc(invitation.email)}</div>` +
-    `<div class="ds-list-sub">${esc(studioRoleLabel(invitation.role))} · expire le ${esc(formatDayLabel(invitation.expires_at))}</div></div>` +
+    `<div class="ds-list-sub">${esc(studioRoleLabel(invitation.role))} · ${esc(invitationTimingLabel(invitation))}</div></div>` +
     `<button type="button" class="ds-btn ds-btn--sm" data-invitation-resend="${esc(invitation.id)}" aria-label="Renvoyer l'invitation à ${esc(invitation.email)}">Renvoyer</button>` +
     `<button type="button" class="ds-btn ds-btn--sm" data-invitation-revoke="${esc(invitation.id)}" aria-label="Annuler l'invitation de ${esc(invitation.email)}">Annuler</button></li>`
   );

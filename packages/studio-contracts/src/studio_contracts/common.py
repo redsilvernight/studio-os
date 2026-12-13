@@ -28,6 +28,19 @@ class NulFreeModel(BaseModel):
         return data
 
 
+def reject_nul(value: str | None) -> str | None:
+    """PostgreSQL text cannot hold NUL: reject it (422) instead of a 500 at commit."""
+    if value is not None and "\x00" in value:
+        raise ValueError("value must not contain NUL characters")
+    return value
+
+
+def normalize_reason(value: str | None) -> str | None:
+    """Status reason: NUL rejected, surrounding blanks stripped, blank means no reason."""
+    value = reject_nul(value)
+    return (value.strip() or None) if value is not None else None
+
+
 class ContractModel(NulFreeModel):
     """Base for every schema that crosses an API/event/MCP boundary (TECH/02-05_*.md)."""
 

@@ -3,7 +3,14 @@ from __future__ import annotations
 from enum import StrEnum
 from uuid import UUID
 
-from studio_contracts.common import ContractModel, IdempotentCreate, VersionedModel
+from pydantic import Field, field_validator
+
+from studio_contracts.common import (
+    ContractModel,
+    IdempotentCreate,
+    VersionedModel,
+    normalize_reason,
+)
 
 
 class TaskStatus(StrEnum):
@@ -35,6 +42,7 @@ class Task(VersionedModel):
     title: str
     description: str | None = None
     status: TaskStatus = TaskStatus.CREATED
+    status_reason: str | None = None
     claimed_by_machine_id: UUID | None = None
     claimed_by_agent_id: UUID | None = None
     roadmap_refs: list[TaskRoadmapRef] = []
@@ -52,3 +60,8 @@ class TaskUpdate(ContractModel):
     title: str | None = None
     description: str | None = None
     status: TaskStatus | None = None
+    # Optional motive of the status change (e.g. why blocked); additive, 500 chars max.
+    # Only valid together with `status`; replaces the previous reason.
+    reason: str | None = Field(default=None, max_length=500)
+
+    _reason_normalized = field_validator("reason")(normalize_reason)

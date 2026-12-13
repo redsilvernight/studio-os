@@ -49,14 +49,15 @@ import {
 } from "../bindingsApi";
 import {
   createLibraryLock,
+  listAllLibraryResources,
   listLibraryLocks,
-  listLibraryResources,
   listLibraryVersions,
   releaseLibraryLock,
   type LibraryProjectLock,
   type LibraryResource,
 } from "../libraryApi";
 import {
+  bindingStableKey,
   buildBindingCreate,
   buildRuntimeCreate,
   buildRuntimeUpdate,
@@ -76,7 +77,7 @@ import { formReader } from "./libraryForms";
 import { kindFr, statusLabelFr } from "./library";
 import { uiState } from "../store";
 import { machineLabel, machineRef } from "../actorNames";
-import { CONFIRM_RELEASE_LOCK, describeError, esc, fmtTime, statusBlock } from "../ui";
+import { describeError, esc, fmtTime, statusBlock } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { projectChoices, projectLabel } from "../actorNames";
 import { confirmDs } from "../ds/confirm";
@@ -152,7 +153,13 @@ function refLine(label: string, value: string | null | undefined): string {
 export function runtimeTargetSummary(target: RuntimeTarget): string {
   const entries = runtimeTargetEntries(target);
   if (entries.length === 0) return '<span class="meta">—</span>';
-  return entries.map((entry) => `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`).join(" · ");
+  return entries
+    .map((entry) => {
+      // Un appareil se nomme, jamais par son identifiant (règle actorNames, C2).
+      if (entry.key === "machine_id") return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : ${esc(machineLabel(entry.value))}`;
+      return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`;
+    })
+    .join(" · ");
 }
 
 const TARGET_LABELS: Record<string, string> = {
@@ -684,7 +691,7 @@ export function runtimeDetailHtml(
     `<div class="settings-ref"><dt>Source des capacités</dt><dd><code class="mono">${esc(runtime.capability_source)}</code></dd></div>` +
     `<div class="settings-ref"><dt>Créé le</dt><dd>${fmtTime(runtime.created_at)}</dd></div>` +
     `<div class="settings-ref"><dt>Mis à jour le</dt><dd>${fmtTime(runtime.updated_at)}</dd></div>` +
-    `</dl><h4>Métadonnées</h4>${metadataHtml}</details>`;
+    `</dl><h4>Capacités déclarées (détail)</h4>${capabilitySummary(runtime.capabilities)}<h4>Métadonnées</h4>${metadataHtml}</details>`;
   return (
     `<section class="settings-domain"><h2>Réglages du moteur IA</h2>` +
     `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle d'IA pour vos agents. Ce n'est ni un agent, ni un appareil.</p>` +
@@ -696,7 +703,7 @@ export function runtimeDetailHtml(
     refLine("Modèle", runtime.model_ref) +
     refLine("Outil IA", runtime.harness_ref) +
     `</dl>` +
-    `<h3>Capacités déclarées</h3>${capabilitySummary(runtime.capabilities)}` +
+    `<h3>Capacités déclarées</h3>${capabilitySentences(runtime.capabilities)}` +
     `<h3>Affectations qui utilisent ce moteur</h3>${bindingsBlock}` +
     `<p class="meta settings-origin">Origine du choix effectif : voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>` +
     updateRuntimeFormHtml(runtime, machines) +
@@ -742,7 +749,7 @@ function revokeRuntimeFormHtml(runtime: RuntimeRegistration): string {
   const disabled = runtime.status === "revoked" ? "disabled" : "";
   return (
     `<details class="editor settings-editor settings-danger"><summary>Révoquer ce moteur</summary><form class="stack-form" data-revoke>` +
-    `<p class="meta">La révocation est logique : la ligne reste consultable mais n'est plus « live », et les bindings qui la visent retombent. Aucune suppression physique n'existe.</p>` +
+    `<p class="meta">Le moteur reste consultable mais n'est plus utilisé ; les affectations qui le visent n'auront plus d'effet. Rien n'est supprimé définitivement.</p>` +
     `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le moteur</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div>` +
     `</form></details>`
@@ -754,7 +761,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   if (!ctx.authed) {
     root.innerHTML =
       `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState(UI_LABEL.signInRequired, "Définissez un jeton machine pour consulter ce moteur.")}</div>`;
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour consulter ce moteur.")}</div>`;
     return;
   }
   root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
@@ -849,7 +856,7 @@ const BINDING_SCOPE_LABELS: Record<string, string> = {
 };
 
 const BINDING_SCOPE_DESCRIPTIONS: Record<string, string> = {
-  user: "Choix personnel du propriétaire pour cette clé logique. Privé : jamais visible des autres utilisateurs.",
+  user: "Choix personnel du propriétaire pour ce profil. Privé : jamais visible des autres utilisateurs.",
   project_override: "Choix stocké explicitement au niveau d'un projet (remplacement).",
   project_default: "Choix de repli stocké pour un projet.",
   studio_default: "Choix de repli stocké au niveau du studio.",
@@ -903,12 +910,12 @@ export function bindingsToolbarHtml(state: BindingsPageState, shown: number, tot
     .map((level) => `<option value="${esc(level)}"${state.scope === level ? " selected" : ""}>${esc(bindingScopeLabel(level))}</option>`)
     .join("");
   return (
-    `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargés">` +
+    `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargées">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les affectations déjà chargées</label>` +
-    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher par clé logique…" autocomplete="off" /></div>` +
-    `<label class="settings-filter"><span>Niveau</span><select class="ds-select" id="settings-bindings-scope">` +
-    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tous les niveaux</option>${scopeOptions}</select></label>` +
+    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher un profil, un moteur…" autocomplete="off" /></div>` +
+    `<label class="settings-filter"><span>Pour qui</span><select class="ds-select" id="settings-bindings-scope">` +
+    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tout le monde</option>${scopeOptions}</select></label>` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isBindingsDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
     `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} affectation${sfx(shown)} affichée${sfx(shown)} sur ${total}.</p>` +
     `</div>`
@@ -938,12 +945,12 @@ export function runtimeBindingsTableHtml(bindings: RuntimeBinding[]): string {
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td>` +
         `<td>${nonEmpty(binding.project_id) ? esc(projectLabel(binding.project_id)) : '<span class="meta">—</span>'}</td><td>${fmtTime(binding.created_at)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: string): string {
@@ -951,11 +958,11 @@ export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: stri
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td><td>${runtimeTargetSummary(binding.target)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Moteur IA visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Moteur IA visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function bindingsEmptyHtml(): string {
@@ -966,7 +973,7 @@ function bindingsEmptyHtml(): string {
 }
 
 function bindingsNoMatchHtml(): string {
-  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre de niveau pour retrouver vos affectations déjà chargées.");
+  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre « Pour qui » pour retrouver vos affectations déjà chargées.");
 }
 
 /** Bloc « Écarts déclarés » : indicatif, jamais bloquant — le serveur tranche. */
@@ -984,12 +991,20 @@ export function capabilityGapsNoticeHtml(gaps: CapabilityGap[]): string {
   );
 }
 
-function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: string[], machines: MachineOption[] | null): string {
+export interface ProfileChoice {
+  kind: "agent_definition" | "model_profile";
+  stableKey: string;
+}
+
+export function createBindingFormHtml(runtimes: RuntimeRegistration[], profiles: ProfileChoice[], machines: MachineOption[] | null): string {
   const names = machineNamesFrom(machines);
   const runtimeOptions = runtimes
     .map((runtime) => `<option value="${esc(runtime.id)}">${esc(runtimeOptionLabel(runtime, names))}</option>`)
     .join("");
-  const datalist = stableKeys.map((key) => `<option value="${esc(key)}"></option>`).join("");
+  const profileOptions = profiles
+    .map((p) => `<option value="${esc(p.stableKey)}" data-kind="${esc(p.kind)}"${p.kind === "agent_definition" ? "" : " hidden disabled"}>${esc(p.stableKey)}</option>`)
+    .join("");
+  const noProfile = profiles.length === 0 ? "aucun profil enregistré — voir Expert" : "choisir un profil, sinon voir Expert";
   const defaultProject = uiState.selectedProjectId ?? "";
   return (
     `<details class="editor settings-editor"><summary>Nouvelle affectation</summary><form class="stack-form" data-binding-create>` +
@@ -997,11 +1012,11 @@ function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: stri
     `<label class="stack">Pour qui <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
     `<label class="stack">Projet (pour les choix « pour ce projet ») <select name="project_id"><option value="">Tous les projets</option>${projectChoices().map((p) => `<option value="${esc(p.id)}"${p.id === defaultProject ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` +
     `<label class="stack">Pour <select name="target_kind"><option value="agent_definition">Profil d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
-    `<label class="stack">Nom du profil <input name="target_stable_key" list="settings-stable-keys" required placeholder="ex. Relecteur" autocomplete="off" /></label>` +
-    `<datalist id="settings-stable-keys">${datalist}</datalist>` +
+    `<label class="stack">Profil <select name="target_stable_key"><option value="">— ${noProfile} —</option>${profileOptions}</select></label>` +
     `<label class="stack">Utiliser ce moteur <select name="runtime_id"><option value="">— choisir un moteur —</option>${runtimeOptions}</select></label>` +
     `<div data-gaps aria-live="polite"></div>` +
     `<details class="settings-subeditor"><summary>Expert : ancres directes (sans moteur enregistré)</summary>` +
+    `<label class="stack">Autre profil (nom exact, remplace la liste) <input name="target_stable_key_other" autocomplete="off" /></label>` +
     machineFieldHtml(machines, null) +
     harnessFieldHtml("settings-harness-binding", null) +
     `<label class="stack">Fournisseur <input name="provider_ref" autocomplete="off" /></label>` +
@@ -1027,7 +1042,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const [bindings, runtimes, library, machines] = await Promise.all([
     settle(listRuntimeBindings(ctx.client)),
     settle(listRuntimes(ctx.client)),
-    settle(listLibraryResources(ctx.client, { limit: 200 })),
+    settle(listAllLibraryResources(ctx.client)),
     loadMachineOptions(ctx.client),
   ]);
   if (!bindings.ok) {
@@ -1041,9 +1056,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   }
   const runtimeList = runtimes.ok ? runtimes.value : [];
   const runtimesById = new Map(runtimeList.map((runtime) => [runtime.id, runtime]));
-  const stableKeys = library.ok
-    ? [...new Set(library.value.filter((resource) => resource.kind === "agent_definition" || resource.kind === "model_profile").map((resource) => resource.stable_key))].sort()
-    : [];
+  const profiles = profileChoices(library.ok ? library.value : []);
   const visible = filterBindings(bindings.value, bindingsState);
   const body = bindings.value.length === 0 ? bindingsEmptyHtml() : visible.length === 0 ? bindingsNoMatchHtml() : bindingsListHtml(visible, runtimesById);
   const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Moteurs IA indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
@@ -1054,8 +1067,8 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
     (bindings.value.length === 0 ? "" : bindingsToolbarHtml(bindingsState, visible.length, bindings.value.length)) +
     degraded +
     `<div id="settings-bindings-list">${body}</div>` +
-    `${createBindingFormHtml(runtimeList, stableKeys, machines)}` +
-    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir l'Inspecteur</a> pour voir quel niveau gagne réellement à la résolution.</p>` +
+    `${createBindingFormHtml(runtimeList, profiles, machines)}` +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel choix l'emporte réellement.</p>` +
     `</section></div>`;
   bindBindings(root, ctx, bindings.value, runtimesById, library.ok ? library.value : []);
 }
@@ -1089,7 +1102,10 @@ function bindBindings(
         if (submit !== null) submit.disabled = false;
       });
   });
-  if (form !== null) bindCapabilityGaps(form, ctx, runtimesById, resources);
+  if (form !== null) {
+    bindProfileKindFilter(form);
+    bindCapabilityGaps(form, ctx, runtimesById, resources);
+  }
   bindBindingDeletes(root, ctx);
 }
 
@@ -1100,6 +1116,36 @@ async function activeRequirement(ctx: ConfigurationContext, resource: LibraryRes
   const active = versions.find((version) => version.version === resource.active_version);
   const requirements = active?.content["requirements"];
   return typeof requirements === "object" && requirements !== null ? (requirements as CapabilityRequirement) : null;
+}
+
+/** Profils proposés à l'affectation : agents et profils de modèle de la Library, sans doublon. */
+export function profileChoices(resources: LibraryResource[]): ProfileChoice[] {
+  const seen = new Set<string>();
+  const out: ProfileChoice[] = [];
+  for (const resource of resources) {
+    if (resource.kind !== "agent_definition" && resource.kind !== "model_profile") continue;
+    const id = `${resource.kind}:${resource.stable_key}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ kind: resource.kind, stableKey: resource.stable_key });
+  }
+  return out.sort((a, b) => a.stableKey.localeCompare(b.stableKey));
+}
+
+/** La liste « Profil » ne montre que les profils du type choisi dans « Pour ». */
+export function bindProfileKindFilter(form: HTMLFormElement): void {
+  const kind = form.querySelector<HTMLSelectElement>("select[name=target_kind]");
+  const profile = form.querySelector<HTMLSelectElement>("select[name=target_stable_key]");
+  if (kind === null || profile === null) return;
+  kind.addEventListener("change", () => {
+    for (const option of Array.from(profile.options)) {
+      if (option.value === "") continue;
+      const off = option.dataset.kind !== kind.value;
+      option.hidden = off;
+      option.disabled = off;
+    }
+    if (profile.selectedOptions[0]?.disabled === true) profile.value = "";
+  });
 }
 
 function bindCapabilityGaps(
@@ -1116,7 +1162,7 @@ function bindCapabilityGaps(
     generation += 1;
     const current = generation;
     const read = formReader(form);
-    const stableKey = read.text("target_stable_key").trim();
+    const stableKey = bindingStableKey(read);
     const profile =
       read.text("target_kind") === "model_profile" && stableKey !== ""
         ? resources.find((resource) => resource.kind === "model_profile" && resource.stable_key === stableKey)
@@ -1216,8 +1262,50 @@ function bindBindingsToolbar(
 }
 
 // ---------------------------------------------------------------------------
-// Projet (ressources, verrous, overrides)
+// Projet (ressources, versions figées, versions personnalisées)
 // ---------------------------------------------------------------------------
+
+export type ProjectConfigTab = "resources" | "locks" | "overrides";
+
+export interface ProjectChoice {
+  id: string;
+  name: string;
+}
+
+export interface ProjectOverrideSection {
+  title: string;
+  description: string;
+  empty: string;
+}
+
+const PROJECT_TAB_LABELS: Record<ProjectConfigTab, string> = {
+  resources: "Ressources du projet",
+  locks: "Versions figées",
+  overrides: "Moteurs affectés",
+};
+
+export const PROJECT_LOCK_HELP =
+  "Une version figée garde une ressource à une version précise pour ce projet. La version réellement utilisée reste décidée par le serveur.";
+
+export const PROJECT_OVERRIDE_SECTIONS: readonly ProjectOverrideSection[] = [
+  {
+    title: "Pour ce projet",
+    description: "Moteur affecté explicitement pour ce projet.",
+    empty: "Aucun moteur affecté pour ce projet.",
+  },
+  {
+    title: "Par défaut du projet",
+    description: "Repli utilisé pour ce projet quand aucun moteur affecté ne s'applique.",
+    empty: "Aucun défaut pour ce projet.",
+  },
+  {
+    title: "Par défaut du studio",
+    description: "Repli commun à tout le studio, quand le projet n'en définit pas.",
+    empty: "Aucun défaut visible pour tout le studio.",
+  },
+];
+
+const PROJECT_FALLBACK_RESOURCE = "Ressource sans nom";
 
 let projectConfigOverride: string | null = null;
 
@@ -1229,60 +1317,81 @@ function effectiveProjectId(): string | null {
   return projectConfigOverride ?? uiState.selectedProjectId;
 }
 
-export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides"): Promise<void> {
-  const head = configTabsHtml("project");
+/** Titre de la sous-vue : le nom du projet, jamais son UUID. */
+export function projectConfigHeading(projectId: string | null): string {
+  return projectId === null ? "Réglages du projet" : projectLabel(projectId);
+}
+
+export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab): Promise<void> {
   const tabs = projectTabsHtml(tab);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}` +
+      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire la configuration de projet.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}${dsSkeleton(3)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}${dsSkeleton(3)}</div>`;
   const projectId = effectiveProjectId();
   let body: string;
   try {
-    body = projectId === null ? statusBlock("empty", "Saisissez un identifiant de projet pour voir ses ressources, versions figées et versions personnalisées.") : await projectTabBody(ctx, projectId, tab);
+    body =
+      projectId === null
+        ? statusBlock("empty", "Choisissez un projet pour voir ses ressources")
+        : await projectTabBody(ctx, projectId, tab);
   } catch (error) {
     body = statusBlock("error", describeError(error));
   }
   root.innerHTML =
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${tabs}` +
-    `<section class="settings-domain"><h2>Réglages du projet</h2>` +
-    `<p class="settings-intro">${projectId === null ? "Aucun projet actif" : `Projet ${esc(projectId)}`}</p>` +
+    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
+    `<section class="settings-domain"><h2>${esc(projectConfigHeading(projectId))}</h2>` +
+    (tab === "locks" ? `<p class="settings-intro">${esc(PROJECT_LOCK_HELP)}</p>` : "") +
     `${projectSelectorHtml(projectId)}${body}</section></div>`;
   bindProjectTab(root, ctx, tab, projectId);
 }
 
-function projectSelectorHtml(projectId: string | null): string {
+export function projectSelectorHtml(projectId: string | null, choices: readonly ProjectChoice[] = projectChoices()): string {
+  const all: ProjectChoice[] = [...choices];
+  if (projectId !== null && !all.some((choice) => choice.id === projectId)) {
+    all.push({ id: projectId, name: projectLabel(projectId) });
+  }
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  const options = all
+    .map((choice) => `<option value="${esc(choice.id)}"${choice.id === projectId ? " selected" : ""}>${esc(choice.name)}</option>`)
+    .join("");
   return (
-    `<form class="inline-form" data-project-select>` +
-    `<label>Projet <input name="project_id" value="${esc(projectId ?? "")}" placeholder="uuid" /></label>` +
-    `<button type="submit" class="ds-btn">Charger</button>` +
-    `<span class="meta">${projectId === null ? "sélectionnez un projet ici ou dans la Vue d'ensemble" : "projet actif"}</span></form>`
+    `<form class="inline-form settings-project-picker" data-project-select>` +
+    `<label class="settings-filter" for="settings-project-select"><span>Projet</span>` +
+    `<select class="ds-select" id="settings-project-select" name="project_id">` +
+    `<option value="">Choisissez un projet…</option>${options}</select></label>` +
+    `<button type="submit" class="ds-btn">Afficher</button>` +
+    `<span class="meta">${projectId === null ? "Choisissez un projet pour voir ses ressources" : "Le choix reste mémorisé pour cette session."}</span></form>`
   );
 }
 
-function projectTabsHtml(active: "resources" | "locks" | "overrides"): string {
-  const labels: Record<"resources" | "locks" | "overrides", string> = { resources: "Ressources", locks: "Versions figées", overrides: "Versions personnalisées" };
-  return `<nav class="tabs" aria-label="Sections de configuration de projet">${(["resources", "locks", "overrides"] as const)
-    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/reglages/avance/projet/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(labels[name])}</a>`)
+export function projectTabsHtml(active: ProjectConfigTab): string {
+  return `<nav class="tabs" aria-label="Sections du projet">${(["resources", "locks", "overrides"] as const)
+    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/reglages/avance/projet/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(PROJECT_TAB_LABELS[name])}</a>`)
     .join("")}</nav>`;
 }
 
-async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: "resources" | "locks" | "overrides"): Promise<string> {
+async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: ProjectConfigTab): Promise<string> {
   if (tab === "resources") return projectResourcesHtml(ctx, projectId);
   if (tab === "locks") return projectLocksHtml(ctx, projectId);
   return projectOverridesHtml(ctx, projectId);
 }
 
-function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides", projectId: string | null): void {
+function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab, projectId: string | null): void {
   const selector = root.querySelector<HTMLFormElement>("[data-project-select]");
+  const applySelection = (): void => {
+    const select = root.querySelector<HTMLSelectElement>("#settings-project-select");
+    setProjectConfigProject(select?.value ?? "");
+    void renderProjectConfig(root, ctx, tab);
+  };
   selector?.addEventListener("submit", (event) => {
     event.preventDefault();
-    setProjectConfigProject(formReader(selector).text("project_id"));
-    void renderProjectConfig(root, ctx, tab);
+    applySelection();
   });
+  root.querySelector<HTMLSelectElement>("#settings-project-select")?.addEventListener("change", applySelection);
   if (tab !== "locks" || projectId === null) return;
   const lockForm = root.querySelector<HTMLFormElement>("[data-lock]");
   lockForm?.addEventListener("submit", (event) => {
@@ -1292,7 +1401,7 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
     const version = Number(read.text("lock_version"));
     const msg = lockForm.querySelector("[data-msg]");
     if (resourceId === "" || !Number.isInteger(version) || version < 1) {
-      if (msg !== null) msg.textContent = "Un identifiant de ressource et une version ≥ 1 sont requis.";
+      if (msg !== null) msg.textContent = "Choisissez une ressource dans la liste et une version ≥ 1.";
       return;
     }
     const submit = lockForm.querySelector<HTMLButtonElement>("button[type=submit]");
@@ -1310,7 +1419,11 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
     button.addEventListener("click", async () => {
       const lockId = button.dataset["releaseLock"];
       if (lockId === undefined) return;
-      if (!(await confirmDs(CONFIRM_RELEASE_LOCK))) return;
+      const confirmed = await confirmDs(
+        "Libérer cette version figée ? La ressource ne sera plus maintenue à cette version pour ce projet ; la version réellement utilisée reste décidée par le serveur.",
+        { title: "Libérer la version figée", confirmLabel: "Libérer", danger: true },
+      );
+      if (!confirmed) return;
       button.disabled = true;
       releaseLibraryLock(ctx.client, lockId)
         .then(() => {
@@ -1324,8 +1437,8 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
   });
 }
 
-async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const resources: LibraryResource[] = await listLibraryResources(ctx.client, { projectId });
+export function projectResourcesTableHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) return statusBlock("empty", "Aucune ressource de savoir-faire propre à ce projet.");
   const rows = resources
     .map(
       (resource) =>
@@ -1334,53 +1447,131 @@ async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string
         `<td>${resource.active_version === 0 ? '<span class="meta">aucune</span>' : `v${resource.active_version}`}</td><td>${esc(statusLabelFr(resource.status))}</td></tr>`,
     )
     .join("");
-  const table =
-    resources.length === 0
-      ? statusBlock("empty", "Aucune ressource de savoir-faire propre à ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de savoir-faire du projet</caption><thead><tr><th scope="col">Identifiant</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return `<h3>Ressources</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>${table}`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de savoir-faire du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const locks: LibraryProjectLock[] = await listLibraryLocks(ctx.client, projectId);
-  const rows = locks
-    .map(
-      (lock) =>
-        `<tr><td><code class="mono">${esc(lock.resource_id)}</code></td><td>v${lock.locked_version}</td>` +
-        `<td>${esc(FALLBACK_LABEL.user)}</td><td>${fmtTime(lock.created_at)}</td>` +
-        `<td class="actions"><button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer ce verrou">Libérer</button></td></tr>`,
-    )
-    .join("");
-  const table =
-    locks.length === 0
-      ? statusBlock("empty", "Aucune version figée pour ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Versions figées du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Version verrouillée</th><th scope="col">Créé par</th><th scope="col">Créé le</th><th scope="col"><span class="ds-sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const resources: LibraryResource[] = await listAllLibraryResources(ctx.client, { projectId });
   return (
-    `<h3>Versions figées</h3><p class="meta">RESOURCE | VERSION VERROUILLÉE — le verrou fige une version pour ce projet ; la version effective n'est décidée que par le serveur (voir Inspecteur).</p>${table}` +
-    `<form class="inline-form" data-lock>` +
-    `<label>Identifiant de ressource <input name="resource_id" placeholder="uuid" required /></label>` +
-    `<label>Version <input name="lock_version" type="number" min="1" required /></label>` +
-    `<button type="submit" class="ds-btn">Poser le verrou</button>` +
+    `<h3>Ressources du projet</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>` +
+    projectResourcesTableHtml(resources)
+  );
+}
+
+/** Figeables pour ce projet : studio, utilisateur, ou propres à ce projet (pas ceux d'un autre projet). */
+export function lockableResources(resources: LibraryResource[], projectId: string): LibraryResource[] {
+  return resources.filter((resource) => resource.scope !== "project" || resource.project_id === projectId);
+}
+
+function projectResourceName(resources: LibraryResource[], resourceId: string): string {
+  return resources.find((resource) => resource.id === resourceId)?.stable_key ?? PROJECT_FALLBACK_RESOURCE;
+}
+
+export function projectLockDetailsHtml(lock: LibraryProjectLock): string {
+  return (
+    `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+    `<div><dt>Ressource</dt><dd><code class="mono">${esc(lock.resource_id)}</code></dd></div>` +
+    `<div><dt>Projet</dt><dd><code class="mono">${esc(lock.project_id)}</code></dd></div>` +
+    `<div><dt>Version figée</dt><dd>v${lock.locked_version}</dd></div>` +
+    `<div><dt>Identifiant de la version figée</dt><dd><code class="mono">${esc(lock.id)}</code></dd></div>` +
+    `<div><dt>Créée par</dt><dd><code class="mono">${esc(lock.created_by_user_id ?? FALLBACK_LABEL.user)}</code></dd></div>` +
+    `</dl></details>`
+  );
+}
+
+export function projectLocksListHtml(locks: LibraryProjectLock[], resources: LibraryResource[]): string {
+  if (locks.length === 0) return dsEmptyState("Aucune version figée", "Aucune version figée pour ce projet.");
+  const rows = locks
+    .map((lock) => {
+      const name = projectResourceName(resources, lock.resource_id);
+      return (
+        `<li class="ds-list-item settings-lock-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(name)}</span>` +
+        `<div class="ds-list-sub">figée en v${lock.locked_version} · par ${esc(FALLBACK_LABEL.user)} · ${fmtTime(lock.created_at)}</div>` +
+        projectLockDetailsHtml(lock) +
+        `</div><div class="settings-row-side">` +
+        `<button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer la version figée de ${esc(name)}">Libérer…</button>` +
+        `</div></li>`
+      );
+    })
+    .join("");
+  return `<ul class="ds-list settings-lock-list">${rows}</ul>`;
+}
+
+export function projectLockFormHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) {
+    return `<p class="meta">Aucune ressource à figer pour le moment.</p>`;
+  }
+  const options = [...resources]
+    .sort((a, b) => a.stable_key.localeCompare(b.stable_key))
+    .map((resource) => `<option value="${esc(resource.id)}">${esc(resource.stable_key)}</option>`)
+    .join("");
+  return (
+    `<form class="inline-form settings-lock-form" data-lock>` +
+    `<label class="settings-filter"><span>Ressource</span>` +
+    `<select class="ds-select" name="resource_id" required><option value="">Choisir une ressource…</option>${options}</select></label>` +
+    `<label class="settings-filter"><span>Version</span>` +
+    `<input class="ds-input" name="lock_version" type="number" min="1" step="1" value="1" required /></label>` +
+    `<button type="submit" class="ds-btn ds-btn--primary">Figer</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form>`
   );
 }
 
+async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const [locks, readable] = await Promise.all([
+    listLibraryLocks(ctx.client, projectId),
+    listAllLibraryResources(ctx.client),
+  ]);
+  const resources = lockableResources(readable, projectId);
+  return `<h3>Versions figées</h3>${projectLocksListHtml(locks, resources)}${projectLockFormHtml(resources)}`;
+}
+
+export function projectBindingsListHtml(bindings: RuntimeBinding[]): string {
+  const rows = bindings
+    .map(
+      (binding) =>
+        `<li class="ds-list-item settings-binding-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(kindFr(binding.target_kind).singular)} · ${esc(binding.target_stable_key)}</span>` +
+        `<div class="ds-list-sub">${runtimeTargetSummary(binding.target)}</div>` +
+        `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+        `<div><dt>Profil</dt><dd><code class="mono">${esc(binding.target_stable_key)}</code></dd></div>` +
+        `<div><dt>Type</dt><dd><code class="mono">${esc(binding.target_kind)}</code></dd></div>` +
+        `<div><dt>Niveau</dt><dd><code class="mono">${esc(binding.level)}</code></dd></div>` +
+        `<div><dt>Projet</dt><dd><code class="mono">${esc(binding.project_id ?? "—")}</code></dd></div>` +
+        `<div><dt>Identifiant</dt><dd><code class="mono">${esc(binding.id)}</code></dd></div>` +
+        `<div><dt>Créée le</dt><dd>${fmtTime(binding.created_at)}</dd></div>` +
+        `</dl></details></div></li>`,
+    )
+    .join("");
+  return `<ul class="ds-list settings-list">${rows}</ul>`;
+}
+
+export function projectBindingSectionHtml(
+  section: ProjectOverrideSection,
+  bindings: RuntimeBinding[] | null,
+  errorMessage: string | null,
+): string {
+  const body =
+    errorMessage !== null
+      ? `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(errorMessage)}</div>`
+      : bindings === null || bindings.length === 0
+        ? dsEmptyState("Aucune entrée", section.empty)
+        : projectBindingsListHtml(bindings);
+  return `<section class="settings-project-scope"><h3>${esc(section.title)}</h3><p class="meta">${esc(section.description)}</p>${body}</section>`;
+}
+
 async function projectOverridesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const [overrides, defaults, studioDefaults] = await Promise.all([
+  const results = await Promise.all([
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_override" })),
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_default" })),
     settle(listRuntimeBindings(ctx.client, { level: "studio_default" })),
   ]);
-  const section = (title: string, meta: string, result: Settled<RuntimeBinding[]>, empty: string): string => {
-    const body = result.ok
-      ? bindingsTableHtml(result.value, empty)
-      : `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(describeError(result.error))}</div>`;
-    return `<h3>${esc(title)}</h3><p class="meta">${esc(meta)}</p>${body}`;
-  };
+  const sections = PROJECT_OVERRIDE_SECTIONS.map((section, index) => {
+    const result = results[index]!;
+    return projectBindingSectionHtml(section, result.ok ? result.value : null, result.ok ? null : describeError(result.error));
+  }).join("");
   return (
-    section("Versions personnalisées de projet", "Épinglage explicite pour ce projet.", overrides, "Aucun override de projet.") +
-    section("Défauts de projet", "Repli pour ce projet, distinct d'un override.", defaults, "Aucun défaut de projet.") +
-    section("Défauts de studio", "Affichés uniquement si le serveur les renvoie pour votre compte.", studioDefaults, "Aucun défaut de studio visible.") +
-    `<p><a href="#/reglages/avance/inspecteur">Ouvrir l'Diagnostic</a> pour voir quel niveau gagne réellement pour une AgentDefinition donnée.</p>`
+    sections +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel niveau gagne réellement pour une définition d'agent donnée.</p>`
   );
 }

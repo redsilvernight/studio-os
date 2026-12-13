@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.auth import AccountStatus
 from studio_contracts.common import NulFreeModel
 
 from studio_api.db.models.retention import RetentionKind, RetentionPurgeNoticeModel
@@ -43,6 +44,7 @@ from studio_api.services.authz import (
     Principal,
     ensure_studio_role,
     forbidden,
+    is_studio_manager,
     studio_role_for_user,
 )
 from studio_api.services.entitlements import StudioEntitlements
@@ -148,6 +150,9 @@ class MemberRead(BaseModel):
     role: str
     granted_by_user_id: uuid.UUID | None
     created_at: datetime | None
+    status: AccountStatus = AccountStatus.ACTIVE
+    active_session_count: int | None = None
+    device_count: int | None = None
 
 
 class MemberRoleRequest(NulFreeModel):
@@ -181,7 +186,11 @@ def _invitation(invitation: StudioInvitationModel) -> InvitationRead:
     )
 
 
-def _member(membership: StudioMembershipModel, user: UserModel) -> MemberRead:
+def _member(
+    membership: StudioMembershipModel,
+    user: UserModel,
+    activity: studios_service.MemberActivity | None = None,
+) -> MemberRead:
     return MemberRead(
         user_id=user.id,
         email=user.email,
@@ -189,6 +198,9 @@ def _member(membership: StudioMembershipModel, user: UserModel) -> MemberRead:
         role=membership.role,
         granted_by_user_id=membership.granted_by_user_id,
         created_at=membership.created_at,
+        status=AccountStatus(user.status),
+        active_session_count=None if activity is None else activity.active_sessions,
+        device_count=None if activity is None else activity.devices,
     )
 
 
@@ -349,9 +361,10 @@ async def get_studio_retention(
         "`transfer-ownership` only. The response never reveals whether the "
         "address already has an account; the single-use secret is sent by "
         "e-mail only. A new invitation for the same address invalidates the "
-        "previous pending one."
+        "previous pending one. A studio that already reached its member "
+        "ceiling answers `402 plan_limit_reached`."
     ),
-    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+    responses={**RESP_401_UNAUTHORIZED, **RESP_402_PLAN_LIMIT, **RESP_403_FORBIDDEN},
 )
 async def create_invitation(
     studio_id: uuid.UUID,
@@ -480,7 +493,12 @@ async def accept_invitation(
     response_model=list[MemberRead],
     description=(
         "Members of the studio and their role, oldest grant first. Readable by "
-        "every member of that studio, including `viewer`."
+        "every member of that studio, including `viewer`. `status` is the "
+        "member's account state (`pending` while its email is not verified). "
+        "`active_session_count` (open work sessions on this studio's projects) "
+        "and `device_count` (non-revoked devices of the account, machines of "
+        "one workstation counted once) are filled for an `owner`/`admin` "
+        "caller only, `null` otherwise."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
@@ -490,7 +508,12 @@ async def list_members(
     actor = await _studio_of(session, principal, studio_id)
     ensure_studio_role(actor, StudioRole.VIEWER)
     rows = await studios_service.list_members(session, studio_id)
-    return [_member(membership, user) for membership, user in rows]
+    activity = (
+        await studios_service.member_activity(session, studio_id, [user.id for _, user in rows])
+        if is_studio_manager(actor)
+        else {}
+    )
+    return [_member(membership, user, activity.get(user.id)) for membership, user in rows]
 
 
 @router.patch(

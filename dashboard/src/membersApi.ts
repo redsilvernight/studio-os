@@ -30,6 +30,32 @@ export async function searchStudioMembers(client: StudioClient, query: string, l
   throw new ApiError(parseErrorBody(result.response.status, result.error));
 }
 
+export interface DirectoryPage {
+  users: DirectoryUser[];
+  total: number;
+}
+
+function totalOf(response: Response, users: DirectoryUser[], offset: number): number {
+  const header = Number.parseInt(response.headers.get("X-Total-Count") ?? "", 10);
+  return Number.isNaN(header) ? offset + users.length : header;
+}
+
+/** Page of the instance directory, or of the active studio's directory on 403 (admin without `is_operator`). */
+export async function directoryPage(
+  client: StudioClient,
+  query: string,
+  limit: number,
+  offset: number,
+): Promise<DirectoryPage> {
+  const params = { params: { query: { q: query, limit, offset } } };
+  let result = await client.GET("/api/v1/users", params);
+  if (result.response.status === 403) result = await client.GET("/api/v1/studio/members", params);
+  if (result.response.ok && result.data !== undefined) {
+    return { users: result.data, total: totalOf(result.response, result.data, offset) };
+  }
+  throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
 export async function listMembers(client: StudioClient, projectId: string): Promise<ProjectMember[]> {
   const result = await client.GET("/api/v1/projects/{project_id}/members", {
     params: { path: { project_id: projectId } },

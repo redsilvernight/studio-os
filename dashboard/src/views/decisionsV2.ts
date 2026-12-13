@@ -550,19 +550,29 @@ async function acceptDecision(client: StudioClient, decisionId: string): Promise
 }
 
 /** Refuse une proposition (transition proposed -> refused, admin uniquement). */
-async function refuseDecision(client: StudioClient, decisionId: string): Promise<Decision> {
+async function refuseDecision(client: StudioClient, decisionId: string, reason?: string): Promise<Decision> {
   const result = await client.POST("/api/v1/decisions/{decision_id}/refuse", {
     params: { path: { decision_id: decisionId } },
+    ...(reason === undefined || reason === "" ? {} : { body: { reason } }),
   });
   if (result.response.ok && result.data !== undefined) return result.data;
   throw new ApiError(parseErrorBody(result.response.status, result.error));
 }
 
 /** Supersede une décision (transition, admin uniquement — DEC-0098). */
-async function supersedeDecision(client: StudioClient, decisionId: string, replacementId?: string): Promise<Decision> {
+async function supersedeDecision(
+  client: StudioClient,
+  decisionId: string,
+  replacementId?: string,
+  reason?: string,
+): Promise<Decision> {
+  const body = {
+    ...(replacementId === undefined ? {} : { superseded_by: replacementId }),
+    ...(reason === undefined || reason === "" ? {} : { reason }),
+  };
   const result = await client.POST("/api/v1/decisions/{decision_id}/supersede", {
     params: { path: { decision_id: decisionId } },
-    ...(replacementId === undefined ? {} : { body: { superseded_by: replacementId } }),
+    ...(Object.keys(body).length === 0 ? {} : { body }),
   });
   if (result.response.ok && result.data !== undefined) return result.data;
   throw new ApiError(parseErrorBody(result.response.status, result.error));
@@ -1173,9 +1183,10 @@ function bindDecisionTransitionButtons(
           body: {
             effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).",
             confirmLabel: "Confirmer le refus",
+            reasonLabel: "Motif du refus (facultatif)",
           },
-        }, async () => {
-          await refuseDecision(ctx.client, id);
+        }, async (reason) => {
+          await refuseDecision(ctx.client, id, reason);
           dsNotify("Décision refusée.", "success");
           await refreshDecisionsAndReview(root, ctx, isAdmin);
         });
@@ -1207,18 +1218,24 @@ function bindDecisionTransitionButtons(
  * Refus d'une décision proposée et retouche d'un travail IA : confirmation
  * explicite dans une modale accessible (ds, focus piégé, Échap = annuler) —
  * jamais de popup native. Le texte annonce l'effet réel de la transition.
- * Aucun champ motif : aucun endpoint n'en prévoit (ni `refuse`, ni
- * `PATCH /ai-work`), et rien n'est inventé côté API.
+ * Le refus propose un motif facultatif (`reason` de `refuse`, 500 signes) ;
+ * la retouche d'un travail IA n'en a pas : `PATCH /ai-work` n'en prévoit pas.
  */
 export interface ConfirmDialogBody {
   effect: string;
   confirmLabel: string;
+  /** Présent : affiche un champ motif facultatif au libellé donné. */
+  reasonLabel?: string;
 }
 
 /** Corps de la modale : effet réel, erreur d'annonce, actions. */
 export function confirmDialogBodyHtml(body: ConfirmDialogBody): string {
   return `<form data-confirm-form>` +
     `<p>${esc(body.effect)}</p>` +
+    (body.reasonLabel === undefined
+      ? ""
+      : `<label class="ds-field-label" for="decision-confirm-reason">${esc(body.reasonLabel)}</label>` +
+        `<textarea class="ds-input" id="decision-confirm-reason" name="reason" rows="3" maxlength="500" data-confirm-reason></textarea>`) +
     `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit">${esc(body.confirmLabel)}</button></div></form>`;
 }
@@ -1228,7 +1245,7 @@ function openConfirmDialog(
   root: HTMLElement,
   opener: HTMLElement,
   dialog: { id: string; title: string; body: ConfirmDialogBody },
-  onConfirm: () => Promise<void>,
+  onConfirm: (reason: string) => Promise<void>,
 ): void {
   const host = root.querySelector<HTMLElement>("#decision-modal-host");
   if (host === null) return;
@@ -1247,7 +1264,8 @@ function openConfirmDialog(
     if (submit !== null) submit.disabled = true;
     void (async () => {
       try {
-        await onConfirm();
+        const reason = form.querySelector<HTMLTextAreaElement>("[data-confirm-reason]")?.value.trim() ?? "";
+        await onConfirm(reason);
         closeDsDialog(root, dialog.id);
       } catch (error) {
         if (notice !== null) {

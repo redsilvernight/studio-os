@@ -411,6 +411,11 @@ unique par portee hors archive via index partiels ; `search_vector` tsvector
 genere `french` titre A / resume B / corps C, index GIN ; `tags` ARRAY + GIN),
 `vault_note_links` (cle `(source, target, kind)`, pas d'auto-lien, cascade) et
 `vault_note_versions` (cle `(note_id, version)`, snapshot tags/liens JSONB).
+Colonne `decisions.status_reason` (texte, nullable, migration 0064) : motif
+facultatif du refus (`supersede`), NULL sinon.
+Colonnes `tasks.status_reason` et `ai_work_logs.status_reason` (texte, nullable,
+migration 0065) : motif facultatif du dernier changement de statut, NULL sinon.
+
 Le `readable_id` DEC reste fourni par la sequence `decisions_readable_id_seq`,
 commune aux tables `decisions` et `vault_notes` : aucune collision possible.
 

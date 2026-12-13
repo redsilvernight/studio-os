@@ -49,6 +49,7 @@ async def list_tasks(
     mine: bool = False,
     roadmap_id: uuid.UUID | None = None,
     linked: bool | None = None,
+    claimed: bool | None = None,
 ) -> list[TaskModel]:
     # Without ORDER BY, Postgres returns physical order: rows rewritten by an
     # update (claims → in_progress) drift past the first page, and offset
@@ -72,6 +73,12 @@ async def list_tasks(
     if mine:
         owned = select(MachineModel.id).where(MachineModel.owner_user_id == principal.user.id)
         stmt = stmt.where(TaskModel.claimed_by_machine_id.in_(owned))
+    if claimed is not None:
+        stmt = stmt.where(
+            TaskModel.claimed_by_machine_id.is_not(None)
+            if claimed
+            else TaskModel.claimed_by_machine_id.is_(None)
+        )
     if roadmap_id is not None or linked is not None:
         link = (
             select(RoadmapStepTaskLinkModel.id)
@@ -223,6 +230,11 @@ async def update_task(
             detail={"error_code": "version_conflict", "server_version": task.version},
         )
     previous_status = task.status
+    if task_in.reason is not None and task_in.status is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error_code": "reason_requires_status"},
+        )
     if task_in.title is not None:
         task.title = task_in.title
     if task_in.description is not None:
@@ -237,6 +249,7 @@ async def update_task(
                 },
             )
         task.status = task_in.status.value
+        task.status_reason = task_in.reason
         if task.status == "abandoned":
             task.claimed_by_machine_id = None
             task.claimed_by_agent_id = None
@@ -294,6 +307,7 @@ async def claim_task(
     task.claimed_by_machine_id = machine_id
     task.claimed_by_agent_id = agent_id
     task.status = "in_progress"
+    task.status_reason = None
     task.version += 1
     return await commit_with_event(
         session,

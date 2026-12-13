@@ -8,7 +8,7 @@ import { applyAccountAction, listUserMemberships } from "../accountsApi";
 import type { DirectoryUser } from "../membersApi";
 import { parseRoute } from "../router";
 import { shellNavGroups } from "../shell";
-import { teamRestrictedHtml, accountsTableHtml, membershipsHtml, studioTeamHtml } from "./accounts";
+import { pageHtml, teamRestrictedHtml, accountsTableHtml, membershipsHtml, studioTeamHtml } from "./accounts";
 import type { StudioInvitation, StudioMember, StudioRole } from "../studioLifecycleApi";
 
 const SELF = "aaaaaaaa-0000-4111-8111-000000000001";
@@ -95,6 +95,20 @@ describe("transfert de propriété (fiche E4)", () => {
     expect(html).not.toContain(`data-member-transfer="${SELF}"`);
   });
 
+  it("affiche l'activité fournie aux gestionnaires et la vérification en attente", () => {
+    const html = studioTeamHtml(
+      [
+        { ...teamMember("admin-1", "admin", "Alice"), active_session_count: 2, device_count: 1 },
+        { ...teamMember("member-1", "member", "Bob"), status: "pending", active_session_count: null, device_count: null },
+      ],
+      [],
+      options,
+    );
+    expect(html).toContain("2 sessions en cours · 1 appareil");
+    expect(html).toContain("En attente de vérification");
+    expect(html.match(/en cours/g)).toHaveLength(1);
+  });
+
   it("ne propose aucun transfert quand on n'est pas propriétaire", () => {
     const html = studioTeamHtml(members, [], { ...options, isOwner: false });
     expect(html).not.toContain("data-member-transfer");
@@ -137,6 +151,13 @@ describe("transfert de propriété (fiche E4)", () => {
   it("n'écrit le rôle du propriétaire qu'une seule fois", () => {
     const html = studioTeamHtml(members, [], options);
     expect(html.match(/Propriétaire/g) ?? []).toHaveLength(1);
+  });
+});
+
+describe("sous-titre de la page (fiche E4)", () => {
+  it("nomme le studio, avec repli neutre", () => {
+    expect(pageHtml("", "Atelier Lune")).toContain("Qui peut faire quoi dans Atelier Lune.");
+    expect(pageHtml("")).toContain("Qui peut faire quoi dans ce studio.");
   });
 });
 

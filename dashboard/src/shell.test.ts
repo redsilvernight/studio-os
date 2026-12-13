@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import { breadcrumbHtml, setCrumbName } from "./breadcrumb";
 import { parseRoute } from "./router";
 import {
-  mountAdminFlyout,
   paintConnection,
+  paintReviewCount,
   shellHtml,
   shellNavGroups,
   studioSelectorHtml,
   connectionStatusHtml,
   syncStudioSelector,
+  tabbarHtml,
 } from "./shell";
 import { notFoundHtml } from "./views/notFound";
 
@@ -190,6 +191,11 @@ describe("shellHtml (R2-coque, fiche E1)", () => {
     expect(html).toContain('href="#/taches" aria-current="page"');
   });
 
+  it("marks the team link current on the inspector route", () => {
+    document.body.innerHTML = shellHtml(parseRoute("#/inspector"), true);
+    expect(document.querySelector('[href="#/equipe-ia"]')?.getAttribute("aria-current")).toBe("page");
+  });
+
   it("exposes the mobile drawer contract (menu button, scrim, labelled nav)", () => {
     const html = authedShell({ name: "dashboard" });
     expect(html).toContain('id="nav-open"');
@@ -213,18 +219,18 @@ describe("shellHtml (P03-shell)", () => {
     return new DOMParser().parseFromString(html, "text/html");
   }
 
-  it("renders exactly one connection status and no other « Connecté » (C4)", () => {
+  it("renders exactly one connection status and no other « Tout est synchronisé » (C4)", () => {
     for (const authed of [true, false]) {
       const doc = parse(shellHtml(parseRoute("#/"), authed));
       const statuses = doc.querySelectorAll('[data-testid="connection-status"]');
       expect(statuses).toHaveLength(1);
       expect(statuses[0]?.closest(".app-me")).not.toBeNull();
       const text = doc.body.textContent ?? "";
-      expect(text.split("Connecté").length - 1).toBe(authed ? 1 : 0);
+      expect(text.split("Tout est synchronisé").length - 1).toBe(authed ? 1 : 0);
     }
   });
 
-  it("opens the « Aller à… » palette from the top of the sidebar", () => {
+  it("opens the palette (« Rechercher ou lancer… ») from the top of the sidebar", () => {
     const doc = parse(shellHtml(parseRoute("#/"), true));
     const opener = doc.querySelector("#palette-open");
     expect(opener?.closest(".app-sidebar")).not.toBeNull();
@@ -322,15 +328,6 @@ describe("notFoundHtml (fiche 16)", () => {
   });
 });
 
-describe("mountAdminFlyout (P03-shell, legacy)", () => {
-  it("is a no-op without collapsible groups but keeps the rail contract", () => {
-    document.body.innerHTML = shellHtml(parseRoute("#/inspector"), true);
-    expect(document.querySelectorAll("details.app-navgroup--secondary")).toHaveLength(0);
-    expect(() => mountAdminFlyout()).not.toThrow();
-    expect(document.querySelector('[href="#/equipe-ia"]')?.getAttribute("aria-current")).toBe("page");
-  });
-});
-
 describe("breadcrumbHtml (R2-adresses)", () => {
   it("n'affiche rien sur une page principale", () => {
     expect(breadcrumbHtml(parseRoute("#/projets"))).toBe("");
@@ -357,5 +354,44 @@ describe("breadcrumbHtml (R2-adresses)", () => {
 
   it("garde l'identifiant du projet dans le lien et l'échappe", () => {
     expect(breadcrumbHtml({ name: "project", id: 'a"b', tab: "tasks" })).toContain('href="#/projets/a&quot;b"');
+  });
+});
+
+describe("tabbarHtml (R8, fiche 15)", () => {
+  it("lists the four quick tabs then Plus, marking the current one", () => {
+    const html = tabbarHtml(parseRoute("#/a-valider"));
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    const nav = root.querySelector("nav.app-tabbar");
+    expect(nav?.getAttribute("aria-label")).toBe("Navigation rapide");
+    const links = [...root.querySelectorAll("a.app-tablink")];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#/", "#/projets", "#/a-valider", "#/equipe-ia"]);
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.getAttribute("href"))).toEqual(["#/a-valider"]);
+    const more = root.querySelector("#nav-more");
+    expect(more?.getAttribute("aria-controls")).toBe("app-sidebar");
+    expect(more?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("is part of the shell", () => {
+    expect(authedShell({ name: "dashboard" })).toContain('aria-label="Navigation rapide"');
+  });
+
+  it("paints the review counter with accessible text and hides it at zero or on failure", () => {
+    const root = document.createElement("div");
+    root.innerHTML = shellHtml({ name: "dashboard" }, true);
+    const badge = root.querySelector<HTMLElement>("#tabbar-review-count");
+    const navBadge = root.querySelector<HTMLElement>(".app-sidebar #nav-review-count");
+    paintReviewCount(2, root);
+    expect(navBadge?.hidden).toBe(false);
+    expect(navBadge?.textContent).toBe("2 éléments en attente");
+    expect(badge?.hidden).toBe(false);
+    expect(badge?.textContent).toBe("2 éléments en attente");
+    paintReviewCount(1, root);
+    expect(badge?.textContent).toBe("1 élément en attente");
+    paintReviewCount(0, root);
+    expect(navBadge?.hidden).toBe(true);
+    expect(badge?.hidden).toBe(true);
+    paintReviewCount(null, root);
+    expect(badge?.hidden).toBe(true);
   });
 });

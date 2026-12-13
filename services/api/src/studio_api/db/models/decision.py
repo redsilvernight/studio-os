@@ -23,5 +23,6 @@ class DecisionModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Base):
     title: Mapped[str]
     body: Mapped[str]
     status: Mapped[str] = mapped_column(default="proposed")
+    status_reason: Mapped[str | None] = mapped_column(default=None)
     proposed_by_type: Mapped[str]
     proposed_by_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))

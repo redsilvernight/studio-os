@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { RuntimeRegistration, RuntimeStatus } from "../runtimesApi";
 import type { RuntimeBinding } from "../bindingsApi";
 import type { RuntimeCapabilities, RuntimeTarget } from "../libraryFormat";
+import { resetActorNames, setActorNames } from "../actorNames";
 import {
+  bindingCardHtml,
   bindingScopeLabel,
   bindingScopeDescription,
   bindingTargetHtml,
   capabilitySummary,
   configTabsHtml,
+  createBindingFormHtml,
   createRuntimeFormHtml,
+  profileChoices,
+  runtimeBindingsTableHtml,
   filterBindings,
   capabilitySentences,
   filterRuntimes,
@@ -108,13 +113,28 @@ describe("runtimeTargetSummary", () => {
   it("affiche un tiret sans ancre", () => {
     expect(runtimeTargetSummary(target({}))).toContain("—");
   });
+
+  it("nomme l'appareil et n'affiche jamais son identifiant (UUID)", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    setActorNames([{ id: machineUuid, display_name: "Atelier" }], null);
+    try {
+      const named = runtimeTargetSummary(target({ machine_id: machineUuid }));
+      expect(named).toContain("Atelier");
+      expect(named).not.toContain(machineUuid);
+    } finally {
+      resetActorNames();
+    }
+    const unknown = runtimeTargetSummary(target({ machine_id: machineUuid }));
+    expect(unknown).toContain("Appareil sans nom");
+    expect(unknown).not.toContain(machineUuid);
+  });
 });
 
 describe("capabilitySummary", () => {
   it("résume les capacités déclarées sans score ni déduction", () => {
     const html = capabilitySummary(caps({ coding: true, context_window: 128000, tools: ["shell"] }));
-    expect(html).toContain("Coding = yes");
-    expect(html).toContain("Context window = 128000");
+    expect(html).toContain("Code = oui");
+    expect(html).toContain("Mémoire (jetons) = 128000");
     expect(html).not.toMatch(/puissance|\/100|score/i);
   });
 
@@ -252,6 +272,16 @@ describe("bindingTargetHtml", () => {
     expect(html).toContain("Moteur sans nom");
     expect(html).not.toContain("rt-1");
   });
+
+  it("carte d'affectation : une phrase, aucun identifiant technique (UUID) affiché", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    const anchor = binding({
+      target: target({ runtime_id: null, machine_id: machineUuid, harness_ref: "claude-code", provider_ref: null, model_ref: null }),
+    });
+    const card = bindingCardHtml(anchor, new Map());
+    expect(card).toContain("Pour review-helper, utiliser");
+    expect(card).not.toContain(machineUuid);
+  });
 });
 
 describe("runtimesPageHtml (rendu)", () => {
@@ -279,7 +309,43 @@ describe("runtimesPageHtml (rendu)", () => {
   });
 });
 
+describe("affectation sans saisie d'identifiant (fiche 56)", () => {
+  it("propose les profils de la Library dans une liste, la saisie libre reste en Expert", () => {
+    const profiles = profileChoices([
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "model_profile", stable_key: "rapide" },
+      { kind: "rule", stable_key: "style" },
+    ] as never);
+    expect(profiles).toEqual([
+      { kind: "model_profile", stableKey: "rapide" },
+      { kind: "agent_definition", stableKey: "worker" },
+    ]);
+    const html = createBindingFormHtml([], profiles, null);
+    expect(html).toContain('<select name="target_stable_key">');
+    expect(html).not.toContain('<input name="target_stable_key"');
+    expect(html.match(/<option value="(rapide|worker)"/g)).toEqual(['<option value="rapide"', '<option value="worker"']);
+    const expert = html.slice(html.indexOf("Expert : ancres directes"));
+    expect(expert).toContain('name="target_stable_key_other"');
+  });
+
+  it("le détail d'un moteur nomme le profil sans « Clé logique » ni code brut", () => {
+    const html = runtimeBindingsTableHtml([binding({ target_stable_key: "worker" })]);
+    expect(html).not.toContain("Clé logique");
+    expect(html).not.toContain('<code class="mono">worker</code>');
+    expect(html).toContain("<td>worker</td>");
+  });
+});
+
 describe("runtimeDetailHtml", () => {
+  it("présente les capacités en phrases, clé = valeur seulement en technique (fiche 55)", () => {
+    const html = runtimeDetailHtml(runtime({ capabilities: caps({ coding: true }) }), [], null);
+    const [human, technical] = html.split("Informations techniques");
+    expect(human).toContain("Peut écrire du code");
+    expect(human).not.toContain(" = ");
+    expect(technical).toContain("Code = oui");
+  });
+
   it("hiérarchise les informations humaines, technique replié, liens réels", () => {
     const html = runtimeDetailHtml(runtime({ machine_id: "m-1", runtime_metadata: { region: "eu" } }), [], null);
     expect(html).toContain("Réglages du moteur IA");

@@ -363,7 +363,7 @@ export interface paths {
         put?: never;
         /**
          * Create Invitation
-         * @description Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` — ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one.
+         * @description Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` — ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one. A studio that already reached its member ceiling answers `402 plan_limit_reached`.
          */
         post: operations["create_invitation_api_v1_studios__studio_id__invitations_post"];
         delete?: never;
@@ -441,7 +441,7 @@ export interface paths {
         };
         /**
          * List Members
-         * @description Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`.
+         * @description Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`. `status` is the member's account state (`pending` while its email is not verified). `active_session_count` (open work sessions on this studio's projects) and `device_count` (non-revoked devices of the account, machines of one workstation counted once) are filled for an `owner`/`admin` caller only, `null` otherwise.
          */
         get: operations["list_members_api_v1_studios__studio_id__members_get"];
         put?: never;
@@ -753,7 +753,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step. All filters are optional and additive; each task carries `roadmap_refs`.
+         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step; `claimed` (true/false) keeps tasks claimed or not by any machine or agent. All filters are optional and additive; each task carries `roadmap_refs`.
          */
         get: operations["list_tasks_api_v1_tasks_get"];
         put?: never;
@@ -1347,7 +1347,7 @@ export interface paths {
         put?: never;
         /**
          * Supersede Decision
-         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change.
+         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.
          */
         post: operations["supersede_decision_api_v1_decisions__decision_id__supersede_post"];
         delete?: never;
@@ -2494,7 +2494,7 @@ export interface paths {
         };
         /**
          * Get Consumption
-         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given. Requires access to the project (or, for the unscoped bucket, at least one project), else `403 forbidden`. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
+         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given, plus the studio storage ceiling of the plan (`plan_storage_limit_bytes`, `null` = unlimited) and its current use (`plan_storage_used_bytes`), the two limits a creation is checked against (`507 quota_exceeded`, `402 plan_limit_reached`). A project requires access to it, else `403 forbidden`; the unscoped bucket is readable by any member of the active studio (`viewer` included), a project-less caller too. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
          */
         get: operations["get_consumption_api_v1_transfers_consumption_get"];
         put?: never;
@@ -2846,7 +2846,7 @@ export interface paths {
         };
         /**
          * List Users
-         * @description Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email and capped by `limit`. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
+         * @description Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email, skipped by `offset` and capped by `limit`; the `X-Total-Count` response header carries the number of matching accounts so a client can page. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
          */
         get: operations["list_users_api_v1_users_get"];
         put?: never;
@@ -2950,7 +2950,7 @@ export interface paths {
         };
         /**
          * List Studio Members
-         * @description Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order and `status` as `GET /users`.
+         * @description Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order, paging (`offset`, `X-Total-Count`) and `status` as `GET /users`.
          */
         get: operations["list_studio_members_api_v1_studio_members_get"];
         put?: never;
@@ -3660,7 +3660,7 @@ export interface paths {
         };
         /**
          * Tree
-         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`.
+         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`. `note_type` keeps one note type; `total` counts all matching notes, independently of `limit` and `cursor`.
          */
         get: operations["tree_api_v1_vault_tree_get"];
         put?: never;
@@ -3920,6 +3920,8 @@ export interface components {
             summary: string;
             /** @default started */
             status: components["schemas"]["AIWorkStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /**
              * Changed Files
              * @default []
@@ -4000,6 +4002,8 @@ export interface components {
             /** Summary */
             summary?: string | null;
             status?: components["schemas"]["AIWorkStatus"] | null;
+            /** Reason */
+            reason?: string | null;
             /** Changed Files */
             changed_files?: string[] | null;
             /** Tests Run */
@@ -5506,6 +5510,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Status Reason */
+            status_reason?: string | null;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -5527,6 +5533,14 @@ export interface components {
         };
         DecisionItem: {
             [key: string]: unknown;
+        };
+        /**
+         * DecisionRefuse
+         * @description Optional body of the refuse transition.
+         */
+        DecisionRefuse: {
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * DecisionReview
@@ -5565,6 +5579,8 @@ export interface components {
          *     intent, never a validity gate on the transition.
          */
         DecisionSupersede: {
+            /** Reason */
+            reason?: string | null;
             /** Superseded By */
             superseded_by?: string | null;
         };
@@ -7279,6 +7295,12 @@ export interface components {
             granted_by_user_id: string | null;
             /** Created At */
             created_at: string | null;
+            /** @default active */
+            status: components["schemas"]["AccountStatus"];
+            /** Active Session Count */
+            active_session_count?: number | null;
+            /** Device Count */
+            device_count?: number | null;
         };
         /** MemberRoleRequest */
         MemberRoleRequest: {
@@ -10280,6 +10302,8 @@ export interface components {
             description?: string | null;
             /** @default created */
             status: components["schemas"]["TaskStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /** Claimed By Machine Id */
             claimed_by_machine_id?: string | null;
             /** Claimed By Agent Id */
@@ -10825,6 +10849,8 @@ export interface components {
             /** Description */
             description?: string | null;
             status?: components["schemas"]["TaskStatus"] | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * Timeline
@@ -10999,6 +11025,13 @@ export interface components {
             quota_bytes: number;
             /** Remaining Bytes */
             remaining_bytes: number;
+            /** Plan Storage Limit Bytes */
+            plan_storage_limit_bytes?: number | null;
+            /**
+             * Plan Storage Used Bytes
+             * @default 0
+             */
+            plan_storage_used_bytes: number;
         };
         /** TransferCreate */
         TransferCreate: {
@@ -12149,12 +12182,15 @@ export interface components {
          * VaultTreePage
          * @description A page of the vault tree: summaries (no `body`) ordered by slug, plus an
          *     opaque cursor to fetch the next page (`null` when the last page was read).
+         *     `total` counts every note matching the filters, ignoring `limit` and `cursor`.
          */
         VaultTreePage: {
             /** Items */
             items: components["schemas"]["VaultNoteSummary"][];
             /** Next Cursor */
             next_cursor?: string | null;
+            /** Total */
+            total?: number | null;
         };
         /**
          * VaultVersionPage
@@ -13435,6 +13471,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -14899,6 +14956,7 @@ export interface operations {
                 mine?: boolean;
                 roadmap_id?: string | null;
                 linked?: boolean | null;
+                claimed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -17856,7 +17914,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DecisionRefuse"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -25279,6 +25341,7 @@ export interface operations {
             query?: {
                 q?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -25289,6 +25352,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -25737,6 +25802,7 @@ export interface operations {
             query?: {
                 q?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -25747,6 +25813,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -29602,6 +29670,7 @@ export interface operations {
                 project_id?: string | null;
                 prefix?: string | null;
                 status?: components["schemas"]["VaultNoteStatus"] | null;
+                note_type?: components["schemas"]["VaultNoteType"] | null;
                 include_archived?: boolean;
                 limit?: number;
                 cursor?: string | null;

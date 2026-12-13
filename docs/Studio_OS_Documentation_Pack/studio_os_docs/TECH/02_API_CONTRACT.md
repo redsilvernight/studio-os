@@ -243,11 +243,11 @@ Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger rep
 | `GET /studios` | 200 | membre : studios du compte avec son `role` (sert a choisir `X-Studio-Id`) |
 | `POST /studios` | 201, 422 | tout compte : cree un studio dont il est `owner` (slug derive du nom) |
 | `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
-| `POST/GET /studios/{id}/invitations` | 201, 200, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu |
+| `POST/GET /studios/{id}/invitations` | 201, 200, 402, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu ; `402 plan_limit_reached` (`members`) si le studio a deja atteint son plafond de membres (verifie aussi a l'acceptation) |
 | `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
 | `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
 | `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
-| `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus |
+| `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus ; additif (tache b355fe34) : `status` (`pending` = e-mail non verifie, `active`, `disabled`) ; `active_session_count` (sessions ouvertes sur les projets du studio) et `device_count` (appareils non revoques du compte) renseignes pour `owner`/`admin`, `null` sinon |
 | `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |
 | `POST /studios/{id}/transfer-ownership` | 200 | `owner` : la cible devient `owner`, l'appelant `admin`, meme commit |
 | `POST /studios/{id}/exports` | 201 | `owner` : archive ZIP datee dans le stockage objet |
@@ -427,6 +427,10 @@ projet, `[]` par defaut ; un client N-1 l'ignore).
   annuaire du studio actif pour choisir un membre de projet : memes `q`,
   `limit`, tri et reponse `list[User]` que `GET /users`, limite aux comptes
   membres du studio actif ; autre role de studio : `403`.
+- Pagination de l'annuaire (`GET /users`, `GET /studio/members`, additif, tache
+  b355fe34) : `offset` optionnel (≥0, defaut 0, `422` si negatif) ; l'en-tete
+  `X-Total-Count` (expose en CORS) porte le nombre total de comptes filtres par
+  `q`, independamment de `limit`/`offset`. Le corps reste `list[User]`.
 - Note de version (authz par studio, `API_CONTRACT_VERSION` inchangee, additif) :
   les routes `/users*`, `/machines` (vue de tous les comptes), `/infra*` et le CLI
   `admin_cli` passent de « role global `admin` » a `is_operator` (migration `0048`
@@ -469,6 +473,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   (booleen, defaut `false` ; `true` = taches reclamees par une machine dont
   le proprietaire est l'utilisateur authentifie). Combinables avec
   `project_id`, `limit`, `offset` ; tri et visibilite inchanges.
+  `claimed` (booleen optionnel ; `true` = reclamee par une machine ou un
+  agent quelconque, `false` = non reclamee ; absent = tous), additif.
 - POST /tasks
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
@@ -476,6 +482,11 @@ public de bootstrap, pas de secret d'environnement dedie.
   `completed` -> `409 invalid_transition`. Reouverture explicite vers
   `created` autorisee. Une tache `abandoned` n'est ni active (`/projects/{id}/state`)
   ni candidate ; une etape de roadmap l'ignore dans sa derivation.
+  Additif : `reason` (texte <= 500, sans NUL, optionnel) motive le changement de
+  `status` (ex. blocage) et revient en `Task.status_reason` (nullable) ; il
+  remplace le motif precedent, est efface par un `status` sans `reason` ou par un
+  claim ; `reason` sans `status` -> `422 reason_requires_status`. Les blancs
+  autour de `reason` sont retires ; un `reason` vide ou blanc vaut absent.
 - POST /tasks/{id}/claim — claim idempotent (L2, additif/clarification,
   DEC-0160) : reclamer une tache encore `in_progress`, deja tenue par la
   meme machine avec le meme agent, est un no-op (aucun bump de `version`,
@@ -484,7 +495,7 @@ public de bootstrap, pas de secret d'environnement dedie.
   `null`) recoit `409 already_claimed`, sans changer le detenteur. Liberer
   explicitement le claim avant son transfert. Reclamer une tache liberee,
   ou bloquee/terminee avec le meme detenteur, est une reprise reelle
-  (version + `task.started`). Les claims concurrents sont serialises. Accepte
+  (version + `task.started`) ; un claim efface `status_reason`. Les claims concurrents sont serialises. Accepte
   `Idempotency-Key` (meme cle + meme corps = claim d'origine, corps
   different = `409 idempotency_key_payload_mismatch`). Rupture de comportement
   intra-poste annoncee par la version contractuelle 4 ; enveloppe inchangee.
@@ -752,8 +763,11 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   superseded` (terminal, aucune transition n'en sort). Role admin
   uniquement, memes regles de non-idempotence que `accept`.
 - `POST /decisions/{id}/supersede` accepte en plus un corps JSON **optionnel**
-  `DecisionSupersede` (`{"superseded_by": "<uuid>"}`) ; corps absent =
-  comportement actuel inchange. `superseded_by` est l'UUID de la decision
+  `DecisionSupersede` (`{"superseded_by": "<uuid>", "reason": "<texte>"}`) ;
+  corps absent = comportement actuel inchange. `reason` (additif, optionnel,
+  500 caracteres au plus, limite verifiee avant le retrait des espaces de bord ; chaine vide = absent) est
+  le motif du refus : renvoye en `status_reason` (nullable) dans `Decision`,
+  `422` natif s'il depasse 500 caracteres. `superseded_by` est l'UUID de la decision
   **remplacante** : les deux sont reliees par un lien `supersedes`, donc le
   remplacement et ce qu'il remplace restent tracables dans les deux sens. Le
   lien est une declaration d'intention, jamais une porte de validite de la
@@ -774,9 +788,11 @@ Notes a deux portees (`studio`, `project`) ; schemas `studio_contracts.vault`.
 - GET /vault/notes/{id}/versions?limit&cursor -> `VaultVersionPage` ;
   GET /vault/notes/{id}/versions/{version} -> `VaultNoteVersion`. Chaque
   ecriture acceptee (creation incluse) ajoute une version immuable.
-- GET /vault/tree?scope&project_id&prefix&status&include_archived&limit&cursor
+- GET /vault/tree?scope&project_id&prefix&status&note_type&include_archived&limit&cursor
   -> `VaultTreePage` (resumes sans `body`, tri par slug, curseur opaque ;
-  `limit` 1..200, defaut 50 ; archivees exclues par defaut).
+  `limit` 1..200, defaut 50 ; archivees exclues par defaut). Additif :
+  `note_type` (un `VaultNoteType`) filtre par type ; `total` (entier) compte
+  toutes les notes correspondant aux filtres, hors `limit` et `cursor`.
 - Droits : portee `project` = memberships (`403 forbidden` sinon). Portee
   `studio` : lecture pour tout compte actif ; creation/modification en
   `draft|proposed` pour tout role autorise a ecrire ; `validated`,
@@ -928,7 +944,10 @@ ou annonce. `additional_available` permet la lecture progressive.
   d'une autre machine `403`, d'une autre tache ou d'un autre projet `409
   invalid_session` ; les clients existants qui envoyaient un `session_id`
   arbitraire doivent le corriger.
-- PATCH /ai-work/{id}
+- PATCH /ai-work/{id} — additif : `reason` (texte <= 500, sans NUL, optionnel)
+  motive le changement de `status` (ex. retouche demandee) et revient en
+  `AIWorkLog.status_reason` (nullable) ; memes regles que `PATCH /tasks/{id}`
+  (`reason` sans `status` -> `422 reason_requires_status`).
 - GET /ai-work
 
 Durcissement documente (CC-1, meme categorie que DEC-0025/DEC-0036) :
@@ -1811,7 +1830,12 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
 - GET /transfers/consumption?project_id={id} — vue de consommation
   (DEC-0019) : `project_id` optionnel (bucket non-scope si absent),
   reponse `TransferConsumption` (`consumed_bytes`, `quota_bytes`,
-  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`. Un
+  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`, plus
+  le plafond de stockage du plan du studio (`plan_storage_limit_bytes`,
+  `null` = illimite ; `plan_storage_used_bytes`, la lecture appliquee par le
+  `402 plan_limit_reached`). Le client affiche la limite la plus proche des
+  deux. Sans `project_id`, lisible par tout membre du studio (y compris
+  `viewer` sans projet) ; avec `project_id`, acces au projet requis. Un
   client Bloc B doit traiter `transfer_too_large`/`quota_exceeded` comme des
   erreurs actionnables (afficher `remaining_bytes`, pas un echec generique) ;
   appeler cet endpoint avant un gros upload pour eviter un aller-retour

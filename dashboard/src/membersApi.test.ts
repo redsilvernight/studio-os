@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "./api";
 import { ApiError } from "./api";
-import { grantMember, listMembers, revokeMember, searchStudioMembers, searchUsers } from "./membersApi";
+import { directoryPage, grantMember, listMembers, revokeMember, searchStudioMembers, searchUsers } from "./membersApi";
 
 type Fake = Record<"GET" | "PUT" | "DELETE", ReturnType<typeof vi.fn>>;
 const fakeClient = (impl: Partial<Fake>): StudioClient =>
@@ -43,6 +43,36 @@ describe("searchUsers", () => {
   it("surfaces the admin-only 403 as an ApiError", async () => {
     const GET = vi.fn().mockResolvedValue(reply(403, undefined, { detail: "forbidden" }));
     await expect(searchUsers(fakeClient({ GET }), "")).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("directoryPage", () => {
+  const found = [{ id: U, display_name: "Dev", email: "dev@example.test" }];
+  const withTotal = (status: number, data: unknown, total: string | null) => ({
+    data,
+    error: undefined,
+    response: { ok: status < 400, status, headers: new Headers(total === null ? {} : { "X-Total-Count": total }) } as Response,
+  });
+  const params = { params: { query: { q: "dev", limit: 50, offset: 50 } } };
+
+  it("reads the page and the X-Total-Count total", async () => {
+    const GET = vi.fn().mockResolvedValue(withTotal(200, found, "51"));
+    await expect(directoryPage(fakeClient({ GET }), "dev", 50, 50)).resolves.toEqual({ users: found, total: 51 });
+    expect(GET).toHaveBeenCalledWith("/api/v1/users", params);
+  });
+
+  it("falls back on the studio directory on 403 and infers the total without header", async () => {
+    const GET = vi
+      .fn()
+      .mockResolvedValueOnce(withTotal(403, undefined, null))
+      .mockResolvedValueOnce(withTotal(200, found, null));
+    await expect(directoryPage(fakeClient({ GET }), "dev", 50, 50)).resolves.toEqual({ users: found, total: 51 });
+    expect(GET).toHaveBeenLastCalledWith("/api/v1/studio/members", params);
+  });
+
+  it("surfaces other failures as an ApiError", async () => {
+    const GET = vi.fn().mockResolvedValue(withTotal(500, undefined, null));
+    await expect(directoryPage(fakeClient({ GET }), "", 50, 0)).rejects.toBeInstanceOf(ApiError);
   });
 });
 

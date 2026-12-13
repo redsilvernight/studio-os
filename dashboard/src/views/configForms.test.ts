@@ -246,6 +246,14 @@ describe("buildBindingCreate", () => {
     runtime_id: "rt1",
   };
 
+  it("lit le profil choisi dans la liste ; « Autre profil » (Expert) prime", () => {
+    const fromList = buildBindingCreate(reader(base));
+    expect(fromList.ok && fromList.value.target_stable_key).toBe("review-helper");
+    const fromExpert = buildBindingCreate(reader({ ...base, target_stable_key_other: " autre " }));
+    expect(fromExpert.ok && fromExpert.value.target_stable_key).toBe("autre");
+    expect(buildBindingCreate(reader({ ...base, target_stable_key: "" })).ok).toBe(false);
+  });
+
   it("builds a user-level binding toward a registry runtime", () => {
     const result = buildBindingCreate(reader(base));
     expect(result.ok).toBe(true);
