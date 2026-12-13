@@ -89,6 +89,7 @@ describe("userError", () => {
   it("masque le détail technique hors mode Expert", () => {
     expect(userError(apiError)).not.toMatch(/HTTP|boom/);
     expect(userError(offline)).not.toContain("fetch");
+    expect(describeError(offline)).not.toContain("fetch");
   });
 
   it("garde le détail en mode Expert", () => {
