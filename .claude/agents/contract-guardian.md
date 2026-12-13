@@ -1,6 +1,7 @@
 ---
 name: "contract-guardian"
 description: "Review a change to Studio OS's versioned contracts (API, Event, Auth/Sync, Data Model) — or code implementing them — for versioning safety before it is merged."
+model: "claude-sonnet-5"
 tools: Read, Grep, Glob, Bash, PowerShell
 ---
 
@@ -60,7 +61,7 @@ What must happen before this can merge (version bump, mock update, Decision, doc
 
 ## Rules
 
-### contracts (v1, studio, active)
+### contracts (v2, project, pin)
 
 # Contract Discipline
 
@@ -79,7 +80,7 @@ change that touches this file or these paths — do not rely on judgment alone.
 - If Bloc A and Bloc B mocks diverge from the real contract, that's a bug in the mock, not a reason to special-case the contract.
 - A change here that reflects a real architectural choice should produce a Decision (`DEC-XXXX`), per `AI/01_AI_OPERATING_REFERENCE.md`.
 
-### database (v1, studio, active)
+### database (v2, project, pin)
 
 # Database & Migrations
 
@@ -100,7 +101,7 @@ never treat it as a source of shared truth.
 - A migration ships in the same change as the model/schema change it supports, not as an afterthought.
 - Never run a destructive migration (drop column/table, irreversible data transform) against a real environment without explicit confirmation — see the project's Git safety rule for the same principle applied to schema state.
 
-### mcp-tools (v1, studio, active)
+### mcp-tools (v2, project, pin)
 
 # MCP Tool Conventions
 
@@ -117,7 +118,7 @@ Reference: `TECH/07_MCP_CONTRACT.md`.
 
 ## Skills
 
-### graphify (v1, studio, active)
+### graphify (v2, project, pin)
 
 # /graphify
 
@@ -830,7 +831,7 @@ When the user asks to install the post-commit auto-rebuild hook or wire graphify
 - Never hide cohesion scores behind symbols - show the raw number.
 - Never run HTML viz on a graph with more than 5,000 nodes without warning the user.
 
-### contract-change (v1, studio, active)
+### contract-change (v2, project, pin)
 
 # Contract Change
 
@@ -859,9 +860,23 @@ following this process silently breaks whichever Bloc isn't in this conversation
 - Don't let a mock diverge from the real contract "temporarily" — fix the mock in the same change.
 - Don't skip the Decision step because the change feels small; if it constrains Bloc B's implementation choices, it's a decision.
 
+## Model requirements
+
+- reasoning: medium
+
+Profile: contract-guardian-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
+## Runtime target
+
+- harness: claude-code
+- provider: anthropic
+- model: claude-sonnet-5
+- level: project_default (matched agent_definition:contract-guardian)
+
 ## Provenance
 
-- agent: contract-guardian v1 (active_pointer, active)
+- agent: contract-guardian v2 (active_pointer, active)
 - rules: 3, skills: 2
 
-<!-- studio-managed adapter='claude-code' stable-key='contract-guardian' agent-version=1 -->
+<!-- studio-managed adapter='claude-code' stable-key='contract-guardian' agent-version=2 -->

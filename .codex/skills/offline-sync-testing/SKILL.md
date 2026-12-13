@@ -1,6 +1,6 @@
 ---
-name: offline-sync-testing
-description: Validation checklist for the offline queue, idempotent replay, resource claims, and resumable Studio Transfer, per TECH/10_TEST_ACCEPTANCE.md. Use when testing a change that touches the daemon, sync queue, claims, or transfers — or delegate this to the studio-tester agent for an isolated Tier-3 pass.
+name: "offline-sync-testing"
+description: "Validation checklist for the offline queue, idempotent replay, resource claims, and resumable Studio Transfer, per TECH/10_TEST_ACCEPTANCE.md. Use when testing a change that touches the daemon, sync queue, claims, or transfers — or delegate this to the studio-tester agent for an isolated Tier-3 pass."
 ---
 
 # Offline & Sync Testing
