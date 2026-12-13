@@ -618,13 +618,16 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
   void listStudios(client as unknown as StudiosClient).then(
     (result) => {
+      // Vue déjà peinte sans studio connu (liste pas encore arrivée).
+      const paintedWithout = getActiveStudio() === null;
       setStudios(result.studios);
       if (chooseStudioAfterLogin && result.studios.length > 1 && parseRoute(location.hash).name === "dashboard") {
         location.hash = "#/studios";
       }
       chooseStudioAfterLogin = false;
-      if (followActiveStudio()) void render();
+      const changed = followActiveStudio();
       const active = getActiveStudio();
+      if (changed || (paintedWithout && active !== null)) void render();
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
         return;
