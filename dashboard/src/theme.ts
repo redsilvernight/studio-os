@@ -96,3 +96,10 @@ export function applyThemeMode(
   else root.setAttribute("data-theme", resolved);
   return resolved;
 }
+
+/** Choix de la personne : mémorisé sur le poste puis appliqué sans re-rendu. */
+export function chooseTheme(value: string): void {
+  const mode = isThemeMode(value) ? value : "system";
+  saveThemeMode(mode);
+  applyThemeMode(mode);
+}

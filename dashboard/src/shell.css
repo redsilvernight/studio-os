@@ -32,7 +32,7 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2);
   padding: var(--ds-space-4) var(--ds-space-2);
   background: var(--ds-navy);
   color: var(--ds-navy-text);
@@ -60,33 +60,30 @@
   display: none;
 }
 
-/* Palette « Aller à… » (Ctrl K). */
+/* Palette « Aller à… » (Ctrl K) : champ en haut de la zone principale (E1). */
+.app-searchbar {
+  width: calc(100% - 2 * var(--ds-space-8));
+  max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+  margin: var(--ds-space-4) auto 0;
+}
 .app-cmdk {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--ds-space-2);
-  min-height: var(--ds-target);
-  padding: var(--ds-space-2);
-  border: 1px solid var(--ds-nav-line);
+  width: 100%;
+  max-width: 340px;
+  min-height: var(--ds-target-sm);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-navy-deep);
-  color: var(--ds-navy-muted);
+  background: var(--ds-surface);
+  color: var(--ds-text-muted);
   font: inherit;
   font-size: var(--ds-text-sm);
   cursor: pointer;
 }
-.app-cmdk:hover {
-  color: var(--ds-navy-active);
-  border-color: var(--ds-nav-line);
-}
 .app-cmdk kbd {
-  margin-left: auto;
-  padding: 1px 6px;
-  border: 1px solid var(--ds-nav-line);
-  border-radius: var(--ds-radius-sm, 4px);
   font: inherit;
-  font-size: var(--ds-text-xs);
   white-space: nowrap;
 }
 
@@ -94,9 +91,8 @@
 .app-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-2);
+  gap: 2px;
   flex: 1;
-  min-height: 0;
 }
 .app-navgroup ul {
   list-style: none;
@@ -142,9 +138,6 @@
 }
 
 /* Mode de navigation complet (P06) : groupes secondaires déployés en permanence. */
-.app-nav:has(.app-navgroup-title) {
-  overflow-y: auto;
-}
 .app-navgroup-title {
   margin: var(--ds-space-2) 0 0;
   padding: 0 var(--ds-space-3);
@@ -154,38 +147,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-/* Sélecteur de thème (pied) : contrôle natif, lisible dans la barre et le tiroir. */
-.app-theme {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ds-space-2);
-  width: 100%;
-  padding: 0 var(--ds-space-2);
-}
-.app-theme-label {
-  color: var(--ds-navy-muted);
-  font-size: var(--ds-text-sm);
-  white-space: nowrap;
-}
-.app-theme-select {
-  min-width: 0;
-  width: 100%;
-  min-height: var(--ds-target-sm);
-  padding: var(--ds-space-1) var(--ds-space-2);
-  border: 1px solid var(--ds-nav-line);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-navy-deep);
-  color: var(--ds-navy-text);
-  font: inherit;
-  font-size: var(--ds-text-xs);
-  cursor: pointer;
-}
-.app-theme-select:hover {
-  border-color: var(--ds-nav-line);
-}
-
-/* Pied : avatar + unique statut de connexion (C4) + déconnexion. */
+/* Pied : avatar + unique statut de connexion (C4). */
 .app-me {
   display: flex;
   flex-direction: column;
@@ -210,6 +172,23 @@
 }
 .app-connection-action:hover {
   background: var(--ds-nav-hover);
+}
+.app-me-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.app-me-name {
+  overflow: hidden;
+  color: var(--ds-navy-text);
+  font-size: var(--ds-text-sm);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-me-name:hover {
+  text-decoration: underline;
 }
 .app-avatar {
   display: inline-flex;
@@ -260,14 +239,6 @@ a.app-connection:hover .app-connection-label {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.app-logout {
-  display: inline-flex;
-  color: var(--ds-navy-muted);
-}
-.app-logout:hover {
-  color: var(--ds-navy-active);
-  border-color: var(--ds-nav-line);
-}
 .app-tokenrow {
   display: flex;
   flex-direction: column;
@@ -309,9 +280,6 @@ a.app-connection:hover .app-connection-label {
   color: inherit;
   cursor: pointer;
 }
-.app-iconbtn.app-logout {
-  display: inline-flex;
-}
 #nav-close {
   display: none;
 }
@@ -331,7 +299,7 @@ a.app-connection:hover .app-connection-label {
   display: none;
 }
 .app-col main {
-  padding: var(--ds-space-8);
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
   width: 100%;
   /* Grille : sans cette borne, la largeur intrinsèque d'une page (projets)
      pousse la colonne et crée un défilement horizontal sous 900 px. */
@@ -372,10 +340,11 @@ a.app-connection:hover .app-connection-label {
 /* Barre complète au-delà de 900 px. */
 @media (min-width: 900.02px) {
   .app-shell {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
   }
   .app-sidebar {
-    padding: var(--ds-space-4);
+    padding: var(--ds-space-3);
+    overflow-x: hidden;
     overflow-y: auto;
   }
   .app-brand {
@@ -388,20 +357,22 @@ a.app-connection:hover .app-connection-label {
 }
 
 /* Barre complète (tiroir ≤ 900 px et barre > 900 px : toujours). */
-.app-cmdk,
-.app-theme {
-  justify-content: flex-start;
-  padding: 0;
-}
-.app-theme-select {
-  font-size: var(--ds-text-sm);
-}
 .app-navlink {
   flex-direction: row;
   gap: var(--ds-space-3);
+  min-height: var(--ds-target-sm);
   padding: var(--ds-space-2) var(--ds-space-3);
   font-size: var(--ds-text-base);
   text-align: left;
+}
+/* E1 : le groupe Studio suit les entrées quotidiennes ; seul le pied est en bas. */
+.app-navgroup--admin {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.app-navgroup--admin .app-navgroup-title {
+  margin: var(--ds-space-3) 0 var(--ds-space-1);
 }
 .app-me {
   flex-direction: row;
@@ -506,6 +477,9 @@ a.app-connection:hover .app-connection-label {
   }
   .app-topbar-search {
     margin-left: auto;
+  }
+  .app-searchbar {
+    display: none;
   }
   #palette-open-top {
     display: inline-flex;

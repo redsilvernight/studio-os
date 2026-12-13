@@ -427,13 +427,15 @@ test.describe("UI-16 navigation, focus et stress", () => {
   test("connexion et déconnexion : le cycle complet fonctionne", async ({ page }) => {
     const watch = watchErrors(page);
     await login(page, "#/", newCaptured());
-    await page.locator("#token-clear").click();
+    // La déconnexion vit dans « Mon compte », ouvert par le nom en pied de barre.
+    await page.locator("#me-name").click();
+    await page.locator("[data-my-account-logout]").click();
     await expect(page.locator("#login-form")).toBeVisible();
     await page.fill("#login-email", "e2e@example.test");
     await page.fill("#login-password", "e2e-secret");
     await page.locator("#login-form button[type=submit]").click();
     await expect(page.locator(".app-sidebar")).toBeVisible();
-    await expect(page.locator("#view h1")).toContainText("Aujourd'hui");
+    await expect(page.locator("#view h1")).toContainText("Mon compte");
     expectClean(watch);
   });
 });

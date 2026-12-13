@@ -351,7 +351,9 @@ test.describe("UI-13 auth et navigation", () => {
     const captured = newCaptured();
     await login(page, "#/projets", captured);
     await expect(page.locator(".app-sidebar")).toBeVisible();
-    await page.locator("#token-clear").click();
+    // La déconnexion vit dans « Mon compte », ouvert par le nom en pied de barre.
+    await page.locator("#me-name").click();
+    await page.locator("[data-my-account-logout]").click();
     await expect(page.locator("#login-form")).toBeVisible();
     expect(await page.locator(".app-shell").count()).toBe(0);
     expect(csp).toEqual([]);

@@ -29,7 +29,7 @@ async function login(page: Page): Promise<void> {
 const WIDTHS = [1280, 1600, 2560];
 
 for (const width of WIDTHS) {
-  test(`shell at ${width}px: full sidebar, Studio group at the foot`, async ({ page }) => {
+  test(`shell at ${width}px: full sidebar, Studio group after the daily entries`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
     const sidebar = page.locator(".app-sidebar");
@@ -52,13 +52,13 @@ for (const width of WIDTHS) {
     for (const link of await daily.all()) await expect(link).toBeVisible();
     await expect(page.locator('.app-sidebar a[href="#/a-valider"]')).toHaveAccessibleName("À valider");
 
-    // Studio sits below the daily group, separated at the foot (E1 mockup).
+    // Studio follows the daily group, set apart by its title only (E1 mockup).
     const studio = page.locator("section.app-navgroup--admin");
     const dailyBox = await page.locator(".app-navgroup").first().boundingBox();
-    const studioBox = await studio.boundingBox();
-    // La coque Atelier sépare les deux groupes de 8 px (au lieu du grand
-    // intervalle de l'ancien Administration repliable).
-    expect((studioBox?.y ?? 0) - ((dailyBox?.y ?? 0) + (dailyBox?.height ?? 0))).toBeGreaterThanOrEqual(8);
+    const titleBox = await studio.locator(".app-navgroup-title").boundingBox();
+    const gap = (titleBox?.y ?? 0) - ((dailyBox?.y ?? 0) + (dailyBox?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(gap).toBeLessThanOrEqual(24);
     await expect(page.locator(".app-nav > .app-navgroup").last()).toHaveClass(/app-navgroup--admin/);
     await expect(studio.locator("a.app-navlink")).toHaveCount(3);
     for (const href of ["#/reglages", "#/abonnement", "#/aide"]) {

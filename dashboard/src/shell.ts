@@ -8,12 +8,12 @@
  * Navigation = routes existantes uniquement ; cinq destinations
  * quotidiennes, « Administration » (vue d'ensemble + 6 familles) et
  * « Outils experts » repliés en pied, palette « Rechercher ou lancer… »
- * (Ctrl K) sur ces mêmes destinations — pas de recherche globale : aucun
- * backend ne la supporte. Un seul statut de connexion, sous l'avatar (C4).
+ * (Ctrl K, champ en haut de la zone principale) sur ces mêmes destinations — pas de recherche globale : aucun
+ * backend ne la supporte. Un seul statut de connexion, sous le nom (C4) ;
+ * le thème et la déconnexion vivent dans « Mon compte », ouvert par le nom.
  */
 import type { UiMode } from "./uiMode";
 import type { Route } from "./router";
-import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
 import { esc } from "./ui";
 import { studioRoleLabel, type Studio, type StudioRole } from "./studiosApi";
 import brandLogoUrl from "./assets/studio-os-logo.png";
@@ -37,18 +37,21 @@ export interface ShellNavGroup {
 export function icon(name: string): string {
   const paths: Record<string, string> = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
-    folder: '<path d="M3 6h6l2 2h10v9H3z"/><path d="M3 6v12h18"/>',
-    tasks: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/>',
+    folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    tasks: '<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     agents: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/><path d="M18 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/>',
-    book: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h11"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5Z"/><path d="M20 17v4H6.5a2.5 2.5 0 0 1 0-4"/>',
     vault: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7M12 16.5V17M15.5 12H17M7 12h1.5"/>',
     decision: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
     transfers: '<path d="M4 9h13l-3-3M20 15H7l3 3"/>',
     machines: '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
     inspector: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
     graph: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.2 7.2l7.4 1.2M7 8.3l2.2 7.4M16.5 10.2l-4.8 6"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     logout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/>',
@@ -87,11 +90,11 @@ export function shellNavGroups(
   void desktop;
   void mode;
   const main: ShellNavItem[] = [
-    { href: "#/", label: "Aujourd'hui", icon: "home", active: is("dashboard") },
+    { href: "#/", label: "Aujourd'hui", icon: "today", active: is("dashboard") },
     { href: "#/projets", label: "Projets", icon: "folder", active: is("projects", "project") },
     { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
-    { href: "#/a-valider", label: "À valider", icon: "decision", active: is("decisions") },
-    { href: "#/equipe-ia", label: "Équipe IA", icon: "agents", active: is("agents", "agent", "inspector") },
+    { href: "#/a-valider", label: "À valider", icon: "inbox", active: is("decisions") },
+    { href: "#/equipe-ia", label: "Équipe IA", icon: "bot", active: is("agents", "agent", "inspector") },
     { href: "#/connaissances/savoir-faire", label: "Connaissances", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
     { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },
   ];
@@ -253,21 +256,6 @@ export function syncStudioSelector(root: ParentNode, state: StudioSelectorState)
   slot.replaceChildren(...Array.from(holder.content.childNodes));
 }
 
-/**
- * Sélecteur de thème (clair / sombre / système), pied de barre latérale.
- * Contrôle natif : clavier et lecteurs d'écran sans code additionnel ;
- * le mode est appliqué et mémorisé par main.ts via theme.ts.
- */
-function themeSelectorHtml(mode: ThemeMode): string {
-  const options = THEME_MODES.map(
-    (value) => `<option value="${value}"${value === mode ? " selected" : ""}>${esc(THEME_LABELS[value])}</option>`,
-  ).join("");
-  return (
-    `<div class="app-theme"><label class="app-theme-label" for="theme-select">Thème</label>` +
-    `<select class="app-theme-select" id="theme-select" data-testid="theme-select" aria-label="Thème">${options}</select></div>`
-  );
-}
-
 type ConnectionLevel = "ok" | "info" | "warn" | "error";
 
 export interface ConnectionView {
@@ -336,12 +324,14 @@ function paletteHtml(): string {
  * Coquille complète. `authed` pilote le bloc compte (jamais de contenu
  * inventé : état jeton + déconnexion = mécanisme existant relocalisé).
  */
-export function shellHtml(route: Route, authed: boolean, desktop = false, mode: UiMode = "simple", theme: ThemeMode = "system"): string {
+export function shellHtml(route: Route, authed: boolean, desktop = false, mode: UiMode = "simple"): string {
   const groups = shellNavGroups(route, desktop, mode)
     .map((group, index) => navGroupHtml(group, index))
     .join("");
+  // `#token-clear` reste le mécanisme unique de déconnexion (palette, Mon
+  // compte) ; la maquette E1 n'en montre pas de bouton dans le pied.
   const account = authed
-    ? `<button class="app-iconbtn app-logout" type="button" id="token-clear" aria-label="Se déconnecter" title="Se déconnecter">${icon("logout")}</button>`
+    ? `<button type="button" id="token-clear" hidden>Se déconnecter</button>`
     : mode === "expert"
       ? `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Code d'appareil</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Code d'appareil (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`
       : `<div class="app-tokenrow"><button class="app-tokenbtn" type="button" id="shell-login">Se connecter</button></div>`;
@@ -351,12 +341,13 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
   <aside class="app-sidebar" id="app-sidebar">
     <div class="app-brand"><img class="app-brand-mark" src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span class="app-brand-name">Studi'OS</span><button class="app-iconbtn" type="button" id="nav-close" aria-label="Fermer la navigation">${icon("close")}</button></div>
     <div id="studio-slot">${studioSelectorHtml({ status: "loading" })}</div>
-    <button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K" title="Rechercher ou lancer… (Ctrl K)">${icon("goto")}<span>Rechercher ou lancer…</span><kbd aria-hidden="true">Ctrl K</kbd></button>
     <nav class="app-nav" aria-label="Navigation principale">${groups}</nav>
-    ${themeSelectorHtml(theme)}
     <div class="app-me${authed ? "" : " app-me--guest"}">
-      <span class="app-avatar" aria-hidden="true">${icon("person")}</span>
-      ${connectionStatusHtml(webConnection(authed))}
+      <span class="app-avatar" id="me-avatar" aria-hidden="true">${icon("person")}</span>
+      <div class="app-me-text">
+        ${authed ? `<a class="app-me-name" id="me-name" href="#/reglages/mon-compte">Mon compte</a>` : ""}
+        ${connectionStatusHtml(webConnection(authed))}
+      </div>
       ${account}
     </div>
   </aside>
@@ -370,6 +361,7 @@ export function shellHtml(route: Route, authed: boolean, desktop = false, mode: 
     <div id="studio-suspended-banner" class="studio-suspended-banner" hidden></div>
     <div id="client-update-banner" class="client-update-banner" role="status" aria-live="polite" hidden></div>
     <div id="desktop-update-banner" class="client-update-banner" role="status" aria-live="polite" hidden></div>
+    <div class="app-searchbar"><button class="app-cmdk" type="button" id="palette-open" aria-haspopup="dialog" aria-controls="app-palette" aria-keyshortcuts="Control+K"><span>Rechercher ou lancer…</span><kbd aria-hidden="true">Ctrl K</kbd></button></div>
     <div id="breadcrumb-slot"></div>
     <main id="view" tabindex="-1"></main>
   </div>
@@ -399,6 +391,17 @@ export function syncNav(
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+}
+
+/** Nom et initiales de la personne connectée, lus après coup (GET /auth/me). */
+export function paintAccount(displayName: string | null | undefined, root: ParentNode): void {
+  const name = displayName?.trim() ?? "";
+  const link = root.querySelector("#me-name");
+  const avatar = root.querySelector("#me-avatar");
+  if (name === "" || link === null || avatar === null) return;
+  const words = name.split(/\s+/);
+  link.textContent = name;
+  avatar.textContent = (words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}` : name.slice(0, 2)).toUpperCase();
 }
 
 /** Remplace l'unique indicateur de connexion (navigateur ou Desktop). */
