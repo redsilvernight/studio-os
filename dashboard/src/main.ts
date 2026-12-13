@@ -613,6 +613,9 @@ function wirePalette(): void {
 
 let chooseStudioAfterLogin = false;
 
+/** Vues dont le contenu dépend du studio actif (un viewer : toutes). */
+const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines"]);
+
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
@@ -627,7 +630,10 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
       chooseStudioAfterLogin = false;
       const changed = followActiveStudio();
       const active = getActiveStudio();
-      if (changed || (paintedWithout && active !== null)) void render();
+      const learned =
+        paintedWithout && !result.fallback && active !== null &&
+        (active.role === "viewer" || STUDIO_ROUTES.has(parseRoute(location.hash).name));
+      if (changed || learned) void render();
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
         return;
