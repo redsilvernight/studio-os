@@ -70,7 +70,7 @@ import {
   openDsDialog,
   closeDsDialog,
 } from "../ds/ds";
-import { describeError, esc, fmtTime } from "../ui";
+import { describeError, esc, fmtTime, userError } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 import "./listRows.css";
 import "./machines.css";
@@ -500,22 +500,28 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
     now,
   });
 
-  const problems: string[] = [];
-  if (!agents.ok) problems.push(`agents indisponibles (${describeError(agents.error)})`);
-  if (!sessions.ok) problems.push(`sessions indisponibles (${describeError(sessions.error)})`);
-  if (!events.ok) problems.push(`événements indisponibles (${describeError(events.error)})`);
-  if (!runtimes.ok) problems.push(`runtimes indisponibles (${describeError(runtimes.error)})`);
-  if (!canonical.ok) problems.push(`lecture canonique indisponible (${describeError(canonical.error)})`);
+  // Une cause commune (serveur injoignable) se dit une fois, avec les sources touchées.
+  const failed = new Map<string, string[]>();
+  for (const [name, source] of [
+    ["agents", agents],
+    ["sessions", sessions],
+    ["événements", events],
+    ["runtimes", runtimes],
+    ["lecture canonique", canonical],
+  ] as const) {
+    if (source.ok) continue;
+    const cause = userError(source.error);
+    failed.set(cause, [...(failed.get(cause) ?? []), name]);
+  }
+  const problems = [...failed].map(
+    ([cause, names]) =>
+      `${names.join(", ")} indisponible${names.length > 1 || names[0] !== "lecture canonique" ? "s" : ""} (${cause})`,
+  );
 
   if (rows.length === 0 && problems.length > 0) {
-    // Panne commune (serveur injoignable) : la cause se dit une fois, pas une fois par source.
-    const causes = new Set(
-      [agents, sessions, events, canonical, runtimes].flatMap((source) => (source.ok ? [] : [describeError(source.error)])),
-    );
-    const reason = causes.size === 1 ? [...causes].join("") : problems.join(" · ");
     root.innerHTML =
       `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [ADD_DEVICE_ACTION, { label: UI_LABEL.refresh, id: "machines-reload" }])}` +
-      `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(reason)}</div></div>`;
+      `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(problems.join(" · "))}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);
     });

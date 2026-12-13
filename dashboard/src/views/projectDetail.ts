@@ -20,10 +20,10 @@ import type { StudioClient } from "../api";
 import type { Roadmap, RoadmapDataSource } from "../roadmapTypes";
 import { ApiError, parseErrorBody } from "../api";
 import type { components } from "../openapi-schema";
-import { dsBadge, dsEmptyState, dsField, dsProgress, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
+import { dsBadge, dsEmptyState, dsField, dsPageHeader, dsProgress, dsSectionHeader, dsSkeleton, dsStatus, dsTechDetails, type DsTone } from "../ds/ds";
 import { COORDINATION_REPLY_MAX, fetchProjectCoordination, intentLabel, replyToCoordination, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
-import { describeError, esc, fmtTime } from "../ui";
+import { describeError, esc, fmtTime, userError } from "../ui";
 import { fetchIdentity } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
 import { agentLabel, loadActorNames } from "../actorNames";
@@ -649,7 +649,12 @@ export async function renderProjectDetail(
       root.innerHTML = noAccessHtml(describeError(error));
       return;
     }
-    root.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert"><strong>Projet indisponible.</strong>${esc(describeError(error))}</div>`;
+    root.innerHTML =
+      `${dsPageHeader("Projet", "")}<div class="ds-notice ds-notice--danger" role="alert"><strong>Projet indisponible.</strong> ${esc(userError(error))} ` +
+      `<button class="ds-btn ds-btn--sm" type="button" data-project-retry>Réessayer</button></div>`;
+    root.querySelector("[data-project-retry]")?.addEventListener("click", () => {
+      void renderProjectDetail(root, ctx, projectId, tab, roadmapId);
+    });
     return;
   }
   // Les sections expertes n'ont pas d'onglet visible : leur panneau porte un
