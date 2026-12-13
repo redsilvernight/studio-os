@@ -563,14 +563,27 @@ function paintWebOffline(): void {
   );
 }
 
-/** Sonde /healthz puis repeint l'unique indicateur (web uniquement). */
-async function probeWebServer(baseUrl: string, authed: boolean): Promise<void> {
+/** Sonde /healthz puis repeint l'unique indicateur (web uniquement). `quiet` garde l'état affiché pendant la sonde. */
+async function probeWebServer(baseUrl: string, authed: boolean, quiet = false): Promise<void> {
   if (getDesktopShell() !== null || !authed) return;
-  webReachable = null;
-  paintConnection(webConnectionView(true), document);
+  if (!quiet) {
+    webReachable = null;
+    paintConnection(webConnectionView(true), document);
+  }
   webReachable = await probeServer(baseUrl);
   paintConnection(webConnectionView(true), document);
   paintWebOffline();
+}
+
+let rechecking = false;
+
+/** Un appel API ou le navigateur contredit l'indicateur (coupure, retour) : la sonde tranche. */
+function recheckWebServer(observed: boolean): void {
+  if (rechecking || webReachable === null || webReachable === observed) return;
+  rechecking = true;
+  void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken(), true).finally(() => {
+    rechecking = false;
+  });
 }
 
 /** Menu du sélecteur : Entrée/flèches/Échap (E1), choix sans rechargement. */
@@ -954,6 +967,8 @@ export function boot(): void {
         syncRealtimeConnection();
         mountLogin(notice, true);
       }),
+      reachable: () => recheckWebServer(true),
+      networkError: () => recheckWebServer(false),
       // Web Dashboard: no connection monitor, but the C1 compatibility surfaces
       // must still work (advisory banner, blocking screen on 426).
       // C1 compatibility surfaces chargées à part : l'écran bloquant n'entre
@@ -965,6 +980,8 @@ export function boot(): void {
         void import("./clientUpgradeUi").then((module) => module.showClientUpgradeRequired(info));
       },
     });
+    window.addEventListener("online", () => recheckWebServer(true));
+    window.addEventListener("offline", () => recheckWebServer(false));
     start();
     return;
   }
