@@ -893,7 +893,8 @@ def _projection_manifest(args: argparse.Namespace) -> Any:
 def _adapters_check(args: argparse.Namespace, config: ClientConfig | None) -> None:
     """Anti-drift gate (P3.7): managed harness files must equal a fresh
     projection of the Library resolution of `--project-id`. Never merges —
-    reports every mismatch and exits non-zero."""
+    reports every mismatch and exits non-zero. A target its adapter cannot
+    represent is listed as skipped, not as a mismatch."""
     from studio_client.adapters_check import check_adapters
 
     outcome = check_adapters(
@@ -905,8 +906,11 @@ def _adapters_check(args: argparse.Namespace, config: ClientConfig | None) -> No
     checked = outcome.checked
     failures = list(outcome.failures)
     if args.json:
-        print(json.dumps({"checked": checked, "failures": failures}, indent=2))
+        skipped = list(outcome.skipped)
+        print(json.dumps({"checked": checked, "failures": failures, "skipped": skipped}, indent=2))
     else:
+        for item in outcome.skipped:
+            print(f"skipped: {item['adapter']}/{item['key']}: {item['error']}")
         for failure in failures:
             print(f"drift: {failure['adapter']}/{failure['key']}: {failure['error']}")
         print(f"checked {checked}, failures {len(failures)}")
@@ -1038,8 +1042,9 @@ def _bootstrap_report(
     missing = _missing_harnesses(args, config, manifest)
     if missing and not args.json:
         print(f"harnesses declared but not detected: {', '.join(missing)}")
-    drifted = any(f.state is not BootstrapFileState.UP_TO_DATE for f in report.files)
-    if drifted or report.conflicts or report.needs_confirmation:
+    settled = (BootstrapFileState.UP_TO_DATE, BootstrapFileState.INCOMPATIBLE)
+    drifted = any(f.state not in settled for f in report.files)
+    if drifted or any(c.blocking for c in report.conflicts) or report.needs_confirmation:
         raise SystemExit(1)
 
 
@@ -1102,15 +1107,18 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
     wirings = _wire_mcp(args, config, manifest) if args.wire_mcp else []
+    skipped = [f for f in report.files if f.state is BootstrapFileState.INCOMPATIBLE]
     if args.json:
         mcp = [
             {"adapter_id": w.adapter_id, "applied": w.applied, "changes": len(w.plan.changes)}
             for w in wirings
         ]
-        print(json.dumps({"written": written, "mcp": mcp}))
+        print(json.dumps({"written": written, "skipped": [f.path for f in skipped], "mcp": mcp}))
         return
     for path in written:
         print(f"Wrote {path}.")
+    for observed in skipped:
+        print(f"Skipped incompatible {observed.path}  ({observed.message})")
     if not written:
         print("Already up to date.")
     for wiring in wirings:

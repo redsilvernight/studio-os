@@ -49,6 +49,7 @@ class CodexAdapter:
 
     adapter_id = ADAPTER_ID
     managed_dir = MANAGED_DIR
+    agent_suffix = ".toml"
 
     def capabilities(self) -> dict[str, CapabilitySupport]:
         """Codex projection surface (P3.5): the TOML format carries no

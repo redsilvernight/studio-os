@@ -110,7 +110,7 @@ def test_failed_agent_projection_is_incompatible(
     states = {f.state for f in report.files}
     assert BootstrapFileState.INCOMPATIBLE in states
     assert report.summary.incompatible == len(agents)
-    assert report.sync_allowed is False
+    assert not any(c.blocking for c in report.conflicts)
     assert all(
         "cannot represent" in (f.message or "")
         for f in report.files
@@ -118,7 +118,7 @@ def test_failed_agent_projection_is_incompatible(
     )
 
 
-def test_incompatible_blocks_sync_and_is_skipped_by_diff(tmp_path: Path) -> None:
+def test_incompatible_is_skipped_by_diff_and_sync(tmp_path: Path) -> None:
     from studio_client.bootstrap import diff_text
 
     repo = _repo(tmp_path)
@@ -128,5 +128,5 @@ def test_incompatible_blocks_sync_and_is_skipped_by_diff(tmp_path: Path) -> None
     )
     report = observe(repo, manifest, planned=[item])
     assert diff_text(repo, manifest, planned=[item]) == ""
-    with pytest.raises(Exception, match="conflict"):
-        apply_files(repo, manifest, report, planned=[item])
+    assert apply_files(repo, manifest, report, planned=[item]) == []
+    assert not (repo / item.path).exists()
