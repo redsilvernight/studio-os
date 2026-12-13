@@ -759,6 +759,8 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   refusee). Role admin uniquement, memes regles de non-idempotence et memes
   reponses (401/403/404/409) que `accept`. Emet `decision.refused` ; la note
   vault miroir passe `archived`. REST uniquement (pas d'outil MCP).
+  Corps facultatif `{reason?}` (500 caracteres au plus, sans octet NUL ; vide ou
+  blanc = `null`), stocke dans `status_reason`, comme pour `supersede`.
 - POST /decisions/{id}/supersede (additif, DEC-0098) — `proposed|accepted ->
   superseded` (terminal, aucune transition n'en sort). Role admin
   uniquement, memes regles de non-idempotence que `accept`.

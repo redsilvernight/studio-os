@@ -422,3 +422,28 @@ async def test_create_decision_rejects_nul(
     payload[field] = "a\u0000b"
     response = await client.post("/api/v1/decisions", headers=admin_auth_headers, json=payload)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [({"reason": "  Hors périmètre  "}, "Hors périmètre"), ({"reason": "   "}, None)],
+)
+async def test_refuse_decision_optional_reason(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    admin_auth_headers: dict[str, str],
+    project: ProjectModel,
+    machine: tuple[MachineModel, str],
+    body: dict[str, str],
+    expected: str | None,
+) -> None:
+    machine_model, _ = machine
+    decision = await _create_decision(client, auth_headers, project, machine_model.id)
+    url = f"/api/v1/decisions/{decision['id']}/refuse"
+
+    too_long = await client.post(url, headers=admin_auth_headers, json={"reason": "x" * 501})
+    assert too_long.status_code == 422
+
+    response = await client.post(url, headers=admin_auth_headers, json=body)
+    assert response.status_code == 200
+    assert response.json()["status_reason"] == expected
