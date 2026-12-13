@@ -8,7 +8,7 @@ import type { PaletteEntry } from "./commandPalette";
 import { fetchIdentity, INTERNAL_STUDIO_ID } from "./identityApi";
 import type { StudioRole, Studio } from "./studiosApi";
 import { getActiveStudio, getStudios, selectStudio } from "./studioStore";
-import { THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
+import { chooseTheme, THEME_LABELS, THEME_MODES, type ThemeMode } from "./theme";
 
 const SECTIONS: ReadonlyArray<readonly [href: string, label: string, icon: string]> = [
   ["#/connaissances/notes", "Notes", "book"],
@@ -152,12 +152,11 @@ export function openTarget(target: PaletteTarget): void {
   else location.hash = target.href;
 }
 
-/** Passe par le sélecteur de la coquille : une seule logique de thème. */
+/** Même logique que « Mon compte » ; le sélecteur affiché suit le choix. */
 export function selectTheme(mode: ThemeMode): void {
+  chooseTheme(mode);
   const select = document.getElementById("theme-select") as HTMLSelectElement | null;
-  if (select === null) return;
-  select.value = mode;
-  select.dispatchEvent(new Event("change"));
+  if (select !== null) select.value = mode;
 }
 
 export async function findByName(client: ReturnType<typeof createApiClient>, role: StudioRole): Promise<PaletteEntry[]> {

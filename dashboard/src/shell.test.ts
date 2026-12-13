@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { breadcrumbHtml, setCrumbName } from "./breadcrumb";
 import { parseRoute } from "./router";
-import {
+import { paintAccount,
   paintConnection,
   paintReviewCount,
   shellHtml,
@@ -230,10 +230,10 @@ describe("shellHtml (P03-shell)", () => {
     }
   });
 
-  it("opens the palette (« Rechercher ou lancer… ») from the top of the sidebar", () => {
+  it("opens the palette (« Rechercher ou lancer… ») from the top of the main area (E1)", () => {
     const doc = parse(shellHtml(parseRoute("#/"), true));
     const opener = doc.querySelector("#palette-open");
-    expect(opener?.closest(".app-sidebar")).not.toBeNull();
+    expect(opener?.closest(".app-col .app-searchbar")).not.toBeNull();
     expect(opener?.getAttribute("aria-keyshortcuts")).toBe("Control+K");
     expect(doc.querySelector("#app-palette")?.hasAttribute("hidden")).toBe(true);
     expect(doc.querySelector('#app-palette-input')?.getAttribute("type")).toBe("text");
@@ -260,6 +260,19 @@ describe("shellHtml (P03-shell)", () => {
     expect(anon.querySelector("#token-input")).toBeNull();
     const expert = parse(shellHtml(parseRoute("#/"), false, false, "expert"));
     expect(expert.querySelector(".app-me #token-input")).not.toBeNull();
+  });
+
+  it("shows the account name and initials in the footer, linked to « Mon compte »", () => {
+    document.body.innerHTML = shellHtml(parseRoute("#/"), true);
+    paintAccount("Flo", document);
+    const name = document.querySelector<HTMLAnchorElement>(".app-me #me-name");
+    expect(name?.textContent).toBe("Flo");
+    expect(name?.getAttribute("href")).toBe("#/reglages/mon-compte");
+    expect(document.querySelector("#me-avatar")?.textContent).toBe("FL");
+    paintAccount("Ada Lovelace", document);
+    expect(document.querySelector("#me-avatar")?.textContent).toBe("AL");
+    paintAccount("  ", document);
+    expect(name?.textContent).toBe("Ada Lovelace");
   });
 
   it("repaints the status and its action in place, never duplicating them (P03-status)", () => {

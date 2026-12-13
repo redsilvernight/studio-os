@@ -431,13 +431,13 @@ test.describe("UI-14 clavier et focus", () => {
     await login(page, "#/taches");
     await page.locator(".ds-skip-link").focus();
     const stops: string[] = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       await page.keyboard.press("Tab");
       stops.push(await activeId(page));
     }
-    // Coque Atelier : la palette « Aller à… » est en tête de la barre latérale,
-    // puis les entrées quotidiennes dans l'ordre de la maquette E1.
-    expect(stops).toEqual(["#palette-open", "Aujourd'hui", "Projets", "Tâches", "À valider", "Équipe IA"]);
+    // Coque Atelier : les entrées quotidiennes dans l'ordre de la maquette E1 ;
+    // la palette « Aller à… » est en tête de la zone principale.
+    expect(stops).toEqual(["Aujourd'hui", "Projets", "Tâches", "À valider", "Équipe IA"]);
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });

@@ -35,8 +35,8 @@ import { parseRoute } from "./router";
 import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
 import { applyUiMode, loadUiMode, switchUiMode, toggledUiMode, watchExpertMode } from "./uiMode";
-import { applyThemeMode, isThemeMode, loadThemeMode, saveThemeMode } from "./theme";
-import { paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
+import { applyThemeMode, loadThemeMode } from "./theme";
+import { paintAccount, paintConnection, paintReviewCount, shellHtml, syncAuthState, syncNav, syncStudioSelector } from "./shell";
 import { listStudios, probeServer, type StudiosClient } from "./studiosApi";
 import {
   STUDIO_CHANGE_EVENT,
@@ -52,7 +52,7 @@ import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } f
 import type { LiveState } from "./views/mission";
 import { setApiObserver } from "./apiEvents";
 import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
-import { resetIdentityCache } from "./identityApi";
+import { fetchIdentity, resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
 import { configurePersistentSession, endPersistentSession, refreshSession, resumeSession } from "./persistentSession";
 import type { components } from "./openapi-schema";
@@ -709,7 +709,6 @@ function mountShell(): void {
     hasToken(),
     getDesktopShell() !== null,
     loadUiMode(),
-    loadThemeMode(),
   );
   paintShellStatus(document);
   mountSkillsSync(getPlatform());
@@ -717,19 +716,9 @@ function mountShell(): void {
   wirePalette();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
   mountStudioSelector(shellClient);
+  void fetchIdentity(shellClient).then((identity) => paintAccount(identity?.display_name, app));
   if (getDesktopShell() === null && hasToken()) void probeWebServer(resolveApiUrl(apiBaseUrl()), true);
 
-  // Thème : le choix est appliqué aussitôt (aucun re-rendu nécessaire) et
-  // mémorisé sur le poste ; « système » retire l'attribut, le CSS décide.
-  const themeSelect = document.getElementById("theme-select");
-  if (themeSelect instanceof HTMLSelectElement) {
-    themeSelect.addEventListener("change", () => {
-      const value = themeSelect.value;
-      const mode = isThemeMode(value) ? value : "system";
-      saveThemeMode(mode);
-      applyThemeMode(mode);
-    });
-  }
   document.getElementById("nav-open")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
   document.getElementById("nav-more")?.addEventListener("click", (event) => openDrawer(event.currentTarget as HTMLElement));
   document.getElementById("nav-close")?.addEventListener("click", () => closeDrawer());

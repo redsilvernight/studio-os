@@ -6,6 +6,7 @@
  * La déconnexion réutilise le mécanisme existant de la coque (`#token-clear`,
  * jeton en mémoire seulement) — aucun nouvel endpoint.
  */
+import { chooseTheme, loadThemeMode, THEME_LABELS, THEME_MODES, type ThemeMode } from "../theme";
 import type { StudioClient } from "../api";
 import { dsEmptyState } from "../ds/ds";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
@@ -47,6 +48,16 @@ function studioCardHtml(studio: Studio | null): string {
   );
 }
 
+function appearanceCardHtml(current: ThemeMode): string {
+  const options = THEME_MODES.map(
+    (value) => `<option value="${value}"${value === current ? " selected" : ""}>${esc(THEME_LABELS[value])}</option>`,
+  ).join("");
+  return (
+    `<section class="ds-card" aria-label="Apparence"><h2>Apparence</h2>` +
+    `<label class="ds-field"><span>Thème</span><select class="ds-select" id="theme-select" data-testid="theme-select">${options}</select></label></section>`
+  );
+}
+
 export function myAccountHtml(identity: AuthIdentity, studio: Studio | null): string {
   const name = identity.display_name;
   return (
@@ -58,6 +69,7 @@ export function myAccountHtml(identity: AuthIdentity, studio: Studio | null): st
     `<p class="ds-list-sub">Rôle sur l'instance : <strong>${esc(roleLabel(identity.role))}</strong>.</p>` +
     `</section>` +
     studioCardHtml(studio) +
+    appearanceCardHtml(loadThemeMode()) +
     `<section class="ds-card" aria-label="Sécurité de la session"><h2>Sécurité</h2>` +
     `<p class="ds-list-sub">Votre session est gardée en mémoire sur cet appareil ; elle n'est jamais écrite dans le stockage du navigateur. Se déconnecter la supprime immédiatement.</p>` +
     `<div class="settings-actions"><button class="ds-btn ds-btn--danger" type="button" data-my-account-logout>Se déconnecter de cet appareil</button></div></section>` +
@@ -87,6 +99,8 @@ export async function renderMyAccount(root: HTMLElement, ctx: MyAccountContext):
   // Le studio de repli local n'est pas un vrai studio : pas de rôle à afficher.
   const active = getActiveStudio();
   root.innerHTML = myAccountHtml(identity, active?.id === SINGLE_STUDIO_FALLBACK.id ? null : active);
+  const theme = root.querySelector<HTMLSelectElement>("#theme-select");
+  theme?.addEventListener("change", () => chooseTheme(theme.value));
   root.querySelector("[data-my-account-logout]")?.addEventListener("click", () => {
     const existing = document.getElementById("token-clear");
     if (existing instanceof HTMLElement) existing.click();

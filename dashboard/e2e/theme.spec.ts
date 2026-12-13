@@ -56,6 +56,8 @@ test("le thème sombre s'applique, se mémorise et « Système » efface la clé
   await page.locator("#login-form button[type=submit]").click();
   await expect(page.locator(".app-sidebar")).toBeVisible();
 
+  // Le sélecteur vit dans « Mon compte », ouvert par le nom en pied de barre.
+  await page.locator("#me-name").click();
   const select = page.locator("#theme-select");
   await expect(select).toBeVisible();
   await expect(select.locator("option")).toHaveText(["Système", "Clair", "Sombre"]);

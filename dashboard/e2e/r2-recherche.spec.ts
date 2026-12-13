@@ -84,7 +84,7 @@ test("les 6 parcours de R0 se font au clavier depuis Ctrl K", async ({ page }) =
   // La nouvelle vue a le focus : sans cette attente, le Ctrl K suivant devance le changement de page.
   await expect(page.locator("#view")).toBeFocused();
   await command(page, "sombre", "Thème : Sombre");
-  await expect(page.locator("#theme-select")).toHaveValue("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await command(page, "etoiles", "Jeu des étoiles");
   await expect(page).toHaveURL(new RegExp(`#/projets/${PROJECT.id}$`));
 });

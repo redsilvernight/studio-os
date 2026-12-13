@@ -3,6 +3,7 @@
  * Thème clair / sombre / système : stockage tolérant, résolution et
  * application sur `<html>`, sélecteur présent dans le shell.
  */
+import { myAccountHtml } from "./views/myAccount";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -93,13 +94,14 @@ describe("theme (clair / sombre / système)", () => {
     expect(root.hasAttribute("data-theme")).toBe(false);
   });
 
-  it("le shell expose un sélecteur natif avec le mode courant présélectionné", () => {
-    const html = shellHtml({ name: "dashboard" }, true, false, "simple", "dark");
+  it("« Mon compte » expose un sélecteur natif avec le mode courant présélectionné", () => {
+    saveThemeMode("dark");
+    const html = myAccountHtml({ user_id: "u", display_name: "Flo", email: "f@x.test", role: "owner", machine_id: "m" }, null);
     expect(html).toContain('id="theme-select"');
-    expect(html).toContain('aria-label="Thème"');
     expect(html).toContain('<option value="dark" selected>Sombre</option>');
     expect(html).toContain('<option value="system">Système</option>');
     expect(html).toContain('<option value="light">Clair</option>');
+    expect(shellHtml({ name: "dashboard" }, true, false, "simple")).not.toContain("theme-select");
   });
 });
 
