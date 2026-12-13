@@ -62,6 +62,7 @@
 .ds-entity-meta { font-size: var(--ds-text-xs); color: var(--ds-text-muted); }
 
 /* Notification persistante. */
+.ds-banner[hidden] { display: none; }
 .ds-banner {
   display: flex;
   flex-wrap: wrap;

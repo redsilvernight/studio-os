@@ -570,7 +570,10 @@ async function probeWebServer(baseUrl: string, authed: boolean, quiet = false): 
     webReachable = null;
     paintConnection(webConnectionView(true), document);
   }
-  webReachable = await probeServer(baseUrl);
+  const up = await probeServer(baseUrl);
+  // Rien de changé : ni nœud remplacé ni annonce répétée.
+  if (quiet && up === webReachable) return;
+  webReachable = up;
   paintConnection(webConnectionView(true), document);
   paintWebOffline();
 }

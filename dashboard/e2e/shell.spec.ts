@@ -199,4 +199,15 @@ test("the sidebar footer follows a network cut and the server coming back", asyn
   await page.locator('.app-sidebar a[href="#/taches"]').click();
   await expect(footer).toContainText("Tout est synchronisé");
   await expect(page.locator("#web-offline-banner")).toBeHidden();
+
+  // Sans navigation : les événements `offline` / `online` du navigateur suffisent.
+  await page.unroute("**/healthz");
+  await page.route("**/healthz", async (route) => {
+    const online = await page.evaluate(() => navigator.onLine);
+    await (online ? route.fulfill({ status: 200, json: {} }) : route.abort("internetdisconnected"));
+  });
+  await page.context().setOffline(true);
+  await expect(footer).toContainText("Serveur injoignable");
+  await page.context().setOffline(false);
+  await expect(footer).toContainText("Tout est synchronisé");
 });
