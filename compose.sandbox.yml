@@ -38,6 +38,28 @@ services:
       mc mb --ignore-existing local/studio-transfers &&
       mc anonymous set none local/studio-transfers
       "
+  # Données réelles : restaure .sandbox-data/studio-prod.dump (dump prod, ignoré par Git)
+  # dans une base vierge ; sans ce fichier, la base reste vide.
+  restore:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ./.sandbox-data:/fixtures:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        dump=/fixtures/studio-prod.dump
+        [ -f "$$dump" ] || { echo "pas de dump : base vide"; exit 0; }
+        if psql -h postgres -U studio -d studio -Atc "select 1 from alembic_version" >/dev/null 2>&1; then
+          echo "base déjà initialisée : restauration ignorée"; exit 0
+        fi
+        pg_restore -h postgres -U studio -d studio --no-owner --no-privileges --exit-on-error "$$dump"
+        echo "dump restauré"
+    depends_on:
+      postgres: { condition: service_healthy }
   migrate:
     build: { context: ., dockerfile: docker/api.Dockerfile }
     command: ["alembic", "upgrade", "head"]
@@ -58,6 +80,7 @@ services:
       STUDIO_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     depends_on:
       postgres: { condition: service_healthy }
+      restore: { condition: service_completed_successfully }
   api:
     build: { context: ., dockerfile: docker/api.Dockerfile }
     command: ["uvicorn", "studio_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
