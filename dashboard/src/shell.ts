@@ -15,6 +15,8 @@
 import type { UiMode } from "./uiMode";
 import type { Route } from "./router";
 import { esc } from "./ui";
+import type { StudioPlan } from "./studioLifecycleApi";
+import { studioPlanLabel } from "./studioLifecycleFormat";
 import { studioRoleLabel, type Studio, type StudioRole } from "./studiosApi";
 import brandLogoUrl from "./assets/studio-os-logo.png";
 
@@ -128,7 +130,7 @@ export function shellNavGroups(
       label: "Abonnement",
       icon: "card",
       active: is("subscription"),
-      pill: plan,
+      pill: studioPlanLabel(plan as StudioPlan), // l'API envoie le code (`free`, `pro`)
     });
   }
   return [

@@ -412,7 +412,7 @@ describe("tabbarHtml (R8, fiche 15)", () => {
 
 describe("entrée Abonnement : suit le rôle réel du studio actif (E1)", () => {
   const sidebarLink = (): HTMLElement | null => document.querySelector('.app-sidebar a[href="#/abonnement"]');
-  const sync = (role: "owner" | "member", plan = "Gratuit"): void =>
+  const sync = (role: "owner" | "member", plan = "free"): void =>
     syncNav({ name: "dashboard" }, document, false, "simple", role, plan);
 
   it("n'est pas rendue tant que le rôle est inconnu", () => {
@@ -422,8 +422,9 @@ describe("entrée Abonnement : suit le rôle réel du studio actif (E1)", () => 
 
   it("est ajoutée, mise à jour puis retirée par syncNav", () => {
     document.body.innerHTML = shellHtml({ name: "dashboard" }, true);
-    sync("owner");
-    sync("owner", "Pro");
+    sync("owner", "free"); // code brut de l'API
+    expect(sidebarLink()?.querySelector(".app-navpill")?.textContent).toBe("Gratuit");
+    sync("owner", "pro");
     expect(sidebarLink()?.querySelector(".app-navpill")?.textContent).toBe("Pro");
     const labels = [...document.querySelectorAll(".app-navgroup--admin .app-navlabel")].map((node) => node.textContent);
     expect(labels).toEqual(["Réglages", "Abonnement", "Aide"]);
