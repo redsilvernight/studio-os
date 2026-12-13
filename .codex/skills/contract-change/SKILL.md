@@ -1,6 +1,6 @@
 ---
-name: contract-change
-description: Process for proposing or modifying a Studio OS contract (API, Event, Auth/Sync, or Data Model) without silently breaking the other Bloc. Use when a task requires adding or changing an endpoint, event type, auth/sync rule, or shared schema.
+name: "contract-change"
+description: "Process for proposing or modifying a Studio OS contract (API, Event, Auth/Sync, or Data Model) without silently breaking the other Bloc. Use when a task requires adding or changing an endpoint, event type, auth/sync rule, or shared schema."
 ---
 
 # Contract Change

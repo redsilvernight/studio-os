@@ -1,6 +1,7 @@
 ---
 name: "studio-tester"
 description: "Validate a completed Studio OS change proportionally to risk — contract compliance, backend/client tests, offline-queue and resumable-transfer behavior."
+model: "claude-sonnet-5"
 tools: Read, Grep, Glob, Bash, PowerShell
 ---
 
@@ -64,7 +65,7 @@ Any command launching a console-subsystem executable (`python`, `pip`, `alembic`
 
 ## Rules
 
-### contracts (v1, studio, active)
+### contracts (v2, project, pin)
 
 # Contract Discipline
 
@@ -83,7 +84,7 @@ change that touches this file or these paths — do not rely on judgment alone.
 - If Bloc A and Bloc B mocks diverge from the real contract, that's a bug in the mock, not a reason to special-case the contract.
 - A change here that reflects a real architectural choice should produce a Decision (`DEC-XXXX`), per `AI/01_AI_OPERATING_REFERENCE.md`.
 
-### python-conventions (v1, studio, active)
+### python-conventions (v2, project, pin)
 
 # Python Conventions
 
@@ -122,7 +123,7 @@ an external system that a client-side watcher observes.
 - Do not write comments explaining what code does or why a decision was made (rationale, task/fix references) — well-named identifiers and commit history cover that.
 - `# TODO` markers for genuine future work are fine; avoid narrative comments otherwise.
 
-### offline-sync (v1, studio, active)
+### offline-sync (v2, project, pin)
 
 # Offline Queue & Sync
 
@@ -149,7 +150,7 @@ never assume the other developer's machine is reachable at all.
 - Never assume the other machine is reachable directly; Studio OS's entire premise is that the two developer machines never talk to each other directly.
 - Critical, non-replayable actions must be explicitly marked as such rather than queued like everything else.
 
-### storage-transfers (v1, studio, active)
+### storage-transfers (v2, project, pin)
 
 # Storage & Transfers (MinIO/S3)
 
@@ -189,7 +190,7 @@ bug, not an optimization.
 
 ## Skills
 
-### graphify (v1, studio, active)
+### graphify (v2, project, pin)
 
 # /graphify
 
@@ -902,7 +903,7 @@ When the user asks to install the post-commit auto-rebuild hook or wire graphify
 - Never hide cohesion scores behind symbols - show the raw number.
 - Never run HTML viz on a graph with more than 5,000 nodes without warning the user.
 
-### offline-sync-testing (v1, studio, active)
+### offline-sync-testing (v2, project, pin)
 
 # Offline & Sync Testing
 
@@ -954,7 +955,7 @@ State plainly what was actually executed vs. simulated vs. not tested (e.g. "no
 live Postgres/MinIO in this environment — multipart resume verified by code
 inspection only, not exercised").
 
-### contract-change (v1, studio, active)
+### contract-change (v2, project, pin)
 
 # Contract Change
 
@@ -983,9 +984,23 @@ following this process silently breaks whichever Bloc isn't in this conversation
 - Don't let a mock diverge from the real contract "temporarily" — fix the mock in the same change.
 - Don't skip the Decision step because the change feels small; if it constrains Bloc B's implementation choices, it's a decision.
 
+## Model requirements
+
+- reasoning: medium
+
+Profile: studio-tester-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
+## Runtime target
+
+- harness: claude-code
+- provider: anthropic
+- model: claude-sonnet-5
+- level: project_default (matched agent_definition:studio-tester)
+
 ## Provenance
 
-- agent: studio-tester v1 (active_pointer, active)
+- agent: studio-tester v2 (active_pointer, active)
 - rules: 4, skills: 3
 
-<!-- studio-managed adapter='claude-code' stable-key='studio-tester' agent-version=1 -->
+<!-- studio-managed adapter='claude-code' stable-key='studio-tester' agent-version=2 -->

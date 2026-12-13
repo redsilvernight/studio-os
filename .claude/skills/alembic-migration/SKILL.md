@@ -1,6 +1,6 @@
 ---
-name: alembic-migration
-description: Create and verify an Alembic migration for services/api — numbered revision, real downgrade, upgrade/downgrade/upgrade round-trip on the local test database. Use when a change adds or alters a DB model, column, index or constraint, or when the user runs /alembic-migration.
+name: "alembic-migration"
+description: "Create and verify an Alembic migration for services/api — numbered revision, real downgrade, upgrade/downgrade/upgrade round-trip on the local test database. Use when a change adds or alters a DB model, column, index or constraint, or when the user runs /alembic-migration."
 disable-model-invocation: true
 ---
 
