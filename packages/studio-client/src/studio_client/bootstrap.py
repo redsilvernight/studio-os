@@ -102,7 +102,7 @@ class PlannedFile:
     existing file (`AGENTS.md`, `CLAUDE.md`) rather than a whole-file artifact.
     `incompatible` marks a projection the harness cannot represent (its
     `content` is empty and `message` says why); `observe` reports it as
-    `INCOMPATIBLE` without touching the disk, and `sync` always refuses it."""
+    `INCOMPATIBLE` without touching the disk, and `sync` never writes it."""
 
     path: str
     content: str

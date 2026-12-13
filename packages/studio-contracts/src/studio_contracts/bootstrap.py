@@ -259,8 +259,9 @@ class BootstrapFileReport(ContractModel):
 
 
 class BootstrapConflictCode(StrEnum):
-    """Closed vocabulary. A conflict blocks `sync` until resolved; anything
-    else is an action (`create`/`refresh`/`review`), never a conflict."""
+    """Closed vocabulary. A blocking conflict stops `sync` until resolved; a
+    non-blocking one (`incompatible_target`) is only reported. Anything else is
+    an action (`create`/`refresh`/`review`), never a conflict."""
 
     MODIFIED_NEEDS_CONFIRMATION = "modified_needs_confirmation"
     INCOMPATIBLE_TARGET = "incompatible_target"
@@ -314,7 +315,8 @@ def bootstrap_dry_run_conflicts(
     """Derive sync-blocking conflicts from file states under the manifest
     policy. Pure and local: `refuse` turns every `modified` file into a
     blocking conflict; `ask` leaves the decision to the confirmation flow
-    (reported state, no conflict); `incompatible` always blocks."""
+    (reported state, no conflict); `incompatible` is listed as a non-blocking
+    conflict: that target is never written, the other files still sync."""
     conflicts: list[BootstrapConflict] = []
     for file in files:
         if file.state is BootstrapFileState.MODIFIED and (
@@ -331,6 +333,7 @@ def bootstrap_dry_run_conflicts(
                 BootstrapConflict(
                     code=BootstrapConflictCode.INCOMPATIBLE_TARGET,
                     path=file.path,
+                    blocking=False,
                 )
             )
     return conflicts

@@ -371,13 +371,14 @@ def test_report_is_deterministic_across_input_orders() -> None:
     assert build_dry_run_report(manifest, first) == build_dry_run_report(manifest, second)
 
 
-def test_incompatible_always_blocks() -> None:
+def test_incompatible_is_reported_without_blocking() -> None:
     for policy in ({}, {"on_modified": "ask"}):
         manifest = _minimal(policy=policy)
         files = [_file(".codex/agents/x.toml", "incompatible")]
         conflicts = bootstrap_dry_run_conflicts(manifest, files)
         assert [c.code for c in conflicts] == [BootstrapConflictCode.INCOMPATIBLE_TARGET]
-        assert build_dry_run_report(manifest, files).sync_allowed is False
+        assert [c.blocking for c in conflicts] == [False]
+        assert build_dry_run_report(manifest, files).sync_allowed is True
 
 
 def test_clean_states_allow_sync_and_count() -> None:
