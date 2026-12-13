@@ -893,7 +893,8 @@ def _projection_manifest(args: argparse.Namespace) -> Any:
 def _adapters_check(args: argparse.Namespace, config: ClientConfig | None) -> None:
     """Anti-drift gate (P3.7): managed harness files must equal a fresh
     projection of the Library resolution of `--project-id`. Never merges —
-    reports every mismatch and exits non-zero."""
+    reports every mismatch and exits non-zero. A target its adapter cannot
+    represent is listed as skipped, not as a mismatch."""
     from studio_client.adapters_check import check_adapters
 
     outcome = check_adapters(
@@ -905,8 +906,11 @@ def _adapters_check(args: argparse.Namespace, config: ClientConfig | None) -> No
     checked = outcome.checked
     failures = list(outcome.failures)
     if args.json:
-        print(json.dumps({"checked": checked, "failures": failures}, indent=2))
+        skipped = list(outcome.skipped)
+        print(json.dumps({"checked": checked, "failures": failures, "skipped": skipped}, indent=2))
     else:
+        for item in outcome.skipped:
+            print(f"skipped: {item['adapter']}/{item['key']}: {item['error']}")
         for failure in failures:
             print(f"drift: {failure['adapter']}/{failure['key']}: {failure['error']}")
         print(f"checked {checked}, failures {len(failures)}")

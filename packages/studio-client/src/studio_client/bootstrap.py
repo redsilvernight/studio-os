@@ -242,7 +242,8 @@ def plan_files(
             except AdapterError as exc:
                 files.append(
                     PlannedFile(
-                        path=f"{adapter.managed_dir}/{sanitize_agent_filename(key)}.md",
+                        path=f"{adapter.managed_dir}/{sanitize_agent_filename(key)}"
+                        + getattr(adapter, "agent_suffix", ".md"),
                         content="",
                         kind="agent",
                         incompatible=True,

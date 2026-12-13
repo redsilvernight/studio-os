@@ -15,6 +15,9 @@ from pathlib import Path
 
 import pytest
 from studio_client import cli
+from studio_client.adapters.base import AdapterError, AdapterErrorCode
+from studio_client.adapters.codex import CodexAdapter
+from studio_client.adapters_check import check_adapters
 from studio_client.bootstrap import (
     MANIFEST_RELATIVE_PATH,
     BootstrapConflictCode,
@@ -25,6 +28,7 @@ from studio_client.bootstrap import (
     diff_text,
     list_backups,
     load_manifest,
+    make_manifest,
     observe,
     plan_files,
     rollback,
@@ -755,3 +759,21 @@ def test_incompatible_target_is_skipped_reported_and_never_fails_check(
     assert f"Skipped incompatible {bad.path}  (no codex)" in capsys.readouterr().out
 
     _main(["bootstrap", "check", "--repo-root", str(repo)])
+
+
+def test_refused_codex_projection_is_skipped_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: object, resolved: object, **kwargs: object) -> object:
+        raise AdapterError(AdapterErrorCode.HARNESS_MISMATCH, "wrong harness")
+
+    monkeypatch.setattr(CodexAdapter, "translate", refuse)
+    bundle = sample_bundle()
+
+    planned = plan_files(tmp_path, make_manifest("demo", "Demo", ["codex"]), bundle)
+    agents = [item.path for item in planned if item.incompatible]
+    assert agents and all(path.endswith(".toml") for path in agents)
+
+    result = check_adapters(tmp_path, bundle, adapter_id="codex")
+    assert result.failures == ()
+    assert len(result.skipped) == len(bundle.agents)

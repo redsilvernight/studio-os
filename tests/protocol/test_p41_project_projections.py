@@ -82,7 +82,8 @@ def test_gitignore_block_is_replaced_in_place_and_surroundings_preserved(tmp_pat
 
 def test_gitignore_block_keeps_an_incompatible_leftover_only_while_on_disk(tmp_path: Path) -> None:
     good = bootstrap.PlannedFile(path=".codex/a.toml", content="a", kind="agent")
-    bad = bootstrap.PlannedFile(path=".codex/a.toml", content="", kind="agent", incompatible=True)
+    # plan_files gives an incompatible target the adapter's own suffix.
+    bad = bootstrap.PlannedFile(path=good.path, content="", kind="agent", incompatible=True)
     pp.write_gitignore_block(tmp_path, [good])
     (tmp_path / ".codex").mkdir()
     (tmp_path / ".codex/a.toml").write_text("a", encoding="utf-8")
