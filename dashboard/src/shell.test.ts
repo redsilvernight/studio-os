@@ -10,12 +10,13 @@ import { paintAccount,
   studioSelectorHtml,
   connectionStatusHtml,
   syncStudioSelector,
+  syncNav,
   tabbarHtml,
 } from "./shell";
 import { notFoundHtml } from "./views/notFound";
 
 function authedShell(routeName: Parameters<typeof shellHtml>[0]): string {
-  return shellHtml(routeName, true);
+  return shellHtml(routeName, true, false, "simple", "owner");
 }
 
 describe("shellNavGroups (R2-coque, fiche E1)", () => {
@@ -53,7 +54,7 @@ describe("shellNavGroups (R2-coque, fiche E1)", () => {
 
   it("keeps one active item on legacy pages via the closest Studio entry", () => {
     const regales = (route: Parameters<typeof shellNavGroups>[0]): string[] =>
-      shellNavGroups(route).flatMap((group) => group.items.filter((item) => item.active).map((item) => item.label));
+      shellNavGroups(route, false, "simple", "owner").flatMap((group) => group.items.filter((item) => item.active).map((item) => item.label));
     expect(regales({ name: "machines" })).toEqual(["Réglages"]);
     expect(regales({ name: "accounts" })).toEqual(["Réglages"]);
     expect(regales({ name: "admin" })).toEqual(["Réglages"]);
@@ -76,7 +77,7 @@ describe("shellNavGroups (R2-coque, fiche E1)", () => {
       { name: "subscription" },
       { name: "help" },
     ] as const) {
-      const active = shellNavGroups(route).flatMap((group) => group.items).filter((item) => item.active);
+      const active = shellNavGroups(route, false, "simple", "owner").flatMap((group) => group.items).filter((item) => item.active);
       expect(active).toHaveLength(1);
     }
     // 404 : aucun repère actif inventé.
@@ -241,7 +242,7 @@ describe("shellHtml (P03-shell)", () => {
   });
 
   it("lists seven daily entries then the Studio group", () => {
-    const doc = parse(shellHtml(parseRoute("#/"), true));
+    const doc = parse(shellHtml(parseRoute("#/"), true, false, "simple", "owner"));
     const groups = [...doc.querySelectorAll(".app-navgroup")];
     expect(groups).toHaveLength(2);
     expect(groups[0]?.querySelectorAll("a")).toHaveLength(7);
@@ -406,5 +407,27 @@ describe("tabbarHtml (R8, fiche 15)", () => {
     expect(badge?.hidden).toBe(true);
     paintReviewCount(null, root);
     expect(badge?.hidden).toBe(true);
+  });
+});
+
+describe("entrée Abonnement : suit le rôle réel du studio actif (E1)", () => {
+  const sidebarLink = (): HTMLElement | null => document.querySelector('.app-sidebar a[href="#/abonnement"]');
+  const sync = (role: "owner" | "member", plan = "Gratuit"): void =>
+    syncNav({ name: "dashboard" }, document, false, "simple", role, plan);
+
+  it("n'est pas rendue tant que le rôle est inconnu", () => {
+    document.body.innerHTML = shellHtml({ name: "dashboard" }, true);
+    expect(sidebarLink()).toBeNull();
+  });
+
+  it("est ajoutée, mise à jour puis retirée par syncNav", () => {
+    document.body.innerHTML = shellHtml({ name: "dashboard" }, true);
+    sync("owner");
+    sync("owner", "Pro");
+    expect(sidebarLink()?.querySelector(".app-navpill")?.textContent).toBe("Pro");
+    const labels = [...document.querySelectorAll(".app-navgroup--admin .app-navlabel")].map((node) => node.textContent);
+    expect(labels).toEqual(["Réglages", "Abonnement", "Aide"]);
+    sync("member");
+    expect(sidebarLink()).toBeNull();
   });
 });

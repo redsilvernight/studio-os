@@ -493,7 +493,7 @@ export function isDrawerOpen(): boolean {
 let webReachable: boolean | null = null;
 
 function studioRole(): "owner" | "admin" | "member" | "viewer" {
-  return getActiveStudio()?.role ?? "owner";
+  return getActiveStudio()?.role ?? "viewer"; // rôle inconnu : le plus restrictif
 }
 
 function studioPlan(): string {
@@ -709,6 +709,8 @@ function mountShell(): void {
     hasToken(),
     getDesktopShell() !== null,
     loadUiMode(),
+    studioRole(),
+    studioPlan(),
   );
   paintShellStatus(document);
   mountSkillsSync(getPlatform());

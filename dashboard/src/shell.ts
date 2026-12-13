@@ -83,7 +83,7 @@ export function shellNavGroups(
   route: Route,
   desktop = false,
   mode: UiMode = "simple",
-  role: StudioRole = "owner",
+  role: StudioRole = "viewer",
   plan = "Gratuit",
 ): ShellNavGroup[] {
   const is = (...names: Route["name"][]): boolean => names.includes(route.name);
@@ -324,8 +324,15 @@ function paletteHtml(): string {
  * Coquille complète. `authed` pilote le bloc compte (jamais de contenu
  * inventé : état jeton + déconnexion = mécanisme existant relocalisé).
  */
-export function shellHtml(route: Route, authed: boolean, desktop = false, mode: UiMode = "simple"): string {
-  const groups = shellNavGroups(route, desktop, mode)
+export function shellHtml(
+  route: Route,
+  authed: boolean,
+  desktop = false,
+  mode: UiMode = "simple",
+  role: StudioRole = "viewer",
+  plan = "Gratuit",
+): string {
+  const groups = shellNavGroups(route, desktop, mode, role, plan)
     .map((group, index) => navGroupHtml(group, index))
     .join("");
   // `#token-clear` reste le mécanisme unique de déconnexion (palette, Mon
@@ -371,25 +378,37 @@ ${paletteHtml()}
 <div id="ds-toast-region" class="ds-toasts" role="status" aria-live="polite"></div>`;
 }
 
-/** État actif seul (évite de reconstruire le shell à chaque rendu). */
+/** État actif et entrée Abonnement (rôle, plan), sans reconstruire le shell. */
 export function syncNav(
   route: Route,
   root: ParentNode,
   desktop = false,
   mode: UiMode = "simple",
-  role: StudioRole = "owner",
+  role: StudioRole = "viewer",
   plan = "Gratuit",
 ): void {
+  const items = shellNavGroups(route, desktop, mode, role, plan).flatMap((group) => group.items);
+  syncSubscriptionLink(root, items.find((item) => item.href === "#/abonnement"));
+  const targets = new Map(items.map((item) => [item.href, item.active]));
   const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink, .app-tabbar a.app-tablink");
-  const targets = new Map<string, boolean>();
-  for (const group of shellNavGroups(route, desktop, mode, role, plan)) {
-    for (const item of group.items) targets.set(item.href, item.active);
-  }
   for (const link of links) {
     const active = targets.get(link.getAttribute("href") ?? "") ?? false;
     link.classList.toggle("active", active);
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
+  }
+}
+
+/** Ajoute, retire ou rafraîchit (pastille) l'entrée Abonnement quand le rôle ou le plan change. */
+function syncSubscriptionLink(root: ParentNode, item: ShellNavItem | undefined): void {
+  const link = root.querySelector('.app-sidebar a.app-navlink[href="#/abonnement"]');
+  if (item === undefined) {
+    link?.parentElement?.remove();
+  } else if (link === null) {
+    root.querySelector('.app-sidebar a.app-navlink[href="#/reglages"]')?.parentElement?.insertAdjacentHTML("afterend", navItemHtml(item));
+  } else {
+    const pill = link.querySelector(".app-navpill");
+    if (pill !== null) pill.textContent = item.pill ?? "";
   }
 }
 
