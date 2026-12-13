@@ -20,6 +20,7 @@ from studio_client.bootstrap import (
     BootstrapConflictCode,
     BootstrapError,
     BootstrapFileState,
+    PlannedFile,
     apply_files,
     diff_text,
     list_backups,
@@ -728,3 +729,29 @@ def test_init_omits_repository_without_origin(tmp_path: Path) -> None:
     _init(repo)
     text = (repo / Path(*MANIFEST_RELATIVE_PATH.split("/"))).read_text(encoding="utf-8")
     assert "repository" not in json.loads(text)["project"]
+
+
+def test_incompatible_target_is_skipped_reported_and_never_fails_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _init(repo)
+    bad = PlannedFile(".codex/agents/x.toml", "", "agent", incompatible=True, message="no codex")
+    monkeypatch.setattr(
+        "studio_client.bootstrap.plan_files", lambda *args: [*plan_files(*args), bad]
+    )
+
+    with pytest.raises(SystemExit):  # the other files are still absent
+        _main(["bootstrap", "check", "--repo-root", str(repo)])
+    capsys.readouterr()
+
+    _main(["bootstrap", "sync", "--repo-root", str(repo), "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["skipped"] == [bad.path]
+    assert result["written"] and bad.path not in result["written"]
+    assert not (repo / bad.path).exists()
+
+    _main(["bootstrap", "sync", "--repo-root", str(repo)])
+    assert f"Skipped incompatible {bad.path}  (no codex)" in capsys.readouterr().out
+
+    _main(["bootstrap", "check", "--repo-root", str(repo)])

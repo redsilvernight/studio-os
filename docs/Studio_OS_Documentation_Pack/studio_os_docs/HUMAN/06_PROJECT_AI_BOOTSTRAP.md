@@ -95,6 +95,10 @@ studio-client bootstrap check
 studio-client adapters check
 ```
 
+Une cible `incompatible` (le harnais ne peut pas représenter la définition) est
+signalée sans rien bloquer : `sync` ne l'écrit pas et écrit le reste, `check`
+n'échoue pas pour ce seul état. Un ancien fichier à ce chemin reste en place.
+
 La politique `refuse` bloque un fichier modifié hors gestion. La politique
 `ask` demande une confirmation ; ne passer `--yes` qu'après lecture du diff.
 Pour annuler la dernière synchronisation :

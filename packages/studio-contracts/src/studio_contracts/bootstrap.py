@@ -272,7 +272,7 @@ class BootstrapConflictCode(StrEnum):
 
 
 class BootstrapConflict(ContractModel):
-    """One sync-blocking conflict, derived from file states under the manifest
+    """One conflict, derived from file states under the manifest
     policy (see `bootstrap_dry_run_conflicts`). `path` is `None` only for a
     global (non-file) conflict — none is produced today."""
 
@@ -312,7 +312,7 @@ class BootstrapDryRunReport(ContractModel):
 def bootstrap_dry_run_conflicts(
     manifest: BootstrapManifest, files: list[BootstrapFileReport]
 ) -> list[BootstrapConflict]:
-    """Derive sync-blocking conflicts from file states under the manifest
+    """Derive conflicts from file states under the manifest
     policy. Pure and local: `refuse` turns every `modified` file into a
     blocking conflict; `ask` leaves the decision to the confirmation flow
     (reported state, no conflict); `incompatible` is listed as a non-blocking
