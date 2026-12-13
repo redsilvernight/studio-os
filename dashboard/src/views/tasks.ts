@@ -598,14 +598,14 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       moreLoading = true;
     }
     if (painted) paint(keepMsg ?? { human: "" });
-    if (ctx.projectId === undefined) {
-      projects = await loadProjects(ctx);
-      if (current !== generation) return;
-      projectNames = Object.fromEntries(projects.map((project) => [project.id, project.name]));
-    }
     const requests = cursors.filter((cursor) => !cursor.exhausted);
     const scopeProjectId = state.projectId === "" ? undefined : state.projectId;
     try {
+      if (ctx.projectId === undefined) {
+        projects = await loadProjects(ctx);
+        if (current !== generation) return;
+        projectNames = Object.fromEntries(projects.map((project) => [project.id, project.name]));
+      }
       const pages: Task[][] = [];
       for (const request of requests) {
         pages.push(await listTasks(ctx.client, { projectId: scopeProjectId, ...request }));

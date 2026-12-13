@@ -508,9 +508,14 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
   if (!canonical.ok) problems.push(`lecture canonique indisponible (${describeError(canonical.error)})`);
 
   if (rows.length === 0 && problems.length > 0) {
+    // Panne commune (serveur injoignable) : la cause se dit une fois, pas une fois par source.
+    const causes = new Set(
+      [agents, sessions, events, canonical, runtimes].flatMap((source) => (source.ok ? [] : [describeError(source.error)])),
+    );
+    const reason = causes.size === 1 ? [...causes].join("") : problems.join(" · ");
     root.innerHTML =
       `<div class="machines">${settingsTabsHtml("machines")}${dsPageHeader(UI_LABEL.machines, "Les ordinateurs où le travail s'exécute, et les outils IA installés dessus.", [ADD_DEVICE_ACTION, { label: UI_LABEL.refresh, id: "machines-reload" }])}` +
-      `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(problems.join(" · "))}</div></div>`;
+      `<div class="state error" role="alert">Impossible de charger les appareils : ${esc(reason)}</div></div>`;
     root.querySelector("#machines-reload")?.addEventListener("click", () => {
       void renderMachines(root, ctx);
     });
