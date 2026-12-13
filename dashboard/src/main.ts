@@ -614,7 +614,7 @@ function wirePalette(): void {
 let chooseStudioAfterLogin = false;
 
 /** Vues dont le contenu dépend du studio actif (un viewer : toutes). */
-const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines"]);
+const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines", "admin", "workspaces"]);
 
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
