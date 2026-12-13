@@ -58,6 +58,14 @@ function appearanceCardHtml(current: ThemeMode): string {
   );
 }
 
+function securityCardHtml(): string {
+  return (
+    `<section class="ds-card" aria-label="Sécurité de la session"><h2>Sécurité</h2>` +
+    `<p class="ds-list-sub">Votre session est gardée en mémoire sur cet appareil ; elle n'est jamais écrite dans le stockage du navigateur. Se déconnecter la supprime immédiatement.</p>` +
+    `<div class="settings-actions"><button class="ds-btn ds-btn--danger" type="button" data-my-account-logout>Se déconnecter de cet appareil</button></div></section>`
+  );
+}
+
 export function myAccountHtml(identity: AuthIdentity, studio: Studio | null): string {
   const name = identity.display_name;
   return (
@@ -70,9 +78,7 @@ export function myAccountHtml(identity: AuthIdentity, studio: Studio | null): st
     `</section>` +
     studioCardHtml(studio) +
     appearanceCardHtml(loadThemeMode()) +
-    `<section class="ds-card" aria-label="Sécurité de la session"><h2>Sécurité</h2>` +
-    `<p class="ds-list-sub">Votre session est gardée en mémoire sur cet appareil ; elle n'est jamais écrite dans le stockage du navigateur. Se déconnecter la supprime immédiatement.</p>` +
-    `<div class="settings-actions"><button class="ds-btn ds-btn--danger" type="button" data-my-account-logout>Se déconnecter de cet appareil</button></div></section>` +
+    securityCardHtml() +
     `<section class="ds-card" aria-label="Raccourcis"><h2>Aller plus loin</h2>` +
     `<ul class="ds-list">` +
     `<li class="ds-list-item"><div class="grow"><div class="ds-list-title"><a href="#/reglages/appareils">Vos appareils</a></div><div class="ds-list-sub">Voir les appareils qui exécutent le travail.</div></div></li>` +
@@ -93,12 +99,20 @@ export async function renderMyAccount(root: HTMLElement, ctx: MyAccountContext):
   if (identity === null) {
     root.innerHTML =
       settingsPageHeader("Mon compte", "", "account") +
-      dsEmptyState("Compte indisponible", "Votre identité n'a pas pu être lue. Rechargez la page ou reconnectez-vous.");
+      dsEmptyState("Compte indisponible", "Votre identité n'a pas pu être lue. Rechargez la page ou reconnectez-vous.") +
+      appearanceCardHtml(loadThemeMode()) +
+      securityCardHtml();
+    wireAccountActions(root);
     return;
   }
   // Le studio de repli local n'est pas un vrai studio : pas de rôle à afficher.
   const active = getActiveStudio();
   root.innerHTML = myAccountHtml(identity, active?.id === SINGLE_STUDIO_FALLBACK.id ? null : active);
+  wireAccountActions(root);
+}
+
+/** Thème et déconnexion restent utilisables même sans identité lisible. */
+function wireAccountActions(root: HTMLElement): void {
   const theme = root.querySelector<HTMLSelectElement>("#theme-select");
   theme?.addEventListener("change", () => chooseTheme(theme.value));
   root.querySelector("[data-my-account-logout]")?.addEventListener("click", () => {

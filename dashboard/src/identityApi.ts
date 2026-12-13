@@ -22,6 +22,10 @@ export function fetchIdentity(client: StudioClient): Promise<AuthIdentity | null
     .then((result) => (result.response.ok && result.data !== undefined ? result.data : null))
     .catch(() => null);
   cached = { token, identity };
+  // Un échec n'est pas mis en cache : l'appel suivant relit l'identité.
+  void identity.then((value) => {
+    if (value === null && cached?.identity === identity) cached = null;
+  });
   return identity;
 }
 

@@ -147,7 +147,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-/* Pied : avatar + unique statut de connexion (C4) + déconnexion. */
+/* Pied : avatar + unique statut de connexion (C4). */
 .app-me {
   display: flex;
   flex-direction: column;
@@ -239,14 +239,6 @@ a.app-connection:hover .app-connection-label {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.app-logout {
-  display: inline-flex;
-  color: var(--ds-navy-muted);
-}
-.app-logout:hover {
-  color: var(--ds-navy-active);
-  border-color: var(--ds-nav-line);
-}
 .app-tokenrow {
   display: flex;
   flex-direction: column;
@@ -287,9 +279,6 @@ a.app-connection:hover .app-connection-label {
   background: transparent;
   color: inherit;
   cursor: pointer;
-}
-.app-iconbtn.app-logout {
-  display: inline-flex;
 }
 #nav-close {
   display: none;
