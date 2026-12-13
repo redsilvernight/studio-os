@@ -57,7 +57,7 @@ import {
 } from "../taskStatus";
 import { agentLabel, machineLabel } from "../actorNames";
 import { getActiveStudio } from "../studioStore";
-import { describeError, esc } from "../ui";
+import { describeError, esc, userError } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 // Styles colocalisés : la page reste autonome sans toucher au bloc
 // d'imports CSS de main.ts.
@@ -598,14 +598,14 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       moreLoading = true;
     }
     if (painted) paint(keepMsg ?? { human: "" });
-    if (ctx.projectId === undefined) {
-      projects = await loadProjects(ctx);
-      if (current !== generation) return;
-      projectNames = Object.fromEntries(projects.map((project) => [project.id, project.name]));
-    }
     const requests = cursors.filter((cursor) => !cursor.exhausted);
     const scopeProjectId = state.projectId === "" ? undefined : state.projectId;
     try {
+      if (ctx.projectId === undefined) {
+        projects = await loadProjects(ctx);
+        if (current !== generation) return;
+        projectNames = Object.fromEntries(projects.map((project) => [project.id, project.name]));
+      }
       const pages: Task[][] = [];
       for (const request of requests) {
         pages.push(await listTasks(ctx.client, { projectId: scopeProjectId, ...request }));
@@ -635,7 +635,7 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       }
       root.innerHTML =
         `${tasksHeaderHtml(ctx.scopeLabel, false, headingLevel)}` +
-        `<div class="ds-notice ds-notice--danger" role="alert"><strong>Tâches indisponibles.</strong> Impossible de charger les tâches. <button class="ds-btn ds-btn--sm" type="button" data-reload>Réessayer</button></div>` +
+        `<div class="ds-notice ds-notice--danger" role="alert"><strong>Tâches indisponibles.</strong> ${esc(userError(error))} <button class="ds-btn ds-btn--sm" type="button" data-reload>Réessayer</button></div>` +
         dsTechDetails([{ label: "Détail technique", value: describeError(error) }], "Détails techniques (Expert)");
       root.querySelector("[data-reload]")?.addEventListener("click", () => {
         void reload();

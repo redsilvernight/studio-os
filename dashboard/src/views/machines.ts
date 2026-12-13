@@ -70,7 +70,7 @@ import {
   openDsDialog,
   closeDsDialog,
 } from "../ds/ds";
-import { describeError, esc, fmtTime } from "../ui";
+import { describeError, esc, fmtTime, userError } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 import "./listRows.css";
 import "./machines.css";
@@ -500,12 +500,23 @@ export async function renderMachines(root: HTMLElement, ctx: MachinesContext): P
     now,
   });
 
-  const problems: string[] = [];
-  if (!agents.ok) problems.push(`agents indisponibles (${describeError(agents.error)})`);
-  if (!sessions.ok) problems.push(`sessions indisponibles (${describeError(sessions.error)})`);
-  if (!events.ok) problems.push(`événements indisponibles (${describeError(events.error)})`);
-  if (!runtimes.ok) problems.push(`runtimes indisponibles (${describeError(runtimes.error)})`);
-  if (!canonical.ok) problems.push(`lecture canonique indisponible (${describeError(canonical.error)})`);
+  // Une cause commune (serveur injoignable) se dit une fois, avec les sources touchées.
+  const failed = new Map<string, string[]>();
+  for (const [name, source] of [
+    ["agents", agents],
+    ["sessions", sessions],
+    ["événements", events],
+    ["runtimes", runtimes],
+    ["lecture canonique", canonical],
+  ] as const) {
+    if (source.ok) continue;
+    const cause = userError(source.error);
+    failed.set(cause, [...(failed.get(cause) ?? []), name]);
+  }
+  const problems = [...failed].map(
+    ([cause, names]) =>
+      `${names.join(", ")} indisponible${names.length > 1 || names[0] !== "lecture canonique" ? "s" : ""} (${cause})`,
+  );
 
   if (rows.length === 0 && problems.length > 0) {
     root.innerHTML =
