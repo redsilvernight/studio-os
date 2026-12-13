@@ -120,7 +120,6 @@ const NETWORK_MESSAGE = "Impossible de joindre le serveur. Vérifiez votre conne
 export function userError(error: unknown): string {
   if (loadUiMode() === "expert") return describeError(error);
   if (error instanceof ApiError) return humanMessage(error);
-  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return NETWORK_MESSAGE;
   return describeError(error);
 }
 
@@ -140,7 +139,7 @@ export function describeError(error: unknown): string {
     return `${humanMessage(error)} (${technical.join(" · ")})`;
   }
   if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) {
-    return `${NETWORK_MESSAGE} (${error.message})`;
+    return loadUiMode() === "expert" ? `${NETWORK_MESSAGE} (${error.message})` : NETWORK_MESSAGE;
   }
   return error instanceof Error ? error.message : String(error);
 }

@@ -14,6 +14,7 @@ import { ApiError, parseErrorBody } from "./api";
 import { observedFetch } from "./apiEvents";
 import { joinUrl } from "./config";
 import { formatRelative } from "./format";
+import { describeError } from "./ui";
 import type { components } from "./openapi-schema";
 
 export type Machine = components["schemas"]["Machine"];
@@ -395,7 +396,7 @@ export function workstationErrorFr(error: unknown): string {
     if (error.status === 404) return "Machine ou appareil introuvable pour ce jeton.";
     if (error.status === 403) return "Action réservée au propriétaire de la machine ou à un administrateur.";
   }
-  return `Échec du rattachement (${error instanceof Error ? error.message : String(error)}).`;
+  return `Échec du rattachement. ${describeError(error)}`;
 }
 
 export interface MachineGroup {

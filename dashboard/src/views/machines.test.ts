@@ -415,6 +415,7 @@ describe("rattachement à un poste", () => {
     expect(workstationErrorFr(conflict)).toContain("modifié entre-temps");
     const missing = new ApiError({ status: 404, errorCode: null, message: "", serverVersion: null });
     expect(workstationErrorFr(missing)).toContain("introuvable");
+    expect(workstationErrorFr(new TypeError("Failed to fetch"))).not.toContain("fetch");
   });
 });
 
