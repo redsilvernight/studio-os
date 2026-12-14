@@ -8,6 +8,7 @@
 // explicit relaunch, effect after), connection state, login error UX, native
 // APIs exposed only to the Desktop page. Results: desktop/.build/e2e-shell-results.json.
 
+import { isMainPage } from "./app-page.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -66,7 +67,7 @@ async function attach() {
   for (let i = 0; i < 60; i++) {
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-      const page = browser.contexts()[0]?.pages().find((p) => p.url().startsWith(APP_ORIGIN));
+      const page = browser.contexts()[0]?.pages().find((p) => isMainPage(p.url(), APP_ORIGIN));
       if (page) return { browser, page };
       await browser.close();
     } catch {
