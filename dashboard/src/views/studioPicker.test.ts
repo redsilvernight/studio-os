@@ -109,6 +109,8 @@ describe("N1 · état « créer »", () => {
     expect(html).toContain("Voir l'abonnement");
     expect(html).toContain("Archiver un studio");
     expect(html).toContain("disabled aria-disabled=\"true\"");
+    expect(html).toContain("data-studio-cancel");
+    expect(html).toContain("Retour à mes studios");
   });
 
   it("n'affiche pas « 0 studios sur 0 » quand le serveur ne donne pas les compteurs", () => {

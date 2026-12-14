@@ -127,7 +127,8 @@ export function studioCreateFormHtml(
   const slug = studioSlugify(initialName);
   const actions =
     limit !== null
-      ? `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit disabled aria-disabled="true">Créer le studio</button></div>`
+      ? `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit disabled aria-disabled="true">Créer le studio</button>` +
+        `<button type="button" class="ds-btn ds-btn--ghost" data-studio-cancel>Retour à mes studios</button></div>`
       : `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit>Créer le studio</button>` +
         `<button type="button" class="ds-btn ds-btn--ghost" data-studio-cancel>Annuler</button></div>`;
   return soloCard(
