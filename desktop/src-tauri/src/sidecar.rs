@@ -78,6 +78,8 @@ struct Inner {
     launch_failed_at: Option<Instant>,
     restarts: VecDeque<Instant>,
     abandoned: bool,
+    /// Set by `shutdown`: a queued exchange must not bring the daemon back.
+    stopping: bool,
     origin: Option<String>,
     remote_http_build_opt_in: bool,
 }
@@ -348,6 +350,9 @@ impl Sidecar {
         let _turn = self.1.lock().map_err(|_| ExchangeError::Io)?;
         let mut g = self.0.lock().map_err(|_| ExchangeError::Io)?;
         g.observe();
+        if g.stopping {
+            return Err(ExchangeError::Unavailable);
+        }
         if !g.started {
             g.spawn()?;
         } else if g.unavailable {
@@ -359,6 +364,8 @@ impl Sidecar {
             g.restart()?;
         }
         let io = g.io.as_mut().ok_or(ExchangeError::Io)?;
+        // shortcut: written under the state lock; a request larger than the pipe
+        // buffer to a daemon that does not read would block, move stdin out then.
         let written = io
             .stdin
             .write_all(line.as_bytes())
@@ -400,9 +407,18 @@ impl Sidecar {
         }
     }
 
-    /// Ask the sidecar to end (EOF on stdin), then force it if it lingers.
+    /// Allow launches again after a `shutdown` the application survived.
+    pub fn resume(&self) {
+        if let Ok(mut g) = self.0.lock() {
+            g.stopping = false;
+        }
+    }
+
+    /// Ask the sidecar to end (EOF on stdin), then force it if it lingers. A
+    /// command still in flight gets the same short grace: the UI does not wait.
     pub fn shutdown(&self) {
         if let Ok(mut g) = self.0.lock() {
+            g.stopping = true;
             g.io = None; // closes stdin: a well-behaved sidecar exits on EOF
             if persist_after_desktop_close() {
                 g.child = None;
@@ -458,6 +474,13 @@ mod tests {
             let sc = sc.clone();
             std::thread::spawn(move || sc.exchange("{}"))
         };
+        while sc.1.try_lock().is_ok() {
+            std::thread::yield_now();
+        }
+        let queued = {
+            let sc = sc.clone();
+            std::thread::spawn(move || sc.exchange("{}"))
+        };
         std::thread::sleep(Duration::from_millis(300));
         let start = Instant::now();
         assert!(matches!(sc.state(), SidecarState::Running { .. }));
@@ -469,6 +492,11 @@ mod tests {
             pending.join().unwrap(),
             Err(ExchangeError::Crashed { .. })
         ));
+        assert!(matches!(
+            queued.join().unwrap(),
+            Err(ExchangeError::Unavailable)
+        ));
+        assert!(sc.0.lock().unwrap().restarts.is_empty());
     }
 
     #[test]
