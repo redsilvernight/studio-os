@@ -327,7 +327,11 @@ pub async fn install_update(
     let sidecar = sidecar.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         sidecar.shutdown();
-        update.install(bytes)
+        let installed = update.install(bytes);
+        if installed.is_err() {
+            sidecar.resume();
+        }
+        installed
     })
     .await
     .map_err(|_| shell_error("install_failed", "The update could not be installed."))?

@@ -50,6 +50,12 @@ function processCount(image) {
   return out.split("\n").filter((l) => l.toLowerCase().includes(image.toLowerCase())).length;
 }
 
+// Names, pids and main window handle of what survived a close (CI-only failures).
+function processDetails() {
+  const script = "Get-Process studio-desktop,studio-daemon -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.ProcessName) pid=$($_.Id) window=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding)\" }";
+  return spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout.trim().split(/\r?\n/).join("; ");
+}
+
 function runSilent(exe, args, timeoutMs = 600_000) {
   return new Promise((res) => {
     const child = spawn(exe, args, { windowsVerbatimArguments: true, stdio: "ignore" });
@@ -216,6 +222,7 @@ async function main() {
       stderr = (stderr + chunk).slice(-4000);
     });
     let browser;
+    let presence = "not read";
     try {
       const attached = await attach(app, () => stderr);
       browser = attached.browser;
@@ -264,13 +271,16 @@ async function main() {
       // vérifie la fermeture normale : on désactive ce réglage avant (commande de présence).
       const closeToTray = await invoke(page, "set_close_to_tray", { enabled: false });
       check("launch.close_to_tray_can_be_disabled", closeToTray.ok, JSON.stringify(closeToTray));
+      presence = JSON.stringify(await invoke(page, "get_presence_settings", {}));
     } finally {
       if (browser) await browser.close().catch(() => {});
-      spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue).CloseMainWindow() | Out-Null`], { stdio: "ignore" });
+      const close = spawnSync("powershell", ["-NoProfile", "-Command", `$p = Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue; "window=$($p.MainWindowHandle) sent=$($p.CloseMainWindow())"`], { encoding: "utf8" }).stdout.trim();
       for (let i = 0; i < 20 && (processCount("studio-desktop.exe") > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
       const leftover = processCount("studio-desktop.exe") + processCount("studio-daemon.exe");
-      if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
-      check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}`);
+      const details = leftover ? `; ${processDetails()}; close: ${close}; presence: ${presence}` : "";
+      // Both images: a surviving Desktop would break every later launch.
+      if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-desktop.exe", "/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
+      check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}${details}`);
     }
 
     // ---- 3. upgrade over an install holding user data ---------------------------
