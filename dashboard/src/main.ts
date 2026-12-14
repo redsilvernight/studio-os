@@ -260,7 +260,21 @@ async function renderRoute(
   }
 }
 
-async function render(): Promise<void> {
+/** Adresse de la vue peinte et saisie faite dedans depuis, pour le rendu tardif des studios. */
+let paintedHash: string | null = null;
+let viewTouched = false;
+
+/** Fenêtre ouverte, saisie ou focus sans id : remplacer #view ferait perdre le travail en cours. */
+function viewInUse(view: Element): boolean {
+  const active = document.activeElement;
+  return (
+    viewTouched ||
+    document.querySelector(".ds-overlay:not([hidden]), dialog[open]") !== null ||
+    (active !== view && view.contains(active) && active?.id === "")
+  );
+}
+
+async function render(late = false): Promise<void> {
   const my = renderGuard.next();
   // Ancienne adresse (lien partagé, favori) : réécrite sans entrée d'historique.
   if (publicHashScreen(location.hash) !== null) history.replaceState(null, "", "#/");
@@ -318,11 +332,15 @@ async function render(): Promise<void> {
   // casserait ces requêtes. Remplacer le nœud préserve les listeners.
   const old = document.getElementById("view");
   if (old === null) return;
+  // shortcut: vue en cours d'usage laissée telle quelle, à jour à la navigation suivante.
+  if (late && paintedHash === location.hash && viewInUse(old)) return;
   staging.id = "view";
   staging.tabIndex = -1;
   // Un re-rendu temps réel rend le focus au champ qui l'avait (même id).
   const focusedId = old.contains(document.activeElement) ? (document.activeElement?.id ?? "") : "";
   old.replaceWith(staging);
+  paintedHash = location.hash;
+  viewTouched = false;
   if (focusedId !== "" && focusedId !== "view") document.getElementById(focusedId)?.focus({ preventScroll: true });
   paintNavAndConnection(route, authed);
   paintShellStatus(document);
@@ -635,7 +653,8 @@ function wirePalette(): void {
 let chooseStudioAfterLogin = false;
 
 /** Vues dont le contenu dépend du studio actif (un viewer : toutes). */
-const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines", "admin", "workspaces"]);
+const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines", "admin", "workspaces",
+  "configRuntimes", "configRuntime", "configBindings", "configProject", "configApplication", "configIntegrations"]);
 
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
@@ -654,7 +673,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
       const learned =
         paintedWithout && !result.fallback && active !== null &&
         (active.role === "viewer" || STUDIO_ROUTES.has(parseRoute(location.hash).name));
-      if (changed || learned) void render();
+      if (changed || learned) void render(!changed);
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
         return;
@@ -762,6 +781,11 @@ function mountShell(): void {
   if (!shellListenersMounted) {
     shellListenersMounted = true;
     watchExpertMode(app, loadUiMode);
+    const markTouched = (event: Event): void => {
+      if ((event.target as Element).closest?.("#view")) viewTouched = true;
+    };
+    document.addEventListener("input", markTouched, true);
+    document.addEventListener("change", markTouched, true);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !isDrawerOpen()) return;
       if ((event.target as HTMLElement | null)?.closest(".ds-overlay") !== null) return;
