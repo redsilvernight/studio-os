@@ -56,6 +56,14 @@ function refusedCurrentSession(input: RequestInfo | URL, init?: RequestInit): bo
   return token !== null && authorizationOf(input, init) === `Bearer ${token}`;
 }
 
+/** Une écriture a réussi : les compteurs globaux (badge « À valider ») sont à relire. */
+export const API_WRITE_EVENT = "studio:api-write";
+
+function isWrite(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  return method !== "GET" && method !== "HEAD" && !urlOf(input).includes("/api/v1/auth/");
+}
+
 const STUDIO_HEADER = "X-Studio-Id";
 
 /** Routes non liées au studio actif : session, liste des studios, invitations. */
@@ -104,6 +112,7 @@ export const observedFetch: typeof fetch = async (input, requestInit) => {
     throw error;
   }
   observer?.reachable?.();
+  if (response.ok && isWrite(input, requestInit)) globalThis.dispatchEvent?.(new CustomEvent(API_WRITE_EVENT));
   if (response.status === 403 && sent !== null) await forgetStaleStudio(response, sent);
   if (response.status === 401 && refusedCurrentSession(input, init)) observer?.unauthorized?.();
   const headers = response.headers;

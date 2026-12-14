@@ -50,7 +50,7 @@ import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
 import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
-import { setApiObserver } from "./apiEvents";
+import { API_WRITE_EVENT, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
 import { fetchIdentity, resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
@@ -541,6 +541,9 @@ function refreshReviewCount(authed: boolean): void {
     })
     .catch(() => paint(null));
 }
+
+// Approuver, refuser, valider un plan : le badge suit sans attendre la prochaine navigation.
+window.addEventListener(API_WRITE_EVENT, () => refreshReviewCount(getToken() !== null));
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());

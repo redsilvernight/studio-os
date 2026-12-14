@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearToken, setToken } from "./auth";
-import { observedFetch, setApiObserver } from "./apiEvents";
+import { API_WRITE_EVENT, observedFetch, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, setActiveStudioId } from "./studioContext";
 
 const realFetch = globalThis.fetch;
@@ -169,5 +169,22 @@ describe("X-Studio-Id", () => {
     expect(getActiveStudioId()).toBeNull();
     expect(seen).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("signal d'écriture réussie", () => {
+  it("émis pour une écriture aboutie, jamais pour une lecture, un refus ou l'authentification", async () => {
+    const seen = vi.fn();
+    window.addEventListener(API_WRITE_EVENT, seen);
+    stubFetch(async () => new Response("{}", { status: 200 }));
+    await observedFetch("https://x.example/api/v1/review-queue");
+    await observedFetch("https://x.example/api/v1/auth/refresh", { method: "POST" });
+    expect(seen).not.toHaveBeenCalled();
+    await observedFetch(new Request("https://x.example/api/v1/ai-work/1/resolve", { method: "POST" }));
+    expect(seen).toHaveBeenCalledTimes(1);
+    stubFetch(async () => new Response("{}", { status: 409 }));
+    await observedFetch("https://x.example/api/v1/decisions/1/accept", { method: "POST" });
+    expect(seen).toHaveBeenCalledTimes(1);
+    window.removeEventListener(API_WRITE_EVENT, seen);
   });
 });
