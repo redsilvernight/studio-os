@@ -218,7 +218,7 @@ async function renderRoute(
       await (await load(() => import("./views/workspacesPage"))).renderWorkspaces(staging, getPlatform(), { client, authed });
       break;
     case "subscription":
-      (await load(() => import("./views/subscription"))).renderSubscription(staging, getActiveStudio()?.role ?? "owner", { baseUrl });
+      (await load(() => import("./views/subscription"))).renderSubscription(staging, getActiveStudio()?.role ?? "member", { baseUrl });
       break;
     case "help":
       (await load(() => import("./views/help"))).renderHelp(staging);
@@ -493,7 +493,12 @@ export function isDrawerOpen(): boolean {
 let webReachable: boolean | null = null;
 
 function studioRole(): "owner" | "admin" | "member" | "viewer" {
-  return getActiveStudio()?.role ?? "owner";
+  return getActiveStudio()?.role ?? "viewer"; // rôle inconnu : le plus restrictif
+}
+
+/** Commandes de la palette : rôle inconnu = actions courantes, comme les vues. */
+function commandRole(): "owner" | "admin" | "member" | "viewer" {
+  return getActiveStudio()?.role ?? "member";
 }
 
 function studioPlan(): string {
@@ -622,8 +627,8 @@ const loadCommands = (): Promise<typeof import("./paletteCommands")> => import("
 function wirePalette(): void {
   mountPalette(
     () => paletteEntries(parseRoute(location.hash), getDesktopShell() !== null, studioRole(), studioPlan(), loadUiMode(), () => switchUiMode(toggledUiMode(loadUiMode()))),
-    async () => (await loadCommands()).shellCommands(createApiClient(resolveApiUrl(apiBaseUrl())), hasToken(), studioRole(), mountShell),
-    async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), studioRole()) : []),
+    async () => (await loadCommands()).shellCommands(createApiClient(resolveApiUrl(apiBaseUrl())), hasToken(), commandRole(), mountShell),
+    async () => (hasToken() ? (await loadCommands()).findByName(createApiClient(resolveApiUrl(apiBaseUrl())), commandRole()) : []),
   );
 }
 
@@ -725,6 +730,8 @@ function mountShell(): void {
     hasToken(),
     getDesktopShell() !== null,
     loadUiMode(),
+    studioRole(),
+    studioPlan(),
   );
   paintShellStatus(document);
   mountSkillsSync(getPlatform());
