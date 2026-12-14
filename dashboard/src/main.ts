@@ -533,12 +533,13 @@ function refreshReviewCount(authed: boolean): void {
   const paint = (count: number | null): void => {
     if (seq === reviewCountSeq) paintReviewCount(count); // une réponse tardive ne repeint pas un compte périmé
   };
-  void createApiClient(resolveApiUrl(apiBaseUrl()))
-    .GET("/api/v1/review-queue")
-    .then(
-      (result) => paint(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
-      () => paint(null),
-    );
+  // Même regroupement que l'Accueil et la page « À valider » : une proposition de plan et sa révision comptent pour un.
+  void Promise.all([createApiClient(resolveApiUrl(apiBaseUrl())).GET("/api/v1/review-queue"), import("./views/overview")])
+    .then(([result, { groupReviewItems }]) => {
+      const items = result.response.ok ? result.data?.items : undefined;
+      paint(items ? groupReviewItems(items).length : null);
+    })
+    .catch(() => paint(null));
 }
 
 function paintNavAndConnection(route: Route, authed: boolean): void {

@@ -513,3 +513,17 @@ describe("overview.css", () => {
     expect(css).toContain("home-next-header");
   });
 });
+
+describe("Aujourd'hui : écarts de la maquette 14", () => {
+  it("tâche sans preneur : aucune durée accolée à « Personne pour l'instant »", () => {
+    const free = taskWorkingSinceHtml(task("t", "created"), Date.parse("2026-09-10T10:00:10Z"));
+    expect(free).toContain(">Personne pour l'instant</span>");
+    expect(taskWorkingSinceHtml(task("b", "blocked"), NOW)).toContain("instant · bloquée</span>");
+  });
+
+  it("« Nouvelle tâche » est le bouton principal, « Nouveau projet » le secondaire", () => {
+    const html = homePageHtml(fullData(), NOW);
+    expect(html).toMatch(/ds-btn--primary[^>]*id="home-new-task"|id="home-new-task"[^>]*ds-btn--primary/);
+    expect(html).not.toMatch(/ds-btn--primary[^>]*id="home-new-project"|id="home-new-project"[^>]*ds-btn--primary/);
+  });
+});
