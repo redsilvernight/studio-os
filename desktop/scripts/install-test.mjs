@@ -11,6 +11,7 @@
 //
 // Results: desktop/.build/install-test-results.json. Exit code 1 on any failure.
 
+import { isMainPage } from "./app-page.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -117,7 +118,7 @@ async function attach(app, stderrTail) {
     if (app.exitCode !== null) break;
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-      const page = browser.contexts()[0]?.pages().find((p) => p.url().startsWith(APP_ORIGIN));
+      const page = browser.contexts()[0]?.pages().find((p) => isMainPage(p.url(), APP_ORIGIN));
       if (page) return { browser, page };
       await browser.close();
     } catch {
@@ -223,6 +224,7 @@ async function main() {
     });
     let browser;
     let presence = "not read";
+    let ready = false;
     try {
       const attached = await attach(app, () => stderr);
       browser = attached.browser;
@@ -272,6 +274,7 @@ async function main() {
       const closeToTray = await invoke(page, "set_close_to_tray", { enabled: false });
       check("launch.close_to_tray_can_be_disabled", closeToTray.ok, JSON.stringify(closeToTray));
       presence = JSON.stringify(await invoke(page, "get_presence_settings", {}));
+      ready = true;
     } finally {
       if (browser) await browser.close().catch(() => {});
       const close = spawnSync("powershell", ["-NoProfile", "-Command", `$p = Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue; "window=$($p.MainWindowHandle) sent=$($p.CloseMainWindow())"`], { encoding: "utf8" }).stdout.trim();
@@ -280,7 +283,8 @@ async function main() {
       const details = leftover ? `; ${processDetails()}; close: ${close}; presence: ${presence}` : "";
       // Both images: a surviving Desktop would break every later launch.
       if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-desktop.exe", "/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
-      check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}${details}`);
+      // Sans le réglage désactivé, la fenêtre se réduit : le contrôle masquerait la vraie erreur.
+      if (ready) check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}${details}`);
     }
 
     // ---- 3. upgrade over an install holding user data ---------------------------
