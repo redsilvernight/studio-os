@@ -62,7 +62,8 @@ pub enum ExchangeError {
 
 struct Io {
     stdin: ChildStdin,
-    lines: Receiver<String>,
+    /// Shared so the answer is awaited without holding the state lock.
+    lines: Arc<Mutex<Receiver<String>>>,
 }
 
 #[derive(Default)]
@@ -77,12 +78,17 @@ struct Inner {
     launch_failed_at: Option<Instant>,
     restarts: VecDeque<Instant>,
     abandoned: bool,
+    /// Set by `shutdown`: a queued exchange must not bring the daemon back.
+    stopping: bool,
     origin: Option<String>,
     remote_http_build_opt_in: bool,
 }
 
+/// Second field: one exchange on the wire at a time. The state lock (first) is
+/// never held while waiting for the daemon, so `state` and `shutdown`, called
+/// on the UI thread, never wait behind a slow answer.
 #[derive(Clone, Default)]
-pub struct Sidecar(Arc<Mutex<Inner>>);
+pub struct Sidecar(Arc<Mutex<Inner>>, Arc<Mutex<()>>);
 
 /// Directory holding the frozen daemon (a PyInstaller one-folder build shipped
 /// as an app resource): `<install dir>/sidecar`. Nothing is ever extracted to a
@@ -225,7 +231,10 @@ impl Inner {
             }
         });
         self.child = Some(child);
-        self.io = Some(Io { stdin, lines: rx });
+        self.io = Some(Io {
+            stdin,
+            lines: Arc::new(Mutex::new(rx)),
+        });
         Ok(())
     }
 
@@ -307,11 +316,12 @@ impl Sidecar {
             }
             None => (None, false),
         };
-        Self(Arc::new(Mutex::new(Inner {
+        let inner = Inner {
             origin,
             remote_http_build_opt_in,
             ..Inner::default()
-        })))
+        };
+        Self(Arc::new(Mutex::new(inner)), Arc::default())
     }
 
     /// The validated server origin this process talks to (`None` = build default).
@@ -337,8 +347,12 @@ impl Sidecar {
     /// One request line in, one response line out. Blocking: call from a
     /// blocking task, never from the async runtime or the UI thread.
     pub fn exchange(&self, line: &str) -> Result<String, ExchangeError> {
+        let _turn = self.1.lock().map_err(|_| ExchangeError::Io)?;
         let mut g = self.0.lock().map_err(|_| ExchangeError::Io)?;
         g.observe();
+        if g.stopping {
+            return Err(ExchangeError::Unavailable);
+        }
         if !g.started {
             g.spawn()?;
         } else if g.unavailable {
@@ -350,15 +364,23 @@ impl Sidecar {
             g.restart()?;
         }
         let io = g.io.as_mut().ok_or(ExchangeError::Io)?;
+        // shortcut: written under the state lock; a request larger than the pipe
+        // buffer to a daemon that does not read would block, move stdin out then.
         let written = io
             .stdin
             .write_all(line.as_bytes())
             .and_then(|_| io.stdin.write_all(b"\n"))
             .and_then(|_| io.stdin.flush());
+        let lines = io.lines.clone();
+        drop(g);
         let received = match written {
-            Ok(()) => io.lines.recv_timeout(EXCHANGE_TIMEOUT),
+            Ok(()) => lines
+                .lock()
+                .map_err(|_| ExchangeError::Io)?
+                .recv_timeout(EXCHANGE_TIMEOUT),
             Err(_) => Err(RecvTimeoutError::Disconnected),
         };
+        let mut g = self.0.lock().map_err(|_| ExchangeError::Io)?;
         match received {
             Ok(answer) => Ok(answer),
             Err(RecvTimeoutError::Timeout) => {
@@ -385,9 +407,18 @@ impl Sidecar {
         }
     }
 
-    /// Ask the sidecar to end (EOF on stdin), then force it if it lingers.
+    /// Allow launches again after a `shutdown` the application survived.
+    pub fn resume(&self) {
+        if let Ok(mut g) = self.0.lock() {
+            g.stopping = false;
+        }
+    }
+
+    /// Ask the sidecar to end (EOF on stdin), then force it if it lingers. A
+    /// command still in flight gets the same short grace: the UI does not wait.
     pub fn shutdown(&self) {
         if let Ok(mut g) = self.0.lock() {
+            g.stopping = true;
             g.io = None; // closes stdin: a well-behaved sidecar exits on EOF
             if persist_after_desktop_close() {
                 g.child = None;
@@ -408,6 +439,65 @@ impl Sidecar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pending_exchange_blocks_neither_state_nor_shutdown() {
+        // A daemon that reads its request and never answers. Both calls below
+        // run on the UI thread (`desktop_info`, then the exit event).
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("ping");
+            c.args(["-n", "30", "127.0.0.1"]);
+            c
+        } else {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("silent child launches");
+        let stdin = child.stdin.take().expect("piped stdin");
+        let (answers, lines) = mpsc::channel::<String>();
+        let sc = Sidecar::default();
+        {
+            let mut inner = sc.0.lock().unwrap();
+            inner.started = true;
+            inner.child = Some(child);
+            inner.io = Some(Io {
+                stdin,
+                lines: Arc::new(Mutex::new(lines)),
+            });
+        }
+        let pending = {
+            let sc = sc.clone();
+            std::thread::spawn(move || sc.exchange("{}"))
+        };
+        while sc.1.try_lock().is_ok() {
+            std::thread::yield_now();
+        }
+        let queued = {
+            let sc = sc.clone();
+            std::thread::spawn(move || sc.exchange("{}"))
+        };
+        std::thread::sleep(Duration::from_millis(300));
+        let start = Instant::now();
+        assert!(matches!(sc.state(), SidecarState::Running { .. }));
+        sc.shutdown();
+        let waited = start.elapsed();
+        drop(answers);
+        assert!(waited < Duration::from_secs(5), "blocked for {waited:?}");
+        assert!(matches!(
+            pending.join().unwrap(),
+            Err(ExchangeError::Crashed { .. })
+        ));
+        assert!(matches!(
+            queued.join().unwrap(),
+            Err(ExchangeError::Unavailable)
+        ));
+        assert!(sc.0.lock().unwrap().restarts.is_empty());
+    }
 
     #[test]
     fn a_missing_binary_is_reported_unavailable_not_success() {
