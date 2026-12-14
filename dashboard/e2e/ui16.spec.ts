@@ -435,7 +435,8 @@ test.describe("UI-16 navigation, focus et stress", () => {
     await page.fill("#login-password", "e2e-secret");
     await page.locator("#login-form button[type=submit]").click();
     await expect(page.locator(".app-sidebar")).toBeVisible();
-    await expect(page.locator("#view h1")).toContainText("Mon compte");
+    // La reconnexion repart de l'accueil (fiche N1), pas de « Mon compte ».
+    await expect(page.locator("#view h1")).toContainText("Aujourd'hui");
     expectClean(watch);
   });
 });

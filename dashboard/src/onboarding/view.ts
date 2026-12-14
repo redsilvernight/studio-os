@@ -8,7 +8,7 @@
  */
 import { ApiError, apiBaseUrl, createApiClient, type StudioClient } from "../api";
 import { createStudio, createStudioInvitation, listStudios, type StudioSummary } from "../studioLifecycleApi";
-import { INVITE_EMAIL_INVALID_MESSAGE, studioSlugify, validateInviteEmail, validateStudioName } from "../studioLifecycleFormat";
+import { INVITE_EMAIL_INVALID_MESSAGE, studioSlugPreview, validateInviteEmail, validateStudioName } from "../studioLifecycleFormat";
 import { setActiveStudioId } from "../studioContext";
 import { planLimitFromError } from "../views/systemStates";
 import { getToken, hasToken } from "../auth";
@@ -663,7 +663,7 @@ async function paintStudio(
     `<form data-testid="studio-form" novalidate>` +
     `<label class="settings-field">Nom du studio` +
     `<input id="studio-name-input" name="name" type="text" required maxlength="80" autocomplete="off" aria-describedby="studio-hint onboarding-feedback" value="${esc(name)}" /></label>` +
-    `<p class="settings-intro" id="studio-hint">Modifiable plus tard dans Réglages. <span data-testid="studio-slug">adresse : #/studios/${esc(studioSlugify(name))}</span></p>` +
+    `<p class="settings-intro" id="studio-hint">Modifiable plus tard dans Réglages. <span data-testid="studio-slug">adresse : #/studios/${esc(studioSlugPreview(name))}</span></p>` +
     `<div id="onboarding-feedback" data-testid="studio-feedback" role="alert"></div>` +
     `<div class="settings-actions"><button class="ds-btn ds-btn--primary" type="submit">Créer le studio</button>` +
     (studios.length > 0 ? `<button class="ds-btn" type="button" data-action="skip-studio">Passer</button>` : "") +
@@ -674,7 +674,7 @@ async function paintStudio(
   input?.addEventListener("input", () => {
     input.removeAttribute("aria-invalid");
     const slug = root.querySelector("[data-testid=studio-slug]");
-    if (slug) slug.textContent = `adresse : #/studios/${studioSlugify(input.value)}`;
+    if (slug) slug.textContent = `adresse : #/studios/${studioSlugPreview(input.value)}`;
   });
   const existing = studios.find((studio) => studio.role === "owner") ?? studios[0];
   root.querySelector("[data-action=skip-studio]")?.addEventListener("click", () => {

@@ -20,7 +20,7 @@ import { createStudio, listStudios, type StudioSummary } from "../studioLifecycl
 import {
   studioPlanLabel,
   studioRoleLabel,
-  studioSlugify,
+  studioSlugPreview,
   validateStudioName,
 } from "../studioLifecycleFormat";
 import { setActiveStudioId } from "../studioContext";
@@ -33,11 +33,11 @@ export interface StudioPickerContext {
   authed: boolean;
 }
 
-/** `used`/`total` absents = le serveur ne les a pas fournis : texte sans chiffres. */
+/** Champ absent = donnée inconnue : le texte se passe du chiffre ou du plan. */
 export interface StudioLimitInfo {
   used?: number;
   total?: number;
-  planLabel: string;
+  planLabel?: string;
 }
 
 export const STUDIO_PICKER_RETRY_ID = "studio-picker-retry";
@@ -86,16 +86,17 @@ export function studioChoiceHtml(studios: StudioSummary[], pendingInvitations?: 
 }
 
 export function limitTitle(limit: StudioLimitInfo): string {
+  const plan = limit.planLabel === undefined ? "" : ` avec le plan ${limit.planLabel}`;
   return limit.used !== undefined && limit.total !== undefined
-    ? `Limite atteinte : ${limit.used} studio${limit.total > 1 ? "s" : ""} sur ${limit.total} avec le plan ${limit.planLabel}`
-    : `Limite de studios atteinte avec le plan ${limit.planLabel}`;
+    ? `Limite atteinte : ${limit.used} studio${limit.total > 1 ? "s" : ""} sur ${limit.total}${plan}`
+    : `Limite de studios atteinte${plan}`;
 }
 
 function limitBannerHtml(limit: StudioLimitInfo): string {
   return (
     `<div class="ds-banner ds-banner--warning" role="status">${dsIcon("alert-triangle", 20)}` +
     `<div class="ds-banner-body"><strong>${esc(limitTitle(limit))}</strong>` +
-    `<span>Rejoindre un studio n'est jamais limité. Pour en créer un de plus, passez à Pro ou archivez un studio inutilisé.</span></div>` +
+    `<span>Rejoindre un studio n'est jamais limité. Pour en créer un de plus, ${limit.planLabel === studioPlanLabel("pro") ? "" : "passez à Pro ou "}archivez un studio inutilisé.</span></div>` +
     `<div class="studio-banner-actions"><button type="button" class="ds-btn ds-btn--primary" data-studio-limit-subscribe>Voir l'abonnement</button>` +
     `<button type="button" class="ds-btn" data-studio-limit-archive>Archiver un studio</button></div></div>`
   );
@@ -124,7 +125,7 @@ export function studioCreateFormHtml(
     `<input class="ds-input" id="FIELD" name="role_display" type="text" value="Propriétaire" readonly>`,
     "Vous pourrez transférer la propriété plus tard.",
   );
-  const slug = studioSlugify(initialName);
+  const slug = studioSlugPreview(initialName);
   const actions =
     limit !== null
       ? `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit disabled aria-disabled="true">Créer le studio</button>` +
@@ -168,21 +169,37 @@ export function studioPickerErrorHtml(message: string): string {
   );
 }
 
-function showCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () => Promise<void>, options?: Parameters<typeof studioCreateFormHtml>[0]): void {
+function showCreateForm(root: HTMLElement, ctx: StudioPickerContext, options?: Parameters<typeof studioCreateFormHtml>[0]): void {
   root.innerHTML = studioCreateFormHtml(options);
-  wireCreateForm(root, ctx, reload);
+  wireCreateForm(root, ctx);
 }
 
-function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () => Promise<void>): void {
+/**
+ * Plan qui fixe le plafond « studios par compte » : le plus généreux des
+ * studios possédés. `undefined` si la liste est indisponible.
+ */
+async function accountPlanLabel(baseUrl: string): Promise<string | undefined> {
+  try {
+    const studios = await listStudios(baseUrl);
+    return studioPlanLabel(studios.some((s) => s.role === "owner" && s.plan === "pro") ? "pro" : "free");
+  } catch {
+    return undefined;
+  }
+}
+
+function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext): void {
   const form = root.querySelector<HTMLFormElement>("[data-studio-create-form]");
   if (form === null) return;
   const nameInput = form.querySelector<HTMLInputElement>('input[name="name"]');
   const preview = form.querySelector<HTMLElement>("[data-studio-slug-preview]");
   const msg = form.querySelector<HTMLElement>("[data-studio-create-msg]");
   nameInput?.addEventListener("input", () => {
-    if (preview !== null) preview.textContent = `slug: ${studioSlugify(nameInput?.value ?? "")} · plan initial: free`;
+    if (preview !== null) preview.textContent = `slug: ${studioSlugPreview(nameInput.value)} · plan initial: free`;
   });
-  root.querySelector("[data-studio-cancel]")?.addEventListener("click", () => void reload());
+  // L'URL suit l'écran affiché : le routeur repeint la liste.
+  root.querySelector("[data-studio-cancel]")?.addEventListener("click", () => {
+    location.hash = "#/studios";
+  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const name = String(new FormData(form).get("name") ?? "").trim();
@@ -190,10 +207,15 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
     if (nameError !== null) {
       // Fiche N1 « Erreur » : le champ reprend le nom tapé et l'erreur est
       // annoncée (aria-invalid + role via dsField), focus sur le champ.
-      showCreateForm(root, ctx, reload, { initialName: name, nameError });
+      showCreateForm(root, ctx, { initialName: name, nameError });
       root.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
       return;
     }
+    // Nouvel envoi valide : l'erreur précédente ne s'applique plus.
+    form.querySelector("#studio-name-error")?.remove();
+    nameInput?.removeAttribute("aria-invalid");
+    nameInput?.removeAttribute("aria-describedby");
+    if (msg !== null) msg.textContent = "";
     const submit = form.querySelector<HTMLButtonElement>("[data-studio-submit]");
     if (submit !== null) submit.disabled = true;
     createStudio(ctx.baseUrl, name)
@@ -201,24 +223,24 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
         setActiveStudioId(studio.id);
         location.hash = "#/";
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
+        // Limite « studios par compte » : le serveur est la vérité.
         const planLimit = planLimitFromError(error);
-        if (planLimit !== null || (error instanceof ApiError && (error.status === 409 || error.status === 403))) {
-          // Limite « studios par compte » : le serveur est la vérité ; les
-          // compteurs affichés viennent du détail d'erreur quand il les donne.
-          const details = ((error as ApiError).details ?? {}) as Record<string, unknown>;
-          const used =
-            planLimit?.used ?? (typeof details["studios_used"] === "number" ? details["studios_used"] : undefined);
-          const total =
-            planLimit?.max ?? (typeof details["studios_limit"] === "number" ? details["studios_limit"] : undefined);
-          showCreateForm(root, ctx, reload, {
+        if (planLimit !== null) {
+          const planLabel = await accountPlanLabel(ctx.baseUrl);
+          if (!root.contains(form)) return;
+          showCreateForm(root, ctx, {
             initialName: name,
-            limit: { used, total, planLabel: "Gratuit" },
+            limit: { used: planLimit.used ?? undefined, total: planLimit.max ?? undefined, planLabel },
           });
           return;
         }
         if (submit !== null) submit.disabled = false;
-        if (msg !== null) msg.textContent = userError(error);
+        if (msg === null) return;
+        msg.textContent =
+          error instanceof ApiError && error.errorCode === "studio_slug_unavailable"
+            ? "Ce nom est déjà trop utilisé. Choisissez-en un autre."
+            : userError(error);
       });
   });
   // Limite : « Voir l'abonnement » mène à la page réelle (fiche N3).
@@ -230,7 +252,7 @@ function wireCreateForm(root: HTMLElement, ctx: StudioPickerContext, reload: () 
   });
 }
 
-function wireChoice(root: HTMLElement, ctx: StudioPickerContext, reload: () => Promise<void>): void {
+function wireChoice(root: HTMLElement): void {
   root.querySelectorAll<HTMLButtonElement>("[data-open-studio]").forEach((button) => {
     button.addEventListener("click", () => {
       const studioId = button.dataset["openStudio"] ?? null;
@@ -243,43 +265,44 @@ function wireChoice(root: HTMLElement, ctx: StudioPickerContext, reload: () => P
     });
   });
   root.querySelectorAll<HTMLElement>("[data-studio-create]").forEach((button) => {
-    button.addEventListener("click", () => showCreateForm(root, ctx, reload));
+    button.addEventListener("click", () => {
+      location.hash = "#/studios/create";
+    });
   });
   root.querySelector("[data-studio-invitation-link]")?.addEventListener("click", () => {
     dsNotify("Ouvrez le lien reçu par e-mail dans votre navigateur pour voir l'invitation.", "info");
   });
 }
 
-/**
- * Rendu complet de la fiche N1 : chargement → liste/vide/erreur ; le bouton
- * « Créer un studio » bascule sur le formulaire (état « crea » de la fiche),
- * `startOnCreate` ouvre directement le formulaire (deep link #/studios/create).
- */
-export async function renderStudioPicker(
-  root: HTMLElement,
-  ctx: StudioPickerContext,
-  startOnCreate = false,
-): Promise<void> {
-  if (!ctx.authed) {
-    root.innerHTML = studioPickerErrorHtml("Ouvrez une session pour retrouver vos studios.");
-    return;
-  }
-  const reload = async (): Promise<void> => {
-    await renderStudioPicker(root, ctx, false);
-  };
-  if (startOnCreate) {
-    root.innerHTML = studioPickerLoadingHtml();
-    showCreateForm(root, ctx, reload);
-    return;
-  }
-  root.innerHTML = studioPickerLoadingHtml();
+async function loadChoice(root: HTMLElement, ctx: StudioPickerContext): Promise<void> {
   try {
     const studios = await listStudios(ctx.baseUrl);
     root.innerHTML = studios.length === 0 ? studioPickerEmptyHtml() : studioChoiceHtml(studios);
   } catch (error) {
     root.innerHTML = studioPickerErrorHtml(userError(error));
-    root.querySelector(`#${STUDIO_PICKER_RETRY_ID}`)?.addEventListener("click", () => void reload());
+    root.querySelector(`#${STUDIO_PICKER_RETRY_ID}`)?.addEventListener("click", () => {
+      root.innerHTML = studioPickerLoadingHtml();
+      void loadChoice(root, ctx);
+    });
     return;
   }
-  wireChoice(root, ctx, reload);
+  wireChoice(root);
+}
+
+/**
+ * Rendu complet de la fiche N1 : chargement → liste/vide/erreur ;
+ * `startOnCreate` ouvre le formulaire (route #/studios/create). Rend la main
+ * dès le squelette peint : le routeur n'affiche la vue qu'au retour.
+ */
+export function renderStudioPicker(root: HTMLElement, ctx: StudioPickerContext, startOnCreate = false): void {
+  if (!ctx.authed) {
+    root.innerHTML = studioPickerErrorHtml("Ouvrez une session pour retrouver vos studios.");
+    return;
+  }
+  if (startOnCreate) {
+    showCreateForm(root, ctx);
+    return;
+  }
+  root.innerHTML = studioPickerLoadingHtml();
+  void loadChoice(root, ctx);
 }

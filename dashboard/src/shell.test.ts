@@ -114,11 +114,12 @@ describe("studioSelectorHtml (R2-coque, fiche E1)", () => {
     expect(html).not.toMatch(/<[^>]*\sstyle\s*=/i);
   });
 
-  it("shows no menu and no chevron for a single studio", () => {
+  it("keeps the menu, without chevron, for a single studio", () => {
     const html = studioSelectorHtml({ status: "ready", studios: studios.slice(0, 1), activeId: "a" });
-    expect(html).toContain('data-testid="studio-selector"');
-    expect(html).not.toContain('aria-haspopup="menu"');
-    expect(html).not.toContain("studio-menu");
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).not.toContain("app-icon");
+    expect(html).toContain('href="#/studios/create">＋ Créer un studio</a>');
+    expect(html).toContain('href="#/studios"');
   });
 
   it("announces suspended studios in text, never by color alone", () => {

@@ -43,6 +43,11 @@ export function studioSlugify(name: string): string {
   );
 }
 
+/** Aperçu de l'adresse : le serveur replie sur « studio » quand le nom n'a aucun caractère latin. */
+export function studioSlugPreview(name: string): string {
+  return studioSlugify(name) || (name.trim() === "" ? "" : "studio");
+}
+
 const STUDIO_NAME_FORBIDDEN_CHARS = /[<>/]/;
 
 export const STUDIO_NAME_INVALID_MESSAGE =
@@ -50,12 +55,12 @@ export const STUDIO_NAME_INVALID_MESSAGE =
 
 /**
  * Validation du nom (fiche N1, état « Erreur ») : `null` quand le nom est
- * acceptable. Le champ est `required` côté formulaire (nom vide bloqué par
- * le navigateur), donc seul le contenu est vérifié ici.
+ * acceptable. Comme le serveur, tout alphabet est accepté ; un nom fait
+ * d'espaces passe `required` et reçoit son propre message.
  */
 export function validateStudioName(name: string): string | null {
+  if (name.trim() === "") return "Saisissez un nom de studio.";
   if (STUDIO_NAME_FORBIDDEN_CHARS.test(name)) return STUDIO_NAME_INVALID_MESSAGE;
-  if (studioSlugify(name) === "") return STUDIO_NAME_INVALID_MESSAGE;
   return null;
 }
 

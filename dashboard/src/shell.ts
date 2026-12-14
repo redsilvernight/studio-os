@@ -188,7 +188,7 @@ function navGroupHtml(group: ShellNavGroup, index: number): string {
  * Sélecteur de studio (E1) : bouton de menu + rôle sous le nom. Clavier :
  * Entrée/Espace ouvre, flèches haut/bas déplacent, Entrée choisit, Échap
  * ferme (câblé par main.ts). Changer de studio ne recharge pas la page.
- * Studio unique → pas de menu, pas de flèche. Suspendu → mention textuelle.
+ * Studio unique → même menu, sans flèche. Suspendu → mention textuelle.
  */
 
 export type StudioSelectorState =
@@ -225,12 +225,6 @@ export function studioSelectorHtml(state: StudioSelectorState): string {
   const text =
     `<span class="app-studio-text"><span class="app-studio-name">${esc(active.name)}</span>` +
     `<span class="app-studio-role">${esc(studioRoleLine(active))}</span></span>`;
-  if (state.studios.length === 1) {
-    return (
-      `<div class="app-studio" data-testid="studio-selector" title="Studio unique">` +
-      `<span class="app-studio-current">${avatar}${text}</span></div>`
-    );
-  }
   const options = state.studios
     .map(
       (studio) =>
@@ -241,11 +235,14 @@ export function studioSelectorHtml(state: StudioSelectorState): string {
         `<span class="app-studio-role">${esc(studioRoleLabel(studio.role))} · ${esc(studio.plan)}</span></span></button></li>`,
     )
     .join("");
+  const links = [["#/studios/create", "＋ Créer un studio"], ["#/studios", "Tous mes studios"]]
+    .map(([href, label]) => `<li role="none"><a class="app-studio-option" role="menuitem" href="${href}">${label}</a></li>`)
+    .join("");
   return (
     `<div class="app-studio" data-testid="studio-selector">` +
     `<button class="app-studio-btn" type="button" id="studio-button" aria-haspopup="menu" aria-expanded="false" aria-controls="studio-menu">` +
-    `${avatar}${text}${icon("chev")}</button>` +
-    `<ul class="app-studio-menu" id="studio-menu" role="menu" aria-labelledby="studio-button" hidden>${options}</ul></div>`
+    `${avatar}${text}${state.studios.length > 1 ? icon("chev") : ""}</button>` +
+    `<ul class="app-studio-menu" id="studio-menu" role="menu" aria-labelledby="studio-button" hidden>${options}${links}</ul></div>`
   );
 }
 
