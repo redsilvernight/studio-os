@@ -23,6 +23,9 @@ async function openBeforeStudios(page: Page, hash: string): Promise<() => Promis
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
   return async () => {
+    // Laisse à la vue le temps de se peindre sans la liste, si elle ne l'attend pas.
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole("heading", { name: "Aucun studio" })).toHaveCount(0);
     release();
     await expect(page.getByTestId("studio-selector")).toContainText("Studio OS");
   };
@@ -30,8 +33,6 @@ async function openBeforeStudios(page: Page, hash: string): Promise<() => Promis
 
 test("#/abonnement avec un studio mémorisé : la vue attend la liste des studios", async ({ page }) => {
   const arrive = await openBeforeStudios(page, "#/abonnement");
-  await expect(page.getByTestId("studio-selector")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Aucun studio" })).toHaveCount(0);
   await arrive();
   await expect(page.locator("#subscription-plan")).toHaveText("Studio Studio OS");
 });
