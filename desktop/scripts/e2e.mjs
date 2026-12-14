@@ -356,14 +356,16 @@ async function main() {
       const url = page.url();
       check(`navigation.blocks.${target.split(":")[0]}${target.includes("@") ? "_credentials" : ""}`, url.startsWith(`${APP_ORIGIN}/`) && (await page.evaluate(() => document.title)) !== "pwned", `after location.assign -> ${url === before ? "unchanged" : url}`);
     }
+    // Le shell a déjà deux pages (principale et Réglages) : aucune ne doit s'ajouter.
+    const baseline = pages();
     for (const target of ["file:///C:/Windows/win.ini", "about:blank", "javascript:alert(1)"]) {
       await page.evaluate((t) => { window.open(t, "_blank"); }, target).catch(() => {});
       await sleep(500);
-      check(`popup.denied.${target.split(":")[0]}`, pages() === 1, `window.open(${target.split(":")[0]}) -> ${pages()} webview page(s)`);
+      check(`popup.denied.${target.split(":")[0]}`, pages() === baseline, `window.open(${target.split(":")[0]}) -> ${pages()} webview page(s)`);
     }
     await page.evaluate(() => { window.open("http://127.0.0.1:1/p2-gate-external", "_blank"); });
     await sleep(800);
-    check("navigation.external_http_never_enters_webview", pages() === 1 && page.url().startsWith(`${APP_ORIGIN}/`), "window.open(http external) handed to the system browser (a dead loopback page); no WebView created");
+    check("navigation.external_http_never_enters_webview", pages() === baseline && page.url().startsWith(`${APP_ORIGIN}/`), "window.open(http external) handed to the system browser (a dead loopback page); no WebView created");
 
     // ---- G. Process observation ----------------------------------------------
     const info2 = (await invoke(page, "desktop_info")).value;
