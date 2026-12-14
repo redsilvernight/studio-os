@@ -260,21 +260,7 @@ async function renderRoute(
   }
 }
 
-/** Adresse de la vue peinte et saisie faite dedans depuis, pour le rendu tardif des studios. */
-let paintedHash: string | null = null;
-let viewTouched = false;
-
-/** Fenêtre ouverte, saisie ou focus sans id : remplacer #view ferait perdre le travail en cours. */
-function viewInUse(view: Element): boolean {
-  const active = document.activeElement;
-  return (
-    viewTouched ||
-    document.querySelector(".ds-overlay:not([hidden]), dialog[open]") !== null ||
-    (active !== view && view.contains(active) && active?.id === "")
-  );
-}
-
-async function render(late = false): Promise<void> {
+async function render(): Promise<void> {
   const my = renderGuard.next();
   // Ancienne adresse (lien partagé, favori) : réécrite sans entrée d'historique.
   if (publicHashScreen(location.hash) !== null) history.replaceState(null, "", "#/");
@@ -302,6 +288,10 @@ async function render(late = false): Promise<void> {
   const client = createApiClient(baseUrl);
   const authed = hasToken();
   if (authed) await loadActorNames(client);
+  // Studio pas encore connu : la vue attend la liste plutôt que de se peindre
+  // sans lui (« Aucun studio », droits d'un autre rôle) puis d'être repeinte.
+  if (authed && getActiveStudio() === null) await studiosLoaded;
+  if (!renderGuard.isCurrent(my)) return;
   const staging = document.createElement("main");
   // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
   // l'Accueil plutôt qu'un tableau de bord vide (#/projets garde l'état
@@ -332,15 +322,11 @@ async function render(late = false): Promise<void> {
   // casserait ces requêtes. Remplacer le nœud préserve les listeners.
   const old = document.getElementById("view");
   if (old === null) return;
-  // shortcut: vue en cours d'usage laissée telle quelle, à jour à la navigation suivante.
-  if (late && paintedHash === location.hash && viewInUse(old)) return;
   staging.id = "view";
   staging.tabIndex = -1;
   // Un re-rendu temps réel rend le focus au champ qui l'avait (même id).
   const focusedId = old.contains(document.activeElement) ? (document.activeElement?.id ?? "") : "";
   old.replaceWith(staging);
-  paintedHash = location.hash;
-  viewTouched = false;
   if (focusedId !== "" && focusedId !== "view") document.getElementById(focusedId)?.focus({ preventScroll: true });
   paintNavAndConnection(route, authed);
   paintShellStatus(document);
@@ -652,28 +638,21 @@ function wirePalette(): void {
 
 let chooseStudioAfterLogin = false;
 
-/** Vues dont le contenu dépend du studio actif (un viewer : toutes). */
-const STUDIO_ROUTES = new Set<Route["name"]>(["subscription", "usage", "privacy", "studioData", "account", "accounts", "transfers", "machines", "admin", "workspaces",
-  "configRuntimes", "configRuntime", "configBindings", "configProject", "configApplication", "configIntegrations"]);
+/** Chargement en cours de la liste des studios (réussi ou non). */
+let studiosLoaded: Promise<void> = Promise.resolve();
 
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
-  void listStudios(client as unknown as StudiosClient).then(
+  studiosLoaded = listStudios(client as unknown as StudiosClient).then(
     (result) => {
-      // Vue déjà peinte sans studio connu (liste pas encore arrivée).
-      const paintedWithout = getActiveStudio() === null;
       setStudios(result.studios);
       if (chooseStudioAfterLogin && result.studios.length > 1 && parseRoute(location.hash).name === "dashboard") {
         location.hash = "#/studios";
       }
       chooseStudioAfterLogin = false;
-      const changed = followActiveStudio();
+      if (followActiveStudio()) void render();
       const active = getActiveStudio();
-      const learned =
-        paintedWithout && !result.fallback && active !== null &&
-        (active.role === "viewer" || STUDIO_ROUTES.has(parseRoute(location.hash).name));
-      if (changed || learned) void render(!changed);
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
         return;
@@ -701,6 +680,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
     }
     if (target?.closest("#studio-retry") !== null) {
       mountStudioSelector(client);
+      void render(); // attend la nouvelle liste
       return;
     }
     const option = target?.closest<HTMLButtonElement>("[data-studio-id]");
@@ -781,11 +761,6 @@ function mountShell(): void {
   if (!shellListenersMounted) {
     shellListenersMounted = true;
     watchExpertMode(app, loadUiMode);
-    const markTouched = (event: Event): void => {
-      if ((event.target as Element).closest?.("#view")) viewTouched = true;
-    };
-    document.addEventListener("input", markTouched, true);
-    document.addEventListener("change", markTouched, true);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !isDrawerOpen()) return;
       if ((event.target as HTMLElement | null)?.closest(".ds-overlay") !== null) return;

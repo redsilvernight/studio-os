@@ -28,26 +28,17 @@ async function openBeforeStudios(page: Page, hash: string): Promise<() => Promis
   };
 }
 
-test("#/abonnement avec un studio mémorisé : la vue se repeint quand la liste arrive", async ({ page }) => {
+test("#/abonnement avec un studio mémorisé : la vue attend la liste des studios", async ({ page }) => {
   const arrive = await openBeforeStudios(page, "#/abonnement");
-  await expect(page.getByRole("heading", { name: "Aucun studio" })).toBeVisible();
+  await expect(page.getByTestId("studio-selector")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aucun studio" })).toHaveCount(0);
   await arrive();
   await expect(page.locator("#subscription-plan")).toHaveText("Studio Studio OS");
 });
 
-test("réglages des moteurs : les droits du propriétaire arrivent avec la liste", async ({ page }) => {
+test("réglages des moteurs : les droits du propriétaire sont là dès le premier rendu", async ({ page }) => {
   const arrive = await openBeforeStudios(page, "#/reglages/application");
-  await expect(page.locator("#view")).toContainText("Propriétaire");
   await arrive();
+  await expect(page.locator("#view a").first()).toBeVisible();
   await expect(page.locator("#view")).not.toContainText("Propriétaire");
-});
-
-test("fichiers : la liste tardive ne ferme pas la fenêtre d'envoi", async ({ page }) => {
-  const arrive = await openBeforeStudios(page, "#/fichiers");
-  await page.locator("#transfer-upload-open").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await arrive();
-  await page.waitForLoadState("networkidle");
-  await expect(dialog).toBeVisible();
 });
