@@ -38,6 +38,12 @@ describe("route N1", () => {
 });
 
 describe("N1 · état « choisir »", () => {
+  it("porte le logo et garde un accès au compte, la coque étant masquée", () => {
+    const html = studioChoiceHtml([studio()]);
+    expect(html).toContain("studio-solo-logo");
+    expect(html).toContain('href="#/reglages/mon-compte"');
+  });
+
   it("annonce le nombre de studios et le rôle en toutes lettres", () => {
     const html = studioChoiceHtml([
       studio(),

@@ -972,3 +972,16 @@ button.app-studio-btn[aria-expanded="true"] .app-icon {
 .app-navlink.active .app-navpill {
   color: var(--ds-navy-active);
 }
+
+/* Écran solitaire (fiche N1) : ni barre latérale, ni onglets, ni recherche, ni fil. */
+.app-shell--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-shell--solo > .app-sidebar,
+.app-shell--solo > .app-scrim,
+.app-shell.app-shell--solo > .app-tabbar,
+.app-shell--solo .app-col > .app-topbar,
+.app-shell--solo .app-col > .app-searchbar,
+.app-shell--solo .app-col > #breadcrumb-slot {
+  display: none;
+}
