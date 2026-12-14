@@ -288,6 +288,10 @@ async function render(): Promise<void> {
   const client = createApiClient(baseUrl);
   const authed = hasToken();
   if (authed) await loadActorNames(client);
+  // Studio pas encore connu : la vue attend la liste plutôt que de se peindre
+  // sans lui (« Aucun studio », droits d'un autre rôle) puis d'être repeinte.
+  if (authed && getActiveStudio() === null) await studiosLoaded;
+  if (!renderGuard.isCurrent(my)) return;
   const staging = document.createElement("main");
   // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
   // l'Accueil plutôt qu'un tableau de bord vide (#/projets garde l'état
@@ -634,10 +638,13 @@ function wirePalette(): void {
 
 let chooseStudioAfterLogin = false;
 
+/** Chargement en cours de la liste des studios (réussi ou non). */
+let studiosLoaded: Promise<void> = Promise.resolve();
+
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
   syncStudioSelector(document, { status: "loading" });
-  void listStudios(client as unknown as StudiosClient).then(
+  studiosLoaded = listStudios(client as unknown as StudiosClient).then(
     (result) => {
       setStudios(result.studios);
       if (chooseStudioAfterLogin && result.studios.length > 1 && parseRoute(location.hash).name === "dashboard") {
@@ -673,6 +680,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
     }
     if (target?.closest("#studio-retry") !== null) {
       mountStudioSelector(client);
+      void render(); // attend la nouvelle liste
       return;
     }
     const option = target?.closest<HTMLButtonElement>("[data-studio-id]");
