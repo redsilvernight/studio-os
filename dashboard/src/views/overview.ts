@@ -289,9 +289,10 @@ export function taskWorkingSinceHtml(task: Task, now: number = Date.now()): stri
     : task.claimed_by_machine_id
       ? machineLabel(task.claimed_by_machine_id)
       : null;
+  // Sans preneur, « depuis … » ne qualifierait personne : la durée est omise.
   const text =
     actor === null
-      ? `Personne pour l'instant${task.status === "blocked" ? " · bloquée" : ""}${suffix}`
+      ? `Personne pour l'instant${task.status === "blocked" ? " · bloquée" : ""}`
       : `${actor} y travaille${suffix}`;
   return `<span class="home-working-since">${esc(text)}</span>`;
 }
@@ -371,10 +372,10 @@ export function homePageHtml(data: HomeData, now: number = Date.now()): string {
     "",
     [
       ...(data.authed && data.canWrite !== false
-        ? [{ label: "+ Nouvelle tâche", id: "home-new-task", variant: "secondary" as const }]
+        ? [{ label: "+ Nouvelle tâche", id: "home-new-task", variant: "primary" as const }]
         : []),
       ...(data.authed && data.canCreateProject !== false
-        ? [{ label: "+ Nouveau projet", id: "home-new-project", variant: "primary" as const }]
+        ? [{ label: "+ Nouveau projet", id: "home-new-project", variant: "secondary" as const }]
         : []),
     ],
   );

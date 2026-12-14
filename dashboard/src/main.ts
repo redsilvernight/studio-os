@@ -50,7 +50,7 @@ import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
 import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
-import { setApiObserver } from "./apiEvents";
+import { API_WRITE_EVENT, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
 import { fetchIdentity, resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
@@ -533,13 +533,17 @@ function refreshReviewCount(authed: boolean): void {
   const paint = (count: number | null): void => {
     if (seq === reviewCountSeq) paintReviewCount(count); // une réponse tardive ne repeint pas un compte périmé
   };
-  void createApiClient(resolveApiUrl(apiBaseUrl()))
-    .GET("/api/v1/review-queue")
-    .then(
-      (result) => paint(result.response.ok ? ((result.data as { items?: unknown[] } | undefined)?.items?.length ?? null) : null),
-      () => paint(null),
-    );
+  // Même regroupement que l'Accueil et la page « À valider » : une proposition de plan et sa révision comptent pour un.
+  void Promise.all([createApiClient(resolveApiUrl(apiBaseUrl())).GET("/api/v1/review-queue"), import("./views/overview")])
+    .then(([result, { groupReviewItems }]) => {
+      const items = result.response.ok ? result.data?.items : undefined;
+      paint(items ? groupReviewItems(items).length : null);
+    })
+    .catch(() => paint(null));
 }
+
+// Approuver, refuser, valider un plan : le badge suit sans attendre la prochaine navigation.
+window.addEventListener(API_WRITE_EVENT, () => refreshReviewCount(getToken() !== null));
 
 function paintNavAndConnection(route: Route, authed: boolean): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
