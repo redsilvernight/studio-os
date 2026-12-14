@@ -985,3 +985,9 @@ button.app-studio-btn[aria-expanded="true"] .app-icon {
 .app-shell--solo .app-col > #breadcrumb-slot {
   display: none;
 }
+@media (max-width: 900px) {
+  /* Pas de barre d'onglets ici : la marge basse qui lui est réservée disparaît. */
+  .app-shell--solo .app-col > main {
+    padding-bottom: var(--ds-space-4);
+  }
+}
