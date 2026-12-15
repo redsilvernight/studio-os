@@ -285,7 +285,7 @@ describe("admissionPanel", () => {
     const { root } = await render(fakeClient({ GET }));
     const harness = root.querySelector<HTMLSelectElement>("[data-admission-harness]") as HTMLSelectElement;
     expect(harness.value).toBe("");
-    expect(harness.querySelector("option[value='']")?.textContent).toBe("Choisir un harnais");
+    expect(harness.querySelector("option[value='']")?.textContent).toBe("Choisir un assistant IA");
 
     await preview(root);
     expect((GET.mock.calls[0]?.[1] as { params: { query: Record<string, string> } }).params.query).toEqual({});

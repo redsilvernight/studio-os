@@ -155,7 +155,8 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
     const link = page.getByRole("link", { name: "Relire la révision 3" }).first();
     await expect(link).toHaveAttribute("href", `#/projets/${P1}/plan/${ROADMAP_ID}`);
     await link.click();
-    // ...and the reviewer lands on the pending proposal with its diff and the decision actions
+    // ...le bandeau « Examiner » (maquette P2) ouvre la proposition, son diff et les actions de décision
+    await page.getByRole("button", { name: "Examiner" }).click();
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await expect(page.getByText("Renommer l'étape 1")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approuver" })).toBeVisible();
@@ -172,6 +173,7 @@ test.describe("Roadmaps P10 - Dashboard release gate", () => {
 
   test("décision refusée par le serveur (base périmée) : erreur visible, proposition intacte", async ({ page }) => {
     await openRoadmap(page, { withProposal: true }, { role: "admin" });
+    await page.getByRole("button", { name: "Examiner" }).click();
     await expect(page.locator(".roadmap-proposal-review")).toBeVisible();
     await page.getByRole("button", { name: "Approuver" }).click();
     await expect(page.getByText("Décision refusée")).toBeVisible();

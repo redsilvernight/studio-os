@@ -355,7 +355,7 @@ async function checkC1(page: Page, scenario: Scenario, viewport: Viewport): Prom
     if (currentCount !== 1) {
       failures.push(`C1 échec ${where} : ${currentCount} étape(s) courante(s) (attendu 1) — sélecteur [data-current-step]`);
     } else {
-      const stepCount = await current.locator(".roadmap-step").count();
+      const stepCount = await current.locator(".roadmap-current-title").count();
       if (stepCount !== 1) failures.push(`C1 échec ${where} : ${stepCount} étape(s) dans la carte courante (attendu 1)`);
       if (!(await aboveFold(page, current))) failures.push(`C1 échec ${where} : étape courante hors ligne de flottaison`);
     }
