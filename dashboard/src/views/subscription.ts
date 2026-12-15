@@ -16,12 +16,13 @@
  * données conservées). L'onglet « Usage » montre les compteurs du plan
  * (`GET /studios/{id}/entitlements`), lisibles par tout membre.
  */
-import { dsBadge, dsModalHtml, dsProgress, dsTabsHtml, initDsTabs, dsStateHtml, closeDsDialog, focusDsErrorBox, openDsDialog } from "../ds/ds";
+import { dsBadge, dsModalHtml, dsStateHtml, closeDsDialog, focusDsErrorBox, openDsDialog } from "../ds/ds";
 import { formatNumber, formatVolume } from "../format";
 import { esc } from "../ui";
 import { getActiveStudio } from "../studioStore";
 import type { StudioRole } from "../studiosApi";
-import { settingsPageHeader } from "./settings";
+import { planLabel, settingsPageHeader } from "./settings";
+import "./subscription.css";
 import {
   BILLING_PRICES,
   billingErrorMessage,
@@ -93,33 +94,49 @@ export function usageHtml(entitlements: StudioEntitlements): string {
     const max = entitlements.limits.find((item) => item.key === key)?.max_value ?? null;
     const fmt = (value: number): string => (key === "storage_bytes" ? formatVolume(value) : formatNumber(value));
     const text = max === null ? `${fmt(counter.value)} · illimité` : `${fmt(counter.value)} sur ${fmt(max)}`;
-    return [`<li><strong>${esc(label)}</strong>${max === null ? `<span>${esc(text)}</span>` : dsProgress(counter.value, max, `${label} : ${text}`)}</li>`];
+    const bar =
+      max === null
+        ? ""
+        : `<progress value="${Math.min(Math.max(counter.value, 0), max <= 0 ? 100 : max)}" max="${max <= 0 ? 100 : max}" aria-label="${esc(`${label} : ${text}`)}"></progress>`;
+    return [`<li class="sub-usage-row"><strong>${esc(label)}</strong><span>${esc(text)}</span>${bar}</li>`];
   });
   return rows.length === 0
     ? `<p>Aucun compteur disponible pour le moment.</p>`
     : `<ul class="sub-usage">${rows.join("")}</ul>`;
 }
 
-function freeCard(): string {
-  return (
-    `<section class="app-card" aria-labelledby="sub-pro"><div class="app-card-text">` +
-    `<h2 id="sub-pro">Passer à Pro</h2>` +
-    `<p>100 Gio · 25 places · appareils illimités. Essai gratuit de 14 jours, sans engagement.</p>` +
-    `<fieldset class="ds-field"><legend>Facturation</legend>` +
-    `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle · ${esc(BILLING_PRICES.month)}</label> ` +
-    `<label><input type="radio" name="sub-interval" value="year"> Annuelle · ${esc(BILLING_PRICES.year)}</label></fieldset>` +
-    `<p>Le paiement se fait chez Stripe ; Studi'OS ne voit jamais votre carte.</p>` +
-    `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-upgrade">Passer à Pro</button></div></section>`
-  );
+function planCards(pro: boolean): string {
+  const price = `<p class="hint">Le paiement se fait chez Stripe ; Studi'OS ne voit jamais votre carte.</p>`;
+  const free =
+    `<section class="app-card sub-plan" aria-labelledby="sub-free"><div class="app-card-text">` +
+    `<h2 id="sub-free">Gratuit</h2><p class="sub-price">0 €</p>` +
+    `<p id="sub-free-limits">Limites du plan Gratuit : chargement…</p>` +
+    (pro ? "" : `<p>${dsBadge("Votre plan", "neutral")}</p>`) +
+    `</div></section>`;
+  const proCardHtml =
+    `<section class="app-card sub-plan" aria-labelledby="sub-pro"><div class="app-card-text">` +
+    `<h2 id="sub-pro">Pro</h2><p class="sub-price">${esc(BILLING_PRICES.month)}</p>` +
+    `<p>100 Gio · 25 places · appareils illimités · essai de 14 jours, sans engagement.</p>` +
+    (pro
+      ? `<p>${dsBadge("Votre plan", "info")}</p></div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-manage-btn">Gérer l'abonnement</button></div></section>`
+      : `<fieldset class="ds-field"><legend>Facturation</legend>` +
+        `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle · ${esc(BILLING_PRICES.month)}</label> ` +
+        `<label><input type="radio" name="sub-interval" value="year"> Annuelle · ${esc(BILLING_PRICES.year)}</label></fieldset>` +
+        `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-upgrade">Essayer Pro 14 jours</button></div></section>`);
+  return `<div class="sub-plans">${free}${proCardHtml}</div>${price}`;
 }
 
-function proCard(): string {
-  return (
-    `<section class="app-card" aria-labelledby="sub-manage"><div class="app-card-text">` +
-    `<h2 id="sub-manage">Gérer l'abonnement et les factures</h2>` +
-    `<p>« Gérer » ouvre le portail Stripe : moyen de paiement, factures, résiliation.</p>` +
-    `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-manage-btn">Gérer l'abonnement</button></div></section>`
-  );
+/** Limites du plan courant (valeurs du serveur, jamais recopiées ici). */
+function freeLimitsText(entitlements: StudioEntitlements): string {
+  const parts = [
+    ["storage_bytes", (n: number) => formatVolume(n)],
+    ["members", (n: number) => `${formatNumber(n)} places`],
+    ["machines", (n: number) => `${formatNumber(n)} appareils`],
+  ].flatMap(([key, fmt]) => {
+    const max = entitlements.limits.find((item) => item.key === key)?.max_value;
+    return max === undefined || max === null ? [] : [(fmt as (n: number) => string)(max)];
+  });
+  return parts.length === 0 ? "Limites du plan Gratuit non communiquées." : parts.join(" · ");
 }
 
 export function subscriptionHtml(
@@ -130,13 +147,15 @@ export function subscriptionHtml(
   const studio = getActiveStudio();
   const header = settingsPageHeader(
     initialTab === "usage" ? "Usage" : "Abonnement",
-    "Formule, facturation et consommation du studio actif.",
+    initialTab === "usage"
+      ? "Consommation du studio actif face aux limites de son plan."
+      : `Plan de «${getActiveStudio()?.name ?? "ce studio"}».`,
     initialTab === "usage" ? "usage" : "subscription",
   );
   const restricted =
     dsStateHtml("empty", {
       title: "Réservé au propriétaire",
-      message: `La gestion de l'abonnement${studio === null ? "" : ` de « ${studio.name} »`} est réservée au propriétaire du studio. Demandez-lui de modifier la formule. L'usage reste lisible par tous les membres.`,
+      message: `La gestion de l'abonnement${studio === null ? "" : ` de « ${studio.name} »`} est réservée au propriétaire du studio. Demandez-lui de modifier le plan. L'usage reste lisible par tous les membres.`,
       action: { label: "Retour à Aujourd'hui", href: "#/" },
     });
   const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
@@ -150,12 +169,12 @@ export function subscriptionHtml(
   const status = studio.status === "suspended" ? dsBadge("Suspendu", "danger") : dsBadge("Actif", "success");
   const current =
     `<section class="app-card" aria-labelledby="subscription-plan"><div class="app-card-text">` +
-    `<h2 id="subscription-plan">Studio ${esc(studio.name)}</h2>` +
-    `<p>Formule ${dsBadge(studio.plan, planTone(studio.plan))} · État ${status}</p>` +
+    `<h2 id="subscription-plan">Plan actuel</h2>` +
+    `<p>Plan ${dsBadge(planLabel(studio.plan), planTone(studio.plan))} · État ${status}</p>` +
     (studio.status === "suspended"
       ? `<p>Ce studio est suspendu : la lecture reste possible, les nouveaux envois sont refusés. Contactez le support pour régulariser.</p>`
       : "") +
-    `</div><div class="settings-actions"><a class="ds-btn" href="#/aide">Comprendre les formules</a></div></section>`;
+    `</div><div class="settings-actions"><a class="ds-btn" href="#/aide">Comprendre les plans</a></div></section>`;
   const modal = dsModalHtml({
     id: "sub-confirm",
     title: "Continuer vers Stripe",
@@ -165,18 +184,10 @@ export function subscriptionHtml(
       { label: "Continuer", id: "sub-confirm-ok", variant: "primary" },
     ],
   });
-  const plan = role !== "owner" ? restricted : current + (pro ? proCard() : freeCard());
+  const plan = role !== "owner" ? restricted : current + planCards(pro);
   return (
     `${header}<div id="sub-feedback">${returnNotice(checkoutReturn, pro)}</div><div id="sub-billing" role="status"></div>` +
-    dsTabsHtml(
-      "sub",
-      [
-        { id: "plan", label: "Abonnement", panel: plan },
-        { id: "usage", label: "Usage", panel: usage },
-      ],
-      initialTab,
-      "Abonnement et usage",
-    ) +
+    (initialTab === "usage" ? usage : plan) +
     (role === "owner" ? modal : "")
   );
 }
@@ -188,15 +199,18 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
   view.innerHTML = subscriptionHtml(role, checkoutReturn, initialTab);
   const studio = getActiveStudio();
   if (options === undefined || studio === null) return;
-  initDsTabs(view, "sub");
   const usage = view.querySelector<HTMLElement>("#sub-usage");
   // L'usage est lisible par tous les membres ; seule la facturation est réservée au propriétaire.
   getEntitlements(options.baseUrl, studio.id).then(
     (entitlements) => {
       if (usage !== null) usage.innerHTML = usageHtml(entitlements);
+      const freeLimits = view.querySelector<HTMLElement>("#sub-free-limits");
+      if (freeLimits !== null) freeLimits.textContent = freeLimitsText(entitlements);
     },
     (error: unknown) => {
       if (usage !== null) usage.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert">${esc(billingErrorMessage(error))}</div>`;
+      const freeLimits = view.querySelector<HTMLElement>("#sub-free-limits");
+      if (freeLimits !== null) freeLimits.textContent = "Limites du plan Gratuit indisponibles pour le moment.";
     },
   );
   if (role !== "owner") return;

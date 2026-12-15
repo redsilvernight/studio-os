@@ -239,6 +239,7 @@ const newCaptured = (): Captured => ({ idempotencyKeys: [], createdRuntimes: [],
 test.describe("UI-12 Configuration — Moteurs IA", () => {
   test("liste humaine FR : Moteur IA ≠ Agent ≠ Machine, ids secondaires, aucun secret", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
+    await page.addInitScript(() => window.localStorage.setItem("studio-os.ui-mode", "expert"));
     const captured = newCaptured();
     await login(page, "#/reglages/moteurs", captured);
     const view = page.locator("#view");

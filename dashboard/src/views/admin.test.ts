@@ -36,11 +36,11 @@ describe("adminOverviewHtml (P05-admin)", () => {
       ["Abonnement", "#/abonnement"],
       ["Usage", "#/reglages/usage"],
       ["Confidentialité", "#/reglages/confidentialite"],
-      ["Avancé", "#/reglages/avance/inspecteur"],
     ] as const) {
       expect(html).toContain(`href="${href}"`);
       expect(html).toContain(label);
     }
+    expect(html).not.toContain("#/reglages/avance/inspecteur"); // « Avancé » : mode Expert seulement
     expect(html).not.toContain("Familles");
     expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
     expect(html).not.toContain("Connecté");

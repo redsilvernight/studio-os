@@ -10,7 +10,8 @@
 import { dsPageHeader, type DsPageAction } from "../ds/ds";
 import { activeStudioRole } from "../studioStore";
 import { esc } from "../ui";
-import type { UiMode } from "../uiMode";
+import { loadUiMode, type UiMode } from "../uiMode";
+import "./settings.css";
 
 export type SettingsSection =
   | "overview"
@@ -39,10 +40,23 @@ export function canManageTeam(studioRole: string | null | undefined): boolean {
   return studioRole === "owner" || studioRole === "admin";
 }
 
-export function settingsTabs(studioRole: string | null | undefined): SettingsTab[] {
+/** Libellé français d'une formule : les codes du serveur (« free ») ne s'affichent jamais bruts. */
+export function planLabel(plan: string): string {
+  const folded = plan.trim().toLowerCase();
+  if (folded === "free") return "Gratuit";
+  if (folded === "pro") return "Pro";
+  return plan;
+}
+
+/** « Avancé » (inspecteur) est réservé au mode Expert, sauf sur sa propre page. */
+export function settingsTabs(
+  studioRole: string | null | undefined,
+  mode: UiMode = loadUiMode(),
+  active?: SettingsSection,
+): SettingsTab[] {
   const teamRestricted = canManageTeam(studioRole) ? undefined : "Administrateurs";
   const subscriptionRestricted = studioRole === "owner" ? undefined : "Propriétaire";
-  return [
+  const tabs: SettingsTab[] = [
     { id: "account", label: "Mon compte", href: "#/reglages/mon-compte" },
     { id: "team", label: "Équipe et accès", href: "#/reglages/equipe-acces", restricted: teamRestricted },
     { id: "machines", label: "Appareils", href: "#/reglages/appareils" },
@@ -53,12 +67,13 @@ export function settingsTabs(studioRole: string | null | undefined): SettingsTab
     { id: "privacy", label: "Confidentialité", href: "#/reglages/confidentialite" },
     { id: "advanced", label: "Avancé", href: "#/reglages/avance/inspecteur" },
   ];
+  return tabs.filter((tab) => tab.id !== "advanced" || mode === "expert" || active === "advanced");
 }
 
 /** Onglets de navigation : des liens, pas de faux onglets sans destination. */
 export function settingsTabsHtml(active: SettingsSection): string {
   const role = activeStudioRole();
-  const tabs = settingsTabs(role)
+  const tabs = settingsTabs(role, loadUiMode(), active)
     .map((tab) => {
       const current = tab.id === active;
       const restricted =
@@ -66,7 +81,11 @@ export function settingsTabsHtml(active: SettingsSection): string {
       return `<a class="tab${current ? " active" : ""}" href="${esc(tab.href)}"${current ? ' aria-current="page"' : ""}>${esc(tab.label)}${restricted}</a>`;
     })
     .join("");
-  return `<nav class="tabs" aria-label="Réglages">${tabs}</nav>`;
+  const head =
+    active === "overview"
+      ? ""
+      : `<div class="ds-page-header settings-head"><div class="grow"><p class="settings-head-title">Réglages</p><p>Votre compte, votre équipe et vos outils.</p></div></div>`;
+  return `${head}<nav class="tabs settings-tabs" aria-label="Réglages">${tabs}</nav>`;
 }
 
 /** En-tête de section Réglages : onglets puis titre et actions. */

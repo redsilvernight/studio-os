@@ -22,6 +22,9 @@ describe("subscription billing (N3)", () => {
     expect(html).toContain("90 € / an");
     expect(html).toContain("En attente de confirmation");
     expect(html).toContain("Gratuit");
+    expect(html).toContain("Votre plan");
+    expect(html).toContain("Essayer Pro 14 jours");
+    expect(html).toContain("Stripe");
     expect(html).toContain('role="dialog"');
   });
 
@@ -31,6 +34,13 @@ describe("subscription billing (N3)", () => {
     expect(html).toContain("Gérer l'abonnement");
     expect(html).not.toContain("En attente");
     expect(html).not.toContain("sub-upgrade");
+  });
+
+  it("affiche « Gratuit » pour le code serveur free", () => {
+    setStudios([studio("free")]);
+    const html = subscriptionHtml("owner", null);
+    expect(html).not.toContain("Formule free");
+    expect(html).not.toContain(">free<");
   });
 
   it("explains a cancelled checkout", () => {
@@ -113,6 +123,8 @@ describe("billing status and usage (S4b)", () => {
     });
     expect(html).toContain("2 sur 3");
     expect(html).toContain("4 · illimité");
+    expect(html.match(/Projets/g)?.length).toBe(2); // libellé + nom accessible de la barre, jamais deux lignes visibles
+    expect(html).not.toContain("Projets : 2 sur 3</span>");
   });
 
   it("renders the tabs, the notice and the usage from the API", async () => {
@@ -135,10 +147,20 @@ describe("billing status and usage (S4b)", () => {
     renderSubscription(view, "owner", { baseUrl: "", checkoutReturn: null });
     await flush();
     await flush();
-    expect(view.querySelectorAll('[role="tab"]').length).toBe(2);
+    expect(view.querySelectorAll('[role="tab"]').length).toBe(0);
     expect(view.querySelector("#sub-billing")?.textContent).toContain("Essai gratuit en cours");
-    expect(view.querySelector("#sub-usage")?.textContent).toContain("Appareils");
+    expect(view.querySelector("h1")?.textContent).toBe("Abonnement");
+    expect(view.textContent).toContain("Plan de «Atelier Phare».");
+    expect(view.textContent).not.toContain("Studio Atelier Phare");
     view.remove();
+    const usageView = document.createElement("div");
+    document.body.append(usageView);
+    renderSubscription(usageView, "owner", { baseUrl: "", checkoutReturn: null, initialTab: "usage" });
+    await flush();
+    await flush();
+    expect(usageView.querySelector("#sub-usage")?.textContent).toContain("Appareils");
+    expect(usageView.querySelectorAll('[role="tab"]').length).toBe(0);
+    usageView.remove();
   });
 });
 

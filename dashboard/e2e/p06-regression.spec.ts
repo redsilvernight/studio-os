@@ -91,8 +91,15 @@ for (const target of [...SIDEBAR_TARGETS, ...ADMIN_TARGETS]) {
   });
 }
 
-test("expert function « Inspecteur » reachable in ≤ 2 clicks from the simple navigation", async ({ page }) => {
+test("expert function « Inspecteur » reachable in ≤ 2 clicks in Expert mode", async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, "expert"), UI_MODE_KEY);
   await expectLegacyReachable(page, INSPECTOR_TARGET);
+});
+
+test("« Avancé » and the Inspecteur link are hidden from Réglages in Simple mode", async ({ page }) => {
+  await login(page, "#/reglages", newCaptured());
+  await expect(page.locator("html")).toHaveAttribute("data-ui-mode", "simple");
+  await expect(page.locator(`#view a[href="${INSPECTOR_TARGET.href}"]`)).toHaveCount(0);
 });
 
 test("Ctrl K palette lists the shell destinations and reaches expert pages via Réglages", async ({ page }) => {

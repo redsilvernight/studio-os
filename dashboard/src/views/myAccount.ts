@@ -15,7 +15,7 @@ import { getActiveStudio } from "../studioStore";
 import type { Studio } from "../studiosApi";
 import { SINGLE_STUDIO_FALLBACK, studioRoleLabel } from "../studiosApi";
 import { esc } from "../ui";
-import { settingsPageHeader } from "./settings";
+import { planLabel, settingsPageHeader } from "./settings";
 
 export interface MyAccountContext {
   client: StudioClient;
@@ -42,7 +42,7 @@ function studioCardHtml(studio: Studio | null): string {
   }
   return (
     `<section class="ds-card" aria-label="Studio actif"><h2>${esc(studio.name)}</h2>` +
-    `<p class="ds-list-sub">Votre rôle : <strong>${esc(studioRoleLabel(studio.role))}</strong> · Formule ${esc(studio.plan)}.</p>` +
+    `<p class="ds-list-sub">Votre rôle : <strong>${esc(studioRoleLabel(studio.role))}</strong> · Formule ${esc(planLabel(studio.plan))}.</p>` +
     `<p class="ds-list-sub">Votre rôle décide de ce que vous pouvez modifier ; le serveur le vérifie à chaque action.</p>` +
     `<div class="settings-actions"><a class="ds-btn" href="#/reglages/equipe-acces">Voir l'équipe et les accès</a></div></section>`
   );
