@@ -616,7 +616,6 @@ export function transfersEmptyHtml(): string {
     title: "Aucun fichier",
     message:
       "Envoyez un fichier à une personne ou à toute l'équipe : il apparaîtra ici, ainsi que ceux qu'on vous a envoyés.",
-    action: { label: "Envoyer un fichier", id: "transfers-empty-upload" },
   });
 }
 
@@ -693,7 +692,8 @@ export function storageCardHtml(consumption: TransferConsumption | null): string
     ? "Stockage du projet"
     : "Stockage du studio";
   const full = isQuotaFull(consumption);
-  const used = humanBytes(figures.used);
+  // Maquette E6 : « 0 Mio sur 2 Gio », jamais « 0 octets ».
+  const used = figures.used === 0 ? "0 Mio" : humanBytes(figures.used);
   const total = humanBytes(figures.total);
   return (
     `<section class="transfer-storage${full ? " is-full" : ""}" data-storage-quota aria-label="${esc(title)}">` +
@@ -854,30 +854,17 @@ export function quotaAvailabilityLine(consumption: TransferConsumption | null): 
 }
 
 /**
- * Envoi affiché sur la page elle-même (maquette « Atelier », de haut en bas) :
- * zone de dépôt avec quota, puis carte « Pour qui ? / Projet (facultatif) /
- * Conserver ». Les valeurs choisies ici sont reprises par l'envoi : ce
- * formulaire envoie réellement, comme la modale.
+ * Envoi affiché sur la page elle-même (maquette E6) : zone de dépôt puis
+ * « Destinataire » choisi par nom. Projet et conservation gardent leurs
+ * valeurs par défaut (aucun projet, temporaire) ; la modale les propose.
  */
 export function uploadPageBodyHtml(
-  projects: Project[],
+  _projects: Project[],
   consumption: TransferConsumption | null,
   directory: StudioDirectory,
   draft: UploadDraft | null,
 ): string {
   const full = isQuotaFull(consumption);
-  const projectOptions =
-    `<option value="">Aucun projet (fichiers du studio)</option>` +
-    projects
-      .map((project) => `<option value="${esc(project.id)}"${draft?.projectId === project.id ? " selected" : ""}>${esc(project.name)}</option>`)
-      .join("");
-  const projectControl =
-    projects.length === 0
-      ? `<p class="ds-list-sub">Aucun projet accessible n'a pu être chargé : le fichier sera déposé dans les fichiers du studio.</p>`
-      : dsField("page-transfer-project", "Projet (facultatif)", `<select class="ds-select" id="FIELD" name="project_id">${projectOptions}</select>`, "Lier le fichier à un projet ; le quota du projet s'applique alors.");
-  const categoryOptions = CATEGORY_OPTIONS.map(
-    (option) => `<option value="${option.value}"${draft?.category === option.value ? " selected" : ""}>${esc(option.label)}</option>`,
-  ).join("");
   const directoryNote =
     directory.unavailable === null
       ? ""
@@ -889,8 +876,8 @@ export function uploadPageBodyHtml(
   return (
     `<form data-upload data-upload-inline class="transfer-send-form" novalidate>` +
     `<div class="transfer-dropzone" data-dropzone>` +
-    `<p class="transfer-dropzone-title"><strong>Glissez un fichier ici</strong></p>` +
-    `<p class="ds-list-sub">ou <button class="ds-btn ds-btn--sm" type="button" data-choose-file>cliquez pour le choisir</button> · <span data-quota-line>${esc(quotaAvailabilityLine(consumption))}</span></p>` +
+    `<p class="transfer-dropzone-title"><strong>Déposez des fichiers ici</strong></p>` +
+    `<p class="ds-list-sub">ou <button class="ds-btn ds-btn--sm" type="button" data-choose-file>parcourir</button></p>` +
     `<input class="ds-sr-only" type="file" id="page-transfer-file" name="file" required aria-label="Choisir un fichier à envoyer" />` +
     `<p class="ds-list-sub" data-file-info role="status" aria-live="polite"></p>` +
     (draft === null ? "" : `<p class="ds-list-sub">${esc(fileHint)}</p>`) +
@@ -898,12 +885,10 @@ export function uploadPageBodyHtml(
     `<div class="transfer-send-card">` +
     dsField(
       "page-transfer-recipient",
-      "Pour qui ?",
+      "Destinataire",
       `<select class="ds-select" id="FIELD" name="recipient_user_id"${directory.members.length === 0 ? " disabled" : ""}>${recipientOptionsHtml(directory.members, draft?.recipientId ?? "")}</select>`,
-      "Toute l'équipe par défaut. Choisissez une personne par son nom.",
+      "Choisi par son nom, jamais par un identifiant.",
     ) +
-    projectControl +
-    dsField("page-transfer-category", "Conserver", `<select class="ds-select" id="FIELD" name="category">${categoryOptions}</select>`, "Temporaire : 7 jours. Version de test (Build) : 30 jours. Ressource et enregistrement brut : conservation manuelle.") +
     `</div>` +
     directoryNote +
     `<button class="ds-btn ds-btn--primary" hidden type="submit"${full ? " disabled" : ""}>Envoyer le fichier</button>` +
@@ -953,7 +938,7 @@ export function transfersPageHtml(data: TransfersPageData): string {
   const quotaFull = isQuotaFull(data.consumption);
   const header = dsPageHeader(
     "Fichiers",
-    "Envoyez un fichier à une personne ou à toute l'équipe, retrouvez ce qu'on vous a envoyé.",
+    "Ce que vous avez envoyé ou reçu.",
     [{ label: "Envoyer un fichier", id: "transfer-upload-open", variant: "primary", disabled: quotaFull }],
   );
   const degraded =
@@ -1312,7 +1297,7 @@ function bindDeleteTransfer(body: Element, root: HTMLElement, ctx: TransfersCont
 }
 
 function bindUploadOpen(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open, #transfers-empty-upload").forEach((button) => {
+  root.querySelectorAll<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open").forEach((button) => {
     button.addEventListener("click", () => openDsDialog(root, "transfer-upload", button));
   });
 }

@@ -181,11 +181,10 @@ test.describe("UI-10 page Fichiers", () => {
     await expect(view.locator(".transfer-storage")).toContainText("Stockage du studio");
     await expect(view.locator(".transfer-storage")).toContainText("5 Mio sur 10 Mio");
     await expect(view).toContainText("Glissez un fichier ici");
-    await expect(view).toContainText("cliquez pour le choisir");
-    await expect(view).toContainText("disponibles sur");
-    await expect(view.locator(".transfer-send-card")).toContainText("Pour qui ?");
-    await expect(view.locator(".transfer-send-card")).toContainText("Projet (facultatif)");
-    await expect(view.locator(".transfer-send-card")).toContainText("Conserver");
+    await expect(view).toContainText("parcourir");
+    await expect(view).toContainText("5 Mio disponibles");
+    await expect(view.locator(".transfer-send-card")).toContainText("Destinataire");
+    await expect(view).toContainText("Projet (facultatif)");
     // En cours sélectionné car non vide ; comptes visibles sur les onglets.
     await expect(view.locator('[data-ds-tab="ongoing"]')).toHaveAttribute("aria-selected", "true");
     await expect(view.locator('[data-ds-tab="ongoing"]')).toContainText("En cours · 1");
