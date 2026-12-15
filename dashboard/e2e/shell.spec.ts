@@ -211,3 +211,31 @@ test("the sidebar footer follows a network cut and the server coming back", asyn
   await page.context().setOffline(false);
   await expect(footer).toContainText("Tout est synchronisé");
 });
+
+test("le retour en ligne reçu pendant une sonde en cours n'est pas perdu", async ({ page }) => {
+  // Chaque sonde note l'état réseau à son arrivée, attend qu'on la libère, puis répond selon cet état.
+  const held: Array<() => void> = [];
+  let hold = false;
+  await page.route("**/healthz", async (route) => {
+    const online = await page.evaluate(() => navigator.onLine);
+    if (hold) await new Promise<void>((resolve) => held.push(resolve));
+    await (online ? route.fulfill({ status: 200, json: {} }) : route.abort("internetdisconnected"));
+  });
+  await login(page, "#/taches");
+  const footer = page.locator(".app-sidebar #connection-status");
+  await expect(footer).toContainText("Tout est synchronisé");
+
+  // Aucun appel API n'aboutit : seul l'événement `online` peut annoncer le retour.
+  await page.route("**/api/**", () => new Promise<void>(() => undefined));
+  hold = true;
+  await page.context().setOffline(true);
+  await expect.poll(() => held.length).toBe(1); // la sonde « hors ligne » est en vol
+  await page.context().setOffline(false); // `online` arrive pendant cette sonde
+  held.splice(0).forEach((release) => release()); // la sonde périmée conclut « injoignable »
+  await expect(footer).toContainText("Serveur injoignable");
+  // Avec la sonde de rattrapage, une seconde sonde part (retenue ici). Sans elle, le pied reste bloqué.
+  await expect.poll(() => held.length, { timeout: 1500 }).toBe(1);
+  hold = false;
+  held.splice(0).forEach((release) => release());
+  await expect(footer).toContainText("Tout est synchronisé");
+});

@@ -224,7 +224,7 @@ async function renderRoute(
       (await load(() => import("./views/help"))).renderHelp(staging);
       break;
     case "studios":
-      await (await load(() => import("./views/studioPicker"))).renderStudioPicker(staging, { baseUrl, authed }, route.create === true);
+      (await load(() => import("./views/studioPicker"))).renderStudioPicker(staging, { baseUrl, authed }, route.create === true);
       break;
     case "studioInvitations":
       await (await load(() => import("./views/studioInvitations"))).renderStudioInvitations(staging, { client, baseUrl, authed });
@@ -287,10 +287,12 @@ async function render(): Promise<void> {
   const baseUrl = resolveApiUrl(apiBaseUrl());
   const client = createApiClient(baseUrl);
   const authed = hasToken();
-  if (authed) await loadActorNames(client);
+  // Le choix de studio n'attend rien : son squelette doit apparaître tout de suite.
+  const needsContext = authed && route.name !== "studios";
+  if (needsContext) await loadActorNames(client);
   // Studio pas encore connu : la vue attend la liste plutôt que de se peindre
   // sans lui (« Aucun studio », droits d'un autre rôle) puis d'être repeinte.
-  if (authed && getActiveStudio() === null) await studiosLoaded;
+  if (needsContext && getActiveStudio() === null) await studiosLoaded;
   if (!renderGuard.isCurrent(my)) return;
   const staging = document.createElement("main");
   // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
@@ -592,13 +594,24 @@ async function probeWebServer(baseUrl: string, authed: boolean, quiet = false): 
 }
 
 let rechecking = false;
+/** Dernier état observé pendant une sonde : le test d'égalité tranche à la fin, pas de sonde inutile. */
+let recheckPending: boolean | null = null;
 
 /** Un appel API ou le navigateur contredit l'indicateur (coupure, retour) : la sonde tranche. */
 function recheckWebServer(observed: boolean): void {
-  if (rechecking || webReachable === null || webReachable === observed) return;
+  if (webReachable === null) return;
+  // Événement reçu pendant une sonde : la sonde en cours peut dater d'avant, on le rejoue après.
+  if (rechecking) {
+    recheckPending = observed;
+    return;
+  }
+  if (webReachable === observed) return;
   rechecking = true;
   void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken(), true).finally(() => {
     rechecking = false;
+    const pending = recheckPending;
+    recheckPending = null;
+    if (pending !== null) recheckWebServer(pending);
   });
 }
 
@@ -610,14 +623,14 @@ function setStudioMenu(open: boolean, focusFirst = false): void {
   button.setAttribute("aria-expanded", open ? "true" : "false");
   if (open) {
     menu.hidden = false;
-    if (focusFirst) menu.querySelector<HTMLButtonElement>("[role='menuitemradio']")?.focus();
+    if (focusFirst) studioOptions()[0]?.focus();
   } else {
     menu.hidden = true;
   }
 }
 
-function studioOptions(): HTMLButtonElement[] {
-  return [...document.querySelectorAll<HTMLButtonElement>("#studio-menu [role='menuitemradio']")];
+function studioOptions(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("#studio-menu [role^='menuitem']")];
 }
 
 function focusStudioOption(current: Element | null, delta: number): void {
@@ -655,7 +668,8 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
         location.hash = "#/studios";
       }
       chooseStudioAfterLogin = false;
-      if (followActiveStudio()) void render();
+      // Le choix de studio ne dépend pas du studio actif : ne pas effacer la saisie en cours.
+      if (followActiveStudio() && parseRoute(location.hash).name !== "studios") void render();
       const active = getActiveStudio();
       if (active === null) {
         syncStudioSelector(document, { status: "error" });
@@ -685,6 +699,10 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
     if (target?.closest("#studio-retry") !== null) {
       mountStudioSelector(client);
       void render(); // attend la nouvelle liste
+      return;
+    }
+    if (target?.closest("a[role='menuitem']") !== null) {
+      setStudioMenu(false);
       return;
     }
     const option = target?.closest<HTMLButtonElement>("[data-studio-id]");
@@ -825,6 +843,8 @@ function mountShell(): void {
     forgetStudioChoice();
     syncRealtimeConnection();
     getDesktopShell()?.monitor.clearAuthExpired();
+    // La reconnexion repart de l'accueil, où le choix du studio est reproposé (fiche N1).
+    history.replaceState(null, "", "#/");
     mountLogin();
   });
 

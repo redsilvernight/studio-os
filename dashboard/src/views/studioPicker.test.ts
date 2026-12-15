@@ -121,6 +121,19 @@ describe("N1 · état « créer »", () => {
 
 });
 
+describe("N1 · limite et plan", () => {
+  it("se passe du plan quand il est inconnu", () => {
+    const html = studioCreateFormHtml({ limit: { used: 2, total: 2 } });
+    expect(html).toContain("Limite atteinte : 2 studios sur 2</strong>");
+  });
+
+  it("ne propose pas Pro à un compte déjà Pro", () => {
+    const html = studioCreateFormHtml({ limit: { planLabel: "Pro" } });
+    expect(html).not.toContain("passez à Pro");
+    expect(html).toContain("archivez un studio inutilisé");
+  });
+});
+
 describe("N1 · états vide, chargement et erreur", () => {
   it("explique l'absence de studio et propose une issue", () => {
     const html = studioPickerEmptyHtml();

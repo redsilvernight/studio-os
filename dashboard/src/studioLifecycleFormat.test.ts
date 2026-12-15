@@ -14,6 +14,7 @@ import {
   studioPlanLabel,
   studioRoleLabel,
   studioSeatLimit,
+  studioSlugPreview,
   studioSlugify,
   validateInviteEmail,
   validateStudioName,
@@ -59,9 +60,15 @@ describe("validation du nom de studio", () => {
     expect(STUDIO_NAME_INVALID_MESSAGE).toContain("lettres, chiffres, espaces et tirets");
   });
 
-  it("refuse un nom sans contenu exploitable", () => {
-    expect(validateStudioName("   ")).toBe(STUDIO_NAME_INVALID_MESSAGE);
-    expect(validateStudioName("---")).toBe(STUDIO_NAME_INVALID_MESSAGE);
+  it("demande un nom quand il est vide", () => {
+    expect(validateStudioName("   ")).toBe("Saisissez un nom de studio.");
+  });
+
+  it("accepte les noms non latins, comme le serveur, avec l'adresse de repli", () => {
+    expect(validateStudioName("スタジオ")).toBeNull();
+    expect(studioSlugPreview("スタジオ")).toBe("studio");
+    expect(studioSlugPreview("Atelier Phare")).toBe("atelier-phare");
+    expect(studioSlugPreview("")).toBe("");
   });
 });
 

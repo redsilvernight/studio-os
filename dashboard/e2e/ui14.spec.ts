@@ -431,6 +431,9 @@ test.describe("UI-14 clavier et focus", () => {
     await login(page, "#/taches");
     await page.locator(".ds-skip-link").focus();
     const stops: string[] = [];
+    // Premier arrêt : le sélecteur de studio, menu même avec un seul studio.
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#studio-button")).toBeFocused();
     for (let i = 0; i < 5; i += 1) {
       await page.keyboard.press("Tab");
       stops.push(await activeId(page));
