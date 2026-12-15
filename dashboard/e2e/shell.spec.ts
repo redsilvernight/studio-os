@@ -231,8 +231,11 @@ test("le retour en ligne reçu pendant une sonde en cours n'est pas perdu", asyn
   await page.context().setOffline(true);
   await expect.poll(() => held.length).toBe(1); // la sonde « hors ligne » est en vol
   await page.context().setOffline(false); // `online` arrive pendant cette sonde
-  hold = false;
   held.splice(0).forEach((release) => release()); // la sonde périmée conclut « injoignable »
-  // Court exprès : sans la sonde de rattrapage, un autre chemin ne rétablit le pied qu'après plusieurs secondes.
-  await expect(footer).toContainText("Tout est synchronisé", { timeout: 1500 });
+  await expect(footer).toContainText("Serveur injoignable");
+  // Avec la sonde de rattrapage, une seconde sonde part (retenue ici). Sans elle, le pied reste bloqué.
+  await expect.poll(() => held.length, { timeout: 1500 }).toBe(1);
+  hold = false;
+  held.splice(0).forEach((release) => release());
+  await expect(footer).toContainText("Tout est synchronisé");
 });
