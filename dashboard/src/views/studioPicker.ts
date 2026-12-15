@@ -25,6 +25,7 @@ import {
 } from "../studioLifecycleFormat";
 import { setActiveStudioId } from "../studioContext";
 import { loadUiMode } from "../uiMode";
+import brandLogoUrl from "../assets/studio-os-logo.png";
 import "./studioLifecycle.css";
 
 export interface StudioPickerContext {
@@ -42,7 +43,12 @@ export interface StudioLimitInfo {
 export const STUDIO_PICKER_RETRY_ID = "studio-picker-retry";
 
 function soloCard(inner: string): string {
-  return `<div class="studio-solo"><section class="ds-card studio-solo-card" aria-label="Mes studios">${inner}</section></div>`;
+  const logo = `<div class="studio-solo-logo"><img src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span>Studi'OS</span></div>`;
+  // Sans barre latérale (fiche N1), ce lien reste la sortie vers le compte et la déconnexion.
+  return (
+    `<div class="studio-solo studio-solo--picker"><section class="ds-card studio-solo-card" aria-label="Mes studios">${logo}${inner}</section>` +
+    `<a class="ds-btn ds-btn--ghost" href="#/reglages/mon-compte">Mon compte</a></div>`
+  );
 }
 
 function studioRowHtml(studio: StudioSummary): string {
@@ -121,7 +127,8 @@ export function studioCreateFormHtml(
   const slug = studioSlugify(initialName);
   const actions =
     limit !== null
-      ? `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit disabled aria-disabled="true">Créer le studio</button></div>`
+      ? `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit disabled aria-disabled="true">Créer le studio</button>` +
+        `<button type="button" class="ds-btn ds-btn--ghost" data-studio-cancel>Retour à mes studios</button></div>`
       : `<div class="studio-actions"><button type="submit" class="ds-btn ds-btn--primary" data-studio-submit>Créer le studio</button>` +
         `<button type="button" class="ds-btn ds-btn--ghost" data-studio-cancel>Annuler</button></div>`;
   return soloCard(

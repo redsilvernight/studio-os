@@ -322,6 +322,11 @@ function paletteHtml(): string {
   );
 }
 
+/** Écrans « carte seule » : la coque (barre latérale, onglets, recherche, fil) est masquée. */
+function isSoloRoute(route: Route): boolean {
+  return route.name === "studios";
+}
+
 /**
  * Coquille complète. `authed` pilote le bloc compte (jamais de contenu
  * inventé : état jeton + déconnexion = mécanisme existant relocalisé).
@@ -345,7 +350,7 @@ export function shellHtml(
       ? `<div class="app-tokenrow"><label class="ds-sr-only" for="token-input">Code d'appareil</label><input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Code d'appareil (mémoire seule)" /><button class="app-tokenbtn" type="button" id="token-set">Connecter</button></div>`
       : `<div class="app-tokenrow"><button class="app-tokenbtn" type="button" id="shell-login">Se connecter</button></div>`;
   return `<a class="ds-skip-link" href="#view">Aller au contenu</a>
-<div class="app-shell">
+<div class="app-shell${isSoloRoute(route) ? " app-shell--solo" : ""}">
   <div class="app-scrim" id="app-scrim" hidden></div>
   <aside class="app-sidebar" id="app-sidebar">
     <div class="app-brand"><img class="app-brand-mark" src="${esc(brandLogoUrl)}" alt="" aria-hidden="true" width="36" height="36"><span class="app-brand-name">Studi'OS</span><button class="app-iconbtn" type="button" id="nav-close" aria-label="Fermer la navigation">${icon("close")}</button></div>
@@ -390,6 +395,7 @@ export function syncNav(
   plan = "Gratuit",
 ): void {
   const items = shellNavGroups(route, desktop, mode, role, plan).flatMap((group) => group.items);
+  root.querySelector(".app-shell")?.classList.toggle("app-shell--solo", isSoloRoute(route));
   syncSubscriptionLink(root, items.find((item) => item.href === "#/abonnement"));
   const targets = new Map(items.map((item) => [item.href, item.active]));
   const links = root.querySelectorAll<HTMLAnchorElement>(".app-sidebar a.app-navlink, .app-tabbar a.app-tablink");

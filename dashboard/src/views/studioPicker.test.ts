@@ -38,6 +38,12 @@ describe("route N1", () => {
 });
 
 describe("N1 · état « choisir »", () => {
+  it("porte le logo et garde un accès au compte, la coque étant masquée", () => {
+    const html = studioChoiceHtml([studio()]);
+    expect(html).toContain("studio-solo-logo");
+    expect(html).toContain('href="#/reglages/mon-compte"');
+  });
+
   it("annonce le nombre de studios et le rôle en toutes lettres", () => {
     const html = studioChoiceHtml([
       studio(),
@@ -103,6 +109,8 @@ describe("N1 · état « créer »", () => {
     expect(html).toContain("Voir l'abonnement");
     expect(html).toContain("Archiver un studio");
     expect(html).toContain("disabled aria-disabled=\"true\"");
+    expect(html).toContain("data-studio-cancel");
+    expect(html).toContain("Retour à mes studios");
   });
 
   it("n'affiche pas « 0 studios sur 0 » quand le serveur ne donne pas les compteurs", () => {

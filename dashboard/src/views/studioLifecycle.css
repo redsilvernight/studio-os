@@ -70,3 +70,18 @@
   gap: var(--ds-space-4);
   margin: var(--ds-space-4) 0 0;
 }
+
+/* Fiche N1 : logo en tête de carte, « Mon compte » sous la carte. */
+.studio-solo--picker {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.studio-solo-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding-bottom: var(--ds-space-3);
+  font-weight: 700;
+}

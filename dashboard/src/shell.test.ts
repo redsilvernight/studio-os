@@ -432,3 +432,15 @@ describe("entrée Abonnement : suit le rôle réel du studio actif (E1)", () => 
     expect(sidebarLink()).toBeNull();
   });
 });
+
+describe("N1 · coque masquée", () => {
+  it("masque la coque sur le choix et la création de studio, et la rétablit ailleurs", () => {
+    document.body.innerHTML = shellHtml(parseRoute("#/studios/create"), true);
+    const shell = document.querySelector(".app-shell");
+    expect(shell?.classList.contains("app-shell--solo")).toBe(true);
+    syncNav(parseRoute("#/"), document);
+    expect(shell?.classList.contains("app-shell--solo")).toBe(false);
+    syncNav(parseRoute("#/studios"), document);
+    expect(shell?.classList.contains("app-shell--solo")).toBe(true);
+  });
+});
