@@ -594,13 +594,24 @@ async function probeWebServer(baseUrl: string, authed: boolean, quiet = false): 
 }
 
 let rechecking = false;
+let recheckPending = false;
 
 /** Un appel API ou le navigateur contredit l'indicateur (coupure, retour) : la sonde tranche. */
 function recheckWebServer(observed: boolean): void {
-  if (rechecking || webReachable === null || webReachable === observed) return;
+  if (webReachable === null) return;
+  // Événement reçu pendant une sonde : la sonde en cours peut dater d'avant, on en refait une après.
+  if (rechecking) {
+    recheckPending = true;
+    return;
+  }
+  if (webReachable === observed) return;
   rechecking = true;
   void probeWebServer(resolveApiUrl(apiBaseUrl()), hasToken(), true).finally(() => {
     rechecking = false;
+    if (recheckPending) {
+      recheckPending = false;
+      recheckWebServer(navigator.onLine);
+    }
   });
 }
 
