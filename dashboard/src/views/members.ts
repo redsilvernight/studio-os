@@ -21,9 +21,9 @@ import {
   type DirectoryUser,
   type ProjectMember,
 } from "../membersApi";
-import { describeError, esc, fmtTime } from "../ui";
+import { describeError, esc } from "../ui";
 import { FALLBACK_LABEL } from "../language";
-import { sfx } from "../format";
+import { formatDateTime, formatRelative } from "../format";
 
 export interface MembersContext {
   client: StudioClient;
@@ -48,7 +48,7 @@ function userCell(name: string | null | undefined, email: string | null | undefi
 }
 
 function grantedByCell(grantedBy: string | null | undefined, members: ProjectMember[]): string {
-  if (!grantedBy) return `<span class="ds-list-sub">système (migration)</span>`;
+  if (!grantedBy) return `<span class="ds-list-sub">Ajouté automatiquement</span>`;
   const known = members.find((m) => m.user_id === grantedBy);
   return known !== undefined ? esc(memberLabel(known)) : esc(FALLBACK_LABEL.user);
 }
@@ -64,7 +64,7 @@ function rowsHtml(members: ProjectMember[], selfId: string | null): string {
       (m) =>
         `<tr><td>${userCell(m.user_display_name, m.user_email, m.user_id)}</td>` +
         `<td>${grantedByCell(m.granted_by_user_id, members)}</td>` +
-        `<td>${esc(fmtTime(m.created_at))}</td>` +
+        `<td><time datetime="${esc(m.created_at)}" title="${esc(formatDateTime(m.created_at))}">${esc(formatRelative(m.created_at, Date.now()) ?? formatDateTime(m.created_at))}</time></td>` +
         `<td class="actions">${revokeCell(m, selfId)}</td></tr>`,
     )
     .join("");
@@ -106,14 +106,14 @@ export function candidatesHtml(
 }
 
 function panelHtml(subtitle: string, body: string): string {
-  return `<section class="ds-panel" aria-label="Membres"><header><h2>Membres</h2><span class="ds-list-sub">${esc(subtitle)}</span></header><div class="body">${body}</div></section>`;
+  return `<section class="ds-panel" aria-label="Personnes"><header><h2>Personnes</h2><span class="ds-list-sub">${esc(subtitle)}</span></header><div class="body">${body}</div></section>`;
 }
 
 /** Non-admin (ou déconnecté) : note explicite, aucun appel voué au 403. */
 export function membersRestrictedHtml(): string {
   return panelHtml(
     "",
-    `<p class="ds-list-sub" role="note">La gestion des membres est réservée au rôle admin. Demandez à un administrateur de vous accorder ou retirer l'accès.</p>`,
+    `<p class="ds-list-sub" role="note">Seuls les administrateurs du studio gèrent les personnes de ce projet. Pour ajouter ou retirer quelqu'un, demandez à un administrateur.</p>`,
   );
 }
 
@@ -121,10 +121,10 @@ export function membersPanelHtml(members: ProjectMember[], selfId: string | null
   const table =
     members.length === 0
       ? dsEmptyState("Aucun membre", "Personne n'a encore accès à ce projet, hormis les administrateurs.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Membres du projet</caption><thead><tr><th scope="col">Utilisateur</th><th scope="col">Accordé par</th><th scope="col">Depuis</th><th scope="col">Actions</th></tr></thead><tbody>${rowsHtml(members, selfId)}</tbody></table></div>`;
+      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Personnes du projet</caption><thead><tr><th scope="col">Personne</th><th scope="col">Ajouté par</th><th scope="col">Depuis</th><th scope="col">Actions</th></tr></thead><tbody>${rowsHtml(members, selfId)}</tbody></table></div>`;
   return panelHtml(
-    `${members.length} membre${sfx(members.length)} · les administrateurs accèdent à tous les projets`,
-    `${table}<div class="members-grant">${dsSectionHeader("Ajouter un membre")}${searchFormHtml()}</div>` +
+    `${members.length} personne${members.length > 1 ? "s" : ""} · les administrateurs accèdent à tous les projets`,
+    `${table}<div class="members-grant">${dsSectionHeader("Ajouter quelqu'un")}${searchFormHtml()}</div>` +
       `<div data-msg class="ds-list-sub" role="status"></div>`,
   );
 }

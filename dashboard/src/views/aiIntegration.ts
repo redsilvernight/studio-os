@@ -1,11 +1,14 @@
 /**
- * Intégration IA du projet — onglet du workspace (sous « Plus »).
+ * Agents et appareils du projet — second volet de l'onglet Équipe (fiche 28),
+ * aussi servi par l'ancienne adresse « Intégration IA » (Expert).
  *
  * Lit GET /api/v1/projects/{id}/ai-integration et n'affiche, par poste, que ce
  * que le poste a lui-même rapporté (verdict, dernier rapport, outils détectés).
  * Le détail des agents vit dans la page Agents, pas ici. Le daemon local
  * resynchronise le bundle IA du dépôt à chaque lancement de tâche : aucune
- * action manuelle n'est proposée, la page ne fait que constater.
+ * action manuelle n'est proposée, la page ne fait que constater. Verdict grand
+ * public en deux états (Prêt / À mettre à jour) ; le verdict détaillé reste
+ * lisible sous « Voir comment ».
  */
 import type { StudioClient } from "../api";
 import {
@@ -17,8 +20,8 @@ import {
 } from "../aiIntegrationApi";
 import { dsBadge, dsEmptyState, dsSkeleton } from "../ds/ds";
 import { activityLabelFr } from "../machinesApi";
-import { describeError, esc, fmtTime } from "../ui";
-import { sfx } from "../format";
+import { describeError, esc } from "../ui";
+import { formatRelative, sfx } from "../format";
 import { UI_LABEL } from "../language";
 
 export interface AiIntegrationContext {
@@ -79,6 +82,9 @@ export function machineVerdict(machine: ReportedMachineIntegration): MachineVerd
   };
 }
 
+/** « Prêt » seulement si l'appareil a lui-même rapporté une configuration à jour. */
+const isReady = (machine: ReportedMachineIntegration): boolean => machineVerdict(machine).label === "À jour";
+
 /** Configuration attendue par le projet, en une ligne (le détail vit dans Agents). */
 export function desiredHtml(
   desired: DesiredIntegration | null | undefined,
@@ -108,23 +114,30 @@ function harnessChipHtml(harness: HarnessReport): string {
   return dsBadge(TOOL_NAMES[harness.harness_id] ?? harness.harness_id, harness.configured ? "success" : "neutral");
 }
 
-/** Un poste : verdict, dernier rapport, outils détectés et, si besoin, la commande. */
-export function machineItemHtml(machine: ReportedMachineIntegration): string {
+/** Un appareil : « Prêt » ou « À mettre à jour » avec « Voir comment », outils détectés, dernier signe de vie. */
+export function machineItemHtml(machine: ReportedMachineIntegration, now: number = Date.now()): string {
   const verdict = machineVerdict(machine);
   const presence = activityLabelFr(machine.status, "canonical");
-  const reported =
-    machine.reported_at !== null && machine.reported_at !== undefined
-      ? `Dernier rapport le ${fmtTime(machine.reported_at)}.`
-      : "Aucun rapport.";
+  const lastSeen = formatRelative(machine.reported_at, now);
+  const reported = lastSeen === null ? "Aucun signe de vie pour ce projet." : `Dernier signe de vie : ${lastSeen}.`;
   const tools = (machine.harnesses ?? []).map(harnessChipHtml).join(" ");
+  const ready = isReady(machine);
+  const how = !ready
+    ? `<details class="ai-how"><summary>Voir comment</summary><p class="ds-list-sub">${esc(verdict.hint)} ` +
+      (machine.bootstrap?.in_sync === false
+        ? "Elle se met à jour au prochain lancement d'une tâche sur cet appareil."
+        : "Ouvrez le projet depuis l'application Studi'OS sur cet appareil, puis lancez une tâche.") +
+      ` <span>Détail : ${esc(verdict.label)}.</span></p></details>`
+    : "";
   return (
     `<li class="ai-machine" data-machine="${esc(machine.machine_id)}">` +
     `<div class="ai-machine-head"><div class="grow">` +
     `<div class="ds-list-title">${esc(machine.display_name)}</div>` +
-    `<div class="ds-list-sub">${esc(verdict.hint)} ${esc(reported)}</div></div>` +
-    `${dsBadge(presence.label, presence.tone)} ${dsBadge(verdict.label, verdict.tone)}` +
+    `<div class="ds-list-sub">${esc(reported)}</div></div>` +
+    `${dsBadge(presence.label, presence.tone)} ${dsBadge(ready ? "Prêt" : "À mettre à jour", ready ? "success" : "warning")}` +
     `</div>` +
-    (tools === "" ? "" : `<div class="ai-machine-tools"><span class="ds-list-sub">Outils détectés</span> ${tools}</div>`) +
+    (tools === "" ? "" : `<div class="ai-machine-tools"><span class="ds-list-sub">Outils IA détectés</span> ${tools}</div>`) +
+    how +
     `</li>`
   );
 }
@@ -132,11 +145,11 @@ export function machineItemHtml(machine: ReportedMachineIntegration): string {
 /** Corps de l'onglet : le résumé, puis un poste par ligne. */
 export function aiIntegrationHtml(status: AiIntegrationStatus): string {
   const machines = status.machines ?? [];
-  const upToDate = machines.filter((m) => machineVerdict(m).label === "À jour").length;
+  const ready = machines.filter(isReady).length;
   const summary =
     machines.length === 0
       ? ""
-      : `<p class="ai-summary"><strong>${upToDate} appareil${sfx(upToDate)} sur ${machines.length}</strong> à jour.</p>`;
+      : `<p class="ai-summary"><strong>${ready} appareil${sfx(ready)} sur ${machines.length}</strong> ${ready > 1 ? "sont prêts" : "est prêt"}.</p>`;
   const body =
     machines.length === 0
       ? dsEmptyState(
@@ -153,7 +166,7 @@ export function aiIntegrationHtml(status: AiIntegrationStatus): string {
 
 function panelHtml(body: string): string {
   return (
-    `<section class="ds-panel" aria-label="Intégration IA"><header><h2>Intégration IA</h2></header>` +
+    `<section class="ds-panel" aria-label="Agents et appareils"><header><h2>Agents et appareils</h2></header>` +
     `<div class="body">${body}</div></section>`
   );
 }
@@ -177,7 +190,7 @@ export async function renderAiIntegrationInto(root: HTMLElement, ctx: AiIntegrat
     bind(root, ctx);
   } catch (error) {
     root.innerHTML = panelHtml(
-      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Intégration IA indisponible.</strong> ${esc(describeError(error))}</div>`,
+      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Agents et appareils indisponibles.</strong> ${esc(describeError(error))}</div>`,
     );
   }
 }

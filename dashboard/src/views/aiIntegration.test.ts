@@ -82,7 +82,8 @@ describe("machineItemHtml", () => {
       }),
     );
     expect(html).toContain("En ligne");
-    expect(html).toContain("À jour");
+    expect(html).toContain("Prêt");
+    expect(html).not.toContain("Voir comment");
     expect(html).toContain("Claude Code");
     expect(html).not.toContain("claude-code");
     expect(html).not.toContain("OpenCode");
@@ -92,7 +93,9 @@ describe("machineItemHtml", () => {
   it("appareil hors ligne au rapport ancien : constat seul, aucune action manuelle", () => {
     const html = machineItemHtml(machine({ status: "offline", freshness: "stale" }));
     expect(html).toContain("Jamais vu");
-    expect(html).toContain("Rapport ancien");
+    expect(html).toContain("À mettre à jour");
+    expect(html).toContain("Voir comment");
+    expect(html).toContain("Détail : Rapport ancien");
     expect(html).not.toContain("data-resync");
     expect(html).not.toContain("studio-client");
     expect(html).not.toContain("<button");
@@ -100,9 +103,9 @@ describe("machineItemHtml", () => {
 
   it("jamais rapporté : « Aucun rapport » et pas d'outil affiché", () => {
     const html = machineItemHtml(machine({ freshness: "never_reported", reported_at: null, project_registered: null }));
-    expect(html).toContain("Pas encore configuré");
-    expect(html).toContain("Aucun rapport.");
-    expect(html).not.toContain("Outils détectés");
+    expect(html).toContain("Détail : Pas encore configuré");
+    expect(html).toContain("Aucun signe de vie");
+    expect(html).not.toContain("Outils IA détectés");
   });
 
   it("n'expose plus le jargon technique", () => {
@@ -120,7 +123,7 @@ describe("aiIntegrationHtml", () => {
       machines: [machine({ bootstrap: inSync(true) }), machine({ machine_id: "x", display_name: "pc-2" })],
     };
     const html = aiIntegrationHtml(status);
-    expect(html).toContain("1 appareil sur 2");
+    expect(html).toContain("1 appareil sur 2</strong> est prêt");
     expect(html).toContain("1 agent ");
     expect(html).toContain("flo-laptop");
     expect(html).toContain("pc-2");

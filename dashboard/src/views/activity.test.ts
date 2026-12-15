@@ -20,6 +20,7 @@ import {
   renderActivityInto,
   resetActivityViewState,
   utcDayWindow,
+  whenLabel,
   withoutStudioActivation,
 } from "./activity";
 import type { StudioClient } from "../api";
@@ -213,13 +214,14 @@ describe("timelineEventContext", () => {
 
 describe("timelineEventActor", () => {
   it("nomme l'acteur et la machine sans identifiant", () => {
-    expect(timelineEventActor(event({}))).toContain("utilisateur Un membre de l'équipe");
+    expect(timelineEventActor(event({}))).toBe("Un membre de l'équipe");
+    expect(timelineEventActor(event({ machine_id: "99999999-0000-1111-2222-333333333333" }))).not.toContain("machine");
     expect(
       timelineEventActor(
         event({ actor_type: "agent", machine_id: "99999999-0000-1111-2222-333333333333" } as Record<string, unknown>),
       ),
-    ).toBe("agent Agent sans nom · machine Appareil sans nom");
-    expect(timelineEventActor(event({ actor_type: "system" } as Record<string, unknown>))).toContain("système");
+    ).toBe("Agent sans nom · Appareil sans nom");
+    expect(timelineEventActor(event({ actor_type: "system" } as Record<string, unknown>))).toBe("Studi'OS");
   });
 
   it("n'affiche jamais d'UUID complet", () => {
@@ -258,7 +260,8 @@ describe("timelineHtml nominal", () => {
   });
 
   it("montre acteur, moment, contexte utile et lien tâche", () => {
-    expect(html).toContain("utilisateur");
+    expect(html).toContain("Un membre de l'équipe");
+    expect(html).not.toContain("utilisateur");
     expect(html).toContain("Optimiser les éclairages");
     expect(html).toContain("scenes/niveau.tscn");
     expect(html).toContain('href="#/taches/t1"');
@@ -638,6 +641,20 @@ describe("workspace.css timeline responsive", () => {
   it("tableaux hérités scrollables, kanban à colonnes bornées", () => {
     expect(css).toContain("overflow-x: auto");
     expect(css).toContain(".workspace-panel table");
+  });
+});
+
+describe("statut brut et dates relatives", () => {
+  it("n'affiche jamais un statut anglais inconnu, traduit les connus", () => {
+    expect(timelineEventContext(event({ event_type: "x", payload: { status: "created" } }))).toBe("créé");
+    expect(timelineEventContext(event({ event_type: "x", payload: { status: "weird_state" } }))).toBe("");
+  });
+
+  it("whenLabel : relatif, hier, puis date locale", () => {
+    const now = new Date(2026, 8, 12, 14, 0).getTime();
+    expect(whenLabel(new Date(2026, 8, 12, 12, 0).toISOString(), now)).toBe("il y a 2 h");
+    expect(whenLabel(new Date(2026, 8, 11, 16, 10).toISOString(), now)).toBe("hier, 16 h 10");
+    expect(whenLabel(new Date(2026, 8, 1, 9, 0).toISOString(), now)).toMatch(/01\/09\/2026/);
   });
 });
 

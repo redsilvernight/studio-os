@@ -167,7 +167,7 @@ test.describe("A0 membres du projet", () => {
     const stub: Stub = { members: [], memberCalls: [], searches: [] };
     await login(page, "developer", stub);
     const panel = page.locator("#workspace-panel");
-    await expect(panel).toContainText("réservée au rôle admin");
+    await expect(panel).toContainText("Seuls les administrateurs");
     await expect(panel.locator("[data-user-search]")).toHaveCount(0);
     expect(stub.memberCalls).toEqual([]);
     expect(stub.searches).toEqual([]);

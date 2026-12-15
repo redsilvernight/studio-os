@@ -158,6 +158,22 @@ const CONTEXT_KEYS = [
   "status",
 ] as const;
 
+/** Statuts de payload affichables ; un statut inconnu (souvent anglais) n'est jamais montré. */
+const STATUS_LABEL: Record<string, string> = {
+  created: "créé",
+  started: "démarré",
+  running: "en cours",
+  completed: "terminé",
+  ended: "terminé",
+  blocked: "bloqué",
+  failed: "échoué",
+  cancelled: "annulé",
+  canceled: "annulé",
+  expired: "expiré",
+  accepted: "accepté",
+  rejected: "refusé",
+};
+
 /** Contexte utile : première clé connue renseignée, jamais le payload brut. */
 export function timelineEventContext(event: TimelineEvent): string {
   if (event.event_type === "task.linked" || event.event_type === "task.unlinked") {
@@ -170,22 +186,41 @@ export function timelineEventContext(event: TimelineEvent): string {
   }
   for (const key of CONTEXT_KEYS) {
     const value: unknown = event.payload[key];
-    if (typeof value === "string" && value.trim() !== "") return value.trim();
+    if (typeof value !== "string" || value.trim() === "") continue;
+    if (key === "status") {
+      const label = STATUS_LABEL[value.trim().toLowerCase()];
+      if (label !== undefined) return label;
+      continue;
+    }
+    return value.trim();
   }
   return "";
 }
 
-const ACTOR_LABEL: Record<string, string> = {
-  user: "utilisateur",
-  agent: "agent",
-  system: "système",
-};
-
-/** Acteur/source : type explicite + nom (agent, machine) ou libellé générique, jamais d'identifiant affiché. */
+/**
+ * Qui a agi : un nom, jamais « utilisateur » ni identifiant. Une personne n'a pas
+ * d'appareil à montrer (elle agit depuis l'application) ; un agent montre le sien.
+ */
 export function timelineEventActor(event: TimelineEvent): string {
-  const kind = ACTOR_LABEL[event.actor_type] ?? event.actor_type;
-  const actor = `${kind} ${event.actor_type === "agent" ? agentLabel(event.actor_id) : FALLBACK_LABEL.user}`;
-  return event.machine_id ? `${actor} · machine ${machineLabel(event.machine_id)}` : actor;
+  if (event.actor_type === "system") return "Studi'OS";
+  if (event.actor_type !== "agent") return FALLBACK_LABEL.user;
+  const actor = agentLabel(event.actor_id);
+  return event.machine_id ? `${actor} · ${machineLabel(event.machine_id)}` : actor;
+}
+
+/** Moment lisible, heure locale : « il y a 2 h », « hier, 16 h 10 », sinon date courte. */
+export function whenLabel(value: string, now: number): string {
+  const relative = formatRelative(value, now);
+  if (relative === null) return formatDateTime(value);
+  const date = new Date(value);
+  const hours = Math.floor((now - date.getTime()) / 3_600_000);
+  if (hours < 24 && date.toDateString() === new Date(now).toDateString()) return relative;
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return `hier, ${String(date.getHours())} h ${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+  return formatDateTime(value);
 }
 
 export function countTimelineEvents(timeline: Timeline): number {
@@ -346,8 +381,8 @@ function sessionHtml(
   const ended = session.ended_at === null || session.ended_at === undefined ? null : Date.parse(session.ended_at);
   const timing =
     ended !== null && !Number.isNaN(ended)
-      ? `<time datetime="${esc(session.started_at)}">${esc(formatDateTime(session.started_at))}</time> · durée ${esc(formatDuration(Math.max(0, (ended - started) / 1000)))}`
-      : `<time datetime="${esc(session.started_at)}">${esc(formatDateTime(session.started_at))}</time> · depuis ${esc(formatDuration(Math.max(0, (now - started) / 1000)))}`;
+      ? `<time datetime="${esc(session.started_at)}" title="${esc(formatDateTime(session.started_at))}">${esc(whenLabel(session.started_at, now))}</time> · durée ${esc(formatDuration(Math.max(0, (ended - started) / 1000)))}`
+      : `<time datetime="${esc(session.started_at)}" title="${esc(formatDateTime(session.started_at))}">${esc(whenLabel(session.started_at, now))}</time> · depuis ${esc(formatDuration(Math.max(0, (now - started) / 1000)))}`;
   const report =
     run?.handoff?.summary !== undefined && run.handoff.summary.trim() !== ""
       ? `<p class="tl-report"><strong>Compte rendu</strong> ${esc(run.handoff.summary)}</p>`
@@ -369,13 +404,11 @@ function eventHtml(event: TimelineEvent, now: number): string {
     event.task_id === null || event.task_id === undefined
       ? ""
       : `<a class="tl-task" href="#/taches/${esc(event.task_id)}">Ouvrir la tâche</a>`;
-  const relative = formatRelative(event.server_timestamp, now);
-  const relativeHtml = relative === null ? "" : ` <span class="tl-relative">${esc(relative)}</span>`;
   const category = eventFilter(event.event_type);
   return `<li class="tl-item"${category === null ? "" : ` data-activity-kind="${category}"`}><span class="tl-marker" aria-hidden="true"></span><div class="tl-card">` +
     `<div class="tl-title">${esc(timelineEventLabel(event.event_type))}</div>` +
     `${contextHtml}` +
-    `<div class="tl-meta"><span title="${esc([event.actor_id, event.machine_id].filter(Boolean).join(" · "))}">${esc(timelineEventActor(event))}</span> · <time datetime="${esc(event.server_timestamp)}">${localTime(event.server_timestamp)}</time>${relativeHtml}${taskHtml === "" ? "" : ` · ${taskHtml}`}</div>` +
+    `<div class="tl-meta"><span title="${esc([event.actor_id, event.machine_id].filter(Boolean).join(" · "))}">${esc(timelineEventActor(event))}</span> · <time datetime="${esc(event.server_timestamp)}" title="${localTime(event.server_timestamp)}">${esc(whenLabel(event.server_timestamp, now))}</time>${taskHtml === "" ? "" : ` · ${taskHtml}`}</div>` +
     `</div></li>`;
 }
 
