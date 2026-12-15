@@ -211,13 +211,13 @@ describe("transfersPageHtml nominal", () => {
     expect(html).not.toMatch(/data-transfer-(cancel|retry|share|revoke|extend)/);
   });
 
-  it("envoi sur la page : dépôt, quota, carte des choix, sans compteur", () => {
-    expect(html).toContain("Glissez un fichier ici");
-    expect(html).toContain("cliquez pour le choisir");
-    expect(html).toContain("disponibles sur");
-    expect(html).toContain("Pour qui ?");
-    expect(html).toContain("Projet (facultatif)");
-    expect(html).toContain("Conserver");
+  it("maquette E6 : sous-titre, un seul « Envoyer un fichier » actionnable, envoi sur la page", () => {
+    expect(html).toContain("Ce que vous avez envoyé ou reçu.");
+    expect(html).not.toContain("Envoyez un fichier à une personne");
+    expect(html).toContain("Déposez des fichiers ici");
+    expect(html).toContain("parcourir");
+    expect(html).toContain("Destinataire");
+    expect(html.match(/id="transfer-upload-open"/g)).toHaveLength(1);
     expect(html).toContain('type="submit">Envoyer le fichier<');
     expect(html).not.toContain("affiché sur");
   });
@@ -233,7 +233,8 @@ describe("transfersPageHtml états", () => {
   it("état vide : composant partagé + CTA d'envoi uniquement", () => {
     const html = transfersPageHtml(pageData({ transfers: [], projects: [] }));
     expect(html).toContain("Aucun fichier");
-    expect(html).toContain('id="transfers-empty-upload"');
+    expect(html).not.toContain("transfers-empty-upload");
+    expect(html.match(/id="transfer-upload-open"/g)).toHaveLength(1);
     expect(html).toContain('role="status"');
     expect(html).not.toContain("transfers-toolbar");
   });
@@ -507,26 +508,25 @@ describe("uploadPageBodyHtml", () => {
   it("un seul choix de fichier, quota nommé, envoi réel", () => {
     expect(html.match(/type="file"/g)).toHaveLength(1);
     expect(html).toContain('name="file"');
-    expect(html).toContain("Glissez un fichier ici");
-    expect(html).toContain("disponibles sur");
+    expect(html).toContain("Déposez des fichiers ici");
     expect(html).toContain('type="submit">Envoyer le fichier<');
     expect(html).toContain("data-upload-retry");
   });
 
-  it("carte des choix reprise par l'envoi : destinataire, projet, conservation", () => {
-    expect(html).toContain("Pour qui ?");
+  it("seul le destinataire est demandé, par nom ; ni projet ni conservation", () => {
+    expect(html).toContain("Destinataire");
+    expect(html).toContain("Choisi par son nom, jamais par un identifiant.");
     expect(html).toContain("Toute l'équipe");
-    expect(html).toContain("Projet (facultatif)");
-    expect(html).toContain("Jeu Phare");
-    expect(html).toContain("Conserver");
-    expect(html).toContain("Temporaire (7 jours)");
+    for (const absent of ["Pour qui ?", "Projet (facultatif)", "Conserver", "Jeu Phare", 'name="project_id"', 'name="category"']) {
+      expect(html).not.toContain(absent);
+    }
   });
 
   it("quota indisponible : signalé, jamais deviné", () => {
     expect(quotaAvailabilityLine(null)).toContain("sera revérifié avant l'envoi");
     expect(quotaAvailabilityLine(pageData().consumption)).toContain("disponibles sur");
-    const degraded = uploadPageBodyHtml(pageData().projects, null, DIRECTORY, null);
-    expect(degraded).toContain("Quota indisponible pour le moment");
+    expect(storageCardHtml(null)).toContain("Quota indisponible pour le moment");
+    expect(storageCardHtml({ ...pageData().consumption!, consumed_bytes: 0 })).toContain("0 Mio sur");
   });
 
   it("brouillon restauré dans la carte", () => {

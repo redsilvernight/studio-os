@@ -38,7 +38,6 @@ import {
   machinesPageHtml,
   machinesCeilingHtml,
   cardInfos,
-  machinesToolbarHtml,
   type MachineCardInfo,
   type MachinesPageData,
 } from "./machines";
@@ -168,7 +167,6 @@ describe("machinesPageHtml nominal", () => {
   it("titre et description humains, liste de cartes sans table SQL", () => {
     expect(html).toContain("<h1>Appareils</h1>");
     expect(html).toContain('aria-label="Réglages"');
-    expect(html).toContain("Revoir l'appareil sans activité");
     expect(html).toContain("Poste de Flo");
     expect(html).toContain("<ul");
     expect(html).not.toContain("<table>");
@@ -186,44 +184,36 @@ describe("machinesPageHtml nominal", () => {
     expect(html).not.toContain(`title="${M1}"`);
   });
 
-  it("activité déduite honnête, source visible, jamais couleur seule", () => {
-    expect(html).toContain("Activité récente");
-    expect(html).toContain("Aucune activité récente connue");
-    expect(html).toContain("Déduit");
+  it("pastille En ligne / Vu il y a…, avertissement du déduit conservé, jamais couleur seule", () => {
+    expect(html).toContain("En ligne");
+    expect(html).toContain("Vu il y a 2 h");
+    expect(html).not.toContain("Déduit");
+    expect(html).not.toContain("Aucune activité récente connue");
     expect(html).toContain("pas un état de connexion garanti");
-    expect(html).not.toMatch(/En ligne|Hors ligne/);
+    expect(html).not.toMatch(/Hors ligne/);
     expect(html).toContain("Aucune mesure CPU, RAM ou disponibilité n'est collectée");
     expect(html).not.toMatch(/99\.9%|healthy|uptime/i);
   });
 
-  it("horodate avec <time> et annonce la portée locale du filtre", () => {
-    expect(html).toContain("<time datetime=");
-    expect(html).toContain("recherche et filtre locaux");
-    expect(html).toContain('role="search"');
-    expect(html).toContain('aria-live="polite"');
+  it("maquette E5 : ni filtre, ni Actualiser, ni revue, ni ligne « Dernière activité »", () => {
+    for (const absent of ["machines-search", "machines-activity", "Actualiser", "Revoir l'appareil", "Réinitialiser", "Dernière activité :", "Présence confirmée"]) {
+      expect(html).not.toContain(absent);
+      expect(machinesPageHtml(pageData({ canonicalAvailable: true }))).not.toContain(absent);
+    }
   });
 
   it("français partout, aucune action inventée", () => {
     expect(html).toContain("Détails");
-    expect(html).toContain("Actualiser");
-    expect(html).toContain("Réinitialiser");
     expect(html).not.toMatch(/Online|Offline|Loading|Retry|New machine|Delete|Restart|Ping|Wake|Disable|Ban/);
     expect(html).not.toContain("+ Nouvelle machine");
-  });
-
-  it("recherche locale sur nom et identifiant uniquement", () => {
-    const toolbar = machinesToolbarHtml(initialMachinesState(), 2, 2);
-    expect(toolbar).toContain('placeholder="Filtrer par nom…"');
-    expect(toolbar).toContain("Toutes les activités");
-    expect(toolbar).not.toMatch(/serveur|server/i);
   });
 });
 
 describe("machinesListHtml / machineCardHtml", () => {
   it("résume agents et session sans reconstruire les métiers", () => {
     const html = machineCardHtml(row(), info(), NOW);
-    expect(html).toContain("Agent observé");
-    expect(html).toContain("Aucune session en cours");
+    expect(html).toContain("Aucun outil IA connu · 1 session en cours");
+    expect(html).not.toContain("Agent observé");
     expect(html).not.toContain("#/equipe-ia");
     expect(html).not.toContain("Review");
   });
@@ -304,14 +294,15 @@ describe("machineDrawerBodyHtml", () => {
     const rt = { id: "r1", machine_id: M1, harness_ref: "Claude Code", status: "active" } as RuntimeRegistration;
     const tools = cardInfos([row()], [], [], [rt, { ...rt, id: "r2", harness_ref: "OpenCode" }]).get(M1)?.tools;
     expect(tools).toEqual(["Claude Code", "OpenCode"]);
-    expect(machineCardHtml(row(), info({ tools: ["Claude Code"] }), NOW)).toContain("Claude Code installé");
+    expect(machineCardHtml(row(), info({ tools: ["Claude Code"] }), NOW)).toContain("Claude Code installé · 1 session en cours");
     expect(machineCardHtml(row(), info(), NOW)).toContain("Aucun outil IA connu");
   });
 
   it("plafond : liste, limite atteinte, sans limite, non exposé", () => {
     const plan = { max: 3, used: 2, planName: "Gratuit" };
     expect(machinesCeilingHtml(2, plan)).toContain("2 appareils sur 3 avec le plan Gratuit");
-    expect(machinesCeilingHtml(2, { ...plan, used: 3 })).toContain("3 appareils sur 3");
+    // Le compteur suit la liste, jamais un compteur serveur divergent.
+    expect(machinesCeilingHtml(1, { ...plan, max: 5, used: 2 })).toContain("1 appareil sur 5 avec le plan Gratuit");
     expect(machinesCeilingHtml(2, { ...plan, max: null })).toContain("sans limite");
     expect(machinesCeilingHtml(2, null)).toContain("n'est pas disponible");
   });

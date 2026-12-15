@@ -90,15 +90,16 @@ describe("reprise après rechargement", () => {
     const form = document.querySelector<HTMLFormElement>("form[data-upload]")!;
     const retry = form.querySelector<HTMLButtonElement>("[data-upload-retry]")!;
     await vi.waitFor(() => expect(retry.hidden).toBe(false));
-    const category = form.querySelector<HTMLSelectElement>('select[name="category"]')!;
-    category.value = [...category.options].map((o) => o.value).find((v) => v !== category.value)!;
-    expect(category.value).not.toBe("temporary");
+    // Page : seul le destinataire est modifiable ; on y met une personne à la place de « Toute l'équipe ».
+    const recipient = form.querySelector<HTMLSelectElement>('select[name="recipient_user_id"]')!;
+    recipient.innerHTML = `<option value="">Toute l'équipe</option><option value="u2">Sam</option>`;
+    recipient.value = "u2";
     POST.mockClear();
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     await vi.waitFor(() => expect(POST.mock.calls.some(([path]) => path === "/api/v1/transfers")).toBe(true));
     const [, init] = POST.mock.calls.find(([path]) => path === "/api/v1/transfers")!;
     expect(JSON.stringify(init.params?.header)).not.toContain("old");
-    expect((init as { body?: { category?: string } }).body?.category).toBe(category.value);
+    expect((init as { body?: { recipient_user_id?: string | null } }).body?.recipient_user_id).toBe("u2");
   });
 });
 
