@@ -14,16 +14,14 @@ import {
   createFormFieldsHtml,
   dependenciesTableHtml,
   dependencyUpdatesHtml,
+  familyChoiceDialogHtml,
   workProfilePackPreviewHtml,
   filterLibraryResources,
   inspectorLinkHtml,
   kindFr,
   LIBRARY_KIND_FR,
   libraryDetailHtml,
-  libraryKindPageHtml,
-  libraryRootHtml,
-  librarySyncNoticeHtml,
-  libraryTabsHtml,
+  libraryPageHtml,
   locksTableHtml,
   resourcesTableHtml,
   shadowNoteHtml,
@@ -33,7 +31,6 @@ import {
   type LibraryListState,
 } from "./library";
 import type { LibraryProjectLock, LibraryResource, LibraryVersion } from "../libraryApi";
-import type { SkillsSyncStatus } from "../skillsApi";
 
 it("explains pinned update previews and escapes definition content", () => {
   const html = dependencyUpdatesHtml({ resource_id: "source", version: 1, mutates: false, offset: 0, additional_available: 1, items: [{ resource_id: "target", scope: "studio", pinned_version: 1, active_version: 2, deprecated: false, update_available: true, suggested_pin: { resource_id: "target", kind: "rule", stable_key: "<script>bad</script>", version: 2 } }] });
@@ -83,64 +80,72 @@ const version = (content: Record<string, unknown>, overrides: Partial<LibraryVer
 
 const blank: LibraryListState = { query: "", scope: "all", status: "all" };
 
-/* ---------------- Racine : catégories réelles, français, calme ---------------- */
+/* ---------------- Page unique : une rangée d'onglets, une liste filtrée ---------------- */
 
-describe("libraryRootHtml (page #/connaissances/savoir-faire)", () => {
-  const html = libraryRootHtml();
+describe("libraryPageHtml (page #/connaissances/savoir-faire)", () => {
+  const rules = [
+    resource({ stable_key: "coding-standard", kind: "rule" }),
+    resource({ stable_key: "review-helper", kind: "skill" }),
+    resource({ stable_key: "ship", kind: "skill" }),
+  ];
+  const html = libraryPageHtml(rules, blank);
 
-  it("présente les six catégories réelles en français", () => {
-    expect(LIBRARY_KIND_FR).toHaveLength(6);
-    for (const entry of LIBRARY_KIND_FR) {
-      expect(html).toContain(entry.plural);
-      expect(html).toContain(entry.description);
-    }
-    expect(html).toContain("Règles");
-    expect(html).toContain("Compétences");
-    expect(html).toContain("Profils d'agent");
-    expect(html).toContain("Méthodes");
-    expect(html).toContain("Profils de modèle");
-    expect(html).toContain("Automatismes");
-  });
-
-  it("chaque catégorie ouvre sa liste via une route stable", () => {
-    expect(html).toContain('href="#/connaissances/savoir-faire/rules"');
-    expect(html).toContain('href="#/connaissances/savoir-faire/skills"');
-    expect(html).toContain('href="#/connaissances/savoir-faire/agent-definitions"');
-    expect(html).toContain('href="#/connaissances/savoir-faire/workflows"');
-    expect(html).toContain('href="#/connaissances/savoir-faire/model-profiles"');
-    expect(html).toContain('href="#/connaissances/savoir-faire/hooks"');
-  });
-
-  it("ne montre aucune information technique au premier plan", () => {
-    expect(html).not.toContain("content_schema");
-    expect(html).not.toContain("stable_key");
-    expect(html).not.toContain("payload");
-    expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
-  });
-
-  it("titre la page en français", () => {
-    expect(html).toContain("<h1>Savoir-faire</h1>");
-  });
-
-  it("garde les onglets Notes / Carte / Savoir-faire (fiche 45)", () => {
+  it("n'a qu'une rangée d'onglets Notes / Carte / Savoir-faire, sans fil d'Ariane ni seconde rangée", () => {
+    expect(html.match(/ds-tabs"/g)).toHaveLength(1);
+    expect(html).not.toContain('class="tabs"');
     expect(html).toContain('href="#/connaissances/notes"');
     expect(html).toContain('href="#/connaissances/carte"');
     expect(html).toContain('<a class="ds-tab" href="#/connaissances/savoir-faire" aria-current="page">Savoir-faire</a>');
-    expect(html).not.toContain('href="#/connaissances/notes" aria-current="page"');
+    expect(html).not.toContain("Connaissances / Savoir-faire");
   });
-});
 
-describe("libraryTabsHtml", () => {
-  it("liste les cinq catégories en français et marque la courante", () => {
-    const html = libraryTabsHtml("workflows");
-    expect(html).toContain(">Règles<");
-    expect(html).toContain(">Compétences<");
-    expect(html).toContain(">Profils d'agent<");
-    expect(html).toContain(">Méthodes<");
-    expect(html).toContain(">Profils de modèle<");
-    expect(html).toContain('href="#/connaissances/savoir-faire/workflows"');
-    expect(html).toMatch(/class="tab active" href="#\/connaissances\/savoir-faire\/workflows"/);
-    expect(html).toContain('aria-current="page"');
+  it("titre la page et propose « Nouveau savoir-faire » (plus « Créer un élément »)", () => {
+    expect(html).toContain("<h1>Savoir-faire</h1>");
+    expect(html).toContain("Nouveau savoir-faire");
+    expect(html).toContain('id="library-new"');
+    expect(html).not.toContain("Créer un élément");
+  });
+
+  it("une seule recherche et des pastilles de famille avec compteurs", () => {
+    expect(html.match(/type="search"/g)).toHaveLength(1);
+    expect(html).toContain('placeholder="Rechercher…"');
+    expect(html).toContain("Tout · 3");
+    expect(html).toContain("Règles · 1");
+    expect(html).toContain("Compétences · 2");
+    for (const entry of LIBRARY_KIND_FR) expect(html).toContain(`data-library-family="${entry.kind}"`);
+    expect(html).toContain('data-library-family="all" aria-pressed="true"');
+  });
+
+  it("filtre la liste par famille", () => {
+    const filtered = libraryPageHtml(rules, { ...blank, family: "skill" });
+    expect(filtered).toContain("review-helper");
+    expect(filtered).not.toContain("coding-standard");
+    expect(filtered).toContain("2 éléments affichés sur 3");
+    expect(filtered).toContain('data-library-family="skill" aria-pressed="true"');
+  });
+
+  it("ne rend plus de bannière de synchronisation dans la page", () => {
+    expect(html).not.toContain("data-library-sync");
+    expect(html).not.toContain("Conflit local");
+  });
+
+  it("distingue vide réel et aucun résultat", () => {
+    expect(libraryPageHtml([], blank)).toContain("Aucun savoir-faire");
+    expect(libraryPageHtml([], blank)).not.toContain("Aucun résultat");
+    expect(libraryPageHtml(rules, { ...blank, query: "zzz" })).toContain("Aucun résultat pour cette recherche");
+  });
+
+  it("propose portée, état et réinitialisation", () => {
+    expect(html).toContain('id="library-scope"');
+    expect(html).toContain('id="library-status"');
+    expect(html).toContain('id="library-reset"');
+  });
+
+  it("le choix de famille de création liste les six familles", () => {
+    const dialog = familyChoiceDialogHtml();
+    expect(dialog).toContain("Que voulez-vous créer ?");
+    expect(dialog.match(/data-create-family="/g)).toHaveLength(6);
+    expect(dialog).toContain('data-create-family="hooks"');
   });
 });
 
@@ -193,69 +198,6 @@ describe("filterLibraryResources (local, données déjà chargées)", () => {
     expect(
       filterLibraryResources(all, { query: "e", scope: "all", status: "active" }).map((r) => r.stable_key),
     ).toEqual(["coding-standard"]);
-  });
-});
-
-describe("libraryKindPageHtml (liste #/connaissances/savoir-faire/<kind>)", () => {
-  const all = [
-    resource({ stable_key: "coding-standard", scope: "studio", status: "active", active_version: 2 }),
-    resource({ stable_key: "review-helper", scope: "project", status: "draft", active_version: 0 }),
-  ];
-
-  it("affiche l'en-tête FR, la création et la barre de recherche locale", () => {
-    const html = libraryKindPageHtml("rule", all, blank);
-    expect(html).toContain("<h1>Règles</h1>");
-    expect(html).toContain("Créer un élément");
-    expect(html).toContain("Connaissances / Savoir-faire");
-    expect(html).toContain('role="search"');
-    expect(html).toContain("Rechercher par clé stable");
-    expect(html).toContain("2 éléments affichés sur 2 chargés");
-    expect(html).toContain("recherche et filtres locaux");
-  });
-
-  it("garde les onglets Notes / Carte / Savoir-faire sur une liste de catégorie", () => {
-    const html = libraryKindPageHtml("rule", [], blank);
-    expect(html).toContain('<a class="ds-tab" href="#/connaissances/notes">Notes</a>');
-    expect(html).toContain('<a class="ds-tab" href="#/connaissances/carte">Carte</a>');
-    expect(html).toContain('href="#/connaissances/savoir-faire" aria-current="page"');
-  });
-
-  it("présente une liste documentaire : clé stable, portée, état, version active", () => {
-    const html = libraryKindPageHtml("rule", all, blank);
-    expect(html).toContain("coding-standard");
-    expect(html).toContain("Pour tout le studio");
-    expect(html).toContain("Actif");
-    expect(html).toContain("Version active : v2");
-    expect(html).toContain("Brouillon");
-    expect(html).toContain("Aucune version activée");
-    expect(html).toContain("#/connaissances/savoir-faire/rules/11111111-1111-4111-8111-111111111111");
-    expect(html).not.toContain("<table");
-  });
-
-  it("ne montre aucune information technique au premier plan", () => {
-    const html = libraryKindPageHtml("rule", all, blank);
-    const [foreground] = html.split("Informations techniques");
-    expect(foreground ?? html).not.toContain("content_schema");
-    expect(foreground ?? html).not.toContain("payload");
-    expect(html).not.toContain("11111111-1111-4111-8111-111111111111".slice(0, 36).replace(/-/g, "") + "x");
-    // L'UUID complet n'est présent que dans le href de navigation, jamais en texte.
-    expect(html).not.toContain(">11111111-1111-4111-8111-111111111111<");
-  });
-
-  it("distingue vide réel et aucun résultat de recherche", () => {
-    expect(libraryKindPageHtml("rule", [], blank)).toContain("Aucune règle");
-    expect(libraryKindPageHtml("rule", [], blank)).not.toContain("Aucun résultat");
-    const noResult = libraryKindPageHtml("rule", all, { ...blank, query: "zzz" });
-    expect(noResult).toContain("Aucun résultat pour cette recherche");
-    expect(noResult).not.toContain("coding-standard");
-  });
-
-  it("propose portée, état et réinitialisation", () => {
-    const html = libraryKindPageHtml("rule", all, blank);
-    expect(html).toContain('id="library-scope"');
-    expect(html).toContain('id="library-status"');
-    expect(html).toContain('id="library-reset"');
-    expect(html).toContain("Réinitialiser");
   });
 });
 
@@ -582,55 +524,12 @@ describe("dependenciesTableHtml", () => {
   });
 });
 
-/* ---------------- Synchronisation locale : conflits visibles ---------------- */
-
-describe("librarySyncNoticeHtml", () => {
-  const conflict: SkillsSyncStatus = {
-    state: "conflicts",
-    auto_sync_enabled: true,
-    last_check: "2026-01-01T00:00:00Z",
-    conflicts: [".agents/rules/coding-standard.md", ".claude/agents/reviewer.md"],
-  };
-
-  it("affiche les copies modifiées à la main sans les masquer", () => {
-    const html = librarySyncNoticeHtml(conflict);
-    expect(html).toContain("Conflit local");
-    expect(html).toContain(".agents/rules/coding-standard.md");
-    expect(html).toContain(".claude/agents/reviewer.md");
-    expect(html).toContain("n'ont pas été écrasées");
-    expect(html).toContain('role="alert"');
-  });
-
-  it("nomme les trois familles synchronisées quand la mise à jour a réussi", () => {
-    const html = librarySyncNoticeHtml({ ...conflict, state: "updated", conflicts: [] });
-    expect(html).toContain("skills, règles et agents");
-  });
-
-  it("ne rend rien sans état connu", () => {
-    expect(librarySyncNoticeHtml(null)).toBe("");
-    expect(librarySyncNoticeHtml(undefined)).toBe("");
-  });
-
-  it("la page de liste porte l'avertissement de conflit", () => {
-    const html = libraryKindPageHtml("rule", [resource({})], blank, undefined, conflict);
-    expect(html).toContain("Conflit local");
-  });
-
-  it("signale une lecture de statut impossible", () => {
-    expect(libraryRootHtml(null, true)).toContain('data-library-sync="unavailable"');
-    expect(
-      libraryKindPageHtml("rule", [resource({})], blank, undefined, null, true),
-    ).toContain('data-library-sync="unavailable"');
-  });
-});
-
 /* ---------------- Transverse : CSP, responsive, clavier ---------------- */
 
 describe("transverse UI-7", () => {
   it("aucun style inline ni handler inline dans les gabarits", () => {
     const samples = [
-      libraryRootHtml(),
-      libraryKindPageHtml("rule", [resource({})], blank),
+      libraryPageHtml([resource({})], blank),
       libraryDetailHtml(resource({}), [version({ text: "x" })], [], []),
       createFormFieldsHtml("workflow"),
       versionContentHtml("model_profile", version({ requirements: { coding: true } })),
@@ -649,13 +548,12 @@ describe("transverse UI-7", () => {
     expect(detail).toContain("<details");
     expect(detail).toContain("<summary>");
     // La live region du compteur vit sur la liste (recherche locale).
-    expect(libraryKindPageHtml("rule", [resource({})], blank)).toContain('aria-live="polite"');
+    expect(libraryPageHtml([resource({})], blank)).toContain('aria-live="polite"');
     expect(createFormFieldsHtml("rule")).toContain("<label");
   });
 
   it("statuts jamais couleur seule (libellé explicite systématique)", () => {
-    const list = libraryKindPageHtml(
-      "rule",
+    const list = libraryPageHtml(
       [resource({ status: "active" }), resource({ status: "deprecated" })],
       blank,
     );
@@ -674,9 +572,8 @@ describe("transverse UI-7", () => {
 
 describe("Savoir-faire : création en deux temps, titres lisibles, sans UUID", () => {
   it("le bouton Créer de la page d'accueil ouvre d'abord le choix de la famille (6 familles)", () => {
-    const html = libraryRootHtml();
-    expect(html).toContain('id="library-new"');
-    expect(html).toContain("Que voulez-vous créer ?");
+    const html = familyChoiceDialogHtml();
+    expect(libraryPageHtml([], blank)).toContain('id="library-new"');
     expect(html.match(/data-create-family="/g)).toHaveLength(6);
     expect(html).toContain('data-create-family="hooks"');
   });

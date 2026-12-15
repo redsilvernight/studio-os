@@ -43,8 +43,8 @@ function crumbs(route: Route): Crumb[] {
     case "task": return [["Tâches", "#/taches"], ["Tâche"]];
     case "agent": return [["Équipe IA", "#/equipe-ia"], ["Agent"]];
     case "vaultDetail": return [notes, ["Note"]];
-    case "vaultAtlas": return [notes, ["Carte"]];
-    case "library": return route.kind === null ? [] : [library, [LIBRARY_CRUMB[route.kind]]];
+    case "vaultAtlas": return [];
+    case "library": return [];
     case "libraryDetail":
       return [library, [LIBRARY_CRUMB[route.kind], `#/connaissances/savoir-faire/${route.kind}`], ["Fiche"]];
     case "adminMeasures": return [settings, ["Mesures"]];

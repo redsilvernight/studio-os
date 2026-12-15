@@ -125,6 +125,8 @@ async function canvasHasInk(page: Page): Promise<boolean> {
 }
 
 test("atlas: graph tab merged into vault, search, filters, selection", async ({ page }) => {
+  /* Les compteurs techniques (#atlas-expert) n'existent qu'en mode Expert. */
+  await page.addInitScript(() => { localStorage.setItem("studio-os.ui-mode", "expert"); });
   const calls: string[] = [];
   const errors = await login(page, "#/graphs/old-view", calls);
 

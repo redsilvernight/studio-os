@@ -214,6 +214,8 @@ export function vaultListHtml(
     hasMore?: boolean;
     /** Filtre de type actif hors recherche : l'API d'arbre ne filtre pas par type. */
     typeFiltered?: boolean;
+    /** Portée « Pour tout le studio » active : un vide s'explique par la portée. */
+    studioScope?: boolean;
   },
 ): string {
   if (notes.length === 0) {
@@ -221,7 +223,9 @@ export function vaultListHtml(
       opts.searching ? "Aucun résultat" : "Aucune note",
       opts.searching
         ? "Aucune note ne correspond à cette recherche et à ces filtres."
-        : "Aucune note dans cette portée pour le moment.",
+        : opts.studioScope === true
+          ? "Aucune note n'est rattachée à tout le studio. Les notes d'un projet se lisent en choisissant « Un projet »."
+          : "Aucune note dans cette portée pour le moment.",
     );
   }
   const shown = `${notes.length} note${sfx(notes.length)} affichée${sfx(notes.length)}`;
@@ -276,7 +280,7 @@ function vaultToolbarHtml(
     `<input class="ds-input" type="search" id="vault-query" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<fieldset class="ds-seg"><legend class="ds-sr-only">Portée</legend>` +
     segment("studio", "Pour tout le studio") +
-    segment("project", projectName ?? "Ce projet") +
+    segment("project", scopeStudio ? "Un projet" : projectName ?? "Ce projet") +
     `</fieldset>` +
     (scopeStudio
       ? ""
@@ -312,7 +316,7 @@ export function vaultPageHtml(
     hasMore?: boolean;
   },
 ): string {
-  const header = dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE) + vaultModeNavHtml("list");
+  const header = vaultModeNavHtml("list") + dsPageHeader(UI_LABEL.vault, VAULT_SUBTITLE);
   if (opts.error !== undefined) {
     return `${header}<div class="ds-notice ds-notice--danger" role="alert"><strong>Notes indisponibles.</strong>${esc(opts.error)}</div>`;
   }
@@ -325,6 +329,7 @@ export function vaultPageHtml(
       projectNames: opts.projectNames,
       hasMore: opts.hasMore,
       typeFiltered: !opts.searching && state.noteType !== "all",
+      studioScope: state.scope === "studio",
     }) +
     `</div><aside class="vault-preview" aria-label="Aperçu de la note" hidden></aside></div>`;
 }

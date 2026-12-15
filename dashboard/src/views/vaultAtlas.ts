@@ -43,6 +43,7 @@ import "./vaultAtlas.css";
 import { sfx } from "../format";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { getTask } from "../tasksApi";
+import { loadUiMode } from "../uiMode";
 
 type Project = components["schemas"]["Project"];
 
@@ -137,7 +138,7 @@ const LINK_LABEL: Record<string, string> = {
 };
 
 function header(): string {
-  return dsPageHeader(HEADER_TITLE, HEADER_DESC) + vaultModeNavHtml("atlas");
+  return vaultModeNavHtml("atlas") + dsPageHeader(HEADER_TITLE, HEADER_DESC);
 }
 
 function nodeTitle(node: AtlasNode, taskNames: ReadonlyMap<string, string> = new Map()): string {
@@ -168,7 +169,7 @@ export function atlasToolbarHtml(
     checkbox("status", status, VAULT_STATUS_LABEL[status], filters.statuses.length === 0 || filters.statuses.includes(status)),
   ).join("");
   const scopes = (["studio", "project"] as const)
-    .map((scope) => checkbox("scope", scope, scope === "studio" ? "Studio" : UI_LABEL.project, filters.scopes.length === 0 || filters.scopes.includes(scope)))
+    .map((scope) => checkbox("scope", scope, scope === "studio" ? "Pour tout le studio" : "Un projet", filters.scopes.length === 0 || filters.scopes.includes(scope)))
     .join("");
   const chip = (value: "" | VaultNoteType, label: string): string => {
     const pressed = value === "" ? filters.noteTypes.length === 0 : filters.noteTypes.length === 1 && filters.noteTypes[0] === value;
@@ -328,7 +329,9 @@ export function atlasDetailHtml(
     return `<h2 class="vault-atlas-detail-title">${esc(titleOf(node))}</h2>` +
       `<p class="ds-list-sub">${node.anchorType === "task" ? "Tâche liée" : "Fichier lié"}</p>` +
       `${open}<h3 class="vault-atlas-subtitle">Notes reliées</h3>${neighbors}` +
-      `<details class="vault-tech"><summary>Détails techniques</summary><p class="ds-list-sub"><code class="mono">${esc(node.label)}</code></p></details>`;
+      (loadUiMode() === "expert"
+        ? `<details class="vault-tech"><summary>Détails techniques</summary><p class="ds-list-sub"><code class="mono">${esc(node.label)}</code></p></details>`
+        : "");
   }
   const readable = node.readableId !== null ? `<code class="mono">${esc(node.readableId)}</code> ` : "";
   return `<h2 class="vault-atlas-detail-title">${readable}${esc(titleOf(node))}</h2>` +
@@ -360,7 +363,9 @@ export function atlasPageHtml(
     `</div>` +
     atlasLegendHtml() +
     `<p class="ds-list-sub vault-atlas-status" id="atlas-status" role="status" aria-live="polite"></p>` +
-    `<details class="vault-atlas-expert"><summary>Détails techniques</summary><p class="ds-list-sub" id="atlas-expert"></p></details>` +
+    (loadUiMode() === "expert"
+      ? `<details class="vault-atlas-expert"><summary>Détails techniques</summary><p class="ds-list-sub" id="atlas-expert"></p></details>`
+      : "") +
     `<p class="ds-list-sub vault-atlas-perf" id="atlas-perf" hidden></p>` +
     `</div>` +
     `<aside class="vault-atlas-side" aria-label="Détail et notes visibles">` +

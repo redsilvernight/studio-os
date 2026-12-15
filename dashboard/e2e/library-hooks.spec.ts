@@ -75,8 +75,7 @@ async function boot(page: Page, conflict = false, role = "admin") {
 }
 
 async function detail(page: Page) {
-  await page.getByRole("link", { name: /Automatismes/ }).first().click();
-  await expect(page).toHaveURL(/#\/connaissances\/savoir-faire\/hooks$/);
+  await page.getByRole("button", { name: /^Automatismes/ }).click();
   await expect(page.locator(".library-item")).toContainText("pre_tool");
   await expect(page.locator(".library-item")).toContainText("advisory");
   // La liste titre l'automatisme par sa version active ; l'identifiant reste en secondaire.
@@ -181,9 +180,9 @@ test("hooks: formulaire accessible au clavier, ajout, retrait et retour du focus
 
 test("hooks: création d'une ressource depuis sa catégorie", async ({ page }) => {
   const writes = await boot(page);
-  await page.getByRole("link", { name: /Automatismes/ }).first().click();
-  await page.getByRole("button", { name: "Créer un élément", exact: true }).click();
-  await page.getByRole("button", { name: /^Automatisme/ }).click();
+  await page.getByRole("button", { name: /^Automatismes/ }).click();
+  await page.getByRole("button", { name: "Nouveau savoir-faire", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Automatisme/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("input[name=stable_key]").fill("after-edit");
   await dialog.locator("input[name=title]").fill("Après édition");

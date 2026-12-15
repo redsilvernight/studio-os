@@ -709,38 +709,43 @@ test.describe("UI-15 matrice sans overflow global (données longues)", () => {
   });
 });
 
-test.describe("UI-15 onglets Savoir-faire à 375 (dette UI-7)", () => {
-  test("wrap, deep links, clavier, aria-current", async ({ page }) => {
+test.describe("UI-15 pastilles de famille Savoir-faire à 375 (dette UI-7)", () => {
+  test("wrap, deep links, clavier, état actif", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 800 });
     await login(page, "#/connaissances/savoir-faire", false);
-    const nav = page.locator('nav.tabs[aria-label="Familles de savoir-faire"]');
-    await expect(nav).toBeVisible();
-    const tabs = nav.locator("a.tab");
-    await expect(tabs).toHaveCount(6);
-    for (const slug of ["rules", "skills", "agent-definitions", "workflows", "model-profiles", "hooks"]) {
-      await expect(nav.locator(`a.tab[href="#/connaissances/savoir-faire/${slug}"]`)).toHaveCount(1);
+    const group = page.getByRole("group", { name: "Famille", exact: true });
+    await expect(group).toBeVisible();
+    const chips = group.locator("[data-library-family]");
+    await expect(chips).toHaveCount(7); // Tout + 6 familles
+    for (const kind of ["all", "rule", "skill", "agent_definition", "workflow", "model_profile", "hook"]) {
+      await expect(group.locator(`[data-library-family="${kind}"]`)).toHaveCount(1);
     }
     // Adaptation étroite : plusieurs lignes OU scroll local, jamais d'overflow global.
     const layout = await page.evaluate(() => {
-      const el = document.querySelector("nav.tabs");
+      const el = document.querySelector(".library-families-filter");
       if (!(el instanceof HTMLElement)) return { wrapped: false, scrollable: false };
-      const items = [...el.querySelectorAll("a.tab")];
+      const items = [...el.querySelectorAll("[data-library-family]")];
       const tops = new Set(items.map((item) => (item as HTMLElement).offsetTop));
       const style = getComputedStyle(el);
       return { wrapped: tops.size > 1, scrollable: style.overflowX === "auto" || style.overflowX === "scroll" };
     });
-    expect(layout.wrapped || layout.scrollable, "onglets adaptés à 375 (wrap ou scroll local)").toBe(true);
-    await expectNoGlobalOverflow(page, "library tabs @375");
-    // Clavier : les onglets sont atteignables et activent le deep link.
-    const hookTab = nav.locator('a.tab[href="#/connaissances/savoir-faire/hooks"]');
-    await hookTab.focus();
-    await expect(hookTab).toBeFocused();
+    expect(layout.wrapped || layout.scrollable, "pastilles adaptées à 375 (wrap ou scroll local)").toBe(true);
+    await expectNoGlobalOverflow(page, "library familles @375");
+    // Clavier : une pastille est atteignable et s'active à Entrée ; une seule est active.
+    await expect(group.locator('[aria-pressed="true"]')).toHaveCount(1);
+    const hookChip = group.locator('[data-library-family="hook"]');
+    await hookChip.focus();
+    await expect(hookChip).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator("#view h1").first()).toBeVisible({ timeout: 10_000 });
-    expect(page.url()).toContain("#/connaissances/savoir-faire/hooks");
-    // aria-current sur l'onglet actif.
-    await expect(nav.locator('a.tab[aria-current="page"]')).toHaveCount(1);
+    await expect(group.locator('[data-library-family="hook"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(group.locator('[aria-pressed="true"]')).toHaveCount(1);
+    // Deep link : la route /savoir-faire/<famille> présélectionne la famille.
+    await page.evaluate(() => { location.hash = "#/connaissances/savoir-faire/rules"; });
+    await expect(group.locator('[data-library-family="rule"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(group.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expectNoGlobalOverflow(page, "library deep link @375");
     expectClean(watch);
   });
 });
