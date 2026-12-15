@@ -13,7 +13,8 @@
  */
 import { dsBadge, dsEmptyState, dsField, dsSectionHeader, dsSkeleton, type DsTone } from "../ds/ds";
 import { machineLabel } from "../actorNames";
-import { esc, fmtTime } from "../ui";
+import { esc, fmtTimeShort } from "../ui";
+import { isDashboardIdentity } from "../machinesApi";
 import type { AuthIdentity } from "../identityApi";
 import type { ResolvedAgentDefinition } from "../resolutionApi";
 import { DEFAULT_LAUNCH_TTL_SECONDS, LAUNCH_TTL_CHOICES } from "../taskLaunchesApi";
@@ -255,7 +256,7 @@ export function machineOptionLabel(machine: MachineEligibility): string {
   const suffix = machine.eligible
     ? `${machine.free_slots} place${sfx(machine.free_slots)} libre${sfx(machine.free_slots)}`
     : (machine.reasons ?? []).map(ineligibilityReasonLabel).join(", ") || "non éligible";
-  return `${machine.display_name} · ${machine.status} · ${suffix}`;
+  return `${machine.display_name} · ${suffix}`;
 }
 
 export function selectedMachine(state: LaunchPanelState): MachineEligibility | null {
@@ -264,7 +265,7 @@ export function selectedMachine(state: LaunchPanelState): MachineEligibility | n
 }
 
 function machineOptions(state: LaunchPanelState, data: LaunchPanelData): string {
-  const rows = data.machines.map((machine) => {
+  const rows = data.machines.filter((machine) => !isDashboardIdentity(machine.display_name)).map((machine) => {
     const selected = machine.machine_id === state.selectedMachineId ? " selected" : "";
     const disabled = machine.eligible ? "" : " disabled";
     return `<option value="${esc(machine.machine_id)}"${disabled}${selected}>${esc(machineOptionLabel(machine))}</option>`;
@@ -360,7 +361,7 @@ function previewHtml(state: LaunchPanelState): string {
     return `<div class="ds-notice ds-notice--danger" role="alert">Aperçu indisponible : ${esc(state.previewError)}</div>`;
   }
   if (state.preview === null) {
-    return `<p class="ds-list-sub">Choisissez un agent puis affichez la configuration de lancement avant de lancer.</p>`;
+    return "";
   }
   const lines = previewLines(state.preview);
   return `<p class="ds-list-sub">Résolution côté serveur. Les fichiers, hooks et serveurs MCP effectivement chargés dépendent de l'appareil cible et ne sont pas vérifiés par cet aperçu.</p><ul class="ds-list" data-testid="launch-preview-list">${lines
@@ -413,8 +414,8 @@ export function latestHtml(state: LaunchPanelState): string {
     (protocolBadge === "" ? "" : ` ${protocolBadge}`);
   return `<div class="ds-list-item" data-testid="launch-latest"><div class="grow">` +
     `<div class="ds-list-title">${esc(details.join(" · "))}</div>` +
-    `<div class="ds-list-sub">Demandé ${esc(fmtTime(latest.created_at))} · expire ${esc(fmtTime(latest.expires_at))}` +
-    (latest.finished_at ? ` · terminé ${esc(fmtTime(latest.finished_at))}` : "") +
+    `<div class="ds-list-sub">Demandé ${esc(fmtTimeShort(latest.created_at))} · expire ${esc(fmtTimeShort(latest.expires_at))}` +
+    (latest.finished_at ? ` · terminé ${esc(fmtTimeShort(latest.finished_at))}` : "") +
     `</div>` +
     linkedSessionHtml(state, latest) +
     (failureHint === null ? "" : `<div class="ds-list-sub" data-testid="launch-failure-hint">${esc(failureHint)}</div>`) +
@@ -830,7 +831,8 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
     `<p class="ds-list-sub">Sans autorisation : édition locale uniquement, sans exécution de commandes. Un agent incompatible avec ce mode est refusé.</p>` +
     `<div class="tasks-footer">` +
     `<button class="ds-btn" type="button" data-action="launch-preview"${canPreview ? "" : " disabled"}>Afficher la configuration de lancement</button>` +
-    `</div></div></details>`;
+    `<div data-testid="launch-preview">${previewHtml(state)}</div>` +
+    `</div></details>`;
 
   const form =
     `<div class="task-launch-form">` +
@@ -854,7 +856,6 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
 
   return `<section class="task-detail-section" aria-label="Confier à un agent" data-testid="launch-panel">` +
     `${header}${intro}${notice}${error}${form}` +
-    `<div data-testid="launch-preview">${previewHtml(state)}</div>` +
     // « Ce lancement » (suivi, annulation) reste visible hors Expert.
     (state.data.latest === null
       ? ""

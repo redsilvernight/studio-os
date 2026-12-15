@@ -66,7 +66,7 @@ import {
 } from "../coordination";
 import { taskClaimHint, taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { agentLabel, agentRef, machineLabel, machineRef } from "../actorNames";
-import { describeError, esc, fmtTime } from "../ui";
+import { describeError, esc, fmtTime, fmtTimeShort } from "../ui";
 import { fetchIdentity, type AuthIdentity } from "../identityApi";
 import { newIdempotencyKey } from "../claimsApi";
 import { resolveReview } from "../reviewApi";
@@ -368,7 +368,7 @@ function validationSectionHtml(worklogs: WorkRow[] | null, authed: boolean): str
             (work) =>
               `<li class="ds-list-item task-review-item" data-review="${esc(work.id)}"><div class="grow">` +
               `<div class="ds-list-title">${esc(work.summary.length > 140 ? `${work.summary.slice(0, 140)}…` : work.summary)}</div>` +
-              `<div class="ds-list-sub">En relecture · ${esc(fmtTime(work.started_at))}</div>` +
+              `<div class="ds-list-sub">En relecture · ${esc(fmtTimeShort(work.started_at))}</div>` +
               (authed
                 ? `<div class="task-review-actions">` +
                   `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-approve="${esc(work.id)}">Approuver</button>` +
@@ -542,7 +542,7 @@ function aiWorkSectionHtml(worklogs: WorkRow[] | null): string {
           const summary = work.summary.length > 140 ? `${work.summary.slice(0, 140)}…` : work.summary;
           return `<li class="ds-list-item"><div class="grow">` +
             `<div class="ds-list-title">${esc(summary)}</div>` +
-            `<div class="ds-list-sub">${context.length === 0 ? `Démarré ${esc(fmtTime(work.started_at))}` : `${context.map((part) => esc(part)).join(" · ")} · ${esc(fmtTime(work.started_at))}`}</div>` +
+            `<div class="ds-list-sub">${context.length === 0 ? `Démarré ${esc(fmtTimeShort(work.started_at))}` : `${context.map((part) => esc(part)).join(" · ")} · ${esc(fmtTimeShort(work.started_at))}`}</div>` +
             `</div>${dsBadge(aiWorkStatusLabel(work.status), aiWorkStatusTone(work.status))}</li>`;
         })
         .join("") +
@@ -582,7 +582,7 @@ function propsAsideHtml(task: Task): string {
     `<div><dt>Prise par</dt><dd>${held ? machineRef(task.claimed_by_machine_id as string) : "Personne — tâche disponible"}</dd></div>` +
     `<div><dt>Projet</dt><dd><a href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></dd></div>` +
     `<div><dt>Référence</dt><dd>${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? esc(task.readable_id) : "—"}</dd></div>` +
-    `<div><dt>Mise à jour</dt><dd>${esc(fmtTime(task.updated_at))}</dd></div>` +
+    `<div><dt>Mise à jour</dt><dd>${esc(fmtTimeShort(task.updated_at))}</dd></div>` +
     `</dl></aside>`;
 }
 
@@ -686,13 +686,13 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
       : "";
   const description = (task.description ?? "").trim();
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
-  return `<section class="ds-hero task-detail-hero" aria-label=UI_LABEL.task>` +
+  return `<section class="ds-hero task-detail-hero" aria-label="${UI_LABEL.task}">` +
     `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
     `<div class="ds-hero-actions"><button class="ds-btn ds-btn--sm${data.authed && held ? " ds-btn--primary" : ""}" type="button" id="task-head-edit">Modifier</button>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="task-head-more" aria-label="Libérer ou abandonner" aria-expanded="false" aria-controls="task-manage">⋯</button></div></div>` +
     `<h1>${esc(task.title)}</h1>` +
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
-    `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTime(task.updated_at))}</span></p>` +
+    `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTimeShort(task.updated_at))}</span></p>` +
     `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2></div>` +
     (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description)) +
     `</div>` +

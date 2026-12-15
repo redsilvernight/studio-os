@@ -18,6 +18,14 @@ export function fmtTime(iso: string | null | undefined): string {
   return esc(date.toLocaleString("fr-FR"));
 }
 
+/** Date lisible sans secondes (« 15 déc. 2026, 14:05 ») pour les fiches du mode Simple. */
+export function fmtTimeShort(iso: string | null | undefined): string {
+  if (iso === null || iso === undefined || iso === "") return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return esc(iso);
+  return esc(date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }));
+}
+
 /**
  * UUID v4. `crypto.randomUUID` n'existe qu'en contexte sécurisé (HTTPS/localhost) :
  * le dashboard est servi en HTTP sur une IP (Tailscale), d'où le repli sur

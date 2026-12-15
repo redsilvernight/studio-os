@@ -481,3 +481,14 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* À valider (maquette 27) : « Détails techniques » Expert seulement. */
+.review-card details.ds-tech,
+.review-hero details.ds-tech {
+  display: none;
+}
+
+[data-ui-mode="expert"] .review-card details.ds-tech,
+[data-ui-mode="expert"] .review-hero details.ds-tech {
+  display: block;
+}

@@ -310,6 +310,22 @@ describe("launchPanelHtml", () => {
     expect(html).toContain("Le lancement reste une demande");
   });
 
+  it("appareil : sans statut anglais ni doublon, machine « dashboard » exclue, aucune consigne de jargon", () => {
+    const data = {
+      machines: [
+        machine({ machine_id: "m-off", display_name: "off", status: "offline", eligible: false, free_slots: 0, reasons: ["offline"] }),
+        machine({ machine_id: "m-dash", display_name: "dashboard" }),
+      ],
+      agents: [],
+      latest: null,
+    };
+    const html = launchPanelHtml(state({ data }));
+    expect(html).toContain("off · hors ligne</option>");
+    expect(html).not.toContain("offline ·");
+    expect(html).not.toContain("m-dash");
+    expect(html).not.toContain("Choisissez un agent puis affichez");
+  });
+
   it("harnais non détecté désactivé ; bouton lancer désactivé sans harnais", () => {
     const data = {
       machines: [

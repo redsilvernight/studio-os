@@ -259,6 +259,13 @@ describe("Labels FR (source unique)", () => {
 });
 
 describe("reviewQueueItemDetail", () => {
+  it("proposition de plan : l'acteur est écrit en français, jamais « par user »", () => {
+    const item = roadmapItem({ scope: "revision", revisionNo: 2, baseRevisionNo: 1 }).items[0]!;
+    const detail = reviewQueueItemDetail({ ...item, actor_type: "user" } as typeof item);
+    expect(detail).not.toMatch(/par (user|agent|system)\b/);
+    expect(detail).toContain("par utilisateur");
+  });
+
   it("détail selon kind, sans identifiant brut", () => {
     expect(reviewQueueItemDetail(aiWorkItem().items[0]!)).toContain("Relire le travail de");
     expect(reviewQueueItemDetail(decisionProposalItem().items[0]!)).toBe("DEC-0049 · Agent");

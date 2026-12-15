@@ -680,3 +680,13 @@
 .tasks-toolbar [data-reset]:disabled {
   display: none;
 }
+
+/* Fiche tâche (maquette 26) : identifiants, journaux et détails techniques
+   Expert seulement ; « Réglages avancés » du lancement reste visible. */
+.task-detail details.ds-tech:not(.task-launch-advanced) {
+  display: none;
+}
+
+[data-ui-mode="expert"] .task-detail details.ds-tech:not(.task-launch-advanced) {
+  display: block;
+}
