@@ -192,7 +192,7 @@ function harnessOptionsHtml(plan: AdmissionDryRun, selected: string): string {
   const options = ids
     .map((id) => `<option value="${esc(id)}"${id === selected ? " selected" : ""}>${esc(id)}</option>`)
     .join("");
-  return `<option value="">Choisir un harnais</option>${options}`;
+  return `<option value="">Choisir un assistant IA</option>${options}`;
 }
 
 /** Un candidat sans poste reste cochable visuellement mais ne produit aucun poste. */
@@ -247,7 +247,7 @@ function confirmationHtml(state: PanelState, uid: string): string {
     : `<button class="ds-btn ds-btn--primary" type="button" data-admission-submit>Lancer ${count} tâche${sfx(count)}</button>`;
   return `<div class="ds-overlay" data-admission-confirmation role="alertdialog" aria-modal="true" aria-labelledby="admission-confirmation-${uid}">` +
     `<div class="ds-modal"><h3 id="admission-confirmation-${uid}">Confirmer le lancement</h3>` +
-    `<p>${count} tâche${sfx(count)} sur l'outil IA <code class="mono">${esc(body.harness_id)}</code> · empreinte du plan <code class="mono">${esc(shortDigest(body.plan_digest))}</code></p>` +
+    `<p>${count} tâche${sfx(count)} avec l'assistant IA <code class="mono">${esc(body.harness_id)}</code><span class="roadmap-expert-only"> · empreinte du plan <code class="mono">${esc(shortDigest(body.plan_digest))}</code></span></p>` +
     `<ul class="admission-confirmation-tasks">${rows}</ul>` +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-admission-cancel>Annuler</button>${submit}</div>` +
     `</div></div>`;
@@ -259,7 +259,7 @@ function planBodyHtml(state: PanelState): string {
   if (plan === null) {
     return dsEmptyState(
       "Aucune prévisualisation",
-      "Prévisualisez les tâches disponibles : les tâches lançables, leur ordre et les raisons d'exclusion viennent du serveur.",
+      "Affichez les tâches prêtes à démarrer, leur ordre et les raisons pour lesquelles certaines ne le sont pas.",
     );
   }
   const stale = state.stale
@@ -278,7 +278,7 @@ function planBodyHtml(state: PanelState): string {
 
   const launchable = plan.launchable ?? [];
   const launchableHtml = launchable.length === 0
-    ? `<p class="ds-list-sub">Aucune tâche lançable pour ce harnais.</p>`
+    ? `<p class="ds-list-sub">Aucune tâche prête pour cet assistant.</p>`
     : `<ul class="admission-launchable-list" data-admission-launchable>${launchable.map((candidate) => candidateItemHtml(plan, state, candidate)).join("")}</ul>`;
 
   const excluded = plan.excluded ?? [];
@@ -295,7 +295,7 @@ function planBodyHtml(state: PanelState): string {
   const confirm = `<div class="admission-actions"><button class="ds-btn ds-btn--primary" type="button" data-admission-confirm${canConfirm ? "" : " disabled"}>Lancer ${checked} tâche${sfx(checked)}</button></div>`;
 
   return stale + error + result + refusals + overflow +
-    `<p class="ds-list-sub" data-admission-digest>Empreinte du plan <code class="mono">${esc(shortDigest(plan.plan_digest))}</code> · ${esc(ageLabel(plan.evaluated_at))}</p>` +
+    `<p class="ds-list-sub" data-admission-digest><span class="roadmap-expert-only">Empreinte du plan <code class="mono">${esc(shortDigest(plan.plan_digest))}</code> · </span>${esc(ageLabel(plan.evaluated_at))}</p>` +
     launchableHtml + excludedHtml + confirm;
 }
 
@@ -490,14 +490,14 @@ export async function renderAdmissionPanelInto(root: HTMLElement, ctx: Admission
 
   function panelHtml(current: PanelState): string {
     const harnessOptions = current.plan === null
-      ? `<option value="">Choisir un harnais</option>`
+      ? `<option value="">Choisir un assistant IA</option>`
       : harnessOptionsHtml(current.plan, current.harnessId);
-    return `<section class="admission-panel" data-admission-panel aria-label="Lancer un lot">` +
-      dsSectionHeader("Lancer un lot") +
-      `<p class="ds-list-sub">Le serveur calcule seul l'éligibilité et l'ordre ; ce panneau affiche son dry-run et lui renvoie son empreinte après confirmation.</p>` +
+    return `<section class="admission-panel" data-admission-panel aria-label="Lancer les tâches prêtes">` +
+      dsSectionHeader("Lancer les tâches prêtes") +
+      `<p class="ds-list-sub">Le serveur décide quelles tâches peuvent démarrer et dans quel ordre ; rien n'est lancé avant votre confirmation.</p>` +
       resumeNoticeHtml(current) +
-      `<div class="admission-toolbar"><label>Outil IA <select data-admission-harness>${harnessOptions}</select></label>` +
-      `<button class="ds-btn" type="button" data-admission-preview>Prévisualiser les tâches disponibles</button></div>` +
+      `<div class="admission-toolbar"><label>Assistant IA <select data-admission-harness>${harnessOptions}</select></label>` +
+      `<button class="ds-btn" type="button" data-admission-preview>Actualiser les tâches prêtes</button></div>` +
       planBodyHtml(current) +
       (current.confirmation && current.confirmBody !== null ? confirmationHtml(current, uid) : "") +
       `</section>`;

@@ -855,19 +855,14 @@
   min-width: 0;
 }
 
-.roadmap-strip-phase i {
+.roadmap-strip-phase progress {
+  width: 100%;
   height: 6px;
-  border-radius: var(--ds-radius-pill);
-  background: var(--ds-border);
-  display: block;
+  accent-color: var(--ds-action);
 }
 
-.roadmap-strip-phase.done i {
-  background: var(--ds-success);
-}
-
-.roadmap-strip-phase.cur i {
-  background: linear-gradient(90deg, var(--ds-action) 66%, var(--ds-border) 66%);
+.roadmap-strip-phase.done progress {
+  accent-color: var(--ds-success);
 }
 
 .roadmap-strip-phase span:last-child {
@@ -1130,4 +1125,23 @@
     grid-template-columns: minmax(0, 760px) minmax(300px, 380px);
     justify-content: center;
   }
+}
+
+.roadmap-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.roadmap-current-count {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.roadmap-proposal-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--ds-space-3);
 }

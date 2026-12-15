@@ -61,18 +61,10 @@ for (const done of [false, true]) {
   });
 }
 
-test("sélection compacte : statut et progression, historique chargé au clavier", async ({ page }) => {
+test("pas de sélecteur « Plan à consulter » : le plan se choisit par ses cartes", async ({ page }) => {
   await open(page);
-  const select = page.getByLabel("Plan à consulter");
-  await expect(select.locator("option")).toHaveCount(22);
-  await expect(select.locator("option").first()).toContainText("Active — 50 %");
-  await expect(select.locator("option").nth(1)).toContainText("Archivée — 100 %");
-  await select.focus();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/plan\/retours-history$/);
-  await expect(page.locator(".roadmap-header h2")).toContainText("Historique");
-  await expect(select).toHaveValue("retours-history");
+  await expect(page.getByLabel("Plan à consulter")).toHaveCount(0);
+  await expect(page.locator("select[data-roadmap-select]")).toHaveCount(0);
 });
 
 test("textes longs et multilignes sans débordement à 360, 768 et 1440 px", async ({ page }, testInfo) => {

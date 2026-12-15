@@ -251,8 +251,7 @@ test.describe("Roadmap workspace", () => {
     await expect(page.locator(".roadmap-phase-strip")).toBeVisible();
     await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toBeVisible();
     await expect(page.locator("[data-current-step]")).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Peut démarrer maintenant/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Bloquées ou en attente/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /À suivre/ })).toBeVisible();
     await page.getByRole("button", { name: /Sons/ }).first().click();
     await expect(page.getByRole("complementary", { name: /Détail de l'étape Sons/ }).getByRole("heading", { name: "Critères d'acceptation" })).toBeVisible();
     await page.locator("button[data-mode=plan]").click();
