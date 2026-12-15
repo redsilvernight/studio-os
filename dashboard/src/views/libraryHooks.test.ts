@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { kindFromSlug, libraryKindHref } from "../libraryFormat";
 import { parseRoute } from "../router";
 import type { LibraryVersion } from "../libraryApi";
-import { libraryRootHtml, versionContentHtml } from "./library";
+import { libraryPageHtml, versionContentHtml } from "./library";
 
 const hook = (content: Record<string, unknown>): LibraryVersion => ({
   id: "v1", resource_id: "h1", version: 1, title: "Hook",
@@ -22,7 +22,7 @@ describe("Savoir-faire Hooks", () => {
     expect(libraryKindHref("hook", "h1")).toBe("#/connaissances/savoir-faire/hooks/h1");
     expect(parseRoute("#/connaissances/savoir-faire/hooks")).toEqual({ name: "library", kind: "hooks" });
     expect(parseRoute("#/connaissances/savoir-faire/hooks/h1")).toEqual({ name: "libraryDetail", kind: "hooks", id: "h1" });
-    expect(libraryRootHtml()).toContain('href="#/connaissances/savoir-faire/hooks"');
+    expect(libraryPageHtml([], { query: "", scope: "all", status: "all" })).toContain('data-library-family="hook"');
   });
 
   it("présente toutes les variantes de script dans le détail", () => {

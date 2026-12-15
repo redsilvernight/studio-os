@@ -56,6 +56,7 @@ import {
   getLibraryMergePreview,
   getLibraryResource,
   listLibraryLocks,
+  listAllLibraryResources,
   listLibraryResources,
   listLibraryVersions,
   previewDependencyUpdates,
@@ -104,9 +105,7 @@ import { formatDuration, sfx } from "../format";
 import { libraryMergeSectionHtml, renderLibraryMerge, type LibraryMergeData } from "./libraryMerge";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { projectLabel } from "../actorNames";
-import { getPlatform } from "../platform";
 import { isAdminIdentity } from "../identityApi";
-import { getSkillsSyncStatus, type SkillsSyncStatus } from "../skillsApi";
 import { vaultModeNavHtml } from "./vault";
 
 export interface LibraryContext {
@@ -206,29 +205,16 @@ function scopeBadge(scope: LibraryScope): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Navigation par kinds (français, liens stables).                     */
-/* ------------------------------------------------------------------ */
-
-const SAVOIR_FAIRE = "Savoir-faire";
-
-export function libraryTabsHtml(active: LibraryKindSlug | null): string {
-  const tabs = LIBRARY_KINDS.map((meta) => {
-    const fr = kindFr(meta.kind);
-    return `<a class="tab${meta.slug === active ? " active" : ""}" href="#/connaissances/savoir-faire/${meta.slug}"${meta.slug === active ? ' aria-current="page"' : ""}>${esc(fr.plural)}</a>`;
-  }).join("");
-  return `<nav class="tabs" aria-label="Familles de ${SAVOIR_FAIRE.toLowerCase()}">${tabs}</nav>`;
-}
-
-/* ------------------------------------------------------------------ */
 /* Shadowing : signalé quand présent, jamais décidé localement.        */
 /* ------------------------------------------------------------------ */
 
 export function shadowNoteHtml(resources: LibraryResource[]): string {
   const scopesByKey = new Map<string, Set<string>>();
   for (const resource of resources) {
-    const scopes = scopesByKey.get(resource.stable_key) ?? new Set<string>();
+    const id = `${resource.kind}:${resource.stable_key}`;
+    const scopes = scopesByKey.get(id) ?? new Set<string>();
     scopes.add(resource.scope);
-    scopesByKey.set(resource.stable_key, scopes);
+    scopesByKey.set(id, scopes);
   }
   const shadowed = [...scopesByKey.values()].filter((scopes) => scopes.size > 1).length;
   if (shadowed === 0) return "";
@@ -259,6 +245,8 @@ export interface LibraryListState {
   query: string;
   scope: LibraryScope | "all";
   status: LibraryStatus | "all";
+  /** Famille (kind) affichée ; absent = toutes. */
+  family?: LibraryKind | "all";
 }
 
 /** Filtre client honnête : sous-chaîne insensible à la casse sur stable_key + libellés chargés. */
@@ -267,6 +255,7 @@ export function filterLibraryResources(resources: LibraryResource[], state: Libr
   return resources.filter((resource) => {
     if (state.scope !== "all" && resource.scope !== state.scope) return false;
     if (state.status !== "all" && resource.status !== state.status) return false;
+    if (state.family !== undefined && state.family !== "all" && resource.kind !== state.family) return false;
     if (query === "") return true;
     const haystack =
       `${contents?.get(resource.id)?.title ?? ""}\n${resource.stable_key}\n${resource.scope}\n${scopeLabel(resource.scope)}\n${resource.status}\n${statusLabelFr(resource.status)}`.toLowerCase();
@@ -298,7 +287,7 @@ function resourceItemHtml(resource: LibraryResource, hookContent?: HookListConte
   return (
     `<li class="ds-card library-item"><div class="library-item-top">` +
     `<h3 class="library-item-title"><a href="${esc(libraryKindHref(resource.kind, resource.id))}">${hookContent?.title != null ? esc(hookContent.title) : `<code class="mono">${esc(resource.stable_key)}</code>`}</a></h3>` +
-    `<span class="library-item-badges">${scopeBadge(resource.scope)}${statusBadge(resource.status)}${resource.base_update_available === true ? dsBadge("Base commune mise à jour", "warning") : ""}</span></div>` +
+    `<span class="library-item-badges">${dsBadge(kindFr(resource.kind).singular, "neutral")}${scopeBadge(resource.scope)}${statusBadge(resource.status)}${resource.base_update_available === true ? dsBadge("Base commune mise à jour", "warning") : ""}</span></div>` +
     `${hookContent?.title != null ? `<span class="ds-list-sub">Identifiant : <code class="mono">${esc(resource.stable_key)}</code> · </span>` : ""}${active}${resource.kind === "hook" ? hookListMetadataHtml(hookContent, resource.active_version) : ""}` +
     `${baseUpdateNoticeHtml(resource, true)}<p class="ds-list-sub">Mis à jour le ${fmtTime(resource.updated_at)}</p></li>`
   );
@@ -474,60 +463,6 @@ export function versionContentHtml(kind: LibraryKind, version: LibraryVersion): 
 }
 
 /* ------------------------------------------------------------------ */
-/* Synchronisation locale : état du démon, conflits jamais masqués.    */
-/* ------------------------------------------------------------------ */
-
-export function librarySyncNoticeHtml(status: SkillsSyncStatus | null | undefined, failed = false): string {
-  if (failed) {
-    return (
-      `<div class="ds-notice ds-notice--warning" role="status" data-library-sync="unavailable">` +
-      `<strong>Synchronisation locale indisponible.</strong> L'état des copies sur cet appareil n'a pas pu être lu.</div>`
-    );
-  }
-  if (status == null) return "";
-  if (status.state === "conflicts") {
-    const conflicts = status.conflicts ?? [];
-    return (
-      `<div class="ds-notice ds-notice--warning" role="alert" data-library-sync="conflicts" data-testid="library-sync-conflicts">` +
-      `<strong>Conflit local : ${conflicts.length} fichier${sfx(conflicts.length)} modifié${sfx(conflicts.length)} à la main.</strong>` +
-      `Ces copies n'ont pas été écrasées et la synchronisation est en attente. ` +
-      `Rétablissez-les ou supprimez-les, puis relancez la synchronisation locale.` +
-      (conflicts.length > 0 ? `<ul>${conflicts.map((path) => `<li><code class="mono">${esc(path)}</code></li>`).join("")}</ul>` : "") +
-      `</div>`
-    );
-  }
-  if (status.state === "updated") {
-    return (
-      `<div class="ds-notice ds-notice--info" role="status" data-library-sync="updated">` +
-      `Les skills, règles et agents applicables ont été synchronisés sur cet appareil.</div>`
-    );
-  }
-  if (status.state === "not_synced") {
-    return (
-      `<div class="ds-notice ds-notice--warning" role="status" data-library-sync="not-synced">` +
-      `La synchronisation locale n'a pas pu aboutir. Elle sera retentée au prochain démarrage.</div>`
-    );
-  }
-  return "";
-}
-
-interface LibrarySyncState {
-  status: SkillsSyncStatus | null;
-  failed: boolean;
-}
-
-async function loadLibrarySyncStatus(): Promise<LibrarySyncState> {
-  try {
-    const outcome = await getSkillsSyncStatus(getPlatform());
-    return outcome.ok
-      ? { status: outcome.value, failed: false }
-      : { status: null, failed: true };
-  } catch {
-    return { status: null, failed: true };
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* Page racine : cinq catégories calmes, noms français.                */
 /* ------------------------------------------------------------------ */
 
@@ -539,9 +474,9 @@ export function workProfilePackPreviewHtml(preview: WorkProfilePackPreview): str
 }
 
 function workProfilePackFormHtml(): string {
-  return `<section class="ds-panel"><header><h2>Vérifier un pack métier</h2></header><div class="body">` +
-    `<p>Lire un manifeste JSON pour comparer sa base et ses adaptations aux savoir-faire, sans publier de profil.</p>` +
-    `<form data-pack-preview><label>Manifeste du pack <input type="file" name="pack" accept="application/json,.json" required /></label>` +
+  return `<section class="ds-panel"><header><h2>Vérifier un pack</h2></header><div class="body">` +
+    `<p>Un pack est un lot de savoir-faire fourni en fichier. Comparez-le à votre bibliothèque avant de l'adopter. Rien n'est publié par cette vérification.</p>` +
+    `<form data-pack-preview><label>Choisir un fichier… <input type="file" name="pack" accept="application/json,.json" required /></label>` +
     `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages de l'appareil.</p>` +
     `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +
     `<button class="ds-btn" type="submit">Vérifier la composition</button><div data-pack-output aria-live="polite"></div></form></div></section>`;
@@ -573,21 +508,6 @@ function bindWorkProfilePack(root: HTMLElement, ctx: LibraryContext): void {
   });
 }
 
-export function libraryRootHtml(syncStatus?: SkillsSyncStatus | null, syncFailed = false): string {
-  const cards = LIBRARY_KIND_FR.map(
-    (entry) =>
-      `<li class="ds-card library-cat"><h2>${esc(entry.plural)}</h2><p>${esc(entry.description)}</p>` +
-      `<p><a class="ds-btn" href="#/connaissances/savoir-faire/${esc(entry.slug)}">Voir les ${esc(entry.plural.toLowerCase())}</a></p></li>`,
-  ).join("");
-  return (
-    `${vaultModeNavHtml("library")}` +
-    `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
-    `${dsPageHeader(UI_LABEL.library, "Tout ce que vos agents savent faire : consignes, gestes, méthodes et automatismes.", [{ label: "Créer un élément", id: "library-new", variant: "primary" }])}` +
-    `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
-    `<ul class="library-cats">${cards}</ul>${workProfilePackFormHtml()}${familyChoiceDialogHtml()}`
-  );
-}
-
 /** Étape 1 de la création : choisir la famille (boutons, clavier natif). */
 export function familyChoiceDialogHtml(): string {
   const items = LIBRARY_KIND_FR.map(
@@ -602,9 +522,6 @@ export function familyChoiceDialogHtml(): string {
   });
 }
 
-/** Famille choisie sur une autre page : la page de cette famille ouvre alors sa création. */
-let pendingCreate: LibraryKindSlug | null = null;
-
 function bindFamilyChoice(root: HTMLElement, onChoose: (slug: LibraryKindSlug) => void): void {
   const dialogId = "library-family-dialog";
   const opener = root.querySelector<HTMLElement>("#library-new");
@@ -618,11 +535,6 @@ function bindFamilyChoice(root: HTMLElement, onChoose: (slug: LibraryKindSlug) =
       onChoose(button.dataset["createFamily"] as LibraryKindSlug);
     });
   });
-}
-
-function goCreate(slug: LibraryKindSlug): void {
-  pendingCreate = slug;
-  window.location.hash = `#/library/${slug}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -779,17 +691,28 @@ export function buildResourcePayload(form: HTMLFormElement, kind: LibraryKind): 
 }
 
 /* ------------------------------------------------------------------ */
-/* Liste d'un kind : recherche dominante + filtres honnêtes.           */
+/* Liste unique : une recherche, la famille choisie filtre la liste.   */
 /* ------------------------------------------------------------------ */
 
-function listToolbarHtml(meta: LibraryKindFr, state: LibraryListState, shown: number, total: number): string {
+const LIBRARY_SUBTITLE = "Ce que vos agents savent et respectent : règles, compétences, méthodes.";
+
+function familyChipsHtml(resources: LibraryResource[], active: LibraryKind | "all"): string {
+  const chip = (value: LibraryKind | "all", label: string, count: number): string =>
+    `<button class="ds-btn ds-btn--sm" type="button" data-library-family="${value}" aria-pressed="${active === value}">${esc(label)} · ${count}</button>`;
+  return `<div class="vault-types library-families-filter" role="group" aria-label="Famille">` +
+    chip("all", "Tout", resources.length) +
+    LIBRARY_KIND_FR.map((entry) => chip(entry.kind, entry.plural, resources.filter((resource) => resource.kind === entry.kind).length)).join("") +
+    `</div>`;
+}
+
+function listToolbarHtml(state: LibraryListState, shown: number, total: number): string {
   const scopeSelected = (value: string): string => (state.scope === value ? " selected" : "");
   const statusSelected = (value: string): string => (state.status === value ? " selected" : "");
-  return `<div class="library-toolbar" role="search" aria-label="Filtrer les ${esc(meta.plural.toLowerCase())} chargés">` +
-    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span><label class="ds-sr-only" for="library-filter">Rechercher parmi les éléments chargés</label>` +
-    `<input class="ds-input" type="search" id="library-filter" name="q" value="${esc(state.query)}" placeholder="Rechercher par clé stable…" autocomplete="off" /></div>` +
+  return `<div class="library-toolbar" role="search" aria-label="Filtrer les savoir-faire">` +
+    `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span><label class="ds-sr-only" for="library-filter">Rechercher un savoir-faire</label>` +
+    `<input class="ds-input" type="search" id="library-filter" name="q" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<label class="library-filter"><span>Portée</span><select class="ds-select" id="library-scope">` +
-    `<option value="all"${scopeSelected("all")}>Toutes</option>` +
+    `<option value="all"${scopeSelected("all")}>Tout</option>` +
     SCOPE_VALUES.map((scope) => `<option value="${scope}"${scopeSelected(scope)}>${esc(scopeLabel(scope))}</option>`).join("") +
     `</select></label>` +
     `<label class="library-filter"><span>État</span><select class="ds-select" id="library-status">` +
@@ -799,7 +722,7 @@ function listToolbarHtml(meta: LibraryKindFr, state: LibraryListState, shown: nu
     `<option value="deprecated"${statusSelected("deprecated")}>Déprécié</option>` +
     `</select></label>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="library-reset">Réinitialiser</button>` +
-    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} élément${sfx(shown)} affiché${sfx(shown)} sur ${total} chargé${sfx(total)} — recherche et filtres locaux.</p>` +
+    `<p class="ds-list-sub" role="status" aria-live="polite">${shown} élément${sfx(shown)} affiché${sfx(shown)} sur ${total}.</p>` +
     `</div>`;
 }
 
@@ -807,33 +730,30 @@ export function libraryLoadingHtml(title: string): string {
   return `${dsPageHeader(title, "")}${dsSkeleton(4)}`;
 }
 
-/** Corps de la page liste d'un kind en HTML pur (DOM-free, testable). */
-export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResource[], state: LibraryListState, hookContents?: Map<string, HookListContent>, syncStatus?: SkillsSyncStatus | null, syncFailed = false): string {
-  const fr = kindFr(kind);
+function libraryHeaderHtml(withCreate: boolean): string {
+  return vaultModeNavHtml("library") +
+    dsPageHeader(UI_LABEL.library, LIBRARY_SUBTITLE, withCreate ? [{ label: "Nouveau savoir-faire", id: "library-new", variant: "primary" }] : []);
+}
+
+/** Corps de la page liste en HTML pur (DOM-free, testable). */
+export function libraryPageHtml(resources: LibraryResource[], state: LibraryListState, hookContents?: Map<string, HookListContent>): string {
+  const family = state.family ?? "all";
   const visible = filterLibraryResources(resources, state, hookContents);
-  const header =
-    `<p class="ds-hero-eyebrow">Connaissances / Savoir-faire</p>` +
-    dsPageHeader(fr.plural, fr.description, [{ label: "Créer un élément", id: "library-new", variant: "primary" }]);
   let body: string;
   if (resources.length === 0) {
-    body = dsEmptyState(
-      `Aucune ${fr.singular.toLowerCase()}`,
-      `Aucune ressource de cette catégorie pour le moment. Créez la première pour commencer.`,
-    );
+    body = dsEmptyState("Aucun savoir-faire", "Rien n'est encore enregistré. Créez le premier avec « Nouveau savoir-faire ».");
   } else if (visible.length === 0) {
     body = dsEmptyState(
       "Aucun résultat pour cette recherche",
-      "Modifiez ou réinitialisez la recherche et les filtres pour retrouver vos éléments déjà chargés.",
+      "Modifiez ou réinitialisez la recherche et les filtres pour retrouver vos savoir-faire.",
     );
   } else {
     body = resourcesTableHtml(visible, hookContents);
   }
   return (
-    `${vaultModeNavHtml("library")}` +
-    `${libraryTabsHtml(fr.slug)}` +
-    `<p><a href="#/connaissances/savoir-faire">← Retour aux savoir-faire</a></p>${header}` +
-    `${librarySyncNoticeHtml(syncStatus, syncFailed)}` +
-    `${listToolbarHtml(fr, state, visible.length, resources.length)}` +
+    `${libraryHeaderHtml(true)}` +
+    `${listToolbarHtml(state, visible.length, resources.length)}` +
+    `${familyChipsHtml(resources, family)}` +
     `${shadowNoteHtml(resources)}${body}`
   );
 }
@@ -841,60 +761,49 @@ export function libraryKindPageHtml(kind: LibraryKind, resources: LibraryResourc
 export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kindSlug: LibraryKindSlug | null): Promise<void> {
   const meta = kindSlug === null ? null : kindFromSlug(kindSlug);
   if (kindSlug !== null && meta === null) {
-    root.innerHTML = vaultModeNavHtml("library") + libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
-      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Catégorie inconnue.</strong>Revenez aux savoir-faire.</div>`;
+    root.innerHTML = libraryHeaderHtml(false) +
+      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Famille inconnue.</strong>Revenez aux savoir-faire.</div>`;
     return;
   }
-  if (meta === null) {
-    const sync = ctx.authed ? await loadLibrarySyncStatus() : null;
-    root.innerHTML = `<div class="library">${libraryTabsHtml(null)}${libraryRootHtml(sync?.status, sync?.failed ?? false)}</div>`;
-    bindFamilyChoice(root, goCreate);
-    if (ctx.authed) bindWorkProfilePack(root, ctx);
-    else {
-      const form = root.querySelector("[data-pack-preview]");
-      if (form) form.textContent = "Connectez-vous pour vérifier un pack métier.";
-    }
-    return;
-  }
-  const fr = kindFr(meta.kind);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
-      `${dsPageHeader(fr.plural, fr.description)}` +
+      `<div class="library">${libraryHeaderHtml(false)}` +
       dsEmptyState("Connectez-vous pour voir la bibliothèque", "Connectez-vous pour charger les ressources.") +
       `</div>`;
     return;
   }
-  root.innerHTML =
-    `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.plural)}</div>`;
+  root.innerHTML = `<div class="library">${vaultModeNavHtml("library")}${libraryLoadingHtml(UI_LABEL.library)}</div>`;
   let resources: LibraryResource[];
   try {
-    resources = await listLibraryResources(ctx.client, { kind: meta.kind });
+    resources = await listAllLibraryResources(ctx.client);
   } catch (error) {
     root.innerHTML =
-      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
-      `${dsPageHeader(fr.plural, fr.description)}` +
-      `<div class="ds-notice ds-notice--danger" role="alert"><strong>${esc(fr.plural)} indisponibles.</strong>${esc(describeError(error))}</div>` +
+      `<div class="library">${libraryHeaderHtml(false)}` +
+      `<div class="ds-notice ds-notice--danger" role="alert"><strong>Savoir-faire indisponibles.</strong>${esc(describeError(error))}</div>` +
       `</div>`;
     return;
   }
 
-  const hookContents = await loadHookListContent(ctx.client, resources);
-  const sync = ctx.authed ? await loadLibrarySyncStatus() : null;
-  const state: LibraryListState = { query: "", scope: "all", status: "all" };
+  let hookContents = await loadHookListContent(ctx.client, resources);
+  const state: LibraryListState = { query: "", scope: "all", status: "all", family: meta?.kind ?? "all" };
   const isAdmin = await isAdminIdentity(ctx.client);
   const projects = await loadProjectChoices(ctx.client);
+  /** Famille choisie dans la première modale : la seconde en affiche le formulaire. */
+  let createKind: LibraryKind | null = null;
 
   const paint = (): void => {
+    const createFr = createKind === null ? null : kindFr(createKind);
     root.innerHTML =
-      `<div class="library">${libraryKindPageHtml(meta.kind, resources, state, hookContents, sync?.status, sync?.failed ?? false)}` +
-      dsModalHtml({
-        id: "library-create-dialog",
-        title: `Nouvelle ${fr.singular.toLowerCase()}`,
-        body: `<form data-create id="library-create-form" novalidate>${createFormFieldsHtml(meta.kind, isAdmin, projects)}` +
-          `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
-          `<button class="ds-btn ds-btn--primary" type="submit" id="library-create-submit">Créer</button></div></form>`,
-      }) +
+      `<div class="library">${libraryPageHtml(resources, state, hookContents)}${workProfilePackFormHtml()}` +
+      (createKind === null || createFr === null
+        ? ""
+        : dsModalHtml({
+            id: "library-create-dialog",
+            title: `Nouvelle ${createFr.singular.toLowerCase()}`,
+            body: `<form data-create id="library-create-form" novalidate>${createFormFieldsHtml(createKind, isAdmin, projects)}` +
+              `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
+              `<button class="ds-btn ds-btn--primary" type="submit" id="library-create-submit">Créer</button></div></form>`,
+          })) +
       familyChoiceDialogHtml() +
       `</div>`;
     bind();
@@ -902,7 +811,8 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
 
   const refresh = async (): Promise<void> => {
     try {
-      resources = await listLibraryResources(ctx.client, { kind: meta.kind });
+      resources = await listAllLibraryResources(ctx.client);
+      hookContents = await loadHookListContent(ctx.client, resources);
     } catch {
       return;
     }
@@ -918,6 +828,7 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
 
   const bind = (): void => {
     bindRepeatable(root);
+    bindWorkProfilePack(root, ctx);
     const filter = root.querySelector<HTMLInputElement>("#library-filter");
     filter?.addEventListener("input", () => {
       state.query = filter.value;
@@ -927,6 +838,14 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
         next.focus();
         next.setSelectionRange(next.value.length, next.value.length);
       }
+    });
+    root.querySelectorAll<HTMLElement>("[data-library-family]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const value = chip.dataset["libraryFamily"] as LibraryKind | "all";
+        state.family = value;
+        paint();
+        root.querySelector<HTMLElement>(`[data-library-family="${value}"]`)?.focus();
+      });
     });
     root.querySelector<HTMLSelectElement>("#library-scope")?.addEventListener("change", (event) => {
       state.scope = (event.target as HTMLSelectElement).value as LibraryListState["scope"];
@@ -942,21 +861,24 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
       state.query = "";
       state.scope = "all";
       state.status = "all";
+      state.family = "all";
       paint();
       root.querySelector<HTMLInputElement>("#library-filter")?.focus();
     });
     const dialogId = "library-create-dialog";
-    const openCreate = (): void => {
+    bindFamilyChoice(root, (slug) => {
+      createKind = kindFromSlug(slug)?.kind ?? null;
+      paint();
       setCreateError("");
       openDsDialog(root, dialogId, root.querySelector<HTMLElement>("#library-new"));
       root.querySelector<HTMLElement>("form[data-create] input[name=stable_key]")?.focus();
-    };
-    bindFamilyChoice(root, (slug) => (slug === meta.slug ? openCreate() : goCreate(slug)));
+    });
     const form = root.querySelector<HTMLFormElement>("form[data-create]");
     form?.addEventListener("submit", (event) => {
       event.preventDefault();
+      if (createKind === null) return;
       const submit = root.querySelector<HTMLButtonElement>("#library-create-submit");
-      const built = buildResourcePayload(form, meta.kind);
+      const built = buildResourcePayload(form, createKind);
       if ("error" in built) {
         setCreateError(built.error);
         return;
@@ -973,6 +895,7 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
         .then(() => {
           closeDsDialog(root, dialogId);
           dsNotify(`« ${built.payload.title} » créé en brouillon.`, "success");
+          createKind = null;
           // Le rechargement remplace le déclencheur : le refocaliser après.
           void refresh().then(() => {
             root.querySelector<HTMLElement>("#library-new")?.focus();
@@ -989,11 +912,6 @@ export async function renderLibrary(root: HTMLElement, ctx: LibraryContext, kind
   };
 
   paint();
-  if (pendingCreate === meta.slug) {
-    pendingCreate = null;
-    root.querySelector<HTMLElement>("#library-new")?.click();
-    root.querySelector<HTMLElement>(`[data-create-family="${meta.slug}"]`)?.click();
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1134,7 +1052,7 @@ export function libraryDetailHtml(
     .join("");
 
   return (
-    `<div class="library library-detail">${vaultModeNavHtml("library")}${libraryTabsHtml(kindFr(resource.kind).slug)}` +
+    `<div class="library library-detail">${vaultModeNavHtml("library")}` +
     `<p><a href="${esc(libraryKindHref(resource.kind))}">← Retour aux ${esc(fr.plural.toLowerCase())}</a></p>` +
     `<p class="ds-hero-eyebrow">Savoir-faire / ${esc(fr.singular)}</p>` +
     `${dsPageHeader(activeTitle, activeDescription)}` +
@@ -1193,19 +1111,19 @@ export async function renderLibraryDetail(
 ): Promise<void> {
   const meta = kindFromSlug(kindSlug);
   if (meta === null) {
-    root.innerHTML = vaultModeNavHtml("library") + libraryTabsHtml(null) + dsPageHeader(UI_LABEL.library, "") +
+    root.innerHTML = vaultModeNavHtml("library") + dsPageHeader(UI_LABEL.library, "") +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Catégorie inconnue.</strong></div>`;
     return;
   }
   const fr = kindFr(meta.kind);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}` +
       dsEmptyState("Connectez-vous pour lire cette ressource", "Connectez-vous pour charger son contenu.") +
       `</div>`;
     return;
   }
-  root.innerHTML = `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}${libraryLoadingHtml(fr.singular)}</div>`;
+  root.innerHTML = `<div class="library">${vaultModeNavHtml("library")}${libraryLoadingHtml(fr.singular)}</div>`;
   let resource: LibraryResource;
   let versions: LibraryVersion[];
   try {
@@ -1215,7 +1133,7 @@ export async function renderLibraryDetail(
     ]);
   } catch (error) {
     root.innerHTML =
-      `<div class="library">${vaultModeNavHtml("library")}${libraryTabsHtml(meta.slug)}` +
+      `<div class="library">${vaultModeNavHtml("library")}` +
       `${dsPageHeader(fr.singular, "")}` +
       `<div class="ds-notice ds-notice--danger" role="alert"><strong>Ressource indisponible.</strong>${esc(describeError(error))}</div>` +
       `</div>`;
