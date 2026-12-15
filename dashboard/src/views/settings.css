@@ -1,0 +1,11 @@
+/* Réglages (maquette E4) : en-tête commun et onglets sur une ligne à 1280. */
+.settings-head { margin-bottom: 0; }
+.settings-head-title {
+  margin: 0;
+  font-size: var(--ds-text-xl, 1.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.settings-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; }
+.settings-tabs .tab { padding-inline: var(--ds-space-3); white-space: nowrap; font-size: var(--ds-text-sm, 0.9375rem); }
+@media (max-width: 900px) { .settings-tabs { flex-wrap: wrap; overflow-x: visible; } }

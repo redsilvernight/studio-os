@@ -28,7 +28,7 @@ afterEach(() => resetStudioStoreForTests());
 
 describe("Réglages · navigation commune", () => {
   it("expose les sections de la maquette et marque les sections réservées par un mot", () => {
-    const tabs = settingsTabs("member");
+    const tabs = settingsTabs("member", "expert");
     expect(tabs.map((tab) => tab.label)).toEqual([
       "Mon compte",
       "Équipe et accès",
@@ -49,6 +49,15 @@ describe("Réglages · navigation commune", () => {
     expect(html).toContain("#/reglages/usage");
   });
 
+  it("« Avancé » est réservé au mode Expert et l'en-tête commun précède les onglets", () => {
+    expect(settingsTabs("owner", "simple").map((tab) => tab.label)).not.toContain("Avancé");
+    expect(settingsTabs("owner", "simple", "advanced").map((tab) => tab.label)).toContain("Avancé");
+    const html = settingsTabsHtml("team");
+    expect(html.indexOf("Votre compte, votre équipe et vos outils.")).toBeGreaterThan(-1);
+    expect(html.indexOf("Réglages")).toBeLessThan(html.indexOf("<nav"));
+    expect(html).not.toContain("Avancé");
+  });
+
   it("un gestionnaire de studio ne voit aucune mention de restriction", () => {
     const tabs = settingsTabs("admin");
     expect(tabs.find((tab) => tab.id === "team")?.restricted).toBeUndefined();
@@ -64,6 +73,8 @@ describe("Mon compte", () => {
     expect(html).toContain("flo@exemple.fr");
     expect(html).toContain("Développeur");
     expect(html).toContain("Propriétaire");
+    expect(myAccountHtml(identity, { ...studio, plan: "free" })).toContain("Formule Gratuit");
+    expect(myAccountHtml(identity, { ...studio, plan: "free" })).not.toContain("Formule free");
     expect(html).toContain("Se déconnecter de cet appareil");
   });
 
