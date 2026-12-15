@@ -113,8 +113,8 @@ export function configTabsHtml(active: ConfigTab): string {
   return `<nav class="tabs" aria-label="Sections de la configuration">${links}</nav>`;
 }
 
-function settingsHeader(title: string, description: string, actions: { label: string; id: string }[] = []): string {
-  return settingsTabsHtml("engines") + dsPageHeader(title, description, actions.map((action) => ({ label: action.label, id: action.id })));
+function settingsHeader(title: string, description: string, actions: { label: string; id: string; variant?: "primary" }[] = []): string {
+  return settingsTabsHtml("engines") + dsPageHeader(title, description, actions);
 }
 
 // ---------------------------------------------------------------------------
@@ -533,11 +533,12 @@ export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: Mach
   const visible = filterRuntimes(runtimes, runtimesState);
   const body = runtimes.length === 0 ? runtimesEmptyHtml() : visible.length === 0 ? runtimesNoMatchHtml() : runtimesListHtml(visible, names);
   return (
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
+    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: "Ajouter un moteur", id: "settings-runtimes-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
     `<section class="settings-domain"><h2>Moteurs IA</h2>` +
     `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis.</p>` +
     runtimeVocabularyHtml(runtimes.length === 0) +
-    `${runtimesToolbarHtml(runtimesState, runtimes, visible.length, names)}` +
+    // shortcut: liste vide sans révoqués inclus => pas de filtres ; les moteurs révoqués seuls restent invisibles, à revoir si le cas se présente.
+    (runtimes.length === 0 && !runtimesState.includeRevoked ? "" : runtimesToolbarHtml(runtimesState, runtimes, visible.length, names)) +
     `<div id="settings-runtimes-list" aria-live="polite">${body}</div>` +
     `${createRuntimeFormHtml(machines, runtimes)}` +
     `<p class="meta">Les moteurs IA sont privés à leur propriétaire. Le niveau gagnant lors d'une résolution est décidé par le serveur — voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>` +
@@ -566,10 +567,22 @@ export function bindRuntimeCreateWizard(form: HTMLFormElement): void {
   });
 }
 
+/** Bouton principal d'en-tête : déplie le formulaire d'ajout de la page et y place le focus. */
+function bindOpenEditor(root: HTMLElement, buttonSelector: string): void {
+  root.querySelector(buttonSelector)?.addEventListener("click", () => {
+    const editor = root.querySelector<HTMLDetailsElement>("details.settings-editor");
+    if (editor === null) return;
+    editor.open = true;
+    editor.scrollIntoView?.({ block: "start" });
+    editor.querySelector<HTMLElement>("select, input, button")?.focus();
+  });
+}
+
 function bindRuntimes(root: HTMLElement, ctx: ConfigurationContext, runtimes: RuntimeRegistration[], names: Map<string, string>): void {
   root.querySelector("#settings-runtimes-reload")?.addEventListener("click", () => {
     void renderRuntimes(root, ctx);
   });
+  bindOpenEditor(root, "#settings-runtimes-add");
   bindRuntimesToolbar(root, ctx, runtimes, names);
   const form = root.querySelector<HTMLFormElement>("[data-runtime-create]");
   if (form !== null) bindRuntimeCreateWizard(form);
@@ -1061,7 +1074,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const body = bindings.value.length === 0 ? bindingsEmptyHtml() : visible.length === 0 ? bindingsNoMatchHtml() : bindingsListHtml(visible, runtimesById);
   const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Moteurs IA indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
   root.innerHTML =
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
+    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: "Nouvelle affectation", id: "settings-bindings-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
     `<section class="settings-domain"><h2>Affectations</h2>` +
     `<p class="settings-intro">Dites quel moteur IA utiliser, pour quel profil d'agent, et pour qui. Les choix « pour moi » restent privés.</p>` +
     (bindings.value.length === 0 ? "" : bindingsToolbarHtml(bindingsState, visible.length, bindings.value.length)) +
@@ -1083,6 +1096,7 @@ function bindBindings(
   root.querySelector("#settings-bindings-reload")?.addEventListener("click", () => {
     void renderBindings(root, ctx);
   });
+  bindOpenEditor(root, "#settings-bindings-add");
   bindBindingsToolbar(root, ctx, bindings, runtimesById);
   const form = root.querySelector<HTMLFormElement>("[data-binding-create]");
   form?.addEventListener("submit", (event) => {
