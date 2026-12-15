@@ -390,15 +390,21 @@ test.describe("UI-5 détail tâche", () => {
     expect(props !== null && main !== null && props.x > main.x).toBe(true);
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    // Divulgation progressive : rien de technique ni d'identifiant visible
-    // avant que l'on ouvre le repli.
+    // Divulgation progressive : en mode Simple (défaut), les blocs techniques
+    // sont masqués et aucun identifiant n'est visible ; ils n'apparaissent
+    // qu'en mode Expert.
     const folds = view.locator("details.ds-tech");
     await expect(folds).toHaveCount(2);
     for (const label of ["Sessions et journaux", "Détails techniques"]) {
-      await expect(view.locator("details summary", { hasText: label })).toBeVisible();
-      await expect(view.locator("details", { hasText: label })).not.toHaveAttribute("open", "");
+      await expect(view.locator("details summary", { hasText: label })).toBeHidden();
     }
     expect(await view.innerText()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
+    await page.evaluate(() => {
+      document.documentElement.dataset["uiMode"] = "expert";
+    });
+    for (const label of ["Sessions et journaux", "Détails techniques"]) {
+      await expect(view.locator("details summary", { hasText: label })).toBeVisible();
+    }
 
     // Ouvert, le contenu est là et les fonctions restent accessibles.
     await view.locator("#task-mecanique summary").click();
