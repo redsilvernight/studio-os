@@ -84,7 +84,7 @@ const pageData = (state: TasksPageState, tasks: typeof all = all) => ({
 
 describe("initialTasksState / isTasksDefaultState", () => {
   it("démarre sur Toutes, en Liste, sans recherche ni projet", () => {
-    expect(blank).toEqual({ scope: "all", view: "list", query: "", projectId: "" });
+    expect(blank).toEqual({ scope: "all", view: "list", query: "", projectId: "", planId: "" });
     expect(isTasksDefaultState(blank)).toBe(true);
     expect(isTasksDefaultState({ ...blank, view: "board" })).toBe(true);
     expect(isTasksDefaultState({ ...blank, scope: "mine" })).toBe(true);
@@ -425,7 +425,7 @@ describe("tasksPageHtml nominal", () => {
     expect(html).toContain("<h1>Tâches</h1>");
     expect(html).toContain('data-scope="all" aria-pressed="true"');
     expect(html).toContain("Nouvelle tâche");
-    expect(html).toContain("Actualiser");
+    expect(html).not.toContain("Actualiser");
     expect(html).toContain("Saisissez un titre puis Entrée");
     expect(html).not.toContain("data-more");
     for (const word of ["Reload", "Load more", "Move", "Create", "New task", "Open", "unclaimed"]) {
@@ -540,5 +540,31 @@ describe("badge « plan »", () => {
     expect(list.match(/>plan</g)).toHaveLength(1);
     const board = tasksBoardHtml([linked, free] as never[], opts);
     expect(board.match(/>plan</g)).toHaveLength(1);
+  });
+
+  it("avec les titres connus : « plan · <étape> »", () => {
+    const plans = { r1: { title: "Version 1.0", steps: { S1: "Décors du niveau 2" } } };
+    expect(tasksListHtml([linked, free] as never[], { ...opts, plans })).toContain(">plan · Décors du niveau 2<");
+    expect(tasksBoardHtml([linked] as never[], { ...opts, plans })).toContain(">plan · Décors du niveau 2<");
+  });
+
+  it("filtre par plan : un plan, hors plan, tous", () => {
+    const other = task("o1", "created", "Autre plan", { roadmap_refs: [{ ...ref, roadmap_id: "r2" }] });
+    const rows = [linked, free, other] as never[];
+    const ids = (planId: string) => filterTasks(rows, { ...blank, planId }).map((row) => row.id);
+    expect(ids("")).toEqual(["l1", "f1", "o1"]);
+    expect(ids("r1")).toEqual(["l1"]);
+    expect(ids("none")).toEqual(["f1"]);
+    expect(isTasksDefaultState({ ...blank, planId: "r1" })).toBe(false);
+  });
+
+  it("sélecteur de plan : absent sans plan connu, sinon Tous / plans / Hors plan", () => {
+    const plans = { r1: { title: "Version 1.0", steps: {} } };
+    expect(tasksPageHtml(pageData(blank))).not.toContain('id="tasks-plan"');
+    const html = tasksPageHtml({ ...pageData({ ...blank, planId: "r1" }, [linked] as never[]), plans });
+    expect(html).toContain('for="tasks-plan"');
+    expect(html).toContain("Tous les plans");
+    expect(html).toContain('<option value="r1" selected>Version 1.0</option>');
+    expect(html).toContain("Hors plan");
   });
 });

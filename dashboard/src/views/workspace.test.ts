@@ -13,7 +13,7 @@ import {
   projectAttentionItems,
   projectBlockerItems,
   projectOverviewHtml,
-  projectWhereHtml,
+  projectPlansHtml,
   workspaceHeaderHtml,
   workspaceTabsHtml,
 } from "./projectDetail";
@@ -231,14 +231,14 @@ describe("projectBlockerItems", () => {
 });
 
 describe("projectOverviewHtml", () => {
-  it("deux colonnes : Où on en est, À débloquer, Tâches en cours + slots async", () => {
+  it("deux colonnes : Où en sont les plans, À débloquer, Tâches en cours + slots async", () => {
     const state = {
       active_tasks: [task("t1", "in_progress", "Optimiser les éclairages")],
       active_claims: [claim("scenes/niveau.tscn", "2026-09-12T20:00:00Z")],
     } as never;
     const html = projectOverviewHtml(project, state, NOW);
-    expect(html).toContain("Où on en est");
-    expect(html).toContain("Ouvrir le plan");
+    expect(html).toContain("Où en sont les plans");
+    expect(html).toContain("Voir les plans");
     expect(html).toContain("À débloquer");
     expect(html).toContain("Tâches en cours");
     expect(html).toContain("Optimiser les éclairages");
@@ -294,53 +294,59 @@ describe("projectOverviewHtml", () => {
   });
 });
 
-describe("carte « Où on en est » (progression du plan, renvoi vers le plan)", () => {
+describe("bloc « Où en sont les plans » (une ligne par plan actif)", () => {
   const calm = { active_tasks: [], active_claims: [] } as never;
-
-  it("étape courante : titre, phase, progression et Ouvrir le plan", () => {
-    const step = { title: "Simplifier Accueil", phaseTitle: "P05", progress: "1/2 critères", done: 1, total: 2 };
-    const html = projectOverviewHtml(project, calm, NOW, step);
-    expect(html.indexOf("workspace-where")).toBeLessThan(html.indexOf("Tâches en cours"));
-    expect(html).toContain("Où on en est · P05");
-    expect(html).toContain("Simplifier Accueil");
-    expect(html).toContain("<progress");
-    expect(html).toContain("1 sur 2 critères validé");
-    expect(html).toContain(`href="#/projets/${ID}/plan"`);
+  const roadmap = (id: string, assignee: string | null = null) => ({
+    id,
+    title: `Plan ${id}`,
+    status: "active",
+    assignee_user_id: assignee,
+    progress: { done: 1, total: 4, skipped: 0, ratio: 0.45 },
+    current_step_key: id,
+    phases: [{ title: "P05", steps: [{ key: id, title: `Étape ${id}`, acceptance_criteria: ["a"], criteria_checked: [] }] }],
   });
+  const sourceOf = (ids: string[], assignees: Record<string, string> = {}) =>
+    ({
+      listRoadmaps: async () => ids.map((id) => ({ id, title: `Plan ${id}`, status: "active", assignee_user_id: assignees[id] ?? null })),
+      load: async (_project: string, id?: string) => roadmap(id ?? "none", assignees[id ?? ""] ?? null),
+    }) as never;
 
-  it("sans étape : la carte le dit et renvoie quand même vers le plan", () => {
-    const html = projectWhereHtml(project, null);
-    expect(html).toContain("Aucune étape courante");
-    expect(html).toContain(`href="#/projets/${ID}/plan"`);
-    expect(html).toContain("Ouvrir le plan");
-    expect(html).not.toMatch(/\sstyle\s*=/i);
-  });
-
-  it("plusieurs plans actifs : une carte par plan, chacune avec son lien", async () => {
-    const roadmap = (key: string) => ({
-      status: "active",
-      current_step_key: key,
-      phases: [{ title: "P05", steps: [{ key, title: `Étape ${key}`, acceptance_criteria: ["a"], criteria_checked: [] }] }],
-    });
-    const source = {
-      listRoadmaps: async () => ["a", "b"].map((id) => ({ id, title: `Plan ${id}`, status: "active" })),
-      load: async (_project: string, id?: string) => roadmap(id ?? "none"),
-    } as never;
-    const html = projectOverviewHtml(project, calm, NOW, await overviewSteps(source, ID));
-    expect(html).toContain("Où on en est · Plan a");
-    expect(html).toContain("Étape b");
+  it("une ligne par plan : titre, étape actuelle, attribution, pourcentage, lien vers le plan", async () => {
+    const people = { currentUserId: "me", members: [{ id: "lea", name: "Léa" }] };
+    const html = projectOverviewHtml(project, calm, NOW, await overviewSteps(sourceOf(["a", "b"], { a: "lea", b: "me" }), ID, people));
+    expect(html).toContain("Où en sont les plans");
+    expect(html.indexOf("Où en sont les plans")).toBeLessThan(html.indexOf("Tâches en cours"));
+    expect(html).toContain("Étape actuelle : Étape b · attribué à vous");
+    expect(html).toContain("Étape actuelle : Étape a · attribué à Léa");
+    expect(html.indexOf("Plan b")).toBeLessThan(html.indexOf("Plan a"));
+    expect(html).toContain("45 %");
     expect(html).toContain(`href="#/projets/${ID}/plan/b"`);
-    expect(html).not.toContain("Autres plans actifs");
   });
 
-  it("plus de 3 plans actifs : le reste est annoncé", async () => {
-    const source = {
-      listRoadmaps: async () => ["a", "b", "c", "d", "e"].map((id) => ({ id, title: `Plan ${id}`, status: "active" })),
-      load: async () => null,
-    } as never;
-    const html = projectOverviewHtml(project, calm, NOW, await overviewSteps(source, ID));
-    expect(html).toContain("Autres plans actifs : 2");
+  it("plan non attribué : pas de mention d'attribution", async () => {
+    const html = projectPlansHtml(project, await overviewSteps(sourceOf(["a"]), ID));
+    expect(html).toContain("Étape actuelle : Étape a</div>");
+    expect(html).not.toContain("attribué");
+  });
+
+  it("aucun plan actif : état vide avec renvoi vers les plans", () => {
+    const html = projectPlansHtml(project, []);
+    expect(html).toContain("Aucun plan actif");
+    expect(html).toContain(`href="#/projets/${ID}/plan"`);
+  });
+
+  it("chargement impossible : message dédié, le reste du résumé reste affiché", () => {
+    const html = projectOverviewHtml(project, calm, NOW, "error");
+    expect(html).toContain("Les plans n'ont pas pu être chargés");
+    expect(html).toContain("Tâches en cours");
+  });
+
+  it("plus de 3 plans actifs : 3 lignes et le reste annoncé", async () => {
+    const html = projectPlansHtml(project, await overviewSteps(sourceOf(["a", "b", "c", "d", "e"]), ID));
+    expect(html).toContain("Plan c");
     expect(html).not.toContain("Plan d");
+    expect(html).toContain("Voir les 2 autres plans");
+    expect(html).not.toMatch(/\sstyle\s*=/i);
   });
 
   it("blocage visible et actionnable depuis « À débloquer »", () => {
