@@ -302,6 +302,14 @@ describe("runtimesPageHtml (rendu)", () => {
     expect(filtered).not.toContain("Aucun moteur IA ne correspond");
   });
 
+  it("liste vide : aucun filtre ; bouton principal d'ajout en en-tête (fiche 55)", () => {
+    const empty = runtimesPageHtml([]);
+    expect(empty).not.toContain("settings-toolbar");
+    expect(empty).not.toContain("settings-runtimes-search");
+    expect(empty).toMatch(/<button class="ds-btn ds-btn--primary" type="button" id="settings-runtimes-add">Ajouter un moteur<\/button>/);
+    expect(runtimesPageHtml([runtime()])).toContain("settings-runtimes-search");
+  });
+
   it("ne fuite aucun secret et n'expose pas de style/handler inline (CSP)", () => {
     const html = runtimesPageHtml([runtime()]);
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
