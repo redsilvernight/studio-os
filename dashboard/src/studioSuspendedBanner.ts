@@ -38,7 +38,6 @@ const WRITE_TRIGGERS = [
   '[data-discovery-intent="start_project"]',
   "#transfer-upload-open",
   "[data-transfer-upload-open]",
-  "#transfers-empty-upload",
   "form[data-upload] input",
   "form[data-upload] select",
   "form[data-upload] button",

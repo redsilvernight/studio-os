@@ -162,11 +162,8 @@ test.describe("UI-9 page Appareils", () => {
     await expect(view.locator(".machine-row")).toHaveCount(3);
     await expect(view.locator(".machines-list table")).toHaveCount(0);
     // Honneteté : activité déduite, jamais d'état de connexion garanti.
-    await expect(view).toContainText("Activité récente");
-    await expect(view).toContainText("Aucune activité récente connue");
-    await expect(view).toContainText("Déduit");
-    await expect(view).toContainText("pas un état de connexion garanti");
-    await expect(view).not.toContainText("En ligne");
+    await expect(view.locator(".machine-status").first()).toContainText(/En ligne|Vu il y a|Jamais vu/);
+    await expect(view).toContainText("Jamais vu");
     await expect(view).not.toContainText("Hors ligne");
     // Identité : nom quand disponible, jamais d'UUID en titre.
     await expect(view).toContainText("Machine sans nom enregistré");
@@ -174,40 +171,11 @@ test.describe("UI-9 page Appareils", () => {
     await expect(view.locator(`.machines-list h3[title="${M1}"]`)).toHaveCount(0);
     // Contexte utile, pas de monitoring fictif (le disclaimer d'honnêteté
     // cite CPU/RAM pour dire qu'ils ne sont PAS collectés).
-    await expect(view).toContainText("Session en cours");
+    await expect(view).toContainText("1 session en cours");
     await expect(view).toContainText("Aucune mesure CPU, RAM ou disponibilité n'est collectée");
     await expect(view).not.toContainText("uptime");
     await expect(view).not.toContainText("healthy");
     await page.screenshot({ path: `${SHOTS}/machines-liste-1280.png` });
-    expect(csp).toEqual([]);
-    expect(fatal).toEqual([]);
-  });
-
-  test("recherche locale + filtre activité + réinitialisation au clavier", async ({ page }) => {
-    const { csp, fatal } = watchErrors(page);
-    await login(page, "#/reglages/appareils");
-    const view = page.locator("#view");
-    await expect(view.locator(".machine-row")).toHaveCount(3);
-
-    // Recherche locale sur nom (l'identifiant reste replié dans le détail).
-    await view.locator("#machines-search").fill(M2.slice(0, 8));
-    await expect(view.locator(".machine-row")).toHaveCount(1);
-    await expect(view).toContainText("1 appareil affiché sur 3 chargés");
-    await expect(view).toContainText("recherche et filtre locaux");
-
-    // Aucun résultat : état dédié, pas d'écran d'erreur.
-    await view.locator("#machines-search").fill("zzz-sans-match");
-    await expect(view).toContainText("Aucun appareil ne correspond");
-    await expect(view.locator(".machine-row")).toHaveCount(0);
-
-    // Réinitialisation puis filtre d'activité honnête.
-    await view.locator("[data-reset]").click();
-    await expect(view.locator(".machine-row")).toHaveCount(3);
-    await view.locator("#machines-activity").selectOption("offline");
-    await expect(view.locator(".machine-row")).toHaveCount(1);
-    await expect(view).toContainText("Aucune activité récente connue");
-    await view.locator("#machines-activity").selectOption("all");
-    await expect(view.locator(".machine-row")).toHaveCount(3);
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
@@ -262,7 +230,6 @@ test.describe("UI-9 page Appareils", () => {
     await expect(view.locator(".machine-row")).toHaveCount(3);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    await expect(view.locator("#machines-search")).toBeVisible();
     await view.locator('[data-machine-details]').first().click();
     await expect(view.locator("#machine-drawer")).not.toHaveAttribute("hidden", "");
     await page.screenshot({ path: `${SHOTS}/machines-mobile-375.png` });

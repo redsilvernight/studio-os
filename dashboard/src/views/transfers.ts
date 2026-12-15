@@ -1297,7 +1297,7 @@ function bindDeleteTransfer(body: Element, root: HTMLElement, ctx: TransfersCont
 }
 
 function bindUploadOpen(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open, #transfers-empty-upload").forEach((button) => {
+  root.querySelectorAll<HTMLElement>("[data-transfer-upload-open], #transfer-upload-open").forEach((button) => {
     button.addEventListener("click", () => openDsDialog(root, "transfer-upload", button));
   });
 }
