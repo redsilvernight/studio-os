@@ -250,6 +250,8 @@ async function openAdmission(page: Page, server: AdmissionServer): Promise<void>
   await installRoadmap(page);
   await installAdmission(page, server);
   await go(page, `#/projets/${PROJECT_ID}/plan`);
+  // Maquette P6 : le panneau « Lancer un lot » s'ouvre depuis l'étape actuelle.
+  await page.getByRole("button", { name: "Lancer les tâches prêtes" }).click();
   await expect(page.locator("[data-admission-panel]")).toBeVisible();
 }
 

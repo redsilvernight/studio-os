@@ -37,6 +37,7 @@ import { esc, fmtTime, userError } from "../ui";
 import { plural, sfx } from "../format";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { renderAdmissionPanelInto } from "./admissionPanel";
+import { pendingAdmissionBody } from "../admissionApi";
 import { confirmDs } from "../ds/confirm";
 import { loadUiMode } from "../uiMode";
 
@@ -794,6 +795,12 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
   };
   const errorNotice = (title: string, error: unknown): string => roadmapErrorNotice(title, error);
   if (roadmap !== null) {
+    // Un lancement interrompu (rechargement) rouvre le panneau pour proposer la reprise.
+    try {
+      launchOpen = pendingAdmissionBody(roadmap.id) !== null;
+    } catch {
+      launchOpen = false;
+    }
     try {
       pendingProposal = await ctx.dataSource.loadPendingProposal(ctx.projectId, roadmap.id);
     } catch {
