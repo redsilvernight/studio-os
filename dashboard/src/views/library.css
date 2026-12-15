@@ -10,16 +10,6 @@
   padding-bottom: var(--ds-space-12);
 }
 
-/* Racine : cinq catégories, beaucoup d'air. */
-.library-cats {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--ds-space-4);
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-}
-
 /* Choix de la famille avant la création : boutons pleine largeur, lisibles au clavier. */
 .library-families {
   list-style: none;
@@ -35,22 +25,6 @@
   width: 100%;
   text-align: left;
   justify-items: start;
-}
-
-.library-cat {
-  display: grid;
-  gap: var(--ds-space-2);
-  align-content: start;
-}
-
-.library-cat h2 {
-  margin: 0;
-  font-size: var(--ds-text-lg);
-}
-
-.library-cat p {
-  margin: 0;
-  color: var(--ds-text-muted);
 }
 
 /* Barre d'outils : recherche dominante, filtres secondaires. */
@@ -512,9 +486,6 @@
 @media (max-width: 640px) {
   .library-toolbar {
     display: grid;
-  }
-  .library-cats {
-    grid-template-columns: 1fr;
   }
   .library-merge-panes,
   .library-merge-conflict-texts {

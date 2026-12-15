@@ -475,7 +475,7 @@ export function workProfilePackPreviewHtml(preview: WorkProfilePackPreview): str
 
 function workProfilePackFormHtml(): string {
   return `<section class="ds-panel"><header><h2>Vérifier un pack</h2></header><div class="body">` +
-    `<p>Un pack est un lot de savoir-faire fourni en fichier. Comparez-le à votre bibliothèque avant de l'adopter. Rien n'est publié par cette vérification.</p>` +
+    `<p>Un pack est un lot de savoir-faire fourni en fichier. Comparez-le à vos savoir-faire avant de l'adopter. Rien n'est publié par cette vérification.</p>` +
     `<form data-pack-preview><label>Choisir un fichier… <input type="file" name="pack" accept="application/json,.json" required /></label>` +
     `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages de l'appareil.</p>` +
     `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +

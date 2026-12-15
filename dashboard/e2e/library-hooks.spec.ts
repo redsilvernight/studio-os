@@ -182,7 +182,7 @@ test("hooks: création d'une ressource depuis sa catégorie", async ({ page }) =
   const writes = await boot(page);
   await page.getByRole("button", { name: /^Automatismes/ }).click();
   await page.getByRole("button", { name: "Nouveau savoir-faire", exact: true }).click();
-  await page.getByRole("button", { name: /^Automatisme/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Automatisme/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("input[name=stable_key]").fill("after-edit");
   await dialog.locator("input[name=title]").fill("Après édition");
