@@ -29,6 +29,7 @@
 import type { StudioClient } from "../api";
 import { ApiError } from "../api";
 import { listTasks, patchTask, TASK_PAGE_LIMIT, type Task } from "../tasksApi";
+import { createApiRoadmapDataSource } from "../roadmapApi";
 import { createTask, isUuid, type Project } from "../creationsApi";
 import { newIdempotencyKey } from "../claimsApi";
 import {
@@ -84,6 +85,14 @@ export interface TasksPageState {
   query: string;
   /** Périmètre projet visible (« tous » = "") ; fixé en onglet projet. */
   projectId: string;
+  /** Filtre par plan : "" = tous les plans, "none" = hors plan, sinon l'id du plan. */
+  planId: string;
+}
+
+/** Titres lisibles d'un plan, pour le badge « plan · étape » et le filtre. */
+export interface TaskPlanInfo {
+  title: string;
+  steps: Record<string, string>;
 }
 
 export interface TasksPageMessage {
@@ -164,12 +173,12 @@ function scopeStatuses(scope: TasksScope): TaskStatus[] {
 
 /** État initial : Toutes, en Liste (meilleure accessibilité et lisibilité). */
 export function initialTasksState(projectId = ""): TasksPageState {
-  return { scope: "all", view: "list", query: "", projectId };
+  return { scope: "all", view: "list", query: "", projectId, planId: "" };
 }
 
 /** Rien de saisi : le bouton de réinitialisation dort. */
 export function isTasksDefaultState(state: TasksPageState): boolean {
-  return state.query.trim() === "" && state.projectId === "";
+  return state.query.trim() === "" && state.projectId === "" && state.planId === "";
 }
 
 /**
@@ -196,6 +205,8 @@ export function filterTasks(
     }
     if (state.scope === "plan" && (task.roadmap_refs ?? []).length === 0) return false;
     if (state.projectId !== "" && task.project_id !== state.projectId) return false;
+    if (state.planId === "none" && (task.roadmap_refs ?? []).length > 0) return false;
+    if (state.planId !== "" && state.planId !== "none" && !(task.roadmap_refs ?? []).some((ref) => ref.roadmap_id === state.planId)) return false;
     if (query === "") return true;
     const haystack = `${task.title}\n${task.description ?? ""}\n${projectNames[task.project_id] ?? ""}`.toLowerCase();
     return haystack.includes(query);
@@ -254,6 +265,17 @@ export function tasksProjectFilterHtml(
     `<select class="ds-select" id="tasks-project" autocomplete="off">${options.join("")}</select></div>`;
 }
 
+/** Filtre par plan (maquette P4) : n'apparaît que si des plans sont connus. */
+export function tasksPlanFilterHtml(plans: Record<string, TaskPlanInfo>, planId: string): string {
+  const ids = Object.keys(plans);
+  if (ids.length === 0) return "";
+  const options = [`<option value="">Tous les plans</option>`]
+    .concat(ids.map((id) => `<option value="${esc(id)}"${id === planId ? " selected" : ""}>${esc(plans[id]?.title ?? "")}</option>`))
+    .concat(`<option value="none"${planId === "none" ? " selected" : ""}>Hors plan</option>`);
+  return `<div class="tasks-project-filter"><label class="ds-sr-only" for="tasks-plan">Plan</label>` +
+    `<select class="ds-select" id="tasks-plan" autocomplete="off">${options.join("")}</select></div>`;
+}
+
 export function tasksToolbarHtml(
   state: TasksPageState,
   shown: number,
@@ -261,13 +283,14 @@ export function tasksToolbarHtml(
   projects: Project[] = [],
   fixedProjectId: string | undefined = undefined,
   tabs = "",
+  planFilter = "",
 ): string {
   return `<div class="tasks-toolbar" role="search" aria-label="Filtrer les tâches chargées">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
     `<label class="ds-sr-only" for="tasks-search">Filtrer les tâches déjà chargées</label>` +
     `<input class="ds-input" type="search" id="tasks-search" value="${esc(state.query)}" placeholder="Rechercher une tâche…" autocomplete="off" /></div>` +
     tabs +
-    `${tasksProjectFilterHtml(projects, state.projectId, fixedProjectId)}` +
+    `${tasksProjectFilterHtml(projects, state.projectId, fixedProjectId)}${planFilter}` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isTasksDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
     (state.query.trim() === ""
       ? ""
@@ -302,6 +325,7 @@ export interface TasksRenderOptions {
   projectNames?: Record<string, string>;
   partialStatuses?: TaskStatus[];
   completedVisible?: boolean;
+  plans?: Record<string, TaskPlanInfo>;
 }
 
 function taskCountLabel(count: number, status: TaskStatus, options: TasksRenderOptions): string {
@@ -321,8 +345,11 @@ function taskContextLine(task: Task, options: TasksRenderOptions): string {
 }
 
 /** Badge « plan » : la tâche est liée à une étape de roadmap. */
-function taskPlanBadgeHtml(task: Task): string {
-  return (task.roadmap_refs ?? []).length === 0 ? "" : dsBadge("plan", "info");
+function taskPlanBadgeHtml(task: Task, plans: Record<string, TaskPlanInfo> = {}): string {
+  const ref = (task.roadmap_refs ?? [])[0];
+  if (ref === undefined) return "";
+  const step = plans[ref.roadmap_id]?.steps[ref.step_key];
+  return dsBadge(step === undefined ? "plan" : `plan · ${step}`, "info");
 }
 
 /** Avatar de la carte : agent IA ou humain, jamais un identifiant. */
@@ -350,7 +377,7 @@ function taskListRowHtml(task: Task, options: TasksRenderOptions): string {
   const excerpt = taskDescriptionExcerpt(task);
   return `<li class="ds-list-item task-row"><div class="grow task-main">` +
     `<div class="task-head">${taskActorHtml(task)}<div class="ds-list-title"><a href="#/taches/${esc(task.id)}">${esc(task.title)}</a></div>` +
-    `${dsBadge(taskStatusLabel(task.status), taskStatusTone(task.status))}${taskPlanBadgeHtml(task)}</div>` +
+    `${dsBadge(taskStatusLabel(task.status), taskStatusTone(task.status))}${taskPlanBadgeHtml(task, options.plans)}</div>` +
     `<div class="ds-list-sub task-meta">${meta.join(" · ")}</div>` +
     `${excerpt === "" ? "" : `<div class="ds-list-sub task-excerpt">${esc(excerpt)}</div>`}` +
     `</div></li>`;
@@ -394,7 +421,7 @@ export function tasksBoardHtml(tasks: Task[], options: TasksRenderOptions): stri
         .map(
           (task) =>
             `<li class="ds-card task-card" data-card="${esc(task.id)}" data-version="${task.version}" data-status-current="${esc(task.status)}"${options.authed ? ` draggable="true"` : ""}>` +
-            `<div class="ds-list-title task-card-title">${taskActorHtml(task)}<a href="#/taches/${esc(task.id)}">${esc(task.title)}</a>${taskPlanBadgeHtml(task)}</div>` +
+            `<div class="ds-list-title task-card-title">${taskActorHtml(task)}<a href="#/taches/${esc(task.id)}">${esc(task.title)}</a>${taskPlanBadgeHtml(task, options.plans)}</div>` +
             `<p class="ds-list-sub">${taskContextLine(task, options)}</p>` +
             `${taskMoveControlHtml(task, options.authed)}</li>`,
         )
@@ -475,6 +502,7 @@ export interface TasksPageData {
   partialStatuses?: TaskStatus[];
   completedVisible?: boolean;
   moreLoading?: boolean;
+  plans?: Record<string, TaskPlanInfo>;
 }
 
 function scopeEmptyState(data: TasksPageData): string {
@@ -521,7 +549,7 @@ export function tasksMsgHtml(msg: TasksPageMessage): string {
 export function tasksPageHtml(data: TasksPageData): string {
   const visible = filterTasks(data.tasks, data.state, data.projectNames);
   const showProject = data.projectId === undefined && data.state.projectId === "";
-  const options: TasksRenderOptions = { authed: data.authed, showProject, projectNames: data.projectNames, partialStatuses: data.partialStatuses, completedVisible: data.completedVisible };
+  const options: TasksRenderOptions = { authed: data.authed, showProject, projectNames: data.projectNames, partialStatuses: data.partialStatuses, completedVisible: data.completedVisible, plans: data.plans };
   const inScope = filterTasks(data.tasks, { ...data.state, query: "" }, data.projectNames);
   const active = inScope.filter((task) => task.status === "in_progress" || task.status === "blocked").length;
   const subtitle =
@@ -530,7 +558,7 @@ export function tasksPageHtml(data: TasksPageData): string {
       : data.scopeLabel;
   const header = tasksHeaderHtml(subtitle, data.authed, data.headingLevel ?? 1);
   const tabs = tasksScopeTabsHtml(data.state.scope, data.loading || !data.exhausted || (data.partialStatuses?.length ?? 0) > 0 || (data.completedVisible === false && data.state.scope !== "abandoned") ? undefined : inScope.length);
-  const toolbar = tasksToolbarHtml(data.state, visible.length, inScope.length, data.projects, data.projectId, tabs);
+  const toolbar = tasksToolbarHtml(data.state, visible.length, inScope.length, data.projects, data.projectId, tabs, tasksPlanFilterHtml(data.plans ?? {}, data.state.planId));
   const board = data.state.view === "board";
   let body: string;
   if (data.loading) {
@@ -546,10 +574,9 @@ export function tasksPageHtml(data: TasksPageData): string {
   } else {
     body = board ? tasksBoardHtml(visible, options) : tasksListHtml(visible, options, data.state.scope, data.completedVisible !== false);
   }
-  const reloadButton = `<button class="ds-btn ds-btn--ghost" type="button" data-reload>Actualiser</button>`;
   const supportsCompleted = SCOPES_WITH_COMPLETED.includes(data.state.scope) && data.completedVisible === false;
   const footer =
-    `<div class="tasks-footer">${reloadButton}` +
+    `<div class="tasks-footer">` +
     (data.exhausted ? "" : `<button class="ds-btn" type="button" data-more${data.moreLoading ? " disabled" : ""}>${data.moreLoading ? "Chargement…" : "Afficher plus de tâches"}</button>`) +
     (supportsCompleted && (!board || visible.length === 0) ? `<button class="ds-btn" type="button" data-completed>Afficher les tâches terminées</button>` : "") +
     (SCOPES_WITH_COMPLETED.includes(data.state.scope) ? `<p class="ds-list-sub" role="status">${inScope.length} tâche${sfx(inScope.length)} chargée${sfx(inScope.length)}${data.exhausted ? "" : " · D'autres tâches sont disponibles (+)."}${data.completedVisible === false ? " · Les terminées ne sont pas encore chargées." : ""}</p>` : "") +
@@ -588,6 +615,36 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
   let createPending = false;
   let loading = false;
   let generation = 0;
+  let plans: Record<string, TaskPlanInfo> = {};
+  const planSource = createApiRoadmapDataSource(ctx.client);
+
+  // Titres des plans liés (badge « plan · étape », filtre) : best-effort, un
+  // échec laisse le badge générique « plan ».
+  const loadPlans = async (): Promise<void> => {
+    const wanted = new Map<string, string>();
+    for (const task of tasks) {
+      for (const ref of task.roadmap_refs ?? []) {
+        if (plans[ref.roadmap_id] === undefined && !wanted.has(ref.roadmap_id)) wanted.set(ref.roadmap_id, task.project_id);
+      }
+    }
+    if (wanted.size === 0) return;
+    const loaded = await Promise.all(
+      [...wanted].map(async ([id, projectId]): Promise<[string, TaskPlanInfo] | null> => {
+        try {
+          const roadmap = await planSource.load(projectId, id);
+          if (roadmap === null) return null;
+          const steps = Object.fromEntries((roadmap.phases ?? []).flatMap((phase) => (phase.steps ?? []).map((step) => [step.key, step.title])));
+          return [id, { title: roadmap.title, steps }];
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const found = loaded.filter((entry): entry is [string, TaskPlanInfo] => entry !== null);
+    if (found.length === 0) return;
+    plans = { ...plans, ...Object.fromEntries(found) };
+    paint();
+  };
 
   const reload = async (keepMsg?: TasksPageMessage, append = false): Promise<void> => {
     const current = ++generation;
@@ -625,6 +682,7 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       moreLoading = false;
       msg = keepMsg ?? { human: "" };
       paint();
+      void loadPlans();
     } catch (error) {
       if (current !== generation) return;
       loading = false;
@@ -668,6 +726,7 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       loading,
       moreLoading,
       completedVisible,
+      plans,
       partialStatuses: cursors.filter((cursor) => !cursor.exhausted).flatMap((cursor) => cursor.status ?? []),
     });
     if (existingDialog !== null) {
@@ -773,16 +832,18 @@ export async function renderTasksInto(root: HTMLElement, ctx: TasksContext): Pro
       paint(undefined, "#tasks-project");
       void reload();
     });
+    root.querySelector<HTMLSelectElement>("#tasks-plan")?.addEventListener("change", (event) => {
+      state.planId = (event.target as HTMLSelectElement).value;
+      paint(undefined, "#tasks-plan");
+    });
     root.querySelectorAll("[data-reset]").forEach((button) => {
       button.addEventListener("click", () => {
         state.query = "";
+        state.planId = "";
         if (ctx.projectId === undefined) state.projectId = "";
         paint(undefined, "#tasks-search");
         if (ctx.projectId === undefined) void reload();
       });
-    });
-    root.querySelector("[data-reload]")?.addEventListener("click", () => {
-      void reload();
     });
     root.querySelector("[data-more]")?.addEventListener("click", () => {
       if (!moreLoading) void reload(undefined, true);
