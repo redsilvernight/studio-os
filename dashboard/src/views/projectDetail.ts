@@ -810,13 +810,16 @@ export async function renderProjectDetail(
   }
   if (tab === "members") {
     const identity = await fetchIdentity(ctx.client);
-    await renderMembersInto(panel, {
+    const people = document.createElement("div");
+    const devices = document.createElement("div");
+    panel.append(people, devices);
+    await Promise.all([renderAiIntegrationInto(devices, { client: ctx.client, projectId: project.id }), renderMembersInto(people, {
       client: ctx.client,
       projectId: project.id,
       authed: ctx.authed,
       isAdmin: identity?.role === "admin",
       selfId: identity?.user_id ?? null,
-    });
+    })]);
     return;
   }
   if (tab === "ai-integration") {
