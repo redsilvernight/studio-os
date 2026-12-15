@@ -125,11 +125,11 @@ export function reviewQueueItemDetail(item: ReviewQueueItem): string {
       return `PR #${item.pr_number} · ${item.head_branch} → ${item.base_branch}`;
     case "roadmap_proposal": {
       const revision = item.revision_no ?? null;
-      if (revision === null) return `plan soumis pour validation · par ${item.actor_type}`;
+      if (revision === null) return `plan soumis pour validation · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`;
       const base = item.base_revision_no ?? null;
       return base === null
-        ? `révision ${revision} · par ${item.actor_type}`
-        : `révision ${revision} sur base ${base} · par ${item.actor_type}`;
+        ? `révision ${revision} · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`
+        : `révision ${revision} sur base ${base} · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`;
     }
   }
 }

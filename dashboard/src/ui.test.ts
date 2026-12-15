@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { describeError, isOfflineError, newUuid, userError } from "./ui";
+import { fmtTimeShort, describeError, isOfflineError, newUuid, userError } from "./ui";
 
 describe("newUuid", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -96,5 +96,12 @@ describe("userError", () => {
     vi.stubGlobal("localStorage", { getItem: () => "expert" });
     expect(userError(apiError)).toBe(describeError(apiError));
     expect(userError(offline)).toContain("Failed to fetch");
+  });
+});
+
+describe("fmtTimeShort", () => {
+  it("date lisible sans secondes", () => {
+    expect(fmtTimeShort("2026-10-01T10:15:42Z")).not.toMatch(/\d:\d\d:\d\d/);
+    expect(fmtTimeShort(null)).toBe("—");
   });
 });

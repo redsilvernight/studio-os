@@ -285,6 +285,8 @@ function apiStub(captured: Captured) {
 
 async function openTaskDetail(page: Page, captured: Captured): Promise<void> {
   await page.route("**/api/**", apiStub(captured));
+  // « Sessions et journaux » (#task-mecanique) n'existe qu'en mode Expert.
+  await page.addInitScript(() => localStorage.setItem("studio-os.ui-mode", "expert"));
   await page.goto(`/#/taches/${TASK_ID}`);
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
@@ -292,7 +294,8 @@ async function openTaskDetail(page: Page, captured: Captured): Promise<void> {
   await page.locator("#login-form button[type=submit]").click();
   // Les automatisations sont repliées par défaut (divulgation progressive) :
   // on ouvre le bloc avant de piloter le panneau.
-  await page.locator("#task-mecanique summary").click();
+  // Expert ouvre déjà ce bloc : on force l'ouverture sans basculer.
+  await page.locator("#task-mecanique").evaluate((n) => ((n as HTMLDetailsElement).open = true));
   await expect(page.locator('[data-testid="launch-panel"]')).toBeVisible();
   // Outil IA, délai et aperçu vivent sous « Réglages avancés » (fiche 26).
   await page.locator(".task-launch-advanced > summary").click();
@@ -457,6 +460,12 @@ test("divulgation progressive : repli fermé par défaut, ancre interne qui l'ou
   await expect(hero.locator(".ds-status")).toContainText("À faire");
   await expect(hero.locator(".ds-btn--primary")).toHaveCount(1);
 
+  // Les identifiants et sessions sont réservés au mode Expert (fiche 26).
+  await page.evaluate(() => {
+    localStorage.setItem("studio-os.ui-mode", "expert");
+    document.documentElement.dataset.uiMode = "expert";
+    document.dispatchEvent(new CustomEvent("ui-mode-change", { detail: "expert" }));
+  });
   // Une ancre interne vers un bloc replié l'ouvre et défile : jamais le 404
   // du routeur, qui ne connaît pas les ancres de page.
   await page
@@ -483,7 +492,7 @@ test("provenance : neuf questions lues dans le snapshot figé du lancement", asy
   const errors = watchErrors(page);
   await openTaskDetail(page, captured);
 
-  await page.locator(".task-launch-expert > summary").click();
+  await page.locator(".task-launch-expert").evaluate((n) => ((n as HTMLDetailsElement).open = true));
   const provenance = page.locator('[data-testid="launch-provenance"]');
   await expect(provenance).toBeVisible();
   await expect(provenance.locator('[data-testid^="provenance-"]')).toHaveCount(9);
