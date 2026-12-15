@@ -93,8 +93,11 @@ test("Kanban exhaustif, terminées sur demande et actions alignées dans le proj
 test("résumés projet cohérents : texte long, état vide et erreur restent lisibles", async ({ page }, testInfo) => {
   const state = await fixture(page, `#/projets/${projectId}`, "admin", true);
   // Résumé Atelier (fiche 22) : Où on en est + À débloquer + Tâches en cours
-  // à gauche, trois emplacements asynchrones à droite (5 cartes au total).
-  await expect(page.locator(".workspace-summary-card")).toHaveCount(5);
+  // à gauche, « Où en sont les plans », trois emplacements asynchrones à droite
+  // (6 cartes au total).
+  await expect(page.locator(".workspace-summary-card")).toHaveCount(6);
+  await expect(page.locator('.workspace-summary-card [aria-label="Où en sont les plans"]')).toHaveCount(1);
+  await expect(page.locator('.workspace-summary-card [aria-label="À débloquer"]')).toHaveCount(1);
   await expect(page.locator("[data-coordination-intent]")).toContainText("Un blocage à traiter");
   await expect(page.locator("[data-coordination-intent] a").first()).toHaveAttribute("href", "#/taches/in_progress-224");
   await expect(page.locator("[data-usage-unavailable]")).toContainText("Consommation indisponible");
