@@ -56,7 +56,15 @@ describe("prepareDesktop", () => {
     expect(apiBaseUrl()).toBe("https://old.example.com");
   });
 
+  it("sans compte, un serveur joint affiche « Non connecté » et non « Tout est synchronisé »", async () => {
+    stubFetch(async () => new Response("ok", { status: 200 }));
+    await prepareDesktop(fakeDesktop({}, ORIGIN));
+    await flush();
+    expect(currentStatus()?.label).toBe("Non connecté");
+  });
+
   it("probes /healthz on the effective origin and shows Tout est synchronisé", async () => {
+    setToken("jeton-de-test");
     const urls: string[] = [];
     stubFetch(async (url) => {
       urls.push(url);
@@ -198,6 +206,7 @@ describe("prepareDesktop", () => {
     });
 
     it("a daemon read during its start is read again: the pill reaches Tout est synchronisé without navigation", async () => {
+      setToken("jeton-de-test");
       vi.useFakeTimers();
       try {
         const options: { state: "starting" | "running" } = { state: "starting" };

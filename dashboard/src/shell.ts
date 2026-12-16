@@ -193,6 +193,7 @@ function navGroupHtml(group: ShellNavGroup, index: number): string {
 
 export type StudioSelectorState =
   | { status: "loading" }
+  | { status: "signedOut" }
   | { status: "ready"; studios: Studio[]; activeId: string }
   | { status: "error" };
 
@@ -210,6 +211,8 @@ export function studioSelectorHtml(state: StudioSelectorState): string {
   if (state.status === "loading") {
     return `<div class="app-studio" data-testid="studio-selector"><span class="app-studio-loading" role="status">Chargement du studio…</span></div>`;
   }
+  // Sans compte, aucun studio à proposer : l'indicateur dit déjà « Non connecté ».
+  if (state.status === "signedOut") return "";
   if (state.status === "error") {
     return (
       `<div class="app-studio" data-testid="studio-selector">` +

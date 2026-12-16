@@ -103,6 +103,20 @@ describe("skills sync indicator", () => {
     }
   });
 
+  it("sans compte : ni indicateur, ni alerte « non synchronisé »", async () => {
+    let signedIn = true;
+    const platform = platformWith(() => status({ state: "not_synced" }));
+    mountSkillsSync(platform, () => signedIn);
+    await flush();
+    expect(document.getElementById("skills-sync-alert")).not.toBeNull();
+    signedIn = false;
+    mountSkillsSync(platform, () => signedIn);
+    expect(document.getElementById("skills-sync-alert")).toBeNull();
+    document.getElementById("skills-sync")?.remove();
+    mountSkillsSync(platform, () => signedIn);
+    expect(document.getElementById("skills-sync")).toBeNull();
+  });
+
   it("does nothing on the web", async () => {
     mountSkillsSync(webPlatform);
     await flush();
