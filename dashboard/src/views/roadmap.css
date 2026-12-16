@@ -715,6 +715,17 @@
   min-width: 0;
 }
 
+/* Petit écran : un bandeau à faire défiler, pour ne pas repousser le plan choisi. */
+@media (max-width: 640px) {
+  .roadmap-plan-cards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 75%;
+    overflow-x: auto;
+    padding: 2px;
+  }
+}
+
 .roadmap-plan-card {
   display: grid;
   gap: var(--ds-space-2);

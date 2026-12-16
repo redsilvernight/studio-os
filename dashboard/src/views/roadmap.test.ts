@@ -940,3 +940,17 @@ describe("Plan proposé et état vide", () => {
     await vi.waitFor(() => expect(root.textContent).toContain("Import impossible."));
   });
 });
+
+describe("Cartes de choix de plan", () => {
+  it("dit « Non attribué » et n'affiche pas d'avancement pour une proposition", () => {
+    const current = { id: "r1", title: "A", status: "active" } as unknown as Parameters<typeof roadmapSwitcherHtml>[0];
+    const items = [
+      { id: "r1", title: "A", status: "active", progress: { ratio: 0.45 } },
+      { id: "r2", title: "B", status: "proposed", progress: { ratio: 0 } },
+    ] as unknown as Parameters<typeof roadmapSwitcherHtml>[1];
+    const html = roadmapSwitcherHtml(current, items);
+    expect(html).toContain("Non attribué · 45 %");
+    expect(html).toContain("Non attribué · —");
+    expect(html).not.toContain("Personne");
+  });
+});

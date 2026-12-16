@@ -596,7 +596,7 @@ function assignFailureMessage(error: unknown): string {
 }
 
 function planAssigneeLabel(item: RoadmapListItem, people: RoadmapPeople): string {
-  if (item.assignee_user_id === null || item.assignee_user_id === undefined) return "Personne";
+  if (item.assignee_user_id === null || item.assignee_user_id === undefined) return "Non attribué";
   if (item.assignee_user_id === people.currentUserId) return "Attribué à vous";
   return `Attribué à ${people.members.find((member) => member.id === item.assignee_user_id)?.name ?? "un autre membre"}`;
 }
@@ -610,7 +610,8 @@ function planCardsHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: Ro
   const cards = visible
     .map((item) => {
       const selected = item.id === roadmap.id;
-      const progress = item.progress ?? (selected ? roadmap.progress : undefined);
+      // Une proposition n'a pas d'avancement : « — » plutôt qu'un « 0 % » trompeur.
+      const progress = item.status === "proposed" ? undefined : item.progress ?? (selected ? roadmap.progress : undefined);
       const hint = `${esc(planAssigneeLabel(item, people))} · ${progress === undefined ? "—" : `${percent(progress.ratio)} %`}`;
       return `<button class="roadmap-plan-card${selected ? " is-current" : ""}" type="button" data-plan-card="${esc(item.id)}" aria-pressed="${selected ? "true" : "false"}">` +
         `<span class="roadmap-plan-card-title">${esc(item.title)}</span>` +
@@ -927,6 +928,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     root.querySelectorAll<HTMLDetailsElement>("[data-done-phase]").forEach((details) => {
       details.open = expandedPhases.has(details.dataset.donePhase!);
     });
+    // Bandeau défilant sur petit écran : la carte du plan affiché reste visible.
+    const strip = root.querySelector<HTMLElement>(".roadmap-plan-cards");
+    const card = strip?.querySelector<HTMLElement>(".is-current");
+    if (strip && card) strip.scrollLeft = card.offsetLeft - strip.offsetLeft;
     bind();
     mountAdmission(roadmap);
     if (pendingPlanCardFocus !== null) {
