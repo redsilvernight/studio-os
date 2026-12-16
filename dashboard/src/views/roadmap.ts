@@ -908,7 +908,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     if (roadmap === null) {
       root.innerHTML = `<div class="roadmap-optional">${dsEmptyState("Ce projet fonctionne sans plan", "Ajoutez-en un uniquement si un plan par étapes vous aide.")}` +
         `<button class="ds-btn ds-btn--primary" type="button" data-create-roadmap>Créer un plan</button>` +
-        (ctx.canManageLifecycle === false
+        (!canWrite
           ? ""
           : `<button class="ds-btn" type="button" data-import-json>Importer un plan (JSON)</button>` +
             `<input class="ds-sr-only" type="file" accept="application/json,.json" aria-label="Choisir un fichier de plan JSON" data-import-file>`) +
