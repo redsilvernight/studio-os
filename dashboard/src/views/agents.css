@@ -359,6 +359,15 @@ button.agent-card-link:hover {
   min-width: 0;
 }
 
+/* Sessions et identifiants : mode Expert seulement. */
+.agent-expert-only {
+  display: none;
+}
+
+[data-ui-mode="expert"] .agent-expert-only {
+  display: block;
+}
+
 @media (max-width: 900px) {
   .agent-grid {
     grid-template-columns: 1fr;

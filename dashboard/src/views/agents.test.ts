@@ -437,10 +437,17 @@ describe("agentEngineCardHtml / agentSkillsCardHtml (colonne droite)", () => {
     const html = agentEngineCardHtml(agentOf());
     expect(html).toContain("<h2>Moteur IA</h2>");
     expect(html).toContain("claude-test");
-    expect(html).toContain("anthropic");
-    expect(html).toContain("opencode");
+    expect(html).toContain("Anthropic");
+    expect(html).toContain("OpenCode");
     expect(html).toContain("Gérer sur l'appareil");
     expect(html).not.toMatch(/COMPLETION|\skind=|\sready=/);
+  });
+
+  it("Moteur IA et rôle : noms lisibles, jamais les codes bruts", () => {
+    const html = agentEngineCardHtml(agentOf({ model: "claude-sonnet-5-5", harness: "claude-code" }));
+    expect(html).toContain("<dd>Claude Sonnet 5.5</dd>");
+    expect(html).toContain("<dd>Claude Code</dd>");
+    expect(agentRoleLabel(agentOf({ agent_kind: "ai" }))).toBe("Assistant IA");
   });
 
   it("Compétences : carte conservée, sans donnée inventée", () => {
