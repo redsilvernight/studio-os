@@ -20,7 +20,7 @@ import { listTasks, TASK_PAGE_LIMIT, type Task } from "../tasksApi";
 import { describeError, esc } from "../ui";
 
 export type TaskLink = components["schemas"]["TaskLink"];
-export type TaskLinkKind = components["schemas"]["TaskLinkKind"];
+type TaskLinkKind = components["schemas"]["TaskLinkKind"];
 
 const DIALOG_ID = "task-link-dialog";
 
@@ -28,11 +28,11 @@ function section(body: string): string {
   return `<section class="task-detail-section" aria-label="Tâches en rapport">${dsSectionHeader("Tâches en rapport")}${body}</section>`;
 }
 
-export function taskLinksLoadingHtml(): string {
+function taskLinksLoadingHtml(): string {
   return section(dsSkeleton(2));
 }
 
-export function taskLinksErrorHtml(message: string): string {
+function taskLinksErrorHtml(message: string): string {
   return section(
     `<div class="ds-notice ds-notice--warning" role="status">Tâches en rapport indisponibles — ${esc(message)}</div>` +
       `<button class="ds-btn ds-btn--sm" type="button" data-links-retry>Réessayer</button>`,
@@ -125,7 +125,7 @@ export function taskLinksHtml(taskId: string, links: TaskLink[], tasks: Task[], 
   return section(list + add);
 }
 
-export function linkErrorText(error: unknown): string {
+function linkErrorText(error: unknown): string {
   if (error instanceof ApiError && error.errorCode === "dependency_cycle") {
     return "Ce lien n’a pas été ajouté : les deux tâches se suivraient l’une l’autre. Choisissez une autre tâche.";
   }
@@ -171,12 +171,23 @@ export async function mountTaskLinks(
   const add = host.querySelector<HTMLButtonElement>("[data-link-add]");
   if (add === null) return;
   if (focusAdd) add.focus();
-  add.addEventListener("click", () => openDsDialog(host, DIALOG_ID, add));
+  add.addEventListener("click", () => {
+    // Réouverture : ni l'ancienne recherche ni l'ancienne erreur.
+    host.querySelector<HTMLFormElement>("#task-link-form")?.reset();
+    const error = host.querySelector<HTMLElement>("[data-link-error]");
+    if (error !== null) error.hidden = true;
+    const list = host.querySelector<HTMLElement>("[data-link-results]");
+    if (list !== null) list.innerHTML = resultsHtml(linkCandidates(task.id, links, tasks, ""));
+    openDsDialog(host, DIALOG_ID, add);
+  });
 
   const search = host.querySelector<HTMLInputElement>("#task-link-search");
   const results = host.querySelector<HTMLElement>("[data-link-results]");
   search?.addEventListener("input", () => {
-    if (results !== null) results.innerHTML = resultsHtml(linkCandidates(task.id, links, tasks, search.value));
+    if (results === null) return;
+    const picked = results.querySelector<HTMLInputElement>("input:checked")?.value;
+    results.innerHTML = resultsHtml(linkCandidates(task.id, links, tasks, search.value));
+    for (const radio of results.querySelectorAll<HTMLInputElement>("input")) radio.checked = radio.value === picked;
   });
 
   const show = (selector: string, message: string): void => {

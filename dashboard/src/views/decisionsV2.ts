@@ -40,7 +40,7 @@ import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { getToken } from "../auth";
 import { decodeJwtSubject, isUuid } from "../creationsApi";
-import { isAdminIdentity } from "../identityApi";
+import { canProvisionStudio, canWriteStudio, fetchIdentity, isStudioManager } from "../identityApi";
 import { createApiRoadmapDataSource } from "../roadmapApi";
 import type { RoadmapReviewDecision } from "../roadmapTypes";
 import {
@@ -79,6 +79,8 @@ export interface DecisionsContext {
   client: StudioClient;
   authed: boolean;
   projectId?: string;
+  /** Revue d'un plan proposé (`can_provision`) ; absent : mêmes droits que les décisions. */
+  canReviewPlan?: boolean;
 }
 
 export const REVIEW_KIND_LABEL: Record<ReviewQueueItem["kind"], string> = REVIEW_KIND_LABEL_SOURCE;
@@ -295,7 +297,7 @@ export interface ReviewAction {
 }
 
 /** Résoudre ici, ou naviguer vers la surface qui sait résoudre. */
-export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: boolean): ReviewAction[] {
+export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: boolean, canReviewPlan = isAdmin): ReviewAction[] {
   const item = card.item;
   switch (item.kind) {
     case "ai_work_review":
@@ -312,7 +314,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
     }
     case "roadmap_proposal": {
       const revision = planRevisionNo(item);
-      const disabled = !(authed && isAdmin);
+      const disabled = !(authed && canReviewPlan);
       const target = `data-plan-project="${esc(item.project_id)}" data-plan-roadmap="${esc(item.roadmap_id)}" data-plan-revision="${revision ?? ""}"`;
       return [
         { label: "Valider et créer les tâches", element: "button", attribute: `data-plan-review="approve" ${target}`, variant: "primary", disabled },
@@ -355,14 +357,14 @@ function reviewActionsHtml(actions: readonly ReviewAction[], small: boolean): st
 }
 
 /** Ce que la carte ne peut pas faire ici — honnêteté affichée, pas de silence. */
-function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean): string {
+function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean, canReviewPlan: boolean): string {
   if (card.channel === "signal") {
     return `<p class="review-card-note">À traiter ailleurs : le projet ou la tâche liée indique où.</p>`;
   }
   if (card.kind === "decision_proposal" && !isAdmin) {
     return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
-  if (card.kind === "roadmap_proposal" && !isAdmin) {
+  if (card.kind === "roadmap_proposal" && !canReviewPlan) {
     return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
   return "";
@@ -415,7 +417,7 @@ export function reviewCardTechRows(card: ReviewCard): DsTechRow[] {
 }
 
 /** Carte d'inbox : structure identique pour les six types de la file. */
-export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision): string {
+export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision, canReviewPlan = isAdmin): string {
   const item = card.item;
   const tone = REVIEW_KIND_TONE[card.kind];
   return `<li class="ds-card review-card" data-kind="${esc(card.kind)}" data-id="${esc(item.id)}" data-channel="${card.channel}">` +
@@ -427,8 +429,8 @@ export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boole
     `<p class="review-card-context">${reviewCardContextHtml(card, decision)}</p>` +
     `<p class="review-card-impact">${esc(REVIEW_IMPACT[card.kind])}</p>` +
     `</div></div>` +
-    `<div class="review-card-actions" role="group" aria-label="Actions pour ${esc(REVIEW_KIND_LABEL[card.kind])}">${reviewActionsHtml(reviewCardActions(card, authed, isAdmin), true)}</div>` +
-    reviewCardNoteHtml(card, isAdmin) +
+    `<div class="review-card-actions" role="group" aria-label="Actions pour ${esc(REVIEW_KIND_LABEL[card.kind])}">${reviewActionsHtml(reviewCardActions(card, authed, isAdmin, canReviewPlan), true)}</div>` +
+    reviewCardNoteHtml(card, isAdmin, canReviewPlan) +
     dsTechDetails(reviewCardTechRows(card), "Détails techniques") +
     `</li>`;
 }
@@ -457,8 +459,8 @@ export function reviewHeroTitle(card: ReviewCard): string {
  * alors que la résolution d'un travail IA ou d'une décision est un bouton.
  * L'objet promu est retiré de la file : un objet n'apparaît qu'une fois.
  */
-export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision): string {
-  const actions = reviewCardActions(card, authed, isAdmin);
+export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision, canReviewPlan = isAdmin): string {
+  const actions = reviewCardActions(card, authed, isAdmin, canReviewPlan);
   const revision = card.item.kind === "roadmap_proposal" ? planRevisionNo(card.item) : null;
   const eyebrow = revision === null
     ? REVIEW_KIND_LABEL[card.kind]
@@ -473,7 +475,7 @@ export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boole
         : REVIEW_IMPACT[card.kind],
     )}</p>` +
     `<div class="ds-hero-actions">${reviewActionsHtml(actions, false)}</div>` +
-    reviewCardNoteHtml(card, isAdmin) +
+    reviewCardNoteHtml(card, isAdmin, canReviewPlan) +
     dsTechDetails(reviewCardTechRows(card), "Détails techniques") +
     `</section>`;
 }
@@ -627,6 +629,7 @@ export interface ReviewInboxOptions {
   error?: string;
   filter?: ReviewFilter;
   decisions?: Decision[];
+  canReviewPlan?: boolean;
   /** Projet retenu par le sélecteur global ; vide = tous. */
   project?: string;
 }
@@ -686,9 +689,9 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
   }
 
   const decisionOf = (card: ReviewCard): Decision | undefined => options.decisions?.find((d) => d.id === card.item.id);
-  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin, decisionOf(card))).join("");
+  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin, decisionOf(card), options.canReviewPlan)).join("");
   return `${open}${filters}` +
-    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, decisionOf(hero))) +
+    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, decisionOf(hero), options.canReviewPlan)) +
     `<ul class="ds-list review-list" role="list">${rows}</ul></section>`;
 }
 
@@ -982,13 +985,17 @@ export function decisionsTabsHtml(activeTab: "review" | "decisions"): string {
  * Titre de page. Dans l'espace projet (`projectId`), la vue est un onglet du
  * workspace qui porte déjà le h1 : pas de second titre de page.
  */
+function pendingDescription(pending: number): string {
+  return pending === 0
+    ? "Rien n'attend votre avis pour le moment."
+    : `${plural(pending, "élément attend", "éléments attendent")} votre avis ou votre attention.`;
+}
+
 function decisionsPageHeader(projectId: string | undefined, pending?: number, canCreate = false): string {
   if (projectId !== undefined) return "";
   const description = pending === undefined
     ? "Ce qui attend votre validation, et l'historique des décisions."
-    : pending === 0
-      ? "Rien n'attend votre avis pour le moment."
-      : `${plural(pending, "élément attend", "éléments attendent")} votre avis ou votre attention.`;
+    : pendingDescription(pending);
   return dsPageHeader(UI_LABEL.toReview, description, canCreate ? [{ label: "+ Nouvelle décision", id: "new-decision-btn" }] : []);
 }
 
@@ -1019,7 +1026,9 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   const reviewError = reviewResult.ok ? undefined : describeError(reviewResult.error);
   const decisions = decisionsResult.ok ? decisionsResult.value : [];
   const decisionsError = decisionsResult.ok ? undefined : describeError(decisionsResult.error);
-  const isAdmin = await isAdminIdentity(ctx.client);
+  const identity = await fetchIdentity(ctx.client);
+  const isAdmin = canWriteStudio(identity) && isStudioManager();
+  ctx = { ...ctx, canReviewPlan: canWriteStudio(identity) && canProvisionStudio(identity) };
 
   // Rendu initial avec onglets
   root.innerHTML =
@@ -1080,6 +1089,7 @@ function renderReviewInbox(
   panel.innerHTML = reviewQueueHtml(queue, {
     authed: ctx.authed,
     isAdmin,
+    canReviewPlan: ctx.canReviewPlan,
     projectId: ctx.projectId,
     error,
     filter,
@@ -1382,6 +1392,9 @@ async function refreshDecisionsAndReview(
   if (reviewPanel !== null) {
     renderReviewInbox(root, reviewPanel, ctx, isAdmin, reviewQueue, undefined, decisions);
   }
+  // Le sous-titre suit la file ; l'en-tête reste en place (son bouton est déjà branché).
+  const subtitle = root.querySelector<HTMLElement>(".ds-page-header p");
+  if (subtitle !== null && ctx.projectId === undefined) subtitle.textContent = pendingDescription(buildReviewCards(reviewQueue).length);
   const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");
   if (decisionsPanel !== null) {
     paintDecisions(root, decisionsPanel, ctx, decisions, isAdmin);
