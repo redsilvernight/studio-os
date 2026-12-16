@@ -220,6 +220,15 @@ const KIND_CASES: Array<{ kind: Kind; queue: ReviewQueue }> = [
   { kind: "pr_ready", queue: prItem() },
 ];
 
+describe("Plan proposé (portée roadmap)", () => {
+  it("n'est pas traité comme une révision 0 : la revue vise la proposition", () => {
+    const [card] = buildReviewCards(roadmapItem({ scope: "roadmap", revisionNo: 0 }));
+    const actions = reviewCardActions(card!, true, true);
+    expect(actions[0]!.attribute).toContain('data-plan-revision=""');
+    expect(actions[3]!.label).toBe("Relire le plan");
+  });
+});
+
 describe("Labels FR (source unique)", () => {
   it("REVIEW_KIND_LABEL : tous les kinds ont un libellé FR", () => {
     expect(REVIEW_KIND_LABEL.ai_work_review).toBe("Travail IA");

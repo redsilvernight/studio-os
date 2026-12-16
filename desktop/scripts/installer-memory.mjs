@@ -17,7 +17,9 @@ export function preserveInstallMemory(publisher, product, reg = runReg) {
   const dir = mkdtempSync(join(tmpdir(), "studio-install-memory-"));
   // export/import rather than query/add: no console code page on the way.
   const file = join(dir, "key.reg");
-  const existed = reg("export", key, file, "/y").status === 0;
+  // Absent is proven by a query: a failed export must never lead to a delete.
+  const existed = reg("query", key).status === 0;
+  if (existed && reg("export", key, file, "/y").status !== 0) throw new Error(`could not save ${key}; nothing changed`);
   return () => {
     // A folder left by an earlier test run is not worth bringing back.
     const restore = existed && !TEST_ROOT.test(readFileSync(file, "utf16le"));

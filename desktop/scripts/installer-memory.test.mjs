@@ -7,6 +7,7 @@ import { preserveInstallMemory } from "./installer-memory.mjs";
 function fakeReg(value) {
   const state = { value };
   const reg = (verb, target, file) => {
+    if (verb === "query") return { status: state.value === undefined ? 1 : 0 };
     if (verb === "export") {
       if (state.value === undefined) return { status: 1 };
       writeFileSync(file, state.value, "utf16le");
@@ -31,6 +32,13 @@ test("a test install leaves no remembered folder behind", () => {
 
 test("a folder remembered for a real install comes back", () => {
   assert.equal(after("C:\\Apps\\App"), "restored");
+});
+
+test("an existing key that cannot be saved is never deleted", () => {
+  const calls = [];
+  const reg = (verb) => (calls.push(verb), { status: verb === "export" ? 1 : 0 });
+  assert.throws(() => preserveInstallMemory("Studio OS", "App", reg), /could not save/);
+  assert.ok(!calls.includes("delete"));
 });
 
 test("a folder left by an earlier test run is dropped", () => {

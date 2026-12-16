@@ -126,13 +126,18 @@ export function reviewQueueItemDetail(item: ReviewQueueItem): string {
     case "pr_ready":
       return `PR #${item.pr_number} · ${item.head_branch} → ${item.base_branch}`;
     case "roadmap_proposal": {
-      const revision = item.revision_no ?? null;
+      const revision = planRevisionNo(item);
       const by = item.actor_type === "agent" ? "par un agent" : item.actor_type === "system" ? "par le système" : "par un membre";
       if (revision === null) return `plan soumis pour validation · ${by}`;
       const base = item.base_revision_no ?? null;
       return base === null ? `révision ${revision} · ${by}` : `révision ${revision} sur base ${base} · ${by}`;
     }
   }
+}
+
+/** Numéro d'une révision en attente. Un plan proposé porte le compteur de la roadmap (0), pas une révision. */
+function planRevisionNo(item: ReviewQueueItem & { kind: "roadmap_proposal" }): number | null {
+  return item.scope === "revision" ? (item.revision_no ?? null) : null;
 }
 
 /** ------------------- FILE « À VALIDER » : modèle de carte ------------------- */
@@ -184,7 +189,7 @@ export const REVIEW_IMPACT: Record<ReviewQueueItem["kind"], string> = {
 export const REVIEW_RESOLUTION: Record<ReviewQueueItem["kind"], string> = {
   ai_work_review: "relecture du travail IA lié",
   decision_proposal: "transition admin (accepter / écarter la proposition)",
-  roadmap_proposal: "validation, retouches ou rejet (admin)",
+  roadmap_proposal: "validation, retouches ou rejet (propriétaire ou administrateur du studio)",
   resource_conflict: "signal de 24 h, sans état persistant",
   build_failure: "aucune transition de build, signal seulement",
   pr_ready: "signal, disparaît à la fusion",
@@ -306,7 +311,7 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
       ];
     }
     case "roadmap_proposal": {
-      const revision = item.revision_no ?? null;
+      const revision = planRevisionNo(item);
       const disabled = !(authed && isAdmin);
       const target = `data-plan-project="${esc(item.project_id)}" data-plan-roadmap="${esc(item.roadmap_id)}" data-plan-revision="${revision ?? ""}"`;
       return [
@@ -358,7 +363,7 @@ function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean): string {
     return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
   if (card.kind === "roadmap_proposal" && !isAdmin) {
-    return `<p class="review-card-note">Validation réservée au rôle admin.</p>`;
+    return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
   return "";
 }
@@ -454,7 +459,7 @@ export function reviewHeroTitle(card: ReviewCard): string {
  */
 export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision): string {
   const actions = reviewCardActions(card, authed, isAdmin);
-  const revision = card.item.kind === "roadmap_proposal" ? (card.item.revision_no ?? null) : null;
+  const revision = card.item.kind === "roadmap_proposal" ? planRevisionNo(card.item) : null;
   const eyebrow = revision === null
     ? REVIEW_KIND_LABEL[card.kind]
     : `${REVIEW_KIND_LABEL[card.kind]} · révision ${revision}`;
