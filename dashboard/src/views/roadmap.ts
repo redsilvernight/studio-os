@@ -130,7 +130,8 @@ function phaseProgress(phase: RoadmapPhase): number {
   return Math.round((counted.filter((step) => step.state === "done").length / counted.length) * 100);
 }
 
-function stepButtonHtml(step: RoadmapStep, selected: boolean): string {
+/** `pending` : plan pas encore validé, donc ni état ni « Peut démarrer ». */
+function stepButtonHtml(step: RoadmapStep, selected: boolean, pending = false): string {
   const state = step.state ?? "not_started";
   const current = selected ? ` aria-current="true"` : "";
   // « Peut démarrer » remplace « À venir » : une étape ne porte qu'un des deux.
@@ -138,18 +139,18 @@ function stepButtonHtml(step: RoadmapStep, selected: boolean): string {
   const badge = available !== "" && state === "not_started" ? "" : dsBadge(STEP_LABELS[state] ?? state, stepTone(state));
   return `<button class="roadmap-step${selected ? " is-selected" : ""}" type="button" data-step-key="${esc(step.key)}"${current}>` +
     `<span class="roadmap-step-main"><strong>${esc(step.title)}</strong><span class="roadmap-step-key roadmap-expert-only">${esc(step.key)}</span></span>` +
-    `<span class="roadmap-step-state">${available}${badge}</span></button>`;
+    (pending ? "" : `<span class="roadmap-step-state">${available}${badge}</span>`) + `</button>`;
 }
 
-function roadmapPhaseHtml(phase: RoadmapPhase, index: number, selectedKey: string | null): string {
+function roadmapPhaseHtml(phase: RoadmapPhase, index: number, selectedKey: string | null, pending: boolean): string {
   const progress = phaseProgress(phase);
   const steps = phase.steps ?? [];
   return `<section class="roadmap-phase"><div class="roadmap-phase-marker" aria-hidden="true">${index + 1}</div>` +
     `<div class="roadmap-phase-body"><header><div><p class="roadmap-eyebrow">Phase ${index + 1}</p><h3>${esc(phase.title)}</h3>${phase.objective ? `<p>${esc(phase.objective)}</p>` : ""}</div>` +
-    `<div class="roadmap-phase-progress">${dsProgress(progress, 100, `${progress} %`)}</div></header>` +
+    (pending ? "" : `<div class="roadmap-phase-progress">${dsProgress(progress, 100, `${progress} %`)}</div>`) + `</header>` +
     (steps.length === 0
       ? `<p class="ds-list-sub">Aucune étape dans cette phase.</p>`
-      : `<div class="roadmap-step-list">${steps.map((step) => stepButtonHtml(step, step.key === selectedKey)).join("")}</div>`) +
+      : `<div class="roadmap-step-list">${steps.map((step) => stepButtonHtml(step, step.key === selectedKey, pending)).join("")}</div>`) +
     `</div></section>`;
 }
 
@@ -178,7 +179,7 @@ export function roadmapPlanHtml(roadmap: Roadmap, selectedKey: string | null): s
   const open = phases
     .map((phase, index) => ({ phase, index }))
     .filter(({ phase }) => !isRoadmapPhaseDone(phase));
-  const visible = open.map(({ phase, index }) => roadmapPhaseHtml(phase, index, selectedKey)).join("");
+  const visible = open.map(({ phase, index }) => roadmapPhaseHtml(phase, index, selectedKey, roadmap.status === "proposed")).join("");
   const collapsed = roadmapDonePhasesHtml(roadmap, selectedKey);
   return `<div class="roadmap-timeline" aria-label="Plan par phases" data-major>${visible}${collapsed}</div>`;
 }
@@ -345,7 +346,7 @@ export function roadmapStepDetailHtml(step: RoadmapStep | null, roadmap: Roadmap
   const totalTasks = step.task_progress?.total ?? (step.linked_tasks?.length ?? 0);
   return `<aside class="roadmap-detail" tabindex="-1" aria-label="Détail de l'étape ${esc(step.title)}">` +
     `<header><div><p class="roadmap-eyebrow">${phaseTitle === null ? "Étape du plan" : esc(phaseTitle)}</p><h2>${esc(step.title)}</h2>` +
-    `<p class="roadmap-expert-only mono">${esc(step.key)} · état dérivé : ${esc(state)}</p></div>${dsBadge(STEP_LABELS[state] ?? state, stepTone(state))}<button class="ds-btn ds-btn--sm roadmap-no-print" type="button" data-close-detail>Fermer</button></header>` +
+    `<p class="roadmap-expert-only mono">${esc(step.key)} · état dérivé : ${esc(state)}</p></div>${roadmap.status === "proposed" ? "" : dsBadge(STEP_LABELS[state] ?? state, stepTone(state))}<button class="ds-btn ds-btn--sm roadmap-no-print" type="button" data-close-detail>Fermer</button></header>` +
     `<section><h3>Objectif</h3><p>${esc(step.objective?.trim() || "Objectif non renseigné.")}</p>${step.context ? `<p class="roadmap-context">${esc(step.context)}</p>` : ""}</section>` +
     `<section><h3>Tâches</h3>${taskListHtml(step, roadmap.status)}${totalTasks > 0 ? dsProgress(completedTasks, totalTasks, `${completedTasks} sur ${totalTasks} terminée${sfx(completedTasks)}`) : ""}</section>` +
     `<section><h3>Critères d'acceptation</h3>${criteriaHtml(step, criteriaInteractive)}</section>` +
@@ -665,7 +666,8 @@ export function roadmapShellHtml(
   canLaunch = false,
 ): string {
   const progress = percent(roadmap.progress?.ratio);
-  const plan = mode === "plan" ? roadmapPlanHtml(roadmap, selectedKey) : roadmapExecutionHtml(roadmap, selectedKey, criteriaInteractive, canLaunch);
+  const pending = roadmap.status === "proposed";
+  const plan = mode === "plan" || pending ? roadmapPlanHtml(roadmap, selectedKey) : roadmapExecutionHtml(roadmap, selectedKey, criteriaInteractive, canLaunch);
   const selected = allSteps(roadmap).find((step) => step.key === selectedKey) ?? null;
   const demoNote = demo
     ? `<div class="ds-notice ds-notice--info roadmap-fixture-note" role="note"><strong>Données de démonstration.</strong> Source locale de la session : les modifications restent ici, sans toucher l'API.</div>`
@@ -683,14 +685,15 @@ export function roadmapShellHtml(
       : pendingProposalBannerHtml(roadmap, roadmaps, proposal)) +
     roadmapLifecycleHtml(roadmap, lifecycle) +
     `<header class="roadmap-header"><div><div class="roadmap-title-line"><h2>${esc(roadmap.title)}</h2>${dsBadge(STATUS_LABELS[roadmap.status], statusTone(roadmap.status))}</div>` +
-    `<p>${esc(roadmap.objective?.trim() || "Plan du projet")}</p>${dsProgress(progress, 100, `${progress} % du plan terminé`)}</div>` +
+    `<p>${esc(roadmap.objective?.trim() || "Plan du projet")}</p>${pending ? "" : dsProgress(progress, 100, `${progress} % du plan terminé`)}</div>` +
     `<div class="roadmap-actions roadmap-no-print">${lifecycle.readOnly === true ? "" : `<button class="ds-btn" type="button" data-edit-roadmap>Modifier le plan</button>`}` +
     `<details class="roadmap-more" data-roadmap-more><summary class="ds-btn">Plus</summary><div class="roadmap-more-menu">${moreItems}</div></details></div></header>` +
     `<input class="ds-sr-only" type="file" accept="application/json,.json" aria-label="Choisir un fichier de plan JSON" data-import-file>` +
-    `<div class="roadmap-reading-tabs roadmap-no-print" role="tablist" aria-label="Lecture du plan"><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "execution"}" data-mode="execution">En cours</button><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "plan"}" data-mode="plan">Tout le plan</button></div>` +
+    (pending
+      ? `<h3>Contenu proposé, pas encore validé</h3>`
+      : `<div class="roadmap-reading-tabs roadmap-no-print" role="tablist" aria-label="Lecture du plan"><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "execution"}" data-mode="execution">En cours</button><button class="ds-tab" type="button" role="tab" aria-selected="${mode === "plan"}" data-mode="plan">Tout le plan</button></div>`) +
     `<div class="roadmap-layout${detailOpen ? "" : " roadmap-layout--single"}"><main class="roadmap-reading" data-roadmap-reading>${plan}</main>${detailOpen ? roadmapStepDetailHtml(selected, roadmap, criteriaInteractive) : ""}</div>` +
     `<div class="roadmap-export-error roadmap-no-print" data-roadmap-export-error></div>` +
-    `<p class="roadmap-print-help roadmap-no-print">L'export PDF ouvre la vue d'impression du navigateur. Choisissez « Enregistrer au format PDF ».</p>` +
     `</div>`;
 }
 
@@ -897,7 +900,12 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     });
     if (roadmap === null) {
       root.innerHTML = `<div class="roadmap-optional">${dsEmptyState("Ce projet fonctionne sans plan", "Ajoutez-en un uniquement si un plan par étapes vous aide.")}` +
-        `<button class="ds-btn ds-btn--primary" type="button" data-create-roadmap>Créer un plan</button></div>`;
+        `<button class="ds-btn ds-btn--primary" type="button" data-create-roadmap>Créer un plan</button>` +
+        (ctx.canManageLifecycle === false
+          ? ""
+          : `<button class="ds-btn" type="button" data-import-json>Importer un plan (JSON)</button>` +
+            `<input class="ds-sr-only" type="file" accept="application/json,.json" aria-label="Choisir un fichier de plan JSON" data-import-file>`) +
+        `</div>`;
       bind();
       return;
     }
@@ -1039,6 +1047,22 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
 
   const bind = (): void => {
     root.querySelector<HTMLButtonElement>("[data-create-roadmap]")?.addEventListener("click", () => openEditor(emptyDocument(ctx.projectName), true));
+    const fileInput = root.querySelector<HTMLInputElement>("[data-import-file]");
+    root.querySelector<HTMLButtonElement>("[data-import-json]")?.addEventListener("click", () => fileInput?.click());
+    fileInput?.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (file === undefined) return;
+      try {
+        const document = parseRoadmapDocument(await file.text());
+        roadmap = await ctx.dataSource.replaceDocument(ctx.projectId, document);
+        pendingProposal = null;
+        selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
+        paint();
+        dsNotify("Plan importé.", "success");
+      } catch (error) {
+        root.insertAdjacentHTML("afterbegin", roadmapErrorNotice("Import impossible.", error));
+      }
+    });
     if (roadmap === null) return;
     root.querySelectorAll<HTMLButtonElement>("[data-plan-card]").forEach((button) => button.addEventListener("click", () => {
       const id = button.dataset.planCard;
@@ -1115,22 +1139,6 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       }));
     });
     root.querySelector<HTMLButtonElement>("[data-edit-roadmap]")?.addEventListener("click", () => { if (roadmap !== null) openEditor(roadmapToDocument(roadmap)); });
-    const fileInput = root.querySelector<HTMLInputElement>("[data-import-file]");
-    root.querySelector<HTMLButtonElement>("[data-import-json]")?.addEventListener("click", () => fileInput?.click());
-    fileInput?.addEventListener("change", async () => {
-      const file = fileInput.files?.[0];
-      if (file === undefined) return;
-      try {
-        const document = parseRoadmapDocument(await file.text());
-        roadmap = await ctx.dataSource.replaceDocument(ctx.projectId, document);
-        pendingProposal = null;
-        selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
-        paint();
-        dsNotify("Plan importé.", "success");
-      } catch (error) {
-        root.insertAdjacentHTML("afterbegin", roadmapErrorNotice("Import impossible.", error));
-      }
-    });
     root.querySelector<HTMLButtonElement>("[data-export-json]")?.addEventListener("click", () => {
       if (roadmap === null) return;
       try {

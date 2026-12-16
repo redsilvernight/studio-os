@@ -759,7 +759,7 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
     expect(root.querySelector("[data-admission-slot]")).toBe(slot);
     expect(root.querySelector("[data-admission-harness] option[value='claude-code']")).not.toBeNull();
     // Un dry-run à l'ouverture + celui du clic ; aucun au repaint (la liste des tâches ne compte pas).
-    expect(vi.mocked(client.GET).mock.calls.filter(([path]) => String(path) !== "/api/v1/tasks")).toHaveLength(2);
+    expect((vi.mocked(client.GET).mock.calls as unknown as string[][]).filter(([path]) => path !== "/api/v1/tasks")).toHaveLength(2);
   });
 });
 
@@ -912,3 +912,31 @@ describe("Étape actuelle d'un plan actif", () => {
   });
 });
 
+describe("Plan proposé et état vide", () => {
+  const proposed = {
+    id: "r1", project_id: "p1", title: "Plan", status: "proposed", revision_no: 1,
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{ key: "s1", title: "Étape", state: "not_started", available: true }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("ne présente pas un plan proposé comme en cours", () => {
+    const html = roadmapShellHtml(proposed, "execution", "s1");
+    expect(html).toContain("Contenu proposé, pas encore validé");
+    for (const absent of ['data-mode="execution"', "Étape actuelle", "du plan terminé", "Peut démarrer", "À venir", "<progress", "Enregistrer au format PDF"]) {
+      expect(html.slice(html.indexOf('class="roadmap-header"'))).not.toContain(absent);
+    }
+  });
+
+  it("permet d'importer un plan depuis l'état vide", async () => {
+    document.body.innerHTML = `<div id="ds-toast-region"></div><main id="root"></main>`;
+    const root = document.getElementById("root") as HTMLElement;
+    const replaceDocument = vi.fn().mockRejectedValue(new Error("refus"));
+    const dataSource = { ...createFixtureRoadmapDataSource(), replaceDocument };
+    await renderRoadmapInto(root, { dataSource, projectId: roadmapFixtureProjectIds.noRoadmap, projectName: "Projet" });
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    const source = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const file = new File([serializeRoadmapDocument(roadmapToDocument(source))], "plan.json", { type: "application/json" });
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(root.textContent).toContain("Import impossible."));
+  });
+});
