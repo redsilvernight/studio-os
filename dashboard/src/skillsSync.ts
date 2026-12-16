@@ -421,7 +421,14 @@ function bindActions(platform: Platform): void {
   });
 }
 
+/** Faux sans compte : ni indicateur ni alerte (rien ne peut se synchroniser). */
+let signedIn: () => boolean = () => true;
+
 async function refresh(platform: Platform, notify = true): Promise<void> {
+  if (!signedIn()) {
+    document.getElementById(ALERT_ID)?.parentElement?.remove();
+    return;
+  }
   const answer = await withDeadline(getSkillsSyncStatus(platform)).catch(() => null);
   const outcome = answer === TIMEOUT ? null : answer;
   unavailable = outcome === null || !outcome.ok;
@@ -454,8 +461,13 @@ async function folderNames(platform: Platform): Promise<Map<string, string>> {
 }
 
 /** Monte l'indicateur sous la pastille de connexion (Desktop uniquement). */
-export function mountSkillsSync(platform: Platform): void {
+export function mountSkillsSync(platform: Platform, isSignedIn: () => boolean = () => true): void {
   if (platform.mode !== "desktop") return;
+  signedIn = isSignedIn;
+  if (!signedIn()) {
+    document.getElementById(ALERT_ID)?.parentElement?.remove();
+    return;
+  }
   const anchor = document.getElementById("connection-status");
   if (anchor === null || document.getElementById("skills-sync") !== null) return;
   const holder = document.createElement("template");

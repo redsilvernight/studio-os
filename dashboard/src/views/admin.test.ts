@@ -5,7 +5,8 @@ import { fetchCanonicalMachines } from "../machinesApi";
 import { adminIndicators, adminOverviewHtml, loadAdminOverview, renderAdmin, type AdminOverviewData } from "./admin";
 
 vi.mock("../machinesApi", async (original) => ({ ...await original<typeof import("../machinesApi")>(), fetchCanonicalMachines: vi.fn() }));
-vi.mock("../desktopShell", () => ({ getDesktopShell: () => null, refreshDaemon: vi.fn() }));
+const shell = vi.hoisted(() => ({ current: null as object | null }));
+vi.mock("../desktopShell", () => ({ getDesktopShell: () => shell.current, refreshDaemon: vi.fn() }));
 
 function snapshot(): AdminOverviewData {
   return {
@@ -22,6 +23,14 @@ function snapshot(): AdminOverviewData {
 afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = ""; });
 
 describe("adminOverviewHtml (P05-admin)", () => {
+  it("Desktop non connecté : serveur et mises à jour restent accessibles", async () => {
+    shell.current = {};
+    const root = document.createElement("div");
+    await renderAdmin(root);
+    shell.current = null;
+    expect(root.querySelector('a.ds-btn[href="#/reglages/application"]')?.textContent).toBe("Serveur et mises à jour");
+  });
+
   it("page d'entrée Réglages : navigation des sections, sans identifiant visible", () => {
     const html = adminOverviewHtml();
     expect(html).toContain("<h1>Réglages</h1>");

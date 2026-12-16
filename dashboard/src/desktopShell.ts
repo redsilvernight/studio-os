@@ -8,6 +8,7 @@
  * concept (P5): it only *shows* what the contracts report.
  */
 import { apiBaseUrl } from "./api";
+import { hasToken } from "./auth";
 import { setApiObserver } from "./apiEvents";
 import { setClientFamily } from "./clientIdentity";
 import { showClientUpdateAdvisory, showClientUpgradeRequired as showUpgradeRequired } from "./clientUpgradeUi";
@@ -266,12 +267,15 @@ export async function prepareDesktop(platform: Platform): Promise<DesktopShell |
 
 export function currentStatus(target: DesktopShell | null = shell): ShellStatus | null {
   if (!target) return null;
-  return summarizeShellStatus({
+  const status = summarizeShellStatus({
     connection: target.monitor.snapshot(),
     daemon: target.daemon,
     compatibility: target.compatibility,
     restartRequired: target.origin?.restart_required ?? false,
   });
+  // Serveur joint sans compte : rien n'est synchronisé.
+  if (status.reason === "connected" && !hasToken()) return { ...status, level: "info", label: "Non connecté" };
+  return status;
 }
 
 /** (Re)paint the shell's single connection status (C4). Desktop only. */

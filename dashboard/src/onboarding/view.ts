@@ -74,7 +74,7 @@ function progressHtml(current: OnboardingStepId): string {
   const items = STEP_GROUPS.map((group, index) => {
     const state = index === at ? " (étape en cours)" : index < at ? " (terminée)" : "";
     const aria = index === at ? ' aria-current="step"' : "";
-    const pill = group === "Inviter" ? dsBadge("passable", "info") : "";
+    const pill = group === "Inviter" ? dsBadge("facultatif", "info") : "";
     return `<li${aria}>${esc(group)} ${pill}<span class="ds-sr-only">${state}</span></li>`;
   }).join("");
   return `<nav aria-label="Progression de l'assistant"><ol class="onboarding-progress" data-testid="onboarding-progress">${items}</ol></nav>`;
@@ -266,7 +266,6 @@ async function paintBienvenue(
   const body =
     errorHtml(session.error) +
     `<section class="ds-hero" aria-label="Bienvenue">` +
-    `<p class="ds-hero-eyebrow">Bienvenue dans Studi'OS</p>` +
     `<h2>Un studio, puis c'est parti</h2>` +
     `<p class="ds-hero-body">Studi'OS réunit votre équipe et vos agents IA autour des mêmes projets. En trois minutes : un studio, puis c'est parti.</p>` +
     `<div class="ds-hero-actions">` +
