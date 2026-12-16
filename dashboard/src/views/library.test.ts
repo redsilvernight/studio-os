@@ -158,7 +158,7 @@ describe("vocabulaire français (présentation seule)", () => {
     expect(scopeLabel("user")).toBe("Pour moi");
     expect(statusLabelFr("draft")).toBe("Brouillon");
     expect(statusLabelFr("active")).toBe("Actif");
-    expect(statusLabelFr("deprecated")).toBe("Déprécié");
+    expect(statusLabelFr("deprecated")).toBe("Retiré");
   });
 });
 
@@ -258,18 +258,18 @@ describe("portée Studio réservée aux admins (P70a)", () => {
     const studio = resource({ scope: "studio" });
     const locked = libraryDetailHtml(studio, [], [], [], false);
     expect(locked).toContain("data-library-studio-locked");
-    expect(locked).not.toContain("data-activate");
+    expect(locked).not.toContain("data-activate=");
     expect(locked).not.toContain("data-deprecate");
     expect(locked).not.toContain('id="library-version-new"');
-    const admin = libraryDetailHtml(studio, [], [], [], true);
+    const admin = libraryDetailHtml(studio, [version({}, { version: 1 })], [], [], true);
     expect(admin).not.toContain("data-library-studio-locked");
     expect(admin).toContain("data-activate");
     expect(admin).toContain('id="library-version-new"');
   });
 
   it("garde les actions d'une ressource de projet pour un non-admin", () => {
-    const html = libraryDetailHtml(resource({ scope: "project" }), [], [], [], false);
-    expect(html).toContain("data-activate");
+    const html = libraryDetailHtml(resource({ scope: "project" }), [version({}, { version: 1 })], [], [], false);
+    expect(html).toContain("data-activate=");
     expect(html).toContain('id="library-version-new"');
   });
 });
@@ -327,8 +327,9 @@ describe("libraryDetailHtml (#/connaissances/savoir-faire/<kind>/<id>)", () => {
     const html = libraryDetailHtml(resource({}), versions, [], []);
     expect(html).toContain("Pour tout le studio");
     expect(html).toContain("Actif");
-    expect(html).toContain("Version active : v2");
-    expect(html).toContain("← Retour aux règles");
+    expect(html).toContain("En vigueur : v2");
+    expect(html).not.toContain("← Retour aux");
+    expect(html).not.toContain("<code class=\"mono\">coding-standard</code></span></p>");
   });
 
   it("signale la base commune périmée en lecture seule sur le détail de l'override", () => {
@@ -354,21 +355,22 @@ describe("libraryDetailHtml (#/connaissances/savoir-faire/<kind>/<id>)", () => {
     expect(html.indexOf("Contenu actuel")).toBeLessThan(html.indexOf("Informations techniques"));
   });
 
-  it("garde l'historique accessible sans dominer : versions repliables, active ouverte", () => {
+  it("garde l'historique accessible sans dominer : frise repliable, contenu non dupliqué", () => {
     const html = libraryDetailHtml(resource({}), versions, [], []);
-    expect(html).toContain("Historique des versions");
+    expect(html).toContain("<h2>Versions</h2>");
     expect(html).toContain("2 versions");
     expect(html).toContain("Coding standard v1");
     expect(html).toContain("Always verify.");
-    expect(html).toMatch(/<details class="library-version" open>/);
+    expect(html.match(/Always verify twice\./g)).toHaveLength(1);
   });
 
   it("préserve Activate / Deprecate / nouvelle version / verrous avec leurs contrats", () => {
     const html = libraryDetailHtml(resource({}), versions, [], []);
-    expect(html).toContain("Activer une version");
-    expect(html).toContain('name="version"');
-    expect(html).toContain("Déprécier");
-    expect(html).toContain("+ Nouvelle version");
+    expect(html).toContain('data-activate="1"');
+    expect(html).not.toContain('data-activate="2"');
+    expect(html).toContain("Retirer");
+    expect(html).toContain("Plus d'actions");
+    expect(html).toContain("Nouvelle version");
     expect(html).toContain('name="version_title"');
     expect(html).toContain("Versions figées du projet");
     expect(html).toContain("n'empêche jamais d'enregistrer votre travail");
@@ -405,7 +407,7 @@ describe("libraryDetailHtml (#/connaissances/savoir-faire/<kind>/<id>)", () => {
 
   it("gère l'absence de version active sans inventer de contenu", () => {
     const html = libraryDetailHtml(resource({ active_version: 0 }), [], [], []);
-    expect(html).toContain("Aucune version activée");
+    expect(html).toContain("Aucune version en vigueur");
     expect(html).toContain("Aucune version enregistrée.");
   });
 });
@@ -543,7 +545,7 @@ describe("transverse UI-7", () => {
     const detail = libraryDetailHtml(resource({}), [version({ text: "x" })], [], []);
     expect(detail).toContain("<h1>");
     expect(detail).toContain("<h2>Contenu actuel");
-    expect(detail).toContain("<h2>Historique des versions");
+    expect(detail).toContain("<h2>Versions</h2>");
     expect(detail).toContain('role="alert"');
     expect(detail).toContain("<details");
     expect(detail).toContain("<summary>");
@@ -558,7 +560,7 @@ describe("transverse UI-7", () => {
       blank,
     );
     expect(list).toContain("Actif");
-    expect(list).toContain("Déprécié");
+    expect(list).toContain("Retiré");
   });
 
   it("library.css : responsive sans scroll global, modale contenue", () => {

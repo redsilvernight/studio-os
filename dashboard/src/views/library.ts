@@ -22,6 +22,7 @@
  * /resolutions) : ici, seules les exigences déclarées sont affichées,
  * jamais un verdict inventé (unknown != compatible).
  */
+import { setCrumbName } from "../breadcrumb";
 import { confirmDs } from "../ds/confirm";
 import type { StudioClient } from "../api";
 import type { components } from "../openapi-schema";
@@ -187,7 +188,7 @@ export function kindFr(kind: LibraryKind): LibraryKindFr {
 const STATUS_FR: Record<LibraryStatus, string> = {
   draft: UI_LABEL.draft,
   active: UI_LABEL.active,
-  deprecated: "Déprécié",
+  deprecated: "Retiré",
 };
 
 export function statusLabelFr(status: LibraryStatus): string {
@@ -473,12 +474,17 @@ export function workProfilePackPreviewHtml(preview: WorkProfilePackPreview): str
     `<ul>${preview.observed.map((ref) => `<li>${esc(ref.stable_key)} · v${ref.version} · <code>${esc(ref.resource_id)}</code></li>`).join("")}</ul>`;
 }
 
+function packFileHtml(name: string, label: string, required = false): string {
+  return `<div class="library-file"><label class="ds-btn">${label}<input class="ds-sr-only" type="file" name="${name}" accept="application/json,.json"${required ? " required" : ""} /></label>` +
+    `<span class="ds-list-sub" data-file-name aria-live="polite">Aucun fichier choisi</span></div>`;
+}
+
 function workProfilePackFormHtml(): string {
   return `<section class="ds-panel"><header><h2>Vérifier un pack</h2></header><div class="body">` +
     `<p>Un pack est un lot de savoir-faire fourni en fichier. Comparez-le à vos savoir-faire avant de l'adopter. Rien n'est publié par cette vérification.</p>` +
-    `<form data-pack-preview><label>Choisir un fichier… <input type="file" name="pack" accept="application/json,.json" required /></label>` +
+    `<form data-pack-preview novalidate>${packFileHtml("pack", "Choisir un fichier…", true)}` +
     `<details class="library-advanced"><summary>Politique pour cet aperçu</summary><p>Sans fichier, aucune autorisation de lancement n'est accordée. Ce fichier ne modifie pas les réglages de l'appareil.</p>` +
-    `<label>Politique machine (facultative) <input type="file" name="policy" accept="application/json,.json" /></label></details>` +
+    `${packFileHtml("policy", "Politique machine (facultative)…")}</details>` +
     `<button class="ds-btn" type="submit">Vérifier la composition</button><div data-pack-output aria-live="polite"></div></form></div></section>`;
 }
 
@@ -486,6 +492,12 @@ function bindWorkProfilePack(root: HTMLElement, ctx: LibraryContext): void {
   const form = root.querySelector<HTMLFormElement>("[data-pack-preview]");
   const output = form?.querySelector<HTMLElement>("[data-pack-output]");
   if (!form || !output) return;
+  for (const input of form.querySelectorAll<HTMLInputElement>('input[type="file"]')) {
+    input.addEventListener("change", () => {
+      const name = input.closest(".library-file")?.querySelector("[data-file-name]");
+      if (name) name.textContent = input.files?.[0]?.name ?? "Aucun fichier choisi";
+    });
+  }
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -719,7 +731,7 @@ function listToolbarHtml(state: LibraryListState, shown: number, total: number):
     `<option value="all"${statusSelected("all")}>Tous</option>` +
     `<option value="draft"${statusSelected("draft")}>Brouillon</option>` +
     `<option value="active"${statusSelected("active")}>Actif</option>` +
-    `<option value="deprecated"${statusSelected("deprecated")}>Déprécié</option>` +
+    `<option value="deprecated"${statusSelected("deprecated")}>Retiré</option>` +
     `</select></label>` +
     `<button class="ds-btn ds-btn--sm" type="button" id="library-reset">Réinitialiser</button>` +
     `<p class="ds-list-sub" role="status" aria-live="polite">${shown} élément${sfx(shown)} affiché${sfx(shown)} sur ${total}.</p>` +
@@ -946,21 +958,15 @@ function identityTechHtml(resource: LibraryResource, schema: string | null): str
   );
 }
 
-function lifecycleFormsHtml(resource: LibraryResource): string {
-  const activeVersion = resource.active_version === 0 ? "" : String(resource.active_version);
+function headActionsHtml(): string {
   return (
-    `<div class="library-actions">` +
-    `<form class="library-action" data-activate>` +
-    `<h3>Activer une version</h3>` +
-    `<p class="ds-list-sub">Déplace le pointeur actif. Révision attendue : v${resource.version} — si la ressource a changé entre-temps, l'action est refusée.</p>` +
-    `<label class="library-inline-field">Version à activer <input class="ds-input" name="version" type="number" min="1" value="${esc(activeVersion)}" required /></label>` +
-    `<button class="ds-btn ds-btn--primary ds-btn--sm" type="submit">Activer</button>` +
-    `<div data-msg class="ds-field-error" role="alert"></div></form>` +
+    `<div class="library-head-actions">` +
+    `<button class="ds-btn ds-btn--primary" type="button" id="library-version-new">Nouvelle version</button>` +
+    `<details class="library-more"><summary class="ds-btn">Plus d'actions</summary>` +
     `<form class="library-action library-action--danger" data-deprecate>` +
-    `<h3>Déprécier</h3><p class="ds-list-sub">Garde l'historique et le pointeur actif ; remplace la suppression.</p>` +
-    `<button class="ds-btn ds-btn--danger ds-btn--sm" type="submit">Déprécier</button>` +
-    `<div data-msg class="ds-field-error" role="alert"></div></form>` +
-    `</div>`
+    `<p class="ds-list-sub">Retirer garde l'historique et la version en vigueur.</p>` +
+    `<button class="ds-btn ds-btn--danger ds-btn--sm" type="submit">Retirer</button>` +
+    `<div data-msg class="ds-field-error" role="alert"></div></form></details></div>`
   );
 }
 
@@ -1026,56 +1032,64 @@ export function libraryDetailHtml(
   const relevantLocks = locks.filter((lock) => lock.resource_id === resource.id);
   const sorted = [...versions].sort((a, b) => b.version - a.version);
   const activeVersion = versions.find((version) => version.version === resource.active_version) ?? null;
-  const activeTitle =
-    activeVersion?.title?.trim() !== undefined && (activeVersion?.title?.trim() ?? "") !== ""
-      ? (activeVersion?.title as string)
-      : resource.stable_key;
+  const activeTitle = (activeVersion ?? sorted[0])?.title?.trim() || resource.stable_key;
   const activeDescription =
     activeVersion?.description?.trim() !== undefined && ((activeVersion?.description?.trim() ?? "") !== "")
       ? (activeVersion?.description as string)
       : fr.description;
   const activeSchema = activeVersion !== null ? contentSchema(activeVersion.content) : null;
 
-  const versionBlocks = sorted
+  const versionSteps = sorted
     .map((version) => {
       const isActive = version.version === resource.active_version;
+      const state = isActive
+        ? dsBadge("En vigueur", "success")
+        : lifecycleLocked
+          ? ""
+          : `<button type="button" class="ds-btn ds-btn--sm" data-activate="${version.version}" aria-label="Mettre en vigueur la v${version.version}">Mettre en vigueur</button>`;
+      // La version en vigueur est déjà lisible dans « Contenu actuel » : pas de doublon.
+      const body = isActive
+        ? `<p class="ds-list-sub">Son contenu est affiché dans « Contenu actuel ».</p>`
+        : (version.description ? `<p>${esc(version.description)}</p>` : "") +
+          versionContentHtml(resource.kind, version) +
+          `<h4>Dépendances</h4>${dependenciesTableHtml(version.dependencies)}`;
       return (
-        `<details class="library-version"${isActive ? " open" : ""}><summary>v${version.version} · ${esc(version.title)}${isActive ? " · version activée" : ""}</summary>` +
-        `<div class="library-version-body"><p class="ds-list-sub">${fmtTime(version.created_at)}${version.created_by_user_id ? ` · par ${esc(FALLBACK_LABEL.user)}` : ""}</p>` +
-        (version.description ? `<p>${esc(version.description)}</p>` : "") +
-        versionContentHtml(resource.kind, version) +
-        `<h4>Dépendances</h4>${dependenciesTableHtml(version.dependencies)}` +
+        `<li class="library-step${isActive ? " is-current" : ""}"><div class="library-step-head">` +
+        `<span class="grow"><span class="ds-list-title">v${version.version} · ${esc(version.title)}</span>` +
+        `<br /><span class="ds-list-sub">${fmtTime(version.created_at)}</span></span>${state}</div>` +
+        `<details class="library-version"><summary>Détails de la v${version.version}</summary>` +
+        `<div class="library-version-body">${body}` +
         `<button type="button" class="ds-btn" data-dependency-preview="${version.version}">Vérifier les mises à jour</button>` +
-        `<div data-dependency-output="${version.version}" aria-live="polite"></div></div></details>`
+        `<div data-dependency-output="${version.version}" aria-live="polite"></div></div></details></li>`
       );
     })
     .join("");
 
   return (
     `<div class="library library-detail">${vaultModeNavHtml("library")}` +
-    `<p><a href="${esc(libraryKindHref(resource.kind))}">← Retour aux ${esc(fr.plural.toLowerCase())}</a></p>` +
-    `<p class="ds-hero-eyebrow">Savoir-faire / ${esc(fr.singular)}</p>` +
-    `${dsPageHeader(activeTitle, activeDescription)}` +
+    `<div class="library-head">${dsPageHeader(activeTitle, activeDescription)}${lifecycleLocked ? "" : headActionsHtml()}</div>` +
+    (lifecycleLocked
+      ? `<div class="ds-notice ds-notice--info" role="note" data-library-studio-locked>Les ressources de portée Studio sont réservées aux administrateurs : mise en vigueur, retrait et nouvelles versions sont indisponibles.</div>`
+      : "") +
     `<p class="library-badges">${scopeBadge(resource.scope)}${statusBadge(resource.status)}` +
     (resource.active_version === 0
-      ? dsBadge("Aucune version activée", "warning")
-      : dsBadge(`Version active : v${resource.active_version}`, "info")) +
-    `<span class="ds-list-sub"><code class="mono">${esc(resource.stable_key)}</code></span></p>` +
+      ? dsBadge("Aucune version en vigueur", "warning")
+      : dsBadge(`En vigueur : v${resource.active_version}`, "info")) +
+    `</p>` +
     `${shadowNoteForDetail(resource, siblings)}` +
     `${baseUpdateNoticeHtml(resource)}` +
     `<section class="ds-panel library-reading" aria-label="Contenu actuel"><header><h2>Contenu actuel${activeVersion !== null ? ` — v${activeVersion.version}` : ""}</h2></header><div class="body">` +
     (activeVersion !== null
       ? `${versionContentHtml(resource.kind, activeVersion)}<h4>Dépendances de la version active</h4>${dependenciesTableHtml(activeVersion.dependencies)}`
-      : dsEmptyState("Aucune version activée", "Créez une version puis activez-la pour donner un contenu lisible à cette ressource.")) +
+      : dsEmptyState("Aucune version en vigueur", "Créez une version puis mettez-la en vigueur pour donner un contenu lisible à cette ressource.")) +
     `</div></section>` +
     `${inspectorLinkHtml(resource)}` +
     `${mergeSectionForDetail(resource, merge)}` +
     (resource.kind === "hook" ? hookIncomingSectionHtml() : "") +
-    `<section class="ds-panel" aria-label="Cycle de vie"><header><h2>Cycle de vie</h2></header><div class="body">` +
-    (lifecycleLocked
-      ? `<div class="ds-notice ds-notice--info" role="note" data-library-studio-locked>Les ressources de portée Studio sont réservées aux administrateurs : activation, dépréciation et nouvelles versions sont indisponibles.</div>`
-      : `${lifecycleFormsHtml(resource)}` +
-        `<p><button class="ds-btn" type="button" id="library-version-new">+ Nouvelle version</button></p>`) +
+    `<section class="ds-panel" aria-label="Versions"><header><h2>Versions</h2><span class="ds-list-sub">${versions.length} version${sfx(versions.length)} · instantanés immuables</span></header><div class="body">` +
+    (versionSteps === "" ? dsEmptyState("Aucune version", "Aucune version enregistrée.") : `<ol class="library-timeline">${versionSteps}</ol>`) +
+    `<div data-activate-msg class="ds-field-error" role="alert"></div>` +
+    `</div></section>` +
     dsModalHtml({
       id: "library-version-dialog",
       title: "Nouvelle version",
@@ -1083,10 +1097,6 @@ export function libraryDetailHtml(
         `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
         `<button class="ds-btn ds-btn--primary" type="submit" id="library-version-submit">Créer la version</button></div></form>`,
     }) +
-    `</div></section>` +
-    `<section class="ds-panel" aria-label="Historique des versions"><header><h2>Historique des versions</h2><span class="ds-list-sub">${versions.length} version${sfx(versions.length)} · instantanés immuables</span></header><div class="body">` +
-    (versionBlocks === "" ? dsEmptyState("Aucune version", "Aucune version enregistrée.") : `<div class="library-versions">${versionBlocks}</div>`) +
-    `</div></section>` +
     `<section class="ds-panel" aria-label="Versions figées du projet"><header><h2>Versions figées du projet</h2></header><div class="body">` +
     `<p>Une version figée fixe une version précise pour un projet donné. Il n'empêche jamais d'enregistrer votre travail : il signale seulement l'écart.</p>` +
     `${locksTableHtml(relevantLocks)}` +
@@ -1159,6 +1169,7 @@ export async function renderLibraryDetail(
       ? ""
       : `<div class="ds-notice ds-notice--warning" role="alert"><strong>Versions figées indisponibles.</strong> ${esc(locksError)}</div>`;
   root.innerHTML = libraryDetailHtml(resource, versions, locks, siblings, await isAdminIdentity(ctx.client), null, await loadProjectChoices(ctx.client)) + locksWarning;
+  setCrumbName(resource.id, root.querySelector("h1")?.textContent ?? "Fiche");
   bindRepeatable(root);
   bindDetail(root, ctx, meta.slug, resource);
   const mergePreview = root.querySelector<HTMLElement>("[data-library-merge-preview]");
@@ -1167,7 +1178,7 @@ export async function renderLibraryDetail(
     const notices = {
       merge: "Résultat publié : nouvelle version de mon override.",
       keep_override: "Override conservé et rattaché au nouveau commun.",
-      revert_to_common: "Retour au commun : override déprécié.",
+      revert_to_common: "Retour au commun : override retiré.",
     } as const;
     void renderLibraryMerge(mergePreview, {
       load: () => getLibraryMergePreview(ctx.client, resource.id),
@@ -1222,43 +1233,36 @@ function bindDetail(
   resource: LibraryResource,
 ): void {
   const refresh = (): Promise<void> => renderLibraryDetail(root, ctx, kindSlug, resource.id);
-  const activateForm = root.querySelector<HTMLFormElement>("[data-activate]");
-  activateForm?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const version = Number(formReader(activateForm).text("version"));
-    const msg = activateForm.querySelector("[data-msg]");
-    if (!Number.isInteger(version) || version < 1) {
-      if (msg !== null) {
-        msg.textContent = "Indiquez une version ≥ 1.";
-        if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-      }
-      return;
-    }
-    const submit = activateForm.querySelector<HTMLButtonElement>("button[type=submit]");
-    if (submit !== null) submit.disabled = true;
-    activateLibraryVersion(ctx.client, resource.id, { version, expected_resource_version: resource.version }, newIdempotencyKey())
-      .then((updated) => {
-        dsNotify(`Version v${updated.active_version} activée.`, "success");
-        refresh();
-      })
-      .catch((error: unknown) => {
-        if (msg !== null) {
-          msg.textContent = describeError(error);
-          if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-        }
-        if (submit !== null) submit.disabled = false;
-      });
-  });
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-activate]")) {
+    button.addEventListener("click", async () => {
+      const version = Number(button.dataset["activate"]);
+      if (!(await confirmDs(`Mettre la v${version} en vigueur ?`))) return;
+      button.disabled = true;
+      activateLibraryVersion(ctx.client, resource.id, { version, expected_resource_version: resource.version }, newIdempotencyKey())
+        .then((updated) => {
+          dsNotify(`Version v${updated.active_version} en vigueur.`, "success");
+          refresh();
+        })
+        .catch((error: unknown) => {
+          const msg = root.querySelector("[data-activate-msg]");
+          if (msg !== null) {
+            msg.textContent = describeError(error);
+            if (msg instanceof HTMLElement) focusDsErrorBox(msg);
+          }
+          button.disabled = false;
+        });
+    });
+  }
   const deprecateForm = root.querySelector<HTMLFormElement>("[data-deprecate]");
   deprecateForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!(await confirmDs("Déprécier cette ressource ? L'historique et le pointeur actif sont conservés."))) return;
+    if (!(await confirmDs("Retirer ce savoir-faire ? Son historique et sa version en vigueur sont conservés."))) return;
     const msg = deprecateForm.querySelector("[data-msg]");
     const submit = deprecateForm.querySelector<HTMLButtonElement>("button[type=submit]");
     if (submit !== null) submit.disabled = true;
     deprecateLibraryResource(ctx.client, resource.id, { expected_resource_version: resource.version }, newIdempotencyKey())
       .then(() => {
-        dsNotify("Ressource dépréciée.", "warning");
+        dsNotify("Savoir-faire retiré.", "warning");
         refresh();
       })
       .catch((error: unknown) => {
