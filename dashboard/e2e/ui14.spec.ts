@@ -284,7 +284,7 @@ test.describe("UI-14 landmarks et titres", () => {
       ["#/fichiers", "Fichiers"],
       ["#/a-valider", "À valider"],
       ["#/connaissances/savoir-faire", "Savoir-faire"],
-      ["#/reglages/moteurs", "Réglages"],
+      ["#/reglages/moteurs", "Moteurs IA"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
       ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
@@ -724,7 +724,7 @@ test.describe("UI-14 balayage automatisé axe", () => {
       ["#/reglages/appareils", "Appareils"],
       ["#/fichiers", "Fichiers"],
       ["#/reglages/avance/inspecteur", "Diagnostic"],
-      ["#/reglages/moteurs", "Réglages"],
+      ["#/reglages/moteurs", "Moteurs IA"],
       ["#/route-inexistante-xyz", "Cette page n'existe pas"],
     ];
     for (const [route, title] of surfaces) {

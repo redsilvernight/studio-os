@@ -31,6 +31,7 @@ async function boot(page: Page, conflict = false, role = "admin") {
     const path = new URL(request.url()).pathname;
     const json = (status: number, data: unknown) => route.fulfill({ status, json: data });
     if (path.endsWith("/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
+    if (path === "/api/v1/studios") return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (path.endsWith("/auth/me")) return json(200, { id: CREATED_ID, email: "e2e@example.test", display_name: "Test", role, active: true });
     if (request.method() === "POST" && path.startsWith("/api/v1/library")) {
       const body = request.postDataJSON() as Record<string, unknown>;

@@ -219,7 +219,7 @@ test.describe("UI-13 navigation et shell", () => {
       ["#/projets", "Projets"],
       ["#/taches", "Tâches"],
       ["#/equipe-ia", "Équipe IA"],
-      ["#/reglages/moteurs", "Réglages"],
+      ["#/reglages/moteurs", "Moteurs IA"],
     ];
     for (const [route, title] of routes) {
       await go(page, route);

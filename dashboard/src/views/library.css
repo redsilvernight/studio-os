@@ -206,6 +206,13 @@
 
 .library-step-head .grow {
   flex: 1;
+  min-width: 0;
+}
+
+/* Un titre de version long passe à la ligne : `ds-list-title` est en `nowrap`. */
+.library-step-head .ds-list-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .library-file {

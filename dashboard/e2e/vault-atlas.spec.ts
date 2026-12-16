@@ -191,8 +191,8 @@ test("atlas: graph tab merged into vault, search, filters, selection", async ({ 
 
   /* 4. Sélection clavier : détail, voisins, lien vers la liste. */
   const pick = list.getByRole("button", { name: "Stratégie de cache Redis" });
-  await pick.focus();
-  await page.keyboard.press("Enter");
+  // `press` sur le locator : la liste peut être repeinte entre un focus et la frappe.
+  await pick.press("Enter");
   const detail = page.locator("#atlas-detail");
   await expect(detail).toContainText("DEC-0002");
   await expect(detail).toContainText("Jamais de secret en clair");

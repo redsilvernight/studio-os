@@ -234,7 +234,7 @@ export function roadmapCurrentStepHtml(roadmap: Roadmap, selectedKey: string | n
     (criteria.length === 0 ? "" : dsProgress(checkedCount, criteria.length, `${criteriaLabel} · ${criteriaRatio} %`)) +
     `</div>${hasTasks ? taskListHtml(current, roadmap.status) : ""}` +
     `<div class="roadmap-actions roadmap-no-print">` +
-    (canLaunch ? `<button class="ds-btn ds-btn--primary" type="button" data-launch-ready aria-controls="roadmap-launch-slot">Lancer les tâches prêtes</button>` : "") +
+    (canLaunch ? `<button class="ds-btn ds-btn--primary" type="button" data-launch-ready aria-expanded="false">Lancer les tâches prêtes</button>` : "") +
     `<button class="ds-btn" type="button" data-view-step="${esc(current.key)}">Voir l'étape</button></div></section>`;
 }
 
@@ -897,6 +897,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     const anchor = root.querySelector("[data-current-step]");
     if (anchor !== null) anchor.insertAdjacentElement("afterend", admissionSlot.node);
     else reading.append(admissionSlot.node);
+    // `aria-controls` seulement quand le panneau existe : sinon la référence est invalide.
+    const toggle = root.querySelector("[data-launch-ready]");
+    toggle?.setAttribute("aria-controls", "roadmap-launch-slot");
+    toggle?.setAttribute("aria-expanded", "true");
   };
 
   const paint = (): void => {

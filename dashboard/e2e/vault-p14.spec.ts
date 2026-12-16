@@ -117,6 +117,9 @@ function apiStub(state: StubState) {
     if (url.pathname.endsWith("/api/v1/auth/token")) {
       return json(200, { access_token: "e2e-token", token_type: "bearer", expires_in: 900 });
     }
+    if (url.pathname.endsWith("/api/v1/studios")) {
+      return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: state.role === "admin" ? "owner" : "member" }]);
+    }
     if (url.pathname.endsWith("/api/v1/auth/me")) {
       return json(200, {
         user_id: ADMIN,

@@ -243,7 +243,7 @@ test.describe("UI-12 Configuration — Moteurs IA", () => {
     const captured = newCaptured();
     await login(page, "#/reglages/moteurs", captured);
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Réglages");
+    await expect(view.locator("h1")).toContainText("Moteurs IA");
     await expect(view).toContainText("Moteurs IA");
     await expect(view.locator(".settings-runtime-row")).toHaveCount(2);
     // Humain d'abord : refs ouvertes en titre, pas d'UUID en texte.
@@ -371,7 +371,7 @@ test.describe("UI-12 Configuration — Affectations", () => {
     const captured = newCaptured();
     await login(page, "#/reglages/moteurs/affectations", captured);
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Réglages");
+    await expect(view.locator("h1")).toContainText("Moteurs IA");
     await expect(view).toContainText("Affectations");
     await expect(view.locator(".settings-binding-row")).toHaveCount(3);
     await expect(view).toContainText("Pour moi");

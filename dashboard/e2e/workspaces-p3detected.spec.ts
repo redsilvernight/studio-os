@@ -22,6 +22,8 @@ async function apiStub(role: string, repositoriesStatus: number) {
     const json = (status: number, body: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
+    // Studio interne : seul cas où un compte developer peut provisionner (can_provision).
+    if (url.endsWith("/api/v1/studios")) return json(200, [{ id: "00000000-0000-0000-0000-000000000001", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : role === "viewer" ? "viewer" : "member" }]);
     if (url.endsWith("/api/v1/auth/me")) {
       return json(200, { user_id: "00000000-0000-4000-8000-0000000000e2", display_name: "E2E", email: "e2e@example.test", role, machine_id: "m1" });
     }

@@ -54,6 +54,7 @@ function apiStub(role: string, stub: Stub) {
     const json = (status: number, body?: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: body === undefined ? "" : JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) return json(200, { access_token: jwt, token_type: "bearer", expires_in: 900 });
+    if (url.endsWith("/api/v1/studios")) return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (url.endsWith("/api/v1/auth/me")) {
       return json(200, { user_id: ADMIN, display_name: "Ada Admin", email: "ada@example.test", role, machine_id: DEV });
     }

@@ -182,6 +182,7 @@ function apiStub(captured: Captured) {
     const json = (status: number, body: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
+    if (url.endsWith("/api/v1/studios")) return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: "member" }]);
     if (url.endsWith("/api/v1/auth/me")) {
       return json(200, {
         user_id: "u-e2e",
