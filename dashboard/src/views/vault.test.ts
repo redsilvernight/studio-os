@@ -5,9 +5,10 @@
  * DOM-free (vitest, environnement node) : assertions sur les chaînes produites
  * + lecture statique de vault.css. Aucune requête n'est émise ici.
  */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { useStudioRole } from "../testSupport/studioRole";
 import {
   canDecideVaultNote,
   parseVaultAnchor,
@@ -389,6 +390,8 @@ describe("vaultDecideDialogHtml", () => {
   });
 });
 
+beforeEach(() => useStudioRole("owner"));
+
 describe("canDecideVaultNote", () => {
   it("ne tranche qu'une note proposée", () => {
     expect(canDecideVaultNote("studio", "proposed", "admin")).toBe(true);
@@ -397,7 +400,9 @@ describe("canDecideVaultNote", () => {
     }
   });
 
-  it("réserve les notes studio à l'admin", () => {
+  it("réserve les notes studio aux gestionnaires du studio", () => {
+    useStudioRole("member");
+    expect(canDecideVaultNote("studio", "proposed", "admin")).toBe(false);
     expect(canDecideVaultNote("studio", "proposed", "developer")).toBe(false);
     expect(canDecideVaultNote("studio", "proposed", "agent")).toBe(false);
     expect(canDecideVaultNote("studio", "proposed", "readonly")).toBe(false);
@@ -405,6 +410,7 @@ describe("canDecideVaultNote", () => {
   });
 
   it("ouvre les notes de projet à tout rôle écrivant", () => {
+    useStudioRole("member");
     for (const role of ["admin", "developer", "agent"] as const) {
       expect(canDecideVaultNote("project", "proposed", role)).toBe(true);
     }
@@ -423,6 +429,7 @@ describe("vaultDecisionActionsHtml", () => {
   });
 
   it("n'affiche aucun bouton pour un rôle qui ne peut pas trancher", () => {
+    useStudioRole("member");
     expect(vaultDecisionActionsHtml(note({ status: "proposed", scope: "studio" }), "developer")).toBe("");
     expect(vaultDecisionActionsHtml(note({ status: "proposed", scope: "project" }), "readonly")).toBe("");
     expect(vaultDecisionActionsHtml(note({ status: "proposed" }), null)).toBe("");

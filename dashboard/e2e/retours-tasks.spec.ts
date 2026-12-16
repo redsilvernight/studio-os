@@ -133,5 +133,5 @@ test("décisions : droits développeur conservés sur toutes les actions", async
   await fixture(page, "#/a-valider", "developer");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeDisabled();
   await expect(page.locator(".review-hero [data-decision-refuse]")).toBeDisabled();
-  await expect(page.locator(".review-hero")).toContainText("Réservé au rôle admin");
+  await expect(page.locator(".review-hero")).toContainText("Réservé aux propriétaires et administrateurs du studio");
 });

@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { resetActorNames, setActorNames } from "../actorNames";
+import { useStudioRole } from "../testSupport/studioRole";
 import type { CoordinationItem } from "../coordination";
 import {
   abandonSuccessNotice,
@@ -273,15 +274,22 @@ describe("prise en charge (claim/release machine)", () => {
     resetActorNames();
   });
 
-  it("libérer : détenteur ou admin seulement (indice UI, identité inconnue = actif)", () => {
+  it("libérer : détenteur ou gestionnaire du studio seulement (indice UI, identité inconnue = actif)", () => {
     const held = {
       ...(baseTask as unknown as Record<string, unknown>),
       claimed_by_machine_id: "abcdef12-3456",
     } as never;
     const me = { user_id: "u1", display_name: "Flo", email: "f@x", role: "developer", machine_id: "abcdef12-3456" };
+    useStudioRole("member");
     expect(canReleaseTask(held, true, me)).toBe(true);
     expect(canReleaseTask(held, true, { ...me, machine_id: "other" })).toBe(false);
-    expect(canReleaseTask(held, true, { ...me, machine_id: "other", role: "admin" })).toBe(true);
+    // Le rôle de compte `admin` seul n'accorde rien.
+    expect(canReleaseTask(held, true, { ...me, machine_id: "other", role: "admin" })).toBe(false);
+    useStudioRole("owner");
+    expect(canReleaseTask(held, true, { ...me, machine_id: "other" })).toBe(true);
+    useStudioRole("viewer");
+    expect(canReleaseTask(held, true, me)).toBe(false);
+    useStudioRole("member");
     expect(canReleaseTask(held, true, null)).toBe(true);
     expect(canReleaseTask(held, false, me)).toBe(false);
     expect(canReleaseTask(baseTask, true, me)).toBe(false);

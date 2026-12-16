@@ -15,7 +15,7 @@ import { dsBadge, dsEmptyState, dsField, dsSectionHeader, dsSkeleton, type DsTon
 import { machineLabel } from "../actorNames";
 import { esc, fmtTimeShort } from "../ui";
 import { isDashboardIdentity } from "../machinesApi";
-import type { AuthIdentity } from "../identityApi";
+import { canWriteStudio, isStudioManager, type AuthIdentity } from "../identityApi";
 import type { ResolvedAgentDefinition } from "../resolutionApi";
 import { DEFAULT_LAUNCH_TTL_SECONDS, LAUNCH_TTL_CHOICES } from "../taskLaunchesApi";
 import { taskStatusLabel } from "../taskStatus";
@@ -127,8 +127,7 @@ export function canCancelLaunch(
 ): boolean {
   if (isTerminalLaunch(launch.status)) return false;
   if (identity === null || identity === undefined) return false;
-  if (identity.role === "admin") return true;
-  return identity.user_id === launch.requested_by_user_id;
+  return canWriteStudio(identity) && (isStudioManager() || identity.user_id === launch.requested_by_user_id);
 }
 
 export function cancelLaunchConfirmText(launch: TaskLaunch): string {
