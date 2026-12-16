@@ -364,7 +364,7 @@ export function applicationPageHtml(
   form: ApplicationFormState = {},
   diag: DesktopDiagnostics | null = null,
 ): string {
-  const head = `${settingsTabsHtml("application")}${dsPageHeader(UI_LABEL.configuration, DESCRIPTION)}`;
+  const head = `${settingsTabsHtml("application")}${dsPageHeader("Application", DESCRIPTION)}`;
   let body: string;
   if (mode === "desktop") {
     body =
@@ -379,7 +379,7 @@ export function applicationPageHtml(
         : "");
   } else {
     body =
-      `<section class="settings-domain" data-testid="application-web"><h2>Application</h2>` +
+      `<section class="settings-domain" data-testid="application-web"><h2 class="ds-sr-only">Version web</h2>` +
       dsEmptyState(
         "Ces réglages se font dans l'application",
         "Le serveur et les mises à jour se règlent dans l'application Studi'OS installée sur votre ordinateur. " +
