@@ -99,7 +99,7 @@ describe("santé en mots simples", () => {
     expect(archived).not.toContain("Calme");
   });
 
-  it("carte : agents au travail et avancement du plan, sans jargon technique", () => {
+  it("carte : agents au travail et tâches terminées, sans jargon technique", () => {
     const tasks = [
       { id: "t1", project_id: ID_A, status: "in_progress", claimed_by_agent_id: "agent-1" } as never,
       { id: "t2", project_id: ID_A, status: "in_progress", claimed_by_agent_id: "agent-2" } as never,
@@ -108,7 +108,8 @@ describe("santé en mots simples", () => {
     ];
     const html = projectsPageHtml({ projects: [all[0]!], state: blank, authed: true, tasks });
     expect(html).toContain("2 agents au travail");
-    expect(html).toContain("Plan : 1 tâche terminée sur 3");
+    expect(html).toContain("1 tâche terminée sur 3");
+    expect(html).not.toContain("Plan :");
     expect(html).toContain("<progress");
     expect(html).not.toContain("100 premières tâches");
     expect(html).not.toContain("déjà chargés");

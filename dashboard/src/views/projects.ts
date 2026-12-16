@@ -2,7 +2,7 @@
  * Projets — liste en cartes et création guidée (fiche 21, maquette Atelier).
  *
  * - Cartes : tuile dossier, nom, pastille de santé (Avance, À débloquer,
- *   Calme), description, barre de progression du plan et ligne d'agents.
+ *   Calme), description, barre des tâches terminées et ligne d'agents.
  *   Le slug, l'UUID, la version et les horodatages ne sont rendus qu'en
  *   Mode Expert (aucun bloc « Mode Expert » en Simple).
  * - Sous-titre « N projets actifs · M agent au travail. », recherche locale
@@ -135,7 +135,7 @@ function cardHtml(project: Project, tasks: Task[] | null, mode: UiMode): string 
       `</li>`;
   }
   const done = projectTasks.filter((task) => task.status === "completed").length;
-  const planLabel = `Plan : ${done} tâche${sfx(done)} terminée${sfx(done)} sur ${projectTasks.length}`;
+  const tasksLabel = `${done} tâche${sfx(done)} terminée${sfx(done)} sur ${projectTasks.length}`;
   const agents = new Set(
     projectTasks
       .filter((task) => task.status !== "completed" && task.claimed_by_agent_id !== null && task.claimed_by_agent_id !== undefined)
@@ -144,7 +144,7 @@ function cardHtml(project: Project, tasks: Task[] | null, mode: UiMode): string 
   const agentLine = agents === 0 ? "Personne au travail" : `${agents} agent${sfx(agents)} au travail`;
   return `<li class="ds-card project-card">${cardHeadHtml(project, pill)}` +
     `${desc}` +
-    dsProgress(done, projectTasks.length, planLabel) +
+    dsProgress(done, projectTasks.length, tasksLabel) +
     `<p class="ds-list-sub">${esc(agentLine)}</p>` +
     (mode === "expert" ? expertDetailsHtml(project) : "") +
     `</li>`;
