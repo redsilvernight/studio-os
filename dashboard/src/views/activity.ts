@@ -31,6 +31,9 @@ import { formatDateTime, formatDay, formatDuration, formatMonth, formatRelative,
 import { createClaim, listClaims, releaseClaim, type ResourceClaim } from "../claimsApi";
 import { getActiveStudioId } from "../studioContext";
 import { getActiveStudio } from "../studioStore";
+import { fetchIdentity } from "../identityApi";
+import { listAssignableMembers } from "../roadmapApi";
+import type { RoadmapMember } from "../roadmapTypes";
 import { listTasks, type Task } from "../tasksApi";
 import { fetchProjectMission, type MissionRun } from "../missionApi";
 import { releaseClaimConfirmText } from "./claims";
@@ -155,24 +158,7 @@ const CONTEXT_KEYS = [
   "branch",
   "workflow_name",
   "reason",
-  "status",
 ] as const;
-
-/** Statuts de payload affichables ; un statut inconnu (souvent anglais) n'est jamais montré. */
-const STATUS_LABEL: Record<string, string> = {
-  created: "créé",
-  started: "démarré",
-  running: "en cours",
-  completed: "terminé",
-  ended: "terminé",
-  blocked: "bloqué",
-  failed: "échoué",
-  cancelled: "annulé",
-  canceled: "annulé",
-  expired: "expiré",
-  accepted: "accepté",
-  rejected: "refusé",
-};
 
 /** Contexte utile : première clé connue renseignée, jamais le payload brut. */
 export function timelineEventContext(event: TimelineEvent): string {
@@ -186,24 +172,26 @@ export function timelineEventContext(event: TimelineEvent): string {
   }
   for (const key of CONTEXT_KEYS) {
     const value: unknown = event.payload[key];
-    if (typeof value !== "string" || value.trim() === "") continue;
-    if (key === "status") {
-      const label = STATUS_LABEL[value.trim().toLowerCase()];
-      if (label !== undefined) return label;
-      continue;
-    }
-    return value.trim();
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
   }
   return "";
+}
+
+export interface ActivityPeople {
+  selfId?: string;
+  members?: RoadmapMember[];
 }
 
 /**
  * Qui a agi : un nom, jamais « utilisateur » ni identifiant. Une personne n'a pas
  * d'appareil à montrer (elle agit depuis l'application) ; un agent montre le sien.
  */
-export function timelineEventActor(event: TimelineEvent): string {
+export function timelineEventActor(event: TimelineEvent, people: ActivityPeople = {}): string {
   if (event.actor_type === "system") return "Studi'OS";
-  if (event.actor_type !== "agent") return FALLBACK_LABEL.user;
+  if (event.actor_type !== "agent") {
+    if (people.selfId !== undefined && event.actor_id === people.selfId) return "Vous";
+    return people.members?.find((member) => member.id === event.actor_id)?.name ?? FALLBACK_LABEL.user;
+  }
   const actor = agentLabel(event.actor_id);
   return event.machine_id ? `${actor} · ${machineLabel(event.machine_id)}` : actor;
 }
@@ -397,8 +385,8 @@ function sessionHtml(
   );
 }
 
-function eventHtml(event: TimelineEvent, now: number): string {
-  const context = timelineEventContext(event);
+function eventHtml(event: TimelineEvent, taskTitle: string, now: number, people: ActivityPeople): string {
+  const context = timelineEventContext(event) || taskTitle;
   const contextHtml = context === "" ? "" : `<div class="tl-context">${esc(context)}</div>`;
   const taskHtml =
     event.task_id === null || event.task_id === undefined
@@ -408,7 +396,7 @@ function eventHtml(event: TimelineEvent, now: number): string {
   return `<li class="tl-item"${category === null ? "" : ` data-activity-kind="${category}"`}><span class="tl-marker" aria-hidden="true"></span><div class="tl-card">` +
     `<div class="tl-title">${esc(timelineEventLabel(event.event_type))}</div>` +
     `${contextHtml}` +
-    `<div class="tl-meta"><span title="${esc([event.actor_id, event.machine_id].filter(Boolean).join(" · "))}">${esc(timelineEventActor(event))}</span> · <time datetime="${esc(event.server_timestamp)}" title="${localTime(event.server_timestamp)}">${esc(whenLabel(event.server_timestamp, now))}</time>${taskHtml === "" ? "" : ` · ${taskHtml}`}</div>` +
+    `<div class="tl-meta"><span title="${esc([event.actor_id, event.machine_id].filter(Boolean).join(" · "))}">${esc(timelineEventActor(event, people))}</span> · <time datetime="${esc(event.server_timestamp)}" title="${localTime(event.server_timestamp)}">${esc(whenLabel(event.server_timestamp, now))}</time>${taskHtml === "" ? "" : ` · ${taskHtml}`}</div>` +
     `</div></li>`;
 }
 
@@ -601,6 +589,7 @@ export interface TimelineViewData {
   claims?: ResourceClaim[];
   tasks?: Task[];
   mission?: MissionRun[];
+  people?: ActivityPeople;
   authed?: boolean;
   projectId?: string;
   formOpen?: boolean;
@@ -649,7 +638,7 @@ export function timelineHtml(data: TimelineViewData): string {
           ? sessionHtml(item.session, taskTitles.get(item.session.task_id) ?? "", runs.get(item.session.id), now)
           : item.event === undefined
             ? ""
-            : eventHtml(item.event, now),
+            : eventHtml(item.event, taskTitles.get(item.event.task_id ?? "") ?? "", now, data.people ?? {}),
       )
       .join("");
     body = `<section class="tl-day" aria-labelledby="tl-day-${esc(view.selected)}">` +
@@ -802,11 +791,14 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
   const latest = dates[0] ?? localToday(now());
   const state = (keepState ? viewStates.get(key) : undefined) ?? defaultViewState(latest);
   viewStates.set(key, state);
-  const [initialClaims, tasks, mission] = await Promise.all([
+  const [initialClaims, tasks, mission, identity, members] = await Promise.all([
     fetchClaimsSafe(ctx.client, ctx.projectId),
     fetchTasksSafe(ctx.client, ctx.projectId),
     fetchMissionSafe(ctx.client, ctx.projectId),
+    fetchIdentity(ctx.client),
+    listAssignableMembers(ctx.client),
   ]);
+  const people: ActivityPeople = { selfId: identity?.user_id, members };
   let claims: ResourceClaim[] | null = initialClaims;
   let timeline: Timeline = { project_id: ctx.projectId, days: [] };
   let sessions: WorkSession[] = [];
@@ -830,6 +822,7 @@ export async function renderActivityInto(root: HTMLElement, ctx: ActivityContext
       claims: claims ?? [],
       tasks,
       mission,
+      people,
       authed: ctx.authed,
       projectId: ctx.projectId,
       formOpen: state.formOpen,

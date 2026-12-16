@@ -222,3 +222,17 @@ body:has(.workspace-crumb) #breadcrumb-slot {
 [data-hero-blockers] {
   min-height: 10rem;
 }
+
+/* Téléphone : les onglets du projet tiennent sur une ligne (défilement en dernier recours). */
+@media (max-width: 640px) {
+  .workspace-nav .ds-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .workspace-nav .ds-tab {
+    flex: none;
+    margin-bottom: 0;
+    padding-inline: var(--ds-space-2);
+  }
+}

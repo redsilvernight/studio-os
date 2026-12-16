@@ -68,6 +68,16 @@ describe("desiredHtml", () => {
     expect(desiredHtml(null, "bootstrap_plan_unavailable")).toContain("bootstrap_plan_unavailable");
     expect(desiredHtml(null, null)).toBe("");
   });
+
+  it("rien d'attendu : aucune ligne « 0 agent et 0 élément »", () => {
+    expect(desiredHtml({ plan_hash: "x", agent_keys: [], artifact_counts: {} }, null)).toBe("");
+  });
+
+  it("l'identité web « dashboard » n'est pas listée comme appareil", () => {
+    const html = aiIntegrationHtml({ project_id: "p", machines: [machine({ display_name: "dashboard" })] });
+    expect(html).not.toContain("data-machine");
+    expect(html).toContain("Aucun appareil");
+  });
 });
 
 describe("machineItemHtml", () => {
@@ -92,7 +102,7 @@ describe("machineItemHtml", () => {
 
   it("appareil hors ligne au rapport ancien : constat seul, aucune action manuelle", () => {
     const html = machineItemHtml(machine({ status: "offline", freshness: "stale" }));
-    expect(html).toContain("Jamais vu");
+    expect(html).not.toContain("Jamais vu");
     expect(html).toContain("À mettre à jour");
     expect(html).toContain("Voir comment");
     expect(html).toContain("Détail : Rapport ancien");
