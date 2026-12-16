@@ -41,6 +41,8 @@ import { ApiError, parseErrorBody } from "../api";
 import { getToken } from "../auth";
 import { decodeJwtSubject, isUuid } from "../creationsApi";
 import { isAdminIdentity } from "../identityApi";
+import { createApiRoadmapDataSource } from "../roadmapApi";
+import type { RoadmapReviewDecision } from "../roadmapTypes";
 import {
   dsBadge,
   dsEmptyState,
@@ -125,11 +127,10 @@ export function reviewQueueItemDetail(item: ReviewQueueItem): string {
       return `PR #${item.pr_number} · ${item.head_branch} → ${item.base_branch}`;
     case "roadmap_proposal": {
       const revision = item.revision_no ?? null;
-      if (revision === null) return `plan soumis pour validation · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`;
+      const by = item.actor_type === "agent" ? "par un agent" : item.actor_type === "system" ? "par le système" : "par un membre";
+      if (revision === null) return `plan soumis pour validation · ${by}`;
       const base = item.base_revision_no ?? null;
-      return base === null
-        ? `révision ${revision} · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`
-        : `révision ${revision} sur base ${base} · par ${PROPOSER_TYPE_LABEL[item.actor_type]?.toLowerCase() ?? item.actor_type}`;
+      return base === null ? `révision ${revision} · ${by}` : `révision ${revision} sur base ${base} · ${by}`;
     }
   }
 }
@@ -183,7 +184,7 @@ export const REVIEW_IMPACT: Record<ReviewQueueItem["kind"], string> = {
 export const REVIEW_RESOLUTION: Record<ReviewQueueItem["kind"], string> = {
   ai_work_review: "relecture du travail IA lié",
   decision_proposal: "transition admin (accepter / écarter la proposition)",
-  roadmap_proposal: "surface Roadmap, file en lecture seule",
+  roadmap_proposal: "validation, retouches ou rejet (admin)",
   resource_conflict: "signal de 24 h, sans état persistant",
   build_failure: "aucune transition de build, signal seulement",
   pr_ready: "signal, disparaît à la fusion",
@@ -288,7 +289,7 @@ export interface ReviewAction {
   disabled?: boolean;
 }
 
-/** Au plus deux actions : résoudre, ou naviguer vers la surface qui sait résoudre. */
+/** Résoudre ici, ou naviguer vers la surface qui sait résoudre. */
 export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: boolean): ReviewAction[] {
   const item = card.item;
   switch (item.kind) {
@@ -306,17 +307,16 @@ export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: bo
     }
     case "roadmap_proposal": {
       const revision = item.revision_no ?? null;
+      const disabled = !(authed && isAdmin);
+      const target = `data-plan-project="${esc(item.project_id)}" data-plan-roadmap="${esc(item.roadmap_id)}" data-plan-revision="${revision ?? ""}"`;
       return [
+        { label: "Valider et créer les tâches", element: "button", attribute: `data-plan-review="approve" ${target}`, variant: "primary", disabled },
+        { label: "Demander des retouches", element: "button", attribute: `data-plan-review="request_changes" ${target}`, variant: "secondary", disabled },
+        { label: "Rejeter", element: "button", attribute: `data-plan-review="reject" ${target}`, variant: "secondary", disabled },
         {
           label: revision === null ? "Relire le plan" : `Relire la révision ${revision}`,
           element: "link",
           attribute: `href="#/projets/${esc(item.project_id)}/plan/${esc(item.roadmap_id)}"`,
-          variant: "primary",
-        },
-        {
-          label: "Ouvrir le plan",
-          element: "link",
-          attribute: `href="#/projets/${esc(item.project_id)}/plan"`,
           variant: "ghost",
         },
       ];
@@ -357,8 +357,8 @@ function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean): string {
   if (card.kind === "decision_proposal" && !isAdmin) {
     return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
-  if (card.kind === "roadmap_proposal") {
-    return `<p class="review-card-note">Se tranche sur la roadmap, pas dans cette file.</p>`;
+  if (card.kind === "roadmap_proposal" && !isAdmin) {
+    return `<p class="review-card-note">Validation réservée au rôle admin.</p>`;
   }
   return "";
 }
@@ -1150,6 +1150,48 @@ function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: Decisions
     });
   });
   bindDecisionTransitionButtons(root, panel, ctx, isAdmin);
+  bindPlanReviewButtons(root, panel, ctx, isAdmin);
+}
+
+/** Validation, retouches ou rejet d'un plan proposé, sans quitter la file. */
+function bindPlanReviewButtons(root: HTMLElement, panel: HTMLElement, ctx: DecisionsContext, isAdmin: boolean): void {
+  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-plan-review]");
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const decision = button.dataset.planReview as RoadmapReviewDecision;
+      const { planProject = "", planRoadmap = "", planRevision = "" } = button.dataset;
+      const submit = async (comment?: string): Promise<void> => {
+        const source = createApiRoadmapDataSource(ctx.client);
+        const reviewed = planRevision === ""
+          ? await source.reviewProposal(planProject, decision, comment, planRoadmap)
+          : await source.reviewProposalRevision?.(planProject, Number(planRevision), decision, comment, planRoadmap);
+        if (!reviewed) throw new Error("Cette proposition n'est plus en attente. Rechargez la page.");
+        dsNotify(decision === "approve" ? "Plan validé." : decision === "reject" ? "Proposition rejetée." : "Retouches demandées.", "success");
+        await refreshDecisionsAndReview(root, ctx, isAdmin);
+      };
+      if (decision === "approve") {
+        button.disabled = true;
+        void submit().catch((error: unknown) => {
+          dsNotify(describeError(error), "danger");
+          button.disabled = false;
+        });
+        return;
+      }
+      const reject = decision === "reject";
+      openConfirmDialog(root, button, {
+        id: "plan-review-modal",
+        title: reject ? "Rejeter la proposition" : "Demander des retouches",
+        body: {
+          effect: reject ? "La proposition sera écartée. Le motif sera conservé." : "La proposition sera renvoyée avec votre motif pour être retravaillée.",
+          confirmLabel: reject ? "Confirmer le rejet" : "Envoyer la demande",
+          reasonLabel: "Motif (obligatoire)",
+        },
+      }, async (reason) => {
+        if (reason === "") throw new Error("Indiquez un motif.");
+        await submit(reason);
+      });
+    });
+  });
 }
 
 /**
