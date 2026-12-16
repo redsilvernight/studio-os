@@ -355,7 +355,7 @@ function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean): string {
     return `<p class="review-card-note">À traiter ailleurs : le projet ou la tâche liée indique où.</p>`;
   }
   if (card.kind === "decision_proposal" && !isAdmin) {
-    return `<p class="review-card-note">Réservé au rôle admin.</p>`;
+    return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
   if (card.kind === "roadmap_proposal") {
     return `<p class="review-card-note">Se tranche sur la roadmap, pas dans cette file.</p>`;
@@ -591,7 +591,7 @@ function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
   const disabled = isAdmin ? "" : " disabled";
   const hint = isAdmin
     ? ""
-    : `<span class="ds-list-sub" role="note">Réservé au rôle admin.</span>`;
+    : `<span class="ds-list-sub" role="note">Réservé aux propriétaires et administrateurs du studio.</span>`;
   return (
     `<div class="decision-actions" role="group" aria-label="Actions pour cette décision">` +
     (canAccept

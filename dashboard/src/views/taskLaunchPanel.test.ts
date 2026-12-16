@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthIdentity } from "../identityApi";
+import { useStudioRole } from "../testSupport/studioRole";
 import type { ResolvedAgentDefinition } from "../resolutionApi";
 import type { UsageAggregate, UsageSummary } from "../usageApi";
 import type {
@@ -415,11 +416,14 @@ describe("suivi et annulation (AIB R4)", () => {
     expect(isTerminalLaunch("cancelled")).toBe(true);
   });
 
-  it("seul le demandeur ou un administrateur annule, et seulement un non terminal", () => {
+  it("seul le demandeur ou un gestionnaire du studio annule, et seulement un non terminal", () => {
     const running = launch({ status: "running", requested_by_user_id: "u1" });
+    useStudioRole("member");
     expect(canCancelLaunch(running, identity({ user_id: "u1" }))).toBe(true);
     expect(canCancelLaunch(running, identity({ user_id: "u2" }))).toBe(false);
-    expect(canCancelLaunch(running, identity({ user_id: "u2", role: "admin" }))).toBe(true);
+    expect(canCancelLaunch(running, identity({ user_id: "u2", role: "admin" }))).toBe(false);
+    useStudioRole("owner");
+    expect(canCancelLaunch(running, identity({ user_id: "u2" }))).toBe(true);
     expect(canCancelLaunch(running, null)).toBe(false);
     expect(canCancelLaunch(launch({ status: "succeeded" }), identity({ role: "admin" }))).toBe(false);
   });

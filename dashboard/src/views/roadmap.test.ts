@@ -4,7 +4,7 @@ import { createFixtureRoadmapDataSource } from "../roadmapData";
 import { roadmapFixtureProjectIds } from "../roadmapFixtures";
 import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
-import { isRoadmapManagerRole, roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
+import { roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
 import type { Roadmap, RoadmapDataSource, RoadmapPendingProposal } from "../roadmapTypes";
 import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
@@ -319,12 +319,9 @@ describe("Roadmap lifecycle and review errors", () => {
     expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("Active");
   });
 
-  it("masque les actions de cycle de vie sans rôle admin/developer", async () => {
+  it("masque les actions de cycle de vie sans droit de gestion", async () => {
     const root = await render(createFixtureRoadmapDataSource(), roadmapFixtureProjectIds.active, false);
     expect(root.querySelector("[data-lifecycle]")).toBeNull();
-    expect(isRoadmapManagerRole("developer")).toBe(true);
-    expect(isRoadmapManagerRole("agent")).toBe(false);
-    expect(isRoadmapManagerRole(null)).toBe(false);
   });
 
   it("signale une roadmap active à 100 % et propose de la clôturer", async () => {

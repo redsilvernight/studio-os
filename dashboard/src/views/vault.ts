@@ -20,7 +20,7 @@
 import { loadUiMode } from "../uiMode";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
-import { fetchIdentity } from "../identityApi";
+import { canWriteStudio, fetchIdentity, isStudioManager } from "../identityApi";
 import { renderNoteMarkdown } from "../releaseNotes";
 import { closeDsDialog, dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, openDsDialog } from "../ds/ds";
 import { uiState } from "../store";
@@ -114,8 +114,8 @@ export const VAULT_SUBTITLE = "Ce que l'équipe a décidé et appris, pour le st
 
 /**
  * Boutons Accepter/Refuser visibles seulement si le rôle le permet :
- * portée studio → admin ; portée projet → rôle d'écriture (`readonly`
- * exclu, le serveur revérifie l'appartenance au projet). Seule une note
+ * portée studio → owner/admin du studio ; portée projet → rôle d'écriture
+ * (`readonly` et `viewer` exclus, le serveur revérifie l'appartenance au projet). Seule une note
  * `proposed` se tranche ici.
  */
 export function canDecideVaultNote(
@@ -123,9 +123,8 @@ export function canDecideVaultNote(
   status: VaultNote["status"],
   role: AuthRole | null,
 ): boolean {
-  if (status !== "proposed" || role === null) return false;
-  if (scope === "studio") return role === "admin";
-  return role === "admin" || role === "developer" || role === "agent";
+  if (status !== "proposed" || role === null || !canWriteStudio({ role })) return false;
+  return scope !== "studio" || isStudioManager();
 }
 
 export function vaultScopeLabel(scope: VaultNote["scope"]): string {

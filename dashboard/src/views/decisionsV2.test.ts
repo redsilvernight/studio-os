@@ -406,7 +406,7 @@ describe("reviewCardActions — au plus deux actions par carte", () => {
     expect(reviewCardActions(card, true, true).map((action) => action.label)).toEqual(["Accepter", "Refuser"]);
     expect(reviewCardActions(card, true, true)[0]!.attribute).toBe('data-decision-accept="rw2"');
     expect(reviewCardActions(card, true, false).every((action) => action.disabled === true)).toBe(true);
-    expect(reviewCardHtml(card, true, false)).toContain("Réservé au rôle admin");
+    expect(reviewCardHtml(card, true, false)).toContain("Réservé aux propriétaires et administrateurs du studio");
   });
 
   it("plan : Relire la révision N + Ouvrir le plan", () => {
@@ -677,7 +677,7 @@ describe("decisionHtml", () => {
     const html = decisionHtml(decision("d1", "proposed"), true, false);
     expect(html).toContain('data-decision-accept="d1"');
     expect(html).toContain("disabled");
-    expect(html).toContain("Réservé au rôle admin");
+    expect(html).toContain("Réservé aux propriétaires et administrateurs du studio");
   });
 
   it("accepted, admin : seul Remplacer est disponible, pas Accepter", () => {

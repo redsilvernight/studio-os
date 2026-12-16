@@ -67,7 +67,7 @@ import {
 import { taskClaimHint, taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { agentLabel, agentRef, machineLabel, machineRef } from "../actorNames";
 import { describeError, esc, fmtTime, fmtTimeShort } from "../ui";
-import { fetchIdentity, type AuthIdentity } from "../identityApi";
+import { canWriteStudio, fetchIdentity, isStudioManager, type AuthIdentity } from "../identityApi";
 import { newIdempotencyKey } from "../claimsApi";
 import { resolveReview } from "../reviewApi";
 import { listLibraryResources } from "../libraryApi";
@@ -213,7 +213,7 @@ export function canReleaseTask(task: Task, authed: boolean, identity: AuthIdenti
   const holder = task.claimed_by_machine_id;
   if (!authed || holder === null || holder === undefined || holder === "") return false;
   if (identity === null || identity === undefined || typeof identity.machine_id !== "string") return true;
-  return identity.role === "admin" || identity.machine_id === holder;
+  return canWriteStudio(identity) && (isStudioManager() || identity.machine_id === holder);
 }
 
 /** Statuts depuis lesquels l'abandon est proposé (le serveur refuse depuis `completed`, 409 invalid_transition). */

@@ -73,6 +73,8 @@ export interface RoadmapViewContext {
   roadmapId?: string;
   /** Show lifecycle actions (admin/developer identity from `/auth/me`); omitted = demo sources only. */
   canManageLifecycle?: boolean;
+  /** Droit d'écrire (créer, importer, modifier, cocher) ; par défaut celui du cycle de vie. */
+  canWrite?: boolean;
   /** Studio members the plan can be attributed to; empty or omitted = no attribution field. */
   members?: RoadmapMember[];
   /** Signed-in user: their plans are listed first. */
@@ -341,14 +343,10 @@ const LIFECYCLE_CONFIRM: Record<RoadmapLifecycleTransition, string> = {
 /** Lifecycle controls state; `allowed` is false for roles that cannot transition a roadmap. */
 export interface RoadmapLifecycleView {
   allowed: boolean;
-  /** Rôle sans droit d'écriture : ni revue, ni édition, ni création, ni import. */
+  /** Rôle sans droit d'écriture : ni édition, ni création, ni import. */
   readOnly?: boolean;
   pending?: RoadmapLifecycleTransition | null;
   errorHtml?: string | null;
-}
-
-export function isRoadmapManagerRole(role: string | null): boolean {
-  return role === "admin" || role === "developer";
 }
 
 /** An `active` roadmap whose steps are all done or skipped but that was never completed. */
@@ -358,14 +356,20 @@ export function roadmapFullyDone(roadmap: Roadmap): boolean {
 }
 
 function lifecycleButtonsHtml(roadmap: Roadmap, lifecycle: RoadmapLifecycleView): string {
-  if (!lifecycle.allowed) return "";
-  return LIFECYCLE_ACTIONS[roadmap.status]
+  return lifecycleActions(roadmap, lifecycle)
     .map((transition) => `<button class="ds-btn${transition === "archive" ? " ds-btn--danger" : ""}" type="button" data-lifecycle="${transition}">${LIFECYCLE_LABELS[transition]}</button>`)
     .join("");
 }
 
+/** Un rédacteur sans droit de validation peut seulement archiver un brouillon (`_WRITER_TRANSITIONS`). */
+function lifecycleActions(roadmap: Roadmap, lifecycle: RoadmapLifecycleView): RoadmapLifecycleTransition[] {
+  if (lifecycle.allowed) return LIFECYCLE_ACTIONS[roadmap.status];
+  return lifecycle.readOnly === false && roadmap.status === "draft" ? ["archive"] : [];
+}
+
 export function roadmapLifecycleHtml(roadmap: Roadmap, lifecycle: RoadmapLifecycleView): string {
-  const pending = lifecycle.allowed ? lifecycle.pending ?? null : null;
+  const wanted = lifecycle.pending ?? null;
+  const pending = wanted !== null && lifecycleActions(roadmap, lifecycle).includes(wanted) ? wanted : null;
   const hint = roadmapFullyDone(roadmap) && pending === null
     ? `<div class="ds-notice ds-notice--success roadmap-complete-hint" role="status"><div><strong>Toutes les étapes sont terminées.</strong> Clôturez ce plan pour le marquer terminé.</div>` +
       (lifecycle.allowed ? `<button class="ds-btn ds-btn--primary" type="button" data-lifecycle="complete">Clôturer le plan</button>` : "") + `</div>`
@@ -408,7 +412,7 @@ function reviewMotifHtml(dataAttribute: string): string {
   );
 }
 
-const READ_ONLY_REVIEW_NOTE = `<p class="ds-list-sub" role="note">Votre rôle ne permet pas de décider : un administrateur ou un développeur valide cette proposition.</p>`;
+const READ_ONLY_REVIEW_NOTE = `<p class="ds-list-sub" role="note">Votre rôle ne permet pas de décider : un propriétaire ou un administrateur du studio valide cette proposition.</p>`;
 
 function proposalHtml(roadmap: Roadmap, reviewErrorHtml: string | null = null, readOnly = false): string {
   if (roadmap.status !== "proposed") return "";
@@ -636,7 +640,7 @@ export function roadmapShellHtml(
     demoNote +
     roadmapSwitcherHtml(roadmap, roadmaps, people) +
     (roadmap.status === "proposed" || revisionOpen
-      ? roadmapProposalsHtml(roadmap, proposal, reviewErrorHtml, lifecycle.readOnly === true)
+      ? roadmapProposalsHtml(roadmap, proposal, reviewErrorHtml, !lifecycle.allowed)
       : pendingProposalBannerHtml(roadmap, roadmaps, proposal)) +
     roadmapLifecycleHtml(roadmap, lifecycle) +
     `<header class="roadmap-header"><div><div class="roadmap-title-line"><h2>${esc(roadmap.title)}</h2>${dsBadge(STATUS_LABELS[roadmap.status], statusTone(roadmap.status))}</div>` +
@@ -776,6 +780,8 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
   let pendingProposal: RoadmapPendingProposal | null = null;
   let roadmaps: RoadmapListItem[] = [];
   const canManage = ctx.canManageLifecycle ?? ctx.dataSource.demo === true;
+  // Sans indication de rôle, création et édition restent proposées (le serveur revérifie).
+  const canWrite = ctx.canWrite ?? ctx.canManageLifecycle !== false;
   let detailOpen = false;
   let revisionOpen = false;
   let launchOpen = false;
@@ -854,10 +860,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       ctx.dataSource.demo === true,
       roadmap.status === "active" ? pendingProposal : null,
       roadmaps,
-      { allowed: canManage, readOnly: ctx.canManageLifecycle === false, pending: pendingLifecycle, errorHtml: lifecycleErrorHtml },
+      { allowed: canManage, readOnly: !canWrite, pending: pendingLifecycle, errorHtml: lifecycleErrorHtml },
       reviewErrorHtml,
       { members: ctx.members ?? [], currentUserId: ctx.currentUserId },
-      canManage && roadmap.status === "active" && ctx.dataSource.setStepCriteria !== undefined,
+      canWrite && roadmap.status === "active" && ctx.dataSource.setStepCriteria !== undefined,
       detailOpen,
       revisionOpen,
       canLaunchBatch(roadmap),

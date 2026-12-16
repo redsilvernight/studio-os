@@ -24,7 +24,7 @@ import { dsBadge, dsEmptyState, dsField, dsPageHeader, dsProgress, dsSectionHead
 import { COORDINATION_REPLY_MAX, fetchProjectCoordination, intentLabel, replyToCoordination, openItems, type CoordinationIntent, type CoordinationItem } from "../coordination";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { describeError, esc, fmtTime, userError } from "../ui";
-import { fetchIdentity } from "../identityApi";
+import { canProvisionStudio, canWriteStudio, fetchIdentity, isStudioManager } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
 import { agentLabel, loadActorNames } from "../actorNames";
 import { ACTION_LABEL, UI_LABEL } from "../language";
@@ -39,7 +39,7 @@ import { renderMembersInto } from "./members";
 import { renderMissionInto, type LiveState } from "./mission";
 import { costValueHtml, renderProjectUsageInto, usageSince } from "./usage";
 import { renderTasksInto } from "./tasks";
-import { isRoadmapManagerRole, renderRoadmapInto } from "./roadmap";
+import { renderRoadmapInto } from "./roadmap";
 import { listAssignableMembers } from "../roadmapApi";
 import "./projectDetail.css";
 import { sfx } from "../format";
@@ -778,13 +778,16 @@ export async function renderProjectDetail(
       return;
     }
     const [identity, members] = await Promise.all([fetchIdentity(ctx.client), listAssignableMembers(ctx.client)]);
-    const canManageLifecycle = ctx.roadmapDataSource.demo === true || isRoadmapManagerRole(identity?.role ?? null);
+    const demo = ctx.roadmapDataSource.demo === true;
+    const canWrite = demo || canWriteStudio(identity);
+    const canManageLifecycle = demo || (canWrite && canProvisionStudio(identity));
     await renderRoadmapInto(panel, {
       dataSource: ctx.roadmapDataSource,
       projectId: project.id,
       projectName: project.name,
       roadmapId,
       canManageLifecycle,
+      canWrite,
       members,
       currentUserId: identity?.user_id,
       client: ctx.client,
@@ -817,7 +820,7 @@ export async function renderProjectDetail(
       client: ctx.client,
       projectId: project.id,
       authed: ctx.authed,
-      isAdmin: identity?.role === "admin",
+      isAdmin: isStudioManager(),
       selfId: identity?.user_id ?? null,
     })]);
     return;
