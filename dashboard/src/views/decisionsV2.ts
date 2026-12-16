@@ -389,7 +389,7 @@ export function reviewCardTechRows(card: ReviewCard): DsTechRow[] {
     case "roadmap_proposal":
       rows.push({ label: UI_LABEL.roadmap, value: item.roadmap_id, mono: true });
       rows.push({ label: "Portée", value: item.scope });
-      rows.push({ label: UI_LABEL.revision, value: String(item.revision_no ?? "—") });
+      rows.push({ label: UI_LABEL.revision, value: String(planRevisionNo(item) ?? "—") });
       rows.push({ label: "Version de base", value: String(item.base_revision_no ?? "—") });
       rows.push({ label: UI_LABEL.status, value: item.status });
       rows.push({ label: "Entrées regroupées", value: String(card.grouped) });
