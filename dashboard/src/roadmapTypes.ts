@@ -65,10 +65,13 @@ export interface RoadmapDocument {
   revision_no: number | null;
 }
 
-interface RoadmapLinkedTask {
+export interface RoadmapLinkedTask {
   task_id: string;
   hydration_key: string;
   origin?: string | null;
+  /** Titre et statut vivants de la tâche, ajoutés à l'affichage seulement. */
+  title?: string;
+  status?: string;
 }
 
 interface RoadmapTaskProgress {

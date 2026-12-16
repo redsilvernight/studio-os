@@ -23,6 +23,7 @@ import type {
   RoadmapDiffChange,
   RoadmapDocument,
   RoadmapLifecycleTransition,
+  RoadmapLinkedTask,
   RoadmapListItem,
   RoadmapMember,
   RoadmapPendingProposal,
@@ -39,6 +40,8 @@ import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { renderAdmissionPanelInto } from "./admissionPanel";
 import { pendingAdmissionBody } from "../admissionApi";
 import { confirmDs } from "../ds/confirm";
+import { listTasks } from "../tasksApi";
+import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { loadUiMode } from "../uiMode";
 
 /** Donnée technique (clé, identifiant) : masquée en mode Simple par la CSS. */
@@ -130,10 +133,12 @@ function phaseProgress(phase: RoadmapPhase): number {
 function stepButtonHtml(step: RoadmapStep, selected: boolean): string {
   const state = step.state ?? "not_started";
   const current = selected ? ` aria-current="true"` : "";
+  // « Peut démarrer » remplace « À venir » : une étape ne porte qu'un des deux.
   const available = step.available === true ? `<span class="roadmap-available">Peut démarrer</span>` : "";
+  const badge = available !== "" && state === "not_started" ? "" : dsBadge(STEP_LABELS[state] ?? state, stepTone(state));
   return `<button class="roadmap-step${selected ? " is-selected" : ""}" type="button" data-step-key="${esc(step.key)}"${current}>` +
     `<span class="roadmap-step-main"><strong>${esc(step.title)}</strong><span class="roadmap-step-key roadmap-expert-only">${esc(step.key)}</span></span>` +
-    `<span class="roadmap-step-state">${available}${dsBadge(STEP_LABELS[state] ?? state, stepTone(state))}</span></button>`;
+    `<span class="roadmap-step-state">${available}${badge}</span></button>`;
 }
 
 function roadmapPhaseHtml(phase: RoadmapPhase, index: number, selectedKey: string | null): string {
@@ -218,13 +223,13 @@ export function roadmapCurrentStepHtml(roadmap: Roadmap, selectedKey: string | n
   const checkedCount = new Set((current.criteria_checked ?? []).filter((index) => index >= 0 && index < criteria.length)).size;
   const criteriaLabel = `${checkedCount} critère${sfx(checkedCount)} sur ${criteria.length}`;
   const criteriaRatio = criteria.length === 0 ? 0 : Math.round((checkedCount / criteria.length) * 100);
-  const planned = (current.tasks?.length ?? 0) + (current.linked_tasks?.length ?? 0) > 0;
+  const hasTasks = (current.tasks?.length ?? 0) + (current.linked_tasks?.length ?? 0) > 0;
   return `<section class="roadmap-execution-section roadmap-current" data-major data-current-step="${esc(current.key)}" tabindex="-1" aria-labelledby="roadmap-current-title">` +
     `<h3 class="roadmap-current-title" id="roadmap-current-title">Étape actuelle : ${esc(current.title)}</h3>` +
     (phaseIndex < 0 ? "" : `<p class="ds-list-sub">Phase ${phaseIndex + 1} sur ${phases.length} · ${esc(phases[phaseIndex]?.title ?? "")}</p>`) +
     `<div class="roadmap-current-criteria">${criteriaHtml(current, criteriaInteractive)}` +
-    (criteria.length === 0 ? "" : `<div class="roadmap-current-count"><span>${criteriaLabel}</span><strong>${criteriaRatio} %</strong></div>${dsProgress(checkedCount, criteria.length, criteriaLabel)}`) +
-    `</div>${planned ? taskListHtml(current) : ""}` +
+    (criteria.length === 0 ? "" : dsProgress(checkedCount, criteria.length, `${criteriaLabel} · ${criteriaRatio} %`)) +
+    `</div>${hasTasks ? taskListHtml(current, roadmap.status) : ""}` +
     `<div class="roadmap-actions roadmap-no-print">` +
     (canLaunch ? `<button class="ds-btn ds-btn--primary" type="button" data-launch-ready aria-controls="roadmap-launch-slot">Lancer les tâches prêtes</button>` : "") +
     `<button class="ds-btn" type="button" data-view-step="${esc(current.key)}">Voir l'étape</button></div></section>`;
@@ -257,16 +262,54 @@ function stepTitles(roadmap: Roadmap): Map<string, string> {
   return new Map(allSteps(roadmap).map((step) => [step.key, step.title]));
 }
 
-function taskListHtml(step: RoadmapStep): string {
+function linkedTaskHtml(step: RoadmapStep, link: RoadmapLinkedTask, plannedTitle: string | undefined): string {
+  const status = link.status;
+  const badge = status === undefined
+    ? ""
+    : status === "created" && step.available === true
+      ? dsBadge("Peut démarrer", "success")
+      : dsBadge(taskStatusLabel(status), taskStatusTone(status));
+  return `<li><span class="roadmap-task-line"><a href="#/taches/${esc(link.task_id)}"><strong>${esc(link.title ?? plannedTitle ?? "Tâche liée")}</strong></a>${badge}` +
+    `${link.hydration_key ? dsBadge("plan", "info") : ""}</span>` +
+    `<span class="roadmap-expert-only mono">${esc(link.task_id)} · ${esc(link.hydration_key || "liée à la main")}</span></li>`;
+}
+
+/** Une ligne par tâche : la tâche créée remplace sa version « prévue ». */
+function taskListHtml(step: RoadmapStep, roadmapStatus: RoadmapStatus): string {
   const planned = step.tasks ?? [];
   const linked = step.linked_tasks ?? [];
   if (planned.length === 0 && linked.length === 0) return `<p class="ds-list-sub">Aucune tâche liée.</p>`;
-  return `<ul class="roadmap-detail-list">` +
-    planned.map((task) => `<li><span class="roadmap-task-line"><strong>${esc(task.title)}</strong>${dsBadge("Prévue", "neutral")}</span>${task.description ? `<span>${esc(task.description)}</span>` : ""}<span class="ds-list-sub">Sera créée à l'activation</span></li>`).join("") +
-    linked.map((link) => `<li><span class="roadmap-task-line"><strong>Tâche liée au plan</strong>${dsBadge("plan", "info")}</span>` +
-      `<span><a href="#/taches/${esc(link.task_id)}">Ouvrir la tâche</a></span>` +
-      `<span class="roadmap-expert-only mono">${esc(link.task_id)} · ${esc(link.hydration_key || "liée à la main")}</span></li>`).join("") +
-    `</ul>`;
+  const pendingNote = roadmapStatus === "draft" || roadmapStatus === "proposed" ? "Sera créée à l'activation" : "Pas encore créée";
+  const byKey = new Map(linked.filter((link) => link.hydration_key).map((link) => [link.hydration_key, link]));
+  const matched = new Set<RoadmapLinkedTask>();
+  const rows = planned.map((task) => {
+    const link = byKey.get(task.hydration_key);
+    if (link !== undefined) {
+      matched.add(link);
+      return linkedTaskHtml(step, link, task.title);
+    }
+    return `<li><span class="roadmap-task-line"><strong>${esc(task.title)}</strong>${dsBadge("Prévue", "neutral")}</span>${task.description ? `<span>${esc(task.description)}</span>` : ""}<span class="ds-list-sub">${pendingNote}</span></li>`;
+  });
+  rows.push(...linked.filter((link) => !matched.has(link)).map((link) => linkedTaskHtml(step, link, undefined)));
+  return `<ul class="roadmap-detail-list">${rows.join("")}</ul>`;
+}
+
+/** Copie d'affichage du plan dont les liens portent titre et statut des tâches. */
+function withLiveTasks(roadmap: Roadmap, tasks: ReadonlyMap<string, { title: string; status: string }>): Roadmap {
+  if (tasks.size === 0) return roadmap;
+  return {
+    ...roadmap,
+    phases: (roadmap.phases ?? []).map((phase) => ({
+      ...phase,
+      steps: (phase.steps ?? []).map((step) => ({
+        ...step,
+        linked_tasks: (step.linked_tasks ?? []).map((link) => {
+          const task = tasks.get(link.task_id);
+          return task === undefined ? link : { ...link, title: task.title, status: task.status };
+        }),
+      })),
+    })),
+  };
 }
 
 function stepPhaseTitle(roadmap: Roadmap, stepKey: string): string | null {
@@ -304,7 +347,7 @@ export function roadmapStepDetailHtml(step: RoadmapStep | null, roadmap: Roadmap
     `<header><div><p class="roadmap-eyebrow">${phaseTitle === null ? "Étape du plan" : esc(phaseTitle)}</p><h2>${esc(step.title)}</h2>` +
     `<p class="roadmap-expert-only mono">${esc(step.key)} · état dérivé : ${esc(state)}</p></div>${dsBadge(STEP_LABELS[state] ?? state, stepTone(state))}<button class="ds-btn ds-btn--sm roadmap-no-print" type="button" data-close-detail>Fermer</button></header>` +
     `<section><h3>Objectif</h3><p>${esc(step.objective?.trim() || "Objectif non renseigné.")}</p>${step.context ? `<p class="roadmap-context">${esc(step.context)}</p>` : ""}</section>` +
-    `<section><h3>Tâches</h3>${taskListHtml(step)}${totalTasks > 0 ? dsProgress(completedTasks, totalTasks, `${completedTasks} sur ${totalTasks} terminée${sfx(completedTasks)}`) : ""}</section>` +
+    `<section><h3>Tâches</h3>${taskListHtml(step, roadmap.status)}${totalTasks > 0 ? dsProgress(completedTasks, totalTasks, `${completedTasks} sur ${totalTasks} terminée${sfx(completedTasks)}`) : ""}</section>` +
     `<section><h3>Critères d'acceptation</h3>${criteriaHtml(step, criteriaInteractive)}</section>` +
     `<section><h3>Dépendances</h3>${dependencies.length === 0 ? `<p class="ds-list-sub">Aucune dépendance.</p>` : `<p>${humanList(dependencies)}</p>`}` +
     (waiting.length > 0 ? `<div class="ds-notice ds-notice--warning" role="status"><strong>En attente de :</strong> ${humanList(waiting)}</div>` : "") + `</section>` +
@@ -794,6 +837,16 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     }
   };
   const errorNotice = (title: string, error: unknown): string => roadmapErrorNotice(title, error);
+  const liveTasks = new Map<string, { title: string; status: string }>();
+  // shortcut: une page de tâches du projet ; au-delà, le titre prévu sert de repli.
+  const refreshTasks = async (): Promise<void> => {
+    if (ctx.client === undefined || roadmap === null || !allSteps(roadmap).some((step) => (step.linked_tasks?.length ?? 0) > 0)) return;
+    try {
+      for (const task of await listTasks(ctx.client, { projectId: ctx.projectId })) liveTasks.set(task.id, task);
+    } catch {
+      /* sans les tâches, les liens gardent leur titre prévu */
+    }
+  };
   if (roadmap !== null) {
     // Un lancement interrompu (rechargement) rouvre le panneau pour proposer la reprise.
     try {
@@ -811,6 +864,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     } catch {
       roadmaps = [];
     }
+    await refreshTasks();
   }
 
   // Le panneau « Lancer un lot » garde son état entre deux rendus de la
@@ -848,7 +902,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       return;
     }
     root.innerHTML = roadmapShellHtml(
-      roadmap,
+      withLiveTasks(roadmap, liveTasks),
       mode,
       selectedKey,
       ctx.dataSource.demo === true,
@@ -1136,6 +1190,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         roadmap = updated;
         reviewErrorHtml = null;
         await refreshRoadmaps();
+        await refreshTasks();
         paint();
         if (decision === "approve") {
           dsNotify(taskCount > 0 ? `Plan activé : ${plural(taskCount, "tâche créée", "tâches créées")}.` : "Plan activé.", "success");

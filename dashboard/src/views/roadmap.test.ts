@@ -758,8 +758,8 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
 
     expect(root.querySelector("[data-admission-slot]")).toBe(slot);
     expect(root.querySelector("[data-admission-harness] option[value='claude-code']")).not.toBeNull();
-    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint.
-    expect(client.GET).toHaveBeenCalledTimes(2);
+    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint (la liste des tâches ne compte pas).
+    expect(vi.mocked(client.GET).mock.calls.filter(([path]) => String(path) !== "/api/v1/tasks")).toHaveLength(2);
   });
 });
 
@@ -878,3 +878,37 @@ describe("Roadmap — import JSON", () => {
     expect(replaceDocument).not.toHaveBeenCalled();
   });
 });
+
+describe("Étape actuelle d'un plan actif", () => {
+  const roadmap = {
+    id: "r1", project_id: "p1", title: "Plan", status: "active", revision_no: 1, current_step_key: "s1",
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{
+      key: "s1", title: "Étape", state: "not_started", available: true,
+      acceptance_criteria: ["Validé"], criteria_checked: [],
+      tasks: [{ hydration_key: "h1", title: "Dessiner", description: null }],
+      linked_tasks: [{ task_id: "t1", hydration_key: "h1" }],
+    }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("montre la tâche créée une seule fois, jamais « Prévue »", () => {
+    const html = roadmapCurrentStepHtml(roadmap, null);
+    expect(html).toContain('href="#/taches/t1"><strong>Dessiner</strong>');
+    expect(html).not.toContain("Sera créée");
+    expect(html).not.toContain("Prévue");
+    expect(html).not.toContain("Tâche liée au plan");
+  });
+
+  it("annonce le compte de critères une seule fois à l'écran", () => {
+    const root = document.createElement("div");
+    root.innerHTML = roadmapCurrentStepHtml(roadmap, null);
+    root.querySelectorAll("progress").forEach((bar) => bar.remove());
+    expect(root.textContent?.match(/0 critère sur 1/g)).toHaveLength(1);
+  });
+
+  it("ne cumule pas « Peut démarrer » et « À venir »", () => {
+    const html = roadmapPlanHtml(roadmap, null);
+    expect(html).toContain("Peut démarrer");
+    expect(html).not.toContain("À venir");
+  });
+});
+
