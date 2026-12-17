@@ -19,7 +19,7 @@ import {
   type ReportedMachineIntegration,
 } from "../aiIntegrationApi";
 import { dsBadge, dsEmptyState, dsSkeleton } from "../ds/ds";
-import { activityLabelFr } from "../machinesApi";
+import { activityLabelFr, isDashboardIdentity } from "../machinesApi";
 import { describeError, esc } from "../ui";
 import { formatRelative, sfx } from "../format";
 import { UI_LABEL } from "../language";
@@ -101,6 +101,7 @@ export function desiredHtml(
   }
   const agents = (desired.agent_keys ?? []).length;
   const items = Object.values(desired.artifact_counts ?? {}).reduce((sum, n) => sum + n, 0);
+  if (agents === 0 && items === 0) return "";
   return (
     `<p class="ds-list-sub">Ce projet attend ${agents} agent${sfx(agents)} ` +
     `et ${items} élément${sfx(items)} de configuration.</p>`
@@ -134,7 +135,8 @@ export function machineItemHtml(machine: ReportedMachineIntegration, now: number
     `<div class="ai-machine-head"><div class="grow">` +
     `<div class="ds-list-title">${esc(machine.display_name)}</div>` +
     `<div class="ds-list-sub">${esc(reported)}</div></div>` +
-    `${dsBadge(presence.label, presence.tone)} ${dsBadge(ready ? "Prêt" : "À mettre à jour", ready ? "success" : "warning")}` +
+    // Sans heartbeat daté, seul « En ligne » est sûr ; la ligne du dessus donne déjà le dernier signe de vie.
+    `${machine.status === "online" ? `${dsBadge(presence.label, presence.tone)} ` : ""}${dsBadge(ready ? "Prêt" : "À mettre à jour", ready ? "success" : "warning")}` +
     `</div>` +
     (tools === "" ? "" : `<div class="ai-machine-tools"><span class="ds-list-sub">Outils IA détectés</span> ${tools}</div>`) +
     how +
@@ -144,7 +146,8 @@ export function machineItemHtml(machine: ReportedMachineIntegration, now: number
 
 /** Corps de l'onglet : le résumé, puis un poste par ligne. */
 export function aiIntegrationHtml(status: AiIntegrationStatus): string {
-  const machines = status.machines ?? [];
+  // L'identité web du tableau de bord n'est pas un appareil (même règle que la page Appareils).
+  const machines = (status.machines ?? []).filter((machine) => !isDashboardIdentity(machine.display_name));
   const ready = machines.filter(isReady).length;
   const summary =
     machines.length === 0

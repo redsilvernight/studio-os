@@ -159,7 +159,7 @@ export const STATE_TONES: Record<HarnessState, "neutral" | "success" | "warning"
  * before `harness.detect` knows them (e.g. Codex on an older daemon). The
  * contract carries no vendor concept: only these fixed labels are shown.
  */
-const HARNESS_DISPLAY_NAMES: Record<string, string> = {
+export const HARNESS_DISPLAY_NAMES: Record<string, string> = {
   "claude-code": "Claude Code",
   opencode: "OpenCode",
   codex: "Codex",

@@ -100,6 +100,8 @@ const CONFIG_TABS: readonly { name: ConfigTab; label: string; href: string }[] =
   { name: "integrations", label: "Connexions IA", href: "#/reglages/connexions-ia" },
 ];
 
+const ENGINES_TITLE = "Moteurs IA";
+
 const SETTINGS_DESCRIPTION =
   "Ce qui fait tourner vos agents : moteurs IA, affectations et connexions. " +
   "Le diagnostic montre quel choix s'applique ; les agents et les appareils restent sur leurs pages.";
@@ -388,7 +390,7 @@ function runtimesEmptyHtml(): string {
   return dsEmptyState(
     "Aucun moteur IA pour l'instant",
     "Un moteur IA est ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis. " +
-      "Utilisez « Ajouter un moteur » ci-dessous.",
+      "Utilisez « Ajouter un moteur » en haut de la page.",
   );
 }
 
@@ -498,11 +500,11 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
   const head = configTabsHtml("runtimes");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir et régler vos moteurs IA.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   let runtimes: RuntimeRegistration[];
   let machines: MachineOption[] | null;
   try {
@@ -512,7 +514,7 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
     ]);
   } catch (error) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${head}` +
       `<div class="state error" role="alert">Impossible de charger les moteurs IA : ${esc(describeError(error))}</div></div>`;
     root.querySelector("#settings-runtimes-reload")?.addEventListener("click", () => {
       void renderRuntimes(root, ctx);
@@ -533,8 +535,8 @@ export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: Mach
   const visible = filterRuntimes(runtimes, runtimesState);
   const body = runtimes.length === 0 ? runtimesEmptyHtml() : visible.length === 0 ? runtimesNoMatchHtml() : runtimesListHtml(visible, names);
   return (
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: "Ajouter un moteur", id: "settings-runtimes-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
-    `<section class="settings-domain"><h2>Moteurs IA</h2>` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: "Ajouter un moteur", id: "settings-runtimes-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
+    `<section class="settings-domain"><h2 class="ds-sr-only">Liste des moteurs</h2>` +
     `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis.</p>` +
     runtimeVocabularyHtml(runtimes.length === 0) +
     // shortcut: liste vide sans révoqués inclus => pas de filtres ; les moteurs révoqués seuls restent invisibles, à revoir si le cas se présente.
@@ -773,11 +775,11 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   const head = configTabsHtml("runtimes");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour consulter ce moteur.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   const [runtime, bindings, machines] = await Promise.all([
     settle(getRuntime(ctx.client, runtimeId)),
     settle(listRuntimeBindings(ctx.client)),
@@ -785,7 +787,7 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   ]);
   if (!runtime.ok) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtime-reload" }])}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtime-reload" }])}${head}` +
       `<div class="state error" role="alert">Impossible de charger ce moteur : ${esc(describeError(runtime.error))}</div>` +
       `<p><a href="#/reglages/moteurs">← Retour aux moteurs IA</a></p></div>`;
     root.querySelector("#settings-runtime-reload")?.addEventListener("click", () => {
@@ -981,7 +983,7 @@ export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: stri
 function bindingsEmptyHtml(): string {
   return dsEmptyState(
     "Aucune affectation pour l'instant",
-    "Une affectation dit quel moteur IA utiliser pour un profil d'agent. Utilisez « Nouvelle affectation » ci-dessous.",
+    "Une affectation dit quel moteur IA utiliser pour un profil d'agent. Utilisez « Nouvelle affectation » en haut de la page.",
   );
 }
 
@@ -1047,11 +1049,11 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const head = configTabsHtml("bindings");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos affectations.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   const [bindings, runtimes, library, machines] = await Promise.all([
     settle(listRuntimeBindings(ctx.client)),
     settle(listRuntimes(ctx.client)),
@@ -1060,7 +1062,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   ]);
   if (!bindings.ok) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
       `<div class="state error" role="alert">Impossible de charger les affectations : ${esc(describeError(bindings.error))}</div></div>`;
     root.querySelector("#settings-bindings-reload")?.addEventListener("click", () => {
       void renderBindings(root, ctx);
@@ -1074,7 +1076,7 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const body = bindings.value.length === 0 ? bindingsEmptyHtml() : visible.length === 0 ? bindingsNoMatchHtml() : bindingsListHtml(visible, runtimesById);
   const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Moteurs IA indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
   root.innerHTML =
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION, [{ label: "Nouvelle affectation", id: "settings-bindings-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: "Nouvelle affectation", id: "settings-bindings-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
     `<section class="settings-domain"><h2>Affectations</h2>` +
     `<p class="settings-intro">Dites quel moteur IA utiliser, pour quel profil d'agent, et pour qui. Les choix « pour moi » restent privés.</p>` +
     (bindings.value.length === 0 ? "" : bindingsToolbarHtml(bindingsState, visible.length, bindings.value.length)) +
@@ -1340,11 +1342,11 @@ export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationC
   const tabs = projectTabsHtml(tab);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}` +
       `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire la configuration de projet.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}${dsSkeleton(3)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}${dsSkeleton(3)}</div>`;
   const projectId = effectiveProjectId();
   let body: string;
   try {
@@ -1356,7 +1358,7 @@ export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationC
     body = statusBlock("error", describeError(error));
   }
   root.innerHTML =
-    `<div class="settings">${settingsHeader(UI_LABEL.configuration, SETTINGS_DESCRIPTION)}${tabs}` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}` +
     `<section class="settings-domain"><h2>${esc(projectConfigHeading(projectId))}</h2>` +
     (tab === "locks" ? `<p class="settings-intro">${esc(PROJECT_LOCK_HELP)}</p>` : "") +
     `${projectSelectorHtml(projectId)}${body}</section></div>`;

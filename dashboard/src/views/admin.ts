@@ -15,7 +15,7 @@ import "./admin.css";
 import { sfx } from "../format";
 import { UI_LABEL } from "../language";
 import { loadUiMode, switchUiMode, type UiMode } from "../uiMode";
-import { settingsPageHeader, uiModeSettingHtml } from "./settings";
+import { settingsPageHeader, settingsTabsHtml, uiModeSettingHtml } from "./settings";
 
 export { uiModeSettingHtml };
 
@@ -142,7 +142,16 @@ export async function loadAdminOverview(ctx: AdminContext): Promise<AdminOvervie
 
 export async function renderAdmin(root: HTMLElement, ctx?: AdminContext): Promise<void> {
   if (ctx === undefined || !ctx.authed) {
-    root.innerHTML = dsPageHeader(UI_LABEL.administration) + dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour consulter les indicateurs et les outils d'administration.");
+    // Desktop : l'adresse du serveur et les mises à jour se règlent sans compte.
+    const desktop = getDesktopShell() !== null;
+    root.innerHTML =
+      (desktop ? settingsTabsHtml("overview") : "") +
+      dsPageHeader(UI_LABEL.administration) +
+      dsEmptyState(
+        UI_LABEL.signIn,
+        "Connectez-vous pour consulter les indicateurs et les outils d'administration.",
+        desktop ? { label: "Serveur et mises à jour", href: "#/reglages/application" } : undefined,
+      );
     return;
   }
   let data: AdminOverviewData | undefined;

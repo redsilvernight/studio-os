@@ -220,6 +220,15 @@ const KIND_CASES: Array<{ kind: Kind; queue: ReviewQueue }> = [
   { kind: "pr_ready", queue: prItem() },
 ];
 
+describe("Plan proposé (portée roadmap)", () => {
+  it("n'est pas traité comme une révision 0 : la revue vise la proposition", () => {
+    const [card] = buildReviewCards(roadmapItem({ scope: "roadmap", revisionNo: 0 }));
+    const actions = reviewCardActions(card!, true, true);
+    expect(actions[0]!.attribute).toContain('data-plan-revision=""');
+    expect(actions[3]!.label).toBe("Relire le plan");
+  });
+});
+
 describe("Labels FR (source unique)", () => {
   it("REVIEW_KIND_LABEL : tous les kinds ont un libellé FR", () => {
     expect(REVIEW_KIND_LABEL.ai_work_review).toBe("Travail IA");
@@ -263,7 +272,7 @@ describe("reviewQueueItemDetail", () => {
     const item = roadmapItem({ scope: "revision", revisionNo: 2, baseRevisionNo: 1 }).items[0]!;
     const detail = reviewQueueItemDetail({ ...item, actor_type: "user" } as typeof item);
     expect(detail).not.toMatch(/par (user|agent|system)\b/);
-    expect(detail).toContain("par utilisateur");
+    expect(detail).toContain("par un membre");
   });
 
   it("détail selon kind, sans identifiant brut", () => {
@@ -274,7 +283,7 @@ describe("reviewQueueItemDetail", () => {
     expect(reviewQueueItemDetail(prItem().items[0]!)).toBe("PR #42 · feat/ui-8 → main");
     expect(
       reviewQueueItemDetail(roadmapItem({ scope: "revision", revisionNo: 3, baseRevisionNo: 2 }).items[0]!),
-    ).toBe("révision 3 sur base 2 · par human");
+    ).toBe("révision 3 sur base 2 · par un membre");
   });
 });
 
@@ -333,7 +342,7 @@ describe("buildReviewCards — un objet, une carte", () => {
   it("portée « plan » sans numéro : aucune révision inventée", () => {
     const card = firstCard(roadmapItem({ scope: "roadmap" }));
     expect(reviewCardTitle(card)).toBe("Proposition de plan « Plan UX Desktop V2 »");
-    expect(reviewCardActions(card, true, true)[0]!.label).toBe("Relire le plan");
+    expect(reviewCardActions(card, true, true)[3]!.label).toBe("Relire le plan");
   });
 });
 
@@ -377,11 +386,11 @@ describe("reviewCounts — compteurs par type réel", () => {
   });
 });
 
-describe("reviewCardActions — au plus deux actions par carte", () => {
-  it.each(KIND_CASES)("$kind : deux actions au maximum, quel que soit le rôle", ({ queue }) => {
+describe("reviewCardActions — actions par carte", () => {
+  it.each(KIND_CASES)("$kind : autant d'actions rendues que déclarées, quel que soit le rôle", ({ queue }) => {
     for (const [authed, isAdmin] of [[true, true], [true, false], [false, false]] as const) {
       const actions = reviewCardActions(firstCard(queue), authed, isAdmin);
-      expect(actions.length).toBeLessThanOrEqual(2);
+      expect(actions.length).toBeLessThanOrEqual(4);
       expect(actions).toHaveLength(renderedActionCount(reviewCardHtml(firstCard(queue), authed, isAdmin)));
     }
   });
@@ -406,15 +415,15 @@ describe("reviewCardActions — au plus deux actions par carte", () => {
     expect(reviewCardActions(card, true, true).map((action) => action.label)).toEqual(["Accepter", "Refuser"]);
     expect(reviewCardActions(card, true, true)[0]!.attribute).toBe('data-decision-accept="rw2"');
     expect(reviewCardActions(card, true, false).every((action) => action.disabled === true)).toBe(true);
-    expect(reviewCardHtml(card, true, false)).toContain("Réservé au rôle admin");
+    expect(reviewCardHtml(card, true, false)).toContain("Réservé aux propriétaires et administrateurs du studio");
   });
 
-  it("plan : Relire la révision N + Ouvrir le plan", () => {
+  it("plan : valider, retouches, rejeter puis relire", () => {
     const actions = reviewCardActions(firstCard(roadmapItem({ scope: "revision", revisionNo: 2 })), true, true);
-    expect(actions).toHaveLength(2);
-    expect(actions[0]).toMatchObject({ label: "Relire la révision 2", element: "link" });
-    expect(actions[0]!.attribute).toBe(`href="#/projets/${P1}/plan/${R1}"`);
-    expect(actions[1]!.attribute).toBe(`href="#/projets/${P1}/plan"`);
+    expect(actions.map((action) => action.label)).toEqual(["Valider et créer les tâches", "Demander des retouches", "Rejeter", "Relire la révision 2"]);
+    expect(actions[0]!.attribute).toContain('data-plan-revision="2"');
+    expect(actions[3]!.attribute).toBe(`href="#/projets/${P1}/plan/${R1}"`);
+    expect(reviewCardActions(firstCard(roadmapItem({ scope: "roadmap" })), true, false).filter((action) => action.disabled)).toHaveLength(3);
   });
 
   it.each([
@@ -677,7 +686,7 @@ describe("decisionHtml", () => {
     const html = decisionHtml(decision("d1", "proposed"), true, false);
     expect(html).toContain('data-decision-accept="d1"');
     expect(html).toContain("disabled");
-    expect(html).toContain("Réservé au rôle admin");
+    expect(html).toContain("Réservé aux propriétaires et administrateurs du studio");
   });
 
   it("accepted, admin : seul Remplacer est disponible, pas Accepter", () => {

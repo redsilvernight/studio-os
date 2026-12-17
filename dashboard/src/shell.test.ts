@@ -95,6 +95,10 @@ describe("shellNavGroups (R2-coque, fiche E1)", () => {
 });
 
 describe("studioSelectorHtml (R2-coque, fiche E1)", () => {
+  it("sans compte : aucun sélecteur ni « Studios indisponibles »", () => {
+    expect(studioSelectorHtml({ status: "signedOut" })).toBe("");
+  });
+
   const studios = [
     { id: "a", name: "Atelier Phare", slug: "phare", plan: "Gratuit", status: "active" as const, role: "owner" as const },
     { id: "b", name: "Binaweb", slug: "binaweb", plan: "Pro", status: "active" as const, role: "member" as const },

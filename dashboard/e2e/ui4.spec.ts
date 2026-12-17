@@ -367,7 +367,7 @@ test.describe("UI-4 projets et workspace", () => {
     await expect(refuse).toHaveText("Refuser");
     await expect(accept).toBeDisabled();
     await expect(refuse).toBeDisabled();
-    await expect(view).toContainText("Réservé au rôle admin.");
+    await expect(view).toContainText("Réservé aux propriétaires et administrateurs du studio.");
     await expect(view.locator(".decision-actions button")).toHaveCount(2);
     await expect(view).not.toContainText("Supersede");
     expect(csp).toEqual([]);

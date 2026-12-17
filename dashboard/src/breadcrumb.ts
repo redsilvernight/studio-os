@@ -78,7 +78,7 @@ export function setCrumbName(id: string, name: string, href?: string): void {
 
 export function breadcrumbHtml(route: Route): string {
   const trail: Crumb[] = crumbs(route).map(([label, href]) =>
-    named !== null && "id" in route && route.id === named.id && (label === "Projet" || label === "Agent")
+    named !== null && "id" in route && route.id === named.id && (label === "Projet" || label === "Agent" || label === "Fiche")
       ? [named.name, href]
       : [label, href],
   );

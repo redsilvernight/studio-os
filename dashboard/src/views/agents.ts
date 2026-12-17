@@ -55,6 +55,8 @@ import {
   type DsTone,
 } from "../ds/ds";
 import { machineLabel } from "../actorNames";
+import { HARNESS_DISPLAY_NAMES } from "../harnessApi";
+import { isDashboardIdentity } from "../machinesApi";
 import { describeError, esc, fmtTime } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 // Styles colocalisés : la page reste autonome sans toucher au CSS global.
@@ -169,7 +171,19 @@ export function agentIdentityNote(agent: Agent, all: Agent[]): string | null {
 /** Rôle déclaré (nature) : null quand non renseigné. */
 export function agentRoleLabel(agent: Agent): string | null {
   const kind = agent.agent_kind.trim();
-  return kind === "" ? null : kind;
+  if (kind === "") return null;
+  // « ai », « model » : nature technique, pas un rôle à afficher brut.
+  return GENERIC_KINDS.has(kind.toLowerCase()) ? "Assistant IA" : kind;
+}
+
+const GENERIC_KINDS: ReadonlySet<string> = new Set(["ai", "model"]);
+
+/** « claude-sonnet-5-5 » → « Claude Sonnet 5.5 » ; un autre modèle reste tel que déclaré. */
+export function modelHumanName(model: string): string {
+  const match = /^(?:[^/]+\/)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i.exec(model.trim());
+  if (match === null) return model;
+  const [, family = "", major = "", minor] = match;
+  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor === undefined ? "" : `.${minor}`}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -912,12 +926,16 @@ export function agentEngineCardHtml(agent: Agent): string {
   const push = (label: string, value: string | null | undefined): void => {
     if (value !== null && value !== undefined && value.trim() !== "") rows.push({ label, value: value.trim() });
   };
-  push("Modèle", agent.model);
-  push("Fournisseur", agent.provider);
+  const provider = (agent.provider ?? "").trim();
+  const harness = (agent.harness ?? "").trim();
+  push("Modèle", modelHumanName(agent.model ?? ""));
+  push("Fournisseur", provider.charAt(0).toUpperCase() + provider.slice(1));
   push("Outil IA", (agent.harness ?? "").trim() === "" && agentModelName(agent) !== null
     ? "Tous les outils de cet appareil — l'outil est attribué à chaque exécution"
-    : agent.harness);
-  push("Appareil", machineLabel(agent.machine_id));
+    : HARNESS_DISPLAY_NAMES[harness] ?? harness);
+  const machine = machineLabel(agent.machine_id);
+  // L'identité technique du tableau de bord n'est pas un appareil de l'utilisateur.
+  push("Appareil", isDashboardIdentity(machine) ? "Interface web" : machine);
   const facts = rows.length === 0
     ? `<p class="ds-list-sub">Non déclaré par l'agent.</p>`
     : `<dl class="agent-facts">${rows.map((row) => `<div><dt>${esc(row.label)}</dt><dd>${esc(row.value)}</dd></div>`).join("")}</dl>`;
@@ -993,7 +1011,7 @@ export function agentDetailHtml(
       ? `<p class="ds-list-sub">Aucun travail attribué à cet agent.</p>`
       : pagedListHtml(ownWork.map((work) => reportRowHtml(work, names, now)), "comptes rendus", "plus anciens")) +
     `</div></section>` +
-    `<section class="ds-panel" aria-label="Sessions"><header><h2>Sessions</h2><span class="ds-list-sub">${plural(ownSessions.length, "session")}</span></header><div class="body">` +
+    `<section class="ds-panel agent-expert-only" aria-label="Sessions"><header><h2>Sessions</h2><span class="ds-list-sub">${plural(ownSessions.length, "session")}</span></header><div class="body">` +
     `<p class="ds-list-sub agent-caveat">Activité observée via sessions et travaux — pas une preuve de connexion.</p>` +
     (ownSessions.length === 0
       ? `<p class="ds-list-sub">Aucune session attribuée à cet agent.</p>`
@@ -1002,10 +1020,10 @@ export function agentDetailHtml(
     `</div><aside class="agent-side">` +
     `${agentEngineCardHtml(agent)}` +
     `${agentSkillsCardHtml()}` +
-    dsTechDetails(
+    `<div class="agent-expert-only">${dsTechDetails(
       expertRows,
       "Expert : identifiants, révision, dates et permissions déclarées",
-    ) +
+    )}</div>` +
     `</aside></div>`
   );
 }

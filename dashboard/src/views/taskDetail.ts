@@ -67,13 +67,14 @@ import {
 import { taskClaimHint, taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { agentLabel, agentRef, machineLabel, machineRef } from "../actorNames";
 import { describeError, esc, fmtTime, fmtTimeShort } from "../ui";
-import { fetchIdentity, type AuthIdentity } from "../identityApi";
+import { canWriteStudio, fetchIdentity, isStudioManager, type AuthIdentity } from "../identityApi";
 import { newIdempotencyKey } from "../claimsApi";
 import { resolveReview } from "../reviewApi";
 import { listLibraryResources } from "../libraryApi";
 import { postResolution } from "../resolutionApi";
 import { fetchUsageSummary, type UsageSummary } from "../usageApi";
 import { taskUsageSectionHtml } from "./usage";
+import { mountTaskLinks } from "./taskLinks";
 // Styles colocalisés : même fichier que la page Travail (P04-work),
 // la fiche reste autonome sans toucher au bloc d'imports CSS de main.ts.
 import "./tasks.css";
@@ -213,7 +214,7 @@ export function canReleaseTask(task: Task, authed: boolean, identity: AuthIdenti
   const holder = task.claimed_by_machine_id;
   if (!authed || holder === null || holder === undefined || holder === "") return false;
   if (identity === null || identity === undefined || typeof identity.machine_id !== "string") return true;
-  return identity.role === "admin" || identity.machine_id === holder;
+  return canWriteStudio(identity) && (isStudioManager() || identity.machine_id === holder);
 }
 
 /** Statuts depuis lesquels l'abandon est proposé (le serveur refuse depuis `completed`, 409 invalid_transition). */
@@ -726,6 +727,7 @@ export function taskDetailHtml(data: TaskDetailData): string {
   return `<div class="tasks task-detail">` +
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
     `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    `<div id="task-links"></div>` +
     launchSectionHtml(data) +
     // Fiche 26 : modification, prise en charge et abandon restent fermés
     // jusqu'à « Modifier » ou « ⋯ » ; la fiche se lit d'abord.
@@ -792,6 +794,8 @@ export async function renderTaskDetail(root: HTMLElement, baseCtx: TaskDetailCon
 function paint(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
   root.innerHTML = taskDetailHtml({ ...data, canRelease: canReleaseTask(data.task, data.authed, ctx.identity) });
   bind(root, ctx, data);
+  const links = root.querySelector<HTMLElement>("#task-links");
+  if (links !== null && data.authed) void mountTaskLinks(links, ctx.client, data.task, canWriteStudio(ctx.identity));
 }
 
 function setMsg(root: HTMLElement, human: string, technical = ""): void {

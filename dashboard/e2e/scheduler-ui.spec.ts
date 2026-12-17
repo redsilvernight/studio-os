@@ -289,7 +289,8 @@ test.describe("Admission batch d'une roadmap", () => {
     await openAdmission(page, server);
 
     await expect(page.locator("[data-admission-preview]")).toBeVisible();
-    // Ordre des tâches = ordre serveur, tel quel.
+    // Ordre des tâches = ordre serveur, tel quel (attendre la fin du dry-run).
+    await expect(page.locator("[data-admission-launchable] li[data-task-id]")).toHaveCount(3);
     expect(await launchableIds(page)).toEqual([T1, T2, T3]);
 
     const excluded = page.locator("[data-admission-excluded] li[data-task-id]");

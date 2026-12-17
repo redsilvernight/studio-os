@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform";
 import { webPlatform } from "../platform/web";
 import { parseRoute } from "../router";
@@ -8,6 +8,7 @@ import type { StudioClient } from "../api";
 import { clearToken, setToken } from "../auth";
 import { resetIdentityCache } from "../identityApi";
 import { fakeDesktop } from "../testSupport/fakeDesktop";
+import { useStudioRole } from "../testSupport/studioRole";
 import {
   canLinkDetected,
   detectedReasonLabel,
@@ -50,6 +51,8 @@ function pageState(over: Partial<PageState> = {}): PageState {
     ...over,
   };
 }
+
+beforeEach(() => useStudioRole("owner"));
 
 describe("P3 x P5 native folder pick", () => {
   it("maps a selection, cancel, unavailable and error to closed outcomes", () => {
@@ -105,13 +108,14 @@ describe("P3-detected section", () => {
     expect(html).not.toContain(DETECTED_ROOT);
   });
 
-  it("offers Lier to admin and developer, manual link without remote, nothing to viewer", () => {
+  it("offers Lier to a studio manager, manual link without remote, nothing to viewer", () => {
     const admin = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "admin" }), null);
     expect(admin).toContain("Lier à un projet");
     const developer = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "developer" }), null);
     expect(developer).toContain("Lier à un projet");
     const remoteLess = detectedSectionHtml(pageState({ detected: [{ ...entry, remotes: [] }], projects: [PROJECT], selectedProject: PROJECT.id, role: "developer" }), null);
     expect(remoteLess).toContain("Lier manuellement");
+    useStudioRole("viewer");
     const viewer = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "viewer" }), null);
     expect(viewer).not.toContain("data-detected-link");
     expect(viewer).toContain("Demander l'accès");
@@ -122,12 +126,12 @@ describe("P3-detected section", () => {
     expect(detectedSectionHtml(pageState({ role: null }), null)).toContain("Connectez-vous");
   });
 
-  it("gates the gesture on admin/developer roles only", () => {
-    expect(canLinkDetected("admin")).toBe(true);
+  it("gates the gesture like the API: studio owner/admin, whatever the account role", () => {
     expect(canLinkDetected("developer")).toBe(true);
-    expect(canLinkDetected("viewer")).toBe(false);
-    expect(canLinkDetected("agent")).toBe(false);
     expect(canLinkDetected(null)).toBe(false);
+    useStudioRole("member");
+    expect(canLinkDetected("admin")).toBe(false);
+    expect(canLinkDetected("developer")).toBe(false);
   });
 
   it("labels known detection reasons in French", () => {
@@ -208,6 +212,7 @@ describe("P3-detected link journey", () => {
   });
 
   it("a viewer never sees the link action, only the access request help", async () => {
+    useStudioRole("viewer");
     const h = harness("viewer");
     const root = document.createElement("div");
     await renderWorkspaces(root, h.platform, { client: h.client, authed: true });

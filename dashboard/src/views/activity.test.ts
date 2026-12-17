@@ -227,6 +227,12 @@ describe("timelineEventActor", () => {
   it("n'affiche jamais d'UUID complet", () => {
     expect(timelineEventActor(event({}))).not.toContain("11111111-2222-4333-8444-555555555555");
   });
+
+  it("dit « Vous » pour ses propres actions et nomme les autres membres", () => {
+    const own = event({ actor_id: "u-1" } as Record<string, unknown>);
+    expect(timelineEventActor(own, { selfId: "u-1" })).toBe("Vous");
+    expect(timelineEventActor(own, { selfId: "autre", members: [{ id: "u-1", name: "Léa" }] })).toBe("Léa");
+  });
 });
 
 describe("timelineHtml nominal", () => {
@@ -645,8 +651,8 @@ describe("workspace.css timeline responsive", () => {
 });
 
 describe("statut brut et dates relatives", () => {
-  it("n'affiche jamais un statut anglais inconnu, traduit les connus", () => {
-    expect(timelineEventContext(event({ event_type: "x", payload: { status: "created" } }))).toBe("créé");
+  it("n'affiche jamais un statut brut en sous-titre", () => {
+    expect(timelineEventContext(event({ event_type: "x", payload: { status: "created" } }))).toBe("");
     expect(timelineEventContext(event({ event_type: "x", payload: { status: "weird_state" } }))).toBe("");
   });
 

@@ -408,12 +408,6 @@
   gap: var(--ds-space-3);
 }
 
-.roadmap-print-help {
-  margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--ds-text-sm);
-}
-
 .roadmap-print-document {
   display: none;
 }
@@ -719,6 +713,17 @@
   gap: var(--ds-space-3);
   flex-basis: 100%;
   min-width: 0;
+}
+
+/* Petit écran : un bandeau à faire défiler, pour ne pas repousser le plan choisi. */
+@media (max-width: 640px) {
+  .roadmap-plan-cards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 75%;
+    overflow-x: auto;
+    padding: 2px;
+  }
 }
 
 .roadmap-plan-card {

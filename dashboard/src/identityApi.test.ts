@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "./api";
 import { clearToken, setToken } from "./auth";
 import { canProvisionProjects, fetchIdentity, isAdminIdentity, resetIdentityCache } from "./identityApi";
+import { useStudioRole } from "./testSupport/studioRole";
 
 const identity = {
   user_id: "u1",
@@ -29,6 +30,7 @@ afterEach(() => {
 
 describe("fetchIdentity", () => {
   it("reads /auth/me once per token", async () => {
+    useStudioRole("owner");
     setToken("jwt-1");
     const { client, GET } = clientReturning({ ok: true, data: identity });
 
@@ -51,9 +53,12 @@ describe("fetchIdentity", () => {
     expect(await isAdminIdentity(client)).toBe(false);
   });
 
-  it("never grants admin to a non-admin role", async () => {
+  it("follows the studio role, not the account role", async () => {
     setToken("jwt-1");
     const { client } = clientReturning({ ok: true, data: { ...identity, role: "developer" } });
+    useStudioRole("owner");
+    expect(await isAdminIdentity(client)).toBe(true);
+    useStudioRole("member");
     expect(await isAdminIdentity(client)).toBe(false);
   });
 });

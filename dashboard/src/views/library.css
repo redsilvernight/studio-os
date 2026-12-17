@@ -152,10 +152,79 @@
   gap: var(--ds-space-1);
 }
 
-.library-actions {
+.library-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.library-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+}
+
+.library-more summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.library-more[open] > form {
+  margin-top: var(--ds-space-2);
+  max-width: 20rem;
+  background: var(--ds-surface);
+}
+
+.library-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   gap: var(--ds-space-4);
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.library-step {
+  display: grid;
+  gap: var(--ds-space-2);
+  border-left: 3px solid var(--ds-border);
+  padding-left: var(--ds-space-4);
+}
+
+.library-step.is-current {
+  border-left-color: var(--ds-action);
+}
+
+.library-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.library-step-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Un titre de version long passe à la ligne : `ds-list-title` est en `nowrap`. */
+.library-step-head .ds-list-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.library-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.library-file label:focus-within {
+  outline: 2px solid var(--ds-action);
+  outline-offset: 2px;
 }
 
 .library-action {
@@ -185,11 +254,6 @@
 }
 
 /* Versions : divulgation progressive accessible. */
-.library-versions {
-  display: grid;
-  gap: var(--ds-space-2);
-}
-
 .library-version {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);

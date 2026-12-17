@@ -128,6 +128,10 @@ function apiStub(captured: Captured, opts: StubOpts = {}) {
       await json(200, { access_token: "e2e-token", token_type: "bearer" });
       return;
     }
+    if (url.endsWith("/api/v1/studios")) {
+      await json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: "member" }]);
+      return;
+    }
     if (url.endsWith("/api/v1/auth/me")) {
       await json(200, {
         user_id: "u-e2e",

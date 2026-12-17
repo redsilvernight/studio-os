@@ -290,17 +290,22 @@ test.describe("UI-6 page Agents", () => {
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Claude Atlas");
     // Maquette Atelier (fiche 42) : héros « Travail actuel », comptes rendus
-    // en phrases, sessions, moteur IA, compétences ; le technique dort en Expert.
+    // en phrases, moteur IA, compétences ; sessions et identifiants en Expert seulement.
     await expect(view).toContainText("Travail actuel");
-    for (const section of ["Comptes rendus", "Sessions", "Moteur IA", "Compétences"]) {
+    for (const section of ["Comptes rendus", "Moteur IA", "Compétences"]) {
       await expect(view.locator("h2", { hasText: section })).toBeVisible();
     }
+    await expect(view.locator("h2", { hasText: "Sessions" })).toBeHidden();
     // L'Expert est un <details><summary>, pas un h2.
-    await expect(view.locator("details summary", { hasText: "Expert" })).toBeVisible();
+    await expect(view.locator("details summary", { hasText: "Expert" })).toBeHidden();
     await expect(view).toContainText("Réécriture du sampler");
     await expect(view).toContainText("En cours");
     // Technique repliée par défaut.
     await expect(view.locator("details")).not.toHaveAttribute("open", "");
+    await page.evaluate(() => { document.documentElement.dataset["uiMode"] = "expert"; });
+    await expect(view.locator("h2", { hasText: "Sessions" })).toBeVisible();
+    await expect(view.locator("details summary", { hasText: "Expert" })).toBeVisible();
+    await page.evaluate(() => { document.documentElement.dataset["uiMode"] = "simple"; });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}/agent-detail-desktop.png` });
     // Retour liste puis avant : deep links + historique intacts.

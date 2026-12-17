@@ -4,7 +4,7 @@ import { createFixtureRoadmapDataSource } from "../roadmapData";
 import { roadmapFixtureProjectIds } from "../roadmapFixtures";
 import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
-import { isRoadmapManagerRole, roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
+import { roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
 import type { Roadmap, RoadmapDataSource, RoadmapPendingProposal } from "../roadmapTypes";
 import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
@@ -319,12 +319,9 @@ describe("Roadmap lifecycle and review errors", () => {
     expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("Active");
   });
 
-  it("masque les actions de cycle de vie sans rôle admin/developer", async () => {
+  it("masque les actions de cycle de vie sans droit de gestion", async () => {
     const root = await render(createFixtureRoadmapDataSource(), roadmapFixtureProjectIds.active, false);
     expect(root.querySelector("[data-lifecycle]")).toBeNull();
-    expect(isRoadmapManagerRole("developer")).toBe(true);
-    expect(isRoadmapManagerRole("agent")).toBe(false);
-    expect(isRoadmapManagerRole(null)).toBe(false);
   });
 
   it("signale une roadmap active à 100 % et propose de la clôturer", async () => {
@@ -758,8 +755,8 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
 
     expect(root.querySelector("[data-admission-slot]")).toBe(slot);
     expect(root.querySelector("[data-admission-harness] option[value='claude-code']")).not.toBeNull();
-    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint.
-    expect(client.GET).toHaveBeenCalledTimes(2);
+    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint (la liste des tâches ne compte pas).
+    expect((vi.mocked(client.GET).mock.calls as unknown as string[][]).filter(([path]) => path !== "/api/v1/tasks")).toHaveLength(2);
   });
 });
 
@@ -876,5 +873,81 @@ describe("Roadmap — import JSON", () => {
     expect(root.querySelector("[role=alert]")?.textContent).toContain("Le fichier n'est pas un JSON valide.");
     expect(root.querySelector("[role=alert]")?.textContent).not.toMatch(/Invalid|malformed/i);
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("Étape actuelle d'un plan actif", () => {
+  const roadmap = {
+    id: "r1", project_id: "p1", title: "Plan", status: "active", revision_no: 1, current_step_key: "s1",
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{
+      key: "s1", title: "Étape", state: "not_started", available: true,
+      acceptance_criteria: ["Validé"], criteria_checked: [],
+      tasks: [{ hydration_key: "h1", title: "Dessiner", description: null }],
+      linked_tasks: [{ task_id: "t1", hydration_key: "h1" }],
+    }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("montre la tâche créée une seule fois, jamais « Prévue »", () => {
+    const html = roadmapCurrentStepHtml(roadmap, null);
+    expect(html).toContain('href="#/taches/t1"><strong>Dessiner</strong>');
+    expect(html).not.toContain("Sera créée");
+    expect(html).not.toContain("Prévue");
+    expect(html).not.toContain("Tâche liée au plan");
+  });
+
+  it("annonce le compte de critères une seule fois à l'écran", () => {
+    const root = document.createElement("div");
+    root.innerHTML = roadmapCurrentStepHtml(roadmap, null);
+    root.querySelectorAll("progress").forEach((bar) => bar.remove());
+    expect(root.textContent?.match(/0 critère sur 1/g)).toHaveLength(1);
+  });
+
+  it("ne cumule pas « Peut démarrer » et « À venir »", () => {
+    const html = roadmapPlanHtml(roadmap, null);
+    expect(html).toContain("Peut démarrer");
+    expect(html).not.toContain("À venir");
+  });
+});
+
+describe("Plan proposé et état vide", () => {
+  const proposed = {
+    id: "r1", project_id: "p1", title: "Plan", status: "proposed", revision_no: 1,
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{ key: "s1", title: "Étape", state: "not_started", available: true }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("ne présente pas un plan proposé comme en cours", () => {
+    const html = roadmapShellHtml(proposed, "execution", "s1");
+    expect(html).toContain("Contenu proposé, pas encore validé");
+    for (const absent of ['data-mode="execution"', "Étape actuelle", "du plan terminé", "Peut démarrer", "À venir", "<progress", "Enregistrer au format PDF"]) {
+      expect(html.slice(html.indexOf('class="roadmap-header"'))).not.toContain(absent);
+    }
+  });
+
+  it("permet d'importer un plan depuis l'état vide", async () => {
+    document.body.innerHTML = `<div id="ds-toast-region"></div><main id="root"></main>`;
+    const root = document.getElementById("root") as HTMLElement;
+    const replaceDocument = vi.fn().mockRejectedValue(new Error("refus"));
+    const dataSource = { ...createFixtureRoadmapDataSource(), replaceDocument };
+    await renderRoadmapInto(root, { dataSource, projectId: roadmapFixtureProjectIds.noRoadmap, projectName: "Projet" });
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    const source = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const file = new File([serializeRoadmapDocument(roadmapToDocument(source))], "plan.json", { type: "application/json" });
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(root.textContent).toContain("Import impossible."));
+  });
+});
+
+describe("Cartes de choix de plan", () => {
+  it("dit « Non attribué » et n'affiche pas d'avancement pour une proposition", () => {
+    const current = { id: "r1", title: "A", status: "active" } as unknown as Parameters<typeof roadmapSwitcherHtml>[0];
+    const items = [
+      { id: "r1", title: "A", status: "active", progress: { ratio: 0.45 } },
+      { id: "r2", title: "B", status: "proposed", progress: { ratio: 0 } },
+    ] as unknown as Parameters<typeof roadmapSwitcherHtml>[1];
+    const html = roadmapSwitcherHtml(current, items);
+    expect(html).toContain("Non attribué · 45 %");
+    expect(html).toContain("Non attribué · —");
+    expect(html).not.toContain("Personne");
   });
 });

@@ -8,7 +8,7 @@ import type {
 } from "../platform/generated/local-contracts.generated";
 import { DESKTOP_DOWNLOAD_URL } from "../config";
 import { confirmDs } from "../ds/confirm";
-import { fetchIdentity } from "../identityApi";
+import { canProvisionStudio, fetchIdentity, type AuthIdentity } from "../identityApi";
 import { describeError, esc } from "../ui";
 import { settingsPageHeader } from "./settings";
 import {
@@ -52,9 +52,9 @@ export interface PageState {
   editing: string | null;
 }
 
-/** La liaison est un geste d'écriture serveur : admin/developer uniquement, jamais viewer. */
-export function canLinkDetected(role: string | null): boolean {
-  return role === "admin" || role === "developer";
+/** La liaison suit `can_provision` côté serveur (`role` : rôle de compte). */
+export function canLinkDetected(role: AuthIdentity["role"] | null): boolean {
+  return role !== null && canProvisionStudio({ role });
 }
 
 /** Motif d'enregistrement en phrase FR fixe, jamais de jargon machine. */

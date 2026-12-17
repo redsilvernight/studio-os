@@ -19,6 +19,7 @@ async function fixture(page: Page, hash: string, role = "admin", coordination = 
     const path = url.pathname;
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (path.endsWith("/auth/token")) return json({ access_token: "e2e-token", token_type: "bearer" });
+    if (path === "/api/v1/studios") return json([{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (path.endsWith("/auth/me")) return json({ user_id: "user", display_name: "E2E", email: "e2e@example.test", role, machine_id: "machine", machine_name: "Poste test", active: true });
     if (path.endsWith("/tasks") && request.method() === "GET") {
       queries.push(url.searchParams);
@@ -133,5 +134,5 @@ test("décisions : droits développeur conservés sur toutes les actions", async
   await fixture(page, "#/a-valider", "developer");
   await expect(page.locator(".review-hero [data-decision-accept]")).toBeDisabled();
   await expect(page.locator(".review-hero [data-decision-refuse]")).toBeDisabled();
-  await expect(page.locator(".review-hero")).toContainText("Réservé au rôle admin");
+  await expect(page.locator(".review-hero")).toContainText("Réservé aux propriétaires et administrateurs du studio");
 });

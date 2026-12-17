@@ -5,6 +5,7 @@ import type { StudioClient } from "../api";
 import { clearToken, setToken } from "../auth";
 import { resetIdentityCache, type AuthIdentity } from "../identityApi";
 import type { Transfer } from "../transfersApi";
+import { useStudioRole } from "../testSupport/studioRole";
 import { canDeleteTransfer, renderTransfers } from "./transfers";
 
 const sender: AuthIdentity = { user_id: "sender", display_name: "Expéditeur", email: "sender@example.test", role: "developer", machine_id: "machine" };
@@ -17,6 +18,7 @@ const transfer: Transfer = {
 beforeEach(() => {
   resetIdentityCache();
   setToken("test-transfer-delete");
+  useStudioRole("member");
   document.body.innerHTML = '<div id="ds-toast-region"></div><main id="root"></main>';
 });
 afterEach(() => { clearToken(); resetIdentityCache(); vi.restoreAllMocks(); });
@@ -45,9 +47,14 @@ async function mountDrawer(status = 204) {
 }
 
 describe("suppression de transfert", () => {
-  it("ne propose l'action qu'à l'expéditeur ou un administrateur, jamais après suppression", () => {
+  it("ne propose l'action qu'à l'expéditeur ou un gestionnaire du studio, jamais après suppression", () => {
     expect(canDeleteTransfer(transfer, sender)).toBe(true);
-    expect(canDeleteTransfer(transfer, { ...sender, user_id: "admin", role: "admin" })).toBe(true);
+    expect(canDeleteTransfer(transfer, { ...sender, user_id: "admin", role: "admin" })).toBe(false);
+    useStudioRole("owner");
+    expect(canDeleteTransfer(transfer, { ...sender, user_id: "owner" })).toBe(true);
+    useStudioRole("viewer");
+    expect(canDeleteTransfer(transfer, sender)).toBe(false);
+    useStudioRole("member");
     expect(canDeleteTransfer(transfer, { ...sender, user_id: "recipient" })).toBe(false);
     expect(canDeleteTransfer(transfer, { ...sender, role: "readonly" })).toBe(false);
     expect(canDeleteTransfer(transfer, null)).toBe(false);

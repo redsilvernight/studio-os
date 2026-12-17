@@ -660,6 +660,11 @@ let studiosLoaded: Promise<void> = Promise.resolve();
 
 /** Charge les studios, peint le sélecteur, câble menu + réessais. */
 function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
+  if (!hasToken()) {
+    syncStudioSelector(document, { status: "signedOut" });
+    studiosLoaded = Promise.resolve();
+    return;
+  }
   syncStudioSelector(document, { status: "loading" });
   studiosLoaded = listStudios(client as unknown as StudiosClient).then(
     (result) => {
@@ -764,7 +769,7 @@ function mountShell(): void {
     studioPlan(),
   );
   paintShellStatus(document);
-  mountSkillsSync(getPlatform());
+  mountSkillsSync(getPlatform(), hasToken);
   paintUpdateBanner(document);
   wirePalette();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));

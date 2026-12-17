@@ -80,7 +80,7 @@ import { describeError, esc, fmtTime } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
 import { searchStudioMembers, type DirectoryUser } from "../membersApi";
-import { fetchIdentity, type AuthIdentity } from "../identityApi";
+import { canWriteStudio, fetchIdentity, isStudioManager, type AuthIdentity } from "../identityApi";
 import { getActiveStudio } from "../studioStore";
 import { SINGLE_STUDIO_FALLBACK } from "../studiosApi";
 import { loadUiMode } from "../uiMode";
@@ -468,8 +468,8 @@ export function transferDrawerBodyHtml(
 }
 
 export function canDeleteTransfer(transfer: Transfer, identity: AuthIdentity | null): boolean {
-  return transfer.status !== "deleted" && identity !== null &&
-    (identity.role === "admin" || (identity.role === "developer" && identity.user_id === transfer.sender_user_id));
+  return transfer.status !== "deleted" && identity !== null && canWriteStudio(identity) &&
+    (isStudioManager() || identity.user_id === transfer.sender_user_id);
 }
 
 /* ------------------------------------------------------------------ */

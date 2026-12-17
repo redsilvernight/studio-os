@@ -12,6 +12,7 @@
 // Results: desktop/.build/install-test-results.json. Exit code 1 on any failure.
 
 import { isMainPage } from "./app-page.mjs";
+import { preserveInstallMemory } from "./installer-memory.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -605,6 +606,8 @@ async function upgradeMain(oldInstaller, expected) {
 const upgradeFrom = arg("--upgrade-from");
 const resultsFile = upgradeFrom ? "update-test-results.json" : "install-test-results.json";
 let failed = false;
+const PUBLISHER = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8")).bundle.publisher;
+const restoreInstallMemory = preserveInstallMemory(PUBLISHER, PRODUCT);
 try {
   if (upgradeFrom) await upgradeMain(resolve(upgradeFrom), arg("--expect-version", canonicalVersion()));
   else await main();
@@ -612,6 +615,8 @@ try {
   failed = true;
   console.error("install test aborted:", e);
   results.push({ id: "install_test.aborted", status: "FAIL", evidence: String(e) });
+} finally {
+  restoreInstallMemory();
 }
 mkdirSync(buildDir, { recursive: true });
 writeFileSync(resolve(buildDir, resultsFile), JSON.stringify(results, null, 2));
