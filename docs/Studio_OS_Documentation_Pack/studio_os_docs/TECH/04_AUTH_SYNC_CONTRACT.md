@@ -375,7 +375,7 @@ du studio. Le `Role.ADMIN` global ne donne plus aucune portee implicite ;
   l'operateur ; l'annuaire des membres d'un studio est `GET /studio/members`
   (owner/admin du studio actif, comptes de ce studio seulement) ; (4)
   l'attribution d'`is_operator` hors migration/amorcage n'a pas d'interface ;
-  (5) note de version : `API_CONTRACT_VERSION` non bumpee (changement additif
+  (5) note de version : `API_CONTRACT_VERSION` passe a 7 (changement additif
   de contrat, durcissement d'acces des routes d'instance), voir `TECH/02`.
 
 Acces projet — regles (DEC-0103 §7-12) :
