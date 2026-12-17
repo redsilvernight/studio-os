@@ -13,6 +13,25 @@ corps canonique inchange et un serveur N-1 refuse le champ inconnu
 (`extra=forbid`). Aucun champ de `studio_contracts` n'est modifie.
 Le schema OpenAPI de ce corps s'appelle desormais `ProjectCreateRequest` (ancien nom `ProjectCreate`).
 
+Version contractuelle 7 — multi-studios (tenant Studio, 2026-11-19),
+`studio_contracts.API_CONTRACT_VERSION=7`, transport `/api/v1` conservé : le
+studio actif (claim JWT `studio_id`, en-tête `X-Studio-Id`, préférence
+`machines.studio_id`, défaut) borne toute lecture et écriture ; un projet ou une
+ressource d'un autre studio répond comme un id inconnu ; l'idempotence est
+scopée par studio ; le flux SSE et le MCP suivent le studio actif ; les routes
+d'instance (`/users*`, `/machines`, `/infra*`) sont réservées à `is_operator`,
+l'annuaire des membres d'un studio est `GET /studio/members`. Aucune forme de
+requête ou de réponse existante ne change et aucun champ n'est devenu
+obligatoire : un client N-1 qui n'envoie ni en-tête ni claim reste dans le studio
+par défaut (l'interne, avec le backfill 0046) et garde son comportement, y compris
+pour les codes de retour. La restriction de droits est la seule différence observable :
+les routes d'instance (`/users*`, `/machines` en vue globale, `/infra*`) passent de
+« admin global » à `is_operator`, donc un admin global créé sans ce drapeau reçoit
+désormais `403` (la migration 0048 le pose sur les admins existants ; seul l'admin
+d'amorçage le reçoit ensuite). Classée `ADDITIVE` par la matrice de compatibilité : un
+client N-1 est `UPGRADE_RECOMMENDED`. Test de non-régression des clients N-1 :
+`tests/api/test_n1_client_compat.py`.
+
 Version contractuelle 5 — révision sémantique P0 livraison (2026-11-04),
 `studio_contracts.API_CONTRACT_VERSION=5`, transport `/api/v1` conservé :
 le bloc sync de handoff cesse d'être auto-acquitté. Ce changement de sens est
@@ -51,7 +70,7 @@ contourne ni le profil lecture seule ni les permissions du poste. Une opération
 nécessitant une commande en mode protégé exige `studio_handoff(task_status=blocked)`
 avec commande et cible ; une nouvelle demande humaine est nécessaire.
 
-Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 6`.
+Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 7`.
 
 Version 4 : un claim protege le couple machine/agent. Une autre identite
 d'agent (y compris `null`) ne remplace plus silencieusement le detenteur sur
@@ -92,8 +111,8 @@ Priorite : claim JWT `studio_id` > en-tete > preference `machines.studio_id`
 `TECH/04_AUTH_SYNC_CONTRACT.md`). Sans en-tete ni claim, le comportement est
 inchange pour les clients N-1. Nouvelles valeurs `resource` du 403 : `studio`
 (gestion/role de studio insuffisant, studio refuse) et `instance` (operation
-reservee a `is_operator`, action `operate`). `API_CONTRACT_VERSION` non
-bumpee a ce stade (changement additif) : a confirmer.
+reservee a `is_operator`, action `operate`). `API_CONTRACT_VERSION` passe
+de 6 a 7 (voir « Version contractuelle 7 » en tete de ce document).
 
 Isolation par studio (DEC-0382) : une ressource ou un projet d'un AUTRE studio
 repond comme un id inconnu (`404 not_found`) pour un `owner`/`admin` du studio
@@ -381,7 +400,7 @@ projet, `[]` par defaut ; un client N-1 l'ignore).
   annuaire du studio actif pour choisir un membre de projet : memes `q`,
   `limit`, tri et reponse `list[User]` que `GET /users`, limite aux comptes
   membres du studio actif ; autre role de studio : `403`.
-- Note de version (authz par studio, `API_CONTRACT_VERSION` inchangee, additif) :
+- Note de version (authz par studio, rattachee a `API_CONTRACT_VERSION` 7) :
   les routes `/users*`, `/machines` (vue de tous les comptes), `/infra*` et le CLI
   `admin_cli` passent de « role global `admin` » a `is_operator` (migration `0048`
   : drapeau pose sur les admins globaux existants ; un admin cree ensuite par
