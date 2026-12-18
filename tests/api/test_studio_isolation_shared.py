@@ -286,6 +286,39 @@ async def test_two_studios_hold_independent_definitions_with_the_same_key(
     assert fetched_b.json()["active_version"] == 0
 
 
+async def test_one_user_holds_the_same_user_scope_key_in_two_studios(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    studio = await _second_studio(db_session)
+    _, _, token = await _member(db_session, studio)
+    in_internal = {"Authorization": f"Bearer {token}"}
+    in_second = {**in_internal, "X-Studio-Id": str(studio.id)}
+    payload = _rule_payload("user")
+
+    created_1 = await client.post("/api/v1/library", headers=in_internal, json=payload)
+    created_2 = await client.post("/api/v1/library", headers=in_second, json=payload)
+    assert created_1.status_code == created_2.status_code == 201, (created_1.text, created_2.text)
+    id_1, id_2 = created_1.json()["id"], created_2.json()["id"]
+    assert id_1 != id_2
+
+    duplicate = await client.post("/api/v1/library", headers=in_second, json=payload)
+    assert duplicate.status_code == 409
+
+    versioned = await client.post(
+        f"/api/v1/library/{id_1}/versions",
+        headers=in_internal,
+        json={
+            "title": "Internal v2",
+            "content": {"content_schema": "studio.library.rule/v1", "text": "Internal only."},
+        },
+    )
+    assert versioned.status_code == 201, versioned.text
+    other = await client.get(f"/api/v1/library/{id_2}", headers=in_second)
+    assert other.status_code == 200
+    assert other.json() == created_2.json()
+
+
 async def test_runtimes_stay_inside_the_active_studio(
     client: AsyncClient,
     two_studios: tuple[StudioModel, ProjectModel, dict[str, str], dict[str, str]],
