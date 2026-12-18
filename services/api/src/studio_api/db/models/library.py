@@ -26,6 +26,7 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
     __table_args__ = (
         sa.Index(
             "uq_library_resource_studio",
+            "studio_id",
             "kind",
             "stable_key",
             unique=True,
