@@ -246,6 +246,46 @@ async def test_library_resources_stay_inside_the_active_studio(
     assert versioned_a.json()["version"] == 2
 
 
+async def test_two_studios_hold_independent_definitions_with_the_same_key(
+    client: AsyncClient,
+    two_studios: tuple[StudioModel, ProjectModel, dict[str, str], dict[str, str]],
+) -> None:
+    _, _, headers_a, headers_b = two_studios
+    payload = _rule_payload()
+    created_a = await client.post("/api/v1/library", headers=headers_a, json=payload)
+    created_b = await client.post("/api/v1/library", headers=headers_b, json=payload)
+    assert created_a.status_code == created_b.status_code == 201, (
+        created_a.text,
+        created_b.text,
+    )
+    id_a, id_b = created_a.json()["id"], created_b.json()["id"]
+    assert id_a != id_b
+
+    duplicate_a = await client.post("/api/v1/library", headers=headers_a, json=payload)
+    assert duplicate_a.status_code == 409
+
+    versioned_a = await client.post(
+        f"/api/v1/library/{id_a}/versions",
+        headers=headers_a,
+        json={
+            "title": "Studio A v2",
+            "content": {"content_schema": "studio.library.rule/v1", "text": "A only."},
+        },
+    )
+    assert versioned_a.status_code == 201
+    current_a = (await client.get(f"/api/v1/library/{id_a}", headers=headers_a)).json()
+    activated_a = await client.post(
+        f"/api/v1/library/{id_a}/activate",
+        headers=headers_a,
+        json={"version": 2, "expected_resource_version": current_a["version"]},
+    )
+    assert activated_a.status_code == 200, activated_a.text
+
+    fetched_b = await client.get(f"/api/v1/library/{id_b}", headers=headers_b)
+    assert fetched_b.status_code == 200
+    assert fetched_b.json()["active_version"] == 0
+
+
 async def test_runtimes_stay_inside_the_active_studio(
     client: AsyncClient,
     two_studios: tuple[StudioModel, ProjectModel, dict[str, str], dict[str, str]],
