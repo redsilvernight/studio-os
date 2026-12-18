@@ -26,6 +26,7 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
     __table_args__ = (
         sa.Index(
             "uq_library_resource_studio",
+            "studio_id",
             "kind",
             "stable_key",
             unique=True,
@@ -33,6 +34,7 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
         ),
         sa.Index(
             "uq_library_resource_project",
+            "studio_id",
             "kind",
             "stable_key",
             "project_id",
@@ -41,6 +43,7 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
         ),
         sa.Index(
             "uq_library_resource_user",
+            "studio_id",
             "kind",
             "stable_key",
             "owner_user_id",
