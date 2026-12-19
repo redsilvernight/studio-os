@@ -1,0 +1,1496 @@
+{
+  "format": "studio.eval.context-harness/v1",
+  "scenarios": [
+    {
+      "id": "s01",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "memory",
+          "routing"
+        ],
+        "skills": [
+          "studio-context"
+        ],
+        "decisions": [
+          "DEC-0080",
+          "DEC-0088"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 217,
+        "decisions": 32,
+        "related_tasks": 11,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 16,
+        "skills": 22
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 6
+      },
+      "precision": 1.0,
+      "recall": 0.16666666666666666
+    },
+    {
+      "id": "s02",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions",
+          "testing"
+        ],
+        "skills": [
+          "studio-context"
+        ],
+        "decisions": [
+          "DEC-0080",
+          "DEC-0165"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0086"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 47,
+        "decisions": 7,
+        "notes": 1,
+        "related_tasks": 10,
+        "rules": 11,
+        "skills": 15
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 2,
+        "expected": 6
+      },
+      "precision": 0.5,
+      "recall": 0.16666666666666666
+    },
+    {
+      "id": "s03",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions",
+          "testing"
+        ],
+        "decisions": [
+          "DEC-0080"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 13,
+        "decisions": 1,
+        "related_tasks": 2,
+        "roadmap_blocking": 7,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 8,
+        "skills": 11
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 4
+      },
+      "precision": 1.0,
+      "recall": 0.25
+    },
+    {
+      "id": "s04",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions",
+          "testing"
+        ],
+        "skills": [
+          "studio-context"
+        ],
+        "decisions": [
+          "DEC-0333",
+          "DEC-0344"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0346"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 135,
+        "decisions": 10,
+        "related_tasks": 13,
+        "rules": 10,
+        "skills": 16
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 2,
+        "expected": 6
+      },
+      "precision": 0.5,
+      "recall": 0.16666666666666666
+    },
+    {
+      "id": "s05",
+      "mode": "start_work_without_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        }
+      },
+      "missing": {
+        "rules": [
+          "mcp-tools",
+          "python-conventions"
+        ],
+        "skills": [
+          "studio-task"
+        ],
+        "decisions": [
+          "DEC-0159",
+          "DEC-0165",
+          "DEC-0242"
+        ],
+        "candidates": [
+          "1a0c3262-cbe8-42a7-b109-634a423197be"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 215,
+        "decisions": 14,
+        "notes": 1,
+        "related_tasks": 20,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 15,
+        "skills": 22,
+        "roadmap_overview": 1
+      },
+      "trimmed_for_budget": {
+        "roadmap_overview": 1,
+        "related_tasks": 4,
+        "candidates": 5
+      },
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 8
+      },
+      "precision": 1.0,
+      "recall": 0.125
+    },
+    {
+      "id": "s06",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions",
+          "testing"
+        ],
+        "skills": [
+          "studio-task"
+        ],
+        "decisions": [
+          "DEC-0165"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0159"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 210,
+        "decisions": 25,
+        "related_tasks": 16,
+        "rules": 17,
+        "skills": 20
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 2,
+        "expected": 5
+      },
+      "precision": 0.5,
+      "recall": 0.2
+    },
+    {
+      "id": "s07",
+      "mode": "start_work_without_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        }
+      },
+      "missing": {
+        "rules": [
+          "storage-transfers"
+        ],
+        "decisions": [
+          "DEC-0033",
+          "DEC-0037"
+        ],
+        "candidates": [
+          "2f419302-40b6-48c5-9e56-fb72b0279b2d",
+          "fb0fcfec-b23c-464c-bc1c-a3dc8cef7a7c"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 216,
+        "decisions": 17,
+        "rules": 10,
+        "skills": 13,
+        "roadmap_overview": 1,
+        "related_tasks": 5,
+        "roadmap": 1
+      },
+      "trimmed_for_budget": {
+        "roadmap_overview": 1,
+        "ai_work": 1,
+        "related_tasks": 5,
+        "decisions": 1,
+        "candidates": 5,
+        "roadmap": 1
+      },
+      "total": {
+        "tp": 0,
+        "returned": 0,
+        "expected": 5
+      },
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "id": "s08",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "storage-transfers",
+          "testing"
+        ],
+        "decisions": [
+          "DEC-0037"
+        ],
+        "notes": [
+          "dashboard-e2e-port-4173-occupe",
+          "pieges-openapi-e2e-isolation"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0457"
+        ],
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 291,
+        "decisions": 4,
+        "related_tasks": 12,
+        "rules": 15,
+        "skills": 24
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 5
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s09",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "contracts"
+        ],
+        "skills": [
+          "openapi-sync"
+        ],
+        "decisions": [
+          "DEC-0458",
+          "DEC-0460"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 334,
+        "decisions": 2,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 12,
+        "skills": 20
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 4
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s10",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "mcp-tools"
+        ],
+        "skills": [
+          "studio-decision"
+        ],
+        "decisions": [
+          "DEC-0458"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0344"
+        ],
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 374,
+        "decisions": 44,
+        "notes": 2,
+        "related_tasks": 7,
+        "rules": 15,
+        "skills": 25
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 3
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s11",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "contracts"
+        ],
+        "skills": [
+          "new-project",
+          "roadmap-builder",
+          "studio-task"
+        ],
+        "decisions": [
+          "DEC-0450",
+          "DEC-0453",
+          "DEC-0454"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 131,
+        "decisions": 45,
+        "related_tasks": 12,
+        "roadmap_context": 1,
+        "roadmap_criteria": 2,
+        "rules": 10,
+        "skills": 12
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 8
+      },
+      "precision": 1.0,
+      "recall": 0.125
+    },
+    {
+      "id": "s12",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "DEC-0130",
+          "DEC-0190",
+          "DEC-0463"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 196,
+        "decisions": 6,
+        "notes": 1,
+        "roadmap_blocking": 3,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 9,
+        "skills": 9
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 3
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s13",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 2,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "DEC-0401",
+          "DEC-0442"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0385",
+          "DEC-0461"
+        ],
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 348,
+        "decisions": 24,
+        "notes": 1,
+        "rules": 16,
+        "skills": 20
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 3,
+        "expected": 2
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s14",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "DEC-0148",
+          "DEC-0173",
+          "DEC-0244"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 194,
+        "decisions": 15,
+        "roadmap_blocking": 3,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 14,
+        "skills": 18
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 3
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s15",
+      "mode": "start_work_with_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "storage-transfers"
+        ],
+        "decisions": [
+          "DEC-0021",
+          "DEC-0384"
+        ],
+        "notes": [
+          "vps-production-acces-et-sauvegardes"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 104,
+        "decisions": 14,
+        "notes": 2,
+        "related_tasks": 8,
+        "rules": 9,
+        "skills": 12
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 2,
+        "expected": 5
+      },
+      "precision": 0.5,
+      "recall": 0.2
+    },
+    {
+      "id": "s16",
+      "mode": "start_work_without_task",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        }
+      },
+      "missing": {
+        "decisions": [
+          "DEC-0021"
+        ],
+        "notes": [
+          "vps-production-acces-et-sauvegardes"
+        ],
+        "candidates": [
+          "a74228f8-7ed1-4490-8113-d1274f8d2630"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 91,
+        "decisions": 9,
+        "notes": 2,
+        "related_tasks": 10,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 8,
+        "skills": 15,
+        "roadmap_overview": 1
+      },
+      "trimmed_for_budget": {
+        "roadmap_overview": 1,
+        "related_tasks": 3,
+        "candidates": 5
+      },
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 3
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s17",
+      "mode": "prepare_context",
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "contracts",
+          "mcp-tools"
+        ],
+        "skills": [
+          "contract-change"
+        ],
+        "decisions": [
+          "DEC-0183",
+          "DEC-0364",
+          "DEC-0366"
+        ]
+      },
+      "extra": {
+        "roadmap": [
+          "7d61686d-be8d-487a-9c29-bab4bce82959"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 376,
+        "decisions": 3,
+        "related_tasks": 11,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 14,
+        "skills": 23
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 6
+      },
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    {
+      "id": "s18",
+      "mode": "start_work_without_task",
+      "unreplayed": [
+        "excluded_roadmap_refs"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions"
+        ],
+        "skills": [
+          "studio-context"
+        ],
+        "decisions": [
+          "DEC-0333",
+          "DEC-0454"
+        ],
+        "candidates": [
+          "219cdf51-b73c-4939-ba33-51a9569dbc9f"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 146,
+        "decisions": 8,
+        "notes": 2,
+        "related_tasks": 9,
+        "roadmap_blocking": 8,
+        "roadmap_context": 1,
+        "roadmap_criteria": 1,
+        "roadmap_linked_tasks": 1,
+        "roadmap_objective": 1,
+        "roadmap_upcoming_steps": 1,
+        "rules": 14,
+        "skills": 21,
+        "roadmap_overview": 1
+      },
+      "trimmed_for_budget": {
+        "roadmap_overview": 1,
+        "related_tasks": 3,
+        "candidates": 5
+      },
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 6
+      },
+      "precision": 1.0,
+      "recall": 0.16666666666666666
+    },
+    {
+      "id": "s19",
+      "mode": "start_work_with_task",
+      "unreplayed": [
+        "excluded_roadmap_refs"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 3
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "python-conventions",
+          "testing"
+        ],
+        "skills": [
+          "studio-context"
+        ],
+        "decisions": [
+          "DEC-0080",
+          "DEC-0165",
+          "DEC-0454"
+        ]
+      },
+      "extra": {
+        "decisions": [
+          "DEC-0086"
+        ]
+      },
+      "omitted_for_budget": {
+        "ai_work": 47,
+        "decisions": 7,
+        "notes": 1,
+        "related_tasks": 10,
+        "rules": 11,
+        "skills": 15
+      },
+      "trimmed_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 2,
+        "expected": 7
+      },
+      "precision": 0.5,
+      "recall": 0.14285714285714285
+    },
+    {
+      "id": "s20",
+      "mode": "start_work_without_task",
+      "unreplayed": [
+        "excluded_roadmap_refs"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0
+        },
+        "candidates": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1
+        }
+      },
+      "missing": {
+        "rules": [
+          "storage-transfers"
+        ],
+        "decisions": [
+          "DEC-0037",
+          "DEC-0454"
+        ],
+        "candidates": [
+          "2f419302-40b6-48c5-9e56-fb72b0279b2d"
+        ]
+      },
+      "extra": {},
+      "omitted_for_budget": {
+        "ai_work": 216,
+        "decisions": 17,
+        "rules": 10,
+        "skills": 13,
+        "roadmap_overview": 1,
+        "related_tasks": 5,
+        "roadmap": 1
+      },
+      "trimmed_for_budget": {
+        "roadmap_overview": 1,
+        "ai_work": 1,
+        "related_tasks": 5,
+        "decisions": 1,
+        "candidates": 5,
+        "roadmap": 1
+      },
+      "total": {
+        "tp": 0,
+        "returned": 0,
+        "expected": 4
+      },
+      "precision": null,
+      "recall": 0.0
+    }
+  ],
+  "by_category": {
+    "rules": {
+      "tp": 0,
+      "returned": 0,
+      "expected": 25,
+      "precision": null,
+      "recall": 0.0
+    },
+    "skills": {
+      "tp": 0,
+      "returned": 0,
+      "expected": 13,
+      "precision": null,
+      "recall": 0.0
+    },
+    "decisions": {
+      "tp": 1,
+      "returned": 9,
+      "expected": 42,
+      "precision": 0.1111111111111111,
+      "recall": 0.023809523809523808
+    },
+    "notes": {
+      "tp": 0,
+      "returned": 0,
+      "expected": 4,
+      "precision": null,
+      "recall": 0.0
+    },
+    "roadmap": {
+      "tp": 9,
+      "returned": 18,
+      "expected": 9,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "candidates": {
+      "tp": 0,
+      "returned": 0,
+      "expected": 6,
+      "precision": null,
+      "recall": 0.0
+    }
+  },
+  "global": {
+    "tp": 10,
+    "returned": 27,
+    "expected": 99,
+    "precision": 0.37037037037037035,
+    "recall": 0.10101010101010101
+  }
+}
