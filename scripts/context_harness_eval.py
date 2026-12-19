@@ -3,8 +3,9 @@ of `tests/eval/context_scenarios.json` and globally.
 
 Replays every scenario against the live MCP server, reading only:
 - `prepare_context` and `start_work_with_task` call `studio_prepare_context`
-  (with the scenario's `task_id` for the latter: it is the exact context call
-  `start_work` makes, without the claim nor the session it would create);
+  (with the scenario's `task_id` for the latter: same selection as `start_work`,
+  without the claim nor the session it would create; its budget is not shared
+  with the task/session/sync envelope, so it is an optimistic bound);
 - `start_work_without_task` calls `studio_start_work` without `task_id`, which
   claims nothing and writes nothing.
 
