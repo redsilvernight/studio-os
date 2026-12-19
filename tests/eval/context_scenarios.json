@@ -1,0 +1,339 @@
+{
+  "format": "studio.eval.context-scenarios/v1",
+  "project_id": "2a836038-153c-41cf-879a-73bd794760b0",
+  "description": "Scénarios dérivés de tâches Studio OS réelles « à faire ». expected liste le contexte propre à chaque cas ; les rules toujours injectées (core, studio-protocol) n'y figurent pas.",
+  "selection": {
+    "limit": 5,
+    "max_chars": 3000
+  },
+  "modes": ["prepare_context", "start_work_with_task", "start_work_without_task"],
+  "scenarios": [
+    {
+      "id": "s01",
+      "source_task_id": "de7798ef-a9bf-41f9-9225-c87d8842b8f8",
+      "mode": "prepare_context",
+      "objective": "Auditer les canaux d'injection de contexte : hook session-start, Graphify, .claude/rules, start_work, prepare_context",
+      "files": ["services/api/src/studio_api/services/project_context.py", "services/api/src/studio_api/services/start_work.py"],
+      "task_id": null,
+      "expected": {
+        "rules": ["memory", "routing"],
+        "skills": ["studio-context"],
+        "decisions": ["DEC-0080", "DEC-0088"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s02",
+      "source_task_id": "6c295e31-43f6-49ee-b693-768c07b45f1f",
+      "mode": "start_work_with_task",
+      "objective": "prepare_context : notes ancrées, seuil de pertinence et ancienneté",
+      "files": ["services/api/src/studio_api/services/project_context.py"],
+      "task_id": "6c295e31-43f6-49ee-b693-768c07b45f1f",
+      "expected": {
+        "rules": ["python-conventions", "testing"],
+        "skills": ["studio-context"],
+        "decisions": ["DEC-0080", "DEC-0165"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s03",
+      "source_task_id": "285b61bb-be8c-4869-8919-5e62a3450b80",
+      "mode": "prepare_context",
+      "objective": "Sélection lexicale : racinisation et poids des termes",
+      "files": ["services/api/src/studio_api/services/project_context.py"],
+      "task_id": null,
+      "expected": {
+        "rules": ["python-conventions", "testing"],
+        "skills": [],
+        "decisions": ["DEC-0080"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s04",
+      "source_task_id": "219cdf51-b73c-4939-ba33-51a9569dbc9f",
+      "mode": "start_work_with_task",
+      "objective": "Prioriser rules et skills par applies_to et files dans _select_library",
+      "files": ["services/api/src/studio_api/services/project_context.py"],
+      "task_id": "219cdf51-b73c-4939-ba33-51a9569dbc9f",
+      "expected": {
+        "rules": ["python-conventions", "testing"],
+        "skills": ["studio-context"],
+        "decisions": ["DEC-0333", "DEC-0344"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s05",
+      "source_task_id": "1a0c3262-cbe8-42a7-b109-634a423197be",
+      "mode": "start_work_without_task",
+      "objective": "Revoir le budget de rognage de start_work et son mode sans tâche",
+      "files": ["services/mcp/src/studio_mcp/response_budget.py"],
+      "task_id": null,
+      "expected": {
+        "rules": ["mcp-tools", "python-conventions"],
+        "skills": ["studio-task"],
+        "decisions": ["DEC-0159", "DEC-0165", "DEC-0242"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959",
+        "candidate_task_ids": ["1a0c3262-cbe8-42a7-b109-634a423197be"]
+      }
+    },
+    {
+      "id": "s06",
+      "source_task_id": "57ed634f-7492-45b3-aee4-353be25b9db5",
+      "mode": "start_work_with_task",
+      "objective": "start_work : déduire les files de la tâche quand l'appel n'en fournit pas",
+      "files": [],
+      "task_id": "57ed634f-7492-45b3-aee4-353be25b9db5",
+      "expected": {
+        "rules": ["python-conventions", "testing"],
+        "skills": ["studio-task"],
+        "decisions": ["DEC-0165"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s07",
+      "source_task_id": "2f419302-40b6-48c5-9e56-fb72b0279b2d",
+      "mode": "start_work_without_task",
+      "objective": "Unifier la reprise d'envoi des transferts dans le dashboard",
+      "files": ["dashboard/src/views/transfers.ts", "dashboard/src/uploadResume.ts"],
+      "task_id": null,
+      "expected": {
+        "rules": ["storage-transfers"],
+        "skills": [],
+        "decisions": ["DEC-0037", "DEC-0033"],
+        "notes": [],
+        "roadmap": null,
+        "candidate_task_ids": ["2f419302-40b6-48c5-9e56-fb72b0279b2d", "fb0fcfec-b23c-464c-bc1c-a3dc8cef7a7c"]
+      }
+    },
+    {
+      "id": "s08",
+      "source_task_id": "fb0fcfec-b23c-464c-bc1c-a3dc8cef7a7c",
+      "mode": "start_work_with_task",
+      "objective": "Reprendre un envoi après rechargement de la page via /upload/refresh-parts",
+      "files": ["dashboard/src/uploadResume.ts", "dashboard/e2e"],
+      "task_id": "fb0fcfec-b23c-464c-bc1c-a3dc8cef7a7c",
+      "expected": {
+        "rules": ["storage-transfers", "testing"],
+        "skills": [],
+        "decisions": ["DEC-0037"],
+        "notes": ["pitfalls/dashboard-e2e-port-4173-occupe", "pieges-openapi-e2e-isolation"],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s09",
+      "source_task_id": "782ad771-e86e-4bf1-b4fc-0e8b39079bdc",
+      "mode": "prepare_context",
+      "objective": "Afficher le motif de refus d'une décision (status_reason) dans le dashboard",
+      "files": ["dashboard/src"],
+      "task_id": null,
+      "expected": {
+        "rules": ["contracts"],
+        "skills": ["openapi-sync"],
+        "decisions": ["DEC-0458", "DEC-0460"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s10",
+      "source_task_id": "2c0b77b8-a432-4083-be42-84f4ff1e506a",
+      "mode": "start_work_with_task",
+      "objective": "Citer studio_refuse_decision dans le skill studio-decision et publier la version",
+      "files": ["tests/protocol/test_agent_protocol.py"],
+      "task_id": "2c0b77b8-a432-4083-be42-84f4ff1e506a",
+      "expected": {
+        "rules": ["mcp-tools"],
+        "skills": ["studio-decision"],
+        "decisions": ["DEC-0458"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s11",
+      "source_task_id": "dbfa8c23-13fe-452b-a967-279e558b3dc5",
+      "mode": "start_work_with_task",
+      "objective": "Aligner les skills Library sur les roadmaps multiples (TaskPlanItem)",
+      "files": ["packages/studio-contracts"],
+      "task_id": "dbfa8c23-13fe-452b-a967-279e558b3dc5",
+      "expected": {
+        "rules": ["contracts"],
+        "skills": ["roadmap-builder", "new-project", "studio-task"],
+        "decisions": ["DEC-0450", "DEC-0453", "DEC-0454"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s12",
+      "source_task_id": "cadba7bf-24a7-4fc9-8f12-e0c097194373",
+      "mode": "prepare_context",
+      "objective": "Expliquer le parcours « Ajouter un appareil » dans le dashboard",
+      "files": ["dashboard/src"],
+      "task_id": null,
+      "expected": {
+        "rules": [],
+        "skills": [],
+        "decisions": ["DEC-0130", "DEC-0190", "DEC-0463"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s13",
+      "source_task_id": "308a5c34-c29c-4297-9a8c-308029e3511c",
+      "mode": "start_work_with_task",
+      "objective": "Formule gratuite : corriger les places contradictoires (STUDIO_SEAT_LIMIT)",
+      "files": ["dashboard/src/studioLifecycleFormat.ts"],
+      "task_id": "308a5c34-c29c-4297-9a8c-308029e3511c",
+      "expected": {
+        "rules": [],
+        "skills": [],
+        "decisions": ["DEC-0401", "DEC-0442"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s14",
+      "source_task_id": "2b3dbf81-242c-4a8f-8e64-6ba5643aff85",
+      "mode": "prepare_context",
+      "objective": "Débloquer le bouton « Confier la tâche » du panneau de lancement",
+      "files": ["dashboard/src/views/taskLaunchPanel.ts"],
+      "task_id": null,
+      "expected": {
+        "rules": [],
+        "skills": [],
+        "decisions": ["DEC-0148", "DEC-0173", "DEC-0244"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s15",
+      "source_task_id": "be925ba6-8ffa-47dc-9aa0-98733c9a6c14",
+      "mode": "start_work_with_task",
+      "objective": "Activer le chiffrement SSE de MinIO sur le VPS de production",
+      "files": [],
+      "task_id": "be925ba6-8ffa-47dc-9aa0-98733c9a6c14",
+      "expected": {
+        "rules": ["storage-transfers"],
+        "skills": [],
+        "decisions": ["DEC-0384", "DEC-0021", "DEC-0205"],
+        "notes": ["references/vps-production-acces-et-sauvegardes"],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s16",
+      "source_task_id": "a74228f8-7ed1-4490-8113-d1274f8d2630",
+      "mode": "start_work_without_task",
+      "objective": "Fiabiliser la sauvegarde hors site StudioOS-OffsiteBackup",
+      "files": [],
+      "task_id": null,
+      "expected": {
+        "rules": [],
+        "skills": [],
+        "decisions": ["DEC-0021"],
+        "notes": ["references/vps-production-acces-et-sauvegardes"],
+        "roadmap": null,
+        "candidate_task_ids": ["a74228f8-7ed1-4490-8113-d1274f8d2630"]
+      }
+    },
+    {
+      "id": "s17",
+      "source_task_id": "2a0fe619-3cbb-4bb4-acd6-30ca321aa6ce",
+      "mode": "prepare_context",
+      "objective": "Cadrer DEC-0364 : transport du projet résolu entre MCP distant et local",
+      "files": ["services/mcp/src/studio_mcp/server.py", "services/mcp/src/studio_mcp/local_server.py"],
+      "task_id": null,
+      "expected": {
+        "rules": ["contracts", "mcp-tools"],
+        "skills": ["contract-change"],
+        "decisions": ["DEC-0364", "DEC-0366", "DEC-0183"],
+        "notes": [],
+        "roadmap": null
+      }
+    },
+    {
+      "id": "s18",
+      "source_task_id": "219cdf51-b73c-4939-ba33-51a9569dbc9f",
+      "mode": "start_work_without_task",
+      "objective": "Prioriser les rules et skills selon les fichiers touchés",
+      "files": ["services/api/src/studio_api/services/project_context.py"],
+      "task_id": null,
+      "roadmap_setup": {
+        "kind": "fixture",
+        "active_roadmaps": [
+          {"ref": "assigned", "roadmap_id": "7d61686d-be8d-487a-9c29-bab4bce82959", "assignee": "caller"},
+          {"ref": "other", "roadmap_id": null, "title": "Roadmap fictive non attribuée (dashboard)", "assignee": "other_user"}
+        ]
+      },
+      "expected": {
+        "rules": ["python-conventions"],
+        "skills": ["studio-context"],
+        "decisions": ["DEC-0333", "DEC-0454"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959",
+        "candidate_task_ids": ["219cdf51-b73c-4939-ba33-51a9569dbc9f"]
+      }
+    },
+    {
+      "id": "s19",
+      "source_task_id": "6c295e31-43f6-49ee-b693-768c07b45f1f",
+      "mode": "start_work_with_task",
+      "objective": "prepare_context : notes ancrées, seuil de pertinence et ancienneté",
+      "files": ["services/api/src/studio_api/services/project_context.py"],
+      "task_id": "6c295e31-43f6-49ee-b693-768c07b45f1f",
+      "roadmap_setup": {
+        "kind": "fixture",
+        "active_roadmaps": [
+          {"ref": "assigned", "roadmap_id": "7d61686d-be8d-487a-9c29-bab4bce82959", "assignee": "caller"},
+          {"ref": "other", "roadmap_id": null, "title": "Roadmap fictive non attribuée (dashboard)", "assignee": "other_user"}
+        ]
+      },
+      "expected": {
+        "rules": ["python-conventions", "testing"],
+        "skills": ["studio-context"],
+        "decisions": ["DEC-0080", "DEC-0165", "DEC-0454"],
+        "notes": [],
+        "roadmap": "7d61686d-be8d-487a-9c29-bab4bce82959"
+      }
+    },
+    {
+      "id": "s20",
+      "source_task_id": "2f419302-40b6-48c5-9e56-fb72b0279b2d",
+      "mode": "start_work_without_task",
+      "objective": "Unifier la reprise d'envoi des transferts dans le dashboard",
+      "files": ["dashboard/src/views/transfers.ts"],
+      "task_id": null,
+      "roadmap_setup": {
+        "kind": "fixture",
+        "active_roadmaps": [
+          {"ref": "assigned", "roadmap_id": "7d61686d-be8d-487a-9c29-bab4bce82959", "assignee": "caller"},
+          {"ref": "other", "roadmap_id": null, "title": "Roadmap fictive non attribuée (transferts)", "assignee": "other_user"}
+        ]
+      },
+      "expected": {
+        "rules": ["storage-transfers"],
+        "skills": [],
+        "decisions": ["DEC-0037", "DEC-0454"],
+        "notes": [],
+        "roadmap": null,
+        "candidate_task_ids": ["2f419302-40b6-48c5-9e56-fb72b0279b2d"],
+        "excluded_roadmap_refs": ["other"]
+      }
+    }
+  ]
+}
