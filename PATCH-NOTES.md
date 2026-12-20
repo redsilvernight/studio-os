@@ -9,7 +9,7 @@
 ## Notes de mise à jour (contrats, migrations, config)
 
 - Aucune migration, contrat inchangé.
-- `STUDIO_RATE_LIMIT_BURST` passe à 60 par défaut (compose, `.env.example`) ; une valeur explicite dans le `.env` du VPS reste prioritaire.
+- `STUDIO_RATE_LIMIT_BURST` passe à 60 par défaut (settings, compose, `.env.example`) ; une valeur explicite dans le `.env` du VPS reste prioritaire.
 - Budget JS initial du dashboard relevé à 61 kB gzip.
 
 # Studio OS v0.15.0 — 20/12/2026
