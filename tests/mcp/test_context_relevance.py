@@ -5,7 +5,16 @@ from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
 
 from tests.mcp.conftest import FakeContext
-from tests.mcp.test_prepare_context import Machine, _decision, _prepare, _principal, _project, _task
+from tests.mcp.test_prepare_context import (
+    RULE,
+    Machine,
+    _decision,
+    _library,
+    _prepare,
+    _principal,
+    _project,
+    _task,
+)
 from tests.mcp.test_prepare_context_aiwork import HANDOFF_SUMMARY, _log
 
 
@@ -15,6 +24,40 @@ def test_generic_terms_are_removed_only_when_a_supported_specific_term_exists() 
     assert context_service.focused_terms(["studio"], corpus) == ["studio"]
     assert context_service.focused_terms(["studio", "unknown"], corpus) == ["studio", "unknown"]
     assert context_service.query_terms("non multipart") == ["multipart"]
+
+
+def test_term_variants_meet_through_stem() -> None:
+    assert context_service.stem("Roadmaps".lower()) == context_service.stem("roadmap")
+    assert context_service.stem("décisions") == context_service.stem("decision")
+    assert context_service.stem("contexte") == context_service.stem("context")
+    assert context_service.stem("process") == "process"
+    assert context_service.stem("bus") == "bus"
+    assert context_service.score(["roadmaps"], "Roadmap review", "")[0] == 3
+    assert context_service.score(["tâches"], "", "une tache")[1] == ["tâches"]
+    assert context_service.query_terms("roadmap roadmaps Roadmap") == ["roadmap"]
+
+
+def test_majority_term_is_dropped_minority_term_kept() -> None:
+    corpus = ["studio shared"] * 3 + ["studio multipart", "other", "plain", "misc"]
+    assert context_service.focused_terms(["studio", "multipart"], corpus) == ["multipart"]
+    corpus = ["studio shared"] * 3 + ["multipart", "other", "plain", "misc", "x"]
+    assert context_service.focused_terms(["studio", "multipart"], corpus) == [
+        "studio",
+        "multipart",
+    ]
+
+
+async def test_generic_library_term_does_not_rank_rules(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for index in range(5):
+        await _library(db_session, principal, RULE, f"library-rule-{index}", "library studio")
+    await _library(db_session, principal, RULE, "uploads", "multipart uploads, library")
+    result = await _prepare(auth_ctx, project, "library multipart uploads")
+    assert [r["stable_key"] for r in result["rules"]] == ["uploads"]
+    assert result["rules"][0]["why"]["matched_terms"] == ["multipart", "uploads"]
 
 
 async def test_generic_task_term_does_not_fill_related_tasks(
