@@ -33,6 +33,13 @@ async function boot(page: Page, conflict = false, role = "admin") {
     if (path.endsWith("/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
     if (path === "/api/v1/studios") return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (path.endsWith("/auth/me")) return json(200, { id: CREATED_ID, email: "e2e@example.test", display_name: "Test", role, active: true });
+    if (path === "/api/v1/library/versions/batch-get") {
+      const items = (request.postDataJSON() as { items: { resource_id: string; version: number }[] }).items;
+      return json(200, { items: items.map((ref) => {
+        const detail = ref.resource_id === HOOK_ID ? versions.find((v) => v.version === ref.version) : undefined;
+        return detail ? { ...ref, status: "ok", detail } : { ...ref, status: "not_found", detail: null };
+      }) });
+    }
     if (request.method() === "POST" && path.startsWith("/api/v1/library")) {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ path, body, key: request.headers()["idempotency-key"] });
