@@ -148,7 +148,7 @@ async def _transition(client: AsyncClient, actor: Actor, roadmap: Json, name: st
     return response.json()  # type: ignore[no-any-return]
 
 
-async def _context(actor: Actor, project_id: str, objective: str = "work on the plan") -> Json:
+async def _context(actor: Actor, project_id: str, objective: str = "ship the game") -> Json:
     return dump(await studio_prepare_context(project_id, actor.ctx, objective=objective))
 
 

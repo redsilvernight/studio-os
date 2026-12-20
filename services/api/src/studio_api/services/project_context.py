@@ -1216,6 +1216,7 @@ async def prepare_project_context(
         known_tasks,
         limit,
         budget.slice(int(max_chars * ROADMAP_BUDGET_SHARE)),
+        terms,
     )
     for name, count in roadmap.omitted.items():
         omitted[name] = omitted.get(name, 0) + count
