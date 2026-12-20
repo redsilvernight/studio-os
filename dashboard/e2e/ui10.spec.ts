@@ -1,10 +1,11 @@
 /**
- * UI-10 Transferts (navigateur, API stubbée déterministe) : liste FR sans
- * table SQL, fichier + état lisibles, stockage invisible (ni clé S3 ni URL
- * signée), recherche/filtres locaux, tiroir de détail DS (Échap, retour
- * focus), empty state, envoi réel (create → initiate MD5 → PUT direct →
- * complete), mobile 375 sans overflow, zéro violation CSP, zéro erreur page.
- * Captures hors dépôt.
+ * UI-10 Fichiers (navigateur, API stubbée déterministe) : dépôt et carte
+ * d'envoi sur la page, onglets En cours/Disponibles/Historique, liste FR
+ * compacte sans table SQL, fichier + état lisibles, stockage invisible
+ * (ni clé S3 ni URL signée), recherche/filtres locaux sans compteur,
+ * tiroir de détail DS (Échap, retour focus), empty state, envoi réel
+ * (create → initiate MD5 → PUT direct → complete), mobile 375 sans overflow,
+ * zéro violation CSP, zéro erreur page. Captures hors dépôt.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -79,6 +80,7 @@ interface StubOptions {
   failTransfers?: boolean;
   upload?: boolean;
   uploadError?: boolean;
+  fullQuota?: boolean;
   captured?: { create?: unknown; initiateMd5?: boolean };
 }
 
@@ -94,7 +96,7 @@ function apiStub(opts: StubOptions = {}) {
       return;
     }
     if (url.includes("/api/v1/transfers/consumption")) {
-      await json(200, CONSUMPTION);
+      await json(200, opts.fullQuota === true ? { ...CONSUMPTION, consumed_bytes: CONSUMPTION.quota_bytes, remaining_bytes: 0 } : CONSUMPTION);
       return;
     }
     if (url.includes("/api/v1/transfers/") && url.includes("/upload/initiate")) {
@@ -150,7 +152,7 @@ async function login(page: Page, opts: StubOptions = {}): Promise<void> {
   await page.route("http://storage.test/**", async (route) => {
     await route.fulfill({ status: 200, headers: { ETag: '"e2e-etag"' }, body: "" });
   });
-  await page.goto("/#/transfers");
+  await page.goto("/#/fichiers");
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
@@ -168,12 +170,26 @@ function watchErrors(page: Page): { csp: string[]; fatal: Error[] } {
   return { csp, fatal };
 }
 
-test.describe("UI-10 page Transferts", () => {
-  test("liste en français, fichier/état lisibles, stockage invisible", async ({ page }) => {
+test.describe("UI-10 page Fichiers", () => {
+  test("dépôt et carte d'envoi sur la page, liste en français, stockage invisible", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page);
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Transferts");
+    await expect(view.locator("h1")).toContainText("Fichiers");
+    // Dépôt + quota + carte des choix, avant les onglets (maquette p71).
+    await expect(view.locator(".transfer-send")).toBeVisible();
+    await expect(view.locator(".transfer-storage")).toContainText("Stockage du studio");
+    await expect(view.locator(".transfer-storage")).toContainText("5 Mio sur 10 Mio");
+    await expect(view).toContainText("Glissez un fichier ici");
+    await expect(view).toContainText("parcourir");
+    await expect(view).toContainText("5 Mio disponibles");
+    await expect(view.locator(".transfer-send-card")).toContainText("Destinataire");
+    await expect(view).toContainText("Projet (facultatif)");
+    // En cours sélectionné car non vide ; comptes visibles sur les onglets.
+    await expect(view.locator('[data-ds-tab="ongoing"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator('[data-ds-tab="ongoing"]')).toContainText("En cours · 1");
+    await expect(view.locator('[data-ds-tab="available"]')).toContainText("Disponibles · 1");
+    await expect(view.locator('[data-ds-tab="history"]')).toContainText("Historique · 1");
     await expect(view.locator(".transfer-row")).toHaveCount(3);
     await expect(view.locator(".transfers-list table")).toHaveCount(0);
 
@@ -182,19 +198,22 @@ test.describe("UI-10 page Transferts", () => {
     await expect(view).toContainText("Disponible");
     await expect(view).toContainText("En attente d'envoi");
     await expect(view).toContainText("Supprimé");
-    await expect(view).toContainText("1,5 Ko");
+    await expect(view).toContainText("1,5 Kio");
 
     // Contexte réel uniquement : projet + tâche vers les routes existantes.
-    await expect(view.locator(`a[href="#/projects/${P1}"]`)).toHaveCount(1);
-    await expect(view.locator(`a[href="#/tasks/${T1}"]`)).toHaveCount(1);
+    await expect(view.locator(`a[href="#/projets/${P1}"]`)).toHaveCount(1);
+    await expect(view.locator(`a[href="#/taches/${T1}"]`)).toHaveCount(1);
 
     // Le stockage reste technique : ni clé d'objet, ni URL signée en liste.
-    await expect(view.locator(".transfers-list")).not.toContainText("secret-object-key");
+    for (const tab of ["ongoing", "available", "history"]) {
+      await expect(view.locator(`#transfers-tabs-panel-${tab} .transfers-list`)).not.toContainText("secret-object-key");
+    }
     await expect(view).not.toContainText("X-Amz");
     await expect(view).not.toContainText("download_url");
 
     // Télécharger seulement pour un objet réellement disponible.
-    await expect(view.locator('[data-transfer-download]')).toHaveCount(1);
+    await view.locator('[data-ds-tab="available"]').click();
+    await expect(view.locator("#transfers-tabs-panel-available [data-transfer-download]")).toHaveCount(1);
     await page.screenshot({ path: `${SHOTS}/transfers-liste-1280.png` });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}/transfers-liste-1440.png` });
@@ -204,27 +223,39 @@ test.describe("UI-10 page Transferts", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("recherche locale, filtres état/catégorie, réinitialisation", async ({ page }) => {
+  test("recherche locale, onglets, puces catégorie, réinitialisation, sans compteur", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page);
     const view = page.locator("#view");
     await expect(view.locator(".transfer-row")).toHaveCount(3);
 
+    // Flèches clavier : le tablist change d'onglet comme au clic.
+    const ongoing = view.locator('[data-ds-tab="ongoing"]');
+    await ongoing.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(view.locator('[data-ds-tab="available"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator("#transfers-tabs-panel-available")).toBeVisible();
+    await view.locator('[data-ds-tab="ongoing"]').click();
+
     await view.locator("#transfers-search").fill("notes");
-    await expect(view.locator(".transfer-row")).toHaveCount(1);
-    await expect(view).toContainText("1 transfert(s) affiché(s) sur 3 chargé(s)");
-    await expect(view).toContainText("recherche et filtres locaux");
+    await expect(view.locator("#transfers-tabs-panel-ongoing .transfer-row")).toHaveCount(1);
+    await expect(view.locator("#transfers-tabs-panel-ongoing")).toContainText("notes");
+    // Constat fiche 51 : aucun compteur « N affichés sur M chargés ».
+    await expect(view).not.toContainText("affiché sur");
+    await expect(view).not.toContainText("recherche et filtres locaux");
 
     await view.locator("#transfers-search").fill("");
-    await view.locator("#transfers-status").selectOption("deleted");
-    await expect(view.locator(".transfer-row")).toHaveCount(1);
-    await expect(view).toContainText("vieux.log");
+    await view.locator('[data-ds-tab="history"]').click();
+    await expect(view.locator('[data-ds-tab="history"]')).toHaveAttribute("aria-selected", "true");
+    await expect(view.locator("#transfers-tabs-panel-history .transfer-row")).toHaveCount(1);
+    await expect(view.locator("#transfers-tabs-panel-history")).toContainText("vieux.log");
 
+    await view.locator("#transfers-search").fill("vieux");
     await view.locator("[data-reset]").click();
     await expect(view.locator(".transfer-row")).toHaveCount(3);
 
-    await view.locator("#transfers-category").selectOption("build");
-    await expect(view.locator(".transfer-row")).toHaveCount(1);
+    await view.locator("[data-transfers-category]").selectOption("build");
+    await expect(view.locator("#transfers-tabs-panel-available .transfer-row")).toHaveCount(1);
     await expect(view).toContainText("build-studio-os.zip");
     await view.locator("[data-reset]").click();
     await expect(view.locator(".transfer-row")).toHaveCount(3);
@@ -232,21 +263,23 @@ test.describe("UI-10 page Transferts", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("tiroir détail : hiérarchie, technique replié, Échap + retour focus", async ({ page }) => {
+  test("tiroir détail : hiérarchie métier, Échap + retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page);
     const view = page.locator("#view");
-    const details = view.locator('[data-transfer-details]').first();
+    await view.locator('[data-ds-tab="available"]').click();
+    const details = view.locator('#transfers-tabs-panel-available [data-transfer-details]').first();
     await details.click();
     const drawer = view.locator("#transfer-drawer");
     await expect(drawer).not.toHaveAttribute("hidden", "");
+    await expect(drawer).toContainText("build-studio-os.zip");
     await expect(drawer).toContainText("Catégorie");
-    await expect(drawer).toContainText("Expéditeur");
-    await expect(drawer).toContainText("Destinataire");
-    await expect(drawer).toContainText("Informations techniques");
-    await expect(drawer).toContainText("Référence de stockage");
-    await expect(drawer).toContainText("Annulation, prolongation et renvoi ne sont pas proposés");
+    await expect(drawer).toContainText("Envoyé par");
+    await expect(drawer).toContainText("Pour");
+    await expect(drawer).toContainText("Expiration");
+    await expect(drawer).toContainText("conservée 30 jours");
     await expect(drawer.locator('[data-transfer-download]')).toHaveCount(1);
+    await expect(drawer).not.toContainText("secret-object-key");
     await page.screenshot({ path: `${SHOTS}/transfers-detail-1280.png` });
 
     await page.keyboard.press("Escape");
@@ -260,9 +293,9 @@ test.describe("UI-10 page Transferts", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, { empty: true });
     const view = page.locator("#view");
-    await expect(view).toContainText("Aucun transfert");
-    await expect(view).toContainText("Les transferts permettent d'échanger des fichiers via Studi'OS.");
-    await expect(view.locator("[data-transfer-upload-open]")).toBeVisible();
+    await expect(view).toContainText("Aucun fichier");
+    await expect(view).toContainText("Envoyez un fichier à une personne ou à toute l'équipe");
+    await expect(view.locator("#transfer-upload-open")).toBeVisible();
     await expect(view).not.toContainText("transfers-toolbar");
     await page.screenshot({ path: `${SHOTS}/transfers-vide-1280.png` });
     expect(csp).toEqual([]);
@@ -296,11 +329,27 @@ test.describe("UI-10 page Transferts", () => {
     expect(fatal).toEqual([]);
   });
 
+  test("rechargement en plein envoi : la reprise est déjà enregistrée dans l'onglet", async ({ page }) => {
+    await login(page, { upload: true });
+    // Le stockage ne répond jamais : la page est rechargée pendant le PUT.
+    await page.route("http://storage.test/**", () => {});
+    await page.locator("#view #transfer-upload-open").click();
+    const modal = page.locator("#transfer-upload");
+    await modal.locator('input[type="file"]').setInputFiles({ name: "tiny.bin", mimeType: "application/octet-stream", buffer: Buffer.from("abc") });
+    const put = page.waitForRequest("http://storage.test/**");
+    await modal.locator('button[type="submit"]').click();
+    await put;
+    await page.reload();
+    const stored = await page.evaluate(() => sessionStorage.getItem("studio.transfers.upload-resume"));
+    expect(JSON.parse(stored ?? "null")).toMatchObject({ key: expect.any(String), match: expect.stringContaining("tiny.bin") });
+  });
+
   test("téléchargement : aucune URL signée exposée dans l'interface", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page);
     const view = page.locator("#view");
-    await view.locator('[data-transfer-download]').first().click();
+    await view.locator('[data-ds-tab="available"]').click();
+    await view.locator('#transfers-tabs-panel-available [data-transfer-download]').first().click();
     await expect(view).not.toContainText("storage.test");
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
@@ -310,8 +359,8 @@ test.describe("UI-10 page Transferts", () => {
     const { csp, fatal } = watchErrors(page);
     await login(page, { failTransfers: true });
     const view = page.locator("#view");
-    await expect(view.locator('[role="alert"]')).toContainText("Impossible de charger les transferts");
-    await expect(view.locator("#transfers-reload")).toBeVisible();
+    await expect(view.locator('[role="alert"]')).toContainText("Impossible de charger les fichiers");
+    await expect(view.locator("#transfers-reload").first()).toBeVisible();
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });
@@ -329,7 +378,24 @@ test.describe("UI-10 page Transferts", () => {
     });
     await modal.locator('button[type="submit"]').click();
     await expect(modal.locator("[data-upload-error]")).toContainText("taille maximale");
-    await expect(modal.locator("[data-upload-error]")).toContainText("1 Go");
+    await expect(modal.locator("[data-upload-error]")).toContainText("1 Gio");
+    expect(csp).toEqual([]);
+    expect(fatal).toEqual([]);
+  });
+
+  test("quota plein : bandeau E6, envoi désactivé, lecture permise", async ({ page }) => {
+    const { csp, fatal } = watchErrors(page);
+    await login(page, { fullQuota: true });
+    const view = page.locator("#view");
+    const banner = view.locator("[data-storage-full]");
+    await expect(banner).toContainText("Stockage plein : 10 Mio sur 10 Mio");
+    await expect(banner).toContainText("Les nouveaux envois sont refusés.");
+    await expect(banner).toContainText("toujours ouvrir, télécharger et exporter");
+    await expect(banner.locator('a[href="#/abonnement"]')).toBeVisible();
+    await expect(banner.locator("#transfer-free-space")).toBeVisible();
+    await expect(view.locator("#transfer-upload-open")).toBeDisabled();
+    await view.locator('[data-ds-tab="available"]').click();
+    await expect(view.locator('#transfers-tabs-panel-available [data-transfer-download]')).toHaveCount(1);
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
   });

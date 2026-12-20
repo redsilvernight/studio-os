@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { fetchCanonicalMachines } from "../machinesApi";
-import { ADMIN_FAMILIES, adminIndicators, adminOverviewHtml, loadAdminOverview, renderAdmin, type AdminOverviewData } from "./admin";
+import { adminIndicators, adminOverviewHtml, loadAdminOverview, renderAdmin, type AdminOverviewData } from "./admin";
 
 vi.mock("../machinesApi", async (original) => ({ ...await original<typeof import("../machinesApi")>(), fetchCanonicalMachines: vi.fn() }));
-vi.mock("../desktopShell", () => ({ getDesktopShell: () => null, refreshDaemon: vi.fn() }));
+const shell = vi.hoisted(() => ({ current: null as object | null }));
+vi.mock("../desktopShell", () => ({ getDesktopShell: () => shell.current, refreshDaemon: vi.fn() }));
 
 function snapshot(): AdminOverviewData {
   return {
@@ -14,7 +15,7 @@ function snapshot(): AdminOverviewData {
     runtimes: { data: [{ id: "r1", status: "active", harness_ref: "codex", provider_ref: "openai", model_ref: "configured" } as never] },
     bindings: { data: [{ id: "b1", target: { runtime_id: "r1" } } as never] },
     queue: { data: { items: [], generated_at: "2026-10-20T09:59:00Z" } },
-    storage: { data: { consumed_bytes: 1024, quota_bytes: 4096, remaining_bytes: 3072 } },
+    storage: { data: { consumed_bytes: 1024, quota_bytes: 4096, remaining_bytes: 3072, plan_storage_used_bytes: 0 } },
     daemon: null,
   };
 }
@@ -22,23 +23,34 @@ function snapshot(): AdminOverviewData {
 afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = ""; });
 
 describe("adminOverviewHtml (P05-admin)", () => {
-  it("mène aux 6 familles en 1 clic, sans identifiant visible", () => {
-    expect(ADMIN_FAMILIES.map((f) => f.href)).toEqual([
-      "#/machines",
-      "#/accounts",
-      "#/transfers",
-      "#/library",
-      "#/configuration/runtimes",
-      "#/workspaces",
-    ]);
+  it("Desktop non connecté : serveur et mises à jour restent accessibles", async () => {
+    shell.current = {};
+    const root = document.createElement("div");
+    await renderAdmin(root);
+    shell.current = null;
+    expect(root.querySelector('a.ds-btn[href="#/reglages/application"]')?.textContent).toBe("Serveur et mises à jour");
+  });
+
+  it("page d'entrée Réglages : navigation des sections, sans identifiant visible", () => {
     const html = adminOverviewHtml();
-    expect(html).toContain("<h1>Administration</h1>");
+    expect(html).toContain("<h1>Réglages</h1>");
     expect(html.match(/<h1>/g)).toHaveLength(1);
-    expect(html).toContain("Voir les postes");
-    for (const family of ADMIN_FAMILIES) {
-      expect(html).toContain(`href="${family.href}"`);
-      expect(html).toContain(family.title);
+    expect(html).toContain("Voir les appareils");
+    for (const [label, href] of [
+      ["Mon compte", "#/reglages/mon-compte"],
+      ["Équipe et accès", "#/reglages/equipe-acces"],
+      ["Appareils", "#/reglages/appareils"],
+      ["Moteurs IA", "#/reglages/moteurs"],
+      ["Application", "#/reglages/application"],
+      ["Abonnement", "#/abonnement"],
+      ["Usage", "#/reglages/usage"],
+      ["Confidentialité", "#/reglages/confidentialite"],
+    ] as const) {
+      expect(html).toContain(`href="${href}"`);
+      expect(html).toContain(label);
     }
+    expect(html).not.toContain("#/reglages/avance/inspecteur"); // « Avancé » : mode Expert seulement
+    expect(html).not.toContain("Familles");
     expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
     expect(html).not.toContain("Connecté");
   });
@@ -47,7 +59,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
     const html = adminOverviewHtml();
     expect(html).toContain("Chargement des indicateurs");
     expect(html).not.toContain("Aucun problème détecté");
-    expect(html).not.toContain("#/graphs");
+    expect(html).not.toContain("#/connaissances/carte");
   });
 
   it("état sain borné aux données consultées, portée et fraîcheur explicites", () => {
@@ -57,30 +69,30 @@ describe("adminOverviewHtml (P05-admin)", () => {
     expect(html).toContain("Aucun problème détecté dans les données consultées");
     expect(html).toContain("Consulté le");
     expect(html).toContain("Actualisation manuelle");
-    expect(html).toContain("La synchronisation des autres postes n'est pas observable");
-    expect(html).toContain('href="#/transfers"');
-    expect(html).toContain("1 Ko utilisés");
+    expect(html).toContain("La synchronisation des autres appareils n'est pas observable");
+    expect(html).toContain('href="#/fichiers"');
+    expect(html).toContain("1 Kio utilisés");
   });
 
-  it("poste hors ligne : compte serveur, nom et page de résolution", () => {
+  it("appareil sans signe de vie : compte serveur, nom et page de résolution", () => {
     const data = snapshot();
     data.machines = { data: [
       { ...data.machines.data![0]!, status: "offline" },
       { ...data.machines.data![0]!, id: "dashboard", display_name: "Dashboard", status: "offline" },
     ] };
     const card = adminIndicators(data)[0]!;
-    expect(card).toMatchObject({ value: "1 hors ligne", href: "#/machines", attention: true });
+    expect(card).toMatchObject({ value: "0 en ligne sur 1", href: "#/reglages/appareils", attention: true });
     expect(card.detail).toContain("Bureau");
     expect(card.detail).not.toContain("Dashboard");
+    expect(card.detail).not.toContain("hors ligne");
   });
 
-  it("configuration absente et liaison vers runtime révoqué sont actionnables", () => {
+  it("moteurs absents et liaison vers moteur révoqué sont actionnables", () => {
     const data = snapshot();
     data.runtimes = { data: [] };
-    const card = adminIndicators(data).find((item) => item.title === "Configuration")!;
-    expect(card).toMatchObject({ value: "À compléter", href: "#/configuration/bindings", attention: true });
-    expect(card.detail).toContain("Aucun runtime actif");
-    expect(card.detail).toContain("1 liaison(s) vers un runtime absent ou révoqué");
+    const card = adminIndicators(data).find((item) => item.title === "Moteurs IA")!;
+    expect(card).toMatchObject({ value: "Aucun moteur actif", href: "#/reglages/moteurs/affectations", attention: true });
+    expect(card.detail).toContain("1 affectation vers un moteur IA absent ou révoqué");
   });
 
   it("les erreurs et restrictions ne deviennent jamais des zéros sains", () => {
@@ -89,7 +101,7 @@ describe("adminOverviewHtml (P05-admin)", () => {
     data.queue = { error: "Serveur indisponible" };
     data.storage = { error: "Quota indisponible" };
     const cards = adminIndicators(data);
-    for (const title of ["Postes", "Validations", "Stockage"]) {
+    for (const title of ["Appareils", "À valider", "Stockage"]) {
       expect(cards.find((item) => item.title === title)).toMatchObject({ value: "État inconnu", attention: true });
     }
     expect(adminOverviewHtml(data)).not.toContain("Aucun problème détecté");
@@ -99,18 +111,18 @@ describe("adminOverviewHtml (P05-admin)", () => {
   it("synchronisation locale en erreur : état observé et action diagnostic", () => {
     const data = snapshot();
     data.daemon = { data: { kind: "state", state: "running", health: { heartbeat: "healthy", outboxReplay: "auth_error", gitWatchers: { healthy: 0, total: 0 }, observedAt: "2026-10-20T09:59:00Z" } } };
-    expect(adminIndicators(data).find((card) => card.title === "Synchronisation")).toMatchObject({ value: "Authentification refusée", href: "#/configuration/application", attention: true });
+    expect(adminIndicators(data).find((card) => card.title === "Synchronisation")).toMatchObject({ value: "Cet appareil : Authentification refusée", href: "#/reglages/application", attention: true });
     expect(adminOverviewHtml(data)).toContain("Observation locale");
   });
 
   it("quota épuisé : signale la consommation réelle", () => {
     const data = snapshot();
-    data.storage = { data: { consumed_bytes: 4096, quota_bytes: 4096, remaining_bytes: 0 } };
-    expect(adminIndicators(data).find((card) => card.title === "Stockage")).toMatchObject({ value: "4 Ko utilisés", href: "#/transfers", attention: true });
+    data.storage = { data: { consumed_bytes: 4096, quota_bytes: 4096, remaining_bytes: 0, plan_storage_used_bytes: 0 } };
+    expect(adminIndicators(data).find((card) => card.title === "Stockage")).toMatchObject({ value: "4 Kio utilisés sur 4 Kio", href: "#/fichiers", attention: true });
   });
 });
 
-describe("chargement Administration", () => {
+describe("chargement Réglages", () => {
   it("conserve une panne partielle sans perdre les autres sources", async () => {
     vi.mocked(fetchCanonicalMachines).mockRejectedValue(new Error("machine indisponible"));
     const GET = vi.fn(async (path: string) => ({

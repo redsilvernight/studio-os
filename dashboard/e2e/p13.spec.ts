@@ -267,6 +267,11 @@ async function stubApi(page: Page, options: StubOptions = {}): Promise<void> {
       await json(200, { used_bytes: 0, remaining_bytes: 0, quota_bytes: 0 });
       return;
     }
+    if (/\/api\/v1\/projects\/?(\?.*)?$/.test(url)) {
+      // Le projet d'une affectation « pour ce projet » se choisit dans une liste.
+      await json(200, [{ id: "88888888-8888-8888-8888-888888888888", name: "Projet cible" }]);
+      return;
+    }
     await json(200, []);
   });
 }
@@ -299,23 +304,23 @@ test("library and configuration screens render canonical data", async ({ page })
   await stubApi(page);
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/library/rules");
+  await goHash(page, "#/connaissances/savoir-faire/rules");
   await expect(page.locator("#view")).toContainText("coding-standard");
   await expect(page.locator("#view")).toContainText("v2");
 
-  await goHash(page, `#/library/rules/${RULE_ID}`);
+  await goHash(page, `#/connaissances/savoir-faire/rules/${RULE_ID}`);
   await expect(page.locator("#view")).toContainText("Coding standard v2");
   await expect(page.locator("#view")).toContainText("Always verify twice.");
 
-  await goHash(page, "#/configuration/runtimes");
+  await goHash(page, "#/reglages/moteurs");
   await expect(page.locator("#view")).toContainText("provider_a");
   await expect(page.locator("#view")).toContainText("harness_a");
   await expect(page.locator("#view")).toContainText("model_a");
 
-  await goHash(page, "#/configuration/bindings");
+  await goHash(page, "#/reglages/moteurs/affectations");
   await expect(page.locator("#view")).toContainText("review-agent");
 
-  await goHash(page, "#/configuration/project");
+  await goHash(page, "#/reglages/avance/projet");
   await expect(page.locator("#view")).not.toBeEmpty();
 
   expect(errors).toEqual([]);
@@ -328,16 +333,15 @@ test("inspector displays the server's winning level, not a local guess", async (
   });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
   await expect(result).toContainText("review-agent");
-  await expect(result).toContainText("project override");
-  await expect(result).toContainText("Provider :");
+  await expect(result).toContainText("choisi pour ce projet");
+  await expect(result).toContainText("Fournisseur :");
   await expect(result).toContainText("provider_a");
-  await expect(result).toContainText("Model :");
+  await expect(result).toContainText("Modèle :");
   await expect(result).toContainText("model_a");
-  await expect(result).toContainText("Quel binding a gagné");
-  await expect(result).toContainText("project override");
+  await expect(result).toContainText("Quelle affectation a été retenue");
 
   expect(errors).toEqual([]);
 });
@@ -353,17 +357,16 @@ test("inspector session override wins, is sent ephemerally and does not persist"
   });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector");
-  await page.fill("input[name=stable_key]", "review-agent");
-  await page.locator("summary", { hasText: "Remplacement de session éphémère" }).click();
-  await page.check("input[name=enable_override]");
+  await goHash(page, "#/reglages/avance/inspecteur");
+  await page.selectOption("select[name=stable_key]", "review-agent");
+  await page.locator("summary", { hasText: "Essayer avec un autre moteur" }).click();
+  await page.locator("[data-inspector-trial] summary", { hasText: "Détails techniques" }).click();
   await page.fill("input[name=override_stable_key]", "review-agent");
   await page.fill("input[name=override_model_ref]", "session-model");
   await page.locator("form[data-resolve] button[type=submit]").click();
 
-  await expect(page.locator("[data-result]")).toContainText("session (ephemeral)");
-  await expect(page.locator("[data-result]")).toContainText("temporary session override");
-  await expect(page.locator("[data-msg]")).toContainText("Résolution terminée");
+  await expect(page.locator("[data-result]")).toContainText("essai ponctuel");
+  await expect(page.locator("[data-msg]")).toContainText("Diagnostic terminé");
 
   const body = captured.body as {
     stable_key?: string;
@@ -397,12 +400,15 @@ test("inspector renders runtime_incompatible with the selected binding and no fa
   });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const failure = page.locator(".ds-notice--danger");
+  await expect(failure).toContainText("Le moteur prévu ne convient pas");
+  await expect(failure).toContainText("choisi pour ce projet");
+  await expect(failure).toContainText("il manque coding: required");
+  await expect(failure).toContainText("ne choisit jamais un autre moteur");
   await expect(failure).toContainText("runtime_incompatible");
-  await expect(failure).toContainText("Binding sélectionné : project override");
-  await expect(failure).toContainText("Exigences non satisfaites : coding: required");
-  await expect(failure).toContainText("Aucun repli automatique");
+  await failure.getByRole("button", { name: "Choisir un autre moteur" }).click();
+  await expect(page.locator("select[name=override_runtime_id]")).toBeFocused();
 
   expect(errors).toEqual([]);
 });
@@ -414,10 +420,10 @@ test("inspector masks a 404 without leaking ownership", async ({ page }) => {
   });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const failure = page.locator(".ds-notice--danger");
-  await expect(failure).toContainText("Non trouvé");
-  await expect(failure).toContainText("ne révèle jamais laquelle");
+  await expect(failure).toContainText("Profil introuvable");
+  await expect(failure).toContainText("n'existe pas, ou il n'est pas visible");
   await expect(failure).not.toContainText(/\bown/i);
 
   expect(errors).toEqual([]);
@@ -428,10 +434,10 @@ test("inspector shows the canonical Compatible verdict with requirements and cap
   await stubApi(page, { resolution: { status: 200, body: resolvedAgent("project_override", "runtime_binding") } });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
-  await expect(result).toContainText("Exigences (ModelProfile)");
-  await expect(result).toContainText("Capacités runtime (déclarées)");
+  await expect(result).toContainText("Ce que le profil demande");
+  await expect(result).toContainText("Ce que le moteur offre");
   await expect(result).toContainText("Compatible");
 
   expect(errors).toEqual([]);
@@ -443,9 +449,9 @@ test("inspector never shows Compatible when no runtime was selected (unknown != 
   await stubApi(page, { resolution: { status: 200, body } });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   const result = page.locator("[data-result]");
-  await expect(result).toContainText("Aucun binding runtime sélectionné");
+  await expect(result).toContainText("Aucune affectation de moteur sélectionnée");
   await expect(result).toContainText("résultat valide");
   await expect(result).not.toContainText("Compatible");
 
@@ -457,12 +463,12 @@ test("inspector deep link from the Library prefills and resolves", async ({ page
   await stubApi(page, { resolution: { status: 200, body: resolvedAgent("user", "runtime_binding") } });
   await bootAuthedDashboard(page);
 
-  await goHash(page, `#/library/agent-definitions/${AGENT_ID}`);
+  await goHash(page, `#/connaissances/savoir-faire/agent-definitions/${AGENT_ID}`);
   await expect(page.locator("#view")).toContainText("review-agent");
   await page.getByRole("link", { name: "Inspecter la résolution" }).click();
 
-  await expect(page).toHaveURL(/#\/inspector\/review-agent$/);
-  await expect(page.locator("input[name=stable_key]")).toHaveValue("review-agent");
+  await expect(page).toHaveURL(/#\/reglages\/avance\/inspecteur\/review-agent$/);
+  await expect(page.locator("select[name=stable_key]")).toHaveValue("review-agent");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
   expect(errors).toEqual([]);
@@ -473,17 +479,18 @@ test("inspector is keyboard operable and survives back/forward", async ({ page }
   await stubApi(page, { resolution: { status: 200, body: resolvedAgent("user", "runtime_binding") } });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector");
-  const input = page.locator("input[name=stable_key]");
-  await input.fill("review-agent");
-  await input.press("Enter");
+  await goHash(page, "#/reglages/avance/inspecteur");
+  await page.locator("select[name=stable_key]").selectOption("review-agent");
+  const submit = page.getByRole("button", { name: "Lancer le diagnostic" });
+  await submit.focus();
+  await submit.press("Enter");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
-  await goHash(page, `#/inspector/review-agent`);
+  await goHash(page, `#/reglages/avance/inspecteur/review-agent`);
   await expect(page.locator("[data-result]")).toContainText("review-agent");
-  await goHash(page, "#/agents");
+  await goHash(page, "#/equipe-ia");
   await page.goBack();
-  await expect(page).toHaveURL(/#\/inspector\/review-agent$/);
+  await expect(page).toHaveURL(/#\/reglages\/avance\/inspecteur\/review-agent$/);
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
   expect(errors).toEqual([]);
@@ -495,7 +502,7 @@ test("inspector mobile 375: stacked layout, no global overflow, raw JSON seconda
   await bootAuthedDashboard(page);
   await page.setViewportSize({ width: 375, height: 720 });
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
 
   const overflow = await page.evaluate(
@@ -517,7 +524,7 @@ test("inspector never exposes secrets, even in the raw JSON drawer", async ({ pa
   await stubApi(page, { resolution: { status: 200, body: resolvedAgent("user", "runtime_binding") } });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/inspector/review-agent");
+  await goHash(page, "#/reglages/avance/inspecteur/review-agent");
   await expect(page.locator("[data-result]")).toContainText("review-agent");
   await page.locator(".inspector-raw summary").click();
 
@@ -535,8 +542,9 @@ test("library creation reads the scope select (D1 regression)", async ({ page })
   await stubApi(page, { capturedLibrary });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/library/rules");
+  await goHash(page, "#/connaissances/savoir-faire/rules");
   await page.locator("#library-new").click();
+  await page.locator('[data-create-family="rules"]').click();
   await expect(page.locator("form[data-create]")).toBeVisible();
   await page.fill("form[data-create] input[name=stable_key]", "e2e-created-rule");
   await page.selectOption("form[data-create] select[name=scope]", "user");
@@ -563,22 +571,22 @@ test("binding creation reads the level and target_kind selects (D1 regression)",
   await stubApi(page, { capturedBinding });
   await bootAuthedDashboard(page);
 
-  await goHash(page, "#/configuration/bindings");
-  await page.locator("summary", { hasText: "Nouvelle liaison" }).click();
+  await goHash(page, "#/reglages/moteurs/affectations");
+  await page.locator("summary", { hasText: "Nouvelle affectation" }).click();
   await expect(page.locator("form[data-binding-create]")).toBeVisible();
   await page.selectOption("form[data-binding-create] select[name=level]", "project_default");
-  await page.fill(
-    "form[data-binding-create] input[name=project_id]",
+  await page.selectOption(
+    "form[data-binding-create] select[name=project_id]",
     "88888888-8888-8888-8888-888888888888",
   );
   await page.selectOption(
     "form[data-binding-create] select[name=target_kind]",
     "model_profile",
   );
-  await page.fill("form[data-binding-create] input[name=target_stable_key]", "review-profile");
   await page
-    .locator("form[data-binding-create] summary", { hasText: "Ou ancres directes" })
+    .locator("form[data-binding-create] summary", { hasText: "Expert : ancres directes" })
     .click();
+  await page.fill("form[data-binding-create] input[name=target_stable_key_other]", "review-profile");
   await page.fill("form[data-binding-create] input[name=model_ref]", "model_a");
   await page.locator("form[data-binding-create] button[type=submit]").click();
 

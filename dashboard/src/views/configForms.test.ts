@@ -88,9 +88,9 @@ describe("capability and machine fields", () => {
       { id: "orphan", display_name: " ", workstation_id: "missing" },
     ]);
     expect(options).toEqual([
+      { id: "orphan", label: "Appareil sans nom" },
       { id: "ws", label: "Atelier" },
       { id: "tool", label: "Atelier › opencode" },
-      { id: "orphan", label: "Poste sans nom" },
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("capability and machine fields", () => {
   it("renders a machine select with a remote option, or degrades to a text input", () => {
     const select = machineFieldHtml([{ id: "ws", label: "Atelier" }], "ws");
     expect(select).toContain("<select name=\"machine_id\"");
-    expect(select).toContain("Aucun poste (cible distante)");
+    expect(select).toContain("Aucun appareil précis");
     expect(select).toContain('<option value="ws" selected>Atelier</option>');
     expect(select).not.toContain("uuid");
     const unknown = machineFieldHtml([{ id: "ws", label: "Atelier" }], "gone");
@@ -119,7 +119,7 @@ describe("capability and machine fields", () => {
     expect(html).toContain('list="h-list"');
     expect(html).toContain('value="custom"');
     for (const harness of ["claude-code", "opencode", "codex"]) expect(html).toContain(`<option value="${harness}">`);
-    expect(html).toContain("Outil (harness)");
+    expect(html).toContain("Outil");
   });
 });
 
@@ -195,7 +195,7 @@ describe("buildRuntimeUpdate", () => {
     expect(buildRuntimeUpdate(reader(unchanged, coding), baseline)).toEqual({ ok: false, error: "aucune modification à enregistrer" });
   });
 
-  it("detaches the machine when « Aucun poste » is chosen and moves it otherwise", () => {
+  it("detaches the machine when « Aucun appareil » is chosen and moves it otherwise", () => {
     const detached = buildRuntimeUpdate(reader({ ...unchanged, machine_id: "" }, coding), baseline);
     expect(detached.ok && detached.value.update).toEqual({ detach_machine: true });
     const moved = buildRuntimeUpdate(reader({ ...unchanged, machine_id: "m-2" }, coding), baseline);
@@ -246,6 +246,14 @@ describe("buildBindingCreate", () => {
     runtime_id: "rt1",
   };
 
+  it("lit le profil choisi dans la liste ; « Autre profil » (Expert) prime", () => {
+    const fromList = buildBindingCreate(reader(base));
+    expect(fromList.ok && fromList.value.target_stable_key).toBe("review-helper");
+    const fromExpert = buildBindingCreate(reader({ ...base, target_stable_key_other: " autre " }));
+    expect(fromExpert.ok && fromExpert.value.target_stable_key).toBe("autre");
+    expect(buildBindingCreate(reader({ ...base, target_stable_key: "" })).ok).toBe(false);
+  });
+
   it("builds a user-level binding toward a registry runtime", () => {
     const result = buildBindingCreate(reader(base));
     expect(result.ok).toBe(true);
@@ -266,7 +274,7 @@ describe("buildBindingCreate", () => {
   it("requires a project for project levels", () => {
     expect(buildBindingCreate(reader({ ...base, level: "project_override", project_id: "" }))).toEqual({
       ok: false,
-      error: "project_override exige un ID de projet",
+      error: "choisissez le projet concerné (« Tous les projets » ne convient pas à ce niveau)",
       field: "project_id",
     });
   });
@@ -274,7 +282,7 @@ describe("buildBindingCreate", () => {
   it("requires an anchor when no registry id is given", () => {
     expect(buildBindingCreate(reader({ ...base, runtime_id: "" }))).toEqual({
       ok: false,
-      error: "choisissez un runtime enregistré, ou au moins un ancrage direct (poste, outil, fournisseur ou modèle)",
+      error: "choisissez un moteur IA enregistré, ou au moins un ancrage direct (appareil, outil, fournisseur ou modèle)",
       field: "runtime_id",
     });
   });

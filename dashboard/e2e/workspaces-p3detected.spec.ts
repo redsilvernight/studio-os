@@ -1,5 +1,5 @@
 /**
- * P3-detected — « Dépôts détectés non suivis » sur #/workspaces (Desktop).
+ * P3-detected — « Dépôts détectés non suivis » sur #/reglages/dossiers (Desktop).
  *
  * Web : la page reste une notice Desktop, sans pont ni section détectée.
  * Desktop : un `invoke` Tauri simulé joue le pont local (commandes
@@ -22,6 +22,8 @@ async function apiStub(role: string, repositoriesStatus: number) {
     const json = (status: number, body: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
+    // Studio interne : seul cas où un compte developer peut provisionner (can_provision).
+    if (url.endsWith("/api/v1/studios")) return json(200, [{ id: "00000000-0000-0000-0000-000000000001", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : role === "viewer" ? "viewer" : "member" }]);
     if (url.endsWith("/api/v1/auth/me")) {
       return json(200, { user_id: "00000000-0000-4000-8000-0000000000e2", display_name: "E2E", email: "e2e@example.test", role, machine_id: "m1" });
     }
@@ -112,7 +114,7 @@ async function installDesktop(page: Page): Promise<void> {
 async function login(page: Page, role: string, repositoriesStatus: number): Promise<string[]> {
   const { stub, calls } = await apiStub(role, repositoriesStatus);
   await page.route("**/api/**", stub);
-  await page.goto("/#/workspaces");
+  await page.goto("/#/reglages/dossiers");
   await expect(page.locator("#login-form")).toBeVisible({ timeout: 15_000 });
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
@@ -126,20 +128,20 @@ const bridgeCalls = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { __bridgeLog: string[] }).__bridgeLog);
 
 test.describe("workspaces P3-detected (web)", () => {
-  test("states this is a Desktop feature, with no detected section", async ({ page }) => {
+  test("offers the desktop app download, with no detected section", async ({ page }) => {
     const cspErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error" && CSP_RE.test(msg.text())) cspErrors.push(msg.text());
     });
     const { stub } = await apiStub("admin", 201);
     await page.route("**/api/**", stub);
-    await page.goto("/#/workspaces");
+    await page.goto("/#/reglages/dossiers");
     await expect(page.locator("#login-form")).toBeVisible({ timeout: 15_000 });
     await page.fill("#login-email", "e2e@example.test");
     await page.fill("#login-password", "e2e-secret");
     await page.locator("#login-form button[type=submit]").click();
     await expect(page.locator(".app-sidebar")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("workspaces-web")).toContainText("Studi'OS Desktop");
+    await expect(page.getByTestId("workspaces-web")).toContainText("Télécharger l'application");
     await expect(page.getByTestId("detected-repos")).toHaveCount(0);
     expect(cspErrors).toEqual([]);
   });

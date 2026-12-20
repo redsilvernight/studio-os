@@ -4,6 +4,10 @@ from studio_api.db.models.account_token import AccountTokenModel
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.ai_work import AIWorkLogModel
 from studio_api.db.models.base import Base
+from studio_api.db.models.break_glass import (
+    BreakGlassAuditModel,
+    BreakGlassRequestModel,
+)
 from studio_api.db.models.budget import BudgetPolicyModel, BudgetReservationModel
 from studio_api.db.models.build import BuildModel, GitHubIntegrationModel, ProducerJobModel
 from studio_api.db.models.claim import ResourceClaimModel
@@ -21,10 +25,16 @@ from studio_api.db.models.library import (
 )
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.machine_launch_grant import MachineLaunchGrantModel
+from studio_api.db.models.plan import PlanLimitModel, PlanModel, StudioPlanCounterModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.project_repository import ProjectRepositoryModel
 from studio_api.db.models.refresh_token import RefreshTokenModel
+from studio_api.db.models.retention import (
+    RetentionKind,
+    RetentionPurgeLogModel,
+    RetentionPurgeNoticeModel,
+)
 from studio_api.db.models.roadmap import (
     RoadmapModel,
     RoadmapPhaseModel,
@@ -34,8 +44,12 @@ from studio_api.db.models.roadmap import (
     RoadmapStepTaskLinkModel,
 )
 from studio_api.db.models.runtime import RuntimeBindingModel, RuntimeModel
+from studio_api.db.models.stripe_event import StripeEventModel
+from studio_api.db.models.studio import StudioMembershipModel, StudioModel
+from studio_api.db.models.studio_export import StudioExportModel
 from studio_api.db.models.task import TaskModel
 from studio_api.db.models.task_launch import TaskLaunchModel
+from studio_api.db.models.task_link import TaskLinkModel
 from studio_api.db.models.transfer import TransferModel
 from studio_api.db.models.usage import (
     UsageLedgerEntryModel,
@@ -50,16 +64,26 @@ __all__ = [
     "LaunchCredentialModel",
     "Base",
     "UserModel",
+    "BreakGlassRequestModel",
+    "BreakGlassAuditModel",
     "AccountTokenModel",
     "RefreshTokenModel",
     "MachineModel",
     "AgentModel",
     "ProjectModel",
+    "StudioModel",
+    "StudioMembershipModel",
+    "PlanModel",
+    "PlanLimitModel",
+    "StudioPlanCounterModel",
+    "StudioExportModel",
+    "StripeEventModel",
     "MachineLaunchGrantModel",
     "ProjectMembershipModel",
     "ProjectRepositoryModel",
     "TaskModel",
     "TaskLaunchModel",
+    "TaskLinkModel",
     "WorkSessionModel",
     "UsageLedgerEntryModel",
     "UsagePriceListModel",
@@ -92,4 +116,7 @@ __all__ = [
     "TransferModel",
     "IdempotencyKeyModel",
     "InfraMeasurementModel",
+    "RetentionKind",
+    "RetentionPurgeNoticeModel",
+    "RetentionPurgeLogModel",
 ]

@@ -16,11 +16,11 @@ from studio_contracts.agent_identity import (
     AgentIdentityResult,
     logical_harness,
 )
-from studio_contracts.auth import Agent, AgentCreate, Role
+from studio_contracts.auth import Agent, AgentCreate
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
-from studio_api.services.authz import Principal, ensure_can_write, forbidden
+from studio_api.services.authz import Principal, ensure_can_write, forbidden, is_studio_manager
 
 _METADATA_FIELDS = (
     "display_name",
@@ -68,6 +68,7 @@ async def resolve_identity(
     statement = (
         insert(AgentModel)
         .values(
+            studio_id=principal.studio_id,
             owner_user_id=principal.user.id,
             machine_id=principal.machine.id,
             display_name=model,
@@ -141,6 +142,7 @@ async def create_agent(
                 status.HTTP_409_CONFLICT, detail={"error_code": "duplicate_stable_key"}
             )
     agent = AgentModel(
+        studio_id=principal.studio_id,
         machine_id=principal.machine.id,
         display_name=agent_in.display_name,
         agent_kind=agent_in.agent_kind,
@@ -187,6 +189,7 @@ async def ensure_agent(
                 )
             return existing, False
     agent = AgentModel(
+        studio_id=principal.studio_id,
         machine_id=principal.machine.id,
         display_name=agent_in.display_name,
         agent_kind=agent_in.agent_kind,
@@ -336,13 +339,18 @@ async def supersede_identity(
         raise HTTPException(409, detail={"error_code": "invalid_identity_link"})
     legacy = await session.get(AgentModel, agent_id)
     canonical = await session.get(AgentModel, canonical_agent_id)
-    if legacy is None or canonical is None:
+    if (
+        legacy is None
+        or canonical is None
+        or legacy.studio_id != principal.studio_id
+        or canonical.studio_id != principal.studio_id
+    ):
         raise HTTPException(404, detail={"error_code": "not_found"})
     if canonical.owner_user_id is None or canonical.superseded_by_agent_id is not None:
         raise HTTPException(
             409, detail={"error_code": "invalid_identity_link", "field": "canonical_agent_id"}
         )
-    if principal.role != Role.ADMIN:
+    if not is_studio_manager(principal):
         legacy_owner = await _legacy_owner_user_id(session, legacy)
         if legacy_owner != principal.user.id or canonical.owner_user_id != principal.user.id:
             raise forbidden("agent", "supersede")

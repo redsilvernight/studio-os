@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform";
 import { webPlatform } from "../platform/web";
 import { parseRoute } from "../router";
@@ -8,12 +8,14 @@ import type { StudioClient } from "../api";
 import { clearToken, setToken } from "../auth";
 import { resetIdentityCache } from "../identityApi";
 import { fakeDesktop } from "../testSupport/fakeDesktop";
+import { useStudioRole } from "../testSupport/studioRole";
 import {
   canLinkDetected,
   detectedReasonLabel,
   detectedSectionHtml,
   pickWorkspaceFolder,
   renderWorkspaces,
+  repairActionsFor,
   toFolderOutcome,
   workspacesPageHtml,
   type PageState,
@@ -49,6 +51,8 @@ function pageState(over: Partial<PageState> = {}): PageState {
     ...over,
   };
 }
+
+beforeEach(() => useStudioRole("owner"));
 
 describe("P3 x P5 native folder pick", () => {
   it("maps a selection, cancel, unavailable and error to closed outcomes", () => {
@@ -104,13 +108,14 @@ describe("P3-detected section", () => {
     expect(html).not.toContain(DETECTED_ROOT);
   });
 
-  it("offers Lier to admin and developer, manual link without remote, nothing to viewer", () => {
+  it("offers Lier to a studio manager, manual link without remote, nothing to viewer", () => {
     const admin = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "admin" }), null);
     expect(admin).toContain("Lier à un projet");
     const developer = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "developer" }), null);
     expect(developer).toContain("Lier à un projet");
     const remoteLess = detectedSectionHtml(pageState({ detected: [{ ...entry, remotes: [] }], projects: [PROJECT], selectedProject: PROJECT.id, role: "developer" }), null);
     expect(remoteLess).toContain("Lier manuellement");
+    useStudioRole("viewer");
     const viewer = detectedSectionHtml(pageState({ detected: [entry], projects: [PROJECT], selectedProject: PROJECT.id, role: "viewer" }), null);
     expect(viewer).not.toContain("data-detected-link");
     expect(viewer).toContain("Demander l'accès");
@@ -121,12 +126,12 @@ describe("P3-detected section", () => {
     expect(detectedSectionHtml(pageState({ role: null }), null)).toContain("Connectez-vous");
   });
 
-  it("gates the gesture on admin/developer roles only", () => {
-    expect(canLinkDetected("admin")).toBe(true);
+  it("gates the gesture like the API: studio owner/admin, whatever the account role", () => {
     expect(canLinkDetected("developer")).toBe(true);
-    expect(canLinkDetected("viewer")).toBe(false);
-    expect(canLinkDetected("agent")).toBe(false);
     expect(canLinkDetected(null)).toBe(false);
+    useStudioRole("member");
+    expect(canLinkDetected("admin")).toBe(false);
+    expect(canLinkDetected("developer")).toBe(false);
   });
 
   it("labels known detection reasons in French", () => {
@@ -151,7 +156,7 @@ describe("P3-detected link journey", () => {
       ...base,
       request: vi.fn(async (command: string, payload: Record<string, unknown>) => {
         bridge.push(command);
-        if (command === "identity.get_view") return answer({ profile: PROFILE, machine: { machine_name: "poste-e2e" } });
+        if (command === "identity.get_view") return answer({ profile: PROFILE, machine: { machine_name: "appareil-e2e" } });
         if (command === "workspace.list") {
           return answer({
             items: saved.map((entry) => ({ workspace_id: entry.workspace_id, health: "valid", action: "none", config: entry.config })),
@@ -207,6 +212,7 @@ describe("P3-detected link journey", () => {
   });
 
   it("a viewer never sees the link action, only the access request help", async () => {
+    useStudioRole("viewer");
     const h = harness("viewer");
     const root = document.createElement("div");
     await renderWorkspaces(root, h.platform, { client: h.client, authed: true });
@@ -228,26 +234,26 @@ describe("P3-detected link journey", () => {
   });
 });
 
-describe("Espaces de travail navigation", () => {
-  it("routes #/workspaces", () => {
-    expect(parseRoute("#/workspaces")).toEqual({ name: "workspaces" });
-    expect(parseRoute("#/workspaces/x").name).toBe("notFound");
+describe("Dossiers du projet navigation", () => {
+  it("routes #/reglages/dossiers", () => {
+    expect(parseRoute("#/reglages/dossiers")).toEqual({ name: "workspaces" });
+    expect(parseRoute("#/reglages/dossiers/x").name).toBe("notFound");
   });
 
-  it("is visible on web and desktop: one Administration entry", () => {
+  it("keeps legacy pages reachable with the closest Studio entry active", () => {
     const web = shellNavGroups({ name: "dashboard" }).flatMap((g) => g.items.map((i) => i.href));
-    expect(web).toContain("#/workspaces");
-    expect(shellHtml({ name: "dashboard" }, true)).toContain("Espaces de travail");
+    expect(web).toContain("#/reglages");
+    expect(shellHtml({ name: "dashboard" }, true)).toContain("Réglages");
     const desktop = shellNavGroups({ name: "workspaces" }, true).flatMap((g) => g.items);
-    expect(desktop.filter((i) => i.href === "#/workspaces" && i.active)).toHaveLength(1);
-    expect(shellHtml({ name: "dashboard" }, true, true)).toContain("Espaces de travail");
+    expect(desktop.filter((i) => i.href === "#/reglages" && i.active)).toHaveLength(1);
+    expect(shellHtml({ name: "dashboard" }, true, true)).toContain("Réglages");
   });
 
-  it("titles the page Espaces de travail with a folded technical block", () => {
-    expect(workspacesPageHtml("desktop", null)).toContain("Espaces de travail");
-    expect(workspacesPageHtml("desktop", null)).toContain("Administration / Espaces de travail");
-    expect(workspacesPageHtml("desktop", null)).toContain("Détails techniques");
-    expect(workspacesPageHtml("web", null)).toContain("Studi'OS Desktop");
+  it("titles the page Dossiers du projet with a folded technical block", () => {
+    expect(workspacesPageHtml("desktop", null)).toContain("Dossiers du projet");
+    expect(workspacesPageHtml("desktop", null)).toContain('aria-label="Réglages"');
+    expect(workspacesPageHtml("desktop", null)).not.toContain("Détails techniques");
+    expect(workspacesPageHtml("web", null)).toContain("Télécharger l'application");
   });
 
   it("mounts the per-folder setup (memory, environment, harness) when configuring a folder", async () => {
@@ -294,5 +300,60 @@ describe("Espaces de travail navigation", () => {
     expect(root.querySelector('[data-testid="folder-setup-memory"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="folder-setup-environment"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="folder-setup-harness"]')).not.toBeNull();
+  });
+});
+
+describe("R7 fiche 17 : réparations sans impasse", () => {
+  it("offers a real repair for every non-ready state and nothing when ready", () => {
+    expect(repairActionsFor("valid", false)).toEqual([]);
+    for (const health of ["moved", "inaccessible", "config_invalid", "project_unavailable", "config_missing"] as const) {
+      expect(repairActionsFor(health, false).length, health).toBeGreaterThan(0);
+    }
+    expect(repairActionsFor("moved", true)[0]).toBe("confirm_candidate");
+    expect(repairActionsFor("moved", false)).not.toContain("confirm_candidate");
+    expect(repairActionsFor("project_unavailable", false)).toEqual(["detach"]);
+  });
+
+  it("dissocie après confirmation sans rien supprimer, et la liste se met à jour", async () => {
+    const ws = "11111111-1111-4111-8111-111111111111";
+    const at = "2026-09-22T10:00:00Z";
+    const config = {
+      schema_version: 1,
+      workspace_id: ws,
+      profile: { profile_id: "main", server_origin: "https://studio.example" },
+      project_id: PROJECT.id,
+      project_slug: "mon-jeu",
+      roots: { workspace_root: "C:\Work\game", repo_roots: [] },
+      features: {},
+      created_at: at,
+      updated_at: at,
+    };
+    let attached = true;
+    const calls: string[] = [];
+    const base = fakeDesktop({
+      request: (async (command: string) => {
+        calls.push(command);
+        if (command === "workspace.list") {
+          return { ok: true, response: { payload: { items: attached ? [{ workspace_id: ws, health: "project_unavailable", action: "detach_workspace", config }] : [] } } };
+        }
+        if (command === "workspace.detach") { attached = false; return { ok: true, response: { payload: { workspace_id: ws } } }; }
+        return { ok: false, error: { code: "not_supported" } };
+      }) as never,
+    });
+    const ctx = { authed: true, client: { GET: async () => ({ response: { ok: true }, data: [PROJECT] }) } } as never;
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderWorkspaces(root, base, ctx);
+    expect(root.textContent).not.toContain("Ouvrir le projet");
+    expect(root.querySelector("[data-workspace-move]")).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-workspace-repair="detach"]')!.click();
+    await flush();
+    expect(document.querySelector("[data-ds-confirm-message]")?.textContent).toContain("ne supprime rien");
+    document.querySelector<HTMLButtonElement>('[data-ds-confirm="ok"]')!.click();
+    await flush(80);
+    expect(calls).toContain("workspace.detach");
+    expect(root.textContent).toContain("Rien n'a été supprimé");
+    expect(root.querySelector("[data-workspace-repair]")).toBeNull();
+    root.remove();
   });
 });

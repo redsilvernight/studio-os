@@ -6,14 +6,17 @@ from datetime import UTC, datetime
 import bcrypt
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from studio_api.db.models.account_token import AccountTokenModel
 from studio_api.db.models.machine import MachineModel
+from studio_api.db.models.studio import INTERNAL_STUDIO_ID, StudioMembershipModel, StudioRole
 from studio_api.db.models.user import UserModel
 from studio_api.security import generate_machine_token, hash_token
 from studio_api.security_log import security_event
+from studio_api.services import entitlements as entitlements_service
 from studio_api.services import event_stream
 
 
@@ -30,10 +33,25 @@ async def get_user_by_email(session: AsyncSession, email: str) -> UserModel | No
     return result.scalar_one_or_none()
 
 
-async def list_users(session: AsyncSession, query: str | None, limit: int) -> list[UserModel]:
+async def list_users(
+    session: AsyncSession,
+    query: str | None,
+    limit: int,
+    studio_id: uuid.UUID | None = None,
+    offset: int = 0,
+) -> tuple[list[UserModel], int]:
     """Case-insensitive substring match on display name or email; `%` and `_`
-    in `query` are literal."""
+    in `query` are literal. `studio_id` bounds the list to that studio's members.
+    Returns the requested page and the total number of matching accounts."""
     stmt = select(UserModel)
+    if studio_id is not None:
+        stmt = stmt.where(
+            UserModel.id.in_(
+                select(StudioMembershipModel.user_id).where(
+                    StudioMembershipModel.studio_id == studio_id
+                )
+            )
+        )
     needle = (query or "").strip()
     if needle:
         pattern = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -41,10 +59,13 @@ async def list_users(session: AsyncSession, query: str | None, limit: int) -> li
             UserModel.display_name.ilike(pattern, escape="\\")
             | UserModel.email.ilike(pattern, escape="\\")
         )
+    total = await session.scalar(select(func.count()).select_from(stmt.subquery()))
     result = await session.execute(
-        stmt.order_by(UserModel.display_name, UserModel.email).limit(limit)
+        stmt.order_by(UserModel.display_name, UserModel.email, UserModel.id)
+        .offset(offset)
+        .limit(limit)
     )
-    return list(result.scalars().all())
+    return list(result.scalars().all()), int(total or 0)
 
 
 async def users_by_id(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, UserModel]:
@@ -75,12 +96,24 @@ async def list_machines(
 
 
 async def list_active_machines(
-    session: AsyncSession, owner_user_id: uuid.UUID | None = None
+    session: AsyncSession,
+    owner_user_id: uuid.UUID | None = None,
+    studio_id: uuid.UUID | None = None,
 ) -> list[MachineModel]:
-    """`owner_user_id=None` lists every owner's machines (admin only)."""
+    """`owner_user_id=None` lists every owner's machines (instance operator
+    only); `studio_id` bounds that list to owners who are members of the studio
+    (a studio manager never sees another studio's machines)."""
     stmt = select(MachineModel).where(MachineModel.credential_revoked_at.is_(None))
     if owner_user_id is not None:
         stmt = stmt.where(MachineModel.owner_user_id == owner_user_id)
+    if studio_id is not None:
+        stmt = stmt.where(
+            MachineModel.owner_user_id.in_(
+                select(StudioMembershipModel.user_id).where(
+                    StudioMembershipModel.studio_id == studio_id
+                )
+            )
+        )
     result = await session.execute(stmt.order_by(MachineModel.created_at))
     return list(result.scalars().all())
 
@@ -107,26 +140,70 @@ async def bootstrap_admin(session: AsyncSession, display_name: str, email: str) 
     existing = await session.execute(select(UserModel).where(UserModel.role == "admin"))
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "an admin user already exists")
-    return await create_user(session, display_name, email, role="admin")
+    return await create_user(session, display_name, email, role="admin", operator=True)
 
 
-async def create_user(session: AsyncSession, display_name: str, email: str, role: str) -> UserModel:
+async def create_user(
+    session: AsyncSession,
+    display_name: str,
+    email: str,
+    role: str,
+    *,
+    operator: bool = False,
+) -> UserModel:
     if await get_user_by_email(session, email) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "email already registered")
     user = UserModel(
         display_name=display_name,
         email=normalize_email(email),
         role=role,
+        is_operator=operator,
         email_verified_at=datetime.now(UTC),
     )
     session.add(user)
     try:
+        await session.flush()
+        await join_internal_studio(session, user)
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "email already registered") from exc
     await session.refresh(user)
     return user
+
+
+async def join_internal_studio(session: AsyncSession, user: UserModel) -> None:
+    """Every account belongs to a studio, or its Principal cannot be loaded.
+    Until studios are created at sign-up, a new account joins the internal one
+    with the 0046 backfill's rule: `owner` for a global admin, `member`
+    otherwise. Idempotent; the caller commits."""
+    # Single membership write path: the studio's member ceiling is applied
+    # before the insert, by the entitlements module only. Checked before the
+    # idempotence guard: a caller that reaches this path is provisioning a new
+    # account, never a no-op re-join, so a full studio refuses even when a
+    # test harness happens to have pre-created the membership row.
+    await entitlements_service.enforce_capacity(
+        session, INTERNAL_STUDIO_ID, entitlements_service.MEMBERS, 1
+    )
+    if (
+        await session.scalar(
+            select(StudioMembershipModel.studio_id).where(
+                StudioMembershipModel.studio_id == INTERNAL_STUDIO_ID,
+                StudioMembershipModel.user_id == user.id,
+            )
+        )
+        is not None
+    ):
+        return
+    await session.execute(
+        pg_insert(StudioMembershipModel)
+        .values(
+            studio_id=INTERNAL_STUDIO_ID,
+            user_id=user.id,
+            role=StudioRole.OWNER.value if user.role == "admin" else StudioRole.MEMBER.value,
+        )
+        .on_conflict_do_nothing()
+    )
 
 
 async def check_workstation(
@@ -172,12 +249,19 @@ async def create_machine(
     owner_user_id: uuid.UUID,
     display_name: str,
     workstation_id: uuid.UUID | None = None,
+    studio_id: uuid.UUID | None = None,
 ) -> tuple[MachineModel, str]:
     owner = await session.get(UserModel, owner_user_id)
     if owner is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "owner user not found")
     if workstation_id is not None:
         await check_workstation(session, owner_user_id, workstation_id)
+    if studio_id is not None:
+        # HTTP registration only: the ceiling is read from plan_limits by the
+        # entitlements module before any credential is generated.
+        await entitlements_service.enforce_capacity(
+            session, studio_id, entitlements_service.MACHINES, 1
+        )
     token = generate_machine_token()
     machine = MachineModel(
         owner_user_id=owner_user_id,
@@ -374,6 +458,14 @@ async def disable_user(session: AsyncSession, email: str) -> UserModel:
 
 async def enable_user(session: AsyncSession, email: str) -> UserModel:
     return await enable_account(session, await _require_user(session, email))
+
+
+async def set_operator(session: AsyncSession, email: str, operator: bool) -> UserModel:
+    """Grant or withdraw the instance-operator flag (never gives content access)."""
+    user = await _require_user(session, email)
+    user.is_operator = operator
+    await session.flush()
+    return user
 
 
 _DUMMY_PASSWORD_HASH = hash_password("studio-os-dummy-password")

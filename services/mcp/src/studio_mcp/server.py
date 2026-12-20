@@ -35,6 +35,7 @@ from studio_mcp.tools.decisions import (
     studio_accept_decision,
     studio_add_decision,
     studio_get_decisions,
+    studio_refuse_decision,
     studio_supersede_decision,
 )
 from studio_mcp.tools.discovery import studio_discover_capabilities
@@ -66,6 +67,7 @@ from studio_mcp.tools.tasks import (
     studio_create_task,
     studio_get_active_tasks,
     studio_get_task,
+    studio_link_tasks,
     studio_update_task,
 )
 from studio_mcp.tools.teammates import studio_get_teammate_activity
@@ -169,6 +171,17 @@ def create_server() -> MCPServer:
         ),
     )
     server.add_tool(
+        studio_link_tasks,
+        name="studio_link_tasks",
+        description=(
+            "Link two tasks of one project (never blocking). kind='follows': task_id "
+            "is a suggested follow-up of to_task_id (cycle: dependency_cycle); "
+            "kind='related': undirected. remove=true deletes the link; repeat `kind`, "
+            "and for `follows`, `task_id` is the follow-up. Idempotent. "
+            "Requires a writer role."
+        ),
+    )
+    server.add_tool(
         studio_get_task_launch,
         name="studio_get_task_launch",
         description=(
@@ -259,6 +272,15 @@ def create_server() -> MCPServer:
             "Accept a proposed Decision (proposed -> accepted). Admin role only. Not a "
             "creation: no idempotency_key — retrying an already-accepted decision fails "
             "with invalid_decision_transition."
+        ),
+    )
+    server.add_tool(
+        studio_refuse_decision,
+        name="studio_refuse_decision",
+        description=(
+            "Refuse a proposed Decision (proposed -> refused, terminal). Admin role only. "
+            "Not a creation: no idempotency_key — retrying an already-refused decision "
+            "fails with invalid_decision_transition."
         ),
     )
     server.add_tool(
@@ -555,8 +577,11 @@ def create_server() -> MCPServer:
         name="studio_get_roadmap",
         description=(
             "Read a project's roadmap synthesis and current position: roadmap "
-            "summaries (id, title, status, progress, current step) and, for the active "
-            "roadmap, the current step plus the next available steps — read-only. Required "
+            "summaries (id, title, status, progress, current step) and, for the newest active "
+            "roadmap, the current step plus the next available steps; with several active "
+            "roadmaps, also active_count and up to two other_active (reduced to roadmap_id, "
+            "title and current_step_key under a tight budget, never removed, even if that "
+            "exceeds a max_chars below about 1000) — read-only. Required "
             "project_id (UUID string); optional status filter, limit (1..100, default 20) and "
             "max_chars bounding the whole serialized response (trimmed units counted in "
             "trimmed_for_budget). A project with no roadmap returns an empty list "

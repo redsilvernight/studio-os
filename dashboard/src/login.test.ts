@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { UI_MODE_STORAGE_KEY } from "./uiMode";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToken, clearToken } from "./auth";
 import { LOGIN_MESSAGES, renderLogin } from "./login";
@@ -64,9 +65,10 @@ describe("login", () => {
     await flush();
     const error = root.querySelector<HTMLElement>("#login-error")!;
     expect(error.hidden).toBe(false);
-    expect(error.textContent).toContain("Serveur injoignable");
+    expect(error.textContent).toBe(LOGIN_MESSAGES.unreachableWeb);
     const button = root.querySelector<HTMLButtonElement>("#login-form button[type=submit]")!;
     expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
     expect(getToken()).toBeNull();
   });
 
@@ -84,6 +86,34 @@ describe("login", () => {
     expect(root.querySelector("#login-error")?.textContent).toBe(message);
   });
 
+  it("empty or invalid fields: every error linked to its field, no request", () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const root = mount();
+    root.querySelector("#login-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    for (const name of ["email", "password"]) {
+      const input = root.querySelector(`input[name="${name}"]`)!;
+      expect(input.getAttribute("aria-describedby")).toBe(`account-${name}-error`);
+      expect(root.querySelector(`#account-${name}-error`)?.textContent).toBeTruthy();
+    }
+    expect(document.activeElement?.id).toBe("login-email");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refused credentials mark both fields, the next submit clears the marks", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    const root = mount({ onAccountAction: vi.fn() });
+    submit(root);
+    await flush();
+    const inputs = [...root.querySelectorAll("#login-form input")];
+    expect(inputs.map((i) => i.getAttribute("aria-describedby"))).toEqual(["login-error-text", "login-error-text"]);
+    expect(root.querySelector("#login-error-text")?.textContent).toBe(LOGIN_MESSAGES.invalid);
+    expect(document.activeElement?.id).toBe("login-email");
+    submit(root);
+    expect(inputs.some((i) => i.hasAttribute("aria-invalid"))).toBe(false);
+    await flush();
+  });
+
   it("offers account creation and recovery only when wired", () => {
     expect(mount().querySelector("[data-testid=login-account-links]")).toBeNull();
     const onAccountAction = vi.fn();
@@ -96,6 +126,16 @@ describe("login", () => {
   it("shows the reason the user came back (expired session)", () => {
     const root = mount({ notice: "Votre session a expiré." });
     expect(root.querySelector("[data-testid=login-notice]")?.textContent).toBe("Votre session a expiré.");
+  });
+
+  it("renders « Session terminée » as a centred card with a real way back", async () => {
+    const root = mount({ notice: "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.", sessionEnded: true });
+    expect(root.querySelector("[data-testid=login-session-ended]")?.textContent).toContain("Votre travail en attente est conservé.");
+    await flush();
+    expect(root.querySelector("[data-testid=login-session-ended]")?.textContent).toContain("Session terminée");
+    expect(root.querySelector(".ds-statecard-dot")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>("#login-reconnect")!.click();
+    expect(document.activeElement).toBe(root.querySelector("#login-email"));
   });
 });
 
@@ -121,5 +161,23 @@ describe("login (Desktop)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(root.querySelector("#login-error")?.textContent).toContain("Serveur injoignable");
     expect(getToken()).toBeNull();
+  });
+});
+
+describe("code d'appareil (mode Expert)", () => {
+  afterEach(() => localStorage.clear());
+
+  it("is absent in Simple mode, and never names a machine token", () => {
+    const root = document.createElement("div");
+    renderLogin(root, () => {});
+    expect(root.querySelector("#login-device-toggle")).toBeNull();
+    expect(root.textContent).not.toMatch(/jeton/i);
+  });
+
+  it("is offered under the form in Expert mode", () => {
+    localStorage.setItem(UI_MODE_STORAGE_KEY, "expert");
+    const root = document.createElement("div");
+    renderLogin(root, () => {});
+    expect(root.querySelector("#login-device-toggle")).not.toBeNull();
   });
 });

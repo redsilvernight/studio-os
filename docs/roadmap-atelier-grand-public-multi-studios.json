@@ -1,0 +1,945 @@
+{
+  "format": "studio.roadmap/v1",
+  "title": "Atelier grand public : interface, studios multi-clients, freemium et langage",
+  "objective": "Rendre Studi'OS utilisable par le grand public : refonte « Atelier » (DA, design system, 9 entrées, lexique, modes Simple et Expert) ET ouverture multi-studios (inscription, création de studio, rôles de studio, console opérateur séparée, freemium Stripe) avec données client confidentielles.",
+  "context": "Source : docs/StudiOS_Refonte_Grand_Public_Atelier.pdf (audit des 40 écrans en session réelle et par lecture du code, DA, design system, 33 fiches d'écran avec GATE). Les numéros de fiche cités renvoient à ce document. Aucun changement d'API requis pour l'essentiel ; les capacités nouvelles sont soumises à décision en R0. R3, R4, R5 et R6 sont indépendantes entre elles après R2. Recouvrement à arbitrer avec la roadmap active « Suivi automatique des projets par le dépôt Git » (assistant de premier lancement). Étendue le 2026-11-18 par docs/AUDIT_GRAND_PUBLIC_FREEMIUM.md et DEC-0382 à DEC-0387 (double rôle studio/opérateur, Stripe, confidentialité, freemium indexé sur le coût d'infrastructure, multi-studios, seuils provisoires). La phase M (mesure) démarre en premier et sert de dogfood au produit.",
+  "metadata": {},
+  "phases": [
+    {
+      "key": "M",
+      "title": "Mesure et dogfood",
+      "objective": "Mesurer le vrai coût d'infrastructure dès le début, avec les outils qui deviendront l'écran Usage et la console opérateur.",
+      "steps": [
+        {
+          "key": "M-instrumentation",
+          "title": "Instrumentation des coûts",
+          "objective": "Mesurer en continu, sur l'instance interne : octets MinIO par projet, volume PostgreSQL par table (événements, timeline, usage, vault), mémoire et nombre de connexions SSE, volume de sauvegarde.",
+          "context": "Dogfood : la mesure est écrite comme la future fonction produit, pas comme un script jetable.",
+          "instructions": null,
+          "acceptance_criteria": [
+            "Endpoint interne et métriques exposés sans contenu client (agrégats seulement)",
+            "Chaque mesure est horodatée et conservée au moins 90 jours",
+            "Aucune donnée de contenu dans les métriques (revue confidentialité DEC-0384)",
+            "Les mêmes mesures serviront de source aux écrans Usage (S3) et à la console opérateur (S3b)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [],
+          "tasks": []
+        },
+        {
+          "key": "M-couts",
+          "title": "Fiche de coûts d'hébergement",
+          "objective": "Établir le coût mensuel réel : disque, sauvegarde, bande passante et RAM chez OVH, et le coût par Gio et par studio actif.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Spécifications du VPS et tarifs OVH consignés dans le vault du projet",
+            "Coût par Gio de stockage et de sauvegarde calculé",
+            "Taille moyenne d'un studio actif calculée sur l'instance interne"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [],
+          "tasks": []
+        },
+        {
+          "key": "M-seuils",
+          "title": "Recalibrage des seuils gratuit/Pro",
+          "objective": "Confirmer ou réviser DEC-0387 d'après deux semaines de mesures.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Seuils révisés ou confirmés avec les chiffres à l'appui",
+            "Règle de capacité vérifiée (gratuit garanti sous 30 % du disque libre)",
+            "DEC-0387 acceptée ou remplacée"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "M-instrumentation",
+            "M-couts"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R0",
+      "title": "Cadrage et gel du périmètre",
+      "objective": "Décider, rendre la matrice de migration exécutable et mesurer le point de départ.",
+      "steps": [
+        {
+          "key": "R0-decisions",
+          "title": "Décisions de cadrage",
+          "objective": "Six décisions enregistrées : direction artistique, lexique, thème sombre, adresses, capacités nouvelles, articulation avec la roadmap active.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Direction artistique « Atelier » acceptée ou amendée (couleurs, police Figtree, IA en Lagon)",
+            "Lexique Avant → Après accepté ou amendé",
+            "Thème sombre, nouvelles adresses et capacités nouvelles tranchés",
+            "Articulation avec l'étape d'assistant de la roadmap Git décidée",
+            "Document PDF référencé dans le vault du projet",
+            "Décisions DEC-0382 à DEC-0387 acceptées ou amendées (rôles, Stripe, confidentialité, freemium, multi-studios, seuils)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [],
+          "tasks": []
+        },
+        {
+          "key": "R0-matrice",
+          "title": "Matrice de migration exécutable",
+          "objective": "Chaque route, action et appel d'API actuels listés dans les fiches deviennent un test.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Le test passe sur l'application actuelle",
+            "Le test échoue si une fonction listée n'a plus de point d'entrée",
+            "Test branché dans la CI"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-decisions"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R0-mesure",
+          "title": "Mesure de départ",
+          "objective": "Cinq personnes non développeuses réalisent 6 parcours de référence.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Taux de réussite et temps consignés pour les 6 parcours",
+            "Les trois défauts « à confirmer » de l'audit sont tranchés à l'exécution (renommage d'appareil, erreur de téléchargement, faux onglets Comptes)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-decisions"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R0-maquettes",
+          "title": "Maquettes à reprendre et à créer",
+          "objective": "Retravailler les maquettes du PDF pour le multi-studios et le freemium ; produire les écrans manquants, en clair et en sombre, modes Simple et Expert.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Écrans révisés : coque avec sélecteur de studio, inscription et CGU, Premiers pas (création de studio), Réglages (membres et rôles de studio), Appareils (plafond), Fichiers (quota), Aide",
+            "Écrans nouveaux : choix et création de studio, invitations (envoi, acceptation), Abonnement et Usage, état « limite du plan atteinte », studio suspendu, journal d'accès et break-glass côté client, export et suppression de studio",
+            "Console opérateur : maquettes complètes (tableau de bord, studios, usage, facturation, demandes break-glass)",
+            "Chaque maquette montre ses états vide, chargement, erreur et limite ; validée par vous avant R1-composants",
+            "Fiches du PDF mises à jour ou remplacées par une annexe versionnée dans le vault"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-decisions"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R1",
+      "title": "Fondations « Atelier »",
+      "objective": "Une seule couche de tokens et de composants, en clair et en sombre.",
+      "steps": [
+        {
+          "key": "R1-tokens",
+          "title": "Tokens et polices",
+          "objective": "Revaloriser ds/tokens.css, ajouter le jeu sombre, auto-héberger Figtree et JetBrains Mono.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Contrastes AA mesurés en clair et en sombre",
+            "CSP inchangée, polices servies localement",
+            "Budget de bundle respecté (npm run check:bundle)",
+            "Choix du thème dans l'interface, suivi du système par défaut"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-decisions"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R1-composants",
+          "title": "Composants manquants",
+          "objective": "Sélecteur d'entité, texte mis en forme (Markdown sûr), avatar humain/agent, notification persistante, pagination, bascule segmentée, état vide illustré, styles ds-form-*, icônes Lucide.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Chaque composant présent sur #/design-system dans tous ses états, clair et sombre",
+            "Zéro violation axe sur la page de démonstration",
+            "Rendu Markdown sans HTML, testé contre l'injection",
+            "Captures de référence par composant en CI"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R1-tokens",
+            "R0-maquettes"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R1-dette",
+          "title": "Une seule couche de style",
+          "objective": "Retirer les alias de styles.css, fusionner les doublons, remplacer les window.confirm, ramener les valeurs en dur aux tokens.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Aucune couleur, taille ni z-index en dur dans views/*.css (contrôle automatique)",
+            "Plus aucun window.confirm dans dashboard/src/views",
+            "Suites unitaires et e2e existantes vertes"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R1-tokens"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R1-formats",
+          "title": "Temps, nombres et libellés",
+          "objective": "Fonctions uniques pour dates locales et relatives, durées, montants, volumes, pluriels ; libellés dans un fichier unique.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Plus aucun « (s) », heure UTC ni durée en secondes dans les vues",
+            "Tests unitaires des formats",
+            "Tous les libellés d'interface viennent du fichier unique"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R1-tokens"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "S",
+      "title": "Socle commercial et multi-studios",
+      "objective": "Studios, rôles de studio, invitations, plans, console opérateur, Stripe, exploitation publique.",
+      "steps": [
+        {
+          "key": "S0-isolation",
+          "title": "Isolation par projet vérifiée",
+          "objective": "Confirmer que l'isolation par projet (lot A0, DEC-0103/0123) est fusionnée dans dev et couvre toutes les surfaces.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "A0 fusionné dans dev, tests d'isolation verts",
+            "Liste des routes, flux SSE et outils MCP sans garde de projet : vide"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [],
+          "tasks": []
+        },
+        {
+          "key": "S1-tenant",
+          "title": "Tenant Studio",
+          "objective": "Tables studios et studio_memberships (N-N), studio_id sur projets et sur toute ressource partagée, rôles de studio, drapeau opérateur, authz réécrit, migration d'un studio interne.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Un compte peut appartenir à plusieurs studios avec un rôle par studio (DEC-0386)",
+            "Aucune ressource lisible hors de son studio (décisions, vault, Library, runtimes, agents, transferts)",
+            "Migration réversible validée sur une copie de la base réelle (migration-reviewer)",
+            "API_CONTRACT_VERSION=3 avec client N-1 conservé (contract-guardian)",
+            "Test d'isolation croisée entre deux studios en CI : routes, MCP, SSE, MinIO, recherche vault"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S0-isolation",
+            "R0-decisions"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S2-cycle-de-vie",
+          "title": "Cycle de vie des studios",
+          "objective": "Création de studio à l'inscription, invitations par e-mail, retrait de membre, transfert de propriété, suppression et export d'un studio.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Inscription → studio → premier projet sans intervention d'un opérateur",
+            "Invitation par jeton expirant, acceptée une seule fois",
+            "Suppression réelle d'un studio : base, MinIO, puis sauvegardes après la rétention annoncée",
+            "Export complet d'un studio disponible pour son owner"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S1-tenant"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S3-droits-plans",
+          "title": "Plans et droits",
+          "objective": "Point unique d'application des limites, compteurs par studio, erreur plan_limit_reached, dépassement en lecture seule, purge de rétention annoncée.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Chaque limite de DEC-0387 est appliquée depuis un seul module",
+            "Aucune limite ne bloque la lecture ni l'export",
+            "Compteurs alimentés par les mesures de M-instrumentation"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S1-tenant",
+            "M-seuils"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S3b-console-operateur",
+          "title": "Console opérateur",
+          "objective": "Application séparée (autre origine, autre jeton, MFA) : agrégats d'usage, santé, facturation, suspension de studio, break-glass journalisé.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Aucune lecture de contenu client depuis la console",
+            "Break-glass : demande motivée, accord du owner, durée limitée, journal visible du client",
+            "Liste d'opérateurs en configuration serveur, MFA obligatoire",
+            "Les mesures de la phase M y sont affichées (dogfood)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S1-tenant",
+            "M-instrumentation"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S4-stripe",
+          "title": "Facturation Stripe",
+          "objective": "Checkout et portail hébergés, webhooks signés et idempotents, essai, impayé, rétrogradation après délai de grâce.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Aucune donnée de carte ni clé Stripe dans le dépôt ou les journaux",
+            "Statut d'abonnement mis à jour uniquement par webhook signé, rejeu sans effet",
+            "Impayé : rétrogradation après délai de grâce, jamais de suppression de données",
+            "TVA UE tranchée (Stripe Tax) avec l'entreprise"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S3-droits-plans"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S5-exploitation",
+          "title": "Exploitation publique",
+          "objective": "Anti-abus à l'inscription, chiffrement au repos, sauvegardes et restauration par studio, CGU, confidentialité, RGPD, sous-traitants.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Chiffrement au repos de PostgreSQL, MinIO et des sauvegardes vérifié",
+            "Restauration d'un seul studio testée",
+            "CGU, politique de confidentialité et liste des sous-traitants publiées",
+            "Limites d'inscription par IP et domaine en place"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S2-cycle-de-vie"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "S6-gate",
+          "title": "Gate de lancement",
+          "objective": "Bêta fermée puis ouverture des inscriptions, en étendant le gate C4.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Conditions du gate C4 satisfaites",
+            "Bêta fermée avec invités sans incident d'isolation",
+            "Décision explicite d'ouvrir PUBLIC_REGISTRATION_ENABLED"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "S4-stripe",
+            "S5-exploitation",
+            "R8-acces"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R2",
+      "title": "Coque, navigation et langage",
+      "objective": "9 entrées, rôles, modes Simple et Expert, recherche et commandes, redirections.",
+      "steps": [
+        {
+          "key": "R2-coque",
+          "title": "Barre latérale et rôles",
+          "objective": "Nouvelle barre (7 + 2 entrées), affichage selon le rôle, état de synchronisation véridique, rail et tiroir. Sélecteur de studio, rôle affiché par studio, entrée Abonnement.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Un compte non administrateur ne voit aucune entrée qu'il ne peut pas utiliser",
+            "Aucun chevauchement de la barre de 360 à 1920 px",
+            "L'état « connecté » teste réellement le serveur",
+            "GATE de la fiche 13",
+            "Un compte multi-studios change de studio sans recharger et ne voit que les données du studio actif"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R1-composants",
+            "R1-dette",
+            "S1-tenant"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R2-modes",
+          "title": "Modes Simple et Expert",
+          "objective": "Bascule dans Réglages et dans la recherche ; blocs « Détails techniques » ; remplace « Navigation complète ».",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "En mode Simple, aucun UUID ni terme de la colonne « Aujourd'hui » du lexique (test automatique)",
+            "Le mode Expert n'enlève ni ne déplace aucun élément du mode Simple"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R1-formats",
+            "R2-coque"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R2-adresses",
+          "title": "Routes et redirections",
+          "objective": "Nouvelles adresses, redirection de chaque ancienne, fil d'Ariane.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "La matrice R0 passe",
+            "Les liens des e-mails et les anciennes adresses aboutissent",
+            "router.test.ts couvre chaque redirection"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-matrice",
+            "R2-coque"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R2-recherche",
+          "title": "Recherche et commandes",
+          "objective": "Aller à (toutes pages et sections), faire (créer, envoyer, thème, mode), trouver par nom.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Les 6 parcours de R0 sont réalisables au clavier depuis Ctrl K",
+            "Piège de focus et lecture d'écran conservés"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-adresses"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R2-etats",
+          "title": "États système",
+          "objective": "Introuvable, mise à jour requise, session expirée, hors ligne, sans droit, en attente d'accès. Ajouter : limite du plan atteinte, studio suspendu, invitation en attente.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Aucun état sans action possible",
+            "L'écran de mise à jour requise propose de mettre à jour ou de recharger",
+            "GATE de la fiche 16"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-coque",
+            "S3-droits-plans"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R3",
+      "title": "Entrée et premiers pas",
+      "objective": "Arriver, se connecter et faire sa première action sans aide.",
+      "steps": [
+        {
+          "key": "R3-connexion",
+          "title": "Connexion et compte",
+          "objective": "Connexion, création, vérification, réinitialisation ; messages d'erreur distincts. Inscription avec CGU, création ou choix du studio, acceptation d'invitation.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE de la fiche 11",
+            "Le « jeton machine » n'apparaît plus hors mode Expert",
+            "Scan axe sans violation"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-etats",
+            "S2-cycle-de-vie"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R3-premiers-pas",
+          "title": "Premiers pas (Desktop)",
+          "objective": "4 étapes passables ; projet, dossier, mémoire et outils IA proposés ensuite en contexte. Création du studio comme première étape.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "L'application est explorable sans serveur et sans dossier",
+            "Chaque fonction des 9 étapes actuelles reste atteignable",
+            "Un état d'assistant persisté ancien est repris sans erreur",
+            "GATE de la fiche 12"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R3-connexion"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R3-aujourdhui",
+          "title": "Aujourd'hui",
+          "objective": "Phrase du jour, à reprendre, à valider, vos projets, état « premier jour ».",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE de la fiche 14",
+            "Dégradation partielle conservée si une source est indisponible"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R3-aide",
+          "title": "Aide",
+          "objective": "Découvrir Studi'OS, lexique avec correspondance technique, nouveautés, relance des premiers pas.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Chaque terme du lexique a une définition d'une phrase et son équivalent technique",
+            "Le panneau de découverte actuel (3 intentions) est conservé"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R4",
+      "title": "Projets et travail",
+      "objective": "Le cœur quotidien : projets, plan, tâches, activité, validation.",
+      "steps": [
+        {
+          "key": "R4-projets",
+          "title": "Projets et Résumé",
+          "objective": "Liste en cartes, création guidée, en-tête de projet, 5 onglets, Résumé.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 21 et 22",
+            "Les 10 onglets actuels restent atteignables (5 onglets + menu Expert)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes",
+            "R2-adresses"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R4-plan",
+          "title": "Plan (ex-Roadmap)",
+          "objective": "Frise des phases, étape en cours, cycle de vie complet, rejet avec motif, lancement de lot reformulé.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE de la fiche 23",
+            "Messages d'erreur de plan en français",
+            "Import, export JSON et export PDF conservés"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R4-projets"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R4-taches",
+          "title": "Tâches et fiche tâche",
+          "objective": "Liste et tableau, description mise en forme, « Confier à un agent », validation avec boutons.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 25 et 26",
+            "Un seul nom pour lancer un agent dans toute l'interface",
+            "Changement de statut au clavier inchangé (PATCH versionné)"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R4-projets"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R4-activite",
+          "title": "Activité",
+          "objective": "Fil unique (sessions de travail, événements, fichiers occupés), calendrier, heure locale.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE de la fiche 24",
+            "Une mise à jour en temps réel ne réinitialise ni filtre ni formulaire ouvert"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R4-projets"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R4-valider",
+          "title": "À valider, Équipe et Avancé",
+          "objective": "Boîte de réception unique, motif au refus, création de décision sans identifiant, onglet Équipe, menu Avancé.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 27, 28 et 29",
+            "Aucune saisie d'UUID dans les formulaires de décision et de fichier occupé"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R4-taches"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R5",
+      "title": "Équipe IA et connaissances",
+      "objective": "Voir ce que font les agents et ce que sait le studio.",
+      "steps": [
+        {
+          "key": "R5-agents",
+          "title": "Équipe IA, fiche agent, consommation",
+          "objective": "Cartes d'agents, états lisibles, comptes rendus structurés, consommation arrondie.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 41, 42 et 48",
+            "Plus aucun compte rendu brut « COMPLETION … » affiché en mode Simple"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes",
+            "R2-adresses"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R5-notes",
+          "title": "Notes et Carte (ex-Vault, Atlas)",
+          "objective": "Recherche, pagination réelle, validation et refus explicites, carte simplifiée.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 45 et 46",
+            "« Refuser » annonce l'archivage avant de l'effectuer",
+            "La liste n'est plus tronquée à 50 sans le dire"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes",
+            "R2-adresses"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R5-savoir-faire",
+          "title": "Savoir-faire (ex-Bibliothèque)",
+          "objective": "6 familles renommées, titre lisible, création par famille, fusion reformulée, automatismes.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 43 et 44",
+            "« Créer » ouvre le choix de la famille",
+            "Vérification de pack et fusion à trois volets conservées"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R5-notes"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R6",
+      "title": "Réglages et fichiers",
+      "objective": "Un seul endroit pour régler, des fichiers simples à envoyer.",
+      "steps": [
+        {
+          "key": "R6-reglages",
+          "title": "Réglages et accès",
+          "objective": "Page d'entrée, Mon compte, Équipe et accès (comptes, rôles, sessions). Équipe et accès = membres et rôles du studio ; onglets Abonnement, Usage et Confidentialité (journal d'accès).",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 52 et 53",
+            "Actions de désactivation et de révocation confirmées par dialogue"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-modes",
+            "R2-adresses",
+            "S2-cycle-de-vie",
+            "S3-droits-plans"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R6-appareils",
+          "title": "Appareils (ex-Postes)",
+          "objective": "Un seul vocabulaire d'état, renommage fiable, outils IA installés. Plafond de machines selon le plan.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE de la fiche 54",
+            "Réglages et Appareils affichent le même nombre d'appareils en ligne"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R6-reglages"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R6-moteurs",
+          "title": "Moteurs IA, affectations, connexions IA",
+          "objective": "Moteurs en cartes, affectations en phrases, connexions IA, variante web utile, Application.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 55, 56 et 57",
+            "En web, les écrans propres au bureau proposent une issue au lieu d'un écran vide"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R6-reglages"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R6-fichiers",
+          "title": "Fichiers et Avancé",
+          "objective": "Envoi par glisser-déposer, destinataire par nom, Diagnostic, versions figées et personnalisées. Quota de stockage visible et message de limite.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 47, 51 et 58",
+            "Plus aucun champ d'identifiant à saisir",
+            "Reprise d'envoi interrompu conservée"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R6-reglages"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R7",
+      "title": "Application de bureau",
+      "objective": "Une vraie présence sur le poste et aucun état sans issue.",
+      "steps": [
+        {
+          "key": "R7-presence",
+          "title": "Présence native",
+          "objective": "Zone de notification, notifications système, démarrage automatique optionnel, menu.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Une demande de validation est visible fenêtre fermée",
+            "Chaque notification se désactive dans Réglages",
+            "Périmètre conforme à la décision R0 sur les capacités nouvelles"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-decisions",
+            "R3-premiers-pas"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R7-maj",
+          "title": "Mises à jour",
+          "objective": "« Plus tard », vérification périodique, « Quoi de neuf », mise à jour requise avec bouton.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Une mise à jour ne bloque jamais sans action possible",
+            "Notes de version cumulées conservées"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R2-etats"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R7-dossiers",
+          "title": "Dossiers et synchronisation du savoir-faire",
+          "objective": "Réparations réelles (nouvel emplacement, dissocier), synchronisation en 3 choix clairs.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "GATE des fiches 17 et 18",
+            "Aucun état ne décrit une action sans l'offrir",
+            "Les alertes de synchronisation restent visibles jusqu'à leur traitement"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R5-savoir-faire",
+            "R6-moteurs"
+          ],
+          "tasks": []
+        }
+      ]
+    },
+    {
+      "key": "R8",
+      "title": "Qualité et lancement",
+      "objective": "Vérifier avec le public visé, nettoyer, livrer.",
+      "steps": [
+        {
+          "key": "R8-acces",
+          "title": "Accessibilité et mobile",
+          "objective": "Passe AA en clair et sombre, clavier, zoom 200 %, barre d'onglets mobile, tablette.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Zéro violation axe sur toutes les routes, clair et sombre",
+            "Aucun défilement horizontal de 360 à 1920 px",
+            "GATE de la fiche 15"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R3-aujourdhui",
+            "R4-valider",
+            "R5-savoir-faire",
+            "R6-fichiers",
+            "R0-maquettes"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R8-usage",
+          "title": "Tests avec le public",
+          "objective": "Rejouer les 6 parcours de R0 avec cinq nouvelles personnes non développeuses.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Réussite sans aide des 6 parcours pour au moins 4 personnes sur 5",
+            "Temps médian par parcours divisé par deux par rapport à R0",
+            "Défauts bloquants corrigés avant clôture",
+            "Parcours rejoués avec deux studios et un compte membre de deux studios : aucune donnée croisée"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R0-mesure",
+            "R7-dossiers",
+            "R8-acces",
+            "S2-cycle-de-vie"
+          ],
+          "tasks": []
+        },
+        {
+          "key": "R8-cloture",
+          "title": "Nettoyage et lancement",
+          "objective": "Retirer l'ancien CSS et les vues remplacées, notes de version, documentation.",
+          "context": null,
+          "instructions": null,
+          "acceptance_criteria": [
+            "Matrice R0 verte",
+            "Bundle au budget et CI verte",
+            "Ancienne navigation et styles hérités supprimés",
+            "Notes de version détaillant les renommages",
+            "Gate S6 franchi"
+          ],
+          "notes": null,
+          "metadata": {},
+          "depends_on": [
+            "R7-presence",
+            "R7-maj",
+            "R8-usage",
+            "S6-gate"
+          ],
+          "tasks": []
+        }
+      ]
+    }
+  ],
+  "exported_at": null,
+  "revision_no": 1
+}

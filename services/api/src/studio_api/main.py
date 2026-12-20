@@ -17,7 +17,9 @@ from studio_api.routers import (
     ai_integration,
     ai_work,
     auth,
+    billing,
     bootstrap_plan,
+    break_glass,
     budgets,
     builds,
     claims,
@@ -30,6 +32,7 @@ from studio_api.routers import (
     handoff,
     health,
     heartbeats,
+    infra,
     initialization,
     library,
     machines,
@@ -44,6 +47,8 @@ from studio_api.routers import (
     runtimes,
     sessions,
     start_work,
+    studio_lifecycle,
+    studios,
     sync,
     task_launches,
     tasks,
@@ -119,6 +124,13 @@ OPENAPI_TAG_DESCRIPTIONS: dict[str, str] = {
     "usage": (
         "Measured usage ledger with per-metric coverage, source-event deduplication and "
         "versioned whole-block corrections. Writes belong to the authenticated machine."
+    ),
+    "infra": (
+        "Internal infrastructure cost measurements (sizes and counts, never content). Admin only."
+    ),
+    "studios": (
+        "Studios of the authenticated user and their plan entitlements. One module "
+        "decides every limit; reads are never blocked by a limit."
     ),
     "budgets": (
         "Explicit per-project launch budget: alert-only by default, `enforce` only once "
@@ -214,18 +226,23 @@ OPENAPI_TAG_DESCRIPTIONS: dict[str, str] = {
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    from studio_api.services import infra_measurements
+    from studio_api.services import http_metrics, infra_measurements
     from studio_api.services.event_listener import EventListener
     from studio_api.settings import get_settings
 
     settings = get_settings()
     tasks: list[asyncio.Task[None]] = []
+    # A fresh process starts its hourly counters from zero; the last hours it
+    # did not see stay in `infra_measurements`.
+    http_metrics.METRICS.reset()
     if settings.realtime_listener_enabled:
         listener = EventListener(settings.database_url)
         app.state.event_listener = listener
         tasks.append(asyncio.create_task(listener.run()))
     if settings.infra_measure_interval_seconds > 0:
         tasks.append(asyncio.create_task(infra_measurements.run_forever(settings)))
+    if settings.http_measure_enabled and settings.http_measure_flush_seconds > 0:
+        tasks.append(asyncio.create_task(http_metrics.run_forever(settings)))
     try:
         yield
     finally:
@@ -277,6 +294,8 @@ def create_app() -> FastAPI:
     app.include_router(metrics.router)
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(accounts.router, prefix="/api/v1")
+    app.include_router(studios.router)
+    app.include_router(billing.router)
     app.include_router(projects.router)
     app.include_router(tasks.router)
     app.include_router(task_launches.router)
@@ -297,6 +316,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(ai_work.router)
     app.include_router(usage_price_lists.router)
+    app.include_router(infra.router)
     app.include_router(usage_subscriptions.router)
     app.include_router(usage.router)
     app.include_router(budgets.router)
@@ -313,10 +333,13 @@ def create_app() -> FastAPI:
     app.include_router(eligibility.router)
     app.include_router(ai_integration.router)
     app.include_router(users.router)
+    app.include_router(users.studio_router)
     app.include_router(roadmaps.router)
     app.include_router(admission.router)
     app.include_router(initialization.router)
     app.include_router(vault.router)
+    app.include_router(studio_lifecycle.router)
+    app.include_router(break_glass.router)
 
     return app
 

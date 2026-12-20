@@ -26,7 +26,7 @@ export function originRefusalMessage(reason: ServerOriginRefusal): string {
       return "Cette adresse est celle de l'application elle-même, pas celle du serveur Studio OS.";
     case "storage_unavailable":
     case "storage_failed":
-      return "L'adresse n'a pas pu être enregistrée sur ce poste.";
+      return "L'adresse n'a pas pu être enregistrée sur cet appareil.";
     case "unavailable":
       return "Cette commande n'est disponible que dans l'application Desktop.";
     default:

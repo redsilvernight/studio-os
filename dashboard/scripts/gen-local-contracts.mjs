@@ -45,6 +45,7 @@ const MODELS = [
   "WorkspaceConfirmRootsRequest",
   "WorkspaceConfirmRootsResult",
   "WorkspaceGitStatus",
+  "WorkspaceDetachResult",
   "WorkspaceSaveConfigRequest",
   "WorkspaceRoots",
   "LocalWorkspaceConfig",

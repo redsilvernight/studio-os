@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { LibraryMergeData } from "../src/views/libraryMerge";
+import { answerConfirm } from "./confirm";
 
 const RESOURCE_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -67,7 +68,7 @@ async function bootDetail(page: Page, previewStatus = 200, applied: unknown[] = 
   await page.locator("#login-password").fill("e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
   await expect(page.locator(".app-sidebar")).toBeVisible();
-  await page.evaluate((hash) => { location.hash = hash; }, `#/library/rules/${RESOURCE_ID}`);
+  await page.evaluate((hash) => { location.hash = hash; }, `#/connaissances/savoir-faire/rules/${RESOURCE_ID}`);
 }
 
 test("détail : affiche une erreur si l’aperçu est indisponible", async ({ page }) => {
@@ -77,9 +78,9 @@ test("détail : affiche une erreur si l’aperçu est indisponible", async ({ pa
 
 test("détail : récupère l’aperçu et permet de parcourir les trois volets au clavier", async ({ page }) => {
   await bootDetail(page);
-  const base = page.getByRole("region", { name: /^Base commune/ });
+  const base = page.getByRole("region", { name: /^Version d'origine/ });
   const ours = page.getByRole("region", { name: /^Ma version/ });
-  const theirs = page.getByRole("region", { name: /^Nouveau commun/ });
+  const theirs = page.getByRole("region", { name: /^Nouvelle version commune/ });
   await expect(base).toContainText("ligne deux");
   await expect(ours).toContainText("ligne deux (moi)");
   await expect(theirs).toContainText("ligne trois (commun)");
@@ -89,10 +90,10 @@ test("détail : récupère l’aperçu et permet de parcourir les trois volets a
   await page.keyboard.press("ArrowRight");
   await expect(theirs).toBeFocused();
   await expect(page.getByRole("region", { name: /^Aperçu du résultat/ })).toContainText("ligne deux (moi)");
-  await expect(page.getByRole("heading", { name: "Conflit 1 — ligne 4" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Point 1 — ligne 4" })).toBeVisible();
   await page.getByRole("button", { name: "Voir dans l'aperçu" }).click();
   await expect(page.locator("#library-merge-conflict-1")).toBeFocused();
-  await expect(page).toHaveURL(new RegExp(`#/library/rules/${RESOURCE_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`#/connaissances/savoir-faire/rules/${RESOURCE_ID}$`));
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).include("main").analyze();
   expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
 });
@@ -100,22 +101,20 @@ test("détail : récupère l’aperçu et permet de parcourir les trois volets a
 test("détail : choisit un bloc, débloque la publication et publie en une confirmation", async ({ page }) => {
   const applied: unknown[] = [];
   await bootDetail(page, 200, applied);
-  const publish = page.getByRole("button", { name: "Publier le résultat" });
-  await expect(page.getByText("1 conflit(s) restant(s)", { exact: true })).toBeVisible();
+  const publish = page.getByRole("button", { name: "Enregistrer la fusion" });
+  await expect(page.getByText("1 conflit restant", { exact: true })).toBeVisible();
   await expect(publish).toBeDisabled();
-  await page.getByRole("radio", { name: "Accepter le nouveau commun" }).check();
-  await expect(page.getByText("0 conflit(s) restant(s)", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Prendre la nouvelle version commune" }).check();
+  await expect(page.getByText("0 conflit restant", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Résultat de la fusion (modifiable)")).toHaveValue(
     "ligne une\nligne deux (moi)\nligne trois (commun)\ncommun (eux)\n",
   );
   await expect(publish).toBeEnabled();
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).include("main").analyze();
   expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
-  let dialogs = 0;
-  page.on("dialog", (dialog) => { dialogs += 1; void dialog.accept(); });
   await publish.click();
+  await answerConfirm(page, true);
   await expect.poll(() => applied.length).toBe(1);
-  expect(dialogs).toBe(1);
   expect(applied[0]).toEqual({
     choice: "merge",
     content: "ligne une\nligne deux (moi)\nligne trois (commun)\ncommun (eux)\n",

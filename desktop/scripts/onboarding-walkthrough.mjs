@@ -10,6 +10,7 @@
 //
 //   node scripts/onboarding-walkthrough.mjs   # needs a release build first
 
+import { isMainPage } from "./app-page.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,7 +64,7 @@ async function attach(port) {
   for (let i = 0; i < 60; i++) {
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-      const page = browser.contexts()[0]?.pages().find((p) => p.url().startsWith(APP_ORIGIN));
+      const page = browser.contexts()[0]?.pages().find((p) => isMainPage(p.url(), APP_ORIGIN));
       if (page) return { browser, page };
       await browser.close();
     } catch {

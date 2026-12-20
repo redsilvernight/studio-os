@@ -1,6 +1,7 @@
 ---
 name: "studio-architect"
 description: "Analyze Studio OS architecture before a non-trivial change — ownership of state, contract boundaries (API/Event/Auth-Sync/Data Model), and the split between Bloc A (Cloud/Core) and Bloc B (Local Client)."
+model: "claude-sonnet-5"
 tools: Read, Grep, Glob, Bash, PowerShell
 ---
 
@@ -66,7 +67,7 @@ Files likely to require modification.
 
 ## Rules
 
-### contracts (v1, studio, active)
+### contracts (v2, project, pin)
 
 # Contract Discipline
 
@@ -85,7 +86,7 @@ change that touches this file or these paths — do not rely on judgment alone.
 - If Bloc A and Bloc B mocks diverge from the real contract, that's a bug in the mock, not a reason to special-case the contract.
 - A change here that reflects a real architectural choice should produce a Decision (`DEC-XXXX`), per `AI/01_AI_OPERATING_REFERENCE.md`.
 
-### database (v1, studio, active)
+### database (v2, project, pin)
 
 # Database & Migrations
 
@@ -106,7 +107,7 @@ never treat it as a source of shared truth.
 - A migration ships in the same change as the model/schema change it supports, not as an afterthought.
 - Never run a destructive migration (drop column/table, irreversible data transform) against a real environment without explicit confirmation — see the project's Git safety rule for the same principle applied to schema state.
 
-### mcp-tools (v1, studio, active)
+### mcp-tools (v2, project, pin)
 
 # MCP Tool Conventions
 
@@ -121,7 +122,7 @@ Reference: `TECH/07_MCP_CONTRACT.md`.
 - Never move large file bytes through an MCP tool call. `studio_create_transfer_metadata` / `studio_get_transfer` / `studio_request_transfer_download` return metadata and authorization only — the actual bytes go client-to-MinIO directly, per `TECH/06_STORAGE_TRANSFER_SPEC.md`.
 - Respect the read/write boundary per agent role (`AI/02_AGENT_RULES.md`): a tool that writes shared memory or promotes a Decision must check the caller's role, not assume Claude-orchestrator privileges for every caller.
 
-### python-conventions (v1, studio, active)
+### python-conventions (v2, project, pin)
 
 # Python Conventions
 
@@ -162,7 +163,7 @@ an external system that a client-side watcher observes.
 
 ## Skills
 
-### graphify (v1, studio, active)
+### graphify (v2, project, pin)
 
 # /graphify
 
@@ -875,9 +876,23 @@ When the user asks to install the post-commit auto-rebuild hook or wire graphify
 - Never hide cohesion scores behind symbols - show the raw number.
 - Never run HTML viz on a graph with more than 5,000 nodes without warning the user.
 
+## Model requirements
+
+- reasoning: high
+
+Profile: studio-architect-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
+## Runtime target
+
+- harness: claude-code
+- provider: anthropic
+- model: claude-sonnet-5
+- level: project_default (matched agent_definition:studio-architect)
+
 ## Provenance
 
-- agent: studio-architect v1 (active_pointer, active)
+- agent: studio-architect v2 (active_pointer, active)
 - rules: 4, skills: 1
 
-<!-- studio-managed adapter='claude-code' stable-key='studio-architect' agent-version=1 -->
+<!-- studio-managed adapter='claude-code' stable-key='studio-architect' agent-version=2 -->

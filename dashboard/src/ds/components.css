@@ -48,7 +48,7 @@ main {
   padding: var(--ds-space-2) var(--ds-space-4);
   border-radius: var(--ds-radius-md);
   background: var(--ds-text);
-  color: #fff;
+  color: var(--ds-ink-inverse);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-300%);
@@ -85,6 +85,7 @@ summary:focus-visible,
   font-weight: 600;
   line-height: 1.3;
   cursor: pointer;
+  transition: background-color var(--ds-motion-hover) var(--ds-ease), border-color var(--ds-motion-hover) var(--ds-ease);
   text-decoration: none;
   background: var(--ds-surface-soft);
   color: var(--ds-text);
@@ -94,6 +95,10 @@ summary:focus-visible,
   background: var(--ds-surface-sunken);
   border-color: var(--ds-action);
 }
+.ds-btn[hidden] {
+  display: none;
+}
+
 .ds-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -110,7 +115,7 @@ summary:focus-visible,
 .ds-btn--danger {
   background: var(--ds-danger);
   border-color: var(--ds-danger);
-  color: #fff;
+  color: var(--ds-danger-ink);
 }
 .ds-btn--ghost {
   background: transparent;
@@ -397,6 +402,9 @@ summary:focus-visible,
   flex-wrap: wrap;
 }
 .ds-tab {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   min-height: var(--ds-target);
   padding: var(--ds-space-2) var(--ds-space-4);
   border: 0;
@@ -439,6 +447,7 @@ summary:focus-visible,
 }
 .ds-table th,
 .ds-table td {
+  height: var(--ds-row-compact);
   text-align: left;
   padding: var(--ds-space-3) var(--ds-space-4);
   border-bottom: 1px solid var(--ds-border);
@@ -470,6 +479,7 @@ summary:focus-visible,
   padding: var(--ds-space-3) var(--ds-space-1);
   border-bottom: 1px solid var(--ds-border);
   min-width: 0;
+  min-height: var(--ds-row);
 }
 .ds-list-item:last-child {
   border-bottom: 0;
@@ -528,6 +538,7 @@ summary:focus-visible,
   font-size: var(--ds-text-2xl);
   color: var(--ds-text-faint);
 }
+.ds-empty h1,
 .ds-empty h3 {
   margin: 0;
   font-size: var(--ds-text-lg);
@@ -536,6 +547,67 @@ summary:focus-visible,
   margin: 0;
   color: var(--ds-text-muted);
   max-width: 46ch;
+}
+
+/* État système centré (fiche 16) : tuile teintée + point corail, titre,
+   phrase, action primaire et secondaire. Un seul gabarit pour tous les
+   états bloquants ou explicatifs, jamais sans issue. */
+.ds-statecard {
+  display: grid;
+  justify-items: center;
+  gap: var(--ds-space-3);
+  max-width: 520px;
+  margin: var(--ds-space-8) auto;
+  padding: var(--ds-space-8) var(--ds-space-6);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-xl);
+  box-shadow: var(--ds-shadow-md);
+  text-align: center;
+}
+.ds-statecard-tile {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-action-soft);
+}
+.ds-statecard-dot {
+  position: absolute;
+  right: calc(-1 * var(--ds-space-2));
+  bottom: calc(-1 * var(--ds-space-1));
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-brand);
+}
+.ds-statecard--warning .ds-statecard-tile {
+  background: var(--ds-warning-soft);
+}
+.ds-statecard--danger .ds-statecard-tile {
+  background: var(--ds-danger-soft);
+}
+.ds-statecard--info .ds-statecard-tile {
+  background: var(--ds-info-soft);
+}
+.ds-statecard--success .ds-statecard-tile {
+  background: var(--ds-success-soft);
+}
+.ds-statecard-title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+}
+.ds-statecard-message {
+  margin: 0;
+  color: var(--ds-text-muted);
+  max-width: 46ch;
+}
+.ds-statecard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-2);
 }
 
 /* Squelettes de chargement (zones, pas de texte clignotant). */
@@ -624,7 +696,7 @@ summary:focus-visible,
   padding: var(--ds-space-2) var(--ds-space-3);
   border-radius: var(--ds-radius-md);
   background: var(--ds-text);
-  color: #fff;
+  color: var(--ds-ink-inverse);
   font-size: var(--ds-text-sm);
   font-weight: 400;
   white-space: normal;
@@ -957,6 +1029,51 @@ summary:focus-visible,
   overflow-wrap: anywhere;
 }
 
+/* Aperçu des deux thèmes : deux panneaux côte à côte, chacun forçant son
+   jeu de tokens via `data-ds-theme-preview` (tokens.css). Les fonds sont
+   posés par les variables du thème, pas par une couleur codée en dur. */
+.ds-theme-previews {
+  display: grid;
+  gap: var(--ds-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  margin-top: var(--ds-space-3);
+}
+.ds-theme-preview {
+  display: grid;
+  gap: var(--ds-space-3);
+  align-content: start;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-bg);
+  color: var(--ds-text);
+}
+.ds-theme-preview-head h3 {
+  margin: 0;
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+}
+.ds-theme-preview-head p {
+  margin: var(--ds-space-1) 0 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+.ds-theme-preview-body {
+  display: grid;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+}
+.ds-theme-preview-text {
+  margin: 0;
+  font-size: var(--ds-text-base);
+}
+.ds-theme-preview-muted {
+  color: var(--ds-text-muted);
+}
+
 /* Responsive : pile, drawer plein écran, tables scrollées (.ds-table-wrap). */
 @media (max-width: 900px) {
   .ds-page-header h1 {
@@ -986,4 +1103,11 @@ summary:focus-visible,
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+
+/* Mode Expert : terme technique affiché à côté du terme courant. */
+.lx-tech {
+  font-weight: 400;
+  font-size: 0.7em;
+  color: var(--ds-text-muted, #6b7280);
 }

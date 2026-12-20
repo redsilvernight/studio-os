@@ -12,7 +12,6 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
-from studio_contracts.auth import Role
 from studio_contracts.events import EventCreate, EventType
 from studio_contracts.library import (
     BindingRelation,
@@ -60,15 +59,20 @@ from studio_api.db.models.library import (
 from studio_api.db.models.project import ProjectModel
 from studio_api.services import events as events_service
 from studio_api.services.authz import (
-    ALL_PROJECTS,
     Principal,
     ProjectAction,
+    StudioWide,
     ensure_can_write,
+    ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_project_in_studio,
     ensure_shared_access,
     forbidden,
     has_any_project,
     has_project_access,
+    is_studio_manager,
+    project_in_active_studio,
+    studio_clause,
 )
 
 _LIBRARY_EVENT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "studio-os:library")
@@ -77,9 +81,12 @@ _LIBRARY_EVENT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "studio-os:library")
 def _can_read(principal: Principal, resource: LibraryResourceModel) -> bool:
     """User definitions are owner-or-admin only (DEC-0063); Project ones
     follow their project, Studio ones need at least one project (DEC-0103
-    §4/§11, composed by AND)."""
+    §4/§11, composed by AND). Every level is additionally bounded by the
+    active studio (DEC-0382)."""
+    if resource.studio_id != principal.studio_id:
+        return False
     if resource.scope == "user":
-        return principal.role == Role.ADMIN or resource.owner_user_id == principal.user.id
+        return is_studio_manager(principal) or resource.owner_user_id == principal.user.id
     if resource.project_id is not None:
         return has_project_access(principal, resource.project_id)
     return has_any_project(principal)
@@ -107,14 +114,14 @@ def ensure_resource_scope(
 
 def _read_clause(principal: Principal) -> ColumnElement[bool] | None:
     """SQL twin of `_can_read`; `None` means no filter (admin)."""
-    if principal.role == Role.ADMIN:
+    if is_studio_manager(principal):
         return None
     own = and_(
         LibraryResourceModel.scope == "user",
         LibraryResourceModel.owner_user_id == principal.user.id,
     )
     scope = principal.project_scope
-    if scope is ALL_PROJECTS:
+    if isinstance(scope, StudioWide):
         return or_(own, LibraryResourceModel.scope != "user")
     if not scope:
         return own
@@ -138,6 +145,9 @@ async def get_resource(
     inaccessible project answers 403 first (DEC-0103 §8)."""
     resource = await session.get(LibraryResourceModel, resource_id)
     if resource is None:
+        return None
+    if resource.studio_id != principal.studio_id:
+        # Another studio's resource answers exactly like an unknown id.
         return None
     ensure_resource_scope(principal, resource)
     if not _can_read(principal, resource):
@@ -230,8 +240,9 @@ async def list_resources(
     if scope is not None:
         conditions.append(LibraryResourceModel.scope == scope)
     if project_id is not None:
-        ensure_project_access(principal, project_id)
+        await ensure_project_in_studio(session, principal, project_id)
         conditions.append(LibraryResourceModel.project_id == project_id)
+    conditions.append(studio_clause(principal, LibraryResourceModel.studio_id))
     if (visible := _read_clause(principal)) is not None:
         conditions.append(visible)
     stmt = (
@@ -255,6 +266,7 @@ async def _resolve_pin(
     resource visible to the caller, otherwise the dependency is ambiguous
     (409) or unknown (404, same shape as missing — never a leak)."""
     stmt = select(LibraryResourceModel).where(
+        LibraryResourceModel.studio_id == principal.studio_id,
         LibraryResourceModel.kind == pin.kind.value,
         LibraryResourceModel.stable_key == pin.stable_key,
     )
@@ -662,7 +674,10 @@ async def _emit_library_event(
 
 def authorize_write(principal: Principal, resource: LibraryResourceModel) -> None:
     """Project then role check of a definition mutation, run ahead of the
-    idempotency replay short-circuit (DEC-0036, DEC-0103 §12)."""
+    idempotency replay short-circuit (DEC-0036, DEC-0103 §12). Another
+    studio's resource is unknown here (404)."""
+    if resource.studio_id != principal.studio_id:
+        raise _not_found()
     ensure_resource_scope(principal, resource, "write")
     ensure_can_write(principal, "library")
     if resource.scope == "studio":
@@ -672,7 +687,7 @@ def authorize_write(principal: Principal, resource: LibraryResourceModel) -> Non
 def _ensure_studio_admin(principal: Principal) -> None:
     """Studio scope is shared by every project: only an admin mutates it
     (P70a, DEC D3); a developer keeps Project and User scope."""
-    if principal.role != Role.ADMIN:
+    if not is_studio_manager(principal):
         raise forbidden("library", "provision")
 
 
@@ -695,7 +710,7 @@ def authorize_mutation(principal: Principal, resource: LibraryResourceModel) -> 
     owner-or-admin (the row is private, DEC-0063) and Studio scope stays
     admin-only (P70a)."""
     authorize_write(principal, resource)
-    if resource.scope != "user" or principal.role == Role.ADMIN:
+    if resource.scope != "user" or is_studio_manager(principal):
         return
     if resource.owner_user_id != principal.user.id:
         raise forbidden("library", "write")
@@ -707,6 +722,7 @@ async def create_resource(
     """Creates the resource row plus draft version 1 (which never activates
     itself — DEC-0064 precision 3)."""
     authorize_create(principal, data.scope.value, data.project_id)
+    await ensure_optional_project_in_studio(session, principal, data.project_id, "write")
     owner_id: UUID | None = None
     project_id: UUID | None = None
     if data.scope.value == "studio":
@@ -723,7 +739,7 @@ async def create_resource(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"error_code": "invalid_scope_context"},
             )
-        if await session.get(ProjectModel, data.project_id) is None:
+        if not await project_in_active_studio(session, principal, data.project_id):
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND, detail={"error_code": "project_not_found"}
             )
@@ -741,6 +757,7 @@ async def create_resource(
     owner_id = principal.user.id
 
     resource = LibraryResourceModel(
+        studio_id=principal.studio_id,
         kind=data.kind.value,
         stable_key=data.stable_key,
         scope=data.scope.value,
@@ -1015,7 +1032,8 @@ async def batch_get_versions(
         .all()
     }
     for resource in resources.values():
-        ensure_resource_scope(principal, resource)
+        if resource.studio_id == principal.studio_id:
+            ensure_resource_scope(principal, resource)
     readable = {rid for rid, resource in resources.items() if _can_read(principal, resource)}
     rows = {
         (row.resource_id, row.version): row
@@ -1041,8 +1059,20 @@ async def batch_get_versions(
     return [resolved[(ref.resource_id, ref.version)] for ref in refs]
 
 
-async def get_lock(session: AsyncSession, lock_id: UUID) -> LibraryProjectLockModel | None:
-    return await session.get(LibraryProjectLockModel, lock_id)
+async def get_lock(
+    session: AsyncSession, lock_id: UUID, principal: Principal | None = None
+) -> LibraryProjectLockModel | None:
+    """One project lock. With a `principal`, a lock whose project belongs to
+    another studio is unknown (`None` → 404), never a 403 oracle."""
+    lock = await session.get(LibraryProjectLockModel, lock_id)
+    if lock is None or principal is None:
+        return lock
+    studio_id = await session.scalar(
+        select(ProjectModel.studio_id).where(ProjectModel.id == lock.project_id)
+    )
+    if studio_id != principal.studio_id:
+        return None
+    return lock
 
 
 async def version_detail(
@@ -1099,10 +1129,16 @@ async def list_locks(
         LibraryResourceModel,
         LibraryProjectLockModel.resource_id == LibraryResourceModel.id,
     )
+    stmt = stmt.where(studio_clause(principal, LibraryResourceModel.studio_id))
+    stmt = stmt.where(
+        LibraryProjectLockModel.project_id.in_(
+            select(ProjectModel.id).where(ProjectModel.studio_id == principal.studio_id)
+        )
+    )
     if project_id is not None:
-        ensure_project_access(principal, project_id)
+        await ensure_project_in_studio(session, principal, project_id)
         stmt = stmt.where(LibraryProjectLockModel.project_id == project_id)
-    elif principal.project_scope is not ALL_PROJECTS:
+    elif not isinstance(principal.project_scope, StudioWide):
         stmt = stmt.where(LibraryProjectLockModel.project_id.in_(principal.project_scope))
     if (visible := _read_clause(principal)) is not None:
         stmt = stmt.where(visible)
@@ -1113,7 +1149,8 @@ async def set_lock(
     session: AsyncSession, principal: Principal, data: LibraryLockCreate
 ) -> LibraryProjectLockModel:
     authorize_lock(principal, data.project_id)
-    if await session.get(ProjectModel, data.project_id) is None:
+    await ensure_optional_project_in_studio(session, principal, data.project_id, "write")
+    if not await project_in_active_studio(session, principal, data.project_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"error_code": "project_not_found"})
     resource = await session.get(LibraryResourceModel, data.resource_id)
     if resource is None or not _can_read(principal, resource):
@@ -1171,9 +1208,9 @@ async def release_lock(
     """Release by the creating user or an admin (claims pattern). The
     response contract is snapshotted before deletion: reading attributes
     off a deleted, committed row would fail on session expiry."""
-    ensure_project_access(principal, lock.project_id, "write")
+    await ensure_project_in_studio(session, principal, lock.project_id, "write")
     ensure_can_write(principal, "library")
-    if principal.role != Role.ADMIN and lock.created_by_user_id != principal.user.id:
+    if not is_studio_manager(principal) and lock.created_by_user_id != principal.user.id:
         raise forbidden("library", "release")
     released = LibraryProjectLock.model_validate(lock)
     resource = await session.get(LibraryResourceModel, lock.resource_id)
@@ -1229,7 +1266,7 @@ async def resolve_definition(
     No endpoint exposes this in P2. An inaccessible `project_id` answers
     403 before any read (DEC-0103 §10)."""
     if project_id is not None:
-        ensure_project_access(principal, project_id)
+        await ensure_project_in_studio(session, principal, project_id)
     try:
         return await _resolve_inner(session, principal, kind, stable_key, project_id)
     except _Unresolvable:
@@ -1244,6 +1281,7 @@ async def _resolve_inner(
     project_id: UUID | None,
 ) -> LibraryResolution:
     stmt = select(LibraryResourceModel).where(
+        LibraryResourceModel.studio_id == principal.studio_id,
         LibraryResourceModel.kind == kind.value,
         LibraryResourceModel.stable_key == stable_key,
     )

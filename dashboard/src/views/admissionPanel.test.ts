@@ -254,7 +254,7 @@ describe("admissionPanel", () => {
     await vi.waitFor(() => expect(root.querySelector("[data-admission-refusals]")).not.toBeNull());
     const items = [...root.querySelectorAll("[data-admission-refusals] li[data-admission-refusal]")];
     expect(items.map((node) => node.getAttribute("data-admission-refusal"))).toEqual(["machine_not_eligible"]);
-    expect(items[0]?.textContent).toContain("poste");
+    expect(items[0]?.textContent).toContain("appareil");
     expect(pendingAdmissionBody("r1", storage)).toBeNull();
   });
 
@@ -285,7 +285,7 @@ describe("admissionPanel", () => {
     const { root } = await render(fakeClient({ GET }));
     const harness = root.querySelector<HTMLSelectElement>("[data-admission-harness]") as HTMLSelectElement;
     expect(harness.value).toBe("");
-    expect(harness.querySelector("option[value='']")?.textContent).toBe("Choisir un harnais");
+    expect(harness.querySelector("option[value='']")?.textContent).toBe("Choisir un assistant IA");
 
     await preview(root);
     expect((GET.mock.calls[0]?.[1] as { params: { query: Record<string, string> } }).params.query).toEqual({});

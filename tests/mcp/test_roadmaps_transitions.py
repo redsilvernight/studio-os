@@ -106,7 +106,7 @@ async def test_reopen_without_comment_is_refused(
     assert result["error_code"] == "invalid_argument"
 
 
-async def test_second_activation_conflicts_with_active_roadmap(
+async def test_second_roadmap_is_approved_alongside_the_active_one(
     db_session: AsyncSession, project: ProjectModel, machine: tuple[MachineModel, str], ctx: Context
 ) -> None:
     machine_model, _ = machine
@@ -132,7 +132,7 @@ async def test_second_activation_conflicts_with_active_roadmap(
     assert submitted.status.value == "proposed"
 
     result = await studio_transition_roadmap(str(second.id), "approve", submitted.version, ctx)
-    assert result["error_code"] == "active_roadmap_exists"
+    assert result["status"] == "active"
 
 
 async def test_readonly_role_is_refused(

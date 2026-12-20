@@ -1,6 +1,7 @@
 ---
 name: "sync-debugger"
 description: "Investigate offline-queue, idempotency, resource-claim, and resumable-transfer bugs in Studio OS — SQLite outbox replay, duplicate events, stuck/expired claims, failed multipart resume."
+model: "claude-sonnet-5"
 tools: Read, Grep, Glob, Bash, PowerShell
 ---
 
@@ -71,7 +72,7 @@ Related flows (other event types, other claim kinds, other transfer sizes) worth
 
 ## Rules
 
-### offline-sync (v1, studio, active)
+### offline-sync (v2, project, pin)
 
 # Offline Queue & Sync
 
@@ -98,7 +99,7 @@ never assume the other developer's machine is reachable at all.
 - Never assume the other machine is reachable directly; Studio OS's entire premise is that the two developer machines never talk to each other directly.
 - Critical, non-replayable actions must be explicitly marked as such rather than queued like everything else.
 
-### storage-transfers (v1, studio, active)
+### storage-transfers (v2, project, pin)
 
 # Storage & Transfers (MinIO/S3)
 
@@ -136,7 +137,7 @@ bug, not an optimization.
 - Temporary transfer: 7 days. Build: 30 days. Asset: manual/long retention. Raw recording: local by default, not auto-uploaded.
 - Don't auto-delete a non-expired transfer without an explicit retention policy behind it.
 
-### python-conventions (v1, studio, active)
+### python-conventions (v2, project, pin)
 
 # Python Conventions
 
@@ -177,7 +178,7 @@ an external system that a client-side watcher observes.
 
 ## Skills
 
-### graphify (v1, studio, active)
+### graphify (v2, project, pin)
 
 # /graphify
 
@@ -890,7 +891,7 @@ When the user asks to install the post-commit auto-rebuild hook or wire graphify
 - Never hide cohesion scores behind symbols - show the raw number.
 - Never run HTML viz on a graph with more than 5,000 nodes without warning the user.
 
-### offline-sync-testing (v1, studio, active)
+### offline-sync-testing (v2, project, pin)
 
 # Offline & Sync Testing
 
@@ -942,9 +943,23 @@ State plainly what was actually executed vs. simulated vs. not tested (e.g. "no
 live Postgres/MinIO in this environment — multipart resume verified by code
 inspection only, not exercised").
 
+## Model requirements
+
+- reasoning: medium
+
+Profile: sync-debugger-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
+## Runtime target
+
+- harness: claude-code
+- provider: anthropic
+- model: claude-sonnet-5
+- level: project_default (matched agent_definition:sync-debugger)
+
 ## Provenance
 
-- agent: sync-debugger v1 (active_pointer, active)
+- agent: sync-debugger v2 (active_pointer, active)
 - rules: 3, skills: 2
 
-<!-- studio-managed adapter='claude-code' stable-key='sync-debugger' agent-version=1 -->
+<!-- studio-managed adapter='claude-code' stable-key='sync-debugger' agent-version=2 -->

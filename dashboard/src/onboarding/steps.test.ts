@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { nextStep, ONBOARDING_STEPS, previousStep, stepById, STEP_ORDER } from "./steps";
+import { nextStep, ONBOARDING_STEPS, previousStep, stepById, STEP_GROUPS, STEP_ORDER } from "./steps";
 
 describe("onboarding steps", () => {
-  it("covers the workstation-only journey in order", () => {
+  it("covers the studio-creation journey in order", () => {
     expect(STEP_ORDER).toEqual([
       "bienvenue",
       "connexion",
       "verification",
+      "studio",
+      "inviter",
       "final",
       "termine",
     ]);
   });
 
-  it("configures only the workstation: every step is required, no project or folder", () => {
-    const required = ONBOARDING_STEPS.filter((step) => step.required).map((step) => step.id);
-    expect(required).toEqual(["bienvenue", "connexion", "verification", "final", "termine"]);
+  it("shows four visible steps and only the invitation can be skipped, no project or folder", () => {
+    expect(STEP_GROUPS).toEqual(["Bienvenue", "Créer votre studio", "Inviter", "Prêt"]);
+    expect(new Set(ONBOARDING_STEPS.map((step) => step.group))).toEqual(new Set(STEP_GROUPS));
+    const optional = ONBOARDING_STEPS.filter((step) => !step.required).map((step) => step.id);
+    expect(optional).toEqual(["inviter"]);
     for (const id of ["projet", "dossier", "memoire", "environnement", "assistant"] as const) {
       expect(() => stepById(id as never)).toThrow("unknown onboarding step");
     }
@@ -31,15 +35,17 @@ describe("onboarding steps", () => {
     }
   });
 
-  it("the ready screen points at per-folder setup without requiring it", () => {
-    expect(stepById("final").intro).toContain("Espaces de travail");
+  it("the ready screen offers project, folder and AI tools later, without requiring them", () => {
+    expect(stepById("final").intro).toContain("créer un projet");
   });
 
   it("walks forward and backward within bounds", () => {
     expect(nextStep("bienvenue")).toBe("connexion");
-    expect(nextStep("verification")).toBe("final");
+    expect(nextStep("verification")).toBe("studio");
+    expect(nextStep("studio")).toBe("inviter");
+    expect(nextStep("inviter")).toBe("final");
     expect(nextStep("termine")).toBeNull();
     expect(previousStep("bienvenue")).toBeNull();
-    expect(previousStep("final")).toBe("verification");
+    expect(previousStep("final")).toBe("inviter");
   });
 });

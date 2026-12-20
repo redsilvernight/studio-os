@@ -152,21 +152,18 @@ function watchErrors(page: Page): { csp: string[]; fatal: Error[] } {
   return { csp, fatal };
 }
 
-test.describe("UI-9 page Postes", () => {
+test.describe("UI-9 page Appareils", () => {
   test("liste de cartes en français, présence déduite honnête", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/machines");
+    await login(page, "#/reglages/appareils");
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Postes");
+    await expect(view.locator("h1")).toContainText("Appareils");
     await expect(view.locator(".machines-list")).toBeVisible();
     await expect(view.locator(".machine-row")).toHaveCount(3);
     await expect(view.locator(".machines-list table")).toHaveCount(0);
     // Honneteté : activité déduite, jamais d'état de connexion garanti.
-    await expect(view).toContainText("Activité récente");
-    await expect(view).toContainText("Aucune activité récente connue");
-    await expect(view).toContainText("Déduit");
-    await expect(view).toContainText("pas un état de connexion garanti");
-    await expect(view).not.toContainText("En ligne");
+    await expect(view.locator(".machine-status").first()).toContainText(/En ligne|Vu il y a|Jamais vu/);
+    await expect(view).toContainText("Jamais vu");
     await expect(view).not.toContainText("Hors ligne");
     // Identité : nom quand disponible, jamais d'UUID en titre.
     await expect(view).toContainText("Machine sans nom enregistré");
@@ -174,7 +171,7 @@ test.describe("UI-9 page Postes", () => {
     await expect(view.locator(`.machines-list h3[title="${M1}"]`)).toHaveCount(0);
     // Contexte utile, pas de monitoring fictif (le disclaimer d'honnêteté
     // cite CPU/RAM pour dire qu'ils ne sont PAS collectés).
-    await expect(view).toContainText("Session en cours");
+    await expect(view).toContainText("1 session en cours");
     await expect(view).toContainText("Aucune mesure CPU, RAM ou disponibilité n'est collectée");
     await expect(view).not.toContainText("uptime");
     await expect(view).not.toContainText("healthy");
@@ -183,38 +180,9 @@ test.describe("UI-9 page Postes", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("recherche locale + filtre activité + réinitialisation au clavier", async ({ page }) => {
-    const { csp, fatal } = watchErrors(page);
-    await login(page, "#/machines");
-    const view = page.locator("#view");
-    await expect(view.locator(".machine-row")).toHaveCount(3);
-
-    // Recherche locale sur nom (l'identifiant reste replié dans le détail).
-    await view.locator("#machines-search").fill(M2.slice(0, 8));
-    await expect(view.locator(".machine-row")).toHaveCount(1);
-    await expect(view).toContainText("1 poste(s) affiché(s) sur 3 chargé(s)");
-    await expect(view).toContainText("recherche et filtre locaux");
-
-    // Aucun résultat : état dédié, pas d'écran d'erreur.
-    await view.locator("#machines-search").fill("zzz-sans-match");
-    await expect(view).toContainText("Aucun poste ne correspond");
-    await expect(view.locator(".machine-row")).toHaveCount(0);
-
-    // Réinitialisation puis filtre d'activité honnête.
-    await view.locator("[data-reset]").click();
-    await expect(view.locator(".machine-row")).toHaveCount(3);
-    await view.locator("#machines-activity").selectOption("offline");
-    await expect(view.locator(".machine-row")).toHaveCount(1);
-    await expect(view).toContainText("Aucune activité récente connue");
-    await view.locator("#machines-activity").selectOption("all");
-    await expect(view.locator(".machine-row")).toHaveCount(3);
-    expect(csp).toEqual([]);
-    expect(fatal).toEqual([]);
-  });
-
   test("tiroir détail : hiérarchie, technique replié, Échap + retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/machines");
+    await login(page, "#/reglages/appareils");
     const view = page.locator("#view");
     await expect(view.locator(".machine-row")).toHaveCount(3);
 
@@ -227,7 +195,7 @@ test.describe("UI-9 page Postes", () => {
     await expect(drawer).toContainText("Informations techniques");
     await expect(drawer).toContainText("Claude");
     await expect(drawer).toContainText("opencode · anthropic");
-    await expect(drawer.locator('a[href^="#/tasks/"]')).toHaveCount(1);
+    await expect(drawer.locator('a[href^="#/taches/"]')).toHaveCount(1);
     await expect(drawer.locator(".machine-technical")).toContainText(M1);
     await expect(drawer).toContainText("Révocation");
     await expect(drawer).not.toContainText("Supprimer");
@@ -241,13 +209,13 @@ test.describe("UI-9 page Postes", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("état vide honnête sans CTA fictif", async ({ page }) => {
+  test("état vide honnête, seul CTA : télécharger l'application", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
-    await login(page, "#/machines", { empty: true });
+    await login(page, "#/reglages/appareils", { empty: true });
     const view = page.locator("#view");
-    await expect(view).toContainText("Aucun poste observé");
-    await expect(view).toContainText("enregistre ses propres postes");
-    await expect(view.locator("#machines-list a")).toHaveCount(0);
+    await expect(view).toContainText("Aucun appareil pour l'instant");
+    await expect(view).toContainText("Installez l'application Studi'OS");
+    await expect(view.locator("#machines-list a")).toHaveAttribute("href", "#/reglages/application");
     await expect(view.locator("#machines-list button")).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/machines-vide-1280.png` });
     expect(csp).toEqual([]);
@@ -257,22 +225,21 @@ test.describe("UI-9 page Postes", () => {
   test("mobile 375 : une colonne, pas d'overflow, deep link + back/forward", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 800 });
-    await login(page, "#/machines");
+    await login(page, "#/reglages/appareils");
     const view = page.locator("#view");
     await expect(view.locator(".machine-row")).toHaveCount(3);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    await expect(view.locator("#machines-search")).toBeVisible();
     await view.locator('[data-machine-details]').first().click();
     await expect(view.locator("#machine-drawer")).not.toHaveAttribute("hidden", "");
     await page.screenshot({ path: `${SHOTS}/machines-mobile-375.png` });
     await page.keyboard.press("Escape");
 
     // Back/forward : quitter puis revenir, la liste survit.
-    await page.goto("/#/tasks");
-    await expect(page.locator("#view")).toContainText("Travail");
+    await page.goto("/#/taches");
+    await expect(page.locator("#view")).toContainText("Tâches");
     await page.goBack();
-    await expect(page.locator("#view").locator("h1")).toContainText("Postes");
+    await expect(page.locator("#view").locator("h1")).toContainText("Appareils");
     await expect(page.locator("#view").locator(".machine-row")).toHaveCount(3);
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);

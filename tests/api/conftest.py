@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import (
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
+from studio_api.db.models.studio import INTERNAL_STUDIO_ID
 from studio_api.db.models.transfer import TransferModel
 from studio_api.db.session import get_session
 from studio_api.main import app
@@ -64,6 +65,13 @@ async def _cleanup_transfer_storage(db_session: AsyncSession) -> AsyncIterator[N
     uploads those transfers point at (.claude/rules/storage-transfers.md) -
     without this, the shared test bucket accumulates orphans across runs."""
     yield
+    # Non-infra tests can still create TransferModel rows from API calls whose
+    # storage work is deferred. With MinIO absent there is nothing to clean:
+    # do not turn a missing optional service into a teardown error.
+    from tests import infra_probe
+
+    if not infra_probe.probe("minio").reachable:
+        return
     storage = get_storage()
     object_keys = (await db_session.execute(select(TransferModel.object_key))).scalars().all()
     for object_key in object_keys:
@@ -99,7 +107,7 @@ async def machine(db_session: AsyncSession) -> tuple[MachineModel, str]:
 @pytest_asyncio.fixture
 async def admin_machine(db_session: AsyncSession) -> tuple[MachineModel, str]:
     admin = await provisioning_service.create_user(
-        db_session, "Admin", f"{uuid.uuid4()}@example.test", "admin"
+        db_session, "Admin", f"{uuid.uuid4()}@example.test", "admin", operator=True
     )
     return await provisioning_service.create_machine(db_session, admin.id, "admin-machine")
 
@@ -172,7 +180,10 @@ async def project(db_session: AsyncSession) -> ProjectModel:
 async def agent(db_session: AsyncSession, machine: tuple[MachineModel, str]) -> AgentModel:
     machine_model, _ = machine
     agent_model = AgentModel(
-        machine_id=machine_model.id, display_name="claude-code", agent_kind="claude_code"
+        studio_id=INTERNAL_STUDIO_ID,
+        machine_id=machine_model.id,
+        display_name="claude-code",
+        agent_kind="claude_code",
     )
     db_session.add(agent_model)
     await db_session.flush()

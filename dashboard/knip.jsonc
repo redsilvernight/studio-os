@@ -8,7 +8,9 @@
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
     // Lanceur manuel documenté (docs/DESKTOP_C2_NEW_USER_E2E.md, e2e/c2-new-user-live.spec.ts).
-    "scripts/c2-new-user-live.mjs"
+    "scripts/c2-new-user-live.mjs",
+    // Lanceur manuel de la reprise d'envoi réelle (e2e/transfer-resume-live.spec.ts).
+    "scripts/transfer-resume-live.mjs"
   ],
   "ignore": [
     // Fichiers générés : leurs exports suivent la source (OpenAPI, contracts/local, notes de

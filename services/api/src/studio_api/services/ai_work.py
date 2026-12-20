@@ -7,7 +7,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.ai_work import AIWorkLogCreate, AIWorkLogUpdate, AIWorkStatus
-from studio_contracts.auth import Role
 from studio_contracts.events import ActorType, EventCreate, EventType
 
 from studio_api.db.models.agent import AgentModel
@@ -19,8 +18,11 @@ from studio_api.services.authz import (
     Principal,
     ensure_can_write,
     ensure_machine_owned,
+    ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_project_in_studio,
     forbidden,
+    is_studio_manager,
     owns_agent,
     project_visibility_clause,
 )
@@ -77,8 +79,11 @@ async def list_ai_work(
 ) -> list[AIWorkLogModel]:
     stmt = select(AIWorkLogModel)
     if project_id is not None:
-        ensure_project_access(principal, project_id)
+        await ensure_project_in_studio(session, principal, project_id)
         stmt = stmt.where(AIWorkLogModel.project_id == project_id)
+        visible = project_visibility_clause(principal, AIWorkLogModel.project_id)
+        if visible is not None:
+            stmt = stmt.where(visible)
     elif (visible := project_visibility_clause(principal, AIWorkLogModel.project_id)) is not None:
         stmt = stmt.where(visible)
     if task_id is not None:
@@ -137,6 +142,8 @@ async def create_ai_work(
     session: AsyncSession, principal: Principal, work_in: AIWorkLogCreate
 ) -> AIWorkLogModel:
     authorize_create(principal, work_in.project_id)
+    await ensure_optional_project_in_studio(session, principal, work_in.project_id, "write")
+    await ensure_project_in_studio(session, principal, work_in.project_id, "write")
     agent = await session.get(AgentModel, work_in.agent_id)
     if not owns_agent(agent, principal.machine):
         raise HTTPException(
@@ -199,7 +206,7 @@ async def _ensure_ai_work_owned(
     fallback — the same actor-ownership shape `events.resolve_event_identity`
     already uses for `actor_type=agent`."""
     ensure_can_write(principal, "ai_work")
-    if principal.role == Role.ADMIN:
+    if is_studio_manager(principal):
         return
     if work.machine_id is not None:
         if work.machine_id != principal.machine.id:
@@ -223,7 +230,7 @@ def _ensure_can_resolve_review(
     can still resolve its own review, the same systemic trust boundary as
     anywhere else `Role.ADMIN` is checked, not a gap specific to review."""
     ensure_can_write(principal, "ai_work")
-    if principal.role != Role.ADMIN:
+    if not is_studio_manager(principal):
         raise forbidden("ai_work", "resolve_review")
     if work.status != AIWorkStatus.REVIEW_REQUESTED.value:
         raise HTTPException(
@@ -238,8 +245,13 @@ def _ensure_can_resolve_review(
 async def update_ai_work(
     session: AsyncSession, principal: Principal, work: AIWorkLogModel, work_in: AIWorkLogUpdate
 ) -> AIWorkLogModel:
-    ensure_project_access(principal, work.project_id, "write")
+    await ensure_project_in_studio(session, principal, work.project_id, "write")
     previous_status = work.status
+    if work_in.reason is not None and work_in.status is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error_code": "reason_requires_status"},
+        )
     if work_in.status in _REVIEW_RESOLUTIONS:
         _ensure_can_resolve_review(principal, work, work_in.status)
     else:
@@ -249,6 +261,7 @@ async def update_ai_work(
         work.summary = work_in.summary
     if work_in.status is not None:
         work.status = work_in.status.value
+        work.status_reason = work_in.reason
         if work_in.status in (AIWorkStatus.COMPLETED, AIWorkStatus.FAILED):
             work.ended_at = datetime.now(UTC)
     if work_in.changed_files is not None:

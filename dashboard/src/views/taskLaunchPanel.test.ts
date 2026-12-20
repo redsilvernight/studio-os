@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthIdentity } from "../identityApi";
+import { useStudioRole } from "../testSupport/studioRole";
 import type { ResolvedAgentDefinition } from "../resolutionApi";
 import type { UsageAggregate, UsageSummary } from "../usageApi";
 import type {
@@ -19,6 +20,7 @@ import {
   launchProtocolBadgeTone,
   launchProtocolStatus,
   launchProtocolTaskLabel,
+  launchFailureHint,
   launchReasonCodeLabel,
   launchTtlOptions,
   validLaunchProfile,
@@ -247,6 +249,14 @@ const provenancePart = (html: string): string => {
   return html.slice(start, end === -1 ? undefined : end);
 };
 
+describe("launchFailureHint", () => {
+  it("signale une authentification expirée, sinon rien", () => {
+    expect(launchFailureHint("Failed to authenticate: OAuth session expired and could not be refreshed")).toContain("/login");
+    expect(launchFailureHint("[studio:profile_refused]")).toBeNull();
+    expect(launchFailureHint(null)).toBeNull();
+  });
+});
+
 describe("labels", () => {
   it("traduit les statuts de lancement", () => {
     expect(taskLaunchStatusLabel("requested")).toBe("Demandé");
@@ -254,8 +264,8 @@ describe("labels", () => {
     expect(taskLaunchStatusTone("failed")).toBe("danger");
   });
 
-  it("succeeded décrit le processus, jamais un travail validé", () => {
-    expect(taskLaunchStatusLabel("succeeded")).toBe("Processus terminé (code 0)");
+  it("succeeded décrit le processus terminé, jamais un travail validé", () => {
+    expect(taskLaunchStatusLabel("succeeded")).toBe("Terminée");
     expect(taskLaunchStatusTone("succeeded")).toBe("neutral");
     expect(taskLaunchStatusLabel("succeeded")).not.toContain("succès");
   });
@@ -265,8 +275,8 @@ describe("labels", () => {
     expect(ineligibilityReasonLabel("launches_not_accepted")).toContain("non acceptés");
   });
 
-  it("compose le libellé d'un poste éligible et inéligible", () => {
-    expect(machineOptionLabel(machine())).toContain("2 place(s) libre(s)");
+  it("compose le libellé d'un appareil éligible et inéligible", () => {
+    expect(machineOptionLabel(machine())).toContain("2 places libres");
     expect(machineOptionLabel(machine({ eligible: false, free_slots: 0, reasons: ["offline"] }))).toContain("hors ligne");
   });
 });
@@ -281,11 +291,11 @@ describe("launchPanelHtml", () => {
 
   it("données indisponibles : avertissement, jamais d'état inventé", () => {
     const html = launchPanelHtml(state({ data: null }));
-    expect(html).toContain("Machines éligibles indisponibles");
+    expect(html).toContain("Appareils éligibles indisponibles");
     expect(html).toContain("Le lancement reste une demande");
   });
 
-  it("poste inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {
+  it("appareil inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {
     const data = {
       machines: [
         machine({ machine_id: "m-ok", display_name: "ok" }),
@@ -299,6 +309,22 @@ describe("launchPanelHtml", () => {
     expect(html).toMatch(/<option value="m-ok">/);
     expect(html).toContain("hors ligne");
     expect(html).toContain("Le lancement reste une demande");
+  });
+
+  it("appareil : sans statut anglais ni doublon, machine « dashboard » exclue, aucune consigne de jargon", () => {
+    const data = {
+      machines: [
+        machine({ machine_id: "m-off", display_name: "off", status: "offline", eligible: false, free_slots: 0, reasons: ["offline"] }),
+        machine({ machine_id: "m-dash", display_name: "dashboard" }),
+      ],
+      agents: [],
+      latest: null,
+    };
+    const html = launchPanelHtml(state({ data }));
+    expect(html).toContain("off · hors ligne</option>");
+    expect(html).not.toContain("offline ·");
+    expect(html).not.toContain("m-dash");
+    expect(html).not.toContain("Choisissez un agent puis affichez");
   });
 
   it("harnais non détecté désactivé ; bouton lancer désactivé sans harnais", () => {
@@ -373,7 +399,7 @@ describe("previewLines / launchConfirmText", () => {
     expect(lines.join(" ")).not.toContain("Règles");
   });
 
-  it("confirmation nomme poste, harnais et agent", () => {
+  it("confirmation nomme appareil, outil IA et agent", () => {
     const text = launchConfirmText(machine(), "claude-code", "review-helper");
     expect(text).toContain("flo-laptop");
     expect(text).toContain("claude-code");
@@ -390,11 +416,14 @@ describe("suivi et annulation (AIB R4)", () => {
     expect(isTerminalLaunch("cancelled")).toBe(true);
   });
 
-  it("seul le demandeur ou un administrateur annule, et seulement un non terminal", () => {
+  it("seul le demandeur ou un gestionnaire du studio annule, et seulement un non terminal", () => {
     const running = launch({ status: "running", requested_by_user_id: "u1" });
+    useStudioRole("member");
     expect(canCancelLaunch(running, identity({ user_id: "u1" }))).toBe(true);
     expect(canCancelLaunch(running, identity({ user_id: "u2" }))).toBe(false);
-    expect(canCancelLaunch(running, identity({ user_id: "u2", role: "admin" }))).toBe(true);
+    expect(canCancelLaunch(running, identity({ user_id: "u2", role: "admin" }))).toBe(false);
+    useStudioRole("owner");
+    expect(canCancelLaunch(running, identity({ user_id: "u2" }))).toBe(true);
     expect(canCancelLaunch(running, null)).toBe(false);
     expect(canCancelLaunch(launch({ status: "succeeded" }), identity({ role: "admin" }))).toBe(false);
   });
@@ -449,7 +478,7 @@ describe("suivi et annulation (AIB R4)", () => {
 
 /** Badge de protocole seul, extrait du HTML rendu (le statut a son propre badge). */
 const protocolBadge = (html: string): string | null => {
-  const match = html.match(/<span class="ds-badge[^"]*">(?:Protocole non vérifié|Handoff[^<]*)<\/span>/);
+  const match = html.match(/<span class="ds-badge[^"]*">(?:Protocole non vérifié|Compte rendu[^<]*)<\/span>/);
   return match === null ? null : match[0];
 };
 
@@ -461,28 +490,28 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
     expect(launchProtocolBadgeTone("unverified")).toBe("warning");
   });
 
-  it("handoff attendu : informatif, jamais un succès", () => {
-    expect(launchProtocolBadgeLabel({ status: "awaiting", session_id: "s1" })).toBe("Handoff attendu");
+  it("compte rendu attendu : informatif, jamais un succès", () => {
+    expect(launchProtocolBadgeLabel({ status: "awaiting", session_id: "s1" })).toBe("Compte rendu attendu");
     expect(launchProtocolBadgeTone("awaiting")).toBe("info");
   });
 
-  it("handoff reçu : qualifie la tâche sans la valider", () => {
+  it("compte rendu reçu : qualifie la tâche sans la valider", () => {
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "completed" })).toBe(
-      "Handoff reçu · tâche : à relire",
+      "Compte rendu reçu · tâche : à relire",
     );
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "in_progress" })).toBe(
-      "Handoff reçu · tâche : En cours",
+      "Compte rendu reçu · tâche : En cours",
     );
     expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1", task_status: "blocked" })).toBe(
-      "Handoff reçu · tâche : Bloqué",
+      "Compte rendu reçu · tâche : Bloquée",
     );
-    expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1" })).toBe("Handoff reçu");
+    expect(launchProtocolBadgeLabel({ status: "handed_off", session_id: "s1" })).toBe("Compte rendu reçu");
     expect(launchProtocolBadgeTone("handed_off")).toBe("neutral");
     expect(launchProtocolTaskLabel(null)).toBeNull();
     expect(launchProtocolTaskLabel("completed")).toBe("à relire");
   });
 
-  it("aucun libellé de handoff ne parle de validation", () => {
+  it("aucun libellé de compte rendu ne parle de validation", () => {
     const labels = (["completed", "in_progress", "blocked", "created"] as const)
       .map((task_status) => launchProtocolBadgeLabel({ status: "handed_off", task_status }) ?? "")
       .join(" ");
@@ -504,13 +533,13 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
         },
       }),
     );
-    expect(html).toContain("Processus terminé (code 0)");
+    expect(html).toContain("Terminée");
     expect(html).toContain("Protocole non vérifié");
     expect(html).not.toContain("ds-badge--success");
     expect(protocolBadge(html)).toContain("ds-badge--warning");
   });
 
-  it("failed + handed_off : le handoff neutralise l'erreur du protocole", () => {
+  it("failed + handed_off : le compte rendu neutralise l'erreur du protocole", () => {
     const html = latestHtml(
       state({
         data: {
@@ -521,12 +550,12 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
       }),
     );
     expect(html).toContain("Échec");
-    expect(protocolBadge(html)).toContain("Handoff reçu · tâche : Bloqué");
+    expect(protocolBadge(html)).toContain("Compte rendu reçu · tâche : Bloquée");
     expect(protocolBadge(html)).not.toContain("ds-badge--danger");
     expect(protocolBadge(html)).not.toContain("ds-badge--success");
   });
 
-  it("handoff attendu et not_applicable rendus à côté du statut", () => {
+  it("compte rendu attendu et not_applicable rendus à côté du statut", () => {
     const awaiting = latestHtml(
       state({
         data: {
@@ -536,7 +565,7 @@ describe("preuve de protocole (TaskLaunchView.protocol)", () => {
         },
       }),
     );
-    expect(protocolBadge(awaiting)).toContain("Handoff attendu");
+    expect(protocolBadge(awaiting)).toContain("Compte rendu attendu");
 
     const notApplicable = latestHtml(
       state({
@@ -581,7 +610,7 @@ describe("provenance (DEC-0199)", () => {
     expect(answerOf(facts, "code")).toContain("0f1e2d3");
     expect(answerOf(facts, "code")).toContain("worktree propre");
     expect(answerOf(facts, "when")).toContain("demandé le");
-    expect(answerOf(facts, "outcome")).toContain("Processus terminé (code 0)");
+    expect(answerOf(facts, "outcome")).toContain("Terminée");
     expect(answerOf(facts, "outcome")).toContain("à relire");
     expect(answerOf(facts, "capture")).toContain("capture complète");
   });
@@ -628,7 +657,7 @@ describe("provenance (DEC-0199)", () => {
   it("Combien : le total serveur du lancement, sans présenter un coût partiel comme exact", () => {
     const answer = answerOf(provenanceFacts(launchWithProvenance(), snapshot(), launchUsage()), "how-much");
     expect(answer).toContain("2 mesures");
-    expect(answer).toContain("durée 17 s");
+    expect(answer).toContain("durée moins d'une minute");
     expect(answer).toContain("coût au moins 0,125 USD · inconnu pour 1 entrée");
     expect(answer).toContain("jetons au moins 330");
   });

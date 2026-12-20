@@ -43,14 +43,14 @@ describe("UI-5 libellés français (clés backend inchangées)", () => {
     expect(TASK_STATUS_LABEL_FR).toEqual({
       created: "À faire",
       in_progress: "En cours",
-      blocked: "Bloqué",
-      completed: "Terminé",
+      blocked: "Bloquée",
+      completed: "Terminée",
       abandoned: "Abandonnée",
     });
     expect(taskStatusLabel("created")).toBe("À faire");
     expect(taskStatusLabel("in_progress")).toBe("En cours");
-    expect(taskStatusLabel("blocked")).toBe("Bloqué");
-    expect(taskStatusLabel("completed")).toBe("Terminé");
+    expect(taskStatusLabel("blocked")).toBe("Bloquée");
+    expect(taskStatusLabel("completed")).toBe("Terminée");
     expect(taskStatusLabel("abandoned")).toBe("Abandonnée");
   });
 
@@ -82,11 +82,11 @@ describe("taskClaimHint (données réelles uniquement)", () => {
 
   it("signale la machine et l'agent par leur nom, sans identifiant", () => {
     expect(taskClaimHint({ claimed_by_machine_id: "abcdef12-3456-7890-abcd-ef1234567890" })).toBe(
-      "Prise sur Poste sans nom",
+      "Prise sur Appareil sans nom",
     );
     expect(
       taskClaimHint({ claimed_by_machine_id: "m123456789", claimed_by_agent_id: "a987654321" }),
-    ).toBe("Prise par Agent sans nom sur Poste sans nom");
+    ).toBe("Prise par Agent sans nom sur Appareil sans nom");
   });
 
   it("n'invente ni priorité ni assigné", () => {

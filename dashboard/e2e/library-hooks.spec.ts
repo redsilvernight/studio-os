@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { answerConfirm } from "./confirm";
 
 const HOOK_ID = "33333333-3333-4333-8333-333333333333";
 const CREATED_ID = "44444444-4444-4444-8444-444444444444";
@@ -30,6 +31,7 @@ async function boot(page: Page, conflict = false, role = "admin") {
     const path = new URL(request.url()).pathname;
     const json = (status: number, data: unknown) => route.fulfill({ status, json: data });
     if (path.endsWith("/auth/token")) return json(200, { access_token: "e2e-token", token_type: "bearer" });
+    if (path === "/api/v1/studios") return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (path.endsWith("/auth/me")) return json(200, { id: CREATED_ID, email: "e2e@example.test", display_name: "Test", role, active: true });
     if (request.method() === "POST" && path.startsWith("/api/v1/library")) {
       const body = request.postDataJSON() as Record<string, unknown>;
@@ -69,17 +71,18 @@ async function boot(page: Page, conflict = false, role = "admin") {
   await page.locator("#login-password").fill("e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
   await expect(page.locator(".app-sidebar")).toBeVisible();
-  await page.evaluate(() => { location.hash = "#/library"; });
+  await page.evaluate(() => { location.hash = "#/connaissances/savoir-faire"; });
   return writes;
 }
 
 async function detail(page: Page) {
-  await page.getByRole("link", { name: /Hooks/ }).first().click();
-  await expect(page).toHaveURL(/#\/library\/hooks$/);
+  await page.getByRole("button", { name: /^Automatismes/ }).click();
   await expect(page.locator(".library-item")).toContainText("pre_tool");
   await expect(page.locator(".library-item")).toContainText("advisory");
-  await page.getByRole("link", { name: "before-tool" }).click();
-  await expect(page).toHaveURL(new RegExp(`#/library/hooks/${HOOK_ID}$`));
+  // La liste titre l'automatisme par sa version active ; l'identifiant reste en secondaire.
+  await expect(page.locator(".library-item")).toContainText("before-tool");
+  await page.locator(".library-item").getByRole("link", { name: "Hook outils v1" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/connaissances/savoir-faire/hooks/${HOOK_ID}$`));
   await expect(page.getByRole("heading", { name: "Hook outils v1", exact: true })).toBeVisible();
 }
 
@@ -90,7 +93,7 @@ test("hooks: liste, scripts inertes, historique, accessibilité et mobile", asyn
   await expect(reading).toContainText(SCRIPT);
   await expect(reading).toContainText("echo linux");
   await expect(reading.locator("script")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Historique des versions" })).toContainText("Hook outils v2");
+  await expect(page.getByRole("region", { name: "Versions", exact: true })).toContainText("Hook outils v2");
   expect(await page.evaluate(() => "hookExecuted" in window)).toBe(false);
   await page.getByRole("button", { name: "Voir les dépendances entrantes" }).click();
   const dependencies = page.getByRole("region", { name: "Dépendances entrantes", exact: true });
@@ -104,9 +107,8 @@ test("hooks: liste, scripts inertes, historique, accessibilité et mobile", asyn
 test("hooks: activation canonique avec révision et clé d'idempotence", async ({ page }) => {
   const writes = await boot(page);
   await detail(page);
-  const form = page.locator("[data-activate]");
-  await form.locator("input[name=version]").fill("2");
-  await form.getByRole("button", { name: "Activer", exact: true }).click();
+  await page.getByRole("button", { name: "Mettre en vigueur la v2" }).click();
+  await answerConfirm(page, true);
   await expect(page.getByRole("heading", { name: "Hook outils v2", exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ path: `/api/v1/library/${HOOK_ID}/activate`, body: { version: 2, expected_resource_version: 3 } });
@@ -117,10 +119,9 @@ test("hooks: activation canonique avec révision et clé d'idempotence", async (
 test("hooks: conflit d'activation visible et version active conservée", async ({ page }) => {
   const writes = await boot(page, true);
   await detail(page);
-  const form = page.locator("[data-activate]");
-  await form.locator("input[name=version]").fill("2");
-  await form.getByRole("button", { name: "Activer", exact: true }).click();
-  await expect(form.locator("[data-msg]")).not.toBeEmpty();
+  await page.getByRole("button", { name: "Mettre en vigueur la v2" }).click();
+  await answerConfirm(page, true);
+  await expect(page.locator("[data-activate-msg]")).not.toBeEmpty();
   await expect(page.getByRole("heading", { name: "Hook outils v1", exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
 });
@@ -128,7 +129,7 @@ test("hooks: conflit d'activation visible et version active conservée", async (
 test("hooks: création d'une version puis dépréciation", async ({ page }) => {
   const writes = await boot(page);
   await detail(page);
-  await page.getByRole("button", { name: "+ Nouvelle version" }).click();
+  await page.getByRole("button", { name: "Nouvelle version", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Nouvelle version" });
   await dialog.locator("input[name=version_title]").fill("Hook outils v3");
   await dialog.locator("select[name=event]").selectOption("post_tool");
@@ -138,12 +139,13 @@ test("hooks: création d'une version puis dépréciation", async ({ page }) => {
   await dialog.locator("textarea[name=hook_script_0_body]").fill("Write-Output 'v3'");
   await dialog.getByRole("button", { name: "Créer la version", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole("region", { name: "Historique des versions" })).toContainText("Hook outils v3");
+  await expect(page.getByRole("region", { name: "Versions", exact: true })).toContainText("Hook outils v3");
   expect(writes[0]).toMatchObject({ path: `/api/v1/library/${HOOK_ID}/versions`, body: { title: "Hook outils v3", content: { content_schema: "studio.library.hook/v1", event: "post_tool" } } });
   expect(writes[0]!.key).toBeTruthy();
-  page.once("dialog", (confirmation) => confirmation.accept());
-  await page.locator("[data-deprecate]").getByRole("button", { name: "Déprécier", exact: true }).click();
-  await expect(page.locator(".library-badges")).toContainText("Déprécié");
+  await page.getByText("Plus d'actions").click();
+  await page.locator("[data-deprecate]").getByRole("button", { name: "Retirer", exact: true }).click();
+  await answerConfirm(page, true);
+  await expect(page.locator(".library-badges")).toContainText("Retiré");
   expect(writes[1]).toMatchObject({ path: `/api/v1/library/${HOOK_ID}/deprecate`, body: { expected_resource_version: 3 } });
   expect(writes[1]!.key).toBeTruthy();
 });
@@ -151,7 +153,7 @@ test("hooks: création d'une version puis dépréciation", async ({ page }) => {
 test("hooks: formulaire accessible au clavier, ajout, retrait et retour du focus", async ({ page }) => {
   await boot(page);
   await detail(page);
-  const trigger = page.getByRole("button", { name: "+ Nouvelle version" });
+  const trigger = page.getByRole("button", { name: "Nouvelle version", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Nouvelle version" });
   await expect(dialog.locator("input[name=version_title]")).toBeFocused();
@@ -178,8 +180,9 @@ test("hooks: formulaire accessible au clavier, ajout, retrait et retour du focus
 
 test("hooks: création d'une ressource depuis sa catégorie", async ({ page }) => {
   const writes = await boot(page);
-  await page.getByRole("link", { name: /Hooks/ }).first().click();
-  await page.getByRole("button", { name: "Créer un élément", exact: true }).click();
+  await page.getByRole("button", { name: /^Automatismes/ }).click();
+  await page.getByRole("button", { name: "Nouveau savoir-faire", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Automatisme/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("input[name=stable_key]").fill("after-edit");
   await dialog.locator("input[name=title]").fill("Après édition");

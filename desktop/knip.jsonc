@@ -11,7 +11,9 @@
     "scripts/onboarding-walkthrough.mjs",
     // PC0 à vérifier : scripts manuels P12 sans appelant ni doc active (PC0-annexe-dashboard-desktop.md).
     "scripts/onboarding-relaunch.mjs",
-    "scripts/p12-root-transition.mjs"
+    "scripts/p12-root-transition.mjs",
+    // Réglages natifs : chargé par settings.html (R7), jamais importé.
+    "src-tauri/settings-ui/settings.js"
   ],
   // Appelé par chemin (scripts/lib.mjs, tauriCli), jamais par import ni binaire.
   "ignoreDependencies": ["@tauri-apps/cli"],

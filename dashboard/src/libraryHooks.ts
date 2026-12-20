@@ -8,7 +8,9 @@ export interface HookVersionSummary {
   mode: string;
 }
 
+/** Contenu de liste d'une ressource : titre lisible (toutes familles) et résumé d'automatisme. */
 export interface HookListContent {
+  title: string | null;
   summary: HookVersionSummary | null;
   error?: string;
 }
@@ -57,10 +59,11 @@ export async function loadHookListContent(client: StudioClient, resources: Libra
     const selected = resource.active_version > 0
       ? versions.find((version) => version.version === resource.active_version)
       : [...versions].sort((a, b) => b.version - a.version)[0];
-    return selected === undefined ? null : hookVersionSummary(selected);
+    return { title: selected?.title?.trim() || null, summary: selected === undefined ? null : hookVersionSummary(selected) };
   });
   return new Map(resources.map((resource) => [resource.id, {
-    summary: loaded.values.get(resource.id) ?? null,
+    title: loaded.values.get(resource.id)?.title ?? null,
+    summary: loaded.values.get(resource.id)?.summary ?? null,
     ...(loaded.errors.has(resource.id) ? { error: loaded.errors.get(resource.id)! } : {}),
   }]));
 }

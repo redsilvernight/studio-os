@@ -6,12 +6,6 @@
  * et compteurs par type réel. Responsive : empilement naturel sur mobile, pas de
  * scroll horizontal global. Aucun mouvement : pas de transition sur les cartes.
  */
-@media (max-width: 640px) {
-  .app-col main {
-    padding: var(--ds-space-4);
-  }
-}
-
 /* Onglets principaux */
 [data-ds-tabs="decisions-main"] {
   margin-bottom: var(--ds-space-6);
@@ -98,7 +92,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  margin-top: 6px;
+  margin-top: var(--ds-space-1-5);
   flex: none;
   background: var(--ds-text-faint);
 }
@@ -208,7 +202,7 @@
   border-radius: var(--ds-radius-lg);
   padding: var(--ds-space-5);
   background: var(--ds-surface);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--ds-motion-hover) var(--ds-ease), box-shadow var(--ds-motion-hover) var(--ds-ease);
 }
 
 .decision-item:hover {
@@ -301,7 +295,7 @@
 .decision-form .ds-input:focus {
   outline: none;
   border-color: var(--ds-action);
-  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.25);
+  box-shadow: 0 0 0 3px var(--ds-action-soft);
 }
 
 .decision-form textarea.ds-input {
@@ -375,14 +369,14 @@
 }
 
 .ds-notice--danger {
-  background: rgb(239 68 68 / 0.1);
-  border-color: rgb(239 68 68 / 0.3);
+  background: var(--ds-danger-soft);
+  border-color: var(--ds-danger);
   color: var(--ds-danger);
 }
 
 .ds-notice--warning {
-  background: rgb(234 179 8 / 0.1);
-  border-color: rgb(234 179 8 / 0.3);
+  background: var(--ds-warning-soft);
+  border-color: var(--ds-warning-border);
   color: var(--ds-warning);
 }
 
@@ -419,11 +413,82 @@
     gap: var(--ds-space-2);
   }
 
-  .review-card-actions {
+  /* Fiche 15 : actions empilées sur toute la largeur, cibles confortables. */
+  .review-card-actions,
+  .review-hero .ds-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
   }
 
-  .review-card-actions .ds-btn {
-    flex: 1;
+  .review-card-actions .ds-btn,
+  .review-hero .ds-hero-actions .ds-btn {
+    width: 100%;
+    min-height: var(--ds-target);
   }
+}
+
+/* Maquette « Atelier » : puces rondes (active foncée), filtre projet à droite. */
+.review-filters .ds-btn {
+  border-radius: var(--ds-radius-pill);
+}
+
+.review-filters .ds-btn[aria-pressed="true"] {
+  background: var(--ds-text);
+  border-color: var(--ds-text);
+  color: var(--ds-surface);
+}
+
+.review-project {
+  width: auto;
+  max-width: 100%;
+  margin-left: auto;
+  border-radius: var(--ds-radius-pill);
+}
+
+/* Carte principale : la prochaine action, en couleur d'action. */
+.review-hero.ds-hero {
+  background: var(--ds-action);
+  border-color: var(--ds-action);
+  color: var(--ds-action-ink);
+}
+
+.review-hero.ds-hero :is(h2, p, a, span, time, summary, dt, dd, .decision-item-body) {
+  color: var(--ds-action-ink);
+}
+
+.review-hero .review-card-context {
+  margin: 0;
+}
+
+.review-hero .ds-hero-actions .ds-btn {
+  background: var(--ds-action-soft);
+  border-color: var(--ds-action-soft);
+  color: var(--ds-action);
+}
+
+.review-hero .ds-hero-actions .ds-btn--primary {
+  background: var(--ds-action-ink);
+  border-color: var(--ds-action-ink);
+}
+
+.review-hero .review-card-note {
+  margin: 0;
+}
+
+.review-toolbar .review-project {
+  width: 16rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* À valider (maquette 27) : « Détails techniques » Expert seulement. */
+.review-card details.ds-tech,
+.review-hero details.ds-tech {
+  display: none;
+}
+
+[data-ui-mode="expert"] .review-card details.ds-tech,
+[data-ui-mode="expert"] .review-hero details.ds-tech {
+  display: block;
 }

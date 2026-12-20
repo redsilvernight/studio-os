@@ -46,37 +46,41 @@ async function login(page: Page, hash: string): Promise<void> {
 }
 
 for (const width of [1600, 1100, 390]) {
-  test(`Administration en bas, accessible au clavier à ${width}px`, async ({ page }, testInfo) => {
+  test(`Studio en bas, accessible au clavier à ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await prepare(page);
-    await login(page, "#/design-system");
+    await login(page, "#/reglages/avance/design-system");
     if (width <= 900) await page.locator("#nav-open").click();
     const groups = page.locator(".app-nav > .app-navgroup");
     await expect(groups.last()).toHaveClass(/app-navgroup--admin/);
-    const admin = groups.last();
-    await admin.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    await expect(admin).toHaveAttribute("open", "");
-    await expect(admin.getByRole("link", { name: "Comptes", exact: true })).toBeVisible();
+    const studio = groups.last();
+    await expect(page.locator(".app-sidebar details")).toHaveCount(0);
+    // Coque Atelier : le groupe Studio est une section toujours déployée,
+    // ses trois liens restent atteignables au clavier.
+    const reglages = studio.getByRole("link", { name: "Réglages", exact: true });
+    await reglages.focus();
+    await expect(reglages).toBeFocused();
+    await expect(studio.getByRole("link", { name: "Abonnement" })).toBeVisible();
+    await expect(studio.getByRole("link", { name: "Aide", exact: true })).toBeVisible();
     const scan = await new AxeBuilder({ page }).include(".app-sidebar").analyze();
     expect(scan.violations).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath(`administration-${width}.png`) });
-    if (width === 1100) {
-      await page.keyboard.press("Escape");
-      await expect(admin).not.toHaveAttribute("open", "");
-      await expect(admin.locator("summary")).toBeFocused();
-      await page.keyboard.press("Enter");
-    }
-    await admin.getByRole("link", { name: "Comptes", exact: true }).click();
-    await expect(page).toHaveURL(/#\/accounts$/);
-    await expect(admin.locator('a[href="#/accounts"]')).toHaveAttribute("aria-current", "page");
-    if (width === 1100) await expect(admin).not.toHaveAttribute("open", "");
+    await page.screenshot({ path: testInfo.outputPath(`studio-${width}.png`) });
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#\/reglages$/);
+    await expect(reglages).toHaveAttribute("aria-current", "page");
+    // Les sections restent à un clic de Réglages.
+    const comptes = page.locator('#view nav[aria-label="Réglages"] a[href="#/reglages/equipe-acces"]');
+    await expect(comptes).toBeVisible();
+    await comptes.click();
+    await expect(page).toHaveURL(/#\/reglages\/equipe-acces$/);
+    await expect(reglages).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(".app-sidebar details")).toHaveCount(0);
   });
 }
 
 test("réservations : ordre décroissant conservé entre pages et filtres", async ({ page }) => {
   await prepare(page);
-  await login(page, `#/projects/${PROJECT_ID}/claims`);
+  await login(page, `#/projets/${PROJECT_ID}/reservations`);
   const rows = page.locator("[data-list] tbody tr");
   await expect(rows.first()).toContainText("fichier-24.py");
   await page.locator("[data-filter]").selectOption("all");
@@ -89,7 +93,7 @@ test("réservations : ordre décroissant conservé entre pages et filtres", asyn
 
 test("activité : plus de 500 événements, tri et accès à un ancien mois", async ({ page }, testInfo) => {
   await prepare(page);
-  await login(page, `#/projects/${PROJECT_ID}/activity`);
+  await login(page, `#/projets/${PROJECT_ID}/activite`);
   const items = page.locator(".tl-item");
   await expect(items).toHaveCount(200);
   await expect(items.first()).toContainText("2026-10-20 activité 0");
@@ -102,7 +106,7 @@ test("activité : plus de 500 événements, tri et accès à un ancien mois", as
   await page.locator('[data-cal-day="2026-07-09"]').click();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("2026-07-09 activité 0");
-  await expect(page.locator("#view")).toContainText("Dates et heures en UTC");
+  await expect(page.locator("#view")).toContainText("Heures affichées dans votre fuseau horaire");
   await page.screenshot({ path: testInfo.outputPath("activite-ancien-mois.png") });
 });
 
@@ -128,11 +132,11 @@ test("mise à jour Desktop : installation directe, erreur, progression et redém
     };
     (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
   });
-  await login(page, "#/design-system");
+  await login(page, "#/reglages/avance/design-system");
   const banner = page.locator("#desktop-update-banner");
-  await expect(banner.getByRole("button", { name: "Installer", exact: true })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Installer et redémarrer", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { updateTest: { installs: number } }).updateTest.installs)).toBe(0);
-  await banner.getByRole("button", { name: "Installer", exact: true }).click();
+  await banner.getByRole("button", { name: "Installer et redémarrer", exact: true }).click();
   await expect(banner.getByRole("alert")).toContainText("injoignable");
   await banner.getByRole("button", { name: "Réessayer l'installation" }).click();
   await expect(banner.locator("progress")).toBeVisible();
@@ -141,5 +145,5 @@ test("mise à jour Desktop : installation directe, erreur, progression et redém
   await page.evaluate(() => (window as unknown as { updateTest: { finish: (() => void) | null } }).updateTest.finish?.());
   await banner.getByRole("button", { name: "Redémarrer l'application" }).click();
   expect(await page.evaluate(() => (window as unknown as { updateTest: { installs: number; restarts: number } }).updateTest)).toMatchObject({ installs: 2, restarts: 1 });
-  await expect(page).toHaveURL(/#\/design-system$/);
+  await expect(page).toHaveURL(/#\/reglages\/avance\/design-system$/);
 });

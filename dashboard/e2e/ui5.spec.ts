@@ -7,6 +7,7 @@
  * Zéro violation CSP, zéro erreur page. Captures hors dépôt (temp).
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { answerConfirm } from "./confirm";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const SHOTS = "C:/Users/redsi/AppData/Local/Temp/opencode/ui5";
@@ -127,6 +128,10 @@ function apiStub(captured: Captured, opts: StubOpts = {}) {
       await json(200, { access_token: "e2e-token", token_type: "bearer" });
       return;
     }
+    if (url.endsWith("/api/v1/studios")) {
+      await json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: "member" }]);
+      return;
+    }
     if (url.endsWith("/api/v1/auth/me")) {
       await json(200, {
         user_id: "u-e2e",
@@ -229,13 +234,13 @@ test.describe("UI-5 liste des tâches", () => {
   test("Liste par défaut en français, sans clés techniques", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured);
+    await login(page, "#/taches", captured);
     const view = page.locator("#view");
-    await expect(view.locator("h1")).toContainText("Travail");
+    await expect(view.locator("h1")).toContainText("Tâches");
     await expect(view.locator("h1")).toBeVisible();
-    // Vue « Maintenant » par défaut : liste groupée, pas de kanban ni de menu par ligne.
-    await expect(view.locator('[data-scope="now"]')).toHaveAttribute("aria-pressed", "true");
-    await expect(view.locator("[data-view]")).toHaveCount(0);
+    // « Toutes » par défaut, en liste : pas de kanban ni de menu par ligne.
+    await expect(view.locator('[data-scope="all"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(view.locator('[data-view="list"]')).toHaveAttribute("aria-pressed", "true");
     await expect(view.locator(".tasks-list").first()).toBeVisible();
     await expect(view.locator(".kanban")).toHaveCount(0);
     await expect(view.locator(".tasks-list [data-move]")).toHaveCount(0);
@@ -245,13 +250,13 @@ test.describe("UI-5 liste des tâches", () => {
     await expect(view).toContainText("En cours");
     await expect(view).toContainText("Bloqué");
     await expect(view.locator("#tasks-status")).toHaveCount(0);
-    await expect(view.locator("#tasks-search")).toHaveAttribute("placeholder", /Filtrer par titre/);
+    await expect(view.locator("#tasks-search")).toHaveAttribute("placeholder", /Rechercher une tâche/);
     await expect(view).not.toContainText("TODO");
     await expect(view).not.toContainText("IN PROGRESS");
     await expect(view).not.toContainText("Load more");
     await expect(view).not.toContainText("unclaimed");
     // Chaque ligne ouvre le détail.
-    await expect(view.locator('.tasks-list a[href^="#/tasks/"]')).toHaveCount(3);
+    await expect(view.locator('.tasks-list a[href^="#/taches/"]')).toHaveCount(3);
     await expect(view.locator("#tasks-search")).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/taches-liste-1280.png` });
     expect(csp).toEqual([]);
@@ -261,7 +266,7 @@ test.describe("UI-5 liste des tâches", () => {
   test("recherche locale + filtre statut + réinitialisation au clavier", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured);
+    await login(page, "#/taches", captured);
     const view = page.locator("#view");
     await expect(view.locator(".task-row")).toHaveCount(3);
     await view.locator("#tasks-search").fill("éclairages");
@@ -286,7 +291,7 @@ test.describe("UI-5 liste des tâches", () => {
   test("Tableau : colonnes FR, déplacement clavier versionné", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured);
+    await login(page, "#/taches", captured);
     const view = page.locator("#view");
     await view.locator('[data-scope="all"]').first().click();
     await view.locator('[data-view="board"]').click();
@@ -308,7 +313,7 @@ test.describe("UI-5 liste des tâches", () => {
   test("409 tableau : message humain, relecture, aucun retry silencieux", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured, { patchConflict: true });
+    await login(page, "#/taches", captured, { patchConflict: true });
     const view = page.locator("#view");
     await view.locator('[data-scope="all"]').first().click();
     await view.locator('[data-view="board"]').click();
@@ -326,7 +331,7 @@ test.describe("UI-5 création en modale", () => {
   test("ouverture, validation, Idempotency-Key, double soumission, Échap, retour focus", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured);
+    await login(page, "#/taches", captured);
     const view = page.locator("#view");
     await expect(view.locator(".task-row")).toHaveCount(3);
     const openButton = view.locator("#task-new");
@@ -361,7 +366,7 @@ test.describe("UI-5 détail tâche", () => {
   test("fiche action-first : héros, blocages/validation prioritaires, mécanique repliée", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks/aaaaaaaa-0000-4111-8111-000000000002", captured);
+    await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000002", captured);
     const view = page.locator("#view");
 
     // Tête sans défilement : titre, point de statut, responsable, objectif,
@@ -382,48 +387,50 @@ test.describe("UI-5 détail tâche", () => {
     await expect(view.locator('section[aria-label="Validation"]')).toContainText("En relecture");
 
     // Propriétés : colonne latérale ≥ 1600 px, ligne de métadonnées en dessous.
-    await expect(view.locator(".task-detail-props")).toContainText("Responsable");
+    await expect(view.locator(".task-detail-props")).toContainText("Prise par");
     await page.setViewportSize({ width: 1600, height: 900 });
     const props = await view.locator(".task-detail-props").boundingBox();
     const main = await view.locator(".task-detail-main").boundingBox();
     expect(props !== null && main !== null && props.x > main.x).toBe(true);
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    // Divulgation progressive : rien de technique ni d'identifiant visible
-    // avant que l'on ouvre le repli.
+    // Divulgation progressive : en mode Simple (défaut), les blocs techniques
+    // sont masqués et aucun identifiant n'est visible ; ils n'apparaissent
+    // qu'en mode Expert.
     const folds = view.locator("details.ds-tech");
     await expect(folds).toHaveCount(2);
-    for (const label of ["Sessions, journaux et automatisations", "Détails techniques"]) {
-      await expect(view.locator("details summary", { hasText: label })).toBeVisible();
-      await expect(view.locator("details", { hasText: label })).not.toHaveAttribute("open", "");
+    for (const label of ["Sessions et journaux", "Détails techniques"]) {
+      await expect(view.locator("details summary", { hasText: label })).toBeHidden();
     }
     expect(await view.innerText()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
+    await page.evaluate(() => {
+      document.documentElement.dataset["uiMode"] = "expert";
+    });
+    for (const label of ["Sessions et journaux", "Détails techniques"]) {
+      await expect(view.locator("details summary", { hasText: label })).toBeVisible();
+    }
 
     // Ouvert, le contenu est là et les fonctions restent accessibles.
     await view.locator("#task-mecanique summary").click();
     await expect(view.locator("#task-sessions")).toContainText("Sessions (1)");
     await expect(view.locator("#task-ai-work")).toContainText("Travail IA (1)");
     await expect(view.locator("#task-ai-work")).toContainText("En relecture");
-    await expect(view.locator("#task-automatisations")).toBeVisible();
-    await expect(view.locator("#task-automatisations")).toContainText("Automatisations");
+    await expect(view.locator('section[aria-label="Confier à un agent"]')).toBeVisible();
     await view.locator("#task-mecanique summary").click();
 
+    await expect(view.locator("#task-manage")).toBeHidden();
+    await view.locator("#task-head-more").click();
     await expect(view.locator("#task-edit-section")).toContainText("Modifier la tâche");
     await expect(view.locator('section[aria-label="Prise en charge"]')).toContainText(
-      "À ne pas confondre avec les réservations de ressources",
+      "À ne pas confondre avec les fichiers occupés",
     );
     await expect(view).not.toContainText("Claim for my machine");
     await page.screenshot({ path: `${SHOTS}/tache-detail-1280.png` });
 
     // Libérer : confirmation nommant la machine détentrice, POST release,
     // statut conservé, message explicite.
-    let confirmMessage = "";
-    page.once("dialog", (dialog) => {
-      confirmMessage = dialog.message();
-      void dialog.accept();
-    });
     await view.locator("[data-release]").click();
-    await expect.poll(() => confirmMessage).toContain("prise par la machine");
+    expect(await answerConfirm(page, true)).toContain("prise par l'appareil");
     await expect(view.locator(".ds-notice--info")).toContainText("Le statut reste inchangé");
     // Libération versionnée : la version lue part en If-Match-Version.
     expect(captured.releaseVersions).toEqual([String(TASKS[1]?.version)]);
@@ -434,7 +441,7 @@ test.describe("UI-5 détail tâche", () => {
   test("bloquée : le blocage passe devant tout, jamais un vide rassurant", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks/aaaaaaaa-0000-4111-8111-000000000001", captured, { taskIndex: 0 });
+    await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000001", captured, { taskIndex: 0 });
     const view = page.locator("#view");
     const hero = view.locator(".task-detail-hero");
     await expect(hero.locator(".ds-status")).toContainText("Bloqué");
@@ -454,7 +461,7 @@ test.describe("UI-5 détail tâche", () => {
   test("libérer réservé au détenteur ou à un admin : autre machine = bouton inactif", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks/aaaaaaaa-0000-4111-8111-000000000002", captured, { meMachine: "cccccccc-0000-4111-8111-000000000009" });
+    await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000002", captured, { meMachine: "cccccccc-0000-4111-8111-000000000009" });
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
     await expect(view.locator("[data-release]")).toBeDisabled();
@@ -466,9 +473,10 @@ test.describe("UI-5 détail tâche", () => {
   test("édition 409 : conflit expliqué, relecture, réapplication consciente", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks/aaaaaaaa-0000-4111-8111-000000000002", captured, { patchConflict: true });
+    await login(page, "#/taches/aaaaaaaa-0000-4111-8111-000000000002", captured, { patchConflict: true });
     const view = page.locator("#view");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
+    await view.locator("#task-head-more").click();
     await view.locator("#task-edit-title").fill("Titre modifié en conflit");
     await view.locator("#task-edit-submit").click();
     await expect(view.locator(".ds-notice--danger")).toContainText("a changé ailleurs");
@@ -483,7 +491,7 @@ test.describe("UI-5 workspace projet / tâches", () => {
   test("onglet scopé, même système, deep link", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, `#/projects/${P1}/tasks`, captured);
+    await login(page, `#/projets/${P1}/taches`, captured);
     const view = page.locator("#view");
     await expect(view.locator("h1")).toHaveCount(1);
     await expect(view.locator("h1")).toContainText("Jeu Phare");
@@ -491,7 +499,7 @@ test.describe("UI-5 workspace projet / tâches", () => {
     await expect(view.locator(".tasks-list").first()).toBeVisible();
     await expect(view.locator(".task-row")).toHaveCount(3);
     // Retour à la liste globale : deep link stable.
-    await page.goto("/#/tasks");
+    await page.goto("/#/taches");
     await expect(view.locator(".tasks-list").first()).toBeVisible();
     await page.goBack();
     await expect(view.locator('[data-ws-tab="tasks"]')).toHaveAttribute("aria-selected", "true");
@@ -506,7 +514,7 @@ test.describe("UI-5 mobile 375", () => {
   test("liste, tableau et détail utilisables sans débordement global", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     const captured: Captured = { idempotencyKeys: [], createdBodies: [], patches: [] };
-    await login(page, "#/tasks", captured);
+    await login(page, "#/taches", captured);
     const view = page.locator("#view");
     await expect(view.locator(".task-row").first()).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/taches-liste-mobile.png` });
@@ -514,7 +522,7 @@ test.describe("UI-5 mobile 375", () => {
     await view.locator('[data-view="board"]').click();
     await expect(view.locator(".kanban").first()).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/taches-tableau-mobile.png` });
-    await page.goto("/#/tasks/aaaaaaaa-0000-4111-8111-000000000002");
+    await page.goto("/#/taches/aaaaaaaa-0000-4111-8111-000000000002");
     await expect(view.locator("h1")).toContainText("Optimiser les éclairages");
     await page.screenshot({ path: `${SHOTS}/tache-detail-mobile.png` });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

@@ -128,10 +128,21 @@ def apply_project_update(
 def write_gitignore_block(repo_root: Path, planned: Sequence[bootstrap.PlannedFile]) -> list[str]:
     """Maintain one managed block of `.gitignore` listing the generated
     whole-file projections. `AGENTS.md`, `CLAUDE.md` and every other file are
-    never listed, and text outside the markers is preserved byte for byte."""
-    paths = sorted(item.path for item in planned if not item.block and not item.incompatible)
+    never listed, and text outside the markers is preserved byte for byte. An
+    incompatible target stays listed only while an earlier generated file is
+    still on disk."""
     target = repo_root / GITIGNORE_NAME
     existing = target.read_bytes().decode("utf-8") if target.is_file() else ""
+    listed = set(existing.splitlines())
+    paths = sorted(
+        item.path
+        for item in planned
+        if not item.block
+        and (
+            not item.incompatible
+            or (f"/{item.path}" in listed and (repo_root / item.path).is_file())
+        )
+    )
     block = "\n".join([GITIGNORE_BEGIN, *(f"/{path}" for path in paths), GITIGNORE_END]) + "\n"
     begin = existing.find(GITIGNORE_BEGIN)
     end = existing.find(GITIGNORE_END, begin) if begin != -1 else -1

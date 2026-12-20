@@ -8,11 +8,20 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.common import NulFreeModel
 
 from studio_api.db.session import get_session
 from studio_api.deps import CurrentPrincipal
 from studio_api.mailer import EmailSender, OutgoingEmail, deliver, get_email_sender
 from studio_api.openapi_meta import RESP_401_UNAUTHORIZED, ErrorResponses
+from studio_api.registration_guard import (
+    RegistrationBotProtection,
+    RegistrationGuard,
+    enforce_registration_limits,
+    get_registration_bot_protection,
+    get_registration_guard,
+    reject_disposable_domain,
+)
 from studio_api.security import hash_token
 from studio_api.services import accounts as accounts_service
 from studio_api.services import idempotency as idempotency_service
@@ -46,23 +55,24 @@ NewPassword = Annotated[
 ]
 
 
-class EmailField(BaseModel):
+class EmailField(NulFreeModel):
     email: str = Field(
         ...,
         min_length=3,
         max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+$",
+        pattern=r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$",
         examples=["ada@example.com"],
     )
 
 
-class TokenBody(BaseModel):
+class TokenBody(NulFreeModel):
     token: str = Field(..., min_length=16, max_length=256)
 
 
 class VerifyEmailRequest(TokenBody):
     password: NewPassword
     display_name: str = Field(..., min_length=1, max_length=100)
+    accept_terms: bool = False
 
     @field_validator("display_name")
     @classmethod
@@ -77,7 +87,7 @@ class ResetPasswordRequest(TokenBody):
     new_password: NewPassword
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(NulFreeModel):
     current_password: str = Field(..., max_length=PASSWORD_MAX_BYTES * 4)
     new_password: NewPassword
 
@@ -86,6 +96,13 @@ class AcceptedResponse(BaseModel):
     status: str = Field(
         "accepted",
         description="Always `accepted`, whether or not an e-mail was sent.",
+    )
+
+
+class TokenPreviewResponse(BaseModel):
+    valid: bool = Field(
+        ...,
+        description="`true` while the verification link can still be consumed.",
     )
 
 
@@ -140,6 +157,7 @@ async def _accepted(
         accounts_service.keyed_request_hash(await request.body(), settings),
         _create,
         status.HTTP_202_ACCEPTED,
+        studio_id=idempotency_service.INSTANCE_SCOPE,
     )
     return AcceptedResponse.model_validate(body)
 
@@ -161,6 +179,7 @@ async def _terminal(
         endpoint,
         accounts_service.keyed_request_hash(await request.body(), settings),
         consume,
+        studio_id=idempotency_service.INSTANCE_SCOPE,
     )
     return AccountActionResponse.model_validate(body)
 
@@ -179,6 +198,21 @@ _TOKEN_ERRORS: ErrorResponses = {
     400: {"description": "`invalid_or_expired_token`: unknown, expired or already used."},
     409: {"description": "`idempotency_key_payload_mismatch`: same secret, different body."},
 }
+_ABUSE_ERRORS: ErrorResponses = {
+    400: {"description": "`email_domain_not_allowed`: disposable e-mail domain."},
+    429: {
+        "description": (
+            "`registration_rate_limited`: quota exceeded for `scope` (`ip` or "
+            "`domain`); the `Retry-After` header gives the wait in seconds."
+        )
+    },
+    503: {
+        "description": (
+            "`registration_bot_protection_unavailable`: the bot-protection hook "
+            "is enabled but no provider is wired."
+        )
+    },
+}
 
 
 @router.post(
@@ -187,12 +221,14 @@ _TOKEN_ERRORS: ErrorResponses = {
     status_code=status.HTTP_202_ACCEPTED,
     description=(
         "Public self-registration, only when the instance enables it. Body: the "
-        "address only. Creates a `pending` `readonly` User without password nor "
+        "address only. Creates a `pending` `developer` User without password nor "
         "project membership and e-mails a single-use verification link; the "
         "password and display name are chosen when that link is consumed. The "
-        "answer is identical whether or not the address already has an account."
+        "answer is identical whether or not the address already has an account. "
+        "Disposable e-mail domains and per-IP / per-domain quotas are rejected "
+        "with a distinct error before anything is created."
     ),
-    responses={**_UNAVAILABLE_REGISTRATION, **_KEY_ERRORS},
+    responses={**_UNAVAILABLE_REGISTRATION, **_KEY_ERRORS, **_ABUSE_ERRORS},
 )
 async def register(
     payload: EmailField,
@@ -204,9 +240,16 @@ async def register(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     sender: EmailSender = Depends(get_email_sender),
+    guard: RegistrationGuard = Depends(get_registration_guard),
+    bot_protection: RegistrationBotProtection = Depends(get_registration_bot_protection),
 ) -> AcceptedResponse:
     _require_registration(settings)
     key = _require_key(idempotency_key)
+    await bot_protection.verify(request, payload.email)
+    reject_disposable_domain(request=request, settings=settings, email=payload.email)
+    enforce_registration_limits(
+        request=request, settings=settings, guard=guard, email=payload.email
+    )
     return await _accepted(
         session,
         request,
@@ -279,8 +322,33 @@ async def verify_email(
         payload.token,
         "POST /auth/verify-email",
         lambda: accounts_service.verify_email(
-            session, payload.token, payload.password, payload.display_name
+            session,
+            payload.token,
+            payload.password,
+            payload.display_name,
+            payload.accept_terms,
         ),
+    )
+
+
+@router.post(
+    "/auth/verify-email/preview",
+    response_model=TokenPreviewResponse,
+    description=(
+        "Tell whether a verification secret can still be consumed, without "
+        "consuming it. Always 200; only the holder of the secret learns "
+        "anything."
+    ),
+    responses={**_UNAVAILABLE_REGISTRATION},
+)
+async def preview_verification(
+    payload: TokenBody,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> TokenPreviewResponse:
+    _require_registration(settings)
+    return TokenPreviewResponse(
+        valid=await accounts_service.verification_is_usable(session, payload.token)
     )
 
 

@@ -102,7 +102,7 @@ class PlannedFile:
     existing file (`AGENTS.md`, `CLAUDE.md`) rather than a whole-file artifact.
     `incompatible` marks a projection the harness cannot represent (its
     `content` is empty and `message` says why); `observe` reports it as
-    `INCOMPATIBLE` without touching the disk, and `sync` always refuses it."""
+    `INCOMPATIBLE` without touching the disk, and `sync` never writes it."""
 
     path: str
     content: str
@@ -242,7 +242,8 @@ def plan_files(
             except AdapterError as exc:
                 files.append(
                     PlannedFile(
-                        path=f"{adapter.managed_dir}/{sanitize_agent_filename(key)}.md",
+                        path=f"{adapter.managed_dir}/{sanitize_agent_filename(key)}"
+                        + getattr(adapter, "agent_suffix", ".md"),
                         content="",
                         kind="agent",
                         incompatible=True,

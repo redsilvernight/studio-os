@@ -115,11 +115,11 @@ export function isDownloadable(
   return transfer.status === "ready" || transfer.status === "downloaded";
 }
 
-/** Taille humaine : octets, Ko, Mo, Go (base 1024, décimales françaises). */
+/** Taille humaine binaire : octets, Kio, Mio, Gio (décimales françaises, fiche E6). */
 export function humanBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024) return `${bytes} ${bytes === 1 ? "octet" : "octets"}`;
-  const units = ["Ko", "Mo", "Go", "To"] as const;
+  const units = ["Kio", "Mio", "Gio", "Tio"] as const;
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -179,6 +179,15 @@ export function transferErrorMessage(error: unknown): string {
       }
       return "Quota de transfert dépassé pour ce bucket.";
     }
+    if (error.errorCode === "plan_limit_reached" && details?.["limit"] === "storage_bytes") {
+      const used = details["used"];
+      const max = details["max"];
+      const left = typeof used === "number" && typeof max === "number" ? `Il reste ${humanBytes(Math.max(max - used, 0))} sur ${humanBytes(max)}. ` : "";
+      return `Stockage plein. ${left}Cet envoi est refusé ; vos fichiers restent consultables et exportables.`;
+    }
+    if (error.errorCode === "transfer_deleted") {
+      return "Ce fichier a été supprimé pendant l'envoi.";
+    }
     if (error.errorCode === "missing_content_md5") {
       return "Le stockage exige l'empreinte MD5 du fichier (nouvel essai automatique).";
     }
@@ -190,7 +199,7 @@ export function transferErrorMessage(error: unknown): string {
 /* Recherche, filtres et tri locaux (données déjà chargées).           */
 /* ------------------------------------------------------------------ */
 
-export type TransferStatusFilter = "all" | TransferStatusKey;
+type TransferStatusFilter = "all" | TransferStatusKey;
 type TransferCategoryFilter = "all" | TransferCategory;
 
 export interface TransfersFilterState {

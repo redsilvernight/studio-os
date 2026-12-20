@@ -22,6 +22,8 @@ class EventType(StrEnum):
     TASK_UPDATED = "task.updated"
     TASK_BLOCKED = "task.blocked"
     TASK_COMPLETED = "task.completed"
+    TASK_LINKED = "task.linked"
+    TASK_UNLINKED = "task.unlinked"
 
     TASK_LAUNCH_REQUESTED = "task_launch.requested"
     TASK_LAUNCH_ACCEPTED = "task_launch.accepted"
@@ -42,6 +44,7 @@ class EventType(StrEnum):
     DECISION_CREATED = "decision.created"
     DECISION_ACCEPTED = "decision.accepted"
     DECISION_SUPERSEDED = "decision.superseded"
+    DECISION_REFUSED = "decision.refused"
 
     LIBRARY_VERSION_CREATED = "library.version.created"
     LIBRARY_VERSION_ACTIVATED = "library.version.activated"
@@ -58,6 +61,7 @@ class EventType(StrEnum):
     ROADMAP_ACTIVATED = "roadmap.activated"
     ROADMAP_COMPLETED = "roadmap.completed"
     ROADMAP_ARCHIVED = "roadmap.archived"
+    ROADMAP_ASSIGNED = "roadmap.assigned"
     ROADMAP_HYDRATED = "roadmap.hydrated"
 
     AGENT_STARTED = "agent.started"

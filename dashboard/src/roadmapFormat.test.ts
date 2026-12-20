@@ -6,6 +6,7 @@ import {
   isRoadmapPhaseDone,
   parseRoadmapDocument,
   roadmapToDocument,
+  RoadmapDocumentError,
   serializeRoadmapDocument,
   validateRoadmapDocument,
 } from "./roadmapFormat";
@@ -77,16 +78,37 @@ describe("roadmap document import/export", () => {
   });
 
   it("rejects malformed JSON, unknown fields and a wrong format", () => {
-    expect(() => parseRoadmapDocument("{")) .toThrow(/malformed JSON/);
-    expect(() => validateRoadmapDocument({ ...raw(), resources: [] })).toThrow(/unknown field/);
+    expect(() => parseRoadmapDocument("{")).toThrow(/JSON malformé/);
+    expect(() => validateRoadmapDocument({ ...raw(), resources: [] })).toThrow(/champ inconnu/);
     expect(() => validateRoadmapDocument({ ...raw(), format: "studio.roadmap/v2" })).toThrow(/unsupported format/);
   });
 
+  it("expose un message utilisateur français et le chemin technique à part", () => {
+    try {
+      parseRoadmapDocument("{");
+      throw new Error("expected failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(RoadmapDocumentError);
+      const failure = error as RoadmapDocumentError;
+      expect(failure.userMessage).toBe("Le fichier n'est pas un JSON valide.");
+      expect(failure.path).toBe("$");
+    }
+    const { title: _omitted, ...withoutTitle } = raw();
+    try {
+      validateRoadmapDocument(withoutTitle);
+      throw new Error("expected failure");
+    } catch (error) {
+      const failure = error as RoadmapDocumentError;
+      expect(failure.userMessage).toBe("Le champ « titre » est obligatoire.");
+      expect(failure.userMessage).not.toContain("title");
+    }
+  });
+
   it.each([
-    ["title", "", /1-200/],
-    ["title", "x".repeat(201), /1-200/],
-    ["objective", "x".repeat(2_001), /1-2000/],
-    ["context", "x".repeat(4_001), /1-4000/],
+    ["title", "", /1 à 200/],
+    ["title", "x".repeat(201), /1 à 200/],
+    ["objective", "x".repeat(2_001), /1 à 2000/],
+    ["context", "x".repeat(4_001), /1 à 4000/],
   ])("enforces root bound for %s", (field, value, error) => {
     expect(() => validateRoadmapDocument({ ...raw(), [field]: value })).toThrow(error);
   });
@@ -96,12 +118,12 @@ describe("roadmap document import/export", () => {
     expect(() => validateRoadmapDocument({ ...base, phases: Array.from({ length: 31 }, () => base.phases[0]) })).toThrow(/30 phases/);
     const phase = structuredClone(base.phases[0]);
     if (phase === undefined) throw new Error("fixture missing phase");
-    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: Array.from({ length: 51 }, () => phase.steps[0]) }] })).toThrow(/50 steps/);
+    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: Array.from({ length: 51 }, () => phase.steps[0]) }] })).toThrow(/50 étapes/);
     const step = structuredClone(phase.steps[0]);
     if (step === undefined) throw new Error("fixture missing step");
-    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, acceptance_criteria: Array.from({ length: 21 }, () => "ok") }] }] })).toThrow(/20 items/);
-    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, depends_on: Array.from({ length: 21 }, (_, index) => `D${index}`) }] }] })).toThrow(/20 items/);
-    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, tasks: Array.from({ length: 21 }, (_, index) => ({ hydration_key: `t${index}`, title: "Task", description: null })) }] }] })).toThrow(/20 tasks/);
+    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, acceptance_criteria: Array.from({ length: 21 }, () => "ok") }] }] })).toThrow(/20 éléments/);
+    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, depends_on: Array.from({ length: 21 }, (_, index) => `D${index}`) }] }] })).toThrow(/20 éléments/);
+    expect(() => validateRoadmapDocument({ ...base, phases: [{ ...phase, steps: [{ ...step, tasks: Array.from({ length: 21 }, (_, index) => ({ hydration_key: `t${index}`, title: "Task", description: null })) }] }] })).toThrow(/20 tâches/);
   });
 
   it("rejects duplicate keys, unknown/self dependencies and cycles", () => {
@@ -125,9 +147,9 @@ describe("roadmap document import/export", () => {
     if (step === undefined) throw new Error("fixture missing step");
     const task = { hydration_key: "same", title: "Task", description: null };
     expect(() => validateRoadmapDocument({ ...document, phases: [{ ...document.phases[0]!, steps: [{ ...step, tasks: [task, task] }] }] })).toThrow(/duplicate hydration_key/);
-    expect(() => validateRoadmapDocument({ ...document, metadata: { api_key: "never" } })).toThrow(/secret-looking/);
-    expect(() => validateRoadmapDocument({ ...document, metadata: { source: "C:\\Users\\alice\\private.json" } })).toThrow(/unsafe metadata/);
-    expect(() => validateRoadmapDocument({ ...document, metadata: { nested: { no: true } } })).toThrow(/scalar/);
+    expect(() => validateRoadmapDocument({ ...document, metadata: { api_key: "never" } })).toThrow(/évoquant un secret/);
+    expect(() => validateRoadmapDocument({ ...document, metadata: { source: "C:\\Users\\alice\\private.json" } })).toThrow(/non sûre/);
+    expect(() => validateRoadmapDocument({ ...document, metadata: { nested: { no: true } } })).toThrow(/scalaire/);
   });
 
   it("accepts scalar metadata and valid informational stamps", () => {

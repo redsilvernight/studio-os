@@ -33,8 +33,8 @@ d'acceptation, Tasks prévues. Elle ne connaît ni fournisseur, ni modèle, ni h
 
 `draft → proposed → active → completed`, ou `archived` (terminal). Seuls
 `admin` et `developer` activent, approuvent, rejettent, clôturent ou archivent.
-Une roadmap `proposed` est figée pour la relecture ; une seule roadmap est `active`
-par projet.
+Une roadmap `proposed` est figée pour la relecture ; plusieurs roadmaps peuvent être
+`active` dans un même projet (DEC-0453).
 
 L'état d'une étape et la progression sont **calculés** : ils suivent les Tasks liées
 (une Task `completed` fait avancer l'étape), sans second tableau de bord à maintenir.
@@ -52,6 +52,14 @@ Deux façons de relier le travail au plan :
 Une Task existe indépendamment de toute roadmap ; supprimer un lien ne supprime pas la Task.
 
 ## 4. Contexte (`studio_prepare_context`)
+
+Un plan peut être attribué à un utilisateur (facultatif ; `admin`/`developer`, jamais un
+agent ; `PUT /roadmaps/{id}/assignee`). Sont alors détaillés le plan de la tâche en cours,
+puis les plans actifs attribués à l'utilisateur (pour un agent : l'utilisateur du compte), à
+défaut les actifs non attribués ; ceux des autres ne sont que référencés. L'attribution
+n'ouvre ni ne ferme aucun droit. Si tous les plans actifs sont attribués à d'autres et
+qu'aucun ne porte la tâche, aucun n'est détaillé : seul l'aperçu les cite. Retirer
+l'accès d'une personne ne retire pas ses attributions : réattribuer le plan.
 
 Un agent, quel qu'il soit, reprend le travail par **un seul appel** borné. Avec une
 roadmap `active`, il reçoit : la phase et l'étape courantes, ses critères restants, ses

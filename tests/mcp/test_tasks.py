@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.task import TaskModel
@@ -150,3 +152,47 @@ async def test_create_task_idempotency_key_payload_mismatch_is_rejected(
         str(project.id), "Different title", auth_ctx, idempotency_key="mcp-task-key-2"
     )
     assert result["error_code"] == "idempotency_key_payload_mismatch"
+
+
+async def test_get_active_tasks_roadmap_filters_and_refs(
+    db_session: AsyncSession, project: ProjectModel, auth_ctx: FakeContext
+) -> None:
+    from studio_api.db.models.roadmap import (
+        RoadmapModel,
+        RoadmapPhaseModel,
+        RoadmapStepModel,
+        RoadmapStepTaskLinkModel,
+    )
+
+    actor = {"actor_type": "user", "actor_id": uuid.uuid4()}
+    roadmap = RoadmapModel(project_id=project.id, title="Plan", status="active", **actor)
+    db_session.add(roadmap)
+    await db_session.flush()
+    phase = RoadmapPhaseModel(roadmap_id=roadmap.id, key="P1", title="Phase", position=0, **actor)
+    db_session.add(phase)
+    await db_session.flush()
+    step = RoadmapStepModel(
+        roadmap_id=roadmap.id, phase_id=phase.id, key="S1", title="Step", position=0, **actor
+    )
+    linked = TaskModel(project_id=project.id, title="Linked", status="created")
+    free = TaskModel(project_id=project.id, title="Free", status="created")
+    db_session.add_all([step, linked, free])
+    await db_session.flush()
+    db_session.add(RoadmapStepTaskLinkModel(step_id=step.id, task_id=linked.id, **actor))
+    await db_session.flush()
+
+    only = await studio_get_active_tasks(
+        str(project.id), auth_ctx, linked=True, fields=["roadmap_refs"]
+    )
+    assert only["tasks"] == [
+        {
+            "id": str(linked.id),
+            "roadmap_refs": [
+                {"roadmap_id": str(roadmap.id), "step_key": "S1", "roadmap_status": "active"}
+            ],
+        }
+    ]
+    none = await studio_get_active_tasks(str(project.id), auth_ctx, linked=False, fields=["title"])
+    assert none["tasks"] == [{"id": str(free.id), "title": "Free"}]
+    by_id = await studio_get_active_tasks(str(project.id), auth_ctx, roadmap_id=str(roadmap.id))
+    assert [t["id"] for t in by_id["tasks"]] == [str(linked.id)]

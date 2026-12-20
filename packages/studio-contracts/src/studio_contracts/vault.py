@@ -258,10 +258,12 @@ class VaultNoteVersion(ContractModel):
 
 class VaultTreePage(ContractModel):
     """A page of the vault tree: summaries (no `body`) ordered by slug, plus an
-    opaque cursor to fetch the next page (`null` when the last page was read)."""
+    opaque cursor to fetch the next page (`null` when the last page was read).
+    `total` counts every note matching the filters, ignoring `limit` and `cursor`."""
 
     items: list[VaultNoteSummary]
     next_cursor: str | None = None
+    total: int | None = None
 
 
 class VaultVersionPage(ContractModel):

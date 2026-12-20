@@ -312,10 +312,10 @@
 .settings-field input {
   padding: var(--ds-space-2) var(--ds-space-3);
   border: 1px solid var(--ds-border);
-  border-radius: 6px;
+  border-radius: var(--ds-radius-xs);
   font: inherit;
   color: var(--ds-text);
-  background: var(--ds-surface, #fff);
+  background: var(--ds-surface);
 }
 .settings-actions {
   display: flex;
@@ -347,7 +347,7 @@
   margin-top: var(--ds-space-3);
   padding: var(--ds-space-3);
   border: 1px solid var(--ds-border, currentColor);
-  border-radius: var(--ds-radius-md, 6px);
+  border-radius: var(--ds-radius-md);
   overflow-wrap: anywhere;
 }
 .integration-plan ul {
@@ -515,4 +515,50 @@
   padding: var(--ds-space-4);
   border: 1px solid var(--ds-warning);
   border-radius: var(--ds-radius-md);
+}
+
+/* --- Projet : ressources, versions figées et personnalisées --------------- */
+
+.settings-project-picker {
+  align-items: end;
+}
+
+.settings-project-picker .settings-filter {
+  min-width: min(22rem, 100%);
+}
+
+.settings-lock-list {
+  margin: 0;
+}
+
+.settings-lock-row {
+  align-items: flex-start;
+  gap: var(--ds-space-4);
+}
+
+.settings-lock-form {
+  align-items: end;
+}
+
+.settings-technical {
+  margin-top: var(--ds-space-2);
+}
+
+.settings-technical > summary {
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  color: var(--ds-text-muted);
+}
+
+.settings-technical .settings-ref {
+  margin-top: var(--ds-space-2);
+}
+
+.settings-project-scope {
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.settings-project-scope > h3 {
+  margin: var(--ds-space-4) 0 0;
 }

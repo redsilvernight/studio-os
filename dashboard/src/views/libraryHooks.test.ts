@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { kindFromSlug, libraryKindHref } from "../libraryFormat";
 import { parseRoute } from "../router";
 import type { LibraryVersion } from "../libraryApi";
-import { libraryRootHtml, versionContentHtml } from "./library";
+import { libraryPageHtml, versionContentHtml } from "./library";
 
 const hook = (content: Record<string, unknown>): LibraryVersion => ({
   id: "v1", resource_id: "h1", version: 1, title: "Hook",
@@ -16,18 +16,18 @@ const content = {
   scripts: [{ os: "windows", shell: "pwsh", body: "Write-Output 'ok'" }, { os: "linux", shell: "bash", body: "echo ok" }],
 };
 
-describe("Bibliothèque Hooks", () => {
+describe("Savoir-faire Hooks", () => {
   it("ouvre les listes et détails depuis le sixième type", () => {
     expect(kindFromSlug("hooks")?.kind).toBe("hook");
-    expect(libraryKindHref("hook", "h1")).toBe("#/library/hooks/h1");
-    expect(parseRoute("#/library/hooks")).toEqual({ name: "library", kind: "hooks" });
-    expect(parseRoute("#/library/hooks/h1")).toEqual({ name: "libraryDetail", kind: "hooks", id: "h1" });
-    expect(libraryRootHtml()).toContain('href="#/library/hooks"');
+    expect(libraryKindHref("hook", "h1")).toBe("#/connaissances/savoir-faire/hooks/h1");
+    expect(parseRoute("#/connaissances/savoir-faire/hooks")).toEqual({ name: "library", kind: "hooks" });
+    expect(parseRoute("#/connaissances/savoir-faire/hooks/h1")).toEqual({ name: "libraryDetail", kind: "hooks", id: "h1" });
+    expect(libraryPageHtml([], { query: "", scope: "all", status: "all" })).toContain('data-library-family="hook"');
   });
 
   it("présente toutes les variantes de script dans le détail", () => {
     const html = versionContentHtml("hook", hook(content));
-    for (const value of ["pre_tool", "Read", "30", "windows", "pwsh", "linux", "bash", "echo ok"]) {
+    for (const value of ["pre_tool", "Read", "windows", "pwsh", "linux", "bash", "echo ok"]) {
       expect(html).toContain(value);
     }
     expect(html).toContain("Vérifie les outils");
@@ -55,7 +55,7 @@ describe("Bibliothèque Hooks", () => {
   it("présente les valeurs par défaut du contrat quand elles sont omises", () => {
     const html = versionContentHtml("hook", hook({ content_schema: "studio.library.hook/v1", event: "session_start", scripts: [{ shell: "pwsh", body: "Write-Output 'ok'" }] }));
     expect(html).toContain("advisory");
-    expect(html).toContain("30 secondes");
+    expect(html).toContain("moins d'une minute");
     expect(html).toContain("Script any");
     expect(html).toContain("Aucun filtre");
   });

@@ -12,6 +12,7 @@ import { ApiError, parseErrorBody } from "./api";
 import { newIdempotencyKey } from "./claimsApi";
 import type { components } from "./openapi-schema";
 import { validateRoadmapDocument } from "./roadmapFormat";
+import { resolveActiveStudioId } from "./studioContext";
 import type {
   Roadmap,
   RoadmapDataSource,
@@ -19,6 +20,7 @@ import type {
   RoadmapDocument,
   RoadmapLifecycleTransition,
   RoadmapListItem,
+  RoadmapMember,
   RoadmapPendingProposal,
   RoadmapPhase,
   RoadmapReviewDecision,
@@ -52,6 +54,7 @@ export function toViewStep(step: ApiStep): RoadmapStep {
     phase_id: step.phase_id,
     key: step.key,
     position: step.position,
+    version: step.version,
     title: step.title,
     objective: step.objective ?? null,
     context: step.context ?? null,
@@ -124,6 +127,7 @@ export function toViewRoadmap(roadmap: ApiRoadmap): Roadmap {
     version: roadmap.version,
     context: roadmap.context ?? null,
     metadata: { ...(roadmap.metadata ?? {}) },
+    assignee_user_id: roadmap.assignee_user_id ?? null,
     progress: roadmap.progress
       ? {
           done: roadmap.progress.done,
@@ -214,6 +218,27 @@ export function toApiDocument(document: RoadmapDocument): ApiDocument {
   };
 }
 
+/** Members of the active studio, readable by every member; empty when unavailable. */
+export async function listAssignableMembers(client: StudioClient): Promise<RoadmapMember[]> {
+  try {
+    const studios = await client.GET("/api/v1/studios");
+    const studioId = resolveActiveStudioId(studios.data ?? []);
+    if (studioId === null) return [];
+    const members = await client.GET("/api/v1/studios/{studio_id}/members", {
+      params: { path: { studio_id: studioId } },
+    });
+    return (members.data ?? []).map((member) => ({
+      id: member.user_id,
+      name: member.display_name || member.email || "Membre",
+    }));
+  } catch {
+    return [];
+  }
+}
+
+const LIST_PAGE = 50; // server default page
+const ACTIVE_PAGE = 100; // server maximum page
+
 /**
  * Canonical API data source: reads go through `GET .../roadmaps` + detail,
  * manual edits through `POST /roadmaps/import` (draft, never a Task), reviews
@@ -228,22 +253,32 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
     return toViewRoadmap(roadmap);
   }
 
-  return {
-    async listRoadmaps(projectId: string): Promise<RoadmapListItem[]> {
-      const summaries = await unwrap(
+  /** The newest page, plus every `active` plan sitting past it: none may be hidden. */
+  async function listSummaries(projectId: string) {
+    const path = { project_id: projectId };
+    const page = await unwrap(client.GET("/api/v1/projects/{project_id}/roadmaps", { params: { path } }));
+    if (page.length < LIST_PAGE) return page;
+    const known = new Set(page.map((summary) => summary.id));
+    const all = [...page];
+    for (let offset = 0; ; offset += ACTIVE_PAGE) {
+      const actives = await unwrap(
         client.GET("/api/v1/projects/{project_id}/roadmaps", {
-          params: { path: { project_id: projectId } },
+          params: { path, query: { status: "active", limit: ACTIVE_PAGE, offset } },
         }),
       );
-      return summaries.map((summary) => ({ id: summary.id, title: summary.title, status: summary.status, progress: summary.progress }));
+      all.push(...actives.filter((summary) => !known.has(summary.id)));
+      if (actives.length < ACTIVE_PAGE) return all;
+    }
+  }
+
+  return {
+    async listRoadmaps(projectId: string): Promise<RoadmapListItem[]> {
+      const summaries = await listSummaries(projectId);
+      return summaries.map((summary) => ({ id: summary.id, title: summary.title, status: summary.status, progress: summary.progress, assignee_user_id: summary.assignee_user_id ?? null }));
     },
 
     async load(projectId: string, roadmapId?: string): Promise<Roadmap | null> {
-      const summaries = await unwrap(
-        client.GET("/api/v1/projects/{project_id}/roadmaps", {
-          params: { path: { project_id: projectId } },
-        }),
-      );
+      const summaries = await listSummaries(projectId);
       if (summaries.length === 0) return null;
       // An unknown or foreign id falls back to the default pick instead of reading another project's roadmap.
       const picked =
@@ -252,6 +287,32 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
         summaries[0];
       if (picked === undefined) return null;
       return detail(picked.id);
+    },
+
+    async assignRoadmap(roadmap: Roadmap, userId: string | null): Promise<Roadmap> {
+      if (roadmap.version === undefined) throw new Error("Version inconnue : rechargez la roadmap");
+      const assigned = await unwrap(
+        client.PUT("/api/v1/roadmaps/{roadmap_id}/assignee", {
+          params: { path: { roadmap_id: roadmap.id } },
+          body: { assignee_user_id: userId, expected_version: roadmap.version },
+        }),
+      );
+      return toViewRoadmap(assigned);
+    },
+
+    async setStepCriteria(roadmap: Roadmap, step: RoadmapStep, checked: number[]): Promise<Roadmap> {
+      const expectedVersion = step.version ?? roadmap.version;
+      if (expectedVersion === undefined) throw new Error("Version inconnue : rechargez le plan");
+      const updated = await unwrap(
+        client.PATCH("/api/v1/roadmaps/{roadmap_id}/steps/{step_key}/progress", {
+          params: {
+            path: { roadmap_id: roadmap.id, step_key: step.key },
+            header: { "If-Match-Version": expectedVersion },
+          },
+          body: { criteria_checked: checked, clear_state_override: false },
+        }),
+      );
+      return toViewRoadmap(updated);
     },
 
     async replaceDocument(projectId: string, document: RoadmapDocument): Promise<Roadmap> {
@@ -271,11 +332,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       comment?: string,
       roadmapId?: string,
     ): Promise<Roadmap | null> {
-      const summaries = await unwrap(
-        client.GET("/api/v1/projects/{project_id}/roadmaps", {
-          params: { path: { project_id: projectId } },
-        }),
-      );
+      const summaries = await listSummaries(projectId);
       const proposed = summaries.find(
         (summary) => summary.status === "proposed" && (roadmapId === undefined || summary.id === roadmapId),
       );
@@ -288,18 +345,14 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       const transitioned = await unwrap(
         client.POST("/api/v1/roadmaps/{roadmap_id}/transitions", {
           params: { path: { roadmap_id: proposed.id } },
-          body: { transition: decision, expected_version: current.version, comment: comment ?? null },
+          body: { transition: decision, expected_version: current.version, comment: comment ?? null, hydrate: true },
         }),
       );
       return toViewRoadmap(transitioned);
     },
 
     async loadPendingProposal(projectId: string, roadmapId?: string): Promise<RoadmapPendingProposal | null> {
-      const summaries = await unwrap(
-        client.GET("/api/v1/projects/{project_id}/roadmaps", {
-          params: { path: { project_id: projectId } },
-        }),
-      );
+      const summaries = await listSummaries(projectId);
       const active = summaries.find(
         (summary) => summary.status === "active" && (roadmapId === undefined || summary.id === roadmapId),
       );
@@ -343,11 +396,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       comment?: string,
       roadmapId?: string,
     ): Promise<Roadmap | null> {
-      const summaries = await unwrap(
-        client.GET("/api/v1/projects/{project_id}/roadmaps", {
-          params: { path: { project_id: projectId } },
-        }),
-      );
+      const summaries = await listSummaries(projectId);
       const active = summaries.find(
         (summary) => summary.status === "active" && (roadmapId === undefined || summary.id === roadmapId),
       );
@@ -360,6 +409,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
             decision,
             expected_version: current.version ?? 0,
             comment: comment ?? null,
+            hydrate: true,
           },
         }),
       );
@@ -375,7 +425,7 @@ export function createApiRoadmapDataSource(client: StudioClient): RoadmapDataSou
       const transitioned = await unwrap(
         client.POST("/api/v1/roadmaps/{roadmap_id}/transitions", {
           params: { path: { roadmap_id: roadmap.id } },
-          body: { transition, expected_version: expectedVersion, comment: comment ?? null },
+          body: { transition, expected_version: expectedVersion, comment: comment ?? null, hydrate: true },
         }),
       );
       return toViewRoadmap(transitioned);

@@ -15,7 +15,7 @@
  *   — un choix stocké par clé logique, à quatre niveaux persistés (`user`,
  *   `project_override`, `project_default`, `studio_default`). `session` est
  *   éphémère et n'est jamais stocké ici.
- * - Projet : ressources, verrous et overrides de projet.
+ * - Projet : ressources, versions figées et versions personnalisées de projet.
  *
  * Aucune autre surface n'existe côté backend (pas de profil, notifications,
  * clés API, sécurité ou intégrations) : elles ne sont pas fabriquées.
@@ -49,14 +49,15 @@ import {
 } from "../bindingsApi";
 import {
   createLibraryLock,
+  listAllLibraryResources,
   listLibraryLocks,
-  listLibraryResources,
   listLibraryVersions,
   releaseLibraryLock,
   type LibraryProjectLock,
   type LibraryResource,
 } from "../libraryApi";
 import {
+  bindingStableKey,
   buildBindingCreate,
   buildRuntimeCreate,
   buildRuntimeUpdate,
@@ -76,12 +77,15 @@ import { formReader } from "./libraryForms";
 import { kindFr, statusLabelFr } from "./library";
 import { uiState } from "../store";
 import { machineLabel, machineRef } from "../actorNames";
-import { CONFIRM_RELEASE_LOCK, describeError, esc, fmtTime, statusBlock } from "../ui";
-import { FALLBACK_LABEL } from "../language";
-import { projectLabel } from "../actorNames";
+import { describeError, esc, fmtTime, statusBlock } from "../ui";
+import { FALLBACK_LABEL, UI_LABEL } from "../language";
+import { projectChoices, projectLabel } from "../actorNames";
+import { confirmDs } from "../ds/confirm";
 import { dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, focusDsErrorBox, type DsTone } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 // Styles colocalisés : la page reste autonome sans toucher au CSS global.
 import "./configuration.css";
+import { sfx } from "../format";
 
 export interface ConfigurationContext {
   client: StudioClient;
@@ -91,16 +95,16 @@ export interface ConfigurationContext {
 export type ConfigTab = "runtimes" | "bindings" | "project" | "application" | "integrations";
 
 const CONFIG_TABS: readonly { name: ConfigTab; label: string; href: string }[] = [
-  { name: "runtimes", label: "Runtimes", href: "#/configuration/runtimes" },
-  { name: "bindings", label: "Liaisons", href: "#/configuration/bindings" },
-  { name: "project", label: "Projet", href: "#/configuration/project/resources" },
-  { name: "application", label: "Application", href: "#/configuration/application" },
-  { name: "integrations", label: "Intégrations IA", href: "#/configuration/integrations" },
+  { name: "bindings", label: "Affectations", href: "#/reglages/moteurs/affectations" },
+  { name: "project", label: UI_LABEL.project, href: "#/reglages/avance/projet/resources" },
+  { name: "integrations", label: "Connexions IA", href: "#/reglages/connexions-ia" },
 ];
 
+const ENGINES_TITLE = "Moteurs IA";
+
 const SETTINGS_DESCRIPTION =
-  "Configurer les environnements d'exécution et les règles d'affectation. " +
-  "La résolution et la compatibilité s'expliquent dans l'Inspecteur ; les Agents et les Machines restent sur leurs pages.";
+  "Ce qui fait tourner vos agents : moteurs IA, affectations et connexions. " +
+  "Le diagnostic montre quel choix s'applique ; les agents et les appareils restent sur leurs pages.";
 
 /** Navigation locale des domaines réellement configurables. */
 export function configTabsHtml(active: ConfigTab): string {
@@ -111,15 +115,15 @@ export function configTabsHtml(active: ConfigTab): string {
   return `<nav class="tabs" aria-label="Sections de la configuration">${links}</nav>`;
 }
 
-function settingsHeader(title: string, description: string, actions: { label: string; id: string }[] = []): string {
-  return `<p class="ds-hero-eyebrow">Administration / Configuration</p>` + dsPageHeader(title, description, actions.map((action) => ({ label: action.label, id: action.id })));
+function settingsHeader(title: string, description: string, actions: { label: string; id: string; variant?: "primary" }[] = []): string {
+  return settingsTabsHtml("engines") + dsPageHeader(title, description, actions);
 }
 
 // ---------------------------------------------------------------------------
 // Vocabulaire commun (français)
 // ---------------------------------------------------------------------------
 
-const RUNTIME_STATUS_LABELS: Record<RuntimeStatus, string> = { active: "Actif", revoked: "Révoqué" };
+const RUNTIME_STATUS_LABELS: Record<RuntimeStatus, string> = { active: UI_LABEL.active, revoked: "Révoqué" };
 const RUNTIME_STATUS_TONES: Record<RuntimeStatus, DsTone> = { active: "success", revoked: "neutral" };
 
 export function runtimeStatusFr(status: RuntimeStatus): string {
@@ -138,7 +142,7 @@ function nonEmpty(value: string | null | undefined): value is string {
 export function runtimeHumanTitle(runtime: Pick<RuntimeRegistration, "harness_ref" | "provider_ref" | "model_ref" | "machine_id">): string {
   const refs = [runtime.harness_ref, runtime.provider_ref, runtime.model_ref].filter(nonEmpty);
   if (refs.length === 0) {
-    return nonEmpty(runtime.machine_id) ? "Runtime rattaché à une machine" : "Runtime sans référence déclarée";
+    return nonEmpty(runtime.machine_id) ? "Moteur rattaché à un appareil" : "Moteur sans appareil déclaré";
   }
   return refs.join(" · ");
 }
@@ -151,26 +155,32 @@ function refLine(label: string, value: string | null | undefined): string {
 export function runtimeTargetSummary(target: RuntimeTarget): string {
   const entries = runtimeTargetEntries(target);
   if (entries.length === 0) return '<span class="meta">—</span>';
-  return entries.map((entry) => `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`).join(" · ");
+  return entries
+    .map((entry) => {
+      // Un appareil se nomme, jamais par son identifiant (règle actorNames, C2).
+      if (entry.key === "machine_id") return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : ${esc(machineLabel(entry.value))}`;
+      return `${esc(TARGET_LABELS[entry.key] ?? entry.label)} : <code class="mono">${esc(entry.value)}</code>`;
+    })
+    .join(" · ");
 }
 
 const TARGET_LABELS: Record<string, string> = {
-  runtime_id: "Runtime enregistré",
-  harness_ref: "Outil (harness)",
+  runtime_id: "Moteur IA enregistré",
+  harness_ref: "Outil IA",
   provider_ref: "Fournisseur",
   model_ref: "Modèle",
-  machine_id: "Poste",
+  machine_id: "Appareil",
 };
 
 /** Bloc « Comment ça s'articule » : le vocabulaire sans identifiant interne. */
 export function runtimeVocabularyHtml(open: boolean): string {
   return (
     `<details class="settings-howto"${open ? " open" : ""}><summary>Comment ça s'articule</summary><dl class="settings-howto-list">` +
-    `<div><dt>Poste</dt><dd>Le PC physique sur lequel les outils s'exécutent (voir <a href="#/machines">Postes</a>).</dd></div>` +
-    `<div><dt>Agent</dt><dd>L'identité d'un modèle sur ce poste : une par poste, fournisseur et modèle.</dd></div>` +
-    `<div><dt>Runtime</dt><dd>La configuration qui permet d'exécuter ce modèle : outil (harness) + fournisseur + modèle, éventuellement rattachée à un poste.</dd></div>` +
-    `<div><dt>Définition d'agent</dt><dd>Un rôle réutilisable de la <a href="${esc(libraryKindHref("agent_definition"))}">Bibliothèque</a>.</dd></div>` +
-    `<div><dt>Liaison</dt><dd>« Pour cette définition ou ce profil, utiliser ce runtime. » Le serveur décide du choix effectif — voir l'<a href="#/inspector">Inspecteur</a>.</dd></div>` +
+    `<div><dt>Appareil</dt><dd>L'ordinateur sur lequel les outils s'exécutent (voir <a href="#/reglages/appareils">Appareils</a>).</dd></div>` +
+    `<div><dt>Agent</dt><dd>L'identité d'un modèle sur cet appareil : une par appareil, fournisseur et modèle.</dd></div>` +
+    `<div><dt>Moteur IA</dt><dd>Ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis.</dd></div>` +
+    `<div><dt>Profil d'agent</dt><dd>Un rôle réutilisable de la <a href="${esc(libraryKindHref("agent_definition"))}">Savoir-faire</a>.</dd></div>` +
+    `<div><dt>Affectation</dt><dd>« Pour ce profil d'agent, utiliser ce moteur. » Le serveur décide du choix effectif ; le diagnostic montre le résultat (<a href="#/reglages/avance/inspecteur">Inspecteur</a>).</dd></div>` +
     `</dl></details>`
   );
 }
@@ -196,8 +206,8 @@ function posteName(machineId: string, names: Map<string, string>): string {
 
 /** Libellé d'un runtime dans une liste de choix : titre + poste. */
 export function runtimeOptionLabel(runtime: RuntimeRegistration, names: Map<string, string> = new Map()): string {
-  const poste = nonEmpty(runtime.machine_id) ? `poste ${posteName(runtime.machine_id, names)}` : "sans poste (cible distante)";
-  return `${runtimeHumanTitle(runtime)} — ${poste}`;
+  const appareil = nonEmpty(runtime.machine_id) ? `appareil ${posteName(runtime.machine_id, names)}` : "sans appareil précis";
+  return `${runtimeHumanTitle(runtime)} — ${appareil}`;
 }
 
 /** Marque le champ fautif (aria-invalid + focus) ; sans champ, focalise le message. */
@@ -234,6 +244,20 @@ export function capabilitySummary(capabilities: RuntimeCapabilities): string {
   const entries = capabilityEntries(capabilities);
   if (entries.length === 0) return '<span class="meta">Aucune capacité déclarée</span>';
   return entries.map((entry) => `<span class="tag">${esc(entry.label)} = ${esc(entry.value)}</span>`).join(" ");
+}
+
+/** Capacités en phrases courtes (« Peut écrire du code »), sans clé=valeur. */
+export function capabilitySentences(capabilities: RuntimeCapabilities): string {
+  const items: string[] = [];
+  if (capabilities.reasoning === "high") items.push("Raisonnement élevé");
+  else if (nonEmpty(capabilities.reasoning)) items.push(`Raisonnement ${capabilities.reasoning}`);
+  if (capabilities.coding) items.push("Peut écrire du code");
+  if (capabilities.local) items.push("Fonctionne en local");
+  if (capabilities.multimodal !== null && capabilities.multimodal !== undefined) items.push("Comprend aussi les images");
+  const win = capabilities.context_window;
+  if (win !== null && win !== undefined) items.push(`Grande mémoire (${win.toLocaleString("fr-FR")} jetons)`);
+  if (items.length === 0) return '<span class="meta">Capacités non précisées</span>';
+  return `<ul class="settings-caps-list">${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
 }
 
 /**
@@ -322,12 +346,12 @@ function runtimeOptions(values: string[], selected: string, allLabel: string, la
 
 export function runtimesToolbarHtml(state: RuntimesPageState, runtimes: RuntimeRegistration[], shown: number, names: Map<string, string> = new Map()): string {
   return (
-    `<div class="settings-toolbar" role="search" aria-label="Filtrer les runtimes chargés">` +
+    `<div class="settings-toolbar" role="search" aria-label="Filtrer les moteurs chargés">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="settings-runtimes-search">Filtrer les runtimes déjà chargés</label>` +
+    `<label class="ds-sr-only" for="settings-runtimes-search">Filtrer les moteurs déjà chargés</label>` +
     `<input class="ds-input" type="search" id="settings-runtimes-search" value="${esc(state.query)}" placeholder="Rechercher par fournisseur, modèle, outil…" autocomplete="off" /></div>` +
     `<label class="settings-filter"><span>Fournisseur</span><select class="ds-select" id="settings-runtimes-provider">${runtimeOptions(runtimeProviderOptions(runtimes), state.provider, "Tous les fournisseurs")}</select></label>` +
-    `<label class="settings-filter"><span>Poste</span><select class="ds-select" id="settings-runtimes-machine">${runtimeOptions(runtimeMachineOptions(runtimes), state.machine, "Tous les postes", (id) => posteName(id, names))}</select></label>` +
+    `<label class="settings-filter"><span>Appareil</span><select class="ds-select" id="settings-runtimes-machine">${runtimeOptions(runtimeMachineOptions(runtimes), state.machine, "Tous les appareils", (id) => posteName(id, names))}</select></label>` +
     `<label class="settings-filter"><span>Statut</span><select class="ds-select" id="settings-runtimes-status">` +
     `<option value="all"${state.status === "all" ? " selected" : ""}>Tous les statuts</option>` +
     `<option value="active"${state.status === "active" ? " selected" : ""}>Actif</option>` +
@@ -335,15 +359,15 @@ export function runtimesToolbarHtml(state: RuntimesPageState, runtimes: RuntimeR
     `</select></label>` +
     `<label class="settings-check"><input type="checkbox" id="settings-runtimes-revoked" data-include-revoked${state.includeRevoked ? " checked" : ""} /> Inclure les révoqués</label>` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isRuntimesDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
-    `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} runtime(s) affiché(s) sur ${runtimes.length} chargé(s) — recherche et filtres locaux.</p>` +
+    `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} moteur${sfx(shown)} affiché${sfx(shown)} sur ${runtimes.length}.</p>` +
     `</div>`
   );
 }
 
 function posteLinkHtml(machineId: string | null | undefined, names: Map<string, string>): string {
   return nonEmpty(machineId)
-    ? `<a href="#/machines">Poste ${names.has(machineId) ? esc(names.get(machineId)) : machineRef(machineId)}</a>`
-    : '<span class="meta">Aucun poste (cible distante)</span>';
+    ? `<a href="#/reglages/appareils">Appareil ${names.has(machineId) ? esc(names.get(machineId)) : machineRef(machineId)}</a>`
+    : '<span class="meta">Aucun appareil précis</span>';
 }
 
 export function runtimeCardHtml(runtime: RuntimeRegistration, names: Map<string, string> = new Map()): string {
@@ -352,10 +376,9 @@ export function runtimeCardHtml(runtime: RuntimeRegistration, names: Map<string,
     `<li class="ds-list-item settings-runtime-row"><div class="grow">` +
     `<h3 class="settings-card-title">${esc(runtimeHumanTitle(runtime))}</h3>` +
     `<div class="ds-list-sub">${posteLinkHtml(runtime.machine_id, names)}</div>` +
-    `<div class="ds-list-sub settings-caps">${capabilitySummary(runtime.capabilities)}</div>` +
-    `<div class="ds-list-sub meta">Configuration d'exécution d'un modèle — ni un agent, ni un poste.</div>` +
+    `<div class="ds-list-sub settings-caps">${capabilitySentences(runtime.capabilities)}</div>` +
     `</div><div class="settings-row-side">${status}` +
-    `<a class="ds-btn ds-btn--sm" href="#/configuration/runtimes/${esc(runtime.id)}">Détails</a></div></li>`
+    `<a class="ds-btn ds-btn--sm" href="#/reglages/moteurs/${esc(runtime.id)}">Détails</a></div></li>`
   );
 }
 
@@ -365,14 +388,14 @@ export function runtimesListHtml(runtimes: RuntimeRegistration[], names: Map<str
 
 function runtimesEmptyHtml(): string {
   return dsEmptyState(
-    "Aucun runtime enregistré",
-    "Un runtime décrit comment exécuter un modèle : outil (harness), fournisseur et modèle, éventuellement sur un poste. " +
-      "Aucun n'est encore déclaré pour ce jeton — utilisez « Déclarer un runtime » ci-dessous.",
+    "Aucun moteur IA pour l'instant",
+    "Un moteur IA est ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis. " +
+      "Utilisez « Ajouter un moteur » en haut de la page.",
   );
 }
 
 function runtimesNoMatchHtml(): string {
-  return dsEmptyState("Aucun runtime ne correspond", "Modifiez la recherche ou les filtres pour retrouver vos runtimes déjà chargés.");
+  return dsEmptyState("Aucun moteur ne correspond", "Modifiez la recherche ou les filtres pour retrouver vos moteurs.");
 }
 
 /** Message de formulaire : annoncé (role=status du bloc) puis focalisé en cas d'erreur. */
@@ -382,33 +405,106 @@ function setFormMsg(msg: Element | null, text: string): void {
   if (text !== "" && msg instanceof HTMLElement) focusDsErrorBox(msg);
 }
 
-export function createRuntimeFormHtml(machines: MachineOption[] | null = null): string {
+const WIZARD_TITLES = ["Appareil et outil", "Fournisseur et modèle", "Confirmation"] as const;
+const TOOL_NAMES: Record<string, string> = { "claude-code": "Claude Code", opencode: "OpenCode", codex: "Codex" };
+
+function pickField(name: string, label: string, values: string[], none: string): string {
+  const items = values.map((value) => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  return `<label class="stack">${esc(label)} <select name="${name}"><option value="">${esc(none)}</option>${items}</select></label>`;
+}
+
+/** Ajout d'un moteur en 3 étapes : listes uniquement ; la saisie libre reste en Expert. */
+export function createRuntimeFormHtml(machines: MachineOption[] | null = null, known: RuntimeRegistration[] = []): string {
+  const tools = ["claude-code", "opencode", "codex"];
+  const toolOptions = tools.map((tool) => `<option value="${esc(tool)}">${esc(TOOL_NAMES[tool] ?? tool)}</option>`).join("");
+  const uniq = (pick: (runtime: RuntimeRegistration) => string | null | undefined): string[] =>
+    [...new Set(known.map(pick).filter(nonEmpty))].sort((x, y) => x.localeCompare(y));
   return (
-    `<details class="editor settings-editor"><summary>Déclarer un runtime</summary><form class="stack-form" data-runtime-create>` +
-    `<p class="meta">Les références sont des chaînes ouvertes : aucun catalogue de fournisseurs n'est imposé. Renseignez au moins un poste, un outil, un fournisseur ou un modèle. Le serveur refusera toute métadonnée ressemblant à un secret.</p>` +
-    machineFieldHtml(machines, null) +
-    harnessFieldHtml("settings-harness-create", null) +
-    `<label class="stack">Fournisseur <input name="provider_ref" placeholder="chaîne ouverte (facultatif)" autocomplete="off" /></label>` +
-    `<label class="stack">Modèle <input name="model_ref" placeholder="chaîne ouverte (facultatif)" autocomplete="off" /></label>` +
-    `<details class="settings-subeditor"><summary>Capacités déclarées (facultatif)</summary>${capabilityFieldsHtml()}</details>` +
-    `<label class="stack">Métadonnées libres (une par ligne, <code class="mono">clé=valeur</code>) <textarea name="metadata" rows="2" placeholder="facultatif — les secrets sont refusés par le serveur"></textarea></label>` +
-    `<button type="submit" class="ds-btn ds-btn--primary">Déclarer le runtime</button>` +
+    `<details class="editor settings-editor"><summary>Ajouter un moteur</summary>` +
+    `<form class="stack-form" data-runtime-create data-step="1">` +
+    `<h3 data-wizard-title aria-live="polite">Ajouter un moteur — 1 sur 3 : ${WIZARD_TITLES[0].toLowerCase()}</h3>` +
+    `<p class="meta">Aucun mot de passe ni clé ne doit être saisi ici.</p>` +
+    `<fieldset class="settings-step" data-wizard-step="1"><legend class="ds-sr-only">${WIZARD_TITLES[0]}</legend>` +
+    machineFieldHtml(machines, null, false, "Appareil") +
+    `<label class="stack">Outil <select name="harness_ref"><option value="">— choisir un outil —</option>${toolOptions}</select></label></fieldset>` +
+    `<fieldset class="settings-step" data-wizard-step="2" hidden><legend class="ds-sr-only">${WIZARD_TITLES[1]}</legend>` +
+    pickField("provider_ref", "Fournisseur", uniq((r) => r.provider_ref), "— aucun —") +
+    pickField("model_ref", "Modèle", uniq((r) => r.model_ref), "— aucun —") +
+    `<p class="meta">Les listes reprennent ce que vos autres moteurs utilisent déjà. Autre valeur : section Expert, à l'étape suivante.</p></fieldset>` +
+    `<fieldset class="settings-step" data-wizard-step="3" hidden><legend class="ds-sr-only">${WIZARD_TITLES[2]}</legend>` +
+    `<dl class="settings-refs" data-wizard-summary></dl>` +
+    `<details class="settings-subeditor"><summary>Expert</summary>` +
+    `<label class="stack">Fournisseur (autre valeur) <input name="provider_custom" autocomplete="off" /></label>` +
+    `<label class="stack">Modèle (autre valeur) <input name="model_custom" autocomplete="off" /></label>` +
+    `${capabilityFieldsHtml()}` +
+    `<label class="stack">Métadonnées (une par ligne, <code class="mono">clé=valeur</code>) <textarea name="metadata" rows="2"></textarea></label></details></fieldset>` +
+    `<div class="settings-actions">` +
+    `<button type="button" class="ds-btn" data-wizard-back hidden>Retour</button> ` +
+    `<button type="button" class="ds-btn ds-btn--primary" data-wizard-next>Continuer</button>` +
+    `<button type="submit" class="ds-btn ds-btn--primary" hidden>Ajouter le moteur</button></div>` +
     `<span class="meta">Un envoi répété ne crée pas de doublon.</span>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form></details>`
   );
 }
 
+/** Passe à l'étape `step` du formulaire d'ajout (affichage, titre, boutons, résumé). */
+function showWizardStep(form: HTMLFormElement, step: number): void {
+  form.dataset.step = String(step);
+  form.querySelectorAll<HTMLElement>("[data-wizard-step]").forEach((el) => {
+    el.hidden = el.dataset.wizardStep !== String(step);
+  });
+  const title = form.querySelector("[data-wizard-title]");
+  if (title !== null) title.textContent = `Ajouter un moteur — ${step} sur 3 : ${WIZARD_TITLES[step - 1]?.toLowerCase() ?? ""}`;
+  form.querySelector<HTMLElement>("[data-wizard-back]")?.toggleAttribute("hidden", step === 1);
+  form.querySelector<HTMLElement>("[data-wizard-next]")?.toggleAttribute("hidden", step === 3);
+  form.querySelector<HTMLElement>("button[type=submit]")?.toggleAttribute("hidden", step !== 3);
+  if (step === 3) {
+    const read = (name: string): string => {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLSelectElement) return field.selectedOptions[0]?.textContent?.trim() ?? "";
+      return field instanceof HTMLInputElement ? field.value.trim() : "";
+    };
+    const rows: [string, string][] = [
+      ["Appareil", read("machine_id")],
+      ["Outil", read("harness_ref")],
+      ["Fournisseur", read("provider_ref")],
+      ["Modèle", read("model_ref")],
+    ];
+    const summary = form.querySelector("[data-wizard-summary]");
+    if (summary !== null) {
+      summary.innerHTML = rows
+        .map(([label, value]) => `<div class="settings-ref"><dt>${esc(label)}</dt><dd>${value === "" || value.startsWith("—") ? '<span class="meta">non précisé</span>' : esc(value)}</dd></div>`)
+        .join("");
+    }
+  }
+  form.querySelector<HTMLElement>(`[data-wizard-step="${step}"] select, [data-wizard-step="${step}"] input`)?.focus();
+}
+
+/** Valeurs « autre valeur » de l'Expert : elles remplacent le choix de la liste. */
+function applyCustomRefs(form: HTMLFormElement): void {
+  for (const name of ["provider_ref", "model_ref"]) {
+    const custom = form.elements.namedItem(name === "provider_ref" ? "provider_custom" : "model_custom");
+    const select = form.elements.namedItem(name);
+    if (!(custom instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || custom.value.trim() === "") continue;
+    const option = document.createElement("option");
+    option.value = custom.value.trim();
+    option.textContent = option.value;
+    select.append(option);
+    select.value = option.value;
+  }
+}
+
 let runtimesState: RuntimesPageState = initialRuntimesState();
 
-export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContext): Promise<void> {
+export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContext, create = false): Promise<void> {
   const head = configTabsHtml("runtimes");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState("Connexion requise", "Définissez un jeton machine pour lire et configurer vos runtimes.")}</div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour voir et régler vos moteurs IA.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   let runtimes: RuntimeRegistration[];
   let machines: MachineOption[] | null;
   try {
@@ -418,8 +514,8 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
     ]);
   } catch (error) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION, [{ label: "Actualiser", id: "settings-runtimes-reload" }])}${head}` +
-      `<div class="state error" role="alert">Impossible de charger les runtimes : ${esc(describeError(error))}</div></div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${head}` +
+      `<div class="state error" role="alert">Impossible de charger les moteurs IA : ${esc(describeError(error))}</div></div>`;
     root.querySelector("#settings-runtimes-reload")?.addEventListener("click", () => {
       void renderRuntimes(root, ctx);
     });
@@ -427,6 +523,11 @@ export async function renderRuntimes(root: HTMLElement, ctx: ConfigurationContex
   }
   root.innerHTML = runtimesPageHtml(runtimes, machines);
   bindRuntimes(root, ctx, runtimes, machineNamesFrom(machines));
+  if (create) {
+    // `#/reglages/moteurs/nouveau` : le formulaire d'ajout s'ouvre, jamais un moteur existant.
+    const editor = root.querySelector<HTMLDetailsElement>("details.settings-editor");
+    if (editor !== null) editor.open = true;
+  }
 }
 
 export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: MachineOption[] | null = null): string {
@@ -434,28 +535,68 @@ export function runtimesPageHtml(runtimes: RuntimeRegistration[], machines: Mach
   const visible = filterRuntimes(runtimes, runtimesState);
   const body = runtimes.length === 0 ? runtimesEmptyHtml() : visible.length === 0 ? runtimesNoMatchHtml() : runtimesListHtml(visible, names);
   return (
-    `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION, [{ label: "Actualiser", id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
-    `<section class="settings-domain"><h2>Runtimes enregistrés</h2>` +
-    `<p class="settings-intro">Un runtime est la configuration qui permet d'exécuter un modèle : outil (harness), fournisseur et modèle sont des références ouvertes. Le modèle n'est pas le runtime, et un poste n'est pas un runtime.</p>` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: "Ajouter un moteur", id: "settings-runtimes-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-runtimes-reload" }])}${configTabsHtml("runtimes")}` +
+    `<section class="settings-domain"><h2 class="ds-sr-only">Liste des moteurs</h2>` +
+    `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle : un outil, un fournisseur et un modèle, parfois sur un appareil précis.</p>` +
     runtimeVocabularyHtml(runtimes.length === 0) +
-    `${runtimesToolbarHtml(runtimesState, runtimes, visible.length, names)}` +
+    // shortcut: liste vide sans révoqués inclus => pas de filtres ; les moteurs révoqués seuls restent invisibles, à revoir si le cas se présente.
+    (runtimes.length === 0 && !runtimesState.includeRevoked ? "" : runtimesToolbarHtml(runtimesState, runtimes, visible.length, names)) +
     `<div id="settings-runtimes-list" aria-live="polite">${body}</div>` +
-    `${createRuntimeFormHtml(machines)}` +
-    `<p class="meta">Les runtimes sont privés à leur propriétaire. Le niveau gagnant lors d'une résolution est décidé par le serveur — voir l'<a href="#/inspector">Inspecteur</a>.</p>` +
+    `${createRuntimeFormHtml(machines, runtimes)}` +
+    `<p class="meta">Les moteurs IA sont privés à leur propriétaire. Le niveau gagnant lors d'une résolution est décidé par le serveur — voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>` +
     `</section></div>`
   );
+}
+
+/** Boutons Continuer / Retour de l'assistant d'ajout. */
+export function bindRuntimeCreateWizard(form: HTMLFormElement): void {
+  form.querySelector("[data-wizard-next]")?.addEventListener("click", () => {
+    const step = Number(form.dataset.step);
+    const msg = form.querySelector("[data-msg]");
+    const harness = form.elements.namedItem("harness_ref");
+    if (step === 1 && harness instanceof HTMLSelectElement && harness.value === "") {
+      harness.setAttribute("aria-invalid", "true");
+      setFormMsg(msg, "Choisissez l'outil IA de ce moteur.");
+      harness.focus();
+      return;
+    }
+    clearInvalid(form);
+    setFormMsg(msg, "");
+    showWizardStep(form, step + 1);
+  });
+  form.querySelector("[data-wizard-back]")?.addEventListener("click", () => {
+    showWizardStep(form, Math.max(1, Number(form.dataset.step) - 1));
+  });
+}
+
+/** Bouton principal d'en-tête : déplie le formulaire d'ajout de la page et y place le focus. */
+function bindOpenEditor(root: HTMLElement, buttonSelector: string): void {
+  root.querySelector(buttonSelector)?.addEventListener("click", () => {
+    const editor = root.querySelector<HTMLDetailsElement>("details.settings-editor");
+    if (editor === null) return;
+    editor.open = true;
+    editor.scrollIntoView?.({ block: "start" });
+    editor.querySelector<HTMLElement>("select, input, button")?.focus();
+  });
 }
 
 function bindRuntimes(root: HTMLElement, ctx: ConfigurationContext, runtimes: RuntimeRegistration[], names: Map<string, string>): void {
   root.querySelector("#settings-runtimes-reload")?.addEventListener("click", () => {
     void renderRuntimes(root, ctx);
   });
+  bindOpenEditor(root, "#settings-runtimes-add");
   bindRuntimesToolbar(root, ctx, runtimes, names);
   const form = root.querySelector<HTMLFormElement>("[data-runtime-create]");
+  if (form !== null) bindRuntimeCreateWizard(form);
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
     const msg = form.querySelector("[data-msg]");
+    if (form.dataset.step !== "3") {
+      form.querySelector<HTMLElement>("[data-wizard-next]")?.click();
+      return;
+    }
     const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    applyCustomRefs(form);
     const value = buildOrReport(form, () => buildRuntimeCreate(formReader(form)));
     if (value === null) return;
     if (submit !== null) submit.disabled = true;
@@ -550,7 +691,7 @@ export function runtimeDetailHtml(
   const links = bindings === null ? "" : runtimeBindingsTableHtml(bindings);
   const bindingsBlock =
     bindings === null
-      ? `<p class="state error" role="alert">Liaisons indisponibles : ${esc(bindingsError ?? "erreur inconnue")} — le runtime reste consultable.</p>`
+      ? `<p class="state error" role="alert">Affectations indisponibles : ${esc(bindingsError ?? "erreur inconnue")} — le moteur reste consultable.</p>`
       : links;
   const metadata = safeMetadataEntries(runtime.runtime_metadata);
   const metadataHtml =
@@ -560,26 +701,26 @@ export function runtimeDetailHtml(
   const technical =
     `<details class="settings-technical"><summary>Informations techniques</summary><dl class="settings-refs">` +
     `<div class="settings-ref"><dt>Identifiant</dt><dd><code class="mono">${esc(runtime.id)}</code></dd></div>` +
-    `<div class="settings-ref"><dt>Identifiant du poste</dt><dd>${nonEmpty(runtime.machine_id) ? `<code class="mono">${esc(runtime.machine_id)}</code>` : "aucun"}</dd></div>` +
+    `<div class="settings-ref"><dt>Identifiant de l’appareil</dt><dd>${nonEmpty(runtime.machine_id) ? `<code class="mono">${esc(runtime.machine_id)}</code>` : "aucun"}</dd></div>` +
     `<div class="settings-ref"><dt>Version</dt><dd>v${runtime.version}</dd></div>` +
     `<div class="settings-ref"><dt>Source des capacités</dt><dd><code class="mono">${esc(runtime.capability_source)}</code></dd></div>` +
     `<div class="settings-ref"><dt>Créé le</dt><dd>${fmtTime(runtime.created_at)}</dd></div>` +
     `<div class="settings-ref"><dt>Mis à jour le</dt><dd>${fmtTime(runtime.updated_at)}</dd></div>` +
-    `</dl><h4>Métadonnées</h4>${metadataHtml}</details>`;
+    `</dl><h4>Capacités déclarées (détail)</h4>${capabilitySummary(runtime.capabilities)}<h4>Métadonnées</h4>${metadataHtml}</details>`;
   return (
-    `<section class="settings-domain"><h2>Configuration du runtime</h2>` +
-    `<p class="settings-intro">Un runtime est la configuration qui permet d'exécuter un modèle. Il n'est ni un agent, ni un poste, ni un modèle : le modèle est une de ses propriétés.</p>` +
+    `<section class="settings-domain"><h2>Réglages du moteur IA</h2>` +
+    `<p class="settings-intro">Un moteur IA est ce qui fait tourner un modèle d'IA pour vos agents. Ce n'est ni un agent, ni un appareil.</p>` +
     `<dl class="settings-refs">` +
     `<div class="settings-ref"><dt>Statut</dt><dd>${dsBadge(runtimeStatusFr(runtime.status), runtimeStatusTone(runtime.status))}</dd></div>` +
     `<div class="settings-ref"><dt>Propriétaire</dt><dd>${esc(FALLBACK_LABEL.user)}</dd></div>` +
-    `<div class="settings-ref"><dt>Poste</dt><dd>${posteLinkHtml(runtime.machine_id, names)}</dd></div>` +
+    `<div class="settings-ref"><dt>Appareil</dt><dd>${posteLinkHtml(runtime.machine_id, names)}</dd></div>` +
     refLine("Fournisseur", runtime.provider_ref) +
     refLine("Modèle", runtime.model_ref) +
-    refLine("Outil (harness)", runtime.harness_ref) +
+    refLine("Outil IA", runtime.harness_ref) +
     `</dl>` +
-    `<h3>Capacités déclarées</h3>${capabilitySummary(runtime.capabilities)}` +
-    `<h3>Liaisons référençant ce runtime</h3>${bindingsBlock}` +
-    `<p class="meta settings-origin">Origine du choix effectif : voir l'<a href="#/inspector">Inspecteur</a>.</p>` +
+    `<h3>Capacités déclarées</h3>${capabilitySentences(runtime.capabilities)}` +
+    `<h3>Affectations qui utilisent ce moteur</h3>${bindingsBlock}` +
+    `<p class="meta settings-origin">Origine du choix effectif : voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>` +
     updateRuntimeFormHtml(runtime, machines) +
     revokeRuntimeFormHtml(runtime) +
     technical +
@@ -602,8 +743,8 @@ export function updateRuntimeFormHtml(runtime: RuntimeRegistration, machines: Ma
   const revoked = runtime.status === "revoked";
   const disabled = revoked ? " disabled" : "";
   return (
-    `<details class="editor settings-editor"><summary>Modifier ce runtime</summary><form class="stack-form" data-runtime-update>` +
-    `<p class="meta">Les champs affichent les valeurs actuelles ; seuls les champs modifiés sont envoyés. Si le runtime a changé entre-temps, la modification est refusée plutôt que d'écraser les changements.</p>` +
+    `<details class="editor settings-editor"><summary>Modifier ce moteur</summary><form class="stack-form" data-runtime-update>` +
+    `<p class="meta">Les champs affichent les valeurs actuelles ; seuls les champs modifiés sont envoyés. Si le moteur a changé entre-temps, la modification est refusée plutôt que d'écraser les changements.</p>` +
     machineFieldHtml(machines, runtime.machine_id ?? null, revoked) +
     harnessFieldHtml("settings-harness-update", runtime.harness_ref ?? null, revoked) +
     `<label class="stack">Fournisseur <input name="provider_ref" value="${esc(runtime.provider_ref ?? "")}" autocomplete="off"${disabled} /></label>` +
@@ -622,9 +763,9 @@ export function updateRuntimeFormHtml(runtime: RuntimeRegistration, machines: Ma
 function revokeRuntimeFormHtml(runtime: RuntimeRegistration): string {
   const disabled = runtime.status === "revoked" ? "disabled" : "";
   return (
-    `<details class="editor settings-editor settings-danger"><summary>Révoquer ce runtime</summary><form class="stack-form" data-revoke>` +
-    `<p class="meta">La révocation est logique : la ligne reste consultable mais n'est plus « live », et les bindings qui la visent retombent. Aucune suppression physique n'existe.</p>` +
-    `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le runtime</button>` +
+    `<details class="editor settings-editor settings-danger"><summary>Révoquer ce moteur</summary><form class="stack-form" data-revoke>` +
+    `<p class="meta">Le moteur reste consultable mais n'est plus utilisé ; les affectations qui le visent n'auront plus d'effet. Rien n'est supprimé définitivement.</p>` +
+    `<button type="submit" class="ds-btn ds-btn--danger" ${disabled}>Révoquer le moteur</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div>` +
     `</form></details>`
   );
@@ -634,11 +775,11 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   const head = configTabsHtml("runtimes");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState("Connexion requise", "Définissez un jeton machine pour consulter ce runtime.")}</div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour consulter ce moteur.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   const [runtime, bindings, machines] = await Promise.all([
     settle(getRuntime(ctx.client, runtimeId)),
     settle(listRuntimeBindings(ctx.client)),
@@ -646,9 +787,9 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   ]);
   if (!runtime.ok) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION, [{ label: "Actualiser", id: "settings-runtime-reload" }])}${head}` +
-      `<div class="state error" role="alert">Impossible de charger ce runtime : ${esc(describeError(runtime.error))}</div>` +
-      `<p><a href="#/configuration/runtimes">← Retour aux runtimes</a></p></div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-runtime-reload" }])}${head}` +
+      `<div class="state error" role="alert">Impossible de charger ce moteur : ${esc(describeError(runtime.error))}</div>` +
+      `<p><a href="#/reglages/moteurs">← Retour aux moteurs IA</a></p></div>`;
     root.querySelector("#settings-runtime-reload")?.addEventListener("click", () => {
       void renderRuntimeDetail(root, ctx, runtimeId);
     });
@@ -656,10 +797,10 @@ export async function renderRuntimeDetail(root: HTMLElement, ctx: ConfigurationC
   }
   const related = bindings.ok ? bindings.value.filter((binding) => binding.target.runtime_id === runtime.value.id) : null;
   root.innerHTML =
-    `<div class="settings">${settingsHeader(runtimeHumanTitle(runtime.value), "Détail d'un runtime — configuration d'exécution d'un modèle.", [
-      { label: "Actualiser", id: "settings-runtime-reload" },
+    `<div class="settings">${settingsHeader(runtimeHumanTitle(runtime.value), "Détail d'un moteur IA — ce qui fait tourner un modèle pour vos agents.", [
+      { label: UI_LABEL.refresh, id: "settings-runtime-reload" },
     ])}${head}` +
-    `<p class="settings-back"><a href="#/configuration/runtimes">← Retour aux runtimes</a></p>` +
+    `<p class="settings-back"><a href="#/reglages/moteurs">← Retour aux moteurs IA</a></p>` +
     runtimeDetailHtml(runtime.value, related, bindings.ok ? null : describeError(bindings.error), machines) +
     `</div>`;
   bindRuntimeDetail(root, ctx, runtime.value);
@@ -687,11 +828,11 @@ function bindRuntimeDetail(root: HTMLElement, ctx: ConfigurationContext, runtime
       });
   });
   const revokeForm = root.querySelector<HTMLFormElement>("[data-revoke]");
-  revokeForm?.addEventListener("submit", (event) => {
+  revokeForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const msg = revokeForm.querySelector("[data-msg]");
     const submit = revokeForm.querySelector<HTMLButtonElement>("button[type=submit]");
-    if (!window.confirm("Révoquer ce runtime ? La ligne reste consultable mais n'est plus active.")) return;
+    if (!(await confirmDs("Révoquer ce moteur ? Il restera consultable mais ne sera plus utilisé ; les affectations qui le visent n'auront plus d'effet."))) return;
     if (submit !== null) submit.disabled = true;
     revokeRuntime(ctx.client, runtime.id)
       .then(() => {
@@ -722,15 +863,15 @@ export function isBindingsDefaultState(state: BindingsPageState): boolean {
 }
 
 const BINDING_SCOPE_LABELS: Record<string, string> = {
-  user: "Personnel (privé)",
-  project_override: "Projet — remplacement",
-  project_default: "Projet — défaut",
-  studio_default: "Studio — défaut",
-  session: "Session (éphémère, jamais stockée)",
+  user: "Pour moi",
+  project_override: "Pour ce projet — remplace le choix du studio",
+  project_default: "Pour ce projet",
+  studio_default: "Pour tout le studio",
+  session: "Pour cette session",
 };
 
 const BINDING_SCOPE_DESCRIPTIONS: Record<string, string> = {
-  user: "Choix personnel du propriétaire pour cette clé logique. Privé : jamais visible des autres utilisateurs.",
+  user: "Choix personnel du propriétaire pour ce profil. Privé : jamais visible des autres utilisateurs.",
   project_override: "Choix stocké explicitement au niveau d'un projet (remplacement).",
   project_default: "Choix de repli stocké pour un projet.",
   studio_default: "Choix de repli stocké au niveau du studio.",
@@ -757,7 +898,7 @@ export function bindingTargetHtml(binding: RuntimeBinding, runtimesById: Map<str
   const runtimeId = binding.target.runtime_id;
   if (nonEmpty(runtimeId)) {
     const runtime = runtimesById.get(runtimeId);
-    const label = runtime !== undefined ? runtimeHumanTitle(runtime) : "Runtime sans nom";
+    const label = runtime !== undefined ? runtimeHumanTitle(runtime) : "Moteur sans nom";
     return `<code class="mono">${esc(label)}</code>`;
   }
   return runtimeTargetSummary(binding.target);
@@ -784,30 +925,29 @@ export function bindingsToolbarHtml(state: BindingsPageState, shown: number, tot
     .map((level) => `<option value="${esc(level)}"${state.scope === level ? " selected" : ""}>${esc(bindingScopeLabel(level))}</option>`)
     .join("");
   return (
-    `<div class="settings-toolbar" role="search" aria-label="Filtrer les bindings chargés">` +
+    `<div class="settings-toolbar" role="search" aria-label="Filtrer les affectations chargées">` +
     `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span>` +
-    `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les bindings déjà chargés</label>` +
-    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher par clé logique…" autocomplete="off" /></div>` +
-    `<label class="settings-filter"><span>Niveau</span><select class="ds-select" id="settings-bindings-scope">` +
-    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tous les niveaux</option>${scopeOptions}</select></label>` +
+    `<label class="ds-sr-only" for="settings-bindings-search">Filtrer les affectations déjà chargées</label>` +
+    `<input class="ds-input" type="search" id="settings-bindings-search" value="${esc(state.query)}" placeholder="Rechercher un profil, un moteur…" autocomplete="off" /></div>` +
+    `<label class="settings-filter"><span>Pour qui</span><select class="ds-select" id="settings-bindings-scope">` +
+    `<option value="all"${state.scope === "all" ? " selected" : ""}>Tout le monde</option>${scopeOptions}</select></label>` +
     `<button class="ds-btn ds-btn--ghost" type="button" data-reset${isBindingsDefaultState(state) ? " disabled" : ""}>Réinitialiser</button>` +
-    `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} binding(s) affiché(s) sur ${total} chargé(s) — recherche et filtre locaux.</p>` +
+    `<p class="ds-list-sub settings-toolbar-count" role="status" aria-live="polite">${shown} affectation${sfx(shown)} affichée${sfx(shown)} sur ${total}.</p>` +
     `</div>`
   );
 }
 
 export function bindingCardHtml(binding: RuntimeBinding, runtimesById: Map<string, RuntimeRegistration>): string {
   const project = nonEmpty(binding.project_id)
-    ? `<a href="#/projects/${esc(binding.project_id)}">${esc(projectLabel(binding.project_id))}</a>`
+    ? `<a href="#/projets/${esc(binding.project_id)}">${esc(projectLabel(binding.project_id))}</a>`
     : '<span class="meta">Sans projet</span>';
   return (
     `<li class="ds-list-item settings-binding-row"><div class="grow">` +
-    `<h3 class="settings-card-title">${esc(kindFr(binding.target_kind).singular)} · <code class="mono">${esc(binding.target_stable_key)}</code></h3>` +
+    `<h3 class="settings-card-title">Pour ${esc(binding.target_stable_key)}, utiliser ${bindingTargetHtml(binding, runtimesById)}</h3>` +
     `<div class="ds-list-sub">${dsBadge(bindingScopeLabel(binding.level), bindingScopeTone(binding.level))} <span class="meta">${esc(bindingScopeDescription(binding.level))}</span></div>` +
-    `<div class="ds-list-sub">Cible : ${bindingTargetHtml(binding, runtimesById)}</div>` +
     `<div class="ds-list-sub">${project} · créé le ${fmtTime(binding.created_at)}</div>` +
     `</div><div class="settings-row-side">` +
-    `<button class="ds-btn ds-btn--sm ds-btn--danger" type="button" data-delete-binding="${esc(binding.id)}">Supprimer ce binding</button></div></li>`
+    `<button class="ds-btn ds-btn--sm ds-btn--danger" type="button" data-delete-binding="${esc(binding.id)}">Supprimer…</button></div></li>`
   );
 }
 
@@ -816,80 +956,88 @@ export function bindingsListHtml(bindings: RuntimeBinding[], runtimesById: Map<s
 }
 
 export function runtimeBindingsTableHtml(bindings: RuntimeBinding[]): string {
-  if (bindings.length === 0) return dsEmptyState("Aucun binding", "Aucun binding ne référence ce runtime.");
+  if (bindings.length === 0) return dsEmptyState("Aucune affectation", "Aucune affectation ne vise ce moteur.");
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td>` +
         `<td>${nonEmpty(binding.project_id) ? esc(projectLabel(binding.project_id)) : '<span class="meta">—</span>'}</td><td>${fmtTime(binding.created_at)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Liaisons référençant ce runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap" tabindex="0" role="region" aria-label="Affectations qui utilisent ce moteur"><table class="ds-table"><caption class="ds-sr-only">Affectations qui utilisent ce moteur</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Projet</th><th scope="col">Créé le</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function bindingsTableHtml(bindings: RuntimeBinding[], emptyMessage: string): string {
-  if (bindings.length === 0) return dsEmptyState("Aucun binding", emptyMessage);
+  if (bindings.length === 0) return dsEmptyState("Aucune affectation", emptyMessage);
   const rows = bindings
     .map(
       (binding) =>
-        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td><code class="mono">${esc(binding.target_stable_key)}</code></td>` +
+        `<tr><td>${esc(kindFr(binding.target_kind).singular)}</td><td>${esc(binding.target_stable_key)}</td>` +
         `<td>${esc(bindingScopeLabel(binding.level))}</td><td>${runtimeTargetSummary(binding.target)}</td></tr>`,
     )
     .join("");
-  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Liaisons runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Clé logique</th><th scope="col">Niveau</th><th scope="col">Runtime visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Affectations runtime</caption><thead><tr><th scope="col">Type</th><th scope="col">Profil</th><th scope="col">Niveau</th><th scope="col">Moteur IA visé</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function bindingsEmptyHtml(): string {
   return dsEmptyState(
-    "Aucun binding stocké",
-    "Une liaison associe une définition d'agent ou un profil de modèle à un runtime. Utilisez « Nouvelle liaison » ci-dessous.",
+    "Aucune affectation pour l'instant",
+    "Une affectation dit quel moteur IA utiliser pour un profil d'agent. Utilisez « Nouvelle affectation » en haut de la page.",
   );
 }
 
 function bindingsNoMatchHtml(): string {
-  return dsEmptyState("Aucun binding ne correspond", "Modifiez la recherche ou le filtre de niveau pour retrouver vos bindings déjà chargés.");
+  return dsEmptyState("Aucune affectation ne correspond", "Modifiez la recherche ou le filtre « Pour qui » pour retrouver vos affectations déjà chargées.");
 }
 
 /** Bloc « Écarts déclarés » : indicatif, jamais bloquant — le serveur tranche. */
 export function capabilityGapsNoticeHtml(gaps: CapabilityGap[]): string {
   if (gaps.length === 0) {
-    return `<p class="meta">Aucun écart déclaré entre les exigences du profil et les capacités du runtime — indicatif, le serveur tranche (voir l'<a href="#/inspector">Inspecteur</a>).</p>`;
+    return `<p class="meta">Ce moteur couvre ce que demande ce profil — indicatif, le serveur tranche (voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>).</p>`;
   }
   const items = gaps
     .map((gap) => `<li><strong>${esc(gap.label)}</strong> : exigé ${esc(gap.required)}, déclaré ${esc(gap.declared)}</li>`)
     .join("");
   return (
-    `<div class="ds-notice ds-notice--warning settings-gaps"><strong>Écarts déclarés</strong>` +
+    `<div class="ds-notice ds-notice--warning settings-gaps"><strong>Ce moteur ne couvre pas tout</strong>` +
     `<ul>${items}</ul>` +
-    `<p class="meta">Comparaison indicative des déclarations : le serveur tranche, voir l'<a href="#/inspector">Inspecteur</a>. La liaison reste enregistrable.</p></div>`
+    `<p class="meta">Comparaison indicative des déclarations : le serveur tranche, voir l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>. Vous pouvez enregistrer quand même.</p></div>`
   );
 }
 
-function createBindingFormHtml(runtimes: RuntimeRegistration[], stableKeys: string[], machines: MachineOption[] | null): string {
+export interface ProfileChoice {
+  kind: "agent_definition" | "model_profile";
+  stableKey: string;
+}
+
+export function createBindingFormHtml(runtimes: RuntimeRegistration[], profiles: ProfileChoice[], machines: MachineOption[] | null): string {
   const names = machineNamesFrom(machines);
   const runtimeOptions = runtimes
     .map((runtime) => `<option value="${esc(runtime.id)}">${esc(runtimeOptionLabel(runtime, names))}</option>`)
     .join("");
-  const datalist = stableKeys.map((key) => `<option value="${esc(key)}"></option>`).join("");
+  const profileOptions = profiles
+    .map((p) => `<option value="${esc(p.stableKey)}" data-kind="${esc(p.kind)}"${p.kind === "agent_definition" ? "" : " hidden disabled"}>${esc(p.stableKey)}</option>`)
+    .join("");
+  const noProfile = profiles.length === 0 ? "aucun profil enregistré — voir Expert" : "choisir un profil, sinon voir Expert";
   const defaultProject = uiState.selectedProjectId ?? "";
   return (
-    `<details class="editor settings-editor"><summary>Nouvelle liaison</summary><form class="stack-form" data-binding-create>` +
-    `<p class="meta">Une liaison dit « pour cette définition ou ce profil, utiliser ce runtime ». Les niveaux sont des choix stockés ; le niveau gagnant est décidé par le serveur (voir Inspecteur). Le niveau « session » est éphémère et n'est jamais stocké ici.</p>` +
-    `<label class="stack">Niveau <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
-    `<label class="stack">Projet (niveaux projet uniquement) <input name="project_id" value="${esc(defaultProject)}" placeholder="identifiant du projet" /></label>` +
-    `<label class="stack">Type de cible <select name="target_kind"><option value="agent_definition">Définition d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
-    `<label class="stack">Clé logique cible <input name="target_stable_key" list="settings-stable-keys" required placeholder="clé stable" autocomplete="off" /></label>` +
-    `<datalist id="settings-stable-keys">${datalist}</datalist>` +
-    `<label class="stack">Runtime enregistré <select name="runtime_id"><option value="">— sélectionner un runtime —</option>${runtimeOptions}</select></label>` +
+    `<details class="editor settings-editor"><summary>Nouvelle affectation</summary><form class="stack-form" data-binding-create>` +
+    `<p class="meta">Dites quel moteur IA utiliser, pour quel profil d'agent, et pour qui. Quelle règle gagne ? Studi'OS cherche d'abord un choix « pour moi », puis « pour ce projet », puis « pour tout le studio ». Le serveur tranche ; le diagnostic montre le résultat.</p>` +
+    `<label class="stack">Pour qui <select name="level">${(STORED_RUNTIME_LEVELS as readonly RuntimeLevel[]).map((level) => `<option value="${esc(level)}">${esc(bindingScopeLabel(level))}</option>`).join("")}</select></label>` +
+    `<label class="stack">Projet (pour les choix « pour ce projet ») <select name="project_id"><option value="">Tous les projets</option>${projectChoices().map((p) => `<option value="${esc(p.id)}"${p.id === defaultProject ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` +
+    `<label class="stack">Pour <select name="target_kind"><option value="agent_definition">Profil d'agent</option><option value="model_profile">Profil de modèle</option></select></label>` +
+    `<label class="stack">Profil <select name="target_stable_key"><option value="">— ${noProfile} —</option>${profileOptions}</select></label>` +
+    `<label class="stack">Utiliser ce moteur <select name="runtime_id"><option value="">— choisir un moteur —</option>${runtimeOptions}</select></label>` +
     `<div data-gaps aria-live="polite"></div>` +
-    `<details class="settings-subeditor"><summary>Ou ancres directes (sans runtime enregistré)</summary>` +
+    `<details class="settings-subeditor"><summary>Expert : ancres directes (sans moteur enregistré)</summary>` +
+    `<label class="stack">Autre profil (nom exact, remplace la liste) <input name="target_stable_key_other" autocomplete="off" /></label>` +
     machineFieldHtml(machines, null) +
     harnessFieldHtml("settings-harness-binding", null) +
     `<label class="stack">Fournisseur <input name="provider_ref" autocomplete="off" /></label>` +
     `<label class="stack">Modèle <input name="model_ref" autocomplete="off" /></label>` +
     `${capabilityFieldsHtml()}</details>` +
-    `<button type="submit" class="ds-btn ds-btn--primary">Créer la liaison</button>` +
+    `<button type="submit" class="ds-btn ds-btn--primary">Créer l'affectation</button>` +
     `<span class="meta">Un envoi répété ne crée pas de doublon.</span>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form></details>`
   );
@@ -901,21 +1049,21 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   const head = configTabsHtml("bindings");
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}` +
-      `${dsEmptyState("Connexion requise", "Définissez un jeton machine pour lire et configurer vos bindings.")}</div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire et configurer vos affectations.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${head}${dsSkeleton(4)}</div>`;
   const [bindings, runtimes, library, machines] = await Promise.all([
     settle(listRuntimeBindings(ctx.client)),
     settle(listRuntimes(ctx.client)),
-    settle(listLibraryResources(ctx.client, { limit: 200 })),
+    settle(listAllLibraryResources(ctx.client)),
     loadMachineOptions(ctx.client),
   ]);
   if (!bindings.ok) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION, [{ label: "Actualiser", id: "settings-bindings-reload" }])}${head}` +
-      `<div class="state error" role="alert">Impossible de charger les bindings : ${esc(describeError(bindings.error))}</div></div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
+      `<div class="state error" role="alert">Impossible de charger les affectations : ${esc(describeError(bindings.error))}</div></div>`;
     root.querySelector("#settings-bindings-reload")?.addEventListener("click", () => {
       void renderBindings(root, ctx);
     });
@@ -923,21 +1071,19 @@ export async function renderBindings(root: HTMLElement, ctx: ConfigurationContex
   }
   const runtimeList = runtimes.ok ? runtimes.value : [];
   const runtimesById = new Map(runtimeList.map((runtime) => [runtime.id, runtime]));
-  const stableKeys = library.ok
-    ? [...new Set(library.value.filter((resource) => resource.kind === "agent_definition" || resource.kind === "model_profile").map((resource) => resource.stable_key))].sort()
-    : [];
+  const profiles = profileChoices(library.ok ? library.value : []);
   const visible = filterBindings(bindings.value, bindingsState);
   const body = bindings.value.length === 0 ? bindingsEmptyHtml() : visible.length === 0 ? bindingsNoMatchHtml() : bindingsListHtml(visible, runtimesById);
-  const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Runtimes indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
+  const degraded = runtimes.ok ? "" : `<p class="state error" role="alert">Moteurs IA indisponibles : ${esc(describeError(runtimes.error))} — les cibles du registre sont affichées sous forme d'identifiant.</p>`;
   root.innerHTML =
-    `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION, [{ label: "Actualiser", id: "settings-bindings-reload" }])}${head}` +
-    `<section class="settings-domain"><h2>Règles d'affectation (bindings)</h2>` +
-    `<p class="settings-intro">Un binding est un choix stocké par clé logique, pas un runtime ni un agent. Les bindings de niveau « personnel » sont privés : ceux des autres utilisateurs ne sont jamais exposés par l'API.</p>` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION, [{ label: "Nouvelle affectation", id: "settings-bindings-add", variant: "primary" }, { label: UI_LABEL.refresh, id: "settings-bindings-reload" }])}${head}` +
+    `<section class="settings-domain"><h2>Affectations</h2>` +
+    `<p class="settings-intro">Dites quel moteur IA utiliser, pour quel profil d'agent, et pour qui. Les choix « pour moi » restent privés.</p>` +
     (bindings.value.length === 0 ? "" : bindingsToolbarHtml(bindingsState, visible.length, bindings.value.length)) +
     degraded +
     `<div id="settings-bindings-list">${body}</div>` +
-    `${createBindingFormHtml(runtimeList, stableKeys, machines)}` +
-    `<p class="meta"><a href="#/inspector">Ouvrir l'Inspecteur</a> pour voir quel niveau gagne réellement à la résolution.</p>` +
+    `${createBindingFormHtml(runtimeList, profiles, machines)}` +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel choix l'emporte réellement.</p>` +
     `</section></div>`;
   bindBindings(root, ctx, bindings.value, runtimesById, library.ok ? library.value : []);
 }
@@ -952,6 +1098,7 @@ function bindBindings(
   root.querySelector("#settings-bindings-reload")?.addEventListener("click", () => {
     void renderBindings(root, ctx);
   });
+  bindOpenEditor(root, "#settings-bindings-add");
   bindBindingsToolbar(root, ctx, bindings, runtimesById);
   const form = root.querySelector<HTMLFormElement>("[data-binding-create]");
   form?.addEventListener("submit", (event) => {
@@ -971,7 +1118,10 @@ function bindBindings(
         if (submit !== null) submit.disabled = false;
       });
   });
-  if (form !== null) bindCapabilityGaps(form, ctx, runtimesById, resources);
+  if (form !== null) {
+    bindProfileKindFilter(form);
+    bindCapabilityGaps(form, ctx, runtimesById, resources);
+  }
   bindBindingDeletes(root, ctx);
 }
 
@@ -982,6 +1132,36 @@ async function activeRequirement(ctx: ConfigurationContext, resource: LibraryRes
   const active = versions.find((version) => version.version === resource.active_version);
   const requirements = active?.content["requirements"];
   return typeof requirements === "object" && requirements !== null ? (requirements as CapabilityRequirement) : null;
+}
+
+/** Profils proposés à l'affectation : agents et profils de modèle de la Library, sans doublon. */
+export function profileChoices(resources: LibraryResource[]): ProfileChoice[] {
+  const seen = new Set<string>();
+  const out: ProfileChoice[] = [];
+  for (const resource of resources) {
+    if (resource.kind !== "agent_definition" && resource.kind !== "model_profile") continue;
+    const id = `${resource.kind}:${resource.stable_key}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ kind: resource.kind, stableKey: resource.stable_key });
+  }
+  return out.sort((a, b) => a.stableKey.localeCompare(b.stableKey));
+}
+
+/** La liste « Profil » ne montre que les profils du type choisi dans « Pour ». */
+export function bindProfileKindFilter(form: HTMLFormElement): void {
+  const kind = form.querySelector<HTMLSelectElement>("select[name=target_kind]");
+  const profile = form.querySelector<HTMLSelectElement>("select[name=target_stable_key]");
+  if (kind === null || profile === null) return;
+  kind.addEventListener("change", () => {
+    for (const option of Array.from(profile.options)) {
+      if (option.value === "") continue;
+      const off = option.dataset.kind !== kind.value;
+      option.hidden = off;
+      option.disabled = off;
+    }
+    if (profile.selectedOptions[0]?.disabled === true) profile.value = "";
+  });
 }
 
 function bindCapabilityGaps(
@@ -998,7 +1178,7 @@ function bindCapabilityGaps(
     generation += 1;
     const current = generation;
     const read = formReader(form);
-    const stableKey = read.text("target_stable_key").trim();
+    const stableKey = bindingStableKey(read);
     const profile =
       read.text("target_kind") === "model_profile" && stableKey !== ""
         ? resources.find((resource) => resource.kind === "model_profile" && resource.stable_key === stableKey)
@@ -1029,7 +1209,7 @@ function bindCapabilityGaps(
       .catch(() => {
         cache.delete(profile.id);
         if (current !== generation) return;
-        output.innerHTML = `<p class="meta">Exigences du profil indisponibles — la compatibilité se lit dans l'<a href="#/inspector">Inspecteur</a>.</p>`;
+        output.innerHTML = `<p class="meta">Exigences du profil indisponibles — la compatibilité se lit dans l'<a href="#/reglages/avance/inspecteur">Inspecteur</a>.</p>`;
       });
   };
   form.addEventListener("input", update);
@@ -1038,10 +1218,10 @@ function bindCapabilityGaps(
 
 function bindBindingDeletes(root: HTMLElement, ctx: ConfigurationContext): void {
   root.querySelectorAll<HTMLButtonElement>("[data-delete-binding]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const bindingId = button.dataset["deleteBinding"];
       if (bindingId === undefined) return;
-      if (!window.confirm("Supprimer ce binding ? Cette règle d'affectation disparaît ; le runtime visé n'est pas supprimé.")) return;
+      if (!(await confirmDs("Supprimer cette affectation ? La règle disparaît ; le moteur n'est pas supprimé."))) return;
       button.disabled = true;
       deleteRuntimeBinding(ctx.client, bindingId)
         .then(() => {
@@ -1098,8 +1278,50 @@ function bindBindingsToolbar(
 }
 
 // ---------------------------------------------------------------------------
-// Projet (ressources, verrous, overrides)
+// Projet (ressources, versions figées, versions personnalisées)
 // ---------------------------------------------------------------------------
+
+export type ProjectConfigTab = "resources" | "locks" | "overrides";
+
+export interface ProjectChoice {
+  id: string;
+  name: string;
+}
+
+export interface ProjectOverrideSection {
+  title: string;
+  description: string;
+  empty: string;
+}
+
+const PROJECT_TAB_LABELS: Record<ProjectConfigTab, string> = {
+  resources: "Ressources du projet",
+  locks: "Versions figées",
+  overrides: "Moteurs affectés",
+};
+
+export const PROJECT_LOCK_HELP =
+  "Une version figée garde une ressource à une version précise pour ce projet. La version réellement utilisée reste décidée par le serveur.";
+
+export const PROJECT_OVERRIDE_SECTIONS: readonly ProjectOverrideSection[] = [
+  {
+    title: "Pour ce projet",
+    description: "Moteur affecté explicitement pour ce projet.",
+    empty: "Aucun moteur affecté pour ce projet.",
+  },
+  {
+    title: "Par défaut du projet",
+    description: "Repli utilisé pour ce projet quand aucun moteur affecté ne s'applique.",
+    empty: "Aucun défaut pour ce projet.",
+  },
+  {
+    title: "Par défaut du studio",
+    description: "Repli commun à tout le studio, quand le projet n'en définit pas.",
+    empty: "Aucun défaut visible pour tout le studio.",
+  },
+];
+
+const PROJECT_FALLBACK_RESOURCE = "Ressource sans nom";
 
 let projectConfigOverride: string | null = null;
 
@@ -1111,60 +1333,81 @@ function effectiveProjectId(): string | null {
   return projectConfigOverride ?? uiState.selectedProjectId;
 }
 
-export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides"): Promise<void> {
-  const head = configTabsHtml("project");
+/** Titre de la sous-vue : le nom du projet, jamais son UUID. */
+export function projectConfigHeading(projectId: string | null): string {
+  return projectId === null ? "Réglages du projet" : projectLabel(projectId);
+}
+
+export async function renderProjectConfig(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab): Promise<void> {
   const tabs = projectTabsHtml(tab);
   if (!ctx.authed) {
     root.innerHTML =
-      `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${tabs}` +
-      `${dsEmptyState("Connexion requise", "Définissez un jeton machine pour lire la configuration de projet.")}</div>`;
+      `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}` +
+      `${dsEmptyState(UI_LABEL.signInRequired, "Connectez-vous pour lire la configuration de projet.")}</div>`;
     return;
   }
-  root.innerHTML = `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${tabs}${dsSkeleton(3)}</div>`;
+  root.innerHTML = `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}${dsSkeleton(3)}</div>`;
   const projectId = effectiveProjectId();
   let body: string;
   try {
-    body = projectId === null ? statusBlock("empty", "Saisissez un identifiant de projet pour voir ses ressources, verrous et overrides.") : await projectTabBody(ctx, projectId, tab);
+    body =
+      projectId === null
+        ? statusBlock("empty", "Choisissez un projet pour voir ses ressources")
+        : await projectTabBody(ctx, projectId, tab);
   } catch (error) {
     body = statusBlock("error", describeError(error));
   }
   root.innerHTML =
-    `<div class="settings">${settingsHeader("Configuration", SETTINGS_DESCRIPTION)}${head}${tabs}` +
-    `<section class="settings-domain"><h2>Configuration de projet</h2>` +
-    `<p class="settings-intro">${projectId === null ? "Aucun projet actif" : `Projet ${esc(projectId)}`}</p>` +
+    `<div class="settings">${settingsHeader(ENGINES_TITLE, SETTINGS_DESCRIPTION)}${tabs}` +
+    `<section class="settings-domain"><h2>${esc(projectConfigHeading(projectId))}</h2>` +
+    (tab === "locks" ? `<p class="settings-intro">${esc(PROJECT_LOCK_HELP)}</p>` : "") +
     `${projectSelectorHtml(projectId)}${body}</section></div>`;
   bindProjectTab(root, ctx, tab, projectId);
 }
 
-function projectSelectorHtml(projectId: string | null): string {
+export function projectSelectorHtml(projectId: string | null, choices: readonly ProjectChoice[] = projectChoices()): string {
+  const all: ProjectChoice[] = [...choices];
+  if (projectId !== null && !all.some((choice) => choice.id === projectId)) {
+    all.push({ id: projectId, name: projectLabel(projectId) });
+  }
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  const options = all
+    .map((choice) => `<option value="${esc(choice.id)}"${choice.id === projectId ? " selected" : ""}>${esc(choice.name)}</option>`)
+    .join("");
   return (
-    `<form class="inline-form" data-project-select>` +
-    `<label>Projet <input name="project_id" value="${esc(projectId ?? "")}" placeholder="uuid" /></label>` +
-    `<button type="submit" class="ds-btn">Charger</button>` +
-    `<span class="meta">${projectId === null ? "sélectionnez un projet ici ou dans la Vue d'ensemble" : "projet actif"}</span></form>`
+    `<form class="inline-form settings-project-picker" data-project-select>` +
+    `<label class="settings-filter" for="settings-project-select"><span>Projet</span>` +
+    `<select class="ds-select" id="settings-project-select" name="project_id">` +
+    `<option value="">Choisissez un projet…</option>${options}</select></label>` +
+    `<button type="submit" class="ds-btn">Afficher</button>` +
+    `<span class="meta">${projectId === null ? "Choisissez un projet pour voir ses ressources" : "Le choix reste mémorisé pour cette session."}</span></form>`
   );
 }
 
-function projectTabsHtml(active: "resources" | "locks" | "overrides"): string {
-  const labels: Record<"resources" | "locks" | "overrides", string> = { resources: "Ressources", locks: "Verrous", overrides: "Overrides" };
-  return `<nav class="tabs" aria-label="Sections de configuration de projet">${(["resources", "locks", "overrides"] as const)
-    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/configuration/project/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(labels[name])}</a>`)
+export function projectTabsHtml(active: ProjectConfigTab): string {
+  return `<nav class="tabs" aria-label="Sections du projet">${(["resources", "locks", "overrides"] as const)
+    .map((name) => `<a class="tab${name === active ? " active" : ""}" href="#/reglages/avance/projet/${name}"${name === active ? ' aria-current="page"' : ""}>${esc(PROJECT_TAB_LABELS[name])}</a>`)
     .join("")}</nav>`;
 }
 
-async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: "resources" | "locks" | "overrides"): Promise<string> {
+async function projectTabBody(ctx: ConfigurationContext, projectId: string, tab: ProjectConfigTab): Promise<string> {
   if (tab === "resources") return projectResourcesHtml(ctx, projectId);
   if (tab === "locks") return projectLocksHtml(ctx, projectId);
   return projectOverridesHtml(ctx, projectId);
 }
 
-function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "resources" | "locks" | "overrides", projectId: string | null): void {
+function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: ProjectConfigTab, projectId: string | null): void {
   const selector = root.querySelector<HTMLFormElement>("[data-project-select]");
+  const applySelection = (): void => {
+    const select = root.querySelector<HTMLSelectElement>("#settings-project-select");
+    setProjectConfigProject(select?.value ?? "");
+    void renderProjectConfig(root, ctx, tab);
+  };
   selector?.addEventListener("submit", (event) => {
     event.preventDefault();
-    setProjectConfigProject(formReader(selector).text("project_id"));
-    void renderProjectConfig(root, ctx, tab);
+    applySelection();
   });
+  root.querySelector<HTMLSelectElement>("#settings-project-select")?.addEventListener("change", applySelection);
   if (tab !== "locks" || projectId === null) return;
   const lockForm = root.querySelector<HTMLFormElement>("[data-lock]");
   lockForm?.addEventListener("submit", (event) => {
@@ -1174,7 +1417,7 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
     const version = Number(read.text("lock_version"));
     const msg = lockForm.querySelector("[data-msg]");
     if (resourceId === "" || !Number.isInteger(version) || version < 1) {
-      if (msg !== null) msg.textContent = "Un identifiant de ressource et une version ≥ 1 sont requis.";
+      if (msg !== null) msg.textContent = "Choisissez une ressource dans la liste et une version ≥ 1.";
       return;
     }
     const submit = lockForm.querySelector<HTMLButtonElement>("button[type=submit]");
@@ -1189,10 +1432,14 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
       });
   });
   root.querySelectorAll<HTMLButtonElement>("[data-release-lock]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const lockId = button.dataset["releaseLock"];
       if (lockId === undefined) return;
-      if (!window.confirm(CONFIRM_RELEASE_LOCK)) return;
+      const confirmed = await confirmDs(
+        "Libérer cette version figée ? La ressource ne sera plus maintenue à cette version pour ce projet ; la version réellement utilisée reste décidée par le serveur.",
+        { title: "Libérer la version figée", confirmLabel: "Libérer", danger: true },
+      );
+      if (!confirmed) return;
       button.disabled = true;
       releaseLibraryLock(ctx.client, lockId)
         .then(() => {
@@ -1206,8 +1453,8 @@ function bindProjectTab(root: HTMLElement, ctx: ConfigurationContext, tab: "reso
   });
 }
 
-async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const resources: LibraryResource[] = await listLibraryResources(ctx.client, { projectId });
+export function projectResourcesTableHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) return statusBlock("empty", "Aucune ressource de savoir-faire propre à ce projet.");
   const rows = resources
     .map(
       (resource) =>
@@ -1216,53 +1463,131 @@ async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string
         `<td>${resource.active_version === 0 ? '<span class="meta">aucune</span>' : `v${resource.active_version}`}</td><td>${esc(statusLabelFr(resource.status))}</td></tr>`,
     )
     .join("");
-  const table =
-    resources.length === 0
-      ? statusBlock("empty", "Aucune ressource de bibliothèque propre à ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de bibliothèque du projet</caption><thead><tr><th scope="col">Clé stable</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return `<h3>Ressources</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>${table}`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Ressources de savoir-faire du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Type</th><th scope="col">Portée</th><th scope="col">Active</th><th scope="col">Statut</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const locks: LibraryProjectLock[] = await listLibraryLocks(ctx.client, projectId);
-  const rows = locks
-    .map(
-      (lock) =>
-        `<tr><td><code class="mono">${esc(lock.resource_id)}</code></td><td>v${lock.locked_version}</td>` +
-        `<td>${esc(FALLBACK_LABEL.user)}</td><td>${fmtTime(lock.created_at)}</td>` +
-        `<td class="actions"><button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer ce verrou">Libérer</button></td></tr>`,
-    )
-    .join("");
-  const table =
-    locks.length === 0
-      ? statusBlock("empty", "Aucun verrou pour ce projet.")
-      : `<div class="ds-table-wrap"><table class="ds-table"><caption class="ds-sr-only">Verrous du projet</caption><thead><tr><th scope="col">Ressource</th><th scope="col">Version verrouillée</th><th scope="col">Créé par</th><th scope="col">Créé le</th><th scope="col"><span class="ds-sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+async function projectResourcesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const resources: LibraryResource[] = await listAllLibraryResources(ctx.client, { projectId });
   return (
-    `<h3>Verrous</h3><p class="meta">RESOURCE | VERSION VERROUILLÉE — le verrou épingle une version pour ce projet ; la version effective n'est décidée que par le serveur (voir Inspecteur).</p>${table}` +
-    `<form class="inline-form" data-lock>` +
-    `<label>Identifiant de ressource <input name="resource_id" placeholder="uuid" required /></label>` +
-    `<label>Version <input name="lock_version" type="number" min="1" required /></label>` +
-    `<button type="submit" class="ds-btn">Poser le verrou</button>` +
+    `<h3>Ressources du projet</h3><p class="meta">Définitions propres au projet. Les ressources de portée Studio ou Utilisateur n'appartiennent pas à un projet.</p>` +
+    projectResourcesTableHtml(resources)
+  );
+}
+
+/** Figeables pour ce projet : studio, utilisateur, ou propres à ce projet (pas ceux d'un autre projet). */
+export function lockableResources(resources: LibraryResource[], projectId: string): LibraryResource[] {
+  return resources.filter((resource) => resource.scope !== "project" || resource.project_id === projectId);
+}
+
+function projectResourceName(resources: LibraryResource[], resourceId: string): string {
+  return resources.find((resource) => resource.id === resourceId)?.stable_key ?? PROJECT_FALLBACK_RESOURCE;
+}
+
+export function projectLockDetailsHtml(lock: LibraryProjectLock): string {
+  return (
+    `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+    `<div><dt>Ressource</dt><dd><code class="mono">${esc(lock.resource_id)}</code></dd></div>` +
+    `<div><dt>Projet</dt><dd><code class="mono">${esc(lock.project_id)}</code></dd></div>` +
+    `<div><dt>Version figée</dt><dd>v${lock.locked_version}</dd></div>` +
+    `<div><dt>Identifiant de la version figée</dt><dd><code class="mono">${esc(lock.id)}</code></dd></div>` +
+    `<div><dt>Créée par</dt><dd><code class="mono">${esc(lock.created_by_user_id ?? FALLBACK_LABEL.user)}</code></dd></div>` +
+    `</dl></details>`
+  );
+}
+
+export function projectLocksListHtml(locks: LibraryProjectLock[], resources: LibraryResource[]): string {
+  if (locks.length === 0) return dsEmptyState("Aucune version figée", "Aucune version figée pour ce projet.");
+  const rows = locks
+    .map((lock) => {
+      const name = projectResourceName(resources, lock.resource_id);
+      return (
+        `<li class="ds-list-item settings-lock-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(name)}</span>` +
+        `<div class="ds-list-sub">figée en v${lock.locked_version} · par ${esc(FALLBACK_LABEL.user)} · ${fmtTime(lock.created_at)}</div>` +
+        projectLockDetailsHtml(lock) +
+        `</div><div class="settings-row-side">` +
+        `<button type="button" class="ds-btn ds-btn--sm ds-btn--danger" data-release-lock="${esc(lock.id)}" aria-label="Libérer la version figée de ${esc(name)}">Libérer…</button>` +
+        `</div></li>`
+      );
+    })
+    .join("");
+  return `<ul class="ds-list settings-lock-list">${rows}</ul>`;
+}
+
+export function projectLockFormHtml(resources: LibraryResource[]): string {
+  if (resources.length === 0) {
+    return `<p class="meta">Aucune ressource à figer pour le moment.</p>`;
+  }
+  const options = [...resources]
+    .sort((a, b) => a.stable_key.localeCompare(b.stable_key))
+    .map((resource) => `<option value="${esc(resource.id)}">${esc(resource.stable_key)}</option>`)
+    .join("");
+  return (
+    `<form class="inline-form settings-lock-form" data-lock>` +
+    `<label class="settings-filter"><span>Ressource</span>` +
+    `<select class="ds-select" name="resource_id" required><option value="">Choisir une ressource…</option>${options}</select></label>` +
+    `<label class="settings-filter"><span>Version</span>` +
+    `<input class="ds-input" name="lock_version" type="number" min="1" step="1" value="1" required /></label>` +
+    `<button type="submit" class="ds-btn ds-btn--primary">Figer</button>` +
     `<div data-msg class="meta" role="status" aria-live="polite"></div></form>`
   );
 }
 
+async function projectLocksHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
+  const [locks, readable] = await Promise.all([
+    listLibraryLocks(ctx.client, projectId),
+    listAllLibraryResources(ctx.client),
+  ]);
+  const resources = lockableResources(readable, projectId);
+  return `<h3>Versions figées</h3>${projectLocksListHtml(locks, resources)}${projectLockFormHtml(resources)}`;
+}
+
+export function projectBindingsListHtml(bindings: RuntimeBinding[]): string {
+  const rows = bindings
+    .map(
+      (binding) =>
+        `<li class="ds-list-item settings-binding-row"><div class="grow">` +
+        `<span class="ds-list-title">${esc(kindFr(binding.target_kind).singular)} · ${esc(binding.target_stable_key)}</span>` +
+        `<div class="ds-list-sub">${runtimeTargetSummary(binding.target)}</div>` +
+        `<details class="settings-technical"><summary>Détails techniques</summary><dl class="settings-ref">` +
+        `<div><dt>Profil</dt><dd><code class="mono">${esc(binding.target_stable_key)}</code></dd></div>` +
+        `<div><dt>Type</dt><dd><code class="mono">${esc(binding.target_kind)}</code></dd></div>` +
+        `<div><dt>Niveau</dt><dd><code class="mono">${esc(binding.level)}</code></dd></div>` +
+        `<div><dt>Projet</dt><dd><code class="mono">${esc(binding.project_id ?? "—")}</code></dd></div>` +
+        `<div><dt>Identifiant</dt><dd><code class="mono">${esc(binding.id)}</code></dd></div>` +
+        `<div><dt>Créée le</dt><dd>${fmtTime(binding.created_at)}</dd></div>` +
+        `</dl></details></div></li>`,
+    )
+    .join("");
+  return `<ul class="ds-list settings-list">${rows}</ul>`;
+}
+
+export function projectBindingSectionHtml(
+  section: ProjectOverrideSection,
+  bindings: RuntimeBinding[] | null,
+  errorMessage: string | null,
+): string {
+  const body =
+    errorMessage !== null
+      ? `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(errorMessage)}</div>`
+      : bindings === null || bindings.length === 0
+        ? dsEmptyState("Aucune entrée", section.empty)
+        : projectBindingsListHtml(bindings);
+  return `<section class="settings-project-scope"><h3>${esc(section.title)}</h3><p class="meta">${esc(section.description)}</p>${body}</section>`;
+}
+
 async function projectOverridesHtml(ctx: ConfigurationContext, projectId: string): Promise<string> {
-  const [overrides, defaults, studioDefaults] = await Promise.all([
+  const results = await Promise.all([
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_override" })),
     settle(listRuntimeBindings(ctx.client, { projectId, level: "project_default" })),
     settle(listRuntimeBindings(ctx.client, { level: "studio_default" })),
   ]);
-  const section = (title: string, meta: string, result: Settled<RuntimeBinding[]>, empty: string): string => {
-    const body = result.ok
-      ? bindingsTableHtml(result.value, empty)
-      : `<div class="ds-notice ds-notice--warning" role="alert"><strong>Section indisponible.</strong> ${esc(describeError(result.error))}</div>`;
-    return `<h3>${esc(title)}</h3><p class="meta">${esc(meta)}</p>${body}`;
-  };
+  const sections = PROJECT_OVERRIDE_SECTIONS.map((section, index) => {
+    const result = results[index]!;
+    return projectBindingSectionHtml(section, result.ok ? result.value : null, result.ok ? null : describeError(result.error));
+  }).join("");
   return (
-    section("Overrides de projet", "Épinglage explicite pour ce projet.", overrides, "Aucun override de projet.") +
-    section("Défauts de projet", "Repli pour ce projet, distinct d'un override.", defaults, "Aucun défaut de projet.") +
-    section("Défauts de studio", "Affichés uniquement si le serveur les renvoie pour ce jeton.", studioDefaults, "Aucun défaut de studio visible.") +
-    `<p><a href="#/inspector">Ouvrir l'Inspecteur de résolution</a> pour voir quel niveau gagne réellement pour une AgentDefinition donnée.</p>`
+    sections +
+    `<p class="meta"><a href="#/reglages/avance/inspecteur">Ouvrir le diagnostic</a> pour voir quel niveau gagne réellement pour une définition d'agent donnée.</p>`
   );
 }

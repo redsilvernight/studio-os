@@ -8,7 +8,8 @@
  * - C2 : aucun UUID ni préfixe hex de 8 caractères dans innerText / title /
  *        aria-label / placeholder par défaut (sections repliées).
  * - C3 : ≤ 7 éléments [data-major] visibles hors sections repliées par page,
- *        navigation principale = 5 quotidiennes + 1 entrée Administration.
+ *        navigation principale = 7 quotidiennes + groupe Studio (Réglages,
+ *        Abonnement, Aide).
  * - C4 : exactement 1 [data-testid=connection-status] par page.
  *
  * Contrainte : aucun fichier de dashboard/src n'est modifié. Si un critère
@@ -135,25 +136,25 @@ const SCENARIOS: Scenario[] = [
   {
     id: "S2",
     label: "Travail → reprise",
-    entry: "#/tasks",
+    entry: "#/taches",
     setup: async (page, captured) => {
-      await login(page, "#/tasks", captured);
+      await login(page, "#/taches", captured);
     },
   },
   {
     id: "S3",
     label: "À valider → décision",
-    entry: "#/decisions",
+    entry: "#/a-valider",
     setup: async (page, captured) => {
-      await login(page, "#/decisions", captured);
+      await login(page, "#/a-valider", captured);
     },
   },
   {
     id: "S4",
     label: "Projet → roadmap",
-    entry: "#/projects",
+    entry: "#/projets",
     setup: async (page, captured) => {
-      await login(page, "#/projects", captured);
+      await login(page, "#/projets", captured);
       await mockRoadmapApi(page);
     },
   },
@@ -212,7 +213,7 @@ async function checkC2(page: Page, where: string): Promise<string[]> {
   return [];
 }
 
-/** C3 — ≤ 7 éléments majeurs visibles + navigation 5 quotidiennes + Administration. */
+/** C3 — ≤ 7 éléments majeurs visibles + navigation 7 quotidiennes + groupe Studio. */
 async function checkC3(page: Page, where: string): Promise<string[]> {
   const failures: string[] = [];
 
@@ -240,12 +241,16 @@ async function checkC3(page: Page, where: string): Promise<string[]> {
   }
 
   const dailyCount = await page.locator(".app-navgroup").first().locator("a.app-navlink").count();
-  if (dailyCount !== 5) {
-    failures.push(`C3 échec nav ${where} : ${dailyCount} entrées quotidiennes (attendu 5)`);
+  if (dailyCount !== 7) {
+    failures.push(`C3 échec nav ${where} : ${dailyCount} entrées quotidiennes (attendu 7)`);
   }
-  const adminCount = await page.locator('.app-sidebar a[href="#/administration"]').count();
+  const adminCount = await page.locator('.app-sidebar a[href="#/reglages"]').count();
   if (adminCount !== 1) {
-    failures.push(`C3 échec nav ${where} : ${adminCount} entrée(s) Administration (attendu 1)`);
+    failures.push(`C3 échec nav ${where} : ${adminCount} entrée(s) Réglages (attendu 1)`);
+  }
+  const studioCount = await page.locator("section.app-navgroup--admin a.app-navlink").count();
+  if (studioCount !== 3) {
+    failures.push(`C3 échec nav ${where} : ${studioCount} entrée(s) Studio (attendu 3 : Réglages, Abonnement, Aide)`);
   }
 
   return failures;
@@ -291,17 +296,18 @@ async function checkC1(page: Page, scenario: Scenario, viewport: Viewport): Prom
     const label = (await primary.innerText()).trim();
     const href = await primary.getAttribute("href");
     if (!PRIMARY_VERB_RE.test(label)) failures.push(`C1 échec ${where} : libellé « ${label} » sans « verbe + objet »`);
-    if (href === null || !/^#\/tasks\/[^/]+$/.test(href)) failures.push(`C1 échec ${where} : action primaire « ${href} » sans lien vers une fiche tâche`);
+    if (href === null || !/^#\/taches\/[^/]+$/.test(href)) failures.push(`C1 échec ${where} : action primaire « ${href} » sans lien vers une fiche tâche`);
     if (!(await aboveFold(page, primary))) failures.push(`C1 échec ${where} : action primaire hors de la ligne de flottaison`);
     await primary.click();
     await expect(page.locator(".task-detail-hero")).toBeVisible();
-    await expect(page).toHaveURL(/#\/tasks\/[^/]+$/);
+    await expect(page).toHaveURL(/#\/taches\/[^/]+$/);
     reportClicks(1);
   } else if (scenario.id === "S2") {
-    await expect(page.locator('#view [data-scope="now"]')).toHaveAttribute("aria-pressed", "true");
-    const link = page.locator('#view .task-row a[href^="#/tasks/"]').first();
+    // Vue par défaut « Toutes » (fiche 25).
+      await expect(page.locator('#view [data-filter="all"], #view [data-scope="all"]').first()).toHaveAttribute("aria-pressed", "true");
+    const link = page.locator('#view .task-row a[href^="#/taches/"]').first();
     if ((await link.count()) === 0) {
-      failures.push(`C1 échec ${where} : aucune tâche dans la vue « Maintenant » (sélecteur #view .task-row a[href^="#/tasks/"])`);
+      failures.push(`C1 échec ${where} : aucune tâche dans la vue « Maintenant » (sélecteur #view .task-row a[href^="#/taches/"])`);
       return failures;
     }
     await link.click();
@@ -349,7 +355,7 @@ async function checkC1(page: Page, scenario: Scenario, viewport: Viewport): Prom
     if (currentCount !== 1) {
       failures.push(`C1 échec ${where} : ${currentCount} étape(s) courante(s) (attendu 1) — sélecteur [data-current-step]`);
     } else {
-      const stepCount = await current.locator(".roadmap-step").count();
+      const stepCount = await current.locator(".roadmap-current-title").count();
       if (stepCount !== 1) failures.push(`C1 échec ${where} : ${stepCount} étape(s) dans la carte courante (attendu 1)`);
       if (!(await aboveFold(page, current))) failures.push(`C1 échec ${where} : étape courante hors ligne de flottaison`);
     }

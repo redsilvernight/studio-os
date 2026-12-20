@@ -6,6 +6,7 @@
  * Zéro erreur page ni CSP.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { answerConfirm } from "./confirm";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const ADMIN = "aaaaaaaa-0000-4111-8111-000000000001";
@@ -70,11 +71,11 @@ async function open(page: Page, role: string, stub: Stub): Promise<string[]> {
     if (CSP_RE.test(message.text())) errors.push(message.text());
   });
   await page.route("**/api/**", apiStub(role, stub));
-  await page.goto("/#/accounts");
+  await page.goto("/#/reglages/equipe-acces");
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
-  await expect(page.locator("#view h1")).toHaveText("Comptes");
+  await expect(page.locator("#view h1")).toHaveText("Équipe et accès");
   return errors;
 }
 
@@ -88,24 +89,24 @@ test.describe("A3 comptes", () => {
     await expect(selfRow.getByRole("button")).toHaveCount(0);
     await expect(doraRow).toContainText("Actif");
 
-    page.once("dialog", (dialog) => void dialog.dismiss());
     await doraRow.getByRole("button", { name: "Désactiver Dora" }).click();
+    await answerConfirm(page, false);
     expect(stub.adminCalls.filter((c) => c.startsWith("disable"))).toEqual([]);
 
-    page.once("dialog", (dialog) => void dialog.accept());
     await doraRow.getByRole("button", { name: "Désactiver Dora" }).click();
+    await answerConfirm(page, true);
     await expect(page.locator("[data-msg]")).toContainText("Compte désactivé");
     await expect(page.locator(`[data-account-row="${DORA}"]`)).toContainText("Désactivé");
 
     await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Réactiver Dora" }).click();
     await expect(page.locator(`[data-account-row="${DORA}"]`)).toContainText("Actif");
 
-    page.once("dialog", (dialog) => void dialog.accept());
-    await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Révoquer les sessions de Dora" }).click();
-    await expect(page.locator("[data-msg]")).toContainText("Sessions révoquées");
+    await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Déconnecter Dora de partout" }).click();
+    await answerConfirm(page, true);
+    await expect(page.locator("[data-msg]")).toContainText("Compte déconnecté de partout");
 
     await page.locator(`[data-account-row="${DORA}"]`).getByRole("button", { name: "Voir les accès de Dora" }).click();
-    await expect(page.locator(`[data-access-body="${DORA}"] a`)).toHaveAttribute("href", `#/projects/${P1}/members`);
+    await expect(page.locator(`[data-access-body="${DORA}"] a`)).toHaveAttribute("href", `#/projets/${P1}/equipe`);
 
     expect(stub.adminCalls.filter((c) => c.includes(ADMIN))).toEqual([]);
     expect(stub.adminCalls).toEqual(
@@ -117,7 +118,7 @@ test.describe("A3 comptes", () => {
   test("non-admin : note explicite, aucun appel d'administration", async ({ page }) => {
     const stub: Stub = { status: {}, adminCalls: [] };
     const errors = await open(page, "developer", stub);
-    await expect(page.locator("#view [role=note]")).toContainText("réservée au rôle admin");
+    await expect(page.locator("#view [role=note]")).toContainText("réservée aux administrateurs du studio");
     expect(stub.adminCalls).toEqual([]);
     expect(errors).toEqual([]);
   });

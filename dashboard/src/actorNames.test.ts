@@ -33,7 +33,7 @@ describe("actorNames", () => {
 
   it("nom inconnu ou vide : libellé générique, jamais d'identifiant", () => {
     setActorNames([{ id: M, display_name: "  " }], []);
-    expect(machineLabel(M)).toBe("Poste sans nom");
+    expect(machineLabel(M)).toBe("Appareil sans nom");
     expect(agentRef(A)).toBe(`<span class="actor-name actor-name--unknown">Agent sans nom</span>`);
     expect(agentRef(A)).not.toContain(A.slice(0, 8));
     expect(machineRef(null)).toBe("—");

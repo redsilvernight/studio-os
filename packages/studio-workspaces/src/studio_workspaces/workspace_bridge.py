@@ -14,6 +14,7 @@ from studio_contracts.local.workspace import (
     LocalWorkspaceConfig,
     WorkspaceConfirmRootsRequest,
     WorkspaceConfirmRootsResult,
+    WorkspaceDetachResult,
     WorkspaceGitStatus,
     WorkspaceListResult,
     WorkspaceSaveConfigRequest,
@@ -128,6 +129,10 @@ class WorkspaceBridge:
         saved = self._store.save(request, profile)
         self._forget_detected(profile, saved.roots.workspace_root)
         return saved
+
+    def detach(self, scope: WorkspaceScope, profile: ProfileRef) -> WorkspaceDetachResult:
+        result = self._store.dissociate(scope.workspace_id, profile)
+        return WorkspaceDetachResult(workspace_id=result.workspace_id)
 
     def _forget_detected(self, profile: ProfileRef, root: str) -> None:
         """A followed repository leaves the detected list: `save_config` is

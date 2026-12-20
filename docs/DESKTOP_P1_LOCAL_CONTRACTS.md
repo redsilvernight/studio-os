@@ -257,7 +257,7 @@ même capability (`DEC-0097`, proposed) : `workspace.confirm_roots` (lie des
 racines lisibles choisies dans le dialogue natif à un identifiant opaque
 single-use à TTL court, consommé par `save_config`) et `workspace.git_status`
 (sonde Git en lecture seule : état, branche, remote, détaché). Les anciens
-pairs ignorent ces commandes ; l'export compte 31 commandes.
+pairs ignorent ces commandes.
 
 La page Espaces de travail utilise aussi `workspace.list`, ajout local compatible
 sous `workspace.config` : requête vide, réponse `WorkspaceListResult { items:
@@ -268,9 +268,15 @@ du projet et permettre une réparation explicite. Aucun chemin n'est publié sur
 le serveur. L'entrée réelle du daemon partage le registre `workspaces/{id}.json`
 avec la CLI et la source des watchers ; le web ne sert aucune de ces commandes.
 
+`workspace.detach`, autre ajout local compatible sous `workspace.config` :
+requête `WorkspaceScope`, réponse `WorkspaceDetachResult { workspace_id }`. Le
+daemon retire seulement la configuration locale du profil courant
+(`workspaces/{id}.json`) ; le dossier et son contenu sont conservés. Un profil
+étranger ou un identifiant inconnu est refusé.
+
 ## Fixtures
 
-94 fixtures valides et 23 invalides nommées, couvrant : runtime
+Des fixtures valides et invalides nommées couvrent : runtime
 compatible/incompatible, daemon running/unavailable/crash-recovery, workspace
 valide/absent-déplacé, Knowledge disabled/indexing/ready, Code Graph
 absent/indexing/ready, Graphify incompatible, graphes vide / Knowledge / Code /

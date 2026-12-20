@@ -3,10 +3,9 @@
  * nuit adaptative + contenu. Tokens partagés, aucune seconde couche de
  * tokens (seuls les 4 bleu nuit vivent en tokens.css).
  *
- * Trois régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
+ * Deux régimes (wireframes P02, `docs/ux/desktop-dashboard-v2/wireframes/`) :
  * - ≤ 900 px : tiroir + barre supérieure (bouton menu) ;
- * - 901–1399 px : rail d'icônes 76 px, libellés courts sous l'icône ;
- * - ≥ 1400 px : barre latérale complète 248 px.
+ * - > 900 px : barre latérale complète 248 px (plus de rail d'icônes).
  * Au-delà de 900 px il n'y a plus de barre supérieure : rien n'y vit.
  */
 
@@ -33,7 +32,7 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2);
   padding: var(--ds-space-4) var(--ds-space-2);
   background: var(--ds-navy);
   color: var(--ds-navy-text);
@@ -61,47 +60,30 @@
   display: none;
 }
 
-/* Libellés : complet en barre/tiroir, court sous l'icône en rail (le complet
-   reste le nom accessible, masqué visuellement). */
-.app-lbl-full {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+/* Palette « Aller à… » (Ctrl K) : champ en haut de la zone principale (E1). */
+.app-searchbar {
+  width: calc(100% - 2 * var(--ds-space-8));
+  max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+  margin: var(--ds-space-4) auto 0;
 }
-.app-lbl-short {
-  display: inline;
-}
-
-/* Palette « Aller à… » (Ctrl K). */
 .app-cmdk {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--ds-space-2);
-  min-height: var(--ds-target);
-  padding: var(--ds-space-2);
-  border: 1px solid rgb(255 255 255 / 0.18);
+  width: 100%;
+  max-width: 340px;
+  min-height: var(--ds-target-sm);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-navy-deep);
-  color: var(--ds-navy-muted);
+  background: var(--ds-surface);
+  color: var(--ds-text-muted);
   font: inherit;
   font-size: var(--ds-text-sm);
   cursor: pointer;
 }
-.app-cmdk:hover {
-  color: var(--ds-navy-active);
-  border-color: rgb(255 255 255 / 0.32);
-}
 .app-cmdk kbd {
-  margin-left: auto;
-  padding: 1px 6px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  border-radius: var(--ds-radius-sm, 4px);
   font: inherit;
-  font-size: var(--ds-text-xs);
   white-space: nowrap;
 }
 
@@ -109,9 +91,8 @@
 .app-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-2);
+  gap: 2px;
   flex: 1;
-  min-height: 0;
 }
 .app-navgroup ul {
   list-style: none;
@@ -120,16 +101,12 @@
   display: grid;
   gap: 2px;
 }
-.app-navgroup--secondary {
-  position: relative;
-}
 .app-navgroup--admin {
   margin-top: auto;
   padding-top: var(--ds-space-2);
-  border-top: 1px solid rgb(255 255 255 / 0.18);
+  border-top: 1px solid var(--ds-nav-line);
 }
-.app-navlink,
-.app-navgroup--secondary summary {
+.app-navlink {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -144,60 +121,23 @@
   text-align: center;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--ds-motion-hover) var(--ds-ease), color var(--ds-motion-hover) var(--ds-ease);
 }
-.app-navgroup--secondary summary {
-  list-style: none;
-  color: var(--ds-navy-muted);
-}
-.app-navgroup--secondary summary::-webkit-details-marker {
-  display: none;
-}
-.app-navlink:hover,
-.app-navgroup--secondary summary:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: var(--ds-navy-active);
-}
-.app-navgroup--secondary[open] summary,
-.app-navgroup--secondary:has(.app-navlink.active) summary {
+.app-navlink:hover {
+  background: var(--ds-nav-hover);
   color: var(--ds-navy-active);
 }
 .app-navlink.active {
-  background: rgb(255 255 255 / 0.14);
+  background: var(--ds-nav-current);
   color: var(--ds-navy-active);
   font-weight: 600;
 }
-.app-navlink .app-icon,
-.app-navgroup--secondary summary .app-icon {
+.app-navlink .app-icon {
   flex: none;
   opacity: 0.85;
 }
 
-/* Rail : l'Administration ouverte sort en volet à droite du rail. */
-.app-navgroup--secondary[open] > ul {
-  position: absolute;
-  left: calc(100% + var(--ds-space-3));
-  bottom: 0;
-  z-index: 70;
-  min-width: 220px;
-  max-height: calc(100vh - 2 * var(--ds-space-4));
-  overflow-y: auto;
-  padding: var(--ds-space-2);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-navy);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
-}
-.app-navgroup--secondary[open] > ul .app-navlink {
-  flex-direction: row;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-3);
-  font-size: var(--ds-text-base);
-  text-align: left;
-}
-
 /* Mode de navigation complet (P06) : groupes secondaires déployés en permanence. */
-.app-nav:has(.app-navgroup-title) {
-  overflow-y: auto;
-}
 .app-navgroup-title {
   margin: var(--ds-space-2) 0 0;
   padding: 0 var(--ds-space-3);
@@ -207,42 +147,21 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.app-navmode {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ds-space-2);
-  min-height: var(--ds-target);
-  padding: var(--ds-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius-md);
-  background: none;
-  color: var(--ds-navy-muted);
-  font: inherit;
-  font-size: var(--ds-text-sm);
-  cursor: pointer;
-}
-.app-navmode:hover,
-.app-navmode[aria-pressed="true"] {
-  border-color: rgb(255 255 255 / 0.18);
-  color: var(--ds-navy-active);
-}
-
-/* Pied : avatar + unique statut de connexion (C4) + déconnexion. */
+/* Pied : avatar + unique statut de connexion (C4). */
 .app-me {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--ds-space-2);
   padding-top: var(--ds-space-3);
-  border-top: 1px solid rgb(255 255 255 / 0.14);
+  border-top: 1px solid var(--ds-nav-line);
 }
 /* Action d'un état dégradé : visible avec le libellé (barre complète, tiroir) ;
-   en rail, le point reste un lien vers le détail. */
+   le point reste un lien vers le détail. */
 .app-connection-action {
   display: none;
   padding: var(--ds-space-1) var(--ds-space-2);
-  border: 1px solid rgb(255 255 255 / 0.24);
+  border: 1px solid var(--ds-nav-line);
   border-radius: var(--ds-radius-sm, 6px);
   background: none;
   color: var(--ds-navy-active);
@@ -252,7 +171,24 @@
   cursor: pointer;
 }
 .app-connection-action:hover {
-  background: rgb(255 255 255 / 0.08);
+  background: var(--ds-nav-hover);
+}
+.app-me-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.app-me-name {
+  overflow: hidden;
+  color: var(--ds-navy-text);
+  font-size: var(--ds-text-sm);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-me-name:hover {
+  text-decoration: underline;
 }
 .app-avatar {
   display: inline-flex;
@@ -261,7 +197,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--ds-nav-hover);
   color: var(--ds-navy-active);
   flex: none;
 }
@@ -283,7 +219,7 @@ a.app-connection:hover .app-connection-label {
   border-radius: 50%;
   flex: none;
   background: var(--ds-navy-muted);
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.1);
+  box-shadow: 0 0 0 3px var(--ds-nav-hover);
 }
 .app-connection--ok .app-connection-dot {
   background: var(--ds-success);
@@ -294,7 +230,7 @@ a.app-connection:hover .app-connection-label {
 .app-connection--error .app-connection-dot {
   background: var(--ds-danger);
 }
-/* Rail : le libellé reste lu par les lecteurs d'écran, seul le point se voit. */
+/* Le libellé reste lu par les lecteurs d'écran, seul le point se voit. */
 .app-connection-label {
   position: absolute;
   width: 1px;
@@ -302,14 +238,6 @@ a.app-connection:hover .app-connection-label {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-.app-logout {
-  display: inline-flex;
-  color: var(--ds-navy-muted);
-}
-.app-logout:hover {
-  color: var(--ds-navy-active);
-  border-color: rgb(255 255 255 / 0.2);
 }
 .app-tokenrow {
   display: flex;
@@ -321,7 +249,7 @@ a.app-connection:hover .app-connection-label {
   min-width: 0;
   min-height: var(--ds-target-sm);
   padding: var(--ds-space-1) var(--ds-space-2);
-  border: 1px solid rgb(255 255 255 / 0.25);
+  border: 1px solid var(--ds-nav-line);
   border-radius: var(--ds-radius-md);
   background: var(--ds-navy-deep);
   color: var(--ds-navy-text);
@@ -331,7 +259,7 @@ a.app-connection:hover .app-connection-label {
 .app-tokenbtn {
   min-height: var(--ds-target-sm);
   padding: var(--ds-space-1) var(--ds-space-3);
-  border: 1px solid rgb(255 255 255 / 0.25);
+  border: 1px solid var(--ds-nav-line);
   border-radius: var(--ds-radius-md);
   background: transparent;
   color: var(--ds-navy-text);
@@ -352,9 +280,6 @@ a.app-connection:hover .app-connection-label {
   color: inherit;
   cursor: pointer;
 }
-.app-iconbtn.app-logout {
-  display: inline-flex;
-}
 #nav-close {
   display: none;
 }
@@ -374,18 +299,37 @@ a.app-connection:hover .app-connection-label {
   display: none;
 }
 .app-col main {
-  padding: var(--ds-space-8);
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
   width: 100%;
+  /* Grille : sans cette borne, la largeur intrinsèque d'une page (projets)
+     pousse la colonne et crée un défilement horizontal sous 900 px. */
+  min-width: 0;
   max-width: var(--ds-content-wide);
   /* Centré dans la colonne : sur grand écran l'espace vide se répartit des
      deux côtés au lieu de s'accumuler à droite. Chaque page borne sa propre
      mesure (bord gauche commun). */
   margin-inline: auto;
 }
-.app-col .conflict-banner {
+.app-col .conflict-banner,
+.app-col .studio-suspended-banner {
   margin: var(--ds-space-4) auto 0;
   width: calc(100% - 2 * var(--ds-space-8));
   max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+}
+
+.app-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  list-style: none;
+  margin: var(--ds-space-4) auto 0;
+  padding: 0;
+  width: calc(100% - 2 * var(--ds-space-8));
+  max-width: calc(var(--ds-content-wide) - 2 * var(--ds-space-8));
+}
+.app-breadcrumb li + li::before {
+  content: "/";
+  margin-right: var(--ds-space-2);
 }
 
 /* Focus visible renforcé sur fond nuit. */
@@ -393,13 +337,14 @@ a.app-connection:hover .app-connection-label {
   outline-color: #fff;
 }
 
-/* Barre complète ≥ 1400 px. */
-@media (min-width: 1400px) {
+/* Barre complète au-delà de 900 px. */
+@media (min-width: 900.02px) {
   .app-shell {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
   }
   .app-sidebar {
-    padding: var(--ds-space-4);
+    padding: var(--ds-space-3);
+    overflow-x: hidden;
     overflow-y: auto;
   }
   .app-brand {
@@ -411,77 +356,61 @@ a.app-connection:hover .app-connection-label {
   }
 }
 
-/* Barre complète : mêmes règles pour le tiroir (≤ 900 px) et ≥ 1400 px. */
-@media (min-width: 1400px), (max-width: 900px) {
-  .app-lbl-full {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-  }
-  .app-lbl-short {
-    display: none;
-  }
-  .app-cmdk,
-  .app-navmode {
-    justify-content: flex-start;
-    padding: var(--ds-space-2) var(--ds-space-3);
-  }
-  .app-navlink,
-  .app-navgroup--secondary summary {
-    flex-direction: row;
-    gap: var(--ds-space-3);
-    padding: var(--ds-space-2) var(--ds-space-3);
-    font-size: var(--ds-text-base);
-    text-align: left;
-  }
-  /* L'Administration se déplie en place. */
-  .app-navgroup--secondary[open] > ul {
-    position: static;
-    min-width: 0;
-    padding: 0 0 0 var(--ds-space-4);
-    background: none;
-    box-shadow: none;
-  }
-  .app-me {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .app-connection {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  /* Seconde pastille (synchro des skills) sur sa propre ligne : les deux
-     libellés gardent une largeur suffisante au lieu d'être tronqués (« Co… »,
-     « Skil… »). Le libellé complet reste aussi dans l'infobulle (title). */
-  .app-skills-sync {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .app-connection-label {
-    position: static;
-    width: auto;
-    height: auto;
-    min-width: 0;
-    overflow: hidden;
-    clip: auto;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .app-me--guest {
-    flex-wrap: wrap;
-  }
-  .app-me:has(.app-connection-action) {
-    flex-wrap: wrap;
-  }
-  .app-connection-action {
-    display: inline-flex;
-    order: 3;
-    flex-basis: 100%;
-    justify-content: center;
-  }
+/* Barre complète (tiroir ≤ 900 px et barre > 900 px : toujours). */
+.app-navlink {
+  flex-direction: row;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-target-sm);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  font-size: var(--ds-text-base);
+  text-align: left;
+}
+/* E1 : le groupe Studio suit les entrées quotidiennes ; seul le pied est en bas. */
+.app-navgroup--admin {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.app-navgroup--admin .app-navgroup-title {
+  margin: var(--ds-space-3) 0 var(--ds-space-1);
+}
+.app-me {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.app-connection {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Seconde pastille (synchro des skills) sur sa propre ligne : les deux
+   libellés gardent une largeur suffisante au lieu d'être tronqués (« Co… »,
+   « Skil… »). Le libellé complet reste aussi dans l'infobulle (title). */
+.app-skills-sync {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app-connection-label {
+  position: static;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  overflow: hidden;
+  clip: auto;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-me--guest {
+  flex-wrap: wrap;
+}
+.app-me:has(.app-connection-action) {
+  flex-wrap: wrap;
+}
+.app-connection-action {
+  display: inline-flex;
+  order: 3;
+  flex-basis: 100%;
+  justify-content: center;
 }
 
 /* Tiroir sous 900 px. */
@@ -508,7 +437,7 @@ a.app-connection:hover .app-connection-label {
     padding: var(--ds-space-4);
     overflow-y: auto;
     transform: translateX(-105%);
-    transition: transform 0.2s ease;
+    transition: transform var(--ds-motion-panel) var(--ds-ease);
   }
   .app-sidebar.open {
     transform: none;
@@ -541,9 +470,114 @@ a.app-connection:hover .app-connection-label {
     /* Le skip-link amène le focus ici : ne jamais laisser le haut sous la barre collante. */
     scroll-margin-top: 60px;
   }
-  .app-col .conflict-banner {
+  .app-col .conflict-banner,
+  .app-col .studio-suspended-banner,
+  .app-breadcrumb ol {
     width: calc(100% - 2 * var(--ds-space-4));
   }
+  .app-topbar-search {
+    margin-left: auto;
+  }
+  .app-searchbar {
+    display: none;
+  }
+  #palette-open-top {
+    display: inline-flex;
+  }
+  /* Barre d'onglets (fiche 15) : le contenu ne passe jamais dessous. */
+  .app-col main {
+    padding-bottom: calc(var(--app-tabbar-h) + var(--ds-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+  .app-shell .app-tabbar {
+    display: block;
+  }
+}
+
+/* Barre d'onglets mobile : masquée au-delà de 900 px (barre latérale). */
+:root {
+  --app-tabbar-h: 64px;
+}
+.app-tabbar {
+  display: none;
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: calc(var(--ds-z-drawer) - 1);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--ds-surface);
+  border-top: 1px solid var(--ds-border);
+}
+.app-tabbar ul {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-tablink {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--app-tabbar-h);
+  padding: var(--ds-space-1) 2px;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  font-size: var(--ds-text-xs);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-tablink.active {
+  border-top-color: var(--ds-brand);
+  color: var(--ds-text);
+  font-weight: 600;
+}
+.app-tablink:focus-visible {
+  outline-offset: -3px;
+}
+.app-tablabel {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.app-tabbar-count {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-brand);
+  color: var(--ds-surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.app-tabbar-count[hidden] {
+  display: none;
+}
+
+/* Pastille rouge « À valider » de la barre latérale : nombre + texte, jamais la couleur seule. */
+.app-navbadge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-danger);
+  color: var(--ds-danger-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.app-navbadge[hidden] {
+  display: none;
 }
 
 /* Mouvement réduit demandé par le système : le tiroir s'ouvre et se ferme
@@ -663,6 +697,14 @@ a.app-connection:hover .app-connection-label {
   overflow-y: auto;
   padding-right: var(--ds-space-2);
 }
+.skills-sync-alert-region {
+  /* À droite : à gauche, la barre latérale le recouvrirait. */
+  position: fixed;
+  right: var(--ds-space-4);
+  bottom: var(--ds-space-4);
+  z-index: 50;
+  max-width: min(32rem, calc(100vw - 2 * var(--ds-space-4)));
+}
 .skills-sync-subtitle,
 .skills-sync-help {
   color: var(--ds-text-muted);
@@ -711,6 +753,8 @@ a.app-connection:hover .app-connection-label {
 }
 .skills-sync-comparison summary,
 .skills-sync-technical summary {
+  min-height: 24px;
+  box-sizing: border-box;
   width: fit-content;
   padding: var(--ds-space-1) 0;
   color: var(--ds-action);
@@ -777,5 +821,178 @@ a.app-connection:hover .app-connection-label {
   }
   #skills-sync-dialog .ds-modal {
     padding: var(--ds-space-4);
+  }
+}
+
+/* Sélecteur de studio (R2-coque, fiche E1) : bouton de menu en tête de barre,
+   rôle sous le nom, menu radio. Tokens DS uniquement, jamais de chevauchement :
+   le menu est borné en hauteur avec défilement interne. */
+#studio-slot {
+  position: relative;
+}
+.app-studio {
+  position: relative;
+}
+.app-studio-btn,
+.app-studio-current {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  width: 100%;
+  min-height: var(--ds-target);
+  padding: var(--ds-space-2);
+  border: 1px solid var(--ds-nav-line);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-navy-deep);
+  color: var(--ds-navy-text);
+  font: inherit;
+  text-align: left;
+}
+button.app-studio-btn {
+  cursor: pointer;
+}
+button.app-studio-btn:hover {
+  border-color: var(--ds-navy-muted);
+}
+button.app-studio-btn[aria-expanded="true"] .app-icon {
+  transform: rotate(180deg);
+}
+.app-studio-current {
+  border-style: solid;
+  cursor: default;
+}
+.app-studio-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ds-nav-hover);
+  color: var(--ds-navy-active);
+  font-weight: 700;
+  font-size: var(--ds-text-sm);
+}
+.app-studio-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.app-studio-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: var(--ds-text-sm);
+}
+.app-studio-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-navy-muted);
+  font-size: var(--ds-text-xs);
+}
+.app-studio-menu {
+  position: absolute;
+  top: calc(100% + var(--ds-space-2));
+  left: 0;
+  right: 0;
+  z-index: var(--ds-z-drawer);
+  margin: 0;
+  padding: var(--ds-space-2);
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  border: 1px solid var(--ds-nav-line);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-navy);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+}
+.app-studio-menu[hidden] {
+  display: none;
+}
+.app-studio-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  width: 100%;
+  min-height: var(--ds-target);
+  padding: var(--ds-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-md);
+  background: none;
+  color: var(--ds-navy-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+a.app-studio-option {
+  color: inherit;
+  text-decoration: none;
+}
+.app-studio-option:hover {
+  background: var(--ds-nav-hover);
+}
+.app-studio-option.active {
+  background: var(--ds-nav-current);
+  border-color: var(--ds-nav-line);
+}
+.app-studio-loading {
+  display: block;
+  padding: var(--ds-space-2);
+  color: var(--ds-navy-muted);
+  font-size: var(--ds-text-sm);
+}
+.app-studio-error {
+  margin: 0 0 var(--ds-space-2);
+  color: var(--ds-navy-text);
+  font-size: var(--ds-text-sm);
+}
+.app-studio-retry {
+  min-height: var(--ds-target-sm);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border: 1px solid var(--ds-nav-line);
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-navy-text);
+  font: inherit;
+  cursor: pointer;
+}
+/* Pastille de formule sur l'entrée Abonnement : texte + fond, jamais la couleur seule. */
+.app-navpill {
+  margin-left: auto;
+  padding: 1px var(--ds-space-2);
+  border: 1px solid var(--ds-nav-line);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-navy-deep);
+  color: var(--ds-navy-muted);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.app-navlink.active .app-navpill {
+  color: var(--ds-navy-active);
+}
+
+/* Écran solitaire (fiche N1) : ni barre latérale, ni onglets, ni recherche, ni fil. */
+.app-shell--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-shell--solo > .app-sidebar,
+.app-shell--solo > .app-scrim,
+.app-shell.app-shell--solo > .app-tabbar,
+.app-shell--solo .app-col > .app-topbar,
+.app-shell--solo .app-col > .app-searchbar,
+.app-shell--solo .app-col > #breadcrumb-slot {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* Pas de barre d'onglets ici : la marge basse qui lui est réservée disparaît. */
+  .app-shell--solo .app-col > main {
+    padding-bottom: var(--ds-space-4);
   }
 }

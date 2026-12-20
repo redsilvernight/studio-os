@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "The workspace left this machine's registry; its folder is untouched.",
+  "properties": {
+    "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "workspace_id"
+  ],
+  "title": "WorkspaceDetachResult",
+  "type": "object"
+}

@@ -43,7 +43,7 @@ describe("passwordProblem", () => {
   it("enforces 12 characters, 72 UTF-8 bytes and confirmation", () => {
     expect(passwordProblem("court", "court")).toMatch(/12 caractères/);
     const long = "é".repeat(37); // 37 characters, 74 bytes
-    expect(passwordProblem(long, long)).toMatch(/72 octets/);
+    expect(passwordProblem(long, long)).toMatch(/raccourcissez/);
     expect(passwordProblem("correct-horse-1", "correct-horse-2")).toMatch(/correspondent pas/);
     expect(passwordProblem("correct-horse-1", "correct-horse-1")).toBeNull();
   });
@@ -76,7 +76,7 @@ describe("account calls", () => {
 
   it("reports a network failure", async () => {
     const client = { POST: vi.fn(async () => Promise.reject(new TypeError("offline"))) } as unknown as StudioClient;
-    await expect(verifyEmail(client, { token: "t", password: "p", display_name: "n" })).resolves.toEqual({
+    await expect(verifyEmail(client, { token: "t", password: "p", display_name: "n", accept_terms: true })).resolves.toEqual({
       ok: false,
       kind: "network",
     });
@@ -88,5 +88,12 @@ describe("account calls", () => {
       ok: false,
       kind: "invalid_or_expired_token",
     });
+  });
+});
+
+describe("classifyAccountError: spent link and signup quota", () => {
+  it("tells them apart from a pending request and a short throttle", () => {
+    expect(classifyAccountError(409, { detail: { error_code: "idempotency_key_payload_mismatch" } })).toBe("invalid_or_expired_token");
+    expect(classifyAccountError(429, { detail: { error_code: "registration_rate_limited" } })).toBe("registration_quota");
   });
 });

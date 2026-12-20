@@ -9,9 +9,11 @@ import httpx
 import pytest
 from botocore.exceptions import ClientError
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_api.db.models.plan import PlanLimitModel
 from studio_api.db.models.transfer import TransferModel
-from studio_api.storage.provider import StorageProvider
+from studio_api.storage.provider import StorageProvider, get_storage
 
 pytestmark = pytest.mark.infra("minio")
 
@@ -294,7 +296,7 @@ async def test_upload_initiate_rejects_already_ready_transfer(
 
 
 async def test_delete_transfer_removes_object_from_minio(
-    client: AsyncClient, auth_headers: dict[str, str]
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
 ) -> None:
     payload = b"delete-me"
     sha256 = hashlib.sha256(payload).hexdigest()
@@ -332,14 +334,15 @@ async def test_delete_transfer_removes_object_from_minio(
     after = await client.get(f"/api/v1/transfers/{transfer_id}", headers=auth_headers)
     assert after.json()["deleted_at"] == first.json()["deleted_at"]
 
-    # Object is gone from MinIO: a fresh download URL now points at nothing.
+    transfer = await db_session.get(TransferModel, uuid.UUID(transfer_id))
+    assert transfer is not None
+    # Object is gone from MinIO and no download URL is issued for it.
     download = await client.post(
         f"/api/v1/transfers/{transfer_id}/download-url", headers=auth_headers
     )
-    download_url = download.json()["download_url"]
-    async with httpx.AsyncClient() as raw:
-        get_response = await raw.get(download_url)
-    assert get_response.status_code == 404
+    assert download.status_code == 409
+    with pytest.raises(ClientError):
+        await get_storage().head_object(transfer.object_key)
 
 
 @pytest.mark.parametrize("status", ["created", "uploading", "ready", "downloaded", "expired"])
@@ -392,13 +395,21 @@ async def test_delete_rejects_recipient_and_readonly_including_replay(
 
 
 async def test_multipart_upload_resumes_across_independently_uploaded_parts(
-    client: AsyncClient, auth_headers: dict[str, str]
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
 ) -> None:
     """Large-file path (TECH/06_STORAGE_TRANSFER_SPEC.md): parts are uploaded
     independently straight to storage and can be completed after being
     gathered out of order, without re-uploading finished parts. No
     `content_md5` involved — the multipart path has no whole-object checksum
-    (DEC-0025)."""
+    (DEC-0025). The payload is above the 128 MiB multipart threshold, so the
+    free plan's 100 MiB per-file ceiling is raised for this scenario."""
+    await db_session.execute(
+        update(PlanLimitModel)
+        .where(PlanLimitModel.plan_code == "free", PlanLimitModel.limit_key == "file_size_bytes")
+        .values(max_value=1024**3)
+    )
+    await db_session.flush()
+
     part_size = 64 * 1024 * 1024
     part_1 = uuid.uuid4().bytes * (part_size // 16)
     part_2 = uuid.uuid4().bytes * (part_size // 16)
