@@ -403,6 +403,33 @@ async def test_budget_exhaustion_drops_items_and_reports_them(
     assert result["decisions"][0]["truncated"] is True
 
 
+async def test_rules_and_skills_keep_their_reserved_share_of_the_budget(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    """P03-budget: tasks and decisions, selected first, used to drain the whole
+    budget before rules/skills; both now keep a reserved share."""
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for i in range(10):
+        await _task(db_session, principal, project, f"watcher task {i:02d}", "watcher " * 400)
+        await _decision(db_session, principal, project, f"watcher decision {i:02d}", "x" * 3000)
+    for i in range(3):
+        await _library(db_session, principal, RULE, f"watcher-rule-{i}", "y" * 3000)
+        await _library(db_session, principal, SKILL, f"watcher-skill-{i}", "z" * 3000)
+
+    for max_chars in (context_service.DEFAULT_MAX_CHARS, 3000):
+        result = await _prepare(auth_ctx, project, "watcher", max_chars=max_chars)
+
+        assert result["limits"]["chars_used"] <= max_chars
+        assert result["rules"] and result["skills"]
+        assert {r["stable_key"] for r in result["rules"]} <= {f"watcher-rule-{i}" for i in range(3)}
+        # The earlier sections still fill what the reserve leaves them.
+        assert result["related_tasks"]
+        returned, extra = result["returned"], result["additional_available"]
+        assert returned["rules"] + extra["rules"] == 3
+        assert returned["skills"] + extra["skills"] == 3
+
+
 async def test_identical_inputs_give_identical_output(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

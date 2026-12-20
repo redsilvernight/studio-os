@@ -714,6 +714,9 @@ Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
 `omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
 `additional_available`. Le budget compte des caractères, pas des tokens.
+Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
+skills (moitié chacune, le reliquat des rules passe aux skills), retenus
+avant les autres sections puis libérés juste avant elles.
 Contexte ciblé : les descriptions des tâches voisines utilisent au plus
 20 % du budget lorsqu'une tâche est demandée. Le handoff lié est sélectionné
 avant l'aperçu de roadmap, sous sa tranche existante. Les DEC acceptées

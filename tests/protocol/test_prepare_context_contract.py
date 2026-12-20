@@ -25,6 +25,7 @@ def test_canonical_module_defines_budget_constants():
     assert ctx.MIN_TEXT_CHARS == 200
     assert ctx.ROADMAP_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_BUDGET_SHARE == 0.15
+    assert ctx.LIBRARY_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_LIST_CAP == 10
     assert ctx.DEFAULT_LIMIT == 5 and ctx.MAX_LIMIT == 20
 
