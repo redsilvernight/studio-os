@@ -48,15 +48,15 @@ le lien structurel prime sur le lexique, comme en P00.
 | Réponses `decisions: []` | 0.0 % | 0.0 % | +0.0 pts |
 | Précision micro | 25.7 % | 38.7 % | +13.1 pts |
 | Rappel micro | 75.0 % | 72.4 % | -2.6 pts |
-| Précision macro | 26.0 % | 51.4 % | +25.4 pts |
+| Précision macro | 26.0 % | 54.0 % | +28.0 pts |
 | Rappel macro | 79.6 % | 77.4 % | -2.2 pts |
 | Décisions retournées | 222 | 142 | — |
 | Vrais positifs | 57 | 55 | -2 |
-| Tokens injectés (total) | 33927 | 20376 | -39.9 % |
-| Tokens par appel (moyenne) | 753.93 | 452.80 | — |
+| Tokens injectés (total) | 33927 | 18898 | -44.3 % |
+| Tokens par appel (moyenne) | 753.93 | 419.96 | — |
 
 La précision micro gagne +13.1 pts pour un rappel micro de 72.4 % et 0.0 % de réponses
-vides, soit -39.9 % de tokens par rapport à P00. Objectifs de P07 atteints : précision micro ≥ 35 %,
+vides, soit -44.3 % de tokens par rapport à P00. Objectifs de P07 atteints : précision micro ≥ 35 %,
 rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 
 ## Détail par requête
@@ -67,47 +67,47 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 | q02 | Reprendre un upload multipart après expiration des URLs pré-signées | DEC-0037, DEC-0033 | DEC-0037, DEC-0033, DEC-0025, DEC-0038 | 50.0 % | 100.0 % | 100.0 % | 309 |
 | q03 | Ajouter un worker d'expiration des transferts et son job CLI | DEC-0020, DEC-0019 | DEC-0020 | 100.0 % | 100.0 % | 50.0 % | 73 |
 | q04 | Rendre les appels réseau boto3 asynchrones via asyncio.to_thread | DEC-0026 | DEC-0026 | 100.0 % | 100.0 % | 100.0 % | 68 |
-| q05 | Modifier le Git watcher pour supporter plusieurs repositories | DEC-0032 | DEC-0136, DEC-0115, DEC-0032 | 33.3 % | 100.0 % | 100.0 % | 390 |
-| q06 | Trancher entre SSE et WebSocket pour les flux temps réel | DEC-0008, DEC-0018 | DEC-0008, DEC-0156, DEC-0018, DEC-0164, DEC-0157 | 40.0 % | 100.0 % | 100.0 % | 1182 |
+| q05 | Modifier le Git watcher pour supporter plusieurs repositories | DEC-0032 | DEC-0032, DEC-0136, DEC-0115 | 33.3 % | 100.0 % | 100.0 % | 390 |
+| q06 | Trancher entre SSE et WebSocket pour les flux temps réel | DEC-0008, DEC-0018 | DEC-0008, DEC-0156, DEC-0018, DEC-0134, DEC-0038 | 40.0 % | 100.0 % | 100.0 % | 747 |
 | q07 | Mettre en place un fan-out temps réel multi-process via NOTIFY PostgreSQL | DEC-0156, DEC-0018 | DEC-0156 | 100.0 % | 50.0 % | 50.0 % | 375 |
-| q08 | Ajouter une file de review pour les propositions de roadmap | DEC-0087, DEC-0049 | DEC-0087, DEC-0089, DEC-0084, DEC-0049 | 50.0 % | 50.0 % | 100.0 % | 653 |
-| q09 | Créer et versionner le domaine Roadmap (cycle de vie, provenance) | DEC-0084, DEC-0085 | DEC-0084, DEC-0085 | 100.0 % | 100.0 % | 100.0 % | 555 |
-| q10 | Ajouter la section roadmap au contexte borné studio_prepare_context | DEC-0086, DEC-0080 | DEC-0086, DEC-0080, DEC-0159, DEC-0085, DEC-0172 | 40.0 % | 100.0 % | 100.0 % | 1157 |
+| q08 | Ajouter une file de review pour les propositions de roadmap | DEC-0087, DEC-0049 | DEC-0087, DEC-0089, DEC-0088, DEC-0084, DEC-0049 | 40.0 % | 50.0 % | 100.0 % | 769 |
+| q09 | Créer et versionner le domaine Roadmap (cycle de vie, provenance) | DEC-0084, DEC-0085 | DEC-0084 | 100.0 % | 100.0 % | 50.0 % | 260 |
+| q10 | Ajouter la section roadmap au contexte borné studio_prepare_context | DEC-0086, DEC-0080 | DEC-0086, DEC-0080, DEC-0159, DEC-0125, DEC-0085 | 40.0 % | 100.0 % | 100.0 % | 975 |
 | q11 | Ajouter les filtres status et mine à la liste des tâches | DEC-0185 | DEC-0185, DEC-0161 | 50.0 % | 100.0 % | 100.0 % | 332 |
-| q12 | Déprécier les outils MCP redondants de session et de claim | DEC-0186 | DEC-0186, DEC-0183 | 50.0 % | 100.0 % | 100.0 % | 487 |
-| q13 | Versionner les définitions de l'AI Library par pointeur actif | DEC-0064, DEC-0065 | DEC-0064, DEC-0067, DEC-0063, DEC-0136 | 25.0 % | 50.0 % | 50.0 % | 410 |
+| q12 | Déprécier les outils MCP redondants de session et de claim | DEC-0186 | DEC-0186, DEC-0183, DEC-0135 | 33.3 % | 100.0 % | 100.0 % | 654 |
+| q13 | Versionner les définitions de l'AI Library par pointeur actif | DEC-0064, DEC-0065 | DEC-0064, DEC-0075, DEC-0136 | 33.3 % | 50.0 % | 50.0 % | 318 |
 | q14 | Configurer les choix de runtime par utilisateur (bindings User/Runtime) | DEC-0068, DEC-0070 | DEC-0068, DEC-0067, DEC-0012 | 33.3 % | 50.0 % | 50.0 % | 247 |
 | q15 | Exposer la Library via une surface HTTP canonique | DEC-0071, DEC-0072 | DEC-0071, DEC-0046, DEC-0075, DEC-0057, DEC-0076 | 20.0 % | 50.0 % | 50.0 % | 372 |
-| q16 | Résoudre le scope et le shadowing d'une définition Library | DEC-0065, DEC-0069 | DEC-0065, DEC-0075, DEC-0172, DEC-0074, DEC-0068 | 20.0 % | 50.0 % | 50.0 % | 626 |
-| q17 | Définir les relations typées entre définitions (Library Bindings) | DEC-0067 | DEC-0067, DEC-0068 | 50.0 % | 100.0 % | 100.0 % | 162 |
-| q18 | Authentifier l'humain sur le dashboard par un JWT court | DEC-0056, DEC-0142 | DEC-0110, DEC-0056, DEC-0090, DEC-0076, DEC-0061 | 20.0 % | 50.0 % | 50.0 % | 710 |
+| q16 | Résoudre le scope et le shadowing d'une définition Library | DEC-0065, DEC-0069 | DEC-0065, DEC-0063, DEC-0075, DEC-0172, DEC-0074 | 20.0 % | 50.0 % | 50.0 % | 631 |
+| q17 | Définir les relations typées entre définitions (Library Bindings) | DEC-0067 | DEC-0067, DEC-0068, DEC-0075 | 33.3 % | 100.0 % | 100.0 % | 236 |
+| q18 | Authentifier l'humain sur le dashboard par un JWT court | DEC-0056, DEC-0142 | DEC-0056, DEC-0110, DEC-0076, DEC-0090, DEC-0061 | 20.0 % | 50.0 % | 50.0 % | 710 |
 | q19 | Mettre en place un refresh token rotatif pour la session desktop | DEC-0142, DEC-0056 | DEC-0142, DEC-0182, DEC-0110, DEC-0037 | 25.0 % | 50.0 % | 50.0 % | 780 |
 | q20 | Ajouter le shell desktop Tauri 2 autour du dashboard | DEC-0090, DEC-0095 | DEC-0090 | 100.0 % | 50.0 % | 50.0 % | 107 |
-| q21 | Mettre en place un daemon unique supervisé côté desktop | DEC-0094, DEC-0028 | DEC-0094, DEC-0182, DEC-0142, DEC-0191 | 25.0 % | 50.0 % | 50.0 % | 569 |
-| q22 | Générer les projections Claude Code et OpenCode depuis .agents | DEC-0074, DEC-0093 | DEC-0074, DEC-0172, DEC-0168, DEC-0045, DEC-0117 | 20.0 % | 50.0 % | 50.0 % | 872 |
+| q21 | Mettre en place un daemon unique supervisé côté desktop | DEC-0094, DEC-0028 | DEC-0094, DEC-0182, DEC-0090 | 33.3 % | 50.0 % | 50.0 % | 360 |
+| q22 | Générer les projections Claude Code et OpenCode depuis .agents | DEC-0074, DEC-0093 | DEC-0074 | 100.0 % | 50.0 % | 50.0 % | 71 |
 | q23 | Robustifier le bootstrap permanent et ses cibles d'actions manuelles | DEC-0172, DEC-0181 | DEC-0172 | 100.0 % | 100.0 % | 50.0 % | 329 |
-| q24 | Lancer un harness de façon non interactive avec un timeout dur | DEC-0176, DEC-0173, DEC-0177 | DEC-0176, DEC-0070 | 50.0 % | 33.3 % | 33.3 % | 199 |
+| q24 | Lancer un harness de façon non interactive avec un timeout dur | DEC-0176, DEC-0173, DEC-0177 | DEC-0176 | 100.0 % | 33.3 % | 33.3 % | 120 |
 | q25 | Fournir un credential éphémère de lancement lié à la tâche | DEC-0175, DEC-0173 | DEC-0182, DEC-0179, DEC-0177, DEC-0176, DEC-0175 | 20.0 % | 50.0 % | 50.0 % | 644 |
-| q26 | Charger un bundle offline fusionnant .agents et la Library | DEC-0168 | DEC-0167, DEC-0168, DEC-0039, DEC-0045, DEC-0077 | 20.0 % | 100.0 % | 100.0 % | 616 |
-| q27 | Ajouter le catalogue des machines actives avec statut heartbeat | DEC-0082 | DEC-0082, DEC-0028 | 50.0 % | 100.0 % | 100.0 % | 146 |
+| q26 | Charger un bundle offline fusionnant .agents et la Library | DEC-0168 | DEC-0167, DEC-0168, DEC-0062, DEC-0039, DEC-0077 | 20.0 % | 100.0 % | 100.0 % | 613 |
+| q27 | Ajouter le catalogue des machines actives avec statut heartbeat | DEC-0082 | DEC-0082, DEC-0028, DEC-0182, DEC-0175, DEC-0160 | 20.0 % | 100.0 % | 100.0 % | 664 |
 | q28 | Rendre l'autorisation transverse minimale par rôle et propriété | DEC-0036, DEC-0063 | DEC-0036 | 100.0 % | 100.0 % | 50.0 % | 71 |
-| q29 | Documenter le parcours d'intégration d'un consommateur externe | DEC-0054, DEC-0055 | DEC-0054, DEC-0052, DEC-0059, DEC-0010 | 25.0 % | 50.0 % | 50.0 % | 313 |
-| q30 | Définir l'identité d'agent indépendante du modèle et du harnais | DEC-0043, DEC-0053 | DEC-0128, DEC-0045, DEC-0043, DEC-0052, DEC-0070 | 20.0 % | 50.0 % | 50.0 % | 550 |
-| q31 | Exposer la mémoire et le graphe locaux en lecture seule via MCP local | DEC-0047, DEC-0042 | DEC-0042, DEC-0047, DEC-0093, DEC-0156, DEC-0130 | 40.0 % | 100.0 % | 100.0 % | 920 |
+| q29 | Documenter le parcours d'intégration d'un consommateur externe | DEC-0054, DEC-0055 | DEC-0054, DEC-0059, DEC-0052, DEC-0010 | 25.0 % | 50.0 % | 50.0 % | 313 |
+| q30 | Définir l'identité d'agent indépendante du modèle et du harnais | DEC-0043, DEC-0053 | DEC-0043, DEC-0053, DEC-0045, DEC-0128, DEC-0055 | 40.0 % | 50.0 % | 100.0 % | 522 |
+| q31 | Exposer la mémoire et le graphe locaux en lecture seule via MCP local | DEC-0047, DEC-0042 | DEC-0042, DEC-0047, DEC-0093, DEC-0080, DEC-0073 | 40.0 % | 100.0 % | 100.0 % | 502 |
 | q32 | Ajouter la coordination inter-sessions en pull avec studio_sync | DEC-0157, DEC-0161 | DEC-0157, DEC-0164, DEC-0165 | 33.3 % | 50.0 % | 50.0 % | 820 |
-| q33 | Rendre le claim de tâche idempotent au rejeu | DEC-0160, DEC-0159 | DEC-0160, DEC-0159, DEC-0135, DEC-0186, DEC-0165 | 40.0 % | 100.0 % | 100.0 % | 843 |
+| q33 | Rendre le claim de tâche idempotent au rejeu | DEC-0160, DEC-0159 | DEC-0160, DEC-0159, DEC-0135, DEC-0186, DEC-0034 | 40.0 % | 100.0 % | 100.0 % | 742 |
 | q34 | Clôturer un travail par une séquence de handoff composite | DEC-0163, DEC-0159 | DEC-0163, DEC-0159, DEC-0016, DEC-0185, DEC-0049 | 40.0 % | 100.0 % | 100.0 % | 492 |
 | q35 | Corriger la numérotation des décisions avec une séquence Postgres | DEC-0016, DEC-0088 | DEC-0016, DEC-0021 | 50.0 % | 50.0 % | 50.0 % | 139 |
-| q36 | Synchroniser les IDs serveur avec les fiches ADR | DEC-0088 | DEC-0088, DEC-0191 | 50.0 % | 100.0 % | 100.0 % | 219 |
+| q36 | Synchroniser les IDs serveur avec les fiches ADR | DEC-0088 | DEC-0088 | 100.0 % | 100.0 % | 100.0 % | 117 |
 | q37 | Refondre le design system du dashboard avec un thème clair | DEC-0078, DEC-0079 | DEC-0078 | 100.0 % | 50.0 % | 50.0 % | 69 |
 | q38 | Durcir les en-têtes de sécurité au edge (HSTS, nosniff) | DEC-0060 | DEC-0060 | 100.0 % | 100.0 % | 100.0 % | 86 |
 | q39 | Mettre en place une politique CSP progressive sur le dashboard | DEC-0061 | DEC-0061, DEC-0182 | 50.0 % | 100.0 % | 100.0 % | 203 |
-| q40 | Forcer l'endpoint S3 public pour les URLs pré-signées | DEC-0004 | DEC-0004, DEC-0033, DEC-0037, DEC-0045 | 25.0 % | 100.0 % | 100.0 % | 310 |
+| q40 | Forcer l'endpoint S3 public pour les URLs pré-signées | DEC-0004 | DEC-0004, DEC-0037, DEC-0033, DEC-0045, DEC-0129 | 20.0 % | 100.0 % | 100.0 % | 412 |
 | q41 | Enregistrer publiquement un Agent comme identité de provenance | DEC-0045, DEC-0062 | DEC-0045, DEC-0062, DEC-0043, DEC-0084, DEC-0069 | 40.0 % | 100.0 % | 100.0 % | 593 |
 | q42 | Ajouter les métadonnées runtime agent_profile, harness, provider, model | DEC-0053, DEC-0043 | DEC-0053, DEC-0043, DEC-0055, DEC-0070, DEC-0052 | 40.0 % | 100.0 % | 100.0 % | 389 |
-| q43 | Enrôler le poste desktop avec une seule entrée secrète sur le pont local | DEC-0130 | DEC-0130, DEC-0117 | 50.0 % | 100.0 % | 100.0 % | 413 |
-| q44 | Négocier la version client/serveur de façon additive | DEC-0127 | DEC-0127 | 100.0 % | 100.0 % | 100.0 % | 227 |
-| q45 | Provisionner le premier compte via la CLI serveur studio-admin | DEC-0011 | DEC-0011, DEC-0121, DEC-0183, DEC-0141, DEC-0123 | 20.0 % | 100.0 % | 100.0 % | 1266 |
+| q43 | Enrôler le poste desktop avec une seule entrée secrète sur le pont local | DEC-0130 | DEC-0130 | 100.0 % | 100.0 % | 100.0 % | 196 |
+| q44 | Négocier la version client/serveur de façon additive | DEC-0127 | DEC-0127, DEC-0107, DEC-0053, DEC-0110 | 25.0 % | 100.0 % | 100.0 % | 932 |
+| q45 | Provisionner le premier compte via la CLI serveur studio-admin | DEC-0011 | DEC-0011, DEC-0121, DEC-0183, DEC-0122, DEC-0157 | 20.0 % | 100.0 % | 100.0 % | 1063 |
 
 ## Décisions attendues absentes en P07
 
@@ -115,21 +115,21 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 |---|---|---|---|
 | q03 | Ajouter un worker d'expiration des transferts et son job CLI | DEC-0019 | DEC-0020 |
 | q07 | Mettre en place un fan-out temps réel multi-process via NOTIFY PostgreSQL | DEC-0018 | DEC-0156 |
-| q13 | Versionner les définitions de l'AI Library par pointeur actif | DEC-0065 | DEC-0064, DEC-0067, DEC-0063, DEC-0136 |
+| q09 | Créer et versionner le domaine Roadmap (cycle de vie, provenance) | DEC-0085 | DEC-0084 |
+| q13 | Versionner les définitions de l'AI Library par pointeur actif | DEC-0065 | DEC-0064, DEC-0075, DEC-0136 |
 | q14 | Configurer les choix de runtime par utilisateur (bindings User/Runtime) | DEC-0070 | DEC-0068, DEC-0067, DEC-0012 |
 | q15 | Exposer la Library via une surface HTTP canonique | DEC-0072 | DEC-0071, DEC-0046, DEC-0075, DEC-0057, DEC-0076 |
-| q16 | Résoudre le scope et le shadowing d'une définition Library | DEC-0069 | DEC-0065, DEC-0075, DEC-0172, DEC-0074, DEC-0068 |
-| q18 | Authentifier l'humain sur le dashboard par un JWT court | DEC-0142 | DEC-0110, DEC-0056, DEC-0090, DEC-0076, DEC-0061 |
+| q16 | Résoudre le scope et le shadowing d'une définition Library | DEC-0069 | DEC-0065, DEC-0063, DEC-0075, DEC-0172, DEC-0074 |
+| q18 | Authentifier l'humain sur le dashboard par un JWT court | DEC-0142 | DEC-0056, DEC-0110, DEC-0076, DEC-0090, DEC-0061 |
 | q19 | Mettre en place un refresh token rotatif pour la session desktop | DEC-0056 | DEC-0142, DEC-0182, DEC-0110, DEC-0037 |
 | q20 | Ajouter le shell desktop Tauri 2 autour du dashboard | DEC-0095 | DEC-0090 |
-| q21 | Mettre en place un daemon unique supervisé côté desktop | DEC-0028 | DEC-0094, DEC-0182, DEC-0142, DEC-0191 |
-| q22 | Générer les projections Claude Code et OpenCode depuis .agents | DEC-0093 | DEC-0074, DEC-0172, DEC-0168, DEC-0045, DEC-0117 |
+| q21 | Mettre en place un daemon unique supervisé côté desktop | DEC-0028 | DEC-0094, DEC-0182, DEC-0090 |
+| q22 | Générer les projections Claude Code et OpenCode depuis .agents | DEC-0093 | DEC-0074 |
 | q23 | Robustifier le bootstrap permanent et ses cibles d'actions manuelles | DEC-0181 | DEC-0172 |
-| q24 | Lancer un harness de façon non interactive avec un timeout dur | DEC-0173, DEC-0177 | DEC-0176, DEC-0070 |
+| q24 | Lancer un harness de façon non interactive avec un timeout dur | DEC-0173, DEC-0177 | DEC-0176 |
 | q25 | Fournir un credential éphémère de lancement lié à la tâche | DEC-0173 | DEC-0182, DEC-0179, DEC-0177, DEC-0176, DEC-0175 |
 | q28 | Rendre l'autorisation transverse minimale par rôle et propriété | DEC-0063 | DEC-0036 |
-| q29 | Documenter le parcours d'intégration d'un consommateur externe | DEC-0055 | DEC-0054, DEC-0052, DEC-0059, DEC-0010 |
-| q30 | Définir l'identité d'agent indépendante du modèle et du harnais | DEC-0053 | DEC-0128, DEC-0045, DEC-0043, DEC-0052, DEC-0070 |
+| q29 | Documenter le parcours d'intégration d'un consommateur externe | DEC-0055 | DEC-0054, DEC-0059, DEC-0052, DEC-0010 |
 | q32 | Ajouter la coordination inter-sessions en pull avec studio_sync | DEC-0161 | DEC-0157, DEC-0164, DEC-0165 |
 | q35 | Corriger la numérotation des décisions avec une séquence Postgres | DEC-0088 | DEC-0016, DEC-0021 |
 | q37 | Refondre le design system du dashboard avec un thème clair | DEC-0079 | DEC-0078 |
@@ -143,19 +143,19 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 {
   "aggregate": {
     "attainable_recall": 0.9474,
-    "chars_total": 81435,
+    "chars_total": 75522,
     "empty_answers": 0,
     "empty_rate": 0.0,
     "expected_total": 76,
     "lexically_unreachable_total": 4,
-    "macro_precision": 0.5144,
+    "macro_precision": 0.5396,
     "macro_recall": 0.7741,
     "micro_precision": 0.3873,
     "micro_recall": 0.7237,
     "queries": 45,
     "retrieved_total": 142,
-    "tokens_per_call_mean": 452.8,
-    "tokens_total": 20376,
+    "tokens_per_call_mean": 419.96,
+    "tokens_total": 18898,
     "true_positives": 55
   },
   "baseline_p00": {
@@ -276,16 +276,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "precision": 0.3333,
       "recall": 1.0,
       "retrieved": [
+        "DEC-0032",
         "DEC-0136",
-        "DEC-0115",
-        "DEC-0032"
+        "DEC-0115"
       ],
       "tokens": 390,
       "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 4727,
+      "chars": 2985,
       "empty": false,
       "expected": [
         "DEC-0008",
@@ -300,10 +300,10 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0008",
         "DEC-0156",
         "DEC-0018",
-        "DEC-0164",
-        "DEC-0157"
+        "DEC-0134",
+        "DEC-0038"
       ],
-      "tokens": 1182,
+      "tokens": 747,
       "true_positives": 2
     },
     {
@@ -329,7 +329,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 0.5,
-      "chars": 2609,
+      "chars": 3075,
       "empty": false,
       "expected": [
         "DEC-0087",
@@ -338,20 +338,21 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q08",
       "lexically_unreachable": [],
       "objective": "Ajouter une file de review pour les propositions de roadmap",
-      "precision": 0.5,
+      "precision": 0.4,
       "recall": 1.0,
       "retrieved": [
         "DEC-0087",
         "DEC-0089",
+        "DEC-0088",
         "DEC-0084",
         "DEC-0049"
       ],
-      "tokens": 653,
+      "tokens": 769,
       "true_positives": 2
     },
     {
       "baseline_recall": 1.0,
-      "chars": 2218,
+      "chars": 1039,
       "empty": false,
       "expected": [
         "DEC-0084",
@@ -361,17 +362,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "lexically_unreachable": [],
       "objective": "Créer et versionner le domaine Roadmap (cycle de vie, provenance)",
       "precision": 1.0,
-      "recall": 1.0,
+      "recall": 0.5,
       "retrieved": [
-        "DEC-0084",
-        "DEC-0085"
+        "DEC-0084"
       ],
-      "tokens": 555,
-      "true_positives": 2
+      "tokens": 260,
+      "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 4627,
+      "chars": 3897,
       "empty": false,
       "expected": [
         "DEC-0086",
@@ -386,10 +386,10 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0086",
         "DEC-0080",
         "DEC-0159",
-        "DEC-0085",
-        "DEC-0172"
+        "DEC-0125",
+        "DEC-0085"
       ],
-      "tokens": 1157,
+      "tokens": 975,
       "true_positives": 2
     },
     {
@@ -413,7 +413,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 1945,
+      "chars": 2613,
       "empty": false,
       "expected": [
         "DEC-0186"
@@ -421,18 +421,19 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q12",
       "lexically_unreachable": [],
       "objective": "Déprécier les outils MCP redondants de session et de claim",
-      "precision": 0.5,
+      "precision": 0.3333,
       "recall": 1.0,
       "retrieved": [
         "DEC-0186",
-        "DEC-0183"
+        "DEC-0183",
+        "DEC-0135"
       ],
-      "tokens": 487,
+      "tokens": 654,
       "true_positives": 1
     },
     {
       "baseline_recall": 0.5,
-      "chars": 1640,
+      "chars": 1269,
       "empty": false,
       "expected": [
         "DEC-0064",
@@ -441,15 +442,14 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q13",
       "lexically_unreachable": [],
       "objective": "Versionner les définitions de l'AI Library par pointeur actif",
-      "precision": 0.25,
+      "precision": 0.3333,
       "recall": 0.5,
       "retrieved": [
         "DEC-0064",
-        "DEC-0067",
-        "DEC-0063",
+        "DEC-0075",
         "DEC-0136"
       ],
-      "tokens": 410,
+      "tokens": 318,
       "true_positives": 1
     },
     {
@@ -498,7 +498,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 0.5,
-      "chars": 2504,
+      "chars": 2522,
       "empty": false,
       "expected": [
         "DEC-0065",
@@ -511,17 +511,17 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "recall": 0.5,
       "retrieved": [
         "DEC-0065",
+        "DEC-0063",
         "DEC-0075",
         "DEC-0172",
-        "DEC-0074",
-        "DEC-0068"
+        "DEC-0074"
       ],
-      "tokens": 626,
+      "tokens": 631,
       "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 647,
+      "chars": 941,
       "empty": false,
       "expected": [
         "DEC-0067"
@@ -529,13 +529,14 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q17",
       "lexically_unreachable": [],
       "objective": "Définir les relations typées entre définitions (Library Bindings)",
-      "precision": 0.5,
+      "precision": 0.3333,
       "recall": 1.0,
       "retrieved": [
         "DEC-0067",
-        "DEC-0068"
+        "DEC-0068",
+        "DEC-0075"
       ],
-      "tokens": 162,
+      "tokens": 236,
       "true_positives": 1
     },
     {
@@ -552,10 +553,10 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "precision": 0.2,
       "recall": 0.5,
       "retrieved": [
-        "DEC-0110",
         "DEC-0056",
-        "DEC-0090",
+        "DEC-0110",
         "DEC-0076",
+        "DEC-0090",
         "DEC-0061"
       ],
       "tokens": 710,
@@ -604,7 +605,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 0.5,
-      "chars": 2276,
+      "chars": 1438,
       "empty": false,
       "expected": [
         "DEC-0094",
@@ -613,20 +614,19 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q21",
       "lexically_unreachable": [],
       "objective": "Mettre en place un daemon unique supervisé côté desktop",
-      "precision": 0.25,
+      "precision": 0.3333,
       "recall": 0.5,
       "retrieved": [
         "DEC-0094",
         "DEC-0182",
-        "DEC-0142",
-        "DEC-0191"
+        "DEC-0090"
       ],
-      "tokens": 569,
+      "tokens": 360,
       "true_positives": 1
     },
     {
       "baseline_recall": 0.5,
-      "chars": 3485,
+      "chars": 283,
       "empty": false,
       "expected": [
         "DEC-0074",
@@ -635,16 +635,12 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q22",
       "lexically_unreachable": [],
       "objective": "Générer les projections Claude Code et OpenCode depuis .agents",
-      "precision": 0.2,
+      "precision": 1.0,
       "recall": 0.5,
       "retrieved": [
-        "DEC-0074",
-        "DEC-0172",
-        "DEC-0168",
-        "DEC-0045",
-        "DEC-0117"
+        "DEC-0074"
       ],
-      "tokens": 872,
+      "tokens": 71,
       "true_positives": 1
     },
     {
@@ -668,7 +664,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 0.3333,
-      "chars": 794,
+      "chars": 480,
       "empty": false,
       "expected": [
         "DEC-0176",
@@ -681,13 +677,12 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0177"
       ],
       "objective": "Lancer un harness de façon non interactive avec un timeout dur",
-      "precision": 0.5,
+      "precision": 1.0,
       "recall": 0.3333,
       "retrieved": [
-        "DEC-0176",
-        "DEC-0070"
+        "DEC-0176"
       ],
-      "tokens": 199,
+      "tokens": 120,
       "true_positives": 1
     },
     {
@@ -715,7 +710,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 2462,
+      "chars": 2449,
       "empty": false,
       "expected": [
         "DEC-0168"
@@ -728,16 +723,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "retrieved": [
         "DEC-0167",
         "DEC-0168",
+        "DEC-0062",
         "DEC-0039",
-        "DEC-0045",
         "DEC-0077"
       ],
-      "tokens": 616,
+      "tokens": 613,
       "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 581,
+      "chars": 2653,
       "empty": false,
       "expected": [
         "DEC-0082"
@@ -745,13 +740,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q27",
       "lexically_unreachable": [],
       "objective": "Ajouter le catalogue des machines actives avec statut heartbeat",
-      "precision": 0.5,
+      "precision": 0.2,
       "recall": 1.0,
       "retrieved": [
         "DEC-0082",
-        "DEC-0028"
+        "DEC-0028",
+        "DEC-0182",
+        "DEC-0175",
+        "DEC-0160"
       ],
-      "tokens": 146,
+      "tokens": 664,
       "true_positives": 1
     },
     {
@@ -790,8 +788,8 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "recall": 0.5,
       "retrieved": [
         "DEC-0054",
-        "DEC-0052",
         "DEC-0059",
+        "DEC-0052",
         "DEC-0010"
       ],
       "tokens": 313,
@@ -799,7 +797,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 0.5,
-      "chars": 2197,
+      "chars": 2088,
       "empty": false,
       "expected": [
         "DEC-0043",
@@ -808,21 +806,21 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q30",
       "lexically_unreachable": [],
       "objective": "Définir l'identité d'agent indépendante du modèle et du harnais",
-      "precision": 0.2,
-      "recall": 0.5,
+      "precision": 0.4,
+      "recall": 1.0,
       "retrieved": [
-        "DEC-0128",
-        "DEC-0045",
         "DEC-0043",
-        "DEC-0052",
-        "DEC-0070"
+        "DEC-0053",
+        "DEC-0045",
+        "DEC-0128",
+        "DEC-0055"
       ],
-      "tokens": 550,
-      "true_positives": 1
+      "tokens": 522,
+      "true_positives": 2
     },
     {
       "baseline_recall": 1.0,
-      "chars": 3677,
+      "chars": 2007,
       "empty": false,
       "expected": [
         "DEC-0047",
@@ -837,10 +835,10 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0042",
         "DEC-0047",
         "DEC-0093",
-        "DEC-0156",
-        "DEC-0130"
+        "DEC-0080",
+        "DEC-0073"
       ],
-      "tokens": 920,
+      "tokens": 502,
       "true_positives": 2
     },
     {
@@ -866,7 +864,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 3371,
+      "chars": 2968,
       "empty": false,
       "expected": [
         "DEC-0160",
@@ -882,9 +880,9 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0159",
         "DEC-0135",
         "DEC-0186",
-        "DEC-0165"
+        "DEC-0034"
       ],
-      "tokens": 843,
+      "tokens": 742,
       "true_positives": 2
     },
     {
@@ -932,7 +930,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 873,
+      "chars": 466,
       "empty": false,
       "expected": [
         "DEC-0088"
@@ -940,13 +938,12 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q36",
       "lexically_unreachable": [],
       "objective": "Synchroniser les IDs serveur avec les fiches ADR",
-      "precision": 0.5,
+      "precision": 1.0,
       "recall": 1.0,
       "retrieved": [
-        "DEC-0088",
-        "DEC-0191"
+        "DEC-0088"
       ],
-      "tokens": 219,
+      "tokens": 117,
       "true_positives": 1
     },
     {
@@ -1007,7 +1004,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 1239,
+      "chars": 1645,
       "empty": false,
       "expected": [
         "DEC-0004"
@@ -1015,15 +1012,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q40",
       "lexically_unreachable": [],
       "objective": "Forcer l'endpoint S3 public pour les URLs pré-signées",
-      "precision": 0.25,
+      "precision": 0.2,
       "recall": 1.0,
       "retrieved": [
         "DEC-0004",
-        "DEC-0033",
         "DEC-0037",
-        "DEC-0045"
+        "DEC-0033",
+        "DEC-0045",
+        "DEC-0129"
       ],
-      "tokens": 310,
+      "tokens": 412,
       "true_positives": 1
     },
     {
@@ -1074,7 +1072,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 1649,
+      "chars": 781,
       "empty": false,
       "expected": [
         "DEC-0130"
@@ -1082,18 +1080,17 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q43",
       "lexically_unreachable": [],
       "objective": "Enrôler le poste desktop avec une seule entrée secrète sur le pont local",
-      "precision": 0.5,
+      "precision": 1.0,
       "recall": 1.0,
       "retrieved": [
-        "DEC-0130",
-        "DEC-0117"
+        "DEC-0130"
       ],
-      "tokens": 413,
+      "tokens": 196,
       "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 907,
+      "chars": 3728,
       "empty": false,
       "expected": [
         "DEC-0127"
@@ -1101,17 +1098,20 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q44",
       "lexically_unreachable": [],
       "objective": "Négocier la version client/serveur de façon additive",
-      "precision": 1.0,
+      "precision": 0.25,
       "recall": 1.0,
       "retrieved": [
-        "DEC-0127"
+        "DEC-0127",
+        "DEC-0107",
+        "DEC-0053",
+        "DEC-0110"
       ],
-      "tokens": 227,
+      "tokens": 932,
       "true_positives": 1
     },
     {
       "baseline_recall": 1.0,
-      "chars": 5063,
+      "chars": 4251,
       "empty": false,
       "expected": [
         "DEC-0011"
@@ -1125,10 +1125,10 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
         "DEC-0011",
         "DEC-0121",
         "DEC-0183",
-        "DEC-0141",
-        "DEC-0123"
+        "DEC-0122",
+        "DEC-0157"
       ],
-      "tokens": 1266,
+      "tokens": 1063,
       "true_positives": 1
     }
   ],
