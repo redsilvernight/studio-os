@@ -126,6 +126,39 @@ async def test_agent_bindings_win_over_lexical_only(
     assert result["returned"]["rules"] >= 1 and result["returned"]["skills"] >= 1
 
 
+async def test_agent_binding_ranks_before_path_matched_rule(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _resource(db_session, principal, RULE, "p3-agent-rule", _rule("Bound rule text."))
+    await _resource(
+        db_session,
+        principal,
+        RULE,
+        "p3-path-rule",
+        {"content_schema": "studio.library.rule/v2", "text": "Path.", "applies_to": ["**/*.py"]},
+    )
+    await _resource(
+        db_session,
+        principal,
+        AGENT,
+        "p3-ranker",
+        _agent("Ranker."),
+        dependencies=[DependencyPin(kind=RULE, stable_key="p3-agent-rule", version=1)],
+    )
+    result = await _prepare(
+        auth_ctx,
+        project,
+        "quokka zephyr",
+        agent_stable_key="p3-ranker",
+        files=["services/api/x.py"],
+        limit=1,
+    )
+    assert [r["stable_key"] for r in result["rules"]] == ["p3-agent-rule"]
+    assert result["rules"][0]["agent_applies"] is True
+
+
 async def test_unknown_agent_fails_closed(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

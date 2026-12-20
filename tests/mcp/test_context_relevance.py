@@ -113,6 +113,11 @@ def test_applies_to_globs_match_repo_relative_paths() -> None:
     assert not match(["tests/**/*.py"], ["services/tests.py"])
     assert not match(["*.py"], ["services/api/x.py"])
     assert not match([], ["any.py"])
+    assert match(["dashboard/src/**/*.{ts,tsx}"], ["dashboard/src/app/App.tsx"])
+    assert not match(["dashboard/src/**/*.{ts,tsx}"], ["dashboard/src/app/App.css"])
+    assert match(["./tests/**"], ["tests/x.py"])
+    assert match(["tests\\**"], ["tests/x.py"])
+    assert match(["odd{name.py"], ["odd{name.py"])
 
 
 async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_overlap(
