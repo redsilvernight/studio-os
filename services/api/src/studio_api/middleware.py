@@ -321,7 +321,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
-        if path in {"/healthz", "/metrics", "/version"}:
+        # Preflights carry no bearer: counting them would drain the IP bucket
+        # shared by every client behind it before the real request is made.
+        if request.method == "OPTIONS" or path in {"/healthz", "/metrics", "/version"}:
             return await call_next(request)
 
         # One trusted-proxy resolution per request, reused by endpoint guards.
@@ -404,22 +406,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
 def setup_middleware(app: FastAPI, settings: Settings) -> None:
     """Register all transverse middleware in the correct order."""
-    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
-    if origins:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=origins,
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-            expose_headers=[
-                settings.request_id_header,
-                UPDATE_HEADER,
-                LATEST_HEADER,
-                "X-Total-Count",
-            ],
-        )
-
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware, header_name=settings.request_id_header)
     app.add_middleware(ClientVersionGuardMiddleware, settings=settings)
@@ -436,3 +422,21 @@ def setup_middleware(app: FastAPI, settings: Settings) -> None:
         trusted_proxies=parse_trusted_proxies(settings.trusted_proxies),
     )
     app.add_middleware(MetricsMiddleware)
+    # CORS last = outermost: every response, including a 429 from the rate
+    # limiter, carries the CORS headers (otherwise the browser reports a
+    # network error), and preflights are answered before any quota is spent.
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            expose_headers=[
+                settings.request_id_header,
+                UPDATE_HEADER,
+                LATEST_HEADER,
+                "X-Total-Count",
+            ],
+        )

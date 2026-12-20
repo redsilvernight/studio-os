@@ -76,6 +76,30 @@ export function listLibraryVersions(client: StudioClient, resourceId: string): P
   );
 }
 
+/** Server cap per batch-get call (`LibraryVersionBatchGet`). */
+const VERSION_BATCH_MAX = 500;
+
+/**
+ * Exact `(resource_id, version)` reads in one call per 500 pairs, instead of
+ * one versions listing per resource. Map key: `${resource_id}:${version}`;
+ * an absent key means `not_found`.
+ */
+export async function batchGetLibraryVersions(
+  client: StudioClient,
+  refs: { resource_id: string; version: number }[],
+): Promise<Map<string, LibraryVersion>> {
+  const found = new Map<string, LibraryVersion>();
+  for (let start = 0; start < refs.length; start += VERSION_BATCH_MAX) {
+    const result = await unwrap(client.POST("/api/v1/library/versions/batch-get", {
+      body: { items: refs.slice(start, start + VERSION_BATCH_MAX) },
+    }));
+    for (const item of result.items) {
+      if (item.status === "ok" && item.detail) found.set(`${item.resource_id}:${item.version}`, item.detail);
+    }
+  }
+  return found;
+}
+
 export function getLibraryMergePreview(client: StudioClient, resourceId: string): Promise<LibraryMergePreview> {
   return unwrap(client.GET("/api/v1/library/{resource_id}/merge-preview", {
     params: { path: { resource_id: resourceId } },
