@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearToken, setToken } from "./auth";
 import { API_WRITE_EVENT, observedFetch, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, setActiveStudioId } from "./studioContext";
@@ -190,6 +190,8 @@ describe("signal d'écriture réussie", () => {
 });
 
 describe("observedFetch sur 429", () => {
+  // The replay module is lazy: load it once so fake timers see a resolved import.
+  beforeAll(() => import("./rateLimitRetry"));
   afterEach(() => vi.useRealTimers());
 
   it("rejoue après Retry-After et rend la réponse suivante", async () => {
