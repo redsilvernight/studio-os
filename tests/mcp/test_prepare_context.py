@@ -396,9 +396,10 @@ async def test_budget_exhaustion_drops_items_and_reports_them(
     result = await _prepare(auth_ctx, project, "watcher", limit=10, max_chars=1000)
 
     assert result["limits"]["chars_used"] <= 1000
-    assert result["returned"]["decisions"] == 1  # 1000 chars fit one truncated body
+    assert result["returned"]["decisions"] == 1  # 750 chars left fit one truncated body
     assert result["omitted_for_budget"]["decisions"] == 5
-    assert result["omitted_for_budget"]["rules"] == 1
+    assert result["returned"]["rules"] == 1  # the library reserve keeps one rule
+    assert "rules" not in result["omitted_for_budget"]
     assert result["additional_available"]["decisions"] == 5
     assert result["decisions"][0]["truncated"] is True
 
@@ -422,12 +423,33 @@ async def test_rules_and_skills_keep_their_reserved_share_of_the_budget(
 
         assert result["limits"]["chars_used"] <= max_chars
         assert result["rules"] and result["skills"]
-        assert {r["stable_key"] for r in result["rules"]} <= {f"watcher-rule-{i}" for i in range(3)}
         # The earlier sections still fill what the reserve leaves them.
         assert result["related_tasks"]
         returned, extra = result["returned"], result["additional_available"]
         assert returned["rules"] + extra["rules"] == 3
         assert returned["skills"] + extra["skills"] == 3
+
+    # Smallest budget: the reserve still holds one (truncated) rule.
+    smallest = await _prepare(auth_ctx, project, "watcher", max_chars=context_service.MIN_MAX_CHARS)
+    assert smallest["limits"]["chars_used"] <= context_service.MIN_MAX_CHARS
+    assert len(smallest["rules"]) == 1 and smallest["rules"][0]["truncated"]
+
+
+async def test_related_task_share_is_a_fifth_of_the_budget_left_by_the_library_reserve(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    requested = await _task(db_session, principal, project, "watcher anchor", "anchor")
+    for i in range(5):
+        await _task(db_session, principal, project, f"watcher task {i}", "watcher " * 400)
+
+    result = await _prepare(
+        auth_ctx, project, "watcher", task_id=str(requested.id), max_chars=10_000
+    )
+
+    spent = sum(len(t["description"] or "") for t in result["related_tasks"])
+    assert spent == 1500  # 20 % of 7500: max_chars minus the 25 % library reserve
 
 
 async def test_identical_inputs_give_identical_output(

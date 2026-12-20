@@ -715,10 +715,12 @@ Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 `omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
 `additional_available`. Le budget compte des caractères, pas des tokens.
 Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
-skills (moitié chacune, le reliquat des rules passe aux skills), retenus
-avant les autres sections puis libérés juste avant elles.
+skills (moitié chacune, au moins 200 pour les rules sous 1600 ; le reliquat
+des rules passe aux skills), retenus avant les autres sections puis libérés
+juste avant elles. Sans rule ni skill candidate, cette part reste inutilisée.
 Contexte ciblé : les descriptions des tâches voisines utilisent au plus
-20 % du budget lorsqu'une tâche est demandée. Le handoff lié est sélectionné
+20 % du budget hors réserve rules/skills (soit 15 % de `max_chars`)
+lorsqu'une tâche est demandée. Le handoff lié est sélectionné
 avant l'aperçu de roadmap, sous sa tranche existante. Les DEC acceptées
 pertinentes précèdent les propositions lexicales ; les liens directs restent
 prioritaires. Sur un corpus d'au moins cinq éléments, un terme présent dans

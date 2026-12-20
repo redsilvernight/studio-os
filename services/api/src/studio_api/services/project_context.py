@@ -448,6 +448,8 @@ async def _select_tasks(
     ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
 
     related: list[TaskItem] = []
+    # 20 % of the budget left once the library reserve is held (P03-budget):
+    # computing it on max_chars would starve the linked handoff selected next.
     related_budget = (
         budget.slice(int((budget.remaining + budget.used) * 0.2)) if task_id is not None else budget
     )
@@ -1233,9 +1235,11 @@ async def prepare_project_context(
         known_ids,
     )
     # Half the reserve stays held while rules run, so skills always get theirs;
-    # whatever rules leave over flows on to skills.
-    skills_reserve = library_reserve // 2
-    budget.remaining += library_reserve - skills_reserve
+    # whatever rules leave over flows on to skills. Below 1600 chars half the
+    # reserve cannot hold one rule (MIN_TEXT_CHARS): rules get that floor first.
+    rules_share = max(library_reserve - library_reserve // 2, min(MIN_TEXT_CHARS, library_reserve))
+    skills_reserve = library_reserve - rules_share
+    budget.remaining += rules_share
     rules, rules_total, rules_capped = await _select_library(
         session,
         principal,
