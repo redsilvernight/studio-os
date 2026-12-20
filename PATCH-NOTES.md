@@ -1,3 +1,42 @@
+# Studio OS v0.15.1 — 20/12/2026
+
+## Corrections
+
+- Les réponses 429 du rate limiter gardent leurs en-têtes CORS (CORS en couche externe) : le Desktop affiche « Trop de demandes » au lieu de « Serveur injoignable ».
+- Les preflights `OPTIONS` ne consomment plus le quota ; `Retry-After` est exposé en CORS.
+- Dashboard : un 429 avec `Retry-After` est rejoué au plus deux fois (attente plafonnée à 10 s, annulable, jamais sur `/auth/`) ; la liste Hooks lit les versions actives en un seul `batch-get`.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, contrat inchangé.
+- `STUDIO_RATE_LIMIT_BURST` passe à 60 par défaut (settings, compose, `.env.example`) ; une valeur explicite dans le `.env` du VPS reste prioritaire.
+- Budget JS initial du dashboard relevé à 61 kB gzip.
+
+# Studio OS v0.15.0 — 20/12/2026
+
+## Nouveautés
+
+- Multi-studios (S1–S3) : `studios`, `studio_memberships` (owner/admin/member/viewer), `studio_id` sur toutes les données, studio actif par machine, invitations à usage unique, export et suppression de studio, suspension motivée, accès d'exception break-glass (DEC-0384).
+- Plans et limites déclaratives (`plans`, `plan_limits`, compteurs par studio) : Free et Pro ; réponses 402 explicites à la limite.
+- Facturation Stripe (checkout, webhooks, délai de grâce, essai) et inscription publique avec acceptation des conditions : livrées mais désactivées sans configuration.
+- Sauvegardes par studio (export, chiffrement `age` optionnel, restauration) ; rétention annoncée avant purge.
+- Refonte Atelier (dashboard) : coque, Aujourd'hui, choix du studio, réglages, appareils et fichiers, moteurs IA, plan, résumé et fiche de tâche, activité d'équipe, savoir-faire et notes, palette `Ctrl+K`, modes simple/expert, premiers pas, états système (hors ligne, serveur injoignable, studio suspendu).
+- Roadmaps : plusieurs actives par projet, liens entre tâches (`task_links`), responsable de roadmap ; raison de statut sur décisions refusées, tâches et entrées de travail IA.
+
+## Corrections
+
+- « Failed to fetch » remplacé par des états explicites (serveur injoignable, hors ligne).
+- Transferts : 409 et suites sur transfert supprimé, reprise d'un transfert interrompu, 403 de consommation.
+- Desktop : fermeture instable ; `studio-client` : réparation d'un bootstrap incompatible.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Migrations 0046 à 0067. 0067 passe le studio interne en `pro` sur une instance qui a déjà des comptes. Répétition sur un dump de la prod du 20/12/2026 : 13 s, nombres de lignes identiques sur les 45 tables existantes, API saine.
+- Revenir avant 0067 remet le studio interne en `free` (rétention 30 j) : pas de rollback de base, seulement du code.
+- Contrat d'API v7 (multi-studios), client N-1 couvert par un test de non-régression.
+- Config, toutes désactivées par défaut : `STUDIO_STRIPE_*`, `STUDIO_PUBLIC_REGISTRATION_ENABLED`, `STUDIO_BILLING_*`. Compose inchangé.
+- Sauvegardes : `install-backup-cron.sh` chiffre si `~/studio-backup.age.pub` existe (relancer le script à la main sur le VPS pour l'activer ; non appliqué par le déploiement).
+
 # Studio OS v0.14.0 — 18/11/2026
 
 ## Nouveautés

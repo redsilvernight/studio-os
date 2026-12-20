@@ -164,7 +164,9 @@ confondue avec `AgentDefinition.stable_key` (parametre de resolution).
 (defaut `active`), `is_internal` (bool, defaut false ; un seul studio interne,
 index partiel unique `uq_studios_one_internal`), + champs communs mutables. La
 migration cree le studio interne `00000000-0000-0000-0000-000000000001` (slug
-`studio-os`), qui possede toutes les donnees anterieures.
+`studio-os`), qui possede toutes les donnees anterieures. La migration `0067`
+passe ce studio interne en `pro` si l'instance a deja des utilisateurs ; une
+installation neuve le garde en `free` (le downgrade le remet en `free`).
 
 `studio_memberships` : `studio_id` (FK Studio, `ON DELETE CASCADE`), `user_id`
 (FK User, `ON DELETE CASCADE`), `role` (`owner|admin|member|viewer`, NOT NULL,
