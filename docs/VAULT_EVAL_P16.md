@@ -25,8 +25,8 @@ uv run python -m scripts.vault_eval_p16 --root . --apply   # (ré)écrit ce rapp
 | Précision micro | 25.7 % | 25.8 % | 38.7 % | 38.7 % |
 | Vrais positifs | 57 | 58 | 55 | 55 |
 | Éléments retournés | 222 | 225 | 142 | 142 |
-| Tokens injectés (total) | 33927 | 16474 | 20376 | 20376 |
-| Tokens par appel (moyenne) | 753.93 | 366.09 | 452.80 | 452.80 |
+| Tokens injectés (total) | 33927 | 16474 | 18898 | 18898 |
+| Tokens par appel (moyenne) | 753.93 | 366.09 | 419.96 | 419.96 |
 
 P04 mesure la recherche vault (`studio_vault_search`), P00, P07 et P16 la sélection
 des décisions de `studio_prepare_context` ; « — » signale une métrique absente.
@@ -48,14 +48,16 @@ des décisions de `studio_prepare_context` ; « — » signale une métrique abs
 
 ## Écart de rappel expliqué
 
-Vrais positifs : 57 en P00, 55 en P16 (perdus : 3, gagnés : 1).
+Vrais positifs : 57 en P00, 55 en P16 (perdus : 4, gagnés : 2).
 
 | id | objectif | perdus vs P00 | gagnés vs P00 |
 |---|---|---|---|
 | q03 | Ajouter un worker d'expiration des transferts et son job CLI | DEC-0019 | — |
 | q08 | Ajouter une file de review pour les propositions de roadmap | — | DEC-0049 |
+| q09 | Créer et versionner le domaine Roadmap (cycle de vie, provenance) | DEC-0085 | — |
 | q23 | Robustifier le bootstrap permanent et ses cibles d'actions manuelles | DEC-0181 | — |
 | q28 | Rendre l'autorisation transverse minimale par rôle et propriété | DEC-0063 | — |
+| q30 | Définir l'identité d'agent indépendante du modèle et du harnais | — | DEC-0053 |
 
 ### Plafond lexical (données P07)
 
@@ -179,8 +181,8 @@ atteindre, le rappel micro maximal est donc 94.7 %.
       "micro_recall": 0.7237,
       "queries": 45,
       "retrieved_total": 142,
-      "tokens_per_call_mean": 452.8,
-      "tokens_total": 20376,
+      "tokens_per_call_mean": 419.96,
+      "tokens_total": 18898,
       "true_positives": 55
     },
     "P16": {
@@ -191,8 +193,8 @@ atteindre, le rappel micro maximal est donc 94.7 %.
       "micro_recall": 0.7237,
       "queries": 45,
       "retrieved_total": 142,
-      "tokens_per_call_mean": 452.8,
-      "tokens_total": 20376,
+      "tokens_per_call_mean": 419.96,
+      "tokens_total": 18898,
       "true_positives": 55
     }
   },
@@ -247,8 +249,8 @@ atteindre, le rappel micro maximal est donc 94.7 %.
     ]
   },
   "recall_gap_vs_p00": {
-    "gained_total": 1,
-    "lost_total": 3,
+    "gained_total": 2,
+    "lost_total": 4,
     "per_query": [
       {
         "gained": [],
@@ -268,6 +270,14 @@ atteindre, le rappel micro maximal est donc 94.7 %.
       },
       {
         "gained": [],
+        "id": "q09",
+        "lost": [
+          "DEC-0085"
+        ],
+        "objective": "Créer et versionner le domaine Roadmap (cycle de vie, provenance)"
+      },
+      {
+        "gained": [],
         "id": "q23",
         "lost": [
           "DEC-0181"
@@ -281,6 +291,14 @@ atteindre, le rappel micro maximal est donc 94.7 %.
           "DEC-0063"
         ],
         "objective": "Rendre l'autorisation transverse minimale par rôle et propriété"
+      },
+      {
+        "gained": [
+          "DEC-0053"
+        ],
+        "id": "q30",
+        "lost": [],
+        "objective": "Définir l'identité d'agent indépendante du modèle et du harnais"
       }
     ],
     "true_positives_p00": 57,
