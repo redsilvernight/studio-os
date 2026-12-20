@@ -100,6 +100,24 @@ async def test_only_the_relevant_roadmap_is_detailed(
     assert referenced(unrelated) == {str(library.id), str(atelier.id)}
 
 
+async def test_a_term_shared_by_most_roadmaps_does_not_detail_them_all(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    """« studio » is in every title: only the discriminating « atelier » counts."""
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for n in range(4):
+        await _plan(db_session, principal, project, f"Studio plan {n}")
+    atelier = await _plan(db_session, principal, project, "Studio Atelier")
+
+    payload = await _prepare(auth_ctx, project, "studio atelier")
+
+    assert payload["roadmap"]["roadmap_id"] == str(atelier.id)
+    assert payload["roadmap"]["why"] == {"reason": "lexical", "matched_terms": ["atelier"]}
+    assert "other_active_roadmaps" not in payload
+    assert len(payload["roadmap_overview"]["others"]) == 4
+
+
 async def test_candidates_sync_and_get_roadmap_cover_every_active_roadmap(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

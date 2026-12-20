@@ -369,10 +369,16 @@ async def _active_summaries(
 
 def _matching(terms: list[str], pool: list[RoadmapSummary]) -> dict[uuid.UUID, Why]:
     """The roadmaps of `pool` whose title (3) or objective (1) share a term
-    with the objective, best score first (pool order on ties)."""
+    with the objective, best score first (pool order on ties). Terms generic
+    to the pool are dropped first (`focused_terms`)."""
     # Deferred: `project_context` imports this module at load time.
-    from studio_api.services.project_context import MAX_MATCHED_TERMS_SHOWN, score
+    from studio_api.services.project_context import (
+        MAX_MATCHED_TERMS_SHOWN,
+        focused_terms,
+        score,
+    )
 
+    terms = focused_terms(terms, [f"{s.title} {s.objective or ''}" for s in pool])
     scored = [
         (summary.id, *score(terms, summary.title, summary.objective or "")) for summary in pool
     ]
