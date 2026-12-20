@@ -425,6 +425,7 @@ def setup_middleware(app: FastAPI, settings: Settings) -> None:
     # CORS last = outermost: every response, including a 429 from the rate
     # limiter, carries the CORS headers (otherwise the browser reports a
     # network error), and preflights are answered before any quota is spent.
+    # Trade-off: preflights skip RequestId/SecurityHeaders/metrics.
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
     if origins:
         app.add_middleware(
