@@ -449,6 +449,16 @@ class RuleContentV2(ContractModel):
 @functools.lru_cache(maxsize=256)
 def _applies_to_regex(pattern: str) -> re.Pattern[str]:
     pattern = _normalise_path(pattern)
+    # An unbalanced `{` makes the braces literal; `*`, `?`, `**` stay wildcards.
+    body = _glob_body(pattern, braces=True)
+    if body is None:
+        body = _glob_body(pattern, braces=False) or ""
+    return re.compile("^" + body + r"\Z")
+
+
+def _glob_body(pattern: str, *, braces: bool) -> str | None:
+    """Regex body of a glob, or None when `braces` is on and a `{` is left
+    open."""
     out: list[str] = []
     depth = 0
     i = 0
@@ -462,7 +472,7 @@ def _applies_to_regex(pattern: str) -> re.Pattern[str]:
             i += 2
             continue
         ch = pattern[i]
-        if ch == "{":
+        if braces and ch == "{":
             depth += 1
             out.append("(?:")
         elif ch == "}" and depth:
@@ -473,9 +483,7 @@ def _applies_to_regex(pattern: str) -> re.Pattern[str]:
         else:
             out.append("[^/]*" if ch == "*" else "[^/]" if ch == "?" else re.escape(ch))
         i += 1
-    if depth:  # unbalanced `{`: treat the whole glob literally rather than fail
-        return re.compile(re.escape(pattern) + r"\Z")
-    return re.compile("^" + "".join(out) + "$")
+    return None if depth else "".join(out)
 
 
 def _normalise_path(path: str) -> str:

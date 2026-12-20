@@ -157,6 +157,16 @@ async def test_agent_binding_ranks_before_path_matched_rule(
     )
     assert [r["stable_key"] for r in result["rules"]] == ["p3-agent-rule"]
     assert result["rules"][0]["agent_applies"] is True
+    both = await _prepare(
+        auth_ctx,
+        project,
+        "quokka zephyr",
+        agent_stable_key="p3-ranker",
+        files=["services/api/x.py"],
+        limit=2,
+    )
+    assert [r["stable_key"] for r in both["rules"]] == ["p3-agent-rule", "p3-path-rule"]
+    assert both["rules"][1]["why"]["reason"] == "applies_to"
 
 
 async def test_unknown_agent_fails_closed(
