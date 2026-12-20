@@ -16,30 +16,48 @@ const version = (number: number, overrides: Partial<LibraryVersion> = {}): Libra
 const ok = (data: unknown) => ({ data, response: { ok: true, status: 200 } });
 const fake = (GET: ReturnType<typeof vi.fn>) => ({ GET }) as unknown as StudioClient;
 
+const batch = (versions: LibraryVersion[]) => vi.fn().mockImplementation((_path, options) => Promise.resolve(ok({
+  items: options.body.items.map((ref: { resource_id: string; version: number }) => {
+    const detail = versions.find((candidate) => candidate.version === ref.version);
+    return detail ? { ...ref, status: "ok", detail } : { ...ref, status: "not_found" };
+  }),
+})));
+const fakeBatch = (GET: ReturnType<typeof vi.fn>, POST: ReturnType<typeof vi.fn>) => ({ GET, POST }) as unknown as StudioClient;
+
 describe("contenu des listes Hooks", () => {
-  it("sélectionne la version active et la dernière version d'un brouillon", async () => {
+  it("lit les versions actives en un seul lot et la dernière version d'un brouillon", async () => {
     const GET = vi.fn().mockResolvedValue(ok([version(2), version(1)]));
-    const contents = await loadHookListContent(fake(GET), [resource("active"), resource("draft", { active_version: 0, status: "draft" })]);
-    expect(contents.get("active")?.summary).toMatchObject({ version: 1, mode: "advisory", matcher: null });
-    expect(contents.get("active")?.title).toBe(version(1).title);
+    const POST = batch([version(1)]);
+    const contents = await loadHookListContent(fakeBatch(GET, POST), [resource("a1"), resource("a2"), resource("draft", { active_version: 0, status: "draft" })]);
+    expect(POST).toHaveBeenCalledTimes(1);
+    expect(POST.mock.calls[0]![1].body.items).toEqual([{ resource_id: "a1", version: 1 }, { resource_id: "a2", version: 1 }]);
+    expect(GET).toHaveBeenCalledTimes(1);
+    expect(contents.get("a1")?.summary).toMatchObject({ version: 1, mode: "advisory", matcher: null });
+    expect(contents.get("a1")?.title).toBe(version(1).title);
     expect(contents.get("draft")?.summary).toMatchObject({ version: 2, mode: "blocking" });
   });
 
   it("ne présente pas une autre version si le pointeur actif est absent", async () => {
-    const GET = vi.fn().mockResolvedValue(ok([version(2)]));
-    expect((await loadHookListContent(fake(GET), [resource("h1")])).get("h1")).toEqual({ title: null, summary: null });
+    const contents = await loadHookListContent(fakeBatch(vi.fn(), batch([version(2)])), [resource("h1")]);
+    expect(contents.get("h1")).toEqual({ title: null, summary: null });
     expect(hookVersionSummary(version(1, { content: { content_schema: "studio.library.workflow/v1" } }))).toBeNull();
   });
 
-  it("conserve les succès et les erreurs de lecture par ressource", async () => {
-    const GET = vi.fn().mockImplementation((_path, options) => options.params.path.resource_id === "broken"
-      ? Promise.reject(new Error("lecture impossible")) : Promise.resolve(ok([version(1)])));
-    const contents = await loadHookListContent(fake(GET), [resource("ok"), resource("broken")]);
-    expect(contents.get("ok")?.summary?.event).toBe("pre_tool");
-    expect(contents.get("broken")).toEqual({ title: null, summary: null, error: "lecture impossible" });
+  it("découpe le lot à 500 paires", async () => {
+    const POST = batch([version(1)]);
+    await loadHookListContent(fakeBatch(vi.fn(), POST), Array.from({ length: 501 }, (_, i) => resource(`h${i}`)));
+    expect(POST.mock.calls.map((call) => call[1].body.items.length)).toEqual([500, 1]);
   });
 
-  it("borne à quatre le nombre de lectures simultanées", async () => {
+  it("signale l'échec du lot sur chaque ressource active et garde les brouillons lus", async () => {
+    const GET = vi.fn().mockResolvedValue(ok([version(1)]));
+    const POST = vi.fn().mockRejectedValue(new Error("lecture impossible"));
+    const contents = await loadHookListContent(fakeBatch(GET, POST), [resource("a1"), resource("draft", { active_version: 0 })]);
+    expect(contents.get("a1")).toEqual({ title: null, summary: null, error: "lecture impossible" });
+    expect(contents.get("draft")?.summary?.event).toBe("pre_tool");
+  });
+
+  it("borne à quatre les lectures simultanées des brouillons", async () => {
     let pending = 0;
     let maximum = 0;
     const GET = vi.fn().mockImplementation(async () => {
@@ -48,7 +66,7 @@ describe("contenu des listes Hooks", () => {
       pending--;
       return ok([version(1)]);
     });
-    await loadHookListContent(fake(GET), Array.from({ length: 12 }, (_, i) => resource(`h${i}`)));
+    await loadHookListContent(fakeBatch(GET, vi.fn()), Array.from({ length: 12 }, (_, i) => resource(`h${i}`, { active_version: 0 })));
     expect(maximum).toBe(4);
     expect(GET).toHaveBeenCalledTimes(12);
   });

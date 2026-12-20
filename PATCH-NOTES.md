@@ -1,3 +1,17 @@
+# Studio OS v0.15.1 — 20/12/2026
+
+## Corrections
+
+- Les réponses 429 du rate limiter gardent leurs en-têtes CORS (CORS en couche externe) : le Desktop affiche « Trop de demandes » au lieu de « Serveur injoignable ».
+- Les preflights `OPTIONS` ne consomment plus le quota ; `Retry-After` est exposé en CORS.
+- Dashboard : un 429 avec `Retry-After` est rejoué au plus deux fois (attente plafonnée à 10 s, annulable, jamais sur `/auth/`) ; la liste Hooks lit les versions actives en un seul `batch-get`.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, contrat inchangé.
+- `STUDIO_RATE_LIMIT_BURST` passe à 60 par défaut (settings, compose, `.env.example`) ; une valeur explicite dans le `.env` du VPS reste prioritaire.
+- Budget JS initial du dashboard relevé à 61 kB gzip.
+
 # Studio OS v0.15.0 — 20/12/2026
 
 ## Nouveautés
