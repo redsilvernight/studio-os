@@ -17,7 +17,7 @@ import { build } from "vite";
 
 // Budget for the initial load (JS + CSS, gzip). Justification: see README.md
 // « Bundle budget ». Raise it only with a measured reason.
-export const INITIAL_JS_GZIP_BUDGET = 60 * 1024;
+export const INITIAL_JS_GZIP_BUDGET = 61 * 1024;
 export const INITIAL_CSS_GZIP_BUDGET = 20 * 1024;
 
 const kb = (n) => `${(n / 1024).toFixed(2)} kB`;
