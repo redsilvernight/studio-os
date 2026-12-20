@@ -112,7 +112,15 @@ async def _library(
     project: ProjectModel | None = None,
     title: str | None = None,
     activate: bool = True,
+    applies_to: list[str] | None = None,
 ):
+    content: dict[str, Any] = {"content_schema": f"studio.library.{kind.value}/v1", "text": text}
+    if applies_to is not None:
+        content = {
+            "content_schema": "studio.library.rule/v2",
+            "text": text,
+            "applies_to": applies_to,
+        }
     if scope == LibraryScope.STUDIO:
         principal = await studio_admin(db_session)
     resource, _ = await library_service.create_resource(
@@ -124,7 +132,7 @@ async def _library(
             scope=scope,
             project_id=project.id if project else None,
             title=title or f"{key} title",
-            content={"content_schema": f"studio.library.{kind.value}/v1", "text": text},
+            content=content,
         ),
     )
     await db_session.refresh(resource)

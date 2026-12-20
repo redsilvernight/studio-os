@@ -81,6 +81,7 @@ Reason = Literal[
     "active_roadmap",
     "vault_anchor",
     "vault_link",
+    "applies_to",
 ]
 
 TaskLocation = Literal["task", "related_tasks"]
