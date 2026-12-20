@@ -1,4 +1,4 @@
-"""Migration 0067: library unique indexes scoped by studio, both ways.
+"""Migration 0068: library unique indexes scoped by studio, both ways.
 Real PostgreSQL."""
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ _INSERT = (
 
 @pytest.mark.infra
 @pytest.mark.timeout(300)
-async def test_0067_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_0068_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     base = urlsplit(os.environ["STUDIO_TEST_DATABASE_URL"])
-    name = f"mig0067_{uuid.uuid4().hex[:8]}"
+    name = f"mig0068_{uuid.uuid4().hex[:8]}"
     admin = await asyncpg.connect(
         host=base.hostname,
         port=base.port,
@@ -35,7 +35,7 @@ async def test_0067_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     url = urlunsplit(base._replace(path=f"/{name}"))
     monkeypatch.setenv("STUDIO_DATABASE_URL", url)
     try:
-        await asyncio.to_thread(_alembic, "upgrade", "0066")
+        await asyncio.to_thread(_alembic, "upgrade", "0067")
         conn = await asyncpg.connect(url.replace("+asyncpg", ""))
         try:
             other = uuid.uuid4()
@@ -47,17 +47,17 @@ async def test_0067_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
             with pytest.raises(asyncpg.UniqueViolationError):
                 await conn.execute(_INSERT, uuid.uuid4(), other)
 
-            await asyncio.to_thread(_alembic, "upgrade", "0067")
+            await asyncio.to_thread(_alembic, "upgrade", "0068")
             await conn.execute(_INSERT, uuid.uuid4(), other)  # same key, other studio
             with pytest.raises(asyncpg.UniqueViolationError):
                 await conn.execute(_INSERT, uuid.uuid4(), other)  # same studio still unique
 
-            with pytest.raises(Exception, match="downgrade 0067 refused"):
-                await asyncio.to_thread(_alembic, "downgrade", "0066")
+            with pytest.raises(Exception, match="downgrade 0068 refused"):
+                await asyncio.to_thread(_alembic, "downgrade", "0067")
             await conn.execute("DELETE FROM library_resources WHERE studio_id=$1", other)
-            await asyncio.to_thread(_alembic, "downgrade", "0066")
+            await asyncio.to_thread(_alembic, "downgrade", "0067")
             assert await conn.fetchval("SELECT count(*) FROM library_resources") == 1
-            await asyncio.to_thread(_alembic, "upgrade", "0067")
+            await asyncio.to_thread(_alembic, "upgrade", "0068")
         finally:
             await conn.close()
     finally:
