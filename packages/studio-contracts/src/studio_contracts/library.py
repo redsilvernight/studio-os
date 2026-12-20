@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
 from collections import deque
@@ -445,32 +446,60 @@ class RuleContentV2(ContractModel):
     applies_to: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
 
 
+@functools.lru_cache(maxsize=256)
 def _applies_to_regex(pattern: str) -> re.Pattern[str]:
+    pattern = _normalise_path(pattern)
+    # An unbalanced `{` makes the braces literal; `*`, `?`, `**` stay wildcards.
+    body = _glob_body(pattern, braces=True)
+    if body is None:
+        body = _glob_body(pattern, braces=False) or ""
+    return re.compile("^" + body + r"\Z")
+
+
+def _glob_body(pattern: str, *, braces: bool) -> str | None:
+    """Regex body of a glob, or None when `braces` is on and a `{` is left
+    open."""
     out: list[str] = []
+    depth = 0
     i = 0
     while i < len(pattern):
         if pattern.startswith("**/", i):
             out.append("(?:.*/)?")
             i += 3
-        elif pattern.startswith("**", i):
+            continue
+        if pattern.startswith("**", i):
             out.append(".*")
             i += 2
+            continue
+        ch = pattern[i]
+        if braces and ch == "{":
+            depth += 1
+            out.append("(?:")
+        elif ch == "}" and depth:
+            depth -= 1
+            out.append(")")
+        elif ch == "," and depth:
+            out.append("|")
         else:
-            ch = pattern[i]
             out.append("[^/]*" if ch == "*" else "[^/]" if ch == "?" else re.escape(ch))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
+        i += 1
+    return None if depth else "".join(out)
+
+
+def _normalise_path(path: str) -> str:
+    return path.replace("\\", "/").removeprefix("./")
 
 
 def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
     """Whether a repo-relative path matches one `applies_to` glob (P03): `*`
-    and `?` stay inside a segment, `**` crosses segments, `\\` and a leading
-    `./` are normalised. Empty `applies_to` (global rule) matches nothing
-    here — it is a scope, not a path signal.
+    and `?` stay inside a segment, `**` crosses segments, `{a,b}` alternates,
+    `\\` and a leading `./` are normalised on globs and paths alike. Empty
+    `applies_to` (global rule) matches nothing here — it is a scope, not a
+    path signal.
     shortcut: a folder in `paths` (« dashboard/src ») only matches a glob
     that matches the folder path itself, not the files under it — extend if
     the harness shows folder-only scenarios missing their rule."""
-    normalised = [p.replace("\\", "/").removeprefix("./") for p in paths]
+    normalised = [_normalise_path(p) for p in paths]
     return any(_applies_to_regex(glob).match(path) for glob in applies_to for path in normalised)
 
 
