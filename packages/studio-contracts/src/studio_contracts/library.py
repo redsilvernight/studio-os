@@ -466,7 +466,10 @@ def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
     """Whether a repo-relative path matches one `applies_to` glob (P03): `*`
     and `?` stay inside a segment, `**` crosses segments, `\\` and a leading
     `./` are normalised. Empty `applies_to` (global rule) matches nothing
-    here — it is a scope, not a path signal."""
+    here — it is a scope, not a path signal.
+    shortcut: a folder in `paths` (« dashboard/src ») only matches a glob
+    that matches the folder path itself, not the files under it — extend if
+    the harness shows folder-only scenarios missing their rule."""
     normalised = [p.replace("\\", "/").removeprefix("./") for p in paths]
     return any(_applies_to_regex(glob).match(path) for glob in applies_to for path in normalised)
 
