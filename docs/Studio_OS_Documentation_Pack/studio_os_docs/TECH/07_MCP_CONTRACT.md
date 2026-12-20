@@ -715,7 +715,8 @@ Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 `omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
 `additional_available`. Le budget compte des caractères, pas des tokens.
 Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
-skills (moitié chacune, au moins 200 pour les rules sous 1600 ; le reliquat
+skills (moitié chacune ; sous 1600, au moins 200 pour les rules, les skills
+n'ayant alors plus de garantie propre ; le reliquat
 des rules passe aux skills), retenus avant les autres sections puis libérés
 juste avant elles. Sans rule ni skill candidate, cette part reste inutilisée.
 Contexte ciblé : les descriptions des tâches voisines utilisent au plus
