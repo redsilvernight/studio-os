@@ -439,5 +439,7 @@ def setup_middleware(app: FastAPI, settings: Settings) -> None:
                 UPDATE_HEADER,
                 LATEST_HEADER,
                 "X-Total-Count",
+                # Cross-origin clients (Desktop) need it to replay a 429.
+                "Retry-After",
             ],
         )

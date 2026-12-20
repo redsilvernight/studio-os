@@ -122,6 +122,7 @@ async def test_rate_limited_response_keeps_cors_headers() -> None:
     assert response.status_code == 429
     assert response.headers.get("access-control-allow-origin") == "https://studio.example.com"
     assert "retry-after" in response.headers
+    assert "retry-after" in response.headers["access-control-expose-headers"].lower()
 
 
 @pytest.mark.asyncio
