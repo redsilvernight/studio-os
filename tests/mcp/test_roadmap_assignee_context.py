@@ -45,9 +45,9 @@ async def test_only_my_plans_are_detailed_once_one_is_attributed_to_me(
     principal = await _principal(db_session, machine)
     project = await _project(db_session)
     tasks = [await _task(db_session, principal, project, f"T{n}") for n in range(3)]
-    mine = await _plan(db_session, principal, project, "Mine", [tasks[0].id])
-    theirs = await _plan(db_session, principal, project, "Theirs", [tasks[1].id])
-    free = await _plan(db_session, principal, project, "Free", [tasks[2].id])
+    mine = await _plan(db_session, principal, project, "Mine plan", [tasks[0].id])
+    theirs = await _plan(db_session, principal, project, "Theirs plan", [tasks[1].id])
+    free = await _plan(db_session, principal, project, "Free plan", [tasks[2].id])
     await _assign(db_session, principal, mine, principal.user.id)
     await _assign(db_session, principal, theirs, await _colleague(db_session))
 
@@ -59,7 +59,7 @@ async def test_only_my_plans_are_detailed_once_one_is_attributed_to_me(
     current = await roadmap_section.current_step_linked_task_ids(db_session, principal, project.id)
     assert current == [tasks[0].id]
 
-    held = await _prepare(auth_ctx, project, "work", task_id=str(tasks[1].id))
+    held = await _prepare(auth_ctx, project, "the plan", task_id=str(tasks[1].id))
     assert held["roadmap"]["roadmap_id"] == str(theirs.id)
     assert _detailed(held) == {str(theirs.id), str(mine.id)}
 
@@ -69,8 +69,8 @@ async def test_unattributed_plans_when_none_is_mine(
 ) -> None:
     principal = await _principal(db_session, machine)
     project = await _project(db_session)
-    theirs = await _plan(db_session, principal, project, "Theirs")
-    free = await _plan(db_session, principal, project, "Free")
+    theirs = await _plan(db_session, principal, project, "Theirs plan")
+    free = await _plan(db_session, principal, project, "Free plan")
     colleague = await _colleague(db_session)
     await _assign(db_session, principal, theirs, colleague)
 
@@ -79,6 +79,25 @@ async def test_unattributed_plans_when_none_is_mine(
 
     await _assign(db_session, principal, free, colleague)
     payload = await _prepare(auth_ctx, project, "work on the plan")
+    assert _detailed(payload) == set()
+    assert {r["id"] for r in payload["roadmap_overview"]["others"]} == {
+        str(theirs.id),
+        str(free.id),
+    }
+
+
+async def test_a_matching_plan_attributed_to_someone_else_is_never_detailed(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    """P05: matching the objective does not leak a colleague's roadmap."""
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    theirs = await _plan(db_session, principal, project, "Refonte Atelier")
+    free = await _plan(db_session, principal, project, "Library isolée")
+    await _assign(db_session, principal, theirs, await _colleague(db_session))
+
+    payload = await _prepare(auth_ctx, project, "refonte de l'atelier")
+
     assert _detailed(payload) == set()
     assert {r["id"] for r in payload["roadmap_overview"]["others"]} == {
         str(theirs.id),

@@ -7,14 +7,17 @@ already derives (state, availability, progress, current step), so no rule is
 re-implemented here and no SQL is written.
 
 * Only `active` roadmaps yield a detailed slice, at most
-  `MAX_DETAILED_ACTIVE` of them: `roadmap` (the one holding the requested Task,
-  else the newest) and `other_active_roadmaps`. Further active ones, drafts,
-  proposals and completed roadmaps are summarised, by reference only, in
-  `roadmap_overview`; a project without any roadmap yields neither.
-* Attribution (T5) narrows the detailed ones to the caller's user: the
-  roadmap holding the requested Task (whoever it is attributed to), then the
+  `MAX_DETAILED_ACTIVE` of them, and only when relevant (P05): the roadmap
+  holding the requested Task (`why` `linked_to_task`), then those whose title
+  or objective share a term with the objective (`why` `lexical`, best score
+  first). The first is `roadmap`, the next ones `other_active_roadmaps`. Every
+  other active roadmap, drafts, proposals and completed roadmaps are
+  summarised, by reference only, in `roadmap_overview`; a project without any
+  roadmap yields neither.
+* Attribution (T5) narrows the lexical candidates to the caller's user: the
   active roadmaps attributed to that user, else the unattributed ones. Those
-  attributed to someone else are only summarised.
+  attributed to someone else are only summarised, unless they hold the
+  requested Task.
 * Free text competes for a dedicated slice of the shared character budget, in
   the priority current step > blockers > linked Tasks > criteria > upcoming
   steps > roadmap objective, so the section can neither starve nor swamp the
@@ -283,6 +286,7 @@ async def _build_item(
     limit: int,
     budget: TextBudget,
     selection: RoadmapSelection,
+    why: Why,
 ) -> RoadmapItem:
     omitted, additional = selection.omitted, selection.additional
     ordered = _ordered_steps(roadmap)
@@ -312,7 +316,7 @@ async def _build_item(
         task_step=_base_step(task_step) if task_step is not None else None,
         draft_pending=draft_pending,
         truncated=title_cut,
-        why=Why(reason="active_roadmap"),
+        why=why,
     )
     focus = [
         (built, step)
@@ -361,6 +365,22 @@ async def _active_summaries(
             session, principal, project_id, RoadmapStatus.ACTIVE, ACTIVE_SCAN_LIMIT
         )
     )
+
+
+def _matching(terms: list[str], pool: list[RoadmapSummary]) -> dict[uuid.UUID, Why]:
+    """The roadmaps of `pool` whose title (3) or objective (1) share a term
+    with the objective, best score first (pool order on ties)."""
+    # Deferred: `project_context` imports this module at load time.
+    from studio_api.services.project_context import MAX_MATCHED_TERMS_SHOWN, score
+
+    scored = [
+        (summary.id, *score(terms, summary.title, summary.objective or "")) for summary in pool
+    ]
+    ranked = sorted((row for row in scored if row[1] > 0), key=lambda row: -row[1])
+    return {
+        roadmap_id: Why(reason="lexical", matched_terms=matched[:MAX_MATCHED_TERMS_SHOWN])
+        for roadmap_id, _, matched in ranked
+    }
 
 
 def _pool(actives: list[RoadmapSummary], user_id: uuid.UUID) -> list[RoadmapSummary]:
@@ -438,6 +458,7 @@ async def select_roadmap(
     known_tasks: dict[uuid.UUID, TaskLocation],
     limit: int,
     budget: TextBudget,
+    terms: list[str],
 ) -> RoadmapSelection:
     """Select the Roadmap context of one project. Never raises for a missing,
     partial or unreadable Roadmap: the section is simply absent, and an
@@ -458,25 +479,24 @@ async def select_roadmap(
                 )
                 selection.scan_capped = selection.scan_capped or len(rows) == MAX_ROADMAPS_SCANNED
                 summaries.extend(rows)
-            # Without a Task nothing can reorder them: read only what is detailed.
-            pool = _pool(actives, principal.user.id)
-            wanted = actives if task_id is not None else pool[:MAX_DETAILED_ACTIVE]
-            details = [
-                await roadmaps_service.get_roadmap(session, principal, active.id)
-                for active in wanted
-            ]
+            # Relevant only: the roadmap holding the Task, then the caller's
+            # roadmaps matching the objective. Without a Task, read only those.
+            matching = _matching(terms, _pool(actives, principal.user.id))
+            reasons: dict[uuid.UUID, Why] = {}
+            read: dict[uuid.UUID, Roadmap] = {}
             if task_id is not None:
-                holding = {
-                    detail.id
-                    for detail in details
-                    if any(task_id in _step_task_ids(step) for _, step in _ordered_steps(detail))
-                }
-                mine = holding | {summary.id for summary in pool}
-                details = sorted(  # stable: the roadmaps holding the Task lead
-                    (detail for detail in details if detail.id in mine),
-                    key=lambda detail: detail.id not in holding,
-                )
-            details = details[:MAX_DETAILED_ACTIVE]
+                for active in actives:
+                    detail = await roadmaps_service.get_roadmap(session, principal, active.id)
+                    steps = _ordered_steps(detail)
+                    if any(task_id in _step_task_ids(step) for _, step in steps):
+                        reasons[detail.id], read[detail.id] = Why(reason="linked_to_task"), detail
+            for roadmap_id, why in matching.items():
+                reasons.setdefault(roadmap_id, why)
+            details = [
+                read.get(roadmap_id)
+                or await roadmaps_service.get_roadmap(session, principal, roadmap_id)
+                for roadmap_id in list(reasons)[:MAX_DETAILED_ACTIVE]
+            ]
             selection.overview = _overview(
                 summaries, {detail.id for detail in details}, limit, selection
             )
@@ -495,6 +515,7 @@ async def select_roadmap(
                     limit,
                     budget,
                     selection,
+                    reasons[detail.id],
                 )
                 for detail in details
             ]

@@ -769,11 +769,13 @@ Bloc B).
 
 Section Roadmap (P6, DEC-0088) — champs additifs, **absents** (jamais `null`)
 sans objet, donc un projet sans roadmap répond comme avant :
-- Plusieurs roadmaps `active` : au plus 3 tranches détaillées. `roadmap` porte
-  la principale (celle qui contient l'étape de la tâche demandée, sinon la plus
-  récemment créée ; DEC-0453), `other_active_roadmaps` (≤ 2, absent sinon) les suivantes ;
-  le reste n'apparaît que dans `roadmap_overview.others`, actives en tête.
-- Attribution (T5) : sont détaillées la roadmap de la tâche demandée, puis les actives
+- Pertinence (P05) : seules les roadmaps `active` pertinentes sont détaillées, au plus 3 :
+  celle qui contient une étape de la tâche demandée (`why` `linked_to_task`), puis celles
+  dont le titre ou l'objectif partage un terme avec l'objectif (`why` `lexical`, meilleur
+  score d'abord, `matched_terms`). `roadmap` porte la première, `other_active_roadmaps`
+  (≤ 2, absent sinon) les suivantes ; une active sans rapport n'apparaît que dans
+  `roadmap_overview.others`, actives en tête. Aucune pertinente : `roadmap` absent.
+- Attribution (T5) : candidates à la pertinence lexicale, les actives
   attribuées à l'utilisateur du principal (pour un agent : l'utilisateur du compte), à
   défaut les actives non attribuées. Celles attribuées à d'autres ne sont que
   référencées. Sans aucune attribution, comportement inchangé. Si toutes les actives sont
@@ -784,7 +786,7 @@ sans objet, donc un projet sans roadmap répond comme avant :
 - `roadmap` : présent seulement avec une roadmap `active`. C'est un
   sur-ensemble de `RoadmapContext` (`studio.roadmap/v1`, P1 ; ne pas le
   valider en `extra="forbid"` contre le contrat de base) étendu de `status`, `objective`,
-  `truncated`, `why` (`active_roadmap`) et `task_step` (étape de la tâche
+  `truncated`, `why` (`linked_to_task` ou `lexical`) et `task_step` (étape de la tâche
   demandée si ce n'est pas l'étape courante) ; `current_step` ajoute
   `objective`, `criteria_total`/`criteria_checked`, les critères restant à
   satisfaire et `linked_tasks` (référence `in_context` si la Task est déjà
