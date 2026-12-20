@@ -68,6 +68,8 @@ def test_why_reasons_unchanged():
         # P07 (DEC-0187 D6), additive: vault notes.
         "vault_anchor",
         "vault_link",
+        # P03-library-priorite, additive: rule/v2 `applies_to` matched `files`.
+        "applies_to",
     }
 
 

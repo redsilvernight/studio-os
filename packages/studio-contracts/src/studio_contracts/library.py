@@ -445,6 +445,35 @@ class RuleContentV2(ContractModel):
     applies_to: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
 
 
+def _applies_to_regex(pattern: str) -> re.Pattern[str]:
+    out: list[str] = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        else:
+            ch = pattern[i]
+            out.append("[^/]*" if ch == "*" else "[^/]" if ch == "?" else re.escape(ch))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
+    """Whether a repo-relative path matches one `applies_to` glob (P03): `*`
+    and `?` stay inside a segment, `**` crosses segments, `\\` and a leading
+    `./` are normalised. Empty `applies_to` (global rule) matches nothing
+    here — it is a scope, not a path signal.
+    shortcut: a folder in `paths` (« dashboard/src ») only matches a glob
+    that matches the folder path itself, not the files under it — extend if
+    the harness shows folder-only scenarios missing their rule."""
+    normalised = [p.replace("\\", "/").removeprefix("./") for p in paths]
+    return any(_applies_to_regex(glob).match(path) for glob in applies_to for path in normalised)
+
+
 SKILL_FILES_MAX = 64
 SKILL_FILE_TEXT_MAX_LENGTH = RULE_SKILL_TEXT_MAX_LENGTH
 SKILL_FILES_TOTAL_MAX_LENGTH = 524_288

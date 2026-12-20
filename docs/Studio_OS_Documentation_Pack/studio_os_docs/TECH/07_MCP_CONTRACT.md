@@ -702,8 +702,13 @@ Sortie `PreparedContext | McpError` (enveloppée sous `result`) :
 DEC-0088, section ci-dessous) — `roadmap`, `roadmap_overview`, `unavailable`
 (`limits.roadmap_scan_capped` n'apparaît que si vrai). Chaque élément porte
 `why` (`requested`, `linked_to_task`, `task_claim`, `path_conflict`,
-`project_scope`, `lexical`, `active_roadmap`, `vault_anchor` ou `vault_link`
-+ `matched_terms`).
+`project_scope`, `lexical`, `active_roadmap`, `vault_anchor`, `vault_link` ou
+`applies_to` + `matched_terms`). Additif (P03-library-priorite) : une rule
+`rule/v2` dont un glob `applies_to` couvre un chemin de `files` (`*` et `?`
+dans un segment, `**` à travers les segments) est retenue sans recouvrement
+lexical, raison `applies_to`, et trie juste après les définitions de
+l'agent (`agent_applies`), avant les rules lexicales ; résolution
+User > Project > Studio inchangée. Une rule sans `applies_to` reste globale.
 
 Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,

@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.library import (
     LibraryKind,
     LibraryResolution,
+    applies_to_matches,
     parse_rule_content,
     parse_skill_content,
 )
@@ -669,6 +670,7 @@ async def _select_library(
     budget: _Budget,
     omitted: dict[str, int],
     applicable: frozenset[tuple[str, int]] = frozenset(),
+    paths: Sequence[str] = (),
 ) -> tuple[list[LibraryItem], int, bool]:
     """Effective definitions of one textual kind for this project.
 
@@ -681,7 +683,11 @@ async def _select_library(
     `applicable` holds `(stable_key, version)` pairs from a resolved agent
     definition (P3.3): they are kept even without lexical overlap and sort
     first, flagged `agent_applies` — but they still compete for `limit` and
-    budget. Resolution says what applies; disclosure decides what ships."""
+    budget. Resolution says what applies; disclosure decides what ships.
+
+    A `rule/v2` whose `applies_to` globs match one of `paths` (P03) is kept
+    even without lexical overlap, sorts right after the agent's definitions
+    and carries reason `applies_to`."""
     keys: set[str] = set()
     capped = False
     for scope, scope_project in (("project", project_id), ("studio", None), ("user", None)):
@@ -696,7 +702,7 @@ async def _select_library(
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)
 
-    found: list[tuple[str, LibraryResolution, str, str, str]] = []
+    found: list[tuple[str, LibraryResolution, str, str, str, bool]] = []
     for key in sorted(keys):
         try:
             resolved = await library_service.resolve_definition(
@@ -713,24 +719,32 @@ async def _select_library(
             continue
         parse = parse_rule_content if kind is LibraryKind.RULE else parse_skill_content
         try:
-            text = parse(version_row.content).text
+            content = parse(version_row.content)
         except ValueError:
             continue
+        on_path = applies_to_matches(getattr(content, "applies_to", ()), paths)
         found.append(
-            (key, resolved, version_row.title, f"{version_row.description or ''} {text}", text)
+            (
+                key,
+                resolved,
+                version_row.title,
+                f"{version_row.description or ''} {content.text}",
+                content.text,
+                on_path,
+            )
         )
 
     # A term most definitions of this kind carry (« studio », « library ») says
     # nothing about any one of them (P03-termes).
-    terms = focused_terms(terms, [f"{key} {title} {body}" for key, _, title, body, _ in found])
-    ranked: list[tuple[int, int, int, str, LibraryItem]] = []
-    for key, resolved, title, body, text in found:
+    terms = focused_terms(terms, [f"{key} {title} {body}" for key, _, title, body, *_ in found])
+    ranked: list[tuple[int, int, int, int, str, LibraryItem]] = []
+    for key, resolved, title, body, text, on_path in found:
         value, matched = score(terms, f"{key} {title}", body)
         scope_value = resolved.scope.value
         applies = (key, resolved.version) in applicable
-        if value == 0 and scope_value != "project" and not applies:
+        if value == 0 and scope_value != "project" and not applies and not on_path:
             continue
-        reason: Reason = "lexical" if value > 0 else "project_scope"
+        reason: Reason = "applies_to" if on_path else "lexical" if value > 0 else "project_scope"
         item = LibraryItem(
             kind=kind.value,  # type: ignore[arg-type]
             stable_key=key,
@@ -742,8 +756,17 @@ async def _select_library(
             why=_why(reason, matched),
             agent_applies=applies,
         )
-        ranked.append((0 if applies else 1, -value, _SCOPE_RANK.get(scope_value, 9), key, item))
-    ranked.sort(key=lambda entry: entry[:4])
+        ranked.append(
+            (
+                0 if applies else 1,
+                0 if on_path else 1,
+                -value,
+                _SCOPE_RANK.get(scope_value, 9),
+                key,
+                item,
+            )
+        )
+    ranked.sort(key=lambda entry: entry[:5])
 
     picked: list[LibraryItem] = []
     for *_, item in ranked:
@@ -1212,6 +1235,7 @@ async def prepare_project_context(
         budget,
         omitted,
         applicable,
+        paths,
     )
     skills, skills_total, skills_capped = await _select_library(
         session,
