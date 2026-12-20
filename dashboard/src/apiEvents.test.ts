@@ -217,8 +217,24 @@ describe("observedFetch sur 429", () => {
   });
 
   it("ne rejoue pas la connexion, qui garde son propre message", async () => {
-    stubFetch(async () => new Response("", { status: 429 }));
+    stubFetch(async () => new Response("", { status: 429, headers: { "retry-after": "1" } }));
     expect((await observedFetch("https://x.example/api/v1/auth/login")).status).toBe(429);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne rejoue pas un 429 métier sans Retry-After", async () => {
+    stubFetch(async () => new Response("", { status: 429 }));
+    expect((await observedFetch("https://x.example/a")).status).toBe(429);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejette tout de suite un appel annulé pendant l'attente", async () => {
+    stubFetch(async () => new Response("", { status: 429, headers: { "retry-after": "5" } }));
+    const controller = new AbortController();
+    const pending = observedFetch("https://x.example/a", { signal: controller.signal });
+    await Promise.resolve();
+    controller.abort(new Error("annulé"));
+    await expect(pending).rejects.toThrow("annulé");
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });
