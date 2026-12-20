@@ -80,6 +80,19 @@ def test_gitignore_block_is_replaced_in_place_and_surroundings_preserved(tmp_pat
     assert (tmp_path / ".gitignore").read_bytes() == first
 
 
+def test_gitignore_block_keeps_an_incompatible_leftover_only_while_on_disk(tmp_path: Path) -> None:
+    good = bootstrap.PlannedFile(path=".codex/a.toml", content="a", kind="agent")
+    # plan_files gives an incompatible target the adapter's own suffix.
+    bad = bootstrap.PlannedFile(path=good.path, content="", kind="agent", incompatible=True)
+    pp.write_gitignore_block(tmp_path, [good])
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex/a.toml").write_text("a", encoding="utf-8")
+
+    assert pp.write_gitignore_block(tmp_path, [bad]) == [".codex/a.toml"]
+    (tmp_path / ".codex/a.toml").unlink()
+    assert pp.write_gitignore_block(tmp_path, [bad]) == []
+
+
 def test_apply_rejects_an_unknown_workspace(target: pp.RepoTarget, tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         pp.apply_project_update(None, None, [target], tmp_path, uuid.uuid4())  # type: ignore[arg-type]

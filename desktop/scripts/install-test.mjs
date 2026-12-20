@@ -11,6 +11,8 @@
 //
 // Results: desktop/.build/install-test-results.json. Exit code 1 on any failure.
 
+import { isMainPage } from "./app-page.mjs";
+import { preserveInstallMemory } from "./installer-memory.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -48,6 +50,12 @@ const installedKey = () => reg("query", UNINSTALL_KEY).status === 0;
 function processCount(image) {
   const out = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], { encoding: "utf8" }).stdout;
   return out.split("\n").filter((l) => l.toLowerCase().includes(image.toLowerCase())).length;
+}
+
+// Names, pids and main window handle of what survived a close (CI-only failures).
+function processDetails() {
+  const script = "Get-Process studio-desktop,studio-daemon -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.ProcessName) pid=$($_.Id) window=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding)\" }";
+  return spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout.trim().split(/\r?\n/).join("; ");
 }
 
 function runSilent(exe, args, timeoutMs = 600_000) {
@@ -111,7 +119,7 @@ async function attach(app, stderrTail) {
     if (app.exitCode !== null) break;
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-      const page = browser.contexts()[0]?.pages().find((p) => p.url().startsWith(APP_ORIGIN));
+      const page = browser.contexts()[0]?.pages().find((p) => isMainPage(p.url(), APP_ORIGIN));
       if (page) return { browser, page };
       await browser.close();
     } catch {
@@ -216,6 +224,8 @@ async function main() {
       stderr = (stderr + chunk).slice(-4000);
     });
     let browser;
+    let presence = "not read";
+    let ready = false;
     try {
       const attached = await attach(app, () => stderr);
       browser = attached.browser;
@@ -260,13 +270,22 @@ async function main() {
       } else {
         check("launch.updater_not_configured_in_dev_installer", upd.ok && upd.value?.state === "not_configured", JSON.stringify(upd));
       }
+      // R7 : par défaut, fermer la fenêtre réduit dans la zone de notification. Ce test
+      // vérifie la fermeture normale : on désactive ce réglage avant (commande de présence).
+      const closeToTray = await invoke(page, "set_close_to_tray", { enabled: false });
+      check("launch.close_to_tray_can_be_disabled", closeToTray.ok, JSON.stringify(closeToTray));
+      presence = JSON.stringify(await invoke(page, "get_presence_settings", {}));
+      ready = true;
     } finally {
       if (browser) await browser.close().catch(() => {});
-      spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue).CloseMainWindow() | Out-Null`], { stdio: "ignore" });
+      const close = spawnSync("powershell", ["-NoProfile", "-Command", `$p = Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue; "window=$($p.MainWindowHandle) sent=$($p.CloseMainWindow())"`], { encoding: "utf8" }).stdout.trim();
       for (let i = 0; i < 20 && (processCount("studio-desktop.exe") > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
       const leftover = processCount("studio-desktop.exe") + processCount("studio-daemon.exe");
-      if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
-      check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}`);
+      const details = leftover ? `; ${processDetails()}; close: ${close}; presence: ${presence}` : "";
+      // Both images: a surviving Desktop would break every later launch.
+      if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-desktop.exe", "/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
+      // Sans le réglage désactivé, la fenêtre se réduit : le contrôle masquerait la vraie erreur.
+      if (ready) check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}${details}`);
     }
 
     // ---- 3. upgrade over an install holding user data ---------------------------
@@ -587,6 +606,8 @@ async function upgradeMain(oldInstaller, expected) {
 const upgradeFrom = arg("--upgrade-from");
 const resultsFile = upgradeFrom ? "update-test-results.json" : "install-test-results.json";
 let failed = false;
+const PUBLISHER = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8")).bundle.publisher;
+const restoreInstallMemory = preserveInstallMemory(PUBLISHER, PRODUCT);
 try {
   if (upgradeFrom) await upgradeMain(resolve(upgradeFrom), arg("--expect-version", canonicalVersion()));
   else await main();
@@ -594,6 +615,8 @@ try {
   failed = true;
   console.error("install test aborted:", e);
   results.push({ id: "install_test.aborted", status: "FAIL", evidence: String(e) });
+} finally {
+  restoreInstallMemory();
 }
 mkdirSync(buildDir, { recursive: true });
 writeFileSync(resolve(buildDir, resultsFile), JSON.stringify(results, null, 2));

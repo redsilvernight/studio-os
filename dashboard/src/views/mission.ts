@@ -18,8 +18,10 @@ import { dsBadge, dsErrorState, dsSectionHeader, dsSkeleton, dsStateHtml, dsTech
 import { fetchProjectMission, type MissionRun, type ProjectMission } from "../missionApi";
 import { LIVE_CHANGE_EVENT } from "../realtime";
 import { describeError, esc, fmtTime } from "../ui";
-import { ACTION_LABEL, FALLBACK_LABEL } from "../language";
+import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 import { agentRef, machineRef } from "../actorNames";
+import { sfx } from "../format";
+import { launchReasonCodeLabel } from "./taskLaunchPanel";
 
 export type LiveState = "live" | "lost" | "off";
 
@@ -42,12 +44,12 @@ const MISSION_ATTENTION_VERDICTS = ["waiting_human", "needs_attention", "stale",
 const MISSION_SUMMARY_MAX = 3;
 
 const VERDICT_LABEL: Record<string, string> = {
-  pending: "En attente",
-  running: "En cours",
+  pending: UI_LABEL.pending,
+  running: UI_LABEL.inProgress,
   waiting_human: "Attend une personne",
   needs_attention: "À vérifier",
   stale: "Sans nouvelles",
-  done: "Terminée",
+  done: UI_LABEL.done,
   failed: "Échouée",
   cancelled: "Annulée",
 };
@@ -76,7 +78,7 @@ const REASON_LABEL: Record<string, string> = {
   session_ended_without_handoff: "Session terminée sans résultat transmis",
   process_exited_session_open: "Processus terminé, session encore ouverte",
   session_expired: "Session expirée",
-  machine_offline: "Poste hors ligne",
+  machine_offline: "Appareil hors ligne",
   launch_pending: "Lancement en préparation",
   process_running: "Processus en cours",
   session_idle: "Session inactive",
@@ -90,7 +92,7 @@ const PROTOCOL_LABEL: Record<string, string> = {
 };
 
 const GAP_LABEL: Record<string, string> = {
-  machine_unknown: "poste inconnu",
+  machine_unknown: "appareil inconnu",
   session_not_found: "session introuvable",
   task_not_found: "tâche introuvable",
 };
@@ -152,8 +154,9 @@ function launchStepHtml(run: MissionRun): string {
     return `<li><strong>Lancement</strong> · ${esc(text)}</li>`;
   }
   const finished = launch.finished_at ? ` · fin ${fmtTime(launch.finished_at)}` : "";
+  const motif = launch.reason_code !== "none" ? ` · motif ${esc(launchReasonCodeLabel(launch.reason_code))}` : "";
   return (
-    `<li><strong>Lancement</strong> · ${esc(labelOf(LAUNCH_STATUS_LABEL, launch.status))} · ${esc(launch.harness_id)}` +
+    `<li><strong>Lancement</strong> · ${esc(labelOf(LAUNCH_STATUS_LABEL, launch.status))}${motif} · ${esc(launch.harness_id)}` +
     ` · demandé ${fmtTime(launch.created_at)}${finished}</li>`
   );
 }
@@ -184,12 +187,12 @@ function resultHtml(run: MissionRun): string {
 function techRows(run: MissionRun): DsTechRow[] {
   const rows: DsTechRow[] = [
     { label: "Exécution", value: run.run_id, mono: true },
-    { label: "Tâche", value: run.task_id, mono: true },
-    { label: "Poste", value: run.machine_id, mono: true },
+    { label: UI_LABEL.task, value: run.task_id, mono: true },
+    { label: "Appareil", value: run.machine_id, mono: true },
   ];
   if (run.launch) rows.push({ label: "Lancement", value: run.launch.id, mono: true });
   if (run.session) rows.push({ label: "Session", value: run.session.id, mono: true });
-  if (run.session?.agent_id) rows.push({ label: "Agent", value: run.session.agent_id, mono: true });
+  if (run.session?.agent_id) rows.push({ label: UI_LABEL.agent, value: run.session.agent_id, mono: true });
   if (run.handoff) rows.push({ label: "Travail IA", value: run.handoff.ai_work_id, mono: true });
   rows.push({ label: "Verdict (code)", value: run.verdict, mono: true });
   if (run.reasons.length > 0) rows.push({ label: "Raisons (codes)", value: run.reasons.join(", "), mono: true });
@@ -211,25 +214,25 @@ export function missionRunHtml(run: MissionRun): string {
       ? ""
       : `<p class="ds-list-sub">Autres raisons : ${otherReasons.map((r) => esc(reasonLabel(r))).join(" · ")}</p>`;
   const machine = gaps.includes("machine_unknown")
-    ? `<span data-mission-gap="machine_unknown">Donnée manquante : poste inconnu</span>`
+    ? `<span data-mission-gap="machine_unknown">Donnée manquante : appareil inconnu</span>`
     : `${machineRef(run.machine_id)}${run.machine_status ? ` · ${esc(labelOf(MACHINE_STATUS_LABEL, run.machine_status))}` : ""}`;
   const harnessLabels: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
   const agent = run.session?.agent_id
     ? agentRef(run.session.agent_id)
     : esc(run.launch?.harness_id ? (harnessLabels[run.launch.harness_id] ?? run.launch.harness_id) : FALLBACK_LABEL.agent);
-  const claims = run.active_claims > 0 ? `<p class="ds-list-sub">${run.active_claims} réservation(s) active(s)</p>` : "";
+  const claims = run.active_claims > 0 ? `<p class="ds-list-sub">${run.active_claims} réservation${sfx(run.active_claims)} active${sfx(run.active_claims)}</p>` : "";
   // Lacunes non rattachées à une étape (vocabulaire additif) : mention générique.
   const extraGaps = gaps.filter((g) => !["machine_unknown", "session_not_found", "task_not_found"].includes(g)).map(gapHtml).join("");
   return (
     `<details class="ds-panel mission-run" data-mission-run="${esc(run.run_id)}" data-verdict="${esc(run.verdict)}">` +
     `<summary><span class="mission-run-heading">${dsBadge(verdictLabel(run.verdict), verdictTone(run.verdict))}<strong>${title}</strong></span>` +
-    `<span class="mission-run-context"><span><span class="mission-label">Poste</span>${machine}</span><span><span class="mission-label">Agent</span>${agent}</span></span>` +
+    `<span class="mission-run-context"><span><span class="mission-label">Appareil</span>${machine}</span><span><span class="mission-label">Agent</span>${agent}</span></span>` +
     `${reason !== undefined ? `<span class="mission-reason">${esc(reasonLabel(reason))}</span>` : ""}` +
     resultHtml(run) +
     `<span class="mission-run-footer"><span class="ds-list-sub">Mis à jour ${fmtTime(run.updated_at)}</span><span class="mission-disclosure">Lancement, session et diagnostic</span></span></summary>` +
     `<div class="body"><ol class="mission-steps">${launchStepHtml(run)}${sessionStepHtml(run, gaps)}</ol>` +
     `<p>${esc(protocolLabel(run.protocol_state))}</p>${others}${claims}${extraGaps}` +
-    `<p><a href="#/tasks/${esc(run.task_id)}">${esc(ACTION_LABEL.openTask)}</a></p>` +
+    `<p><a href="#/taches/${esc(run.task_id)}">${esc(ACTION_LABEL.openTask)}</a></p>` +
     `${dsTechDetails(techRows(run))}</div></details>`
   );
 }
@@ -243,7 +246,7 @@ function missionCountsHtml(mission: ProjectMission): string {
     .map((v) => `<li data-count-verdict="${esc(v)}">${dsBadge(`${verdictLabel(v)} : ${byVerdict[v] ?? 0}`, verdictTone(v))}</li>`)
     .join("");
   return (
-    `<div data-mission-counts><p><strong>${mission.counts.total}</strong> exécution(s) sur ${mission.window_hours} h` +
+    `<div data-mission-counts><p><strong>${mission.counts.total}</strong> exécution${sfx(mission.counts.total)} sur ${mission.window_hours} h` +
     `${mission.truncated ? " (fenêtre tronquée)" : ""}</p>${items === "" ? "" : `<ul class="mission-counts">${items}</ul>`}</div>`
   );
 }
@@ -256,7 +259,7 @@ function lostBannerHtml(generatedAt: string | null, polls: number, maxPolls: num
   const when = generatedAt === null ? "" : ` Données du ${fmtTime(generatedAt)}.`;
   const auto =
     polls >= maxPolls
-      ? `<span data-mission-poll-stopped>Rafraîchissement automatique arrêté après ${maxPolls} essai(s) : utilisez Actualiser.</span>`
+      ? `<span data-mission-poll-stopped>Rafraîchissement automatique arrêté après ${maxPolls} essai${sfx(maxPolls)} : utilisez Actualiser.</span>`
       : `<span>Rafraîchissement automatique toutes les ${Math.round(pollMs / 1000)} s (${polls}/${maxPolls}).</span>`;
   return (
     `<div class="ds-notice ds-notice--warning" role="status" data-mission-live="lost">` +
@@ -265,7 +268,7 @@ function lostBannerHtml(generatedAt: string | null, polls: number, maxPolls: num
 }
 
 function panelHtml(body: string): string {
-  return `<section class="ds-panel" data-mission aria-label="Exécutions"><header><h2>Exécutions</h2></header><div class="body">${body}</div></section>`;
+  return `<section class="ds-panel" data-mission aria-label=UI_LABEL.runs><header><h2>Exécutions</h2></header><div class="body">${body}</div></section>`;
 }
 
 function deniedHtml(): string {
@@ -287,7 +290,7 @@ export async function renderMissionInto(root: HTMLElement, ctx: MissionViewConte
     root.innerHTML = panelHtml(
       dsStateHtml("empty", {
         title: "Connectez-vous pour voir les exécutions",
-        message: "Saisissez votre jeton machine pour charger les exécutions du projet.",
+        message: "Connectez-vous pour charger les exécutions du projet.",
       }),
     );
     return;
@@ -422,8 +425,8 @@ function attentionRuns(runs: MissionRun[], max = MISSION_SUMMARY_MAX): MissionRu
 
 function summaryHtml(projectId: string, body: string): string {
   return (
-    `<section data-mission-summary aria-label="Exécutions">` +
-    dsSectionHeader("Exécutions", { label: "Voir les exécutions", href: `#/projects/${projectId}/mission` }) +
+    `<section data-mission-summary aria-label=UI_LABEL.runs>` +
+    dsSectionHeader(UI_LABEL.runs, { label: "Voir les exécutions", href: `#/projets/${projectId}/executions` }) +
     `${body}</section>`
   );
 }

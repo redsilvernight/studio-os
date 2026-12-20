@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,37 @@ class Settings(BaseSettings):
     transfer_project_quota_bytes: int = 100 * 1024**3
     multipart_abandon_after_days: int = 7
 
+    # Plans and limits (DEC-0401/DEC-0402): the single subscription screen every
+    # `plan_limit_reached` response points at. Relative path = dashboard route.
+    billing_upgrade_url: str = "/settings/subscription"
+    # Stripe (S4-stripe): the key lives in the environment only (never in the
+    # repo or the logs). Unset = billing disabled, the routes answer 503.
+    stripe_secret_key: SecretStr | None = None
+    stripe_price_monthly_id: str = ""
+    stripe_price_annual_id: str = ""
+    # 0 = no trial. Applied to a first Checkout only.
+    stripe_trial_days: int = Field(default=14, ge=0, le=90)
+    stripe_api_base: str = "https://api.stripe.com/v1"
+    # Signing secret of the webhook endpoint (`whsec_...`), environment only.
+    # Unset = the webhook answers 503. Unpaid grace before the free-plan drop.
+    stripe_webhook_secret: SecretStr | None = None
+    stripe_grace_days: int = Field(default=7, ge=0, le=60)
+    # Dashboard origin Stripe sends the customer back to (success/cancel/portal).
+    billing_return_origin: str = "http://localhost:5173"
+    # Studio export / deletion (0051). A deletion request is a grace window: the
+    # studio turns read-only now and `purge_due_studios` deletes it once
+    # `deletion_grace_days` elapsed (the owner may cancel meanwhile).
+    deletion_grace_days: int = Field(default=14, ge=0, le=90)
+    # An export archive row stays readable this long; past it the link is
+    # refused (the object itself is removed with the studio).
+    export_retention_days: int = Field(default=7, ge=1, le=90)
+    # Download links are short-lived on purpose, never above 15 minutes.
+    export_url_ttl_seconds: int = Field(default=900, ge=60, le=900)
+    # Announced backup retention: the purge run removes every backup older than
+    # this from `infra_backup_dir` (newest one always kept), so a purged studio
+    # is gone from backups after it.
+    deletion_backup_retention_days: int = Field(default=30, ge=1, le=365)
+
     # Execution snapshots (DEC-0199): kept this long after capture, then purged.
     execution_snapshot_retention_days: int = Field(default=90, ge=1, le=3650)
 
@@ -38,6 +69,12 @@ class Settings(BaseSettings):
     infra_measure_retention_days: int = Field(default=180, ge=90, le=3650)
     # Directory holding the database backups, when the host has one (optional).
     infra_backup_dir: str | None = None
+
+    # Hourly HTTP counters (operator console C1/C3): request count, 5xx and
+    # latency percentiles, persisted through `infra_measurements`. Numbers
+    # only, never a path or a body. 0 disables persistence.
+    http_measure_enabled: bool = True
+    http_measure_flush_seconds: int = Field(default=300, ge=0, le=86400)
 
     heartbeat_interval_seconds: int = 30
     heartbeat_offline_after_seconds: int = 90
@@ -107,6 +144,39 @@ class Settings(BaseSettings):
     # Minimum delay between two e-mails of the same kind to one User
     # (resend / forgot flooding); extra requests get the same 202, silently.
     account_email_cooldown_seconds: int = Field(default=60, ge=0)
+
+    # Anti-abuse on public self-registration (S5). Sliding-window quotas, in
+    # memory per process: at most `registration_ip_limit` registrations from
+    # one client IP and `registration_domain_limit` for one e-mail domain
+    # within `registration_limit_window_seconds`. 0 disables a scope.
+    # A multi-replica deployment needs a shared store (DEC-0106).
+    registration_ip_limit: int = Field(default=10, ge=0, le=100_000)
+    registration_domain_limit: int = Field(default=50, ge=0, le=100_000)
+    registration_limit_window_seconds: int = Field(default=3600, ge=60, le=86_400)
+    # Comma-separated, lower-case domains; subdomains are covered. Replaces
+    # the built-in list entirely, so an operator can extend or shorten it.
+    registration_disposable_email_domains: str = (
+        "10minutemail.com,guerrillamail.com,mailinator.com,sharklasers.com,"
+        "tempmail.com,throwawaymail.com,trashmail.com,yopmail.com"
+    )
+    # Bot-protection hook. No provider is wired in this build: leaving it off
+    # accepts every request, turning it on fails closed (503) until an
+    # implementation is registered in `registration_guard`.
+    registration_bot_protection_enabled: bool = False
+
+    @field_validator("registration_disposable_email_domains")
+    @classmethod
+    def _normalize_disposable_domains(cls, value: str) -> str:
+        domains: list[str] = []
+        for raw in value.split(","):
+            domain = raw.strip().lower()
+            if not domain:
+                continue
+            if "@" in domain or "/" in domain or " " in domain or "." not in domain:
+                raise ValueError(f"invalid disposable e-mail domain: {raw.strip()!r}")
+            if domain not in domains:
+                domains.append(domain)
+        return ",".join(domains)
 
     # Outgoing e-mail (A4). "disabled": nothing is sent and password recovery
     # is unavailable; "file": each message is written as .eml under

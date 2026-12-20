@@ -14,6 +14,7 @@ from studio_client.projection_source import ProjectionBundle
 class AdaptersCheck:
     checked: int
     failures: tuple[dict[str, str], ...]
+    skipped: tuple[dict[str, str], ...] = ()
 
 
 def check_adapters(
@@ -35,6 +36,7 @@ def check_adapters(
     adapter_ids = [adapter_id] if adapter_id else list_adapters()
     keys = [stable_key] if stable_key else list(bundle.agents)
     failures: list[dict[str, str]] = []
+    skipped: list[dict[str, str]] = []
     checked = 0
     for current_adapter in adapter_ids:
         try:
@@ -46,7 +48,11 @@ def check_adapters(
             checked += 1
             try:
                 result = adapter.translate(bundle.agents[key])
-            except (AdapterError, ValueError, OSError) as exc:
+            except AdapterError as exc:
+                # Incompatible target: `bootstrap sync` never writes it (DEC-0473).
+                skipped.append({"adapter": current_adapter, "key": key, "error": exc.message})
+                continue
+            except (ValueError, OSError) as exc:
                 failures.append({"adapter": current_adapter, "key": key, "error": str(exc)})
                 continue
             for artifact in result.artifacts:
@@ -93,4 +99,4 @@ def check_adapters(
             target = root / relative
             if not target.is_file() or target.read_text(encoding="utf-8") != content:
                 failures.append({"adapter": "skills", "key": "*", "error": f"drifted: {relative}"})
-    return AdaptersCheck(checked=checked, failures=tuple(failures))
+    return AdaptersCheck(checked=checked, failures=tuple(failures), skipped=tuple(skipped))

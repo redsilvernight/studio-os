@@ -246,10 +246,12 @@ async function installAdmission(page: Page, server: AdmissionServer): Promise<vo
 }
 
 async function openAdmission(page: Page, server: AdmissionServer): Promise<void> {
-  await login(page, "#/projects", newCaptured(), { role: "admin" });
+  await login(page, "#/projets", newCaptured(), { role: "admin" });
   await installRoadmap(page);
   await installAdmission(page, server);
-  await go(page, `#/projects/${PROJECT_ID}/roadmap`);
+  await go(page, `#/projets/${PROJECT_ID}/plan`);
+  // Maquette P6 : le panneau « Lancer un lot » s'ouvre depuis l'étape actuelle.
+  await page.getByRole("button", { name: "Lancer les tâches prêtes" }).click();
   await expect(page.locator("[data-admission-panel]")).toBeVisible();
 }
 
@@ -287,7 +289,8 @@ test.describe("Admission batch d'une roadmap", () => {
     await openAdmission(page, server);
 
     await expect(page.locator("[data-admission-preview]")).toBeVisible();
-    // Ordre des tâches = ordre serveur, tel quel.
+    // Ordre des tâches = ordre serveur, tel quel (attendre la fin du dry-run).
+    await expect(page.locator("[data-admission-launchable] li[data-task-id]")).toHaveCount(3);
     expect(await launchableIds(page)).toEqual([T1, T2, T3]);
 
     const excluded = page.locator("[data-admission-excluded] li[data-task-id]");

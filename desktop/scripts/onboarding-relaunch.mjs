@@ -1,6 +1,7 @@
 // P12 proof for the post-completion relaunch path. Reuses only a disposable
 // onboarding profile previously created by onboarding-walkthrough.mjs.
 
+import { isMainPage } from "./app-page.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,7 +22,7 @@ async function attach() {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-      const page = browser.contexts()[0]?.pages().find((candidate) => candidate.url().startsWith(origin));
+      const page = browser.contexts()[0]?.pages().find((candidate) => isMainPage(candidate.url(), origin));
       if (page) return { browser, page };
       await browser.close();
     } catch {

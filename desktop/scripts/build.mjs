@@ -17,7 +17,7 @@
 // 3. freezes the daemon service when --sidecar is given;
 //    and writes its third-party inventory (fails on an undeclared/unreviewed license);
 // 4. compiles the shell with `tauri build --no-bundle` (or `--bundles nsis` with --installer).
-import { writeFileSync } from "node:fs";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ALLOW_INSECURE_ORIGIN_ENV, allowInsecureOrigin, arg, buildChannel, buildDir, dashboardDir, dashboardOut, DEFAULT_API_URL, desktopDir, flag, overlayPath, runOrFail, tauriCli, tauriDir, validateBuildApiUrl, viteCli } from "./lib.mjs";
 import { importPfx, pfxImportFromEnv, requireWindowsSigning, windowsSigningFromEnv } from "./windows-signing.mjs";
@@ -64,6 +64,13 @@ await runOrFail(node, [viteCli(), "build", "--outDir", dashboardOut, "--emptyOut
   cwd: dashboardDir,
   env: { VITE_STUDIO_API_URL: apiUrl },
 });
+
+// R7 — the shell-owned Réglages page (src-tauri/settings-ui/, NOT dashboard/)
+// is served from the dist root next to the Dashboard build.
+for (const asset of ["settings.html", "settings.css", "settings.js"]) {
+  copyFileSync(join(tauriDir, "settings-ui", asset), join(dashboardOut, asset));
+}
+console.log("▶ Shell settings page staged");
 
 if (installer && channel === "dev") {
   console.log("\n▶ Local Dev server resources");

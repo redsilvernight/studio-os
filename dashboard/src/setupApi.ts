@@ -75,8 +75,8 @@ export const ITEM_OUTCOME_TONES: Record<SetupItemOutcome, "success" | "neutral" 
 };
 
 export const SKILLS_UNAVAILABLE_LABELS: Record<SetupUnavailableReason, string> = {
-  not_signed_in: "Ce poste n'est pas connecté à Studi'OS.",
-  credential_rejected: "L'accès de ce poste a été refusé : reconnectez-le.",
+  not_signed_in: "Cet appareil n'est pas connecté à Studi'OS.",
+  credential_rejected: "L'accès de cet appareil a été refusé : reconnectez-le.",
   library_unreachable: "La bibliothèque Studi'OS est injoignable.",
   invalid_skill: "Une skill de la bibliothèque est invalide.",
 };

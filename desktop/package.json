@@ -1,6 +1,6 @@
 {
   "name": "studio-desktop",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Studi'OS Desktop - Tauri 2 shell with the supervised Studio OS daemon.",
   "type": "module",
@@ -28,7 +28,7 @@
     "test:production-gate": "node --test scripts/production-gate.test.mjs",
     "test:release-notes": "node --test scripts/release-notes.test.mjs",
     "test:version": "node --test scripts/version.test.mjs",
-    "test:scripts": "node --test scripts/build-policy.test.mjs scripts/windows-signing.test.mjs scripts/release-artifacts.test.mjs scripts/update-manifest.test.mjs scripts/version.test.mjs scripts/promote-channel.test.mjs scripts/production-gate.test.mjs scripts/stage-dev-server.test.mjs scripts/release-notes.test.mjs",
+    "test:scripts": "node --test scripts/build-policy.test.mjs scripts/app-page.test.mjs scripts/windows-signing.test.mjs scripts/release-artifacts.test.mjs scripts/update-manifest.test.mjs scripts/version.test.mjs scripts/promote-channel.test.mjs scripts/production-gate.test.mjs scripts/stage-dev-server.test.mjs scripts/release-notes.test.mjs scripts/installer-memory.test.mjs",
     "test:e2e": "node scripts/e2e.mjs",
     "test:e2e:shell": "node scripts/e2e-shell.mjs",
     "test:install": "node scripts/install-test.mjs",

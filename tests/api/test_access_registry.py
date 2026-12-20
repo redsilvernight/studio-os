@@ -62,7 +62,7 @@ class Probe:
 
     path: str
     body: dict[str, Any] | None = None
-    expect: Literal["forbidden", "filtered", "role", "slug"] = "forbidden"
+    expect: Literal["forbidden", "filtered", "role", "human", "slug"] = "forbidden"
     headers: dict[str, str] = field(default_factory=dict)
 
 
@@ -100,6 +100,13 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ),
     ("POST", "/api/v1/tasks"): (Probe("/api/v1/tasks", {"project_id": "{pid}", "title": "x"}),),
     ("GET", "/api/v1/tasks/{task_id}"): (Probe("/api/v1/tasks/{task}"),),
+    ("GET", "/api/v1/tasks/{task_id}/links"): (Probe("/api/v1/tasks/{task}/links"),),
+    ("POST", "/api/v1/tasks/{task_id}/links"): (
+        Probe("/api/v1/tasks/{task}/links", {"to_task_id": "{task}"}),
+    ),
+    ("DELETE", "/api/v1/tasks/{task_id}/links/{other_task_id}"): (
+        Probe("/api/v1/tasks/{task}/links/{task}"),
+    ),
     ("GET", "/api/v1/tasks/{task_id}/eligible-machines"): (
         Probe("/api/v1/tasks/{task}/eligible-machines"),
     ),
@@ -173,6 +180,13 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
             expect="role",
         ),
     ),
+    ("POST", "/api/v1/coordination/reply"): (
+        Probe(
+            "/api/v1/coordination/reply",
+            {"in_reply_to": _UNKNOWN, "text": "x"},
+            expect="human",
+        ),
+    ),
     ("GET", "/api/v1/claims"): (
         Probe("/api/v1/claims?project_id={pid}"),
         Probe("/api/v1/claims", expect="filtered"),
@@ -209,6 +223,10 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ("POST", "/api/v1/decisions/{decision_id}/accept"): (
         Probe("/api/v1/decisions/{decision}/accept", {}, expect="role"),
         Probe(f"/api/v1/decisions/{_UNKNOWN}/accept", {}, expect="role"),
+    ),
+    ("POST", "/api/v1/decisions/{decision_id}/refuse"): (
+        Probe("/api/v1/decisions/{decision}/refuse", {}, expect="role"),
+        Probe(f"/api/v1/decisions/{_UNKNOWN}/refuse", {}, expect="role"),
     ),
     ("POST", "/api/v1/decisions/{decision_id}/supersede"): (
         Probe("/api/v1/decisions/{decision}/supersede", {}, expect="role"),
@@ -537,6 +555,9 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ("PATCH", "/api/v1/roadmaps/{roadmap_id}"): (Probe(_RM, {"title": "x"}, headers=_V1),),
     ("POST", "/api/v1/roadmaps/{roadmap_id}/transitions"): (
         Probe(_RM + "/transitions", {"transition": "submit", "expected_version": 1}),
+    ),
+    ("PUT", "/api/v1/roadmaps/{roadmap_id}/assignee"): (
+        Probe(_RM + "/assignee", {"assignee_user_id": None, "expected_version": 1}),
     ),
     ("GET", "/api/v1/roadmaps/{roadmap_id}/export"): (Probe(_RM + "/export"),),
     ("GET", "/api/v1/roadmaps/{roadmap_id}/revisions"): (Probe(_RM + "/revisions"),),
@@ -920,6 +941,10 @@ async def test_outsider_matrix(
             elif probe.expect == "role":
                 ok = response.status_code == 403 and (
                     response.json()["detail"].get("error_code") == "forbidden"
+                )
+            elif probe.expect == "human":
+                ok = response.status_code == 403 and (
+                    response.json()["detail"].get("error_code") == "reply_requires_user_session"
                 )
             else:  # slug
                 if method == "POST" and path.endswith("/apply"):

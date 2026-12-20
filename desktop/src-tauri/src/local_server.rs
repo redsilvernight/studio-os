@@ -10,6 +10,40 @@ const PROJECT: &str = "studio-os-desktop-dev";
 const COMPOSE_FILE: &str = "docker-compose.yml";
 const ENV_FILE: &str = ".env";
 
+/// PostgreSQL only reads `POSTGRES_PASSWORD` when it creates its volume: a kept
+/// volume (earlier install, lost or regenerated `.env`) still expects the old
+/// one. The loopback connection inside the container is trusted, so the role is
+/// realigned on the container's own variable, data untouched and no secret on a
+/// command line.
+const ALIGN_PASSWORD: &str = r#"printf "ALTER ROLE studio WITH PASSWORD '%s';\n" "$POSTGRES_PASSWORD" | psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U studio -d studio"#;
+
+/// Compose steps run, in order, at each start of the Dev stack.
+const START_STEPS: [&[&str]; 5] = [
+    &["up", "-d", "--wait", "postgres"],
+    &["exec", "-T", "postgres", "sh", "-c", ALIGN_PASSWORD],
+    &["up", "-d", "--build", "postgres", "minio", "minio-init"],
+    &[
+        "run",
+        "--rm",
+        "--build",
+        "--no-deps",
+        "api",
+        "alembic",
+        "upgrade",
+        "head",
+    ],
+    &[
+        "up",
+        "-d",
+        "--build",
+        "--wait",
+        "api",
+        "mcp",
+        "dashboard",
+        "caddy",
+    ],
+];
+
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -86,42 +120,9 @@ fn run(resource_dir: PathBuf) -> Result<(), String> {
         .map_err(|error| format!("prepare local server environment: {error}"))?;
     let log_path = state.join("server.log");
 
-    compose_command(
-        &source,
-        &env_file,
-        &log_path,
-        &["up", "-d", "--build", "postgres", "minio", "minio-init"],
-    )?;
-    compose_command(
-        &source,
-        &env_file,
-        &log_path,
-        &[
-            "run",
-            "--rm",
-            "--build",
-            "--no-deps",
-            "api",
-            "alembic",
-            "upgrade",
-            "head",
-        ],
-    )?;
-    compose_command(
-        &source,
-        &env_file,
-        &log_path,
-        &[
-            "up",
-            "-d",
-            "--build",
-            "--wait",
-            "api",
-            "mcp",
-            "dashboard",
-            "caddy",
-        ],
-    )?;
+    for step in START_STEPS {
+        compose_command(&source, &env_file, &log_path, step)?;
+    }
     Ok(())
 }
 
@@ -231,6 +232,24 @@ mod tests {
         assert!(!first.contains('\\'));
         assert!(!first.contains("change-me"));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_kept_postgres_volume_is_realigned_before_the_migration() {
+        let align = START_STEPS
+            .iter()
+            .position(|step| step.contains(&ALIGN_PASSWORD))
+            .unwrap();
+        let migrate = START_STEPS
+            .iter()
+            .position(|step| step.contains(&"alembic"))
+            .unwrap();
+        assert!(align < migrate);
+        // TCP, not the socket: only the final server listens there, never initdb.
+        assert!(ALIGN_PASSWORD.contains("-h 127.0.0.1"));
+        assert!(ALIGN_PASSWORD.contains("\"$POSTGRES_PASSWORD\""));
+        assert!(include_str!("../../dev-server/docker-compose.yml")
+            .contains("pg_isready -h 127.0.0.1 -U studio -d studio"));
     }
 
     #[test]

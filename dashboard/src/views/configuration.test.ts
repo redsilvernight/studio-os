@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 import type { RuntimeRegistration, RuntimeStatus } from "../runtimesApi";
 import type { RuntimeBinding } from "../bindingsApi";
 import type { RuntimeCapabilities, RuntimeTarget } from "../libraryFormat";
+import { resetActorNames, setActorNames } from "../actorNames";
 import {
+  bindingCardHtml,
   bindingScopeLabel,
   bindingScopeDescription,
   bindingTargetHtml,
   capabilitySummary,
   configTabsHtml,
+  createBindingFormHtml,
   createRuntimeFormHtml,
+  profileChoices,
+  runtimeBindingsTableHtml,
   filterBindings,
+  capabilitySentences,
   filterRuntimes,
   initialBindingsState,
   initialRuntimesState,
@@ -70,15 +76,20 @@ const binding = (overrides: Partial<RuntimeBinding> = {}): RuntimeBinding =>
   }) as RuntimeBinding;
 
 describe("configTabsHtml", () => {
-  it("liste les domaines réels (Runtimes / Liaisons / Projet) en français", () => {
+  it("ne répète pas « Moteurs IA » ni « Application », déjà dans la barre de Réglages", () => {
+    const html = configTabsHtml("runtimes");
+    expect(html).not.toContain(">Moteurs IA<");
+    expect(html).not.toContain(">Application<");
+    expect(html).not.toContain('href="#/reglages/application"');
+  });
+
+  it("liste les domaines réels (Moteurs IA / Affectations / Projet) en français", () => {
     const html = configTabsHtml("bindings");
-    expect(html).toContain("#/configuration/runtimes");
-    expect(html).toContain("#/configuration/bindings");
-    expect(html).toContain("#/configuration/project");
-    expect(html).toContain("Runtimes");
-    expect(html).toContain("Liaisons");
+    expect(html).toContain("#/reglages/moteurs/affectations");
+    expect(html).toContain("#/reglages/avance/projet");
+    expect(html).toContain("Affectations");
     expect(html).toContain("Projet");
-    expect(html).toMatch(/class="tab active" href="#\/configuration\/bindings"/);
+    expect(html).toMatch(/class="tab active" href="#\/reglages\/moteurs\/affectations"/);
     expect(html).toContain('aria-current="page"');
   });
 
@@ -102,13 +113,28 @@ describe("runtimeTargetSummary", () => {
   it("affiche un tiret sans ancre", () => {
     expect(runtimeTargetSummary(target({}))).toContain("—");
   });
+
+  it("nomme l'appareil et n'affiche jamais son identifiant (UUID)", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    setActorNames([{ id: machineUuid, display_name: "Atelier" }], null);
+    try {
+      const named = runtimeTargetSummary(target({ machine_id: machineUuid }));
+      expect(named).toContain("Atelier");
+      expect(named).not.toContain(machineUuid);
+    } finally {
+      resetActorNames();
+    }
+    const unknown = runtimeTargetSummary(target({ machine_id: machineUuid }));
+    expect(unknown).toContain("Appareil sans nom");
+    expect(unknown).not.toContain(machineUuid);
+  });
 });
 
 describe("capabilitySummary", () => {
   it("résume les capacités déclarées sans score ni déduction", () => {
     const html = capabilitySummary(caps({ coding: true, context_window: 128000, tools: ["shell"] }));
-    expect(html).toContain("Coding = yes");
-    expect(html).toContain("Context window = 128000");
+    expect(html).toContain("Code = oui");
+    expect(html).toContain("Mémoire (jetons) = 128000");
     expect(html).not.toMatch(/puissance|\/100|score/i);
   });
 
@@ -124,13 +150,13 @@ describe("runtimeHumanTitle", () => {
 
   it("ne fabrique jamais un titre à partir d'un UUID seul", () => {
     const title = runtimeHumanTitle(runtime({ harness_ref: null, provider_ref: null, model_ref: null, machine_id: "m-1" }));
-    expect(title).toBe("Runtime rattaché à une machine");
+    expect(title).toBe("Moteur rattaché à un appareil");
     expect(title).not.toContain("m-1");
   });
 
-  it("signale un runtime sans référence", () => {
+  it("signale un moteur IA sans référence", () => {
     expect(runtimeHumanTitle(runtime({ harness_ref: null, provider_ref: null, model_ref: null, machine_id: null }))).toBe(
-      "Runtime sans référence déclarée",
+      "Moteur sans appareil déclaré",
     );
   });
 });
@@ -218,11 +244,11 @@ describe("filterBindings", () => {
 
 describe("bindingScopeLabel / description", () => {
   it("nomme françaisement les quatre niveaux stockés, session compris", () => {
-    expect(bindingScopeLabel("user")).toContain("Personnel");
-    expect(bindingScopeLabel("project_override")).toContain("Projet");
-    expect(bindingScopeLabel("project_default")).toContain("Projet");
-    expect(bindingScopeLabel("studio_default")).toContain("Studio");
-    expect(bindingScopeLabel("session")).toContain("éphémère");
+    expect(bindingScopeLabel("user")).toContain("Pour moi");
+    expect(bindingScopeLabel("project_override")).toContain("Pour ce projet");
+    expect(bindingScopeLabel("project_default")).toContain("Pour ce projet");
+    expect(bindingScopeLabel("studio_default")).toContain("Pour tout le studio");
+    expect(bindingScopeLabel("session")).toContain("session");
     for (const level of ["user", "project_override", "project_default", "studio_default"] as const) {
       expect(bindingScopeDescription(level)).not.toBe("");
     }
@@ -243,28 +269,45 @@ describe("bindingTargetHtml", () => {
 
   it("retombe sur un libellé honnête si le runtime n'est pas chargé", () => {
     const html = bindingTargetHtml(binding(), new Map());
-    expect(html).toContain("Runtime sans nom");
+    expect(html).toContain("Moteur sans nom");
     expect(html).not.toContain("rt-1");
+  });
+
+  it("carte d'affectation : une phrase, aucun identifiant technique (UUID) affiché", () => {
+    const machineUuid = "9a8b7c6d-1111-4222-8333-444455556666";
+    const anchor = binding({
+      target: target({ runtime_id: null, machine_id: machineUuid, harness_ref: "claude-code", provider_ref: null, model_ref: null }),
+    });
+    const card = bindingCardHtml(anchor, new Map());
+    expect(card).toContain("Pour review-helper, utiliser");
+    expect(card).not.toContain(machineUuid);
   });
 });
 
 describe("runtimesPageHtml (rendu)", () => {
   it("rend une page Configuration française, sans table SQL, avec lien Inspecteur", () => {
     const html = runtimesPageHtml([runtime()]);
-    expect(html).toContain("Configuration");
-    expect(html).toContain("Administration / Configuration");
-    expect(html).toContain("Runtimes enregistrés");
-    expect(html).toContain("configuration qui permet d'exécuter un modèle");
-    expect(html).toContain("#/inspector");
-    expect(html).toContain("#/configuration/runtimes/rt-1");
+    expect(html).toContain('aria-label="Réglages"');
+    expect(html).toContain("Moteurs IA");
+    expect(html).toContain("fait tourner un modèle");
+    expect(html).toContain("#/reglages/avance/inspecteur");
+    expect(html).toContain("#/reglages/moteurs/rt-1");
     expect(html).not.toContain("<table");
     expect(html).not.toMatch(/JSON\.stringify|puissance/i);
   });
 
   it("distingue empty / aucun résultat", () => {
-    expect(runtimesPageHtml([])).toContain("Aucun runtime enregistré");
+    expect(runtimesPageHtml([])).toContain("Aucun moteur IA pour l'instant");
     const filtered = runtimesPageHtml([runtime()]);
-    expect(filtered).not.toContain("Aucun runtime ne correspond");
+    expect(filtered).not.toContain("Aucun moteur IA ne correspond");
+  });
+
+  it("liste vide : aucun filtre ; bouton principal d'ajout en en-tête (fiche 55)", () => {
+    const empty = runtimesPageHtml([]);
+    expect(empty).not.toContain("settings-toolbar");
+    expect(empty).not.toContain("settings-runtimes-search");
+    expect(empty).toMatch(/<button class="ds-btn ds-btn--primary" type="button" id="settings-runtimes-add">Ajouter un moteur<\/button>/);
+    expect(runtimesPageHtml([runtime()])).toContain("settings-runtimes-search");
   });
 
   it("ne fuite aucun secret et n'expose pas de style/handler inline (CSP)", () => {
@@ -274,13 +317,49 @@ describe("runtimesPageHtml (rendu)", () => {
   });
 });
 
+describe("affectation sans saisie d'identifiant (fiche 56)", () => {
+  it("propose les profils de la Library dans une liste, la saisie libre reste en Expert", () => {
+    const profiles = profileChoices([
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "agent_definition", stable_key: "worker" },
+      { kind: "model_profile", stable_key: "rapide" },
+      { kind: "rule", stable_key: "style" },
+    ] as never);
+    expect(profiles).toEqual([
+      { kind: "model_profile", stableKey: "rapide" },
+      { kind: "agent_definition", stableKey: "worker" },
+    ]);
+    const html = createBindingFormHtml([], profiles, null);
+    expect(html).toContain('<select name="target_stable_key">');
+    expect(html).not.toContain('<input name="target_stable_key"');
+    expect(html.match(/<option value="(rapide|worker)"/g)).toEqual(['<option value="rapide"', '<option value="worker"']);
+    const expert = html.slice(html.indexOf("Expert : ancres directes"));
+    expect(expert).toContain('name="target_stable_key_other"');
+  });
+
+  it("le détail d'un moteur nomme le profil sans « Clé logique » ni code brut", () => {
+    const html = runtimeBindingsTableHtml([binding({ target_stable_key: "worker" })]);
+    expect(html).not.toContain("Clé logique");
+    expect(html).not.toContain('<code class="mono">worker</code>');
+    expect(html).toContain("<td>worker</td>");
+  });
+});
+
 describe("runtimeDetailHtml", () => {
+  it("présente les capacités en phrases, clé = valeur seulement en technique (fiche 55)", () => {
+    const html = runtimeDetailHtml(runtime({ capabilities: caps({ coding: true }) }), [], null);
+    const [human, technical] = html.split("Informations techniques");
+    expect(human).toContain("Peut écrire du code");
+    expect(human).not.toContain(" = ");
+    expect(technical).toContain("Code = oui");
+  });
+
   it("hiérarchise les informations humaines, technique replié, liens réels", () => {
     const html = runtimeDetailHtml(runtime({ machine_id: "m-1", runtime_metadata: { region: "eu" } }), [], null);
-    expect(html).toContain("Configuration du runtime");
+    expect(html).toContain("Réglages du moteur IA");
     expect(html).toContain("Informations techniques");
-    expect(html).toContain('href="#/machines"');
-    expect(html).toContain('href="#/inspector"');
+    expect(html).toContain('href="#/reglages/appareils"');
+    expect(html).toContain('href="#/reglages/avance/inspecteur"');
     expect(html).toContain("Capacités déclarées");
     expect(html).toContain("<details");
   });
@@ -296,16 +375,16 @@ describe("runtimeDetailHtml", () => {
     expect(html).toContain("region");
   });
 
-  it("dégrade partiellement : le runtime reste consultable si les bindings échouent", () => {
+  it("dégrade partiellement : le moteur reste consultable si les bindings échouent", () => {
     const html = runtimeDetailHtml(runtime(), null, "HTTP 503 · indisponible");
-    expect(html).toContain("Configuration du runtime");
-    expect(html).toContain("Liaisons indisponibles");
-    expect(html).toContain("le runtime reste consultable");
+    expect(html).toContain("Réglages du moteur IA");
+    expect(html).toContain("Affectations indisponibles");
+    expect(html).toContain("le moteur reste consultable");
   });
 
-  it("liste les bindings qui visent ce runtime avec leur niveau", () => {
+  it("liste les bindings qui visent ce moteur IA avec leur niveau", () => {
     const html = runtimeDetailHtml(runtime(), [binding()], null);
-    expect(html).toContain("Personnel (privé)");
+    expect(html).toContain("Pour moi");
     expect(html).toContain("review-helper");
   });
 });
@@ -313,8 +392,8 @@ describe("runtimeDetailHtml", () => {
 describe("createRuntimeFormHtml", () => {
   it("décrit la création réelle mais garde les refs ouvertes", () => {
     const html = createRuntimeFormHtml();
-    expect(html).toContain("Déclarer un runtime");
-    expect(html).toContain("chaînes ouvertes");
+    expect(html).toContain("Ajouter un moteur");
+    expect(html).toContain("Aucun mot de passe ni clé");
     expect(html).toContain("Un envoi répété ne crée pas de doublon.");
     expect(html).not.toContain("POST /runtimes");
     expect(html).not.toMatch(/anthropic|openai|ollama|gemini|mistral|gpt-4/i);
@@ -322,40 +401,41 @@ describe("createRuntimeFormHtml", () => {
 });
 
 describe("runtimeVocabularyHtml", () => {
-  it("explique Poste / Agent / Runtime / Définition d'agent / Liaison sans identifiant interne", () => {
+  it("explique Appareil / Agent / Moteur IA / Profil d agent / Affectation sans identifiant interne", () => {
     const html = runtimeVocabularyHtml(false);
     expect(html).toContain("Comment ça s'articule");
-    for (const term of ["Poste", "Agent", "Runtime", "Définition d'agent", "Liaison"]) expect(html).toContain(`<dt>${term}</dt>`);
-    expect(html).toContain('href="#/library/');
+    for (const term of ["Appareil", "Agent", "Moteur IA", "Profil d'agent", "Affectation"]) expect(html).toContain(`<dt>${term}</dt>`);
+    expect(html).toContain('href="#/connaissances/savoir-faire/');
     expect(html).not.toMatch(/_ref|_id|uuid/);
     expect(html).not.toContain(" open");
   });
 
-  it("s'ouvre sur la page Runtimes quand aucun runtime n'existe", () => {
+  it("s'ouvre sur la page Moteurs IA quand aucun runtime n'existe", () => {
     expect(runtimesPageHtml([])).toMatch(/<details class="settings-howto" open>/);
     expect(runtimesPageHtml([runtime()])).toMatch(/<details class="settings-howto">/);
   });
 });
 
 describe("libellés guidés", () => {
-  it("remplace provider/model/harness par Fournisseur / Modèle / Outil (harness)", () => {
+  it("remplace provider/model/harness par Fournisseur / Modèle / Outil", () => {
     const page = runtimesPageHtml([runtime()]);
     expect(page).toContain("Fournisseur");
-    expect(page).toContain("Outil (harness)");
+    expect(page).toContain("Outil");
     expect(page).not.toMatch(/>(Provider|Model|Harness)\b/);
     const detail = runtimeDetailHtml(runtime(), [], null);
     expect(detail).toContain("<dt>Fournisseur</dt>");
     expect(detail).toContain("<dt>Modèle</dt>");
-    expect(detail).toContain("<dt>Outil (harness)</dt>");
+    expect(detail).toContain("<dt>Outil IA</dt>");
     expect(runtimeTargetSummary(target({ provider_ref: "p", model_ref: "m" }))).toContain("Fournisseur");
   });
 
-  it("propose un choix de poste au lieu d'un uuid libre à la création", () => {
+  it("propose un choix de appareil au lieu d'un uuid libre à la création", () => {
     const html = createRuntimeFormHtml([{ id: "m-1", label: "Atelier" }]);
     expect(html).toContain('<select name="machine_id"');
-    expect(html).toContain("Aucun poste (cible distante)");
+    expect(html).toContain("Aucun appareil précis");
     expect(html).toContain("Atelier");
-    expect(html).toContain('list="settings-harness-create"');
+    expect(html).toContain('<select name="harness_ref"');
+    expect(html).toContain("1 sur 3");
     expect(html).not.toContain("uuid");
   });
 });
@@ -380,30 +460,40 @@ describe("updateRuntimeFormHtml", () => {
 describe("runtimeDetailHtml — origine du choix", () => {
   it("renvoie vers l'Inspecteur pour l'origine du choix effectif et garde le tableau des liaisons", () => {
     const html = runtimeDetailHtml(runtime(), [binding()], null);
-    expect(html).toContain("Origine du choix effectif : voir l'<a href=\"#/inspector\">Inspecteur</a>");
+    expect(html).toContain("Origine du choix effectif : voir l'<a href=\"#/reglages/avance/inspecteur\">Inspecteur</a>");
     expect(html).toContain("<table");
   });
 });
 
 describe("runtimeOptionLabel", () => {
-  it("affiche le titre et le poste", () => {
+  it("affiche le titre et l'appareil", () => {
     expect(runtimeOptionLabel(runtime({ machine_id: "m-1" }), new Map([["m-1", "Atelier"]]))).toBe(
-      "harness-a · provider-a · model-a — poste Atelier",
+      "harness-a · provider-a · model-a — appareil Atelier",
     );
-    expect(runtimeOptionLabel(runtime())).toBe("harness-a · provider-a · model-a — sans poste (cible distante)");
+    expect(runtimeOptionLabel(runtime())).toBe("harness-a · provider-a · model-a — sans appareil précis");
   });
 });
 
 describe("capabilityGapsNoticeHtml", () => {
   it("liste les écarts de façon indicative, sans bloquer", () => {
     const html = capabilityGapsNoticeHtml([{ key: "coding", label: "Code", required: "requis", declared: "non déclaré" }]);
-    expect(html).toContain("Écarts déclarés");
-    expect(html).toContain("le serveur tranche, voir l'<a href=\"#/inspector\">Inspecteur</a>");
+    expect(html).toContain("Ce moteur ne couvre pas tout");
+    expect(html).toContain("le serveur tranche, voir l'<a href=\"#/reglages/avance/inspecteur\">Inspecteur</a>");
     expect(html).toContain("exigé requis, déclaré non déclaré");
     expect(html).not.toContain("role=\"alert\"");
   });
 
   it("dit qu'aucun écart n'est déclaré", () => {
-    expect(capabilityGapsNoticeHtml([])).toContain("Aucun écart déclaré");
+    expect(capabilityGapsNoticeHtml([])).toContain("Ce moteur couvre ce que demande ce profil");
+  });
+});
+describe("capabilitySentences", () => {
+  it("écrit les capacités en phrases, sans clé=valeur", () => {
+    const html = capabilitySentences({ reasoning: "high", coding: true, local: true, context_window: 200000 } as never);
+    expect(html).toContain("Raisonnement élevé");
+    expect(html).toContain("Peut écrire du code");
+    expect(html).toContain("Fonctionne en local");
+    expect(html).toContain("Grande mémoire");
+    expect(html).not.toContain(" = ");
   });
 });

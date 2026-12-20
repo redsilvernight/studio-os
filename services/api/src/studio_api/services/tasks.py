@@ -6,21 +6,29 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventCreate, EventType
-from studio_contracts.tasks import TaskCreate, TaskUpdate
+from studio_contracts.tasks import TaskCreate, TaskRoadmapRef, TaskUpdate
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
+from studio_api.db.models.roadmap import (
+    RoadmapModel,
+    RoadmapStepModel,
+    RoadmapStepTaskLinkModel,
+)
 from studio_api.db.models.task import TaskModel
 from studio_api.services import events as events_service
 from studio_api.services.authz import (
     Principal,
     ensure_can_write,
     ensure_machine_owned,
+    ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_project_in_studio,
     owns_agent,
+    project_in_active_studio,
     project_visibility_clause,
 )
 
@@ -39,6 +47,9 @@ async def list_tasks(
     offset: int = 0,
     statuses: Sequence[str] | None = None,
     mine: bool = False,
+    roadmap_id: uuid.UUID | None = None,
+    linked: bool | None = None,
+    claimed: bool | None = None,
 ) -> list[TaskModel]:
     # Without ORDER BY, Postgres returns physical order: rows rewritten by an
     # update (claims → in_progress) drift past the first page, and offset
@@ -52,6 +63,9 @@ async def list_tasks(
     if project_id is not None:
         ensure_project_access(principal, project_id)
         stmt = stmt.where(TaskModel.project_id == project_id)
+        visible = project_visibility_clause(principal, TaskModel.project_id)
+        if visible is not None:
+            stmt = stmt.where(visible)
     elif (visible := project_visibility_clause(principal, TaskModel.project_id)) is not None:
         stmt = stmt.where(visible)
     if statuses:
@@ -59,8 +73,49 @@ async def list_tasks(
     if mine:
         owned = select(MachineModel.id).where(MachineModel.owner_user_id == principal.user.id)
         stmt = stmt.where(TaskModel.claimed_by_machine_id.in_(owned))
+    if claimed is not None:
+        stmt = stmt.where(
+            TaskModel.claimed_by_machine_id.is_not(None)
+            if claimed
+            else TaskModel.claimed_by_machine_id.is_(None)
+        )
+    if roadmap_id is not None or linked is not None:
+        link = (
+            select(RoadmapStepTaskLinkModel.id)
+            .join(RoadmapStepModel, RoadmapStepModel.id == RoadmapStepTaskLinkModel.step_id)
+            .where(RoadmapStepTaskLinkModel.task_id == TaskModel.id)
+        )
+        if roadmap_id is not None:
+            link = link.where(RoadmapStepModel.roadmap_id == roadmap_id)
+        stmt = stmt.where(exists(link) if linked is not False else ~exists(link))
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+async def roadmap_refs(
+    session: AsyncSession, task_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[TaskRoadmapRef]]:
+    """Roadmap steps each task is linked to, by join on the step links."""
+    if not task_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            RoadmapStepTaskLinkModel.task_id,
+            RoadmapStepModel.roadmap_id,
+            RoadmapStepModel.key,
+            RoadmapModel.status,
+        )
+        .join(RoadmapStepModel, RoadmapStepModel.id == RoadmapStepTaskLinkModel.step_id)
+        .join(RoadmapModel, RoadmapModel.id == RoadmapStepModel.roadmap_id)
+        .where(RoadmapStepTaskLinkModel.task_id.in_(task_ids))
+        .order_by(RoadmapModel.created_at, RoadmapStepModel.key)
+    )
+    refs: dict[uuid.UUID, list[TaskRoadmapRef]] = {}
+    for task_id, rid, step_key, rstatus in rows:
+        refs.setdefault(task_id, []).append(
+            TaskRoadmapRef(roadmap_id=rid, step_key=step_key, roadmap_status=rstatus)
+        )
+    return refs
 
 
 async def get_task(session: AsyncSession, task_id: uuid.UUID) -> TaskModel | None:
@@ -73,10 +128,13 @@ async def read_task(
     session: AsyncSession, principal: Principal, task_id: uuid.UUID
 ) -> TaskModel | None:
     """`get_task` for a read surface: a task of an inaccessible project
-    answers the project 403 (DEC-0103 §8)."""
+    answers the project 403 (DEC-0103 §8), and a task of another studio's
+    project answers like an unknown task."""
     task = await session.get(TaskModel, task_id)
     if task is not None:
-        ensure_project_access(principal, task.project_id)
+        await ensure_project_in_studio(session, principal, task.project_id)
+        if not await project_in_active_studio(session, principal, task.project_id):
+            return None
     return task
 
 
@@ -99,7 +157,7 @@ async def event_actor(
     return "user", principal.user.id
 
 
-async def _commit_with_event(
+async def commit_with_event(
     session: AsyncSession,
     principal: Principal,
     task: TaskModel,
@@ -127,7 +185,7 @@ async def _commit_with_event(
     await session.commit()
     await session.refresh(task)
     await session.refresh(event)
-    events_service.publish_event(event)
+    await events_service.publish_event(session, event)
     return task
 
 
@@ -136,6 +194,8 @@ async def add_task(session: AsyncSession, principal: Principal, task_in: TaskCre
     flushes so its id exists, leaving the transaction to the caller — used by
     units of work (Roadmap hydration) that must create several Tasks atomically."""
     authorize_create(principal, task_in.project_id)
+    await ensure_optional_project_in_studio(session, principal, task_in.project_id, "write")
+    await ensure_project_in_studio(session, principal, task_in.project_id, "write")
     task = TaskModel(
         project_id=task_in.project_id, title=task_in.title, description=task_in.description
     )
@@ -149,7 +209,7 @@ async def create_task(
 ) -> TaskModel:
     task = await add_task(session, principal, task_in)
     await session.refresh(task)
-    return await _commit_with_event(
+    return await commit_with_event(
         session, principal, task, EventType.TASK_CREATED, {"transition": "created"}
     )
 
@@ -161,7 +221,7 @@ async def update_task(
     task_in: TaskUpdate,
     expected_version: int,
 ) -> TaskModel:
-    ensure_project_access(principal, task.project_id, "write")
+    await ensure_project_in_studio(session, principal, task.project_id, "write")
     ensure_can_write(principal, "task")
     await session.refresh(task, with_for_update=True)
     if task.version != expected_version:
@@ -170,6 +230,11 @@ async def update_task(
             detail={"error_code": "version_conflict", "server_version": task.version},
         )
     previous_status = task.status
+    if task_in.reason is not None and task_in.status is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error_code": "reason_requires_status"},
+        )
     if task_in.title is not None:
         task.title = task_in.title
     if task_in.description is not None:
@@ -184,6 +249,7 @@ async def update_task(
                 },
             )
         task.status = task_in.status.value
+        task.status_reason = task_in.reason
         if task.status == "abandoned":
             task.claimed_by_machine_id = None
             task.claimed_by_agent_id = None
@@ -191,7 +257,7 @@ async def update_task(
     event_type = EventType.TASK_UPDATED
     if task.status != previous_status:
         event_type = _STATUS_EVENT_TYPES.get(task.status, EventType.TASK_UPDATED)
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -224,6 +290,8 @@ async def claim_task(
     completed task with the same holder is a real (re)claim
     (version bump + `task.started`)."""
     authorize_claim(principal, task)
+    await ensure_optional_project_in_studio(session, principal, task.project_id, "write")
+    await ensure_project_in_studio(session, principal, task.project_id, "write")
     await session.refresh(task, with_for_update=True)
     if task.claimed_by_machine_id is not None and (
         task.claimed_by_machine_id != machine_id or task.claimed_by_agent_id != agent_id
@@ -239,8 +307,9 @@ async def claim_task(
     task.claimed_by_machine_id = machine_id
     task.claimed_by_agent_id = agent_id
     task.status = "in_progress"
+    task.status_reason = None
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,
@@ -259,7 +328,7 @@ async def release_task(
     """`expected_version` is optional: when given, a stale version is rejected
     with `version_conflict` (like `update_task`) instead of releasing a claim
     taken since the caller's read."""
-    ensure_project_access(principal, task.project_id, "write")
+    await ensure_project_in_studio(session, principal, task.project_id, "write")
     ensure_machine_owned(principal, task.claimed_by_machine_id, "task", "release")
     await session.refresh(task, with_for_update=True)
     ensure_machine_owned(principal, task.claimed_by_machine_id, "task", "release")
@@ -272,7 +341,7 @@ async def release_task(
     task.claimed_by_machine_id = None
     task.claimed_by_agent_id = None
     task.version += 1
-    return await _commit_with_event(
+    return await commit_with_event(
         session,
         principal,
         task,

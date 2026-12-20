@@ -53,6 +53,19 @@ export function listLibraryResources(client: StudioClient, query: LibraryListQue
   return unwrap(client.GET("/api/v1/library", { params: { query: params } }));
 }
 
+/** Toutes les pages de `listLibraryResources` (pages de 100). */
+export async function listAllLibraryResources(
+  client: StudioClient,
+  query: Omit<LibraryListQuery, "limit" | "offset"> = {},
+): Promise<LibraryResource[]> {
+  const all: LibraryResource[] = [];
+  for (;;) {
+    const page = await listLibraryResources(client, { ...query, limit: 100, offset: all.length });
+    all.push(...page);
+    if (page.length < 100) return all;
+  }
+}
+
 export function getLibraryResource(client: StudioClient, resourceId: string): Promise<LibraryResource> {
   return unwrap(client.GET("/api/v1/library/{resource_id}", { params: { path: { resource_id: resourceId } } }));
 }

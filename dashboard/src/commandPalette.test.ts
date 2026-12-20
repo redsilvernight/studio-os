@@ -9,21 +9,34 @@ import {
   paletteListHtml,
   resetPaletteForTests,
 } from "./commandPalette";
+import { commandEntries, searchEntries } from "./paletteCommands";
 import { parseRoute } from "./router";
 import { shellHtml } from "./shell";
 
-describe("paletteEntries (P03-shell)", () => {
+describe("paletteEntries (R2-coque)", () => {
   it("lists exactly the sidebar destinations, daily first", () => {
     const entries = paletteEntries(parseRoute("#/"));
-    expect(entries.slice(0, 5).map((e) => e.label)).toEqual(["Accueil", "Projets", "Travail", "À valider", "Agents"]);
-    expect(entries.some((e) => e.label === "Configuration" && e.group === "Administration")).toBe(true);
-    expect(entries.some((e) => e.label === "Vue d'ensemble" && e.group === "Administration")).toBe(true);
-    expect(entries.some((e) => e.label === "Espaces de travail" && e.group === "Administration")).toBe(true);
-    expect(entries.some((e) => e.label === "Inspecteur" && e.group === "Outils experts")).toBe(true);
+    expect(entries.slice(0, 7).map((e) => e.label)).toEqual([
+      "Aujourd'hui",
+      "Projets",
+      "Tâches",
+      "À valider",
+      "Équipe IA",
+      "Connaissances",
+      "Fichiers",
+    ]);
+    expect(entries.some((e) => e.label === "Réglages" && e.group === "Studio")).toBe(true);
+    expect(entries.some((e) => e.label === "Abonnement" && e.group === "Studio")).toBe(true);
+    expect(entries.some((e) => e.label === "Aide" && e.group === "Studio")).toBe(true);
     expect(new Set(entries.map((e) => e.href)).size).toBe(entries.length);
   });
 
-  it("adds no extra entry on desktop: Espaces is always visible", () => {
+  it("hides Abonnement for non-owners", () => {
+    expect(paletteEntries(parseRoute("#/"), false, "viewer").some((e) => e.label === "Abonnement")).toBe(false);
+    expect(paletteEntries(parseRoute("#/"), false, "owner").some((e) => e.label === "Abonnement")).toBe(true);
+  });
+
+  it("adds no extra entry on desktop", () => {
     expect(paletteEntries(parseRoute("#/"), true).length).toBe(paletteEntries(parseRoute("#/")).length);
   });
 });
@@ -37,14 +50,14 @@ describe("filterPalette", () => {
 
   it("ignores accents and case", () => {
     expect(filterPalette(entries, "a VALIDER").map((e) => e.label)).toEqual(["À valider"]);
-    expect(filterPalette(entries, "parametres")).toEqual([]);
-    expect(filterPalette(entries, "configuration").map((e) => e.label)).toEqual(["Configuration"]);
+    expect(filterPalette(entries, "equipe").map((e) => e.label)).toEqual(["Équipe IA"]);
+    expect(filterPalette(entries, "abonnement").map((e) => e.label)).toEqual(["Abonnement"]);
   });
 
   it("requires every word and ranks label prefixes first", () => {
-    const hits = filterPalette(entries, "admin");
+    const hits = filterPalette(entries, "studio");
     expect(hits.length).toBeGreaterThan(1);
-    expect(hits.every((e) => e.group === "Administration")).toBe(true);
+    expect(hits.every((e) => e.group === "Studio")).toBe(true);
     expect(filterPalette(entries, "agents zzz")).toEqual([]);
     const pro = filterPalette(entries, "pro");
     expect(pro[0]?.label).toBe("Projets");
@@ -59,7 +72,7 @@ describe("paletteListHtml", () => {
   });
 
   it("says when nothing matches", () => {
-    expect(paletteListHtml([], 0)).toContain("Aucune page ne correspond.");
+    expect(paletteListHtml([], 0)).toContain("Aucun résultat.");
   });
 });
 
@@ -93,7 +106,7 @@ describe("mountPalette", () => {
     input.dispatchEvent(new Event("input"));
     expect(document.querySelectorAll("#app-palette-list [role=option]")).toHaveLength(1);
     key(input, { key: "Enter" });
-    expect(location.hash).toBe("#/decisions");
+    expect(location.hash).toBe("#/a-valider");
     expect(isPaletteOpen()).toBe(false);
   });
 
@@ -103,5 +116,26 @@ describe("mountPalette", () => {
     key(document.getElementById("app-palette-input") as HTMLElement, { key: "Escape" });
     expect(isPaletteOpen()).toBe(false);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("commandes (R2-recherche)", () => {
+  const ctx = { authed: true, role: "owner" as const, theme: () => {}, open: () => {}, studios: [], activeStudioId: null, chooseStudio: () => {} };
+
+  it("offers the R0 actions, and none that write for a viewer", () => {
+    const labels = commandEntries(ctx).map((e) => e.label);
+    for (const label of ["Créer un projet", "Créer une tâche", "Confier une tâche à un agent", "Valider un travail", "Envoyer un fichier", "Changer de compte (se déconnecter)"]) {
+      expect(labels).toContain(label);
+    }
+    expect(commandEntries({ ...ctx, role: "viewer" }).some((e) => e.label === "Créer une tâche")).toBe(false);
+    const member = commandEntries({ ...ctx, role: "member" }).map((e) => e.label);
+    expect(member).toContain("Créer une tâche");
+    expect(member).not.toContain("Créer un projet");
+  });
+
+  it("finds by name only once something is typed, and never offers to delegate a closed task", () => {
+    const found = searchEntries([], [{ id: "a", title: "Héros", status: "ready" }, { id: "b", title: "Vieux héros", status: "completed" }], "owner", () => {});
+    expect(filterPalette(found, "")).toEqual([]);
+    expect(filterPalette(found, "heros").map((e) => e.label)).toEqual(["Héros", "Confier à un agent : Héros", "Vieux héros"]);
   });
 });

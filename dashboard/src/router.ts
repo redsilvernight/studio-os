@@ -1,5 +1,6 @@
 /** Hash routes (DOM-free so they stay unit-testable). */
 import { isLibraryKindSlug, type LibraryKindSlug } from "./libraryFormat";
+import { legacyHash } from "./routeAliases";
 import type { ProjectTab } from "./views/projectDetail";
 
 type ProjectConfigTab = "resources" | "locks" | "overrides";
@@ -14,7 +15,11 @@ export type Route =
   | { name: "agent"; id: string }
   | { name: "machines" }
   | { name: "accounts" }
+  | { name: "account" }
+  | { name: "usage" }
+  | { name: "privacy" }
   | { name: "admin" }
+  | { name: "adminMeasures" }
   | { name: "decisions" }
   | { name: "transfers" }
   | { name: "vault" }
@@ -22,13 +27,20 @@ export type Route =
   | { name: "vaultAtlas" }
   | { name: "library"; kind: LibraryKindSlug | null }
   | { name: "libraryDetail"; kind: LibraryKindSlug; id: string }
-  | { name: "configRuntimes" }
+  | { name: "configRuntimes"; create?: boolean }
   | { name: "configRuntime"; id: string }
   | { name: "configBindings" }
   | { name: "configProject"; tab: ProjectConfigTab }
   | { name: "configApplication" }
   | { name: "configIntegrations"; workspaceId?: string }
   | { name: "workspaces" }
+  | { name: "subscription" }
+  | { name: "help" }
+  | { name: "studios"; create?: boolean }
+  | { name: "studioInvitations" }
+  | { name: "invitationAccept"; token: string | null }
+  | { name: "studioSuspended"; id: string }
+  | { name: "studioData"; id: string }
   | { name: "onboarding" }
   | { name: "inspector"; stableKey: string | null }
   | { name: "designSystem" }
@@ -48,7 +60,7 @@ function notFound(hash: string): Route {
 }
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter((p) => p !== "");
+  const parts = legacyHash(hash).replace(/\?.*$/, "").replace(/^#\/?/, "").split("/").filter((p) => p !== "");
   if (parts.length === 0) return { name: "dashboard" };
   if (parts[0] === "projects" && parts.length === 1) return { name: "projects" };
   if (parts[0] === "projects" && parts[1] !== undefined) {
@@ -77,6 +89,10 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "agents") return notFound(hash);
   if (parts[0] === "machines" && parts.length === 1) return { name: "machines" };
   if (parts[0] === "accounts" && parts.length === 1) return { name: "accounts" };
+  if (parts[0] === "account" && parts.length === 1) return { name: "account" };
+  if (parts[0] === "usage" && parts.length === 1) return { name: "usage" };
+  if (parts[0] === "privacy" && parts.length === 1) return { name: "privacy" };
+  if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 2 && parts[1] === "mesures") return { name: "adminMeasures" };
   if ((parts[0] === "administration" || parts[0] === "admin") && parts.length === 1) return { name: "admin" };
   if (parts[0] === "decisions" && parts.length === 1) return { name: "decisions" };
   if (parts[0] === "transfers" && parts.length === 1) return { name: "transfers" };
@@ -100,6 +116,9 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "configuration") {
     if (parts.length === 1) return { name: "configRuntimes" };
     if (parts[1] === "runtimes" && parts.length === 2) return { name: "configRuntimes" };
+    if (parts[1] === "runtimes" && parts.length === 3 && parts[2] === "nouveau") {
+      return { name: "configRuntimes", create: true };
+    }
     if (parts[1] === "runtimes" && parts.length === 3 && parts[2] !== undefined) {
       return { name: "configRuntime", id: decode(parts[2]) };
     }
@@ -124,6 +143,25 @@ export function parseRoute(hash: string): Route {
     return notFound(hash);
   }
   if (parts[0] === "workspaces" && parts.length === 1) return { name: "workspaces" };
+  if (parts[0] === "abonnement" && parts.length === 1) return { name: "subscription" };
+  if (parts[0] === "aide" && parts.length === 1) return { name: "help" };
+  if (parts[0] === "studios") {
+    if (parts.length === 1) return { name: "studios" };
+    if (parts.length === 2 && parts[1] === "create") return { name: "studios", create: true };
+    if (parts.length === 2 && parts[1] === "invitations") return { name: "studioInvitations" };
+    if (parts.length === 3 && parts[1] !== undefined && parts[2] === "suspended") {
+      return { name: "studioSuspended", id: decode(parts[1]) };
+    }
+    if (parts.length === 3 && parts[1] !== undefined && parts[2] === "data") {
+      return { name: "studioData", id: decode(parts[1]) };
+    }
+    return notFound(hash);
+  }
+  if (parts[0] === "invitations" && parts[1] === "accept" && parts.length <= 3) {
+    // Le lien d'acceptation ne porte que le jeton : tout le reste (studio,
+    // invitant, rôle) est lu via POST /invitations/preview.
+    return { name: "invitationAccept", token: parts[2] === undefined ? null : decode(parts[2]) };
+  }
   if (parts[0] === "bienvenue" && parts.length === 1) return { name: "onboarding" };
   // L'ancien onglet Graph est fusionné dans le Vault : `#/graphs/*` mène à l'atlas.
   if (parts[0] === "graphs") return { name: "vaultAtlas" };

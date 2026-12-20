@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
+from studio_api.db.models.studio import INTERNAL_STUDIO_ID, StudioRole
 from studio_api.db.models.user import UserModel
 from studio_api.db.models.work_session import WorkSessionModel
 from studio_api.services import sessions as sessions_service
@@ -36,6 +37,8 @@ async def _principal(
         machine=machine_model,
         user=user,
         role=Role(user.role),
+        studio_id=INTERNAL_STUDIO_ID,
+        studio_role=StudioRole.MEMBER,
         project_scope=frozenset({project.id}),
     )
 
@@ -243,7 +246,10 @@ async def test_model_change_closes_the_previous_identity_session(
     principal = await _principal(db_session, machine, project)
     task_id = await _task_id(client, auth_headers, project)
     other_agent = AgentModel(
-        machine_id=machine_model.id, display_name="other-model", agent_kind="model"
+        studio_id=INTERNAL_STUDIO_ID,
+        machine_id=machine_model.id,
+        display_name="other-model",
+        agent_kind="model",
     )
     db_session.add(other_agent)
     await db_session.commit()

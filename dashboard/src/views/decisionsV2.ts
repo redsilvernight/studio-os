@@ -3,31 +3,46 @@
  * (boîte de réception « À valider ») et l'historique des décisions durables.
  *
  * Deux onglets distincts :
- *   - "À valider" : boîte de réception de la file d'attente agrégée
+ *   - "À traiter" : boîte de réception de la file d'attente agrégée
  *     (ai_work_review, decision_proposal, roadmap_proposal, resource_conflict,
  *     build_failure, pr_ready). Les six types partagent UNE structure de carte :
- *     libellé humain, point de couleur, une ligne de contexte, un impact. Un
- *     objet n'apparaît qu'une fois (proposition + révisions d'un même plan
- *     regroupées sur une carte « Révision N du plan »), au plus deux actions par
- *     carte, et rien de technique visible par défaut (C2) : type brut, commit,
- *     branches et identifiants restent dans « Détails techniques » repliés.
- *     Filtres Tous / À décider / Signaux, tri requested_at décroissant.
- *   - "Décisions" : liste des décisions enregistrées (proposed/accepted/
- *     superseded) avec création en modale (POST /decisions + Idempotency-Key).
+ *     libellé humain, point de couleur, une ligne de contexte, une phrase
+ *     d'effet courte. Un objet n'apparaît qu'une fois (proposition +
+ *     révisions d'un même plan regroupées sur une carte « Révision N du plan »),
+ *     au plus deux actions par carte, et rien de technique visible par défaut
+ *     (C2) : type brut, commit, branches et identifiants restent dans
+ *     « Détails techniques » repliés. Filtres Tous / À décider / À surveiller,
+ *     tri requested_at décroissant. Le héros promeut l'objet à décider le plus
+ *     récent, quel que soit son type.
+ *   - "Historique des décisions" : liste des décisions enregistrées
+ *     (proposed/accepted/superseded/refused) avec création en modale (POST /decisions
+ *     + Idempotency-Key). La création ne demande aucun identifiant : projet et
+ *     tâche se choisissent dans des sélecteurs avec recherche, le proposant
+ *     est l'utilisateur courant.
  *
- * Liens vers Agents (#/agents/<id>), Tâches (#/tasks/<id>), Projets
- * (#/projects/<id>) et Roadmap quand les IDs sont fiables. Aucun bouton
+ * Refus et retouches : « Refuser » (proposition de décision) et « Demander
+ * une retouche » (travail IA) passent par une modale de confirmation
+ * accessible (ds, focus piégé, Échap = annuler) qui annonce l'effet réel —
+ * jamais de popup native, et aucun champ motif : ni
+ * POST /decisions/{id}/refuse ni PATCH /ai-work/{id} n'en prévoient ;
+ * le refus d'une proposition passe au statut terminal « Refusée »
+ * (distinct de « Remplacée »).
+ *
+ * Liens vers Agents (#/equipe-ia/<id>), Tâches (#/taches/<id>), Projets
+ * (#/projets/<id>) et Roadmap quand les IDs sont fiables. Aucun bouton
  * générique : ce qui ne se résout pas ici affiche ses liens de navigation et
  * le dit (« non résoluble ici »).
  *
- * Reprend la route globale #/decisions. La vue projet-scopée (#/projects/<id>/decisions)
+ * Reprend la route globale #/a-valider. La vue projet-scopée (#/projets/<id>/decisions)
  * réutilise le même renderer via un context projectId.
  */
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { getToken } from "../auth";
 import { decodeJwtSubject, isUuid } from "../creationsApi";
-import { isAdminIdentity } from "../identityApi";
+import { canProvisionStudio, canWriteStudio, fetchIdentity, isStudioManager } from "../identityApi";
+import { createApiRoadmapDataSource } from "../roadmapApi";
+import type { RoadmapReviewDecision } from "../roadmapTypes";
 import {
   dsBadge,
   dsEmptyState,
@@ -46,10 +61,11 @@ import {
   dsAgentBadge,
   type DsTechRow,
 } from "../ds/ds";
-import { resolveReview, type ReviewResolution } from "../reviewApi";
+import { resolveReview } from "../reviewApi";
 import { agentLabel, projectLabel } from "../actorNames";
+import { formatRelative, plural } from "../format";
 import { describeError, esc, fmtTime, newUuid } from "../ui";
-import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SOURCE } from "../language";
+import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SOURCE, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
 
 type Decision = components["schemas"]["Decision"];
@@ -63,6 +79,8 @@ export interface DecisionsContext {
   client: StudioClient;
   authed: boolean;
   projectId?: string;
+  /** Revue d'un plan proposé (`can_provision`) ; absent : mêmes droits que les décisions. */
+  canReviewPlan?: boolean;
 }
 
 export const REVIEW_KIND_LABEL: Record<ReviewQueueItem["kind"], string> = REVIEW_KIND_LABEL_SOURCE;
@@ -80,17 +98,19 @@ export const DECISION_STATUS_LABEL: Record<string, string> = {
   proposed: "Proposée",
   accepted: "Acceptée",
   superseded: "Remplacée",
+  refused: "Refusée",
 };
 
 export const DECISION_STATUS_TONE: Record<string, "neutral" | "info" | "warning" | "success" | "danger"> = {
   proposed: "info",
   accepted: "success",
   superseded: "warning",
+  refused: "danger",
 };
 
 export const PROPOSER_TYPE_LABEL: Record<string, string> = {
   user: "Utilisateur",
-  agent: "Agent",
+  agent: UI_LABEL.agent,
   system: "Système",
 };
 
@@ -108,14 +128,18 @@ export function reviewQueueItemDetail(item: ReviewQueueItem): string {
     case "pr_ready":
       return `PR #${item.pr_number} · ${item.head_branch} → ${item.base_branch}`;
     case "roadmap_proposal": {
-      const revision = item.revision_no ?? null;
-      if (revision === null) return `plan soumis pour validation · par ${item.actor_type}`;
+      const revision = planRevisionNo(item);
+      const by = item.actor_type === "agent" ? "par un agent" : item.actor_type === "system" ? "par le système" : "par un membre";
+      if (revision === null) return `plan soumis pour validation · ${by}`;
       const base = item.base_revision_no ?? null;
-      return base === null
-        ? `révision ${revision} · par ${item.actor_type}`
-        : `révision ${revision} sur base ${base} · par ${item.actor_type}`;
+      return base === null ? `révision ${revision} · ${by}` : `révision ${revision} sur base ${base} · ${by}`;
     }
   }
+}
+
+/** Numéro d'une révision en attente. Un plan proposé porte le compteur de la roadmap (0), pas une révision. */
+function planRevisionNo(item: ReviewQueueItem & { kind: "roadmap_proposal" }): number | null {
+  return item.scope === "revision" ? (item.revision_no ?? null) : null;
 }
 
 /** ------------------- FILE « À VALIDER » : modèle de carte ------------------- */
@@ -153,21 +177,21 @@ export const REVIEW_FILTERS: ReadonlyArray<{ id: ReviewFilter; label: string }> 
   { id: "signal", label: "À surveiller" },
 ];
 
-/** Ce que la décision change, en une ligne, pour chaque type de la file. */
+/** Une phrase d'effet courte par carte : ce que l'action change, sans jargon. */
 export const REVIEW_IMPACT: Record<ReviewQueueItem["kind"], string> = {
-  ai_work_review: "Impact : approuver publie le travail dans la tâche liée ; demander des modifications le renvoie à l'agent.",
-  decision_proposal: "Impact : la décision devient la référence du dossier, et reste remplaçable ensuite.",
-  roadmap_proposal: "Impact : le plan attend une relecture ; aucune étape n'est modifiée avant approbation.",
-  resource_conflict: "Impact : risque d'écrasement sur le fichier partagé. Signal de 24 h, aucun état à trancher.",
-  build_failure: "Impact : la fusion reste bloquée tant que le build échoue. Aucun état de build à trancher ici.",
-  pr_ready: "Impact : à relire avant fusion. Le signal disparaît à la fusion, rien à trancher ici.",
+  ai_work_review: "Approuver publie le travail dans la tâche ; demander une retouche le renvoie à l'agent.",
+  decision_proposal: "Accepter en fait la référence du dossier ; refuser l'écarte.",
+  roadmap_proposal: "Le plan attend votre relecture ; rien ne change avant approbation.",
+  resource_conflict: "Deux personnes modifient le même fichier ; aucun état à trancher ici.",
+  build_failure: "La fusion reste bloquée tant que le build échoue.",
+  pr_ready: "À relire avant fusion ; le signal disparaît à la fusion.",
 };
 
 /** Où l'objet se résout réellement : honnête, jamais un bouton générique. */
 export const REVIEW_RESOLUTION: Record<ReviewQueueItem["kind"], string> = {
   ai_work_review: "relecture du travail IA lié",
   decision_proposal: "transition admin (accepter / écarter la proposition)",
-  roadmap_proposal: "surface Roadmap, file en lecture seule",
+  roadmap_proposal: "validation, retouches ou rejet (propriétaire ou administrateur du studio)",
   resource_conflict: "signal de 24 h, sans état persistant",
   build_failure: "aucune transition de build, signal seulement",
   pr_ready: "signal, disparaît à la fusion",
@@ -238,19 +262,27 @@ export function reviewCardTitle(card: ReviewCard): string {
   return `Proposition de plan « ${item.title} »`;
 }
 
-/** Une seule ligne de contexte : objet, provenance, moment. Jamais d'identifiant. */
-function reviewCardContextHtml(card: ReviewCard): string {
+/** Qui propose : nom de l'agent quand la décision chargée le donne. Jamais d'identifiant. */
+function reviewProposer(item: ReviewQueueItem & { kind: "decision_proposal" }, decision?: Decision): string {
+  if (item.proposed_by_type === "agent") return decision === undefined ? "un agent" : agentLabel(decision.proposed_by_id);
+  return item.proposed_by_type === "user" ? "un membre" : "le système";
+}
+
+/** Une seule ligne de contexte : provenance, objet, moment. Jamais d'identifiant. */
+function reviewCardContextHtml(card: ReviewCard, decision?: Decision): string {
   const item = card.item;
   const parts: string[] = [];
   if (card.channel === "decide" && item.project_id) {
-    parts.push(`<a href="#/projects/${esc(item.project_id)}">${esc(projectLabel(item.project_id))}</a>`);
+    parts.push(`<a href="#/projets/${esc(item.project_id)}">${esc(projectLabel(item.project_id))}</a>`);
   }
-  parts.push(esc(reviewQueueItemDetail(item)));
+  if (item.kind === "decision_proposal") parts.unshift(esc(`Proposée par ${reviewProposer(item, decision)}`));
+  else if (item.kind !== "ai_work_review") parts.push(esc(reviewQueueItemDetail(item)));
   if (card.grouped > 1) parts.push(esc(`${card.grouped} propositions regroupées`));
   if (card.channel === "decide" && item.task_id) {
-    parts.push(`<a href="#/tasks/${esc(item.task_id)}">${esc(ACTION_LABEL.openTask)}</a>`);
+    parts.push(`<a href="#/taches/${esc(item.task_id)}">${esc(ACTION_LABEL.openTask)}</a>`);
   }
-  parts.push(`<time datetime="${esc(item.requested_at)}">${fmtTime(item.requested_at)}</time>`);
+  const when = formatRelative(item.requested_at, Date.now()) ?? fmtTime(item.requested_at);
+  parts.push(`<time datetime="${esc(item.requested_at)}" title="${esc(fmtTime(item.requested_at))}">${esc(when)}</time>`);
   return parts.join(`<span class="review-sep" aria-hidden="true">·</span>`);
 }
 
@@ -264,48 +296,47 @@ export interface ReviewAction {
   disabled?: boolean;
 }
 
-/** Au plus deux actions : résoudre, ou naviguer vers la surface qui sait résoudre. */
-export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: boolean): ReviewAction[] {
+/** Résoudre ici, ou naviguer vers la surface qui sait résoudre. */
+export function reviewCardActions(card: ReviewCard, authed: boolean, isAdmin: boolean, canReviewPlan = isAdmin): ReviewAction[] {
   const item = card.item;
   switch (item.kind) {
     case "ai_work_review":
       return [
         { label: "Approuver", element: "button", attribute: `data-review-approve="${esc(item.id)}"`, variant: "primary", disabled: !authed },
-        { label: "Demander des modifications", element: "button", attribute: `data-review-changes="${esc(item.id)}"`, variant: "secondary", disabled: !authed },
+        { label: "Demander une retouche", element: "button", attribute: `data-review-changes="${esc(item.id)}"`, variant: "secondary", disabled: !authed },
       ];
     case "decision_proposal": {
       const allowed = authed && isAdmin;
       return [
         { label: "Accepter", element: "button", attribute: `data-decision-accept="${esc(item.id)}"`, variant: "primary", disabled: !allowed },
-        { label: "Écarter la proposition", element: "button", attribute: `data-decision-supersede="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
+        { label: "Refuser", element: "button", attribute: `data-decision-refuse="${esc(item.id)}"`, variant: "secondary", disabled: !allowed },
       ];
     }
     case "roadmap_proposal": {
-      const revision = item.revision_no ?? null;
+      const revision = planRevisionNo(item);
+      const disabled = !(authed && canReviewPlan);
+      const target = `data-plan-project="${esc(item.project_id)}" data-plan-roadmap="${esc(item.roadmap_id)}" data-plan-revision="${revision ?? ""}"`;
       return [
+        { label: "Valider et créer les tâches", element: "button", attribute: `data-plan-review="approve" ${target}`, variant: "primary", disabled },
+        { label: "Demander des retouches", element: "button", attribute: `data-plan-review="request_changes" ${target}`, variant: "secondary", disabled },
+        { label: "Rejeter", element: "button", attribute: `data-plan-review="reject" ${target}`, variant: "secondary", disabled },
         {
           label: revision === null ? "Relire le plan" : `Relire la révision ${revision}`,
           element: "link",
-          attribute: `href="#/projects/${esc(item.project_id)}/roadmap/${esc(item.roadmap_id)}"`,
-          variant: "primary",
-        },
-        {
-          label: "Ouvrir le plan",
-          element: "link",
-          attribute: `href="#/projects/${esc(item.project_id)}/roadmap"`,
+          attribute: `href="#/projets/${esc(item.project_id)}/plan/${esc(item.roadmap_id)}"`,
           variant: "ghost",
         },
       ];
     }
     default: {
-      // Signaux : aucune transition n'existe. On offre les deux sorties
+      // Signaux (« À surveiller ») : aucune transition n'existe. On offre les deux sorties
       // possibles (le projet, la tâche liée) et la carte le dit.
       const links: ReviewAction[] = [];
       if (item.project_id) {
-        links.push({ label: ACTION_LABEL.openProject, element: "link", attribute: `href="#/projects/${esc(item.project_id)}"`, variant: "secondary" });
+        links.push({ label: ACTION_LABEL.openProject, element: "link", attribute: `href="#/projets/${esc(item.project_id)}"`, variant: "secondary" });
       }
       if (item.task_id) {
-        links.push({ label: ACTION_LABEL.openTask, element: "link", attribute: `href="#/tasks/${esc(item.task_id)}"`, variant: "ghost" });
+        links.push({ label: ACTION_LABEL.openTask, element: "link", attribute: `href="#/taches/${esc(item.task_id)}"`, variant: "ghost" });
       }
       return links;
     }
@@ -326,15 +357,15 @@ function reviewActionsHtml(actions: readonly ReviewAction[], small: boolean): st
 }
 
 /** Ce que la carte ne peut pas faire ici — honnêteté affichée, pas de silence. */
-function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean): string {
+function reviewCardNoteHtml(card: ReviewCard, isAdmin: boolean, canReviewPlan: boolean): string {
   if (card.channel === "signal") {
     return `<p class="review-card-note">À traiter ailleurs : le projet ou la tâche liée indique où.</p>`;
   }
   if (card.kind === "decision_proposal" && !isAdmin) {
-    return `<p class="review-card-note">Réservé au rôle admin.</p>`;
+    return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
-  if (card.kind === "roadmap_proposal") {
-    return `<p class="review-card-note">Se tranche sur la roadmap, pas dans cette file.</p>`;
+  if (card.kind === "roadmap_proposal" && !canReviewPlan) {
+    return `<p class="review-card-note">Réservé aux propriétaires et administrateurs du studio.</p>`;
   }
   return "";
 }
@@ -344,25 +375,25 @@ export function reviewCardTechRows(card: ReviewCard): DsTechRow[] {
   const item = card.item;
   const rows: DsTechRow[] = [
     { label: "Type", value: item.kind },
-    { label: "Identifiant", value: item.id, mono: true },
+    { label: UI_LABEL.identifier, value: item.id, mono: true },
     { label: "Résolution", value: REVIEW_RESOLUTION[card.kind] },
   ];
-  if (item.project_id) rows.push({ label: "Projet", value: item.project_id, mono: true });
-  if (item.task_id) rows.push({ label: "Tâche", value: item.task_id, mono: true });
+  if (item.project_id) rows.push({ label: UI_LABEL.project, value: item.project_id, mono: true });
+  if (item.task_id) rows.push({ label: UI_LABEL.task, value: item.task_id, mono: true });
   switch (item.kind) {
     case "ai_work_review":
-      rows.push({ label: "Agent", value: item.agent_id, mono: true });
+      rows.push({ label: UI_LABEL.agent, value: item.agent_id, mono: true });
       break;
     case "decision_proposal":
       rows.push({ label: "Décision", value: item.readable_id, mono: true });
       rows.push({ label: "Proposé par", value: item.proposed_by_type });
       break;
     case "roadmap_proposal":
-      rows.push({ label: "Roadmap", value: item.roadmap_id, mono: true });
+      rows.push({ label: UI_LABEL.roadmap, value: item.roadmap_id, mono: true });
       rows.push({ label: "Portée", value: item.scope });
-      rows.push({ label: "Révision", value: String(item.revision_no ?? "—") });
+      rows.push({ label: UI_LABEL.revision, value: String(planRevisionNo(item) ?? "—") });
       rows.push({ label: "Version de base", value: String(item.base_revision_no ?? "—") });
-      rows.push({ label: "Statut", value: item.status });
+      rows.push({ label: UI_LABEL.status, value: item.status });
       rows.push({ label: "Entrées regroupées", value: String(card.grouped) });
       if (item.summary) rows.push({ label: "Résumé", value: item.summary });
       break;
@@ -386,7 +417,7 @@ export function reviewCardTechRows(card: ReviewCard): DsTechRow[] {
 }
 
 /** Carte d'inbox : structure identique pour les six types de la file. */
-export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean): string {
+export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision, canReviewPlan = isAdmin): string {
   const item = card.item;
   const tone = REVIEW_KIND_TONE[card.kind];
   return `<li class="ds-card review-card" data-kind="${esc(card.kind)}" data-id="${esc(item.id)}" data-channel="${card.channel}">` +
@@ -395,11 +426,11 @@ export function reviewCardHtml(card: ReviewCard, authed: boolean, isAdmin: boole
     `<div class="grow">` +
     `<div class="review-card-head">${dsBadge(REVIEW_KIND_LABEL[card.kind], tone)}` +
     `<h3 class="review-card-title">${esc(reviewCardTitle(card))}</h3></div>` +
-    `<p class="review-card-context">${reviewCardContextHtml(card)}</p>` +
+    `<p class="review-card-context">${reviewCardContextHtml(card, decision)}</p>` +
     `<p class="review-card-impact">${esc(REVIEW_IMPACT[card.kind])}</p>` +
     `</div></div>` +
-    `<div class="review-card-actions" role="group" aria-label="Actions pour ${esc(REVIEW_KIND_LABEL[card.kind])}">${reviewActionsHtml(reviewCardActions(card, authed, isAdmin), true)}</div>` +
-    reviewCardNoteHtml(card, isAdmin) +
+    `<div class="review-card-actions" role="group" aria-label="Actions pour ${esc(REVIEW_KIND_LABEL[card.kind])}">${reviewActionsHtml(reviewCardActions(card, authed, isAdmin, canReviewPlan), true)}</div>` +
+    reviewCardNoteHtml(card, isAdmin, canReviewPlan) +
     dsTechDetails(reviewCardTechRows(card), "Détails techniques") +
     `</li>`;
 }
@@ -428,29 +459,33 @@ export function reviewHeroTitle(card: ReviewCard): string {
  * alors que la résolution d'un travail IA ou d'une décision est un bouton.
  * L'objet promu est retiré de la file : un objet n'apparaît qu'une fois.
  */
-export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision): string {
-  const actions = reviewCardActions(card, authed, isAdmin);
-  const revision = card.item.kind === "roadmap_proposal" ? (card.item.revision_no ?? null) : null;
+export function reviewHeroHtml(card: ReviewCard, authed: boolean, isAdmin: boolean, decision?: Decision, canReviewPlan = isAdmin): string {
+  const actions = reviewCardActions(card, authed, isAdmin, canReviewPlan);
+  const revision = card.item.kind === "roadmap_proposal" ? planRevisionNo(card.item) : null;
   const eyebrow = revision === null
     ? REVIEW_KIND_LABEL[card.kind]
     : `${REVIEW_KIND_LABEL[card.kind]} · révision ${revision}`;
   return `<section class="ds-hero review-hero" aria-labelledby="review-hero-title">` +
-    `<p class="ds-hero-eyebrow">${esc(eyebrow)}</p>` +
+    `<p class="review-card-context"><span class="ds-hero-eyebrow">${esc(eyebrow)}</span><span class="review-sep" aria-hidden="true">·</span>${reviewCardContextHtml(card, decision)}</p>` +
     `<h2 id="review-hero-title">${esc(reviewHeroTitle(card))}</h2>` +
-    `<p class="review-card-context">${reviewCardContextHtml(card)}</p>` +
     (card.kind === "decision_proposal" ? `<div class="decision-item-body">${decision === undefined ? "Contenu indisponible. Actualisez la page pour recharger la décision." : esc(decision.body)}</div>` : "") +
-    `<p class="ds-hero-body">${esc(REVIEW_IMPACT[card.kind])}</p>` +
+    `<p class="ds-hero-body">${esc(
+      card.item.kind === "ai_work_review"
+        ? `Si vous approuvez, le travail est publié dans la tâche. Sinon, il retourne à ${agentLabel(card.item.agent_id)}.`
+        : REVIEW_IMPACT[card.kind],
+    )}</p>` +
     `<div class="ds-hero-actions">${reviewActionsHtml(actions, false)}</div>` +
-    reviewCardNoteHtml(card, isAdmin) +
+    reviewCardNoteHtml(card, isAdmin, canReviewPlan) +
     dsTechDetails(reviewCardTechRows(card), "Détails techniques") +
     `</section>`;
 }
 
-/** Filtres Tous / À décider / Signaux, avec le compte réel de chaque vue. */
+/** Filtres Tous / À décider / À surveiller, avec le compte réel de chaque vue. */
 export function reviewFiltersHtml(
   cards: readonly ReviewCard[],
   filter: ReviewFilter,
   seeAll?: { label: string; href: string },
+  projects?: { ids: string[]; selected: string },
 ): string {
   const counts = reviewCounts(cards);
   const count = (id: ReviewFilter): number => (id === "all" ? counts.total : id === "decide" ? counts.decide : counts.signal);
@@ -462,7 +497,15 @@ export function reviewFiltersHtml(
     })
     .join("");
   const link = seeAll === undefined ? "" : `<a class="review-see-all" href="${esc(seeAll.href)}">${esc(seeAll.label)}</a>`;
-  return `<div class="review-toolbar"><div class="review-filters" role="group" aria-label="Filtrer la file À valider">${buttons}</div>${link}</div>`;
+  const projectSelect = projects === undefined
+    ? ""
+    : `<select class="ds-select review-project" data-review-project aria-label="Filtrer par projet">` +
+      `<option value="">Projet : tous</option>` +
+      projects.ids
+        .map((id) => `<option value="${esc(id)}"${id === projects.selected ? " selected" : ""}>${esc(projectLabel(id))}</option>`)
+        .join("") +
+      `</select>`;
+  return `<div class="review-toolbar"><div class="review-filters" role="group" aria-label="Filtrer la file À valider">${buttons}</div>${link}${projectSelect}</div>`;
 }
 
 /** Charge la review queue (global ou project-scopé). */
@@ -513,11 +556,30 @@ async function acceptDecision(client: StudioClient, decisionId: string): Promise
   throw new ApiError(parseErrorBody(result.response.status, result.error));
 }
 
+/** Refuse une proposition (transition proposed -> refused, admin uniquement). */
+async function refuseDecision(client: StudioClient, decisionId: string, reason?: string): Promise<Decision> {
+  const result = await client.POST("/api/v1/decisions/{decision_id}/refuse", {
+    params: { path: { decision_id: decisionId } },
+    ...(reason === undefined || reason === "" ? {} : { body: { reason } }),
+  });
+  if (result.response.ok && result.data !== undefined) return result.data;
+  throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
 /** Supersede une décision (transition, admin uniquement — DEC-0098). */
-async function supersedeDecision(client: StudioClient, decisionId: string, replacementId?: string): Promise<Decision> {
+async function supersedeDecision(
+  client: StudioClient,
+  decisionId: string,
+  replacementId?: string,
+  reason?: string,
+): Promise<Decision> {
+  const body = {
+    ...(replacementId === undefined ? {} : { superseded_by: replacementId }),
+    ...(reason === undefined || reason === "" ? {} : { reason }),
+  };
   const result = await client.POST("/api/v1/decisions/{decision_id}/supersede", {
     params: { path: { decision_id: decisionId } },
-    ...(replacementId === undefined ? {} : { body: { superseded_by: replacementId } }),
+    ...(Object.keys(body).length === 0 ? {} : { body }),
   });
   if (result.response.ok && result.data !== undefined) return result.data;
   throw new ApiError(parseErrorBody(result.response.status, result.error));
@@ -525,23 +587,28 @@ async function supersedeDecision(client: StudioClient, decisionId: string, repla
 
 /** Statuts depuis lesquels chaque transition est autorisée (miroir du service). */
 const ACCEPTABLE_FROM = new Set(["proposed"]);
-const SUPERSEDABLE_FROM = new Set(["proposed", "accepted"]);
+const REFUSABLE_FROM = new Set(["proposed"]);
+const SUPERSEDABLE_FROM = new Set(["accepted"]);
 
 function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
   const canAccept = ACCEPTABLE_FROM.has(decision.status);
+  const canRefuse = REFUSABLE_FROM.has(decision.status);
   const canSupersede = SUPERSEDABLE_FROM.has(decision.status);
-  if (!canAccept && !canSupersede) return "";
+  if (!canAccept && !canRefuse && !canSupersede) return "";
   const disabled = isAdmin ? "" : " disabled";
   const hint = isAdmin
     ? ""
-    : `<span class="ds-list-sub" role="note">Réservé au rôle admin.</span>`;
+    : `<span class="ds-list-sub" role="note">Réservé aux propriétaires et administrateurs du studio.</span>`;
   return (
     `<div class="decision-actions" role="group" aria-label="Actions pour cette décision">` +
     (canAccept
       ? `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-decision-accept="${esc(decision.id)}"${disabled}>Accepter</button>`
       : "") +
+    (canRefuse
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-refuse="${esc(decision.id)}"${disabled}>Refuser</button>`
+      : "") +
     (canSupersede
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}" data-decision-current="${esc(decision.status)}"${disabled}>${decision.status === "proposed" ? "Écarter la proposition" : "Remplacer"}</button>`
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}"${disabled}>Remplacer</button>`
       : "") +
     hint +
     `</div>`
@@ -562,6 +629,9 @@ export interface ReviewInboxOptions {
   error?: string;
   filter?: ReviewFilter;
   decisions?: Decision[];
+  canReviewPlan?: boolean;
+  /** Projet retenu par le sélecteur global ; vide = tous. */
+  project?: string;
 }
 
 /** Message d'un filtre sans résultat : honnête sur ce qui manque. */
@@ -569,7 +639,7 @@ function reviewFilterEmpty(filter: ReviewFilter): { title: string; message: stri
   if (filter === "decide") {
     return { title: "Rien à décider", message: "Aucun travail IA, aucune décision et aucun plan n'attend de validation." };
   }
-  return { title: "Aucun signal", message: "Aucun conflit, build en échec ou PR ouverte sur la fenêtre récente." };
+  return { title: "Rien à surveiller", message: "Aucun conflit, build en échec ou demande de fusion sur la fenêtre récente." };
 }
 
 /**
@@ -581,37 +651,47 @@ export function reviewQueueHtml(queue: ReviewQueue | null, options: ReviewInboxO
   const filter = options.filter ?? "all";
   // Sur la page globale, un lien de sortie pointerait vers elle-même : il
   // n'existe que dans l'espace projet.
-  const seeAll = projectId !== undefined ? { label: "Voir la file globale", href: "#/decisions" } : undefined;
+  const seeAll = projectId !== undefined ? { label: "Voir la file globale", href: "#/a-valider" } : undefined;
   const open = `<section class="review-section review-inbox" aria-label="À valider">`;
 
   if (error !== undefined) {
     return `${open}<div class="ds-notice ds-notice--danger" role="alert"><strong>File « À valider » indisponible.</strong>${esc(error)}</div></section>`;
   }
 
-  const cards = buildReviewCards(queue);
+  const all = buildReviewCards(queue);
+  const projectIds = [...new Set(all.flatMap((card) => (card.item.project_id ? [card.item.project_id] : [])))];
+  // Un projet disparu de la file (tout traité) ne doit pas laisser une liste vide.
+  const project = options.project !== undefined && projectIds.includes(options.project) ? options.project : "";
+  const cards = project === "" ? all : all.filter((card) => card.item.project_id === project);
   if (cards.length === 0) {
     return `${open}${dsEmptyState(
-      "Rien à valider",
+      UI_LABEL.nothingToReview,
       "Aucun élément n'attend une décision humaine pour le moment.",
       seeAll,
     )}</section>`;
   }
 
   const visible = cards.filter((card) => filter === "all" || card.channel === filter);
-  // Le héros promeut le premier objet à décider ; il est retiré de la file
-  // pour qu'un objet n'apparaisse qu'une fois.
-  const hero = visible.find((card) => card.kind === "decision_proposal") ?? visible.find((card) => card.channel === "decide") ?? null;
+  // Le héros promeut l'objet à décider le plus récent, quel que soit son
+  // type ; il est retiré de la file pour qu'un objet n'apparaisse qu'une fois.
+  const hero = visible.find((card) => card.channel === "decide") ?? null;
   const listed = hero === null ? visible : visible.filter((card) => card.key !== hero.key);
-  const filters = reviewFiltersHtml(cards, filter, seeAll);
+  const filters = reviewFiltersHtml(
+    cards,
+    filter,
+    seeAll,
+    projectId === undefined ? { ids: projectIds, selected: project } : undefined,
+  );
 
   if (visible.length === 0) {
     const empty = reviewFilterEmpty(filter);
     return `${open}${filters}${dsEmptyState(empty.title, empty.message)}</section>`;
   }
 
-  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin)).join("");
+  const decisionOf = (card: ReviewCard): Decision | undefined => options.decisions?.find((d) => d.id === card.item.id);
+  const rows = listed.map((card) => reviewCardHtml(card, authed, isAdmin, decisionOf(card), options.canReviewPlan)).join("");
   return `${open}${filters}` +
-    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, options.decisions?.find((decision) => decision.id === hero.item.id))) +
+    (hero === null ? "" : reviewHeroHtml(hero, authed, isAdmin, decisionOf(hero), options.canReviewPlan)) +
     `<ul class="ds-list review-list" role="list">${rows}</ul></section>`;
 }
 
@@ -631,7 +711,7 @@ export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boole
   const proposerLabel = PROPOSER_TYPE_LABEL[decision.proposed_by_type] ?? decision.proposed_by_type;
   const time = fmtTime(decision.created_at);
   const agentLink = decision.proposed_by_type === "agent"
-    ? `<a href="#/agents/${esc(decision.proposed_by_id)}">${dsAgentBadge(agentLabel(decision.proposed_by_id))}</a>`
+    ? `<a href="#/equipe-ia/${esc(decision.proposed_by_id)}">${dsAgentBadge(agentLabel(decision.proposed_by_id))}</a>`
     : esc(decision.proposed_by_type === "user" ? FALLBACK_LABEL.user : proposerLabel);
 
   const meta: string[] = [
@@ -640,10 +720,10 @@ export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boole
     `<span>${agentLink}</span>`,
   ];
   if (showProject && decision.project_id) {
-    meta.push(`<a href="#/projects/${esc(decision.project_id)}">${esc(projectLabel(decision.project_id))}</a>`);
+    meta.push(`<a href="#/projets/${esc(decision.project_id)}">${esc(projectLabel(decision.project_id))}</a>`);
   }
   if (decision.task_id) {
-    meta.push(`<a href="#/tasks/${esc(decision.task_id)}">${esc(ACTION_LABEL.openTask)}</a>`);
+    meta.push(`<a href="#/taches/${esc(decision.task_id)}">${esc(ACTION_LABEL.openTask)}</a>`);
   }
 
   const techDetails = `
@@ -672,13 +752,14 @@ export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boole
 }
 
 /** Filtre d'état de l'historique : un statut, ou tout. */
-export type DecisionFilter = "all" | "proposed" | "accepted" | "superseded";
+export type DecisionFilter = "all" | "proposed" | "accepted" | "superseded" | "refused";
 
 export const DECISION_FILTERS: ReadonlyArray<{ id: DecisionFilter; label: string }> = [
   { id: "all", label: "Toutes" },
-  { id: "proposed", label: "En attente" },
+  { id: "proposed", label: UI_LABEL.pending },
   { id: "accepted", label: "Acceptées" },
   { id: "superseded", label: "Remplacées" },
+  { id: "refused", label: "Refusées" },
 ];
 
 export const DECISIONS_PAGE_SIZE = 6;
@@ -734,7 +815,7 @@ export function decisionsHtml(
   view: DecisionsView = { filter: "all", page: 1 },
 ): string {
   const seeGlobal = projectId
-    ? `<a class="review-see-all" href="#/decisions">Voir les décisions globales</a>`
+    ? `<a class="review-see-all" href="#/a-valider">Voir les décisions globales</a>`
     : "";
 
   if (decisionsError !== undefined) {
@@ -773,24 +854,116 @@ export function decisionsHtml(
 
 /** ------------------- MODALE CRÉATION DECISION ------------------- */
 
+/** Option de sélecteur : projets et tâches se choisissent par nom, jamais par UUID. */
+export interface DecisionFormProject {
+  id: string;
+  name: string;
+}
+
+export interface DecisionFormTask {
+  id: string;
+  project_id: string;
+  title: string;
+}
+
+export interface DecisionFormLists {
+  projects: DecisionFormProject[];
+  tasks: DecisionFormTask[];
+}
+
+/** Projets et tâches pour les sélecteurs : best-effort, jamais bloquant. */
+async function fetchDecisionFormLists(client: StudioClient): Promise<DecisionFormLists> {
+  const empty: DecisionFormLists = { projects: [], tasks: [] };
+  try {
+    const [projectsResult, tasksResult] = await Promise.all([
+      client.GET("/api/v1/projects"),
+      client.GET("/api/v1/tasks", { params: { query: { limit: 100, offset: 0 } } }),
+    ]);
+    return {
+      projects:
+        projectsResult.response.ok && Array.isArray(projectsResult.data)
+          ? (projectsResult.data as DecisionFormProject[]).map((p) => ({ id: p.id, name: p.name }))
+          : [],
+      tasks:
+        tasksResult.response.ok && Array.isArray(tasksResult.data)
+          ? (tasksResult.data as DecisionFormTask[]).map((t) => ({ id: t.id, project_id: t.project_id, title: t.title }))
+          : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/** Une option reste visible quand son libellé contient la recherche (insensible à la casse). */
+export function filterOptionVisible(label: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return q === "" || label.toLowerCase().includes(q);
+}
+
+function decisionProjectOptions(projects: readonly DecisionFormProject[]): string {
+  return [...projects]
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`)
+    .join("");
+}
+
+function decisionTaskOptions(tasks: readonly DecisionFormTask[]): string {
+  return [...tasks]
+    .sort((a, b) => a.title.localeCompare(b.title, "fr"))
+    .map((task) => `<option value="${esc(task.id)}" data-project="${esc(task.project_id)}">${esc(task.title)}</option>`)
+    .join("");
+}
+
 export function createDecisionFormHtml(
   authed: boolean,
   projectId: string | undefined,
   proposerId: string,
+  lists: DecisionFormLists = { projects: [], tasks: [] },
 ): string {
+  // Le proposant est l'utilisateur courant : sans identifiant utilisable,
+  // aucune saisie manuelle n'est proposée (fini le champ UUID).
+  if (!isUuid(proposerId)) {
+    return `<div class="ds-notice ds-notice--danger" role="alert"><strong>Création impossible.</strong> Votre jeton ne porte pas d'identifiant utilisateur.</div>`;
+  }
   const projectField =
     projectId !== undefined
-      ? `<span class="meta">Projet: <code class="mono">${esc(projectId)}</code></span>`
-      : dsField("decision-project_id", "Projet (facultatif)", `<input class="ds-input" id="FIELD" name="project_id" type="text" placeholder="Collez l'identifiant du projet" />`, "Laissez vide pour une décision globale.");
+      ? `<input type="hidden" name="project_id" value="${esc(projectId)}" />` +
+        `<p class="ds-list-sub">Projet : la décision sera liée à la page courante.</p>`
+      : dsField(
+          "decision-project-search",
+          "Rechercher un projet",
+          `<input class="ds-input" id="FIELD" type="search" placeholder="Tapez pour filtrer la liste…" autocomplete="off" />`,
+        ) +
+        dsField(
+          "decision-project-id",
+          "Projet (facultatif)",
+          `<select class="ds-select" id="FIELD" name="project_id"><option value="">Aucun (décision globale)</option>${decisionProjectOptions(lists.projects)}</select>`,
+          lists.projects.length === 0
+            ? "Aucun projet accessible pour le moment ; laissez « Aucun » pour une décision globale."
+            : "Choisissez dans la liste ; la recherche ci-dessus filtre les options.",
+        );
 
   return `<form data-create-decision class="decision-form">` +
     `<input type="hidden" name="idempotency_key" value="${generateIdempotencyKey()}" />` +
+    `<input type="hidden" name="proposed_by_type" value="user" />` +
+    `<input type="hidden" name="proposed_by_id" value="${esc(proposerId)}" />` +
+    dsField("decision-title", UI_LABEL.title, `<input class="ds-input" id="FIELD" name="title" type="text" required />`, "Titre clair et concis de la décision.") +
     `${projectField}` +
-    `${dsField("decision-task_id", "Tâche (facultative)", `<input class="ds-input" id="FIELD" name="task_id" type="text" placeholder="Collez l'identifiant de la tâche" />`, "Liez cette décision à une tâche si pertinent.")}` +
-    `${dsField("decision-title", "Titre", `<input class="ds-input" id="FIELD" name="title" type="text" required />`, "Titre clair et concis de la décision.")}` +
-    `${dsField("decision-body", "Contenu", `<textarea class="ds-input" id="FIELD" name="body" rows="4" required></textarea>`, "Décrivez la décision, son contexte et ses implications.")}` +
-    `${dsField("decision-proposed_by_type", "Proposé par", `<select class="ds-input" id="FIELD" name="proposed_by_type"><option value="user">Utilisateur</option><option value="agent">Agent</option><option value="system">Système</option></select>`)}` +
-    `${dsField("decision-proposed_by_id", "Identifiant du proposant", `<input class="ds-input" id="FIELD" name="proposed_by_id" type="text" value="${esc(proposerId)}" required />`, "Prérempli avec votre identifiant ; ne le changez que pour proposer au nom d'un agent ou du système.")}` +
+    dsField(
+      "decision-task-search",
+      "Rechercher une tâche",
+      `<input class="ds-input" id="FIELD" type="search" placeholder="Tapez pour filtrer la liste…" autocomplete="off" />`,
+    ) +
+    dsField(
+      "decision-task-id",
+      "Tâche liée (facultatif)",
+      `<select class="ds-select" id="FIELD" name="task_id"><option value="">Aucune</option>${decisionTaskOptions(lists.tasks)}</select>`,
+      lists.tasks.length === 0
+        ? "Aucune tâche accessible pour le moment."
+        : "Liez cette décision à une tâche si pertinent ; limitée au projet choisi.",
+    ) +
+    `${dsField("decision-body", UI_LABEL.content, `<textarea class="ds-input" id="FIELD" name="body" rows="4" required></textarea>`, "Décrivez la décision, son contexte et ses implications.")}` +
+    `<p class="ds-list-sub">Proposée par vous.</p>` +
     `<div class="decision-form-actions">` +
     `<button class="ds-btn ds-btn--primary" type="submit" ${authed ? "" : "disabled"}>Créer la décision</button>` +
     `<button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
@@ -803,46 +976,63 @@ export function createDecisionFormHtml(
 
 export function decisionsTabsHtml(activeTab: "review" | "decisions"): string {
   return dsTabsHtml("decisions-main", [
-    { id: "review", label: "À valider", panel: '<div id="review-panel"></div>' },
+    { id: "review", label: "À traiter", panel: '<div id="review-panel"></div>' },
     { id: "decisions", label: "Historique des décisions", panel: '<div id="decisions-panel"></div>' },
-  ], activeTab, "À valider");
+  ], activeTab, UI_LABEL.toReview);
 }
 
 /**
  * Titre de page. Dans l'espace projet (`projectId`), la vue est un onglet du
  * workspace qui porte déjà le h1 : pas de second titre de page.
  */
-function decisionsPageHeader(projectId: string | undefined): string {
-  return projectId === undefined
-    ? dsPageHeader("À valider", "Ce qui attend votre validation, et l'historique des décisions.")
-    : "";
+function pendingDescription(pending: number): string {
+  return pending === 0
+    ? "Rien n'attend votre avis pour le moment."
+    : `${plural(pending, "élément attend", "éléments attendent")} votre avis ou votre attention.`;
+}
+
+function decisionsPageHeader(projectId: string | undefined, pending?: number, canCreate = false): string {
+  if (projectId !== undefined) return "";
+  const description = pending === undefined
+    ? "Ce qui attend votre validation, et l'historique des décisions."
+    : pendingDescription(pending);
+  return dsPageHeader(UI_LABEL.toReview, description, canCreate ? [{ label: "+ Nouvelle décision", id: "new-decision-btn" }] : []);
 }
 
 export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext): Promise<void> {
   if (!ctx.authed) {
     root.innerHTML =
       decisionsPageHeader(ctx.projectId) +
-      dsEmptyState("Connectez-vous", "Saisissez votre jeton machine pour charger la file d'examen et les décisions.");
+      dsEmptyState(UI_LABEL.signIn, "Connectez-vous pour charger la file d'examen et les décisions.");
     return;
   }
 
   const projectId = ctx.projectId;
   root.innerHTML = decisionsPageHeader(projectId) + dsSkeleton(4);
 
-  const [reviewResult, decisionsResult] = await Promise.allSettled([
-    fetchReviewQueue(ctx.client, projectId),
-    fetchDecisions(ctx.client, projectId),
+  const [reviewResult, decisionsResult, formLists] = await Promise.all([
+    fetchReviewQueue(ctx.client, projectId).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    fetchDecisions(ctx.client, projectId).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    fetchDecisionFormLists(ctx.client),
   ]);
 
-  const reviewQueue = reviewResult.status === "fulfilled" ? reviewResult.value : null;
-  const reviewError = reviewResult.status === "rejected" ? describeError(reviewResult.reason) : undefined;
-  const decisions = decisionsResult.status === "fulfilled" ? decisionsResult.value : [];
-  const decisionsError = decisionsResult.status === "rejected" ? describeError(decisionsResult.reason) : undefined;
-  const isAdmin = await isAdminIdentity(ctx.client);
+  const reviewQueue = reviewResult.ok ? reviewResult.value : null;
+  const reviewError = reviewResult.ok ? undefined : describeError(reviewResult.error);
+  const decisions = decisionsResult.ok ? decisionsResult.value : [];
+  const decisionsError = decisionsResult.ok ? undefined : describeError(decisionsResult.error);
+  const identity = await fetchIdentity(ctx.client);
+  const isAdmin = canWriteStudio(identity) && isStudioManager();
+  ctx = { ...ctx, canReviewPlan: canWriteStudio(identity) && canProvisionStudio(identity) };
 
   // Rendu initial avec onglets
   root.innerHTML =
-    decisionsPageHeader(projectId) +
+    decisionsPageHeader(projectId, reviewError === undefined ? buildReviewCards(reviewQueue).length : undefined, true) +
     decisionsTabsHtml("review") +
     `<div id="decision-modal-host"></div>`;
 
@@ -869,11 +1059,13 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
     const proposer = decodeJwtSubject(getToken()) ?? "";
     decisionModalHost.innerHTML = dsModalHtml({
       id: "create-decision-modal",
-      title: "Créer une décision",
-      body: createDecisionFormHtml(ctx.authed, projectId, proposer),
+      title: "Nouvelle décision",
+      body: createDecisionFormHtml(ctx.authed, projectId, proposer, formLists),
       actions: [],
     });
   }
+  const newDecision = root.querySelector<HTMLButtonElement>("#new-decision-btn");
+  newDecision?.addEventListener("click", () => openDsDialog(root, "create-decision-modal", newDecision));
 }
 
 /** Filtre courant du panneau : survit aux re-rendus (approbation, transition). */
@@ -897,16 +1089,23 @@ function renderReviewInbox(
   panel.innerHTML = reviewQueueHtml(queue, {
     authed: ctx.authed,
     isAdmin,
+    canReviewPlan: ctx.canReviewPlan,
     projectId: ctx.projectId,
     error,
     filter,
     decisions,
+    project: panel.dataset["reviewProject"],
+  });
+  panel.querySelector<HTMLSelectElement>("[data-review-project]")?.addEventListener("change", (event) => {
+    panel.dataset["reviewProject"] = (event.target as HTMLSelectElement).value;
+    renderReviewInbox(root, panel, ctx, isAdmin, queue, error, decisions);
+    panel.querySelector<HTMLSelectElement>("[data-review-project]")?.focus();
   });
   bindReviewFilter(root, panel, ctx, isAdmin, queue, error, decisions);
   bindReviewActions(root, panel, ctx, isAdmin);
 }
 
-/** Filtres Tous / À décider / Signaux : re-paint local, aucun nouvel appel API. */
+/** Filtres Tous / À décider / À surveiller : re-paint local, aucun nouvel appel API. */
 function bindReviewFilter(
   root: HTMLElement,
   panel: HTMLElement,
@@ -929,34 +1128,89 @@ function bindReviewFilter(
 }
 
 function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: DecisionsContext, isAdmin: boolean): void {
-  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-review-approve], [data-review-changes]");
-  buttons.forEach((button) => {
+  const approveButtons = panel.querySelectorAll<HTMLButtonElement>("[data-review-approve]");
+  approveButtons.forEach((button) => {
     button.addEventListener("click", async () => {
-      const id = button.dataset.reviewApprove ?? button.dataset.reviewChanges ?? "";
-      const resolution: ReviewResolution = button.dataset.reviewApprove !== undefined ? "approved" : "changes_requested";
-      const label = resolution === "approved" ? "Approuver" : "Demander des modifications";
-
-      // Désactiver tous les boutons pendant l'action
-      buttons.forEach((b) => (b.disabled = true));
-      button.textContent = `${label}…`;
-
+      const id = button.dataset.reviewApprove ?? "";
+      approveButtons.forEach((b) => (b.disabled = true));
+      button.textContent = "Approuver…";
       try {
-        await resolveReview(ctx.client, id, resolution);
-        dsNotify(`Travail IA ${resolution === "approved" ? "approuvé" : "refusé (modifications demandées)"}.`, "success");
+        await resolveReview(ctx.client, id, "approved");
+        dsNotify("Travail IA approuvé.", "success");
         // Re-rendre la file « À valider » (le filtre courant est conservé)
         await refreshDecisionsAndReview(root, ctx, isAdmin);
       } catch (error) {
         dsNotify(describeError(error), "danger");
-        button.textContent = label;
-        buttons.forEach((b) => (b.disabled = false));
+        button.textContent = "Approuver";
+        approveButtons.forEach((b) => (b.disabled = false));
       }
     });
   });
+  const changesButtons = panel.querySelectorAll<HTMLButtonElement>("[data-review-changes]");
+  changesButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.reviewChanges ?? "";
+      openConfirmDialog(root, button, {
+        id: "review-changes-modal",
+        title: "Demander une retouche",
+        body: {
+          effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.",
+          confirmLabel: "Envoyer la retouche",
+        },
+      }, async () => {
+        await resolveReview(ctx.client, id, "changes_requested");
+        dsNotify("Travail IA renvoyé à l'agent.", "success");
+        await refreshDecisionsAndReview(root, ctx, isAdmin);
+      });
+    });
+  });
   bindDecisionTransitionButtons(root, panel, ctx, isAdmin);
+  bindPlanReviewButtons(root, panel, ctx, isAdmin);
+}
+
+/** Validation, retouches ou rejet d'un plan proposé, sans quitter la file. */
+function bindPlanReviewButtons(root: HTMLElement, panel: HTMLElement, ctx: DecisionsContext, isAdmin: boolean): void {
+  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-plan-review]");
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const decision = button.dataset.planReview as RoadmapReviewDecision;
+      const { planProject = "", planRoadmap = "", planRevision = "" } = button.dataset;
+      const submit = async (comment?: string): Promise<void> => {
+        const source = createApiRoadmapDataSource(ctx.client);
+        const reviewed = planRevision === ""
+          ? await source.reviewProposal(planProject, decision, comment, planRoadmap)
+          : await source.reviewProposalRevision?.(planProject, Number(planRevision), decision, comment, planRoadmap);
+        if (!reviewed) throw new Error("Cette proposition n'est plus en attente. Rechargez la page.");
+        dsNotify(decision === "approve" ? "Plan validé." : decision === "reject" ? "Proposition rejetée." : "Retouches demandées.", "success");
+        await refreshDecisionsAndReview(root, ctx, isAdmin);
+      };
+      if (decision === "approve") {
+        button.disabled = true;
+        void submit().catch((error: unknown) => {
+          dsNotify(describeError(error), "danger");
+          button.disabled = false;
+        });
+        return;
+      }
+      const reject = decision === "reject";
+      openConfirmDialog(root, button, {
+        id: "plan-review-modal",
+        title: reject ? "Rejeter la proposition" : "Demander des retouches",
+        body: {
+          effect: reject ? "La proposition sera écartée. Le motif sera conservé." : "La proposition sera renvoyée avec votre motif pour être retravaillée.",
+          confirmLabel: reject ? "Confirmer le rejet" : "Envoyer la demande",
+          reasonLabel: "Motif (obligatoire)",
+        },
+      }, async (reason) => {
+        if (reason === "") throw new Error("Indiquez un motif.");
+        await submit(reason);
+      });
+    });
+  });
 }
 
 /**
- * Accept/supersede buttons appear both on Review Queue `decision_proposal`
+ * Accept/refuse/supersede buttons appear both on Review Queue `decision_proposal`
  * items and on the Decisions list itself (DEC-0098) — one handler, bound in
  * both panels, that resolves the transition then refreshes both (a
  * transition always changes whether the Decision still belongs in the
@@ -969,31 +1223,116 @@ function bindDecisionTransitionButtons(
   isAdmin: boolean,
 ): void {
   const buttons = panel.querySelectorAll<HTMLButtonElement>(
-    "[data-decision-accept], [data-decision-supersede]",
+    "[data-decision-accept], [data-decision-refuse], [data-decision-supersede]",
   );
   buttons.forEach((button) => {
-    button.addEventListener("click", async () => {
-      const id = button.dataset.decisionAccept ?? button.dataset.decisionSupersede ?? "";
+    button.addEventListener("click", () => {
+      const id = button.dataset.decisionAccept ?? button.dataset.decisionRefuse ?? button.dataset.decisionSupersede ?? "";
       const isAccept = button.dataset.decisionAccept !== undefined;
-      if (!isAccept && button.dataset.decisionCurrent === "accepted") {
+      if (button.dataset.decisionSupersede !== undefined) {
         openReplacementDialog(root, ctx, isAdmin, id, button);
         return;
       }
-      const label = isAccept ? "Accepter" : "Écarter la proposition";
+      if (!isAccept) {
+        openConfirmDialog(root, button, {
+          id: "decision-refuse-modal",
+          title: "Refuser la proposition",
+          body: {
+            effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).",
+            confirmLabel: "Confirmer le refus",
+            reasonLabel: "Motif du refus (facultatif)",
+          },
+        }, async (reason) => {
+          await refuseDecision(ctx.client, id, reason);
+          dsNotify("Décision refusée.", "success");
+          await refreshDecisionsAndReview(root, ctx, isAdmin);
+        });
+        return;
+      }
+      const label = "Accepter";
 
       buttons.forEach((b) => (b.disabled = true));
       button.textContent = `${label}…`;
 
-      try {
-        await (isAccept ? acceptDecision(ctx.client, id) : supersedeDecision(ctx.client, id));
-        dsNotify(`Décision ${isAccept ? "acceptée" : "écartée"}.`, "success");
-        await refreshDecisionsAndReview(root, ctx, isAdmin);
-      } catch (error) {
-        dsNotify(describeError(error), "danger");
-        button.textContent = label;
-        buttons.forEach((b) => (b.disabled = false));
-      }
+      void (async () => {
+        try {
+          await acceptDecision(ctx.client, id);
+          dsNotify("Décision acceptée.", "success");
+          await refreshDecisionsAndReview(root, ctx, isAdmin);
+        } catch (error) {
+          dsNotify(describeError(error), "danger");
+          button.textContent = label;
+          buttons.forEach((b) => (b.disabled = false));
+        }
+      })();
     });
+  });
+}
+
+/** ------------------- MODALE CONFIRMATION (refus, retouche) ------------------- */
+
+/**
+ * Refus d'une décision proposée et retouche d'un travail IA : confirmation
+ * explicite dans une modale accessible (ds, focus piégé, Échap = annuler) —
+ * jamais de popup native. Le texte annonce l'effet réel de la transition.
+ * Le refus propose un motif facultatif (`reason` de `refuse`, 500 signes) ;
+ * la retouche d'un travail IA n'en a pas : `PATCH /ai-work` n'en prévoit pas.
+ */
+export interface ConfirmDialogBody {
+  effect: string;
+  confirmLabel: string;
+  /** Présent : affiche un champ motif facultatif au libellé donné. */
+  reasonLabel?: string;
+}
+
+/** Corps de la modale : effet réel, erreur d'annonce, actions. */
+export function confirmDialogBodyHtml(body: ConfirmDialogBody): string {
+  return `<form data-confirm-form>` +
+    `<p>${esc(body.effect)}</p>` +
+    (body.reasonLabel === undefined
+      ? ""
+      : `<label class="ds-field-label" for="decision-confirm-reason">${esc(body.reasonLabel)}</label>` +
+        `<textarea class="ds-input" id="decision-confirm-reason" name="reason" rows="3" maxlength="500" data-confirm-reason></textarea>`) +
+    `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
+    `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit">${esc(body.confirmLabel)}</button></div></form>`;
+}
+
+/** Ouvre la modale de confirmation et exécute `onConfirm` une fois confirmée. */
+function openConfirmDialog(
+  root: HTMLElement,
+  opener: HTMLElement,
+  dialog: { id: string; title: string; body: ConfirmDialogBody },
+  onConfirm: (reason: string) => Promise<void>,
+): void {
+  const host = root.querySelector<HTMLElement>("#decision-modal-host");
+  if (host === null) return;
+  host.querySelector(`#${CSS.escape(dialog.id)}`)?.remove();
+  host.insertAdjacentHTML("beforeend", dsModalHtml({
+    id: dialog.id,
+    title: dialog.title,
+    body: confirmDialogBodyHtml(dialog.body),
+  }));
+  openDsDialog(root, dialog.id, opener);
+  const form = host.querySelector<HTMLFormElement>(`#${CSS.escape(dialog.id)} [data-confirm-form]`);
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const notice = form.querySelector<HTMLElement>("[data-confirm-error]");
+    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (submit !== null) submit.disabled = true;
+    void (async () => {
+      try {
+        const reason = form.querySelector<HTMLTextAreaElement>("[data-confirm-reason]")?.value.trim() ?? "";
+        await onConfirm(reason);
+        closeDsDialog(root, dialog.id);
+      } catch (error) {
+        if (notice !== null) {
+          notice.hidden = false;
+          notice.textContent = describeError(error);
+          focusDsErrorBox(notice);
+        }
+        if (submit !== null) submit.disabled = false;
+      }
+    })();
   });
 }
 
@@ -1053,6 +1392,9 @@ async function refreshDecisionsAndReview(
   if (reviewPanel !== null) {
     renderReviewInbox(root, reviewPanel, ctx, isAdmin, reviewQueue, undefined, decisions);
   }
+  // Le sous-titre suit la file ; l'en-tête reste en place (son bouton est déjà branché).
+  const subtitle = root.querySelector<HTMLElement>(".ds-page-header p");
+  if (subtitle !== null && ctx.projectId === undefined) subtitle.textContent = pendingDescription(buildReviewCards(reviewQueue).length);
   const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");
   if (decisionsPanel !== null) {
     paintDecisions(root, decisionsPanel, ctx, decisions, isAdmin);
@@ -1104,6 +1446,23 @@ function paintDecisions(
   });
 }
 
+/** Recherche côté client : filtre les options d'un sélecteur par libellé. */
+function wireDecisionSelectSearch(form: HTMLFormElement, searchId: string, selectName: string): void {
+  const search = form.querySelector<HTMLInputElement>(`#${CSS.escape(searchId)}`);
+  const select = form.querySelector<HTMLSelectElement>(`select[name="${selectName}"]`);
+  if (search === null || select === null) return;
+  search.addEventListener("input", () => {
+    const query = search.value;
+    select.querySelectorAll("option").forEach((option) => {
+      if (option.value === "") {
+        option.hidden = false;
+        return;
+      }
+      option.hidden = !filterOptionVisible(option.textContent ?? "", query);
+    });
+  });
+}
+
 function bindDecisionForm(
   root: HTMLElement,
   ctx: DecisionsContext,
@@ -1113,17 +1472,36 @@ function bindDecisionForm(
   // Soumission du formulaire dans la modale
   const modalHost = root.querySelector<HTMLElement>("#decision-modal-host");
   const form = modalHost?.querySelector<HTMLFormElement>("[data-create-decision]");
-  form?.addEventListener("submit", async (event) => {
+  if (form === null || form === undefined) return;
+  wireDecisionSelectSearch(form, "decision-project-search", "project_id");
+  wireDecisionSelectSearch(form, "decision-task-search", "task_id");
+  // La liste des tâches suit le projet choisi (aucun filtre en global).
+  const projectSelect = form.querySelector<HTMLSelectElement>('select[name="project_id"]');
+  const taskSelect = form.querySelector<HTMLSelectElement>('select[name="task_id"]');
+  const applyTaskScope = (): void => {
+    if (taskSelect === null) return;
+    const scope = ctx.projectId ?? projectSelect?.value ?? "";
+    taskSelect.querySelectorAll("option").forEach((option) => {
+      if (option.value === "") {
+        option.hidden = false;
+        return;
+      }
+      option.hidden = scope !== "" && option.getAttribute("data-project") !== scope;
+    });
+    const selected = taskSelect.selectedOptions[0];
+    if (selected !== undefined && selected.hidden) taskSelect.value = "";
+  };
+  projectSelect?.addEventListener("change", applyTaskScope);
+  applyTaskScope();
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
     const msg = form.querySelector("[data-create-msg]");
     const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    const idempotencyKey = data.get("idempotency_key") as string;
 
-    const proposedById = String(data.get("proposed_by_id") ?? "").trim();
-    if (!isUuid(proposedById)) {
+    if (!isUuid(proposerId)) {
       if (msg !== null) {
-        msg.textContent = "L'identifiant du proposant doit être un UUID.";
+        msg.textContent = "Création impossible : cette connexion n'est pas liée à un compte utilisateur.";
         if (msg instanceof HTMLElement) focusDsErrorBox(msg);
       }
       return;
@@ -1135,7 +1513,6 @@ function bindDecisionForm(
     const taskId = String(data.get("task_id") ?? "").trim();
     const title = String(data.get("title") ?? "").trim();
     const body = String(data.get("body") ?? "").trim();
-    const proposedByType = String(data.get("proposed_by_type") ?? "user");
 
     try {
       await createDecision(ctx.client, {
@@ -1143,9 +1520,9 @@ function bindDecisionForm(
         task_id: taskId === "" ? null : taskId,
         title,
         body,
-        proposed_by_type: proposedByType,
-        proposed_by_id: proposedById,
-      }, idempotencyKey);
+        proposed_by_type: "user",
+        proposed_by_id: proposerId,
+      }, String(data.get("idempotency_key") ?? ""));
 
       dsNotify("Décision créée.", "success");
       closeDsDialog(root, "create-decision-modal");

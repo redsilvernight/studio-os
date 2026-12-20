@@ -45,8 +45,9 @@ describe("applicationPageHtml", () => {
 
   it("does not claim Desktop availability in web mode and shows no native control", () => {
     const html = applicationPageHtml("web", null);
-    expect(html).toContain("Web");
-    expect(html).toContain("Application Desktop non utilisée");
+    expect(html).toContain("Ces réglages se font dans l'application");
+    expect(html).toContain('href="https://github.com/redsilvernight/studio-os/releases/tag/desktop-prod"');
+    expect(html).toContain("Télécharger l'application");
     expect(html).not.toContain("studio.local");
     expect(html).not.toContain("Version Desktop");
     expect(html).not.toMatch(/server-origin|Redémarrer|data-action|Assistant local|Détails techniques/);
@@ -89,7 +90,8 @@ describe("Settings › Application (web)", () => {
   it("renders a coherent page with no bridge call and no native control", async () => {
     const root = document.createElement("main");
     await renderApplication(root, webPlatform);
-    expect(root.textContent).toContain("Mode");
+    expect(root.textContent).toContain("Ces réglages se font dans l'application");
+    expect(root.querySelector("a[href='https://github.com/redsilvernight/studio-os/releases/tag/desktop-prod'][target='_blank']")).not.toBeNull();
     expect(root.querySelector("form")).toBeNull();
     expect(root.querySelector("[data-action]")).toBeNull();
     expect(root.querySelector("[data-testid=diagnostics]")).toBeNull();

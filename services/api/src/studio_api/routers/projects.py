@@ -6,7 +6,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import Field
-from studio_contracts.auth import Role
 from studio_contracts.claims import ResourceClaim
 from studio_contracts.project_state import ProjectState
 from studio_contracts.projects import (
@@ -23,18 +22,20 @@ from studio_contracts.tasks import Task
 
 from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.user import UserModel
-from studio_api.deps import CurrentPrincipal, DbSession, require_roles
+from studio_api.deps import CurrentPrincipal, DbSession, require_project_provisioner
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
     RESP_401_UNAUTHORIZED,
+    RESP_402_PLAN_LIMIT,
     RESP_403_FORBIDDEN,
     RESP_404_NOT_FOUND,
 )
+from studio_api.services import entitlements as entitlements_service
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import project_repositories as project_repositories_service
 from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
-from studio_api.services.authz import with_created_project
+from studio_api.services.authz import ensure_studio_writable, with_created_project
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
@@ -81,10 +82,12 @@ async def list_projects(session: DbSession, principal: CurrentPrincipal) -> list
         "immediately); a URL already linked to another project fails with "
         "`409 repository_already_linked` and an invalid one with `422 "
         "invalid_repository_url`, both before the project is written. "
-        "Accepts `Idempotency-Key` for safe retries."
+        "Accepts `Idempotency-Key` for safe retries. The studio's plan "
+        "project ceiling refuses the write with `402 plan_limit_reached`."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
+        **RESP_402_PLAN_LIMIT,
         **RESP_403_FORBIDDEN,
         status.HTTP_409_CONFLICT: {
             "description": (
@@ -138,12 +141,17 @@ async def create_project(
     request: Request,
     session: DbSession,
     principal: CurrentPrincipal,
-    _owner: Annotated[UserModel, Depends(require_roles(Role.ADMIN, Role.DEVELOPER))],
+    _owner: Annotated[UserModel, Depends(require_project_provisioner)],
     idempotency_key: str | None = Header(
         default=None, alias="Idempotency-Key", description=IDEMPOTENCY_KEY_DESCRIPTION
     ),
 ) -> Project:
     async def _create() -> Project:
+        # The plan ceiling is applied by the single entitlements module, before
+        # any write; a replayed request never reaches it (idempotency wrapper).
+        await entitlements_service.enforce_capacity(
+            session, principal.studio_id, entitlements_service.PROJECTS, 1
+        )
         # The remote is validated before the project is written, so a refused
         # URL leaves nothing behind (same codes as the standalone link route).
         # The link itself goes through `link_repository`, which normalizes the
@@ -158,6 +166,7 @@ async def create_project(
             project_in.name,
             project_in.description,
             creator=principal.user,
+            studio_id=principal.studio_id,
         )
         if project_in.repository is not None:
             await project_repositories_service.link_repository(
@@ -176,6 +185,7 @@ async def create_project(
         Project,
         _create,
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -244,7 +254,9 @@ async def list_project_members(
     project_id: UUID, session: DbSession, principal: CurrentPrincipal
 ) -> list[ProjectMember]:
     projects_service.ensure_members_admin(principal, "read")
-    members = await projects_service.list_members(session, project_id)
+    members = await projects_service.list_members(
+        session, project_id, studio_id=principal.studio_id
+    )
     users = await provisioning_service.users_by_id(session, {m.user_id for m in members})
     return [_member_out(m, users.get(m.user_id)) for m in members]
 
@@ -270,9 +282,14 @@ async def grant_project_member(
     principal: CurrentPrincipal,
 ) -> ProjectMember:
     projects_service.ensure_members_admin(principal, "write")
+    ensure_studio_writable(principal)
     provisioning_service.ensure_not_self(principal.user, user_id, "grant_access")
     membership, created = await projects_service.grant_member(
-        session, project_id, user_id, granted_by_user_id=principal.user.id
+        session,
+        project_id,
+        user_id,
+        granted_by_user_id=principal.user.id,
+        studio_id=principal.studio_id,
     )
     if not created:
         response.status_code = status.HTTP_200_OK
@@ -295,7 +312,9 @@ async def revoke_project_member(
 ) -> Response:
     projects_service.ensure_members_admin(principal, "write")
     provisioning_service.ensure_not_self(principal.user, user_id, "revoke_access")
-    await projects_service.revoke_member(session, project_id, user_id)
+    await projects_service.revoke_member(
+        session, project_id, user_id, studio_id=principal.studio_id
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

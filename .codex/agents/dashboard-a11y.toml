@@ -49,7 +49,7 @@ Specs actually run and their result.
 
 ## Rules
 
-### testing (v1, studio, active)
+### testing (v2, project, pin)
 
 # Testing
 
@@ -67,12 +67,19 @@ Specs actually run and their result.
 - All async tests and fixtures share the session event loop and a session-scoped engine; a fixture that needs its own loop must say so explicitly with `loop_scope`.
 - Tests hash passwords at bcrypt cost 4 (`tests/conftest.py`); production keeps the library default.
 
+## Model requirements
+
+- reasoning: medium
+
+Profile: dashboard-a11y-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
 ## Provenance
 
-- agent: dashboard-a11y v1 (active_pointer, active)
+- agent: dashboard-a11y v2 (active_pointer, active)
 - rules: 1, skills: 0
 
-<!-- studio-managed adapter='codex' stable-key='dashboard-a11y' agent-version=1 -->
+<!-- studio-managed adapter='codex' stable-key='dashboard-a11y' agent-version=2 -->
 
 '''
 

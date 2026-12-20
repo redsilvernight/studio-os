@@ -83,7 +83,7 @@ async function withData(page: Page, hash: string): Promise<{ patches: Patch[] }>
   // Recharge la vue pour prendre les données longues en compte.
   await page.evaluate(() => {
     const h = window.location.hash;
-    window.location.hash = "#/agents";
+    window.location.hash = "#/equipe-ia";
     setTimeout(() => {
       window.location.hash = h;
     }, 50);
@@ -119,14 +119,18 @@ async function blockingAxe(page: Page): Promise<string[]> {
 }
 
 test.describe("Visual Polish V2 — Accueil", () => {
-  test("desktop 1440 : travail et validation côte à côte, compteurs discrets", async ({ page }) => {
+  test("desktop 1440 : travail et validation côte à côte, phrase du jour", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, "#/", newCaptured());
-    await expect(page.locator("#view .home-counts")).toBeVisible();
+    // Maquette Atelier (fiche 14) : la phrase du jour remplace compteurs et
+    // ligne de santé ; deux colonnes, travail à gauche, validation à droite.
+    await expect(page.locator("#view .home-day")).toBeVisible();
+    await expect(page.locator("#view .home-day")).toContainText("au travail");
+    await expect(page.locator("#view .home-day")).toContainText("avis");
     const w = await page.locator("#view .home-section--work").boundingBox();
     const r = await page.locator("#view .home-section--review").boundingBox();
-    expect(w !== null && r !== null && Math.abs(w.y - r.y) < 2 && r.x > w.x + w.width - 1, "À faire maintenant | À valider").toBe(true);
+    expect(w !== null && r !== null && Math.abs(w.y - r.y) < 2 && r.x > w.x + w.width - 1, "À reprendre | À valider").toBe(true);
     await expect(page.locator("#view .home .ds-list--card").first()).toBeVisible();
     await expectNoOverflow(page, "home 1440");
     expectClean(watch);
@@ -145,11 +149,11 @@ test.describe("Visual Polish V2 — Accueil", () => {
     expectClean(watch);
   });
 
-  test("mobile 375 : compteurs en ligne, pas d'overflow", async ({ page }) => {
+  test("mobile 375 : phrase du jour lisible, pas d'overflow", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await login(page, "#/", newCaptured());
-    await expect(page.locator("#view .home-counts")).toBeVisible();
+    await expect(page.locator("#view .home-day")).toBeVisible();
     await expectNoOverflow(page, "home 375");
     expectClean(watch);
   });
@@ -167,7 +171,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("liste desktop : titre + statut d'abord, aucun menu de statut par ligne", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     const rows = page.locator("#view .task-row");
     // Maintenant : en cours, bloquées, à démarrer — la tâche terminée n'y figure pas.
     await expect(rows).toHaveCount(3);
@@ -191,7 +195,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("liste 2560×1440 : largeur exploitée, contenu centré", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 2560, height: 1440 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     const box = await contentBox(page, "#view .tasks-list");
     expect(box.width).toBeGreaterThanOrEqual(1100);
     expect(box.width).toBeLessThanOrEqual(1400);
@@ -203,7 +207,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("liste mobile 375 : titre long lisible, vues tactiles", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 375, height: 812 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     const row = page.locator("#view .task-row").first();
     await expect(row).toBeVisible();
     expect((await row.locator(".ds-list-title").boundingBox())?.width ?? 0, "titre lisible").toBeGreaterThan(150);
@@ -215,7 +219,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("clavier (Tableau) : select puis bouton, même PATCH versionné qu'avant", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const { patches } = await withData(page, "#/tasks");
+    const { patches } = await withData(page, "#/taches");
     await page.locator('#view [data-scope="all"]').first().click();
     await page.locator('#view [data-view="board"]').click();
     const row = page.locator('#view [data-card="aaaaaaaa-0000-4111-8111-0000000000f2"]');
@@ -237,8 +241,9 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("statut jamais couleur seule ; titre et projet longs sans overflow (768)", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 768, height: 900 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     await page.locator('#view [data-scope="all"]').first().click();
+    await page.locator("#view [data-completed]").click(); // terminées à la demande
     await expect(page.locator("#view .task-row")).toHaveCount(4);
     const badges = await page.locator("#view .task-row .ds-badge").allInnerTexts();
     expect(badges.length).toBe(4);
@@ -252,7 +257,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("tableau : clavier préservé, pas d'overflow global", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     await page.locator('#view [data-scope="all"]').first().click();
     await page.locator('#view [data-view="board"]').click();
     const board = page.locator("#view .tasks-board");
@@ -268,7 +273,7 @@ test.describe("Visual Polish V2 — Tâches", () => {
   test("axe : Tâches (liste) et modale Nouvelle tâche", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await withData(page, "#/tasks");
+    await withData(page, "#/taches");
     expect(await blockingAxe(page)).toEqual([]);
     await page.locator("#task-new").click();
     await expect(page.locator("#task-create-dialog")).toBeVisible();
@@ -281,16 +286,18 @@ test.describe("Visual Polish V2 — Tâches", () => {
 });
 
 test.describe("Visual Polish V2 — Projets", () => {
-  test("lignes compactes : liste empilée, noms longs sans overflow, 1440 → 375", async ({ page }) => {
+  test("cartes en grille : noms longs sans overflow, 1440 → 375", async ({ page }) => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await withData(page, "#/projects");
+    await withData(page, "#/projets");
     const cards = page.locator("#view .project-card");
     await expect(cards).toHaveCount(2);
-    const tops = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(tops).size, "lignes empilées, une par projet").toBe(2);
+    // Maquette Atelier (fiche 21) : grille fluide, pas de liste empilée.
+    await expect(page.locator("#view .projects-grid")).toBeVisible();
+    await expect(cards.first()).toContainText("Jeu Phare");
+    await expect(cards.nth(1)).toContainText("Projet-avec-un-nom");
     const heights = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-    expect(Math.max(...heights), "ligne compacte").toBeLessThan(200);
+    expect(Math.max(...heights), "carte compacte").toBeLessThan(400);
     for (const [w, h] of [[1280, 800], [900, 800], [768, 900], [375, 812]] as const) {
       await page.setViewportSize({ width: w, height: h });
       await expectNoOverflow(page, `projects ${w}`);
@@ -302,7 +309,7 @@ test.describe("Visual Polish V2 — Projets", () => {
     const watch = watchErrors(page);
     await page.setViewportSize({ width: 2560, height: 1440 });
     await login(page, "#/", newCaptured());
-    for (const hash of ["#/tasks", "#/projects"]) {
+    for (const hash of ["#/taches", "#/projets"]) {
       await go(page, hash);
       expect((await contentBox(page, "#view")).width).toBeGreaterThanOrEqual(1200);
       await expectNoOverflow(page, hash);

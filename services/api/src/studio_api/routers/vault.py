@@ -25,6 +25,7 @@ from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
     RESP_401_UNAUTHORIZED,
+    RESP_402_PLAN_LIMIT,
     RESP_403_FORBIDDEN,
     RESP_404_NOT_FOUND,
     RESP_409_IDEMPOTENCY,
@@ -35,6 +36,7 @@ from studio_api.openapi_meta import (
 )
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import vault as vault_service
+from studio_api.services.authz import ensure_optional_project_in_studio
 
 router = APIRouter(prefix="/api/v1/vault", tags=["vault"])
 
@@ -48,10 +50,13 @@ router = APIRouter(prefix="/api/v1/vault", tags=["vault"])
         "`content_hash` and the author (the caller's user); a `decision` note "
         "also gets a `readable_id` from the shared DEC sequence. A slug already "
         "taken by a non-archived note of the same scope is `409 "
-        "vault_slug_conflict`. Accepts `Idempotency-Key` for safe retries."
+        "vault_slug_conflict`. Accepts `Idempotency-Key` for safe retries. "
+        "The plan's versions-per-note ceiling refuses the write with `402 "
+        "plan_limit_reached`; reading a note never calls it."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
+        **RESP_402_PLAN_LIMIT,
         **RESP_403_FORBIDDEN,
         **merge_conflict(RESP_409_IDEMPOTENCY, RESP_409_VAULT_SLUG),
         **RESP_422_VAULT,
@@ -67,6 +72,7 @@ async def create_note(
     ),
 ) -> VaultNote:
     vault_service.authorize_create(principal, note_in)
+    await ensure_optional_project_in_studio(session, principal, note_in.project_id, "write")
 
     async def _create() -> VaultNote:
         note = await vault_service.create_note(session, principal, note_in)
@@ -80,6 +86,7 @@ async def create_note(
         VaultNote,
         _create,
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -106,10 +113,13 @@ async def get_note(note_id: UUID, session: DbSession, principal: CurrentPrincipa
         "change. No DELETE exists: archiving is a `status` write. Accepts "
         "`Idempotency-Key` for safe retries: replaying the same key with the "
         "identical body returns the first response instead of writing a new "
-        "version, even though `expected_version` is now stale."
+        "version, even though `expected_version` is now stale. The plan's "
+        "versions-per-note ceiling refuses the write with `402 "
+        "plan_limit_reached`; the version history stays readable."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
+        **RESP_402_PLAN_LIMIT,
         **RESP_403_FORBIDDEN,
         **RESP_404_NOT_FOUND,
         **merge_conflict(RESP_409_IDEMPOTENCY, RESP_409_VERSION_CONFLICT),
@@ -140,6 +150,7 @@ async def update_note(
         VaultNote,
         _update,
         status.HTTP_200_OK,
+        studio_id=principal.studio_id,
     )
 
 
@@ -183,7 +194,8 @@ async def get_version(
         "opaque keyset cursor. `scope` narrows to studio or project (project "
         "requires `project_id`); without a scope, a caller sees studio notes "
         "plus the notes of its accessible projects. Archived notes are "
-        "excluded unless `include_archived`."
+        "excluded unless `include_archived`. `note_type` keeps one note type; `total` "
+        "counts all matching notes, independently of `limit` and `cursor`."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
@@ -194,6 +206,7 @@ async def tree(
     project_id: UUID | None = Query(default=None),
     prefix: str | None = Query(default=None),
     status_filter: VaultNoteStatus | None = Query(default=None, alias="status"),
+    note_type: VaultNoteType | None = Query(default=None),
     include_archived: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None),
@@ -208,6 +221,7 @@ async def tree(
         include_archived,
         limit,
         cursor,
+        note_type,
     )
 
 

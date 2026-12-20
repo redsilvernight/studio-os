@@ -8,6 +8,7 @@
  * cycle de vie (démarrer, arrêter, journaux) appartient à P4.
  */
 import { apiBaseUrl } from "../api";
+import { DESKTOP_DOWNLOAD_URL } from "../config";
 import { getDesktopShell, paintShellStatus, refreshDaemon, type DesktopShell } from "../desktopShell";
 import {
   getPlatform,
@@ -31,14 +32,15 @@ import {
 } from "../shellStatus";
 import type { ConnectionSnapshot } from "../connection";
 import { esc } from "../ui";
-import { dsPageHeader } from "../ds/ds";
-import { configTabsHtml } from "./configuration";
+import { dsEmptyState, dsPageHeader } from "../ds/ds";
+import { settingsTabsHtml } from "./settings";
 import { originRefusalMessage } from "../originRefusal";
 import { loadOnboardingState, saveOnboardingState } from "../onboarding/state";
 import { stepById } from "../onboarding/steps";
 import { allNotes, openWhatsNew, whatsNewSectionHtml } from "../releaseNotes";
 import { installUpdateOnce, updateErrorMessage } from "../updateInstaller";
 import "./configuration.css";
+import { UI_LABEL } from "../language";
 
 const DESCRIPTION = "Identité, serveur et état de l'application qui exécute ce tableau de bord.";
 
@@ -150,7 +152,7 @@ function statusTilesHtml(section: DesktopSection): string {
     "server-section",
     "Serveur",
     status.level as Tone,
-    esc(status.label),
+    esc(status.reason === "connected" ? "Connecté" : status.label),
     `<p class="app-tile-hint"><code class="mono" data-testid="server-effective">${esc(shown)}</code></p>${retry}`,
     'data-testid="server-summary"',
   );
@@ -239,9 +241,9 @@ function legacyOutboxHtml(section: DesktopSection): string {
   return (
     `<div data-testid="legacy-outbox-section"><h4>File d'attente héritée</h4><dl class="settings-refs">` +
     row("État", esc(outbox.exists ? "Présente" : "Absente")) +
-    row("Contenu", esc(outbox.has_queued_work ? "Travail en attente" : "Vide")) +
+    row(UI_LABEL.content, esc(outbox.has_queued_work ? "Travail en attente" : "Vide")) +
     row("Détail par table", esc(counts)) +
-    `</dl><p class="settings-intro">Cette file date d'avant l'identité de ce poste. Elle est en lecture seule.</p></div>`
+    `</dl><p class="settings-intro">Cette file date d'avant l'identité de cet appareil. Elle est en lecture seule.</p></div>`
   );
 }
 
@@ -362,7 +364,7 @@ export function applicationPageHtml(
   form: ApplicationFormState = {},
   diag: DesktopDiagnostics | null = null,
 ): string {
-  const head = `<p class="ds-hero-eyebrow">Administration / Configuration</p>${dsPageHeader("Configuration", DESCRIPTION)}${configTabsHtml("application")}`;
+  const head = `${settingsTabsHtml("application")}${dsPageHeader("Application", DESCRIPTION)}`;
   let body: string;
   if (mode === "desktop") {
     body =
@@ -377,13 +379,14 @@ export function applicationPageHtml(
         : "");
   } else {
     body =
-      `<section class="settings-domain"><h2>Application</h2>` +
-      `<dl class="settings-refs" data-testid="application-identity">` +
-      row("Application", "Studi'OS Dashboard") +
-      row("Mode", "Web") +
-      `</dl>` +
-      `<p class="settings-intro">Application Desktop non utilisée : ce tableau de bord s'exécute dans un navigateur. ` +
-      `Le serveur est fixé à la construction du tableau de bord.</p></section>`;
+      `<section class="settings-domain" data-testid="application-web"><h2 class="ds-sr-only">Version web</h2>` +
+      dsEmptyState(
+        "Ces réglages se font dans l'application",
+        "Le serveur et les mises à jour se règlent dans l'application Studi'OS installée sur votre ordinateur. " +
+          "Cette page web utilise le serveur qui l'héberge. Déjà installée ? Ouvrez-la sur votre ordinateur.",
+        { label: "Télécharger l'application", href: DESKTOP_DOWNLOAD_URL, external: true },
+      ) +
+      `</section>`;
   }
   return `<div class="settings">${head}${body}</div>`;
 }

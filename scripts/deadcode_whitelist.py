@@ -158,9 +158,6 @@ _.preserved_root  # studio_workspaces/store.py
 # migrate — PC0 à vérifier : tests seulement
 _.migrate  # studio_workspaces/store.py
 
-# dissociate — PC0 à vérifier : tests seulement
-_.dissociate  # studio_workspaces/store.py
-
 # write_marker — PC0 à vérifier : tests seulement
 _.write_marker  # studio_workspaces/store.py
 
@@ -172,6 +169,13 @@ _.HTTP_ACCESS  # studio_api/access_registry.py
 # iter_operations — PC0 à vérifier : utilisé seulement par tests (test_access_registry,
 # test_account_states)
 _.iter_operations  # studio_api/access_registry.py
+
+# require_studio_role, require_operator, studio_clause — authz par rôle de studio (DEC-0382),
+# lot 1 : gardes et filtre testés (tests/api/test_authz_studio.py), câblés sur les routers et
+# services par les lots 2 à 4 de la tâche f42ee9bc ; ces entrées sont à retirer à ce moment
+_.require_studio_role  # studio_api/deps.py
+_.require_operator  # studio_api/deps.py
+_.studio_clause  # studio_api/services/authz.py
 
 # reset_engine — PC0 à vérifier : utilisé seulement par tests (test_events, client/test_cli) +
 # DEC-0018
@@ -272,6 +276,9 @@ _._publish_one  # studio_client/publish.py
 # puis persistés par commit.
 
 _.github_integration_id  # studio_api/db/models/build.py
+_.studio_id  # studio_api/db/models/studio.py (+1)
+_.is_internal  # studio_api/db/models/studio.py
+_.is_operator  # studio_api/db/models/user.py
 _.renewed_at  # studio_api/db/models/claim.py (+1)
 _.released_at  # studio_api/db/models/claim.py (+1)
 _.base_update_available  # studio_api/db/models/library.py (+1)
@@ -361,6 +368,7 @@ _.criteria_total  # studio_contracts/project_context.py
 _.related_tasks  # studio_contracts/project_context.py
 _.active_work  # studio_contracts/project_context.py
 _.roadmap_overview  # studio_contracts/project_context.py
+_.other_active_roadmaps  # studio_contracts/project_context.py
 _.omitted_for_budget  # studio_contracts/project_context.py
 _.active_tasks  # studio_contracts/project_state.py
 _.user_display_name  # studio_contracts/projects.py
@@ -455,6 +463,7 @@ _.SHAREABLE_SUMMARY  # studio_contracts/local/publication.py
 _.REVIEW  # studio_contracts/roadmaps.py
 _.IDEMPOTENCY_KEY_PAYLOAD_MISMATCH  # studio_contracts/roadmaps.py
 _.FORBIDDEN  # studio_contracts/roadmaps.py
+_.ACTIVE_ROADMAP_EXISTS  # studio_contracts/roadmaps.py (déprécié une version, DEC-0453)
 _.AGENT_NOT_FOUND  # studio_contracts/task_launch.py
 _.UPLOADING  # studio_contracts/transfers.py
 _.DOWNLOADED  # studio_contracts/transfers.py
@@ -475,3 +484,38 @@ _.DERIVED_FROM  # studio_contracts/vault.py
 
 _.daemon_threads  # studio_client/daemon/service.py
 _.CursorResult  # studio_api/admin_cli.py
+
+# --- Atelier : champs écrits ou appelés hors des chemins analysés ---------------------------------
+
+# suspension_reason : colonne écrite par la console opérateur, exposée par StudioRead ;
+# reset_request_windows : réinitialisation du budget de requêtes, appelée par tests/conftest.py.
+
+_.suspension_reason  # studio_api/db/models/studio.py, routers/users.py
+_.reset_request_windows  # studio_api/services/entitlements.py
+
+# restore_studio_archive, count_studio_rows : appelées par scripts/studio_restore.py.
+
+_.restore_studio_archive  # studio_api/services/studio_restore.py
+_.count_studio_rows  # studio_api/services/studio_restore.py
+
+# SUPPORT : portée valide d'une demande break-glass, lue par valeur depuis la console opérateur.
+
+_.SUPPORT  # studio_api/db/models/break_glass.py
+
+# BillingStatus : champs lus via la sérialisation de GET /studios/{id}/billing.
+
+_.past_due_since  # studio_api/services/billing.py
+_.grace_ends_at  # studio_api/services/billing.py
+_.trial_ends_at  # studio_api/services/billing.py
+
+# Preuve de consentement aux CGU : écrite à la vérification, relue en base (audit).
+
+_.terms_accepted_at  # studio_api/services/accounts.py
+
+# plan_storage_*: champs Pydantic du contrat TransferConsumption, lus par sérialisation
+_.plan_storage_limit_bytes  # studio_contracts/transfers.py
+_.plan_storage_used_bytes  # studio_contracts/transfers.py
+
+# MemberRead : compteurs lus via la sérialisation de GET /studios/{id}/members (owner/admin).
+_.active_session_count  # studio_api/routers/studios.py
+_.device_count  # studio_api/routers/studios.py

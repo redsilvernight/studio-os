@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description Public self-registration, only when the instance enables it. Body: the address only. Creates a `pending` `readonly` User without password nor project membership and e-mails a single-use verification link; the password and display name are chosen when that link is consumed. The answer is identical whether or not the address already has an account.
+         * @description Public self-registration, only when the instance enables it. Body: the address only. Creates a `pending` `developer` User without password nor project membership and e-mails a single-use verification link; the password and display name are chosen when that link is consumed. The answer is identical whether or not the address already has an account. Disposable e-mail domains and per-IP / per-domain quotas are rejected with a distinct error before anything is created.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -178,6 +178,26 @@ export interface paths {
          * @description Consume a verification secret and activate the pending account with the password and display name given here; every other verification link of the account stops working. Replaying the same body returns the same result.
          */
         post: operations["verify_email_api_v1_auth_verify_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Verification
+         * @description Tell whether a verification secret can still be consumed, without consuming it. Always 200; only the holder of the secret learns anything.
+         */
+        post: operations["preview_verification_api_v1_auth_verify_email_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -244,6 +264,318 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Studios
+         * @description Studios the caller belongs to, oldest membership first, each with the caller's `role` there (`owner|admin|member|viewer`). This is how a client picks the value it later sends as `X-Studio-Id`.
+         */
+        get: operations["list_studios_api_v1_studios_get"];
+        put?: never;
+        /**
+         * Create Studio
+         * @description Create a studio; the caller becomes its `owner`. The slug is derived from the name, lower-cased, and made unique by suffixing (`-2`, ...). `Idempotency-Key` is optional: replaying the same key with the same body returns the original studio instead of creating a second one. Past the account's `studios_per_account` ceiling it answers `402 plan_limit_reached`; listing studios is never blocked.
+         */
+        post: operations["create_studio_api_v1_studios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studio
+         * @description One studio the caller belongs to, with the caller's `role` there. Another studio answers the same `403 forbidden` as an unknown one. `deletion_scheduled_at` is the purge date once a deletion is scheduled, else null.
+         */
+        get: operations["get_studio_api_v1_studios__studio_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studio Entitlements
+         * @description Plan, declarative limits and measured counters of one studio, for any member (`viewer` included): this is a read, never blocked by a limit. `limits` is exactly what the plan declares (`max_value: null` means unlimited); `counters` is the studio consumption fed by the phase-M measurements (storage, SSE) and direct counts (projects, members, machines). `upgrade_url` is the subscription screen used by every `plan_limit_reached` refusal.
+         */
+        get: operations["get_studio_entitlements_api_v1_studios__studio_id__entitlements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studio Retention
+         * @description Open retention announcements of one studio, for any member. Each notice names its `kind` (`events|timeline|usage|transfers|snapshots`), the `cutoff` fixed from the plan's duration, `announced_at` and the earliest purge date `purge_after` (7 days later); `exported_hint` says whether an export archive already exists. `export_url` is the owner-only export endpoint. Nothing is ever purged without an elapsed notice, and an unlimited plan duration announces nothing. Read-only, never blocked by a limit.
+         */
+        get: operations["get_studio_retention_api_v1_studios__studio_id__retention_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description Invitations issued for this studio, newest first, consumed and expired ones included for auditing (`owner`/`admin` only). Secrets are never returned: only their hash is stored.
+         */
+        get: operations["list_invitations_api_v1_studios__studio_id__invitations_get"];
+        put?: never;
+        /**
+         * Create Invitation
+         * @description Invite one address to the studio (`owner`/`admin` only). The role is `admin`, `member` or `viewer` — ownership is granted by `transfer-ownership` only. The response never reveals whether the address already has an account; the single-use secret is sent by e-mail only. A new invitation for the same address invalidates the previous pending one. A studio that already reached its member ceiling answers `402 plan_limit_reached`.
+         */
+        post: operations["create_invitation_api_v1_studios__studio_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Invitation
+         * @description Revoke a pending invitation (`owner`/`admin` only). The link stops working immediately; the row is removed. Unknown id: 404.
+         */
+        delete: operations["delete_invitation_api_v1_studios__studio_id__invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Invitation
+         * @description Public, non-consuming preview of an invitation link: `state` is `valid`, `expired`, `used` or `unknown`. Only the studio name, the invited role and the inviter's display name are returned, all null when the secret is unknown. Nothing else is ever disclosed and the secret is not consumed.
+         */
+        post: operations["preview_invitation_api_v1_invitations_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invitation
+         * @description Consume an invitation secret and join its studio with the invited role. Requires an authenticated caller whose account e-mail is the invited address (`403 invitation_email_mismatch`, nothing consumed, otherwise). A secret works once; unknown, expired and already consumed secrets answer `410` with `invitation_unknown`, `invitation_expired` or `invitation_used`.
+         */
+        post: operations["accept_invitation_api_v1_invitations_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Members
+         * @description Members of the studio and their role, oldest grant first. Readable by every member of that studio, including `viewer`. `status` is the member's account state (`pending` while its email is not verified). `active_session_count` (open work sessions on this studio's projects) and `device_count` (non-revoked devices of the account, machines of one workstation counted once) are filled for an `owner`/`admin` caller only, `null` otherwise.
+         */
+        get: operations["list_members_api_v1_studios__studio_id__members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Remove a member from the studio (`owner`/`admin` only). Removing the last `owner` answers `409 last_owner_required`; a caller can never remove itself this way (`403 self_modification_forbidden`).
+         */
+        delete: operations["remove_member_api_v1_studios__studio_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Member Role
+         * @description Change a member's role (`owner`/`admin` only). Promoting to `owner` requires an `owner`; demoting or removing the last `owner` answers `409 last_owner_required`. A caller can never change its own role (`403 self_modification_forbidden`).
+         */
+        patch: operations["update_member_role_api_v1_studios__studio_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/transfer-ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Ownership
+         * @description Transfer ownership (`owner` only): the target becomes `owner` and the caller becomes `admin` in the same commit, so the studio never has zero owners. Targeting another studio member is required (404 otherwise); transferring to oneself is refused.
+         */
+        post: operations["transfer_ownership_api_v1_studios__studio_id__transfer_ownership_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Checkout
+         * @description Stripe-hosted Checkout URL to subscribe the studio to Pro, monthly or yearly (`owner` only). `409 already_subscribed` once on Pro, `503 billing_unavailable` when Stripe is not configured. The plan changes only when Stripe's signed webhook says so, never on return.
+         */
+        post: operations["create_checkout_api_v1_studios__studio_id__billing_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Billing Status
+         * @description Subscription state of the studio for any member: plan, Stripe status, `past_due_since` and `grace_ends_at` (the end of the unpaid grace delay, after which the studio drops to the free plan, data kept) and `trial_ends_at` while the Pro trial runs. Read-only; no payment data.
+         */
+        get: operations["get_billing_status_api_v1_studios__studio_id__billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/stripe/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stripe Webhook
+         * @description Stripe webhook ingress. Authenticated by the `Stripe-Signature` HMAC over the raw body (deliberate signed exception to Bearer auth) and the only writer of a studio's paid status. Each event id is applied once: a replay answers `duplicate` and changes nothing. Unpaid starts a grace delay, then the studio drops to the free plan, data kept.
+         */
+        post: operations["stripe_webhook_api_v1_billing_stripe_webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/billing/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Portal
+         * @description Stripe-hosted customer-portal URL to manage or cancel the subscription (`owner` only). `409 no_subscription` until a Checkout created the customer.
+         */
+        post: operations["create_portal_api_v1_studios__studio_id__billing_portal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -259,7 +591,7 @@ export interface paths {
         put?: never;
         /**
          * Create Project
-         * @description Create a project. Requires a privileged role (admin or developer); other roles receive `403 forbidden`. Slugs are unique: reusing one fails with 409. The creator becomes a member of the new project. The optional `repository` is registered with the project in the same call (`resolve-repository` finds it immediately); a URL already linked to another project fails with `409 repository_already_linked` and an invalid one with `422 invalid_repository_url`, both before the project is written. Accepts `Idempotency-Key` for safe retries.
+         * @description Create a project. Requires a privileged role (admin or developer); other roles receive `403 forbidden`. Slugs are unique: reusing one fails with 409. The creator becomes a member of the new project. The optional `repository` is registered with the project in the same call (`resolve-repository` finds it immediately); a URL already linked to another project fails with `409 repository_already_linked` and an invalid one with `422 invalid_repository_url`, both before the project is written. Accepts `Idempotency-Key` for safe retries. The studio's plan project ceiling refuses the write with `402 plan_limit_reached`.
          */
         post: operations["create_project_api_v1_projects_post"];
         delete?: never;
@@ -421,7 +753,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; both are optional and additive.
+         * @description List tasks of the caller's accessible projects, optionally filtered by project. A `project_id` the caller cannot access (or that does not exist) answers `403 forbidden`. `status` (repeatable, OR) and `mine` (tasks claimed by a machine the caller's user owns) narrow the listing; `roadmap_id` keeps tasks linked to a step of that roadmap and `linked` (true/false) tasks linked or not to any roadmap step; `claimed` (true/false) keeps tasks claimed or not by any machine or agent. All filters are optional and additive; each task carries `roadmap_refs`.
          */
         get: operations["list_tasks_api_v1_tasks_get"];
         put?: never;
@@ -495,6 +827,50 @@ export interface paths {
          */
         post: operations["release_task_api_v1_tasks__task_id__release_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Links
+         * @description Optional links of one task, in both directions, oldest first.
+         */
+        get: operations["list_task_links_api_v1_tasks__task_id__links_get"];
+        put?: never;
+        /**
+         * Create Task Link
+         * @description Link the task to another task of the same project. A link never blocks work. `follows`: this task is a suggested follow-up of `to_task_id` (a cycle answers `409 dependency_cycle`); `related`: undirected. Naturally idempotent: replaying an existing link answers `200` with it. A task of another project answers `422 cross_project_link`, the task itself `422 self_link`.
+         */
+        post: operations["create_task_link_api_v1_tasks__task_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/links/{other_task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Task Link
+         * @description Remove the `kind` link from this task to `other_task_id` (`related` matches either direction). Idempotent: removing an absent link also answers `204`.
+         */
+        delete: operations["delete_task_link_api_v1_tasks__task_id__links__other_task_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -792,6 +1168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coordination/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply Coordination
+         * @description Answer a coordination signal as a signed-in human (dashboard), without a work session. `in_reply_to` names the question or blocker; the answer (`coordination.heads_up`, actor `user`, at most 280 characters) targets the asker's task, and its session while still live. Delivery is pull-only through `GET /sync`. Idempotent on the optional `event_id`. `403 reply_requires_user_session` for a machine token; `422 invalid_coordination`; `409 task_closed`.
+         */
+        post: operations["reply_coordination_api_v1_coordination_reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/handoff": {
         parameters: {
             query?: never;
@@ -920,6 +1316,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/decisions/{decision_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse Decision
+         * @description Refuse a proposed Decision (`proposed` -> `refused`, terminal). Admin role only. State transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`.
+         */
+        post: operations["refuse_decision_api_v1_decisions__decision_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/decisions/{decision_id}/supersede": {
         parameters: {
             query?: never;
@@ -931,7 +1347,7 @@ export interface paths {
         put?: never;
         /**
          * Supersede Decision
-         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change.
+         * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.
          */
         post: operations["supersede_decision_api_v1_decisions__decision_id__supersede_post"];
         delete?: never;
@@ -1537,6 +1953,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/internal/infra-measurements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Infra Measurements
+         * @description Infrastructure cost measurements of the instance, as series over the last `days` (default 7): table sizes, per-project storage, SSE connections, process memory, backup volume. Numbers and timestamps only, never a title, file name or content. Requires the instance operator (`is_operator`): anyone else gets `403 forbidden`.
+         */
+        get: operations["get_infra_measurements_api_v1_internal_infra_measurements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage/subscriptions": {
         parameters: {
             query?: never;
@@ -2014,7 +2450,7 @@ export interface paths {
         };
         /**
          * Stream Events
-         * @description Live event push as Server-Sent Events (`text/event-stream`; each SSE `id:` is the event's `seq`, a strictly increasing integer). `project` is optional: without it, the stream carries only the project-less Studio `library.*` events (contract v2, visible to every authenticated principal); with it, that project's events (plus the project-less Studio events only with `include_global=true`, off by default so deployed readers keep parsing `project_id` as a non-null UUID) — there is still no global cross-project stream, a subscriber never sees another project's rows. Resuming after a cutover loses nothing: pass the last seen `seq` as `since_seq`, or rely on the standard SSE `Last-Event-ID` auto-reconnect header (`Last-Event-ID` wins when both are present). With no cursor, only events created from connection time are delivered — use `GET /events?since=` first to backfill history, then open the stream for live updates. Same authentication as the rest of the API. An inaccessible `project` answers `403 forbidden` before the stream opens; an idle stream receives an SSE comment keep-alive, and the stream closes once the caller loses access to the project.
+         * @description Live event push as Server-Sent Events (`text/event-stream`; each SSE `id:` is the event's `seq`, a strictly increasing integer). `project` is optional: without it, the stream carries only the project-less Studio `library.*` events (contract v2, visible to every authenticated principal); with it, that project's events (plus the project-less Studio events only with `include_global=true`, off by default so deployed readers keep parsing `project_id` as a non-null UUID) — there is still no global cross-project stream, a subscriber never sees another project's rows. Resuming after a cutover loses nothing: pass the last seen `seq` as `since_seq`, or rely on the standard SSE `Last-Event-ID` auto-reconnect header (`Last-Event-ID` wins when both are present). With no cursor, only events created from connection time are delivered — use `GET /events?since=` first to backfill history, then open the stream for live updates. Same authentication as the rest of the API. An inaccessible `project` answers `403 forbidden` before the stream opens; an idle stream receives an SSE comment keep-alive, and the stream closes once the caller loses access to the project. Opening a connection is a writable resource: a full SSE connection budget answers `402 plan_limit_reached` before any client subscribes — already-open streams stay intact, and `GET /events` is never blocked.
          */
         get: operations["stream_events_api_v1_events_stream_get"];
         put?: never;
@@ -2040,7 +2476,7 @@ export interface paths {
         put?: never;
         /**
          * Create Transfer
-         * @description Start a transfer: declares filename, size and participants, and reserves quota. Requires a writer role. Accepts `Idempotency-Key` for safe retries. File bytes never pass through this API: the next steps hand back short-lived signed URLs, and the client uploads directly to object storage. Oversize files fail with `413 transfer_too_large`; an exhausted quota fails with `507 quota_exceeded` (check `GET /transfers/consumption` first for large uploads).
+         * @description Start a transfer: declares filename, size and participants, and reserves quota. Requires a writer role. Accepts `Idempotency-Key` for safe retries. File bytes never pass through this API: the next steps hand back short-lived signed URLs, and the client uploads directly to object storage. Oversize files fail with `413 transfer_too_large`; an exhausted quota fails with `507 quota_exceeded` (check `GET /transfers/consumption` first for large uploads). A plan limit refuses the write with `402 plan_limit_reached` (`limit`, `upgrade_url`); listing and downloading are never blocked.
          */
         post: operations["create_transfer_api_v1_transfers_post"];
         delete?: never;
@@ -2058,7 +2494,7 @@ export interface paths {
         };
         /**
          * Get Consumption
-         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given. Requires access to the project (or, for the unscoped bucket, at least one project), else `403 forbidden`. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
+         * @description Read quota consumption (`consumed_bytes`, `quota_bytes`, `remaining_bytes`) for a project, or for the unscoped bucket when no project is given, plus the studio storage ceiling of the plan (`plan_storage_limit_bytes`, `null` = unlimited) and its current use (`plan_storage_used_bytes`), the two limits a creation is checked against (`507 quota_exceeded`, `402 plan_limit_reached`). A project requires access to it, else `403 forbidden`; the unscoped bucket is readable by any member of the active studio (`viewer` included), a project-less caller too. Call before a large upload to avoid a rejected creation — the reading is advisory, another upload may still win the race.
          */
         get: operations["get_consumption_api_v1_transfers_consumption_get"];
         put?: never;
@@ -2202,13 +2638,13 @@ export interface paths {
         };
         /**
          * List Machines
-         * @description List machines whose credential is not revoked, oldest first: the caller's own User's machines only, every machine for `admin` (contract version 2). `status` is derived server-side from `last_seen_at` (last heartbeat) and is never stored; a machine that never sent a heartbeat has `last_seen_at: null` and status `offline`. Credentials and their hashes are never exposed.
+         * @description List machines whose credential is not revoked, oldest first: the caller's own User's machines only, every machine for the instance operator (contract version 2). `status` is derived server-side from `last_seen_at` (last heartbeat) and is never stored; a machine that never sent a heartbeat has `last_seen_at: null` and status `offline`. Credentials and their hashes are never exposed.
          */
         get: operations["list_machines_api_v1_machines_get"];
         put?: never;
         /**
          * Create Machine
-         * @description Provision a new machine credential (self-service, A5). Any authenticated caller whose role is not `agent` creates a machine owned by its own User: `owner_user_id` absent or equal to the caller's User. Naming another User requires `admin`, otherwise `403 forbidden` (`resource: machine`, `action: create`) without that User ever being looked up. The new machine inherits its owner's role and project memberships, never more. The credential is returned in clear text exactly once — store it immediately, it is never readable again. Deliberately not replayable: no `Idempotency-Key` (a replayable credential creation would persist the secret). The very first machine is created out of band, never through this endpoint. Optional `workstation_id` attaches the new machine to an active, unattached machine of the same owner: another User's machine answers 404 like a missing one, a revoked or attached one `409 workstation_invalid`.
+         * @description Provision a new machine credential (self-service, A5). Any authenticated caller whose role is not `agent` creates a machine owned by its own User: `owner_user_id` absent or equal to the caller's User. Naming another User requires `admin`, otherwise `403 forbidden` (`resource: machine`, `action: create`) without that User ever being looked up. The new machine inherits its owner's role and project memberships, never more. The credential is returned in clear text exactly once — store it immediately, it is never readable again. Deliberately not replayable: no `Idempotency-Key` (a replayable credential creation would persist the secret). The very first machine is created out of band, never through this endpoint. Optional `workstation_id` attaches the new machine to an active, unattached machine of the same owner: another User's machine answers 404 like a missing one, a revoked or attached one `409 workstation_invalid`. The studio's plan machine ceiling refuses the registration with `402 plan_limit_reached`.
          */
         post: operations["create_machine_api_v1_machines_post"];
         delete?: never;
@@ -2410,13 +2846,13 @@ export interface paths {
         };
         /**
          * List Users
-         * @description Admin user directory, used to pick who to add to a project. Requires the admin role: any other role gets `403 forbidden` before any lookup. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email and capped by `limit`. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
+         * @description Instance user directory (every account). Requires the instance operator (`is_operator`): anyone else gets `403 forbidden` before any lookup. To pick who to add to a project, a studio `owner`/`admin` uses `GET /studio/members`. `q` filters on a case-insensitive substring of the display name or email; results are sorted by display name then email, skipped by `offset` and capped by `limit`; the `X-Total-Count` response header carries the number of matching accounts so a client can page. Each User carries its derived account `status` (`pending`, `active`, `disabled`).
          */
         get: operations["list_users_api_v1_users_get"];
         put?: never;
         /**
          * Create User
-         * @description Provision a new user with a role (`admin`, `developer`, `agent`, or `readonly` — the role alone decides what the user's machines may do). Requires the admin role. The email is stored trimmed and lower-cased and is unique regardless of case: reusing one fails with 409. Deliberately not replayable: no `Idempotency-Key`. The very first (admin) user is created out of band, never through this endpoint.
+         * @description Provision a new user with a role (`admin`, `developer`, `agent`, or `readonly` — the role alone decides what the user's machines may do). Requires the instance operator. The email is stored trimmed and lower-cased and is unique regardless of case: reusing one fails with 409. Deliberately not replayable: no `Idempotency-Key`. The very first (admin) user is created out of band, never through this endpoint. Joining the studio is a member write: a full studio answers `402 plan_limit_reached` (the account directory stays readable).
          */
         post: operations["create_user_api_v1_users_post"];
         delete?: never;
@@ -2436,7 +2872,7 @@ export interface paths {
         put?: never;
         /**
          * Disable User
-         * @description Disable an account (admin only; idempotent). Every JWT of the User is revoked (`auth_version` bumped), every machine it owns is refused while it stays disabled, and its open event streams close. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
+         * @description Disable an account (operator only; idempotent). Every JWT of the User is revoked (`auth_version` bumped), every machine it owns is refused while it stays disabled, and its open event streams close. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
          */
         post: operations["disable_user_api_v1_users__user_id__disable_post"];
         delete?: never;
@@ -2456,7 +2892,7 @@ export interface paths {
         put?: never;
         /**
          * Enable User
-         * @description Lift a deactivation (admin only; idempotent). Earlier JWTs stay invalid; the User's machines work again. An account whose email is not verified stays `pending`: activation requires verification. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
+         * @description Lift a deactivation (operator only; idempotent). Earlier JWTs stay invalid; the User's machines work again. An account whose email is not verified stays `pending`: activation requires verification. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
          */
         post: operations["enable_user_api_v1_users__user_id__enable_post"];
         delete?: never;
@@ -2476,7 +2912,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke User Sessions
-         * @description Revoke every dashboard session (JWT) of a User (admin only): `auth_version` is bumped, machine tokens are untouched. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
+         * @description Revoke every dashboard session (JWT) of a User (operator only): `auth_version` is bumped, machine tokens are untouched. Targeting your own account: `403 {error_code: self_modification_forbidden}`, checked before any lookup. Unknown user: 404.
          */
         post: operations["revoke_user_sessions_api_v1_users__user_id__revoke_sessions_post"];
         delete?: never;
@@ -2494,9 +2930,49 @@ export interface paths {
         };
         /**
          * List User Memberships
-         * @description Projects a User can access (admin only), oldest grant first. Access is granted or removed with `PUT`/`DELETE /projects/{project_id}/members/{user_id}`. Unknown user: 404.
+         * @description Projects a User can access (operator only), oldest grant first. Access is granted or removed with `PUT`/`DELETE /projects/{project_id}/members/{user_id}`. Unknown user: 404.
          */
         get: operations["list_user_memberships_api_v1_users__user_id__memberships_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studio/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Studio Members
+         * @description Directory of the accounts that are members of the active studio, used to pick who to add to a project. Requires `owner` or `admin` of the active studio (`403 forbidden` otherwise, before any lookup); never lists another studio's accounts. Same filters, order, paging (`offset`, `X-Total-Count`) and `status` as `GET /users`.
+         */
+        get: operations["list_studio_members_api_v1_studio_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Active Studio
+         * @description The active studio of the caller (any member, `viewer` and above): identity, plan and lifecycle status. `suspension_reason` is the motif an operator entered when suspending it, shown to the studio's own members so the N5 suspended view can explain the state; `null` while active. No project, file or note is part of the response.
+         */
+        get: operations["get_active_studio_api_v1_studio_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2514,7 +2990,7 @@ export interface paths {
         };
         /**
          * List Roadmaps
-         * @description List a project's roadmaps (newest first), optionally by `status`. Requires access to the project (`403 forbidden`). A project may have several roadmaps but at most one `active`.
+         * @description List a project's roadmaps (newest first), optionally by `status`. Requires access to the project (`403 forbidden`). A project may have several roadmaps, including several `active` ones.
          */
         get: operations["list_roadmaps_api_v1_projects__project_id__roadmaps_get"];
         put?: never;
@@ -2600,9 +3076,29 @@ export interface paths {
         put?: never;
         /**
          * Transition Roadmap
-         * @description Lifecycle change (closed table): `submit`, `approve`, `request_changes`, `reject`, `activate`, `complete`, `reopen`, `archive` — `archive` is the archival. `draft -> proposed` and `draft -> archived` need a writer role; every other transition needs `admin`/`developer` (the `agent` role can never activate, approve, reject, complete or archive an approved plan). `comment` is required for `request_changes`, `reject` and `reopen`. Activating an already active roadmap is a successful no-op. A project has at most one active roadmap.
+         * @description Lifecycle change (closed table): `submit`, `approve`, `request_changes`, `reject`, `activate`, `complete`, `reopen`, `archive` — `archive` is the archival. `draft -> proposed` and `draft -> archived` need a writer role; every other transition needs `admin`/`developer` (the `agent` role can never activate, approve, reject, complete or archive an approved plan). `comment` is required for `request_changes`, `reject` and `reopen`. Activating an already active roadmap is a successful no-op. A project may have several active roadmaps.
          */
         post: operations["transition_roadmap_api_v1_roadmaps__roadmap_id__transitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Roadmap
+         * @description Attribute a roadmap to a user with access to its project, or remove the attribution (`assignee_user_id: null`). Optional and informative: it orders that user's context and grants or removes no right. Needs `admin`/`developer` (never the `agent` role). Asking for the current value is a successful no-op; otherwise `expected_version` must match (`409 version_conflict`), the roadmap must not be `completed` or `archived` (`409 invalid_state`) and an ineligible user answers `404`. Emits `roadmap.assigned`.
+         */
+        put: operations["assign_roadmap_api_v1_roadmaps__roadmap_id__assignee_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3082,7 +3578,7 @@ export interface paths {
         put?: never;
         /**
          * Create Note
-         * @description Create a vault note. The server assigns `id`, `version`, `content_hash` and the author (the caller's user); a `decision` note also gets a `readable_id` from the shared DEC sequence. A slug already taken by a non-archived note of the same scope is `409 vault_slug_conflict`. Accepts `Idempotency-Key` for safe retries.
+         * @description Create a vault note. The server assigns `id`, `version`, `content_hash` and the author (the caller's user); a `decision` note also gets a `readable_id` from the shared DEC sequence. A slug already taken by a non-archived note of the same scope is `409 vault_slug_conflict`. Accepts `Idempotency-Key` for safe retries. The plan's versions-per-note ceiling refuses the write with `402 plan_limit_reached`; reading a note never calls it.
          */
         post: operations["create_note_api_v1_vault_notes_post"];
         delete?: never;
@@ -3110,7 +3606,7 @@ export interface paths {
         head?: never;
         /**
          * Update Note
-         * @description Mutate a vault note. `expected_version` is mandatory; a stale value is rejected with the live server version. Scope, project and slug never change. No DELETE exists: archiving is a `status` write. Accepts `Idempotency-Key` for safe retries: replaying the same key with the identical body returns the first response instead of writing a new version, even though `expected_version` is now stale.
+         * @description Mutate a vault note. `expected_version` is mandatory; a stale value is rejected with the live server version. Scope, project and slug never change. No DELETE exists: archiving is a `status` write. Accepts `Idempotency-Key` for safe retries: replaying the same key with the identical body returns the first response instead of writing a new version, even though `expected_version` is now stale. The plan's versions-per-note ceiling refuses the write with `402 plan_limit_reached`; the version history stays readable.
          */
         patch: operations["update_note_api_v1_vault_notes__note_id__patch"];
         trace?: never;
@@ -3164,7 +3660,7 @@ export interface paths {
         };
         /**
          * Tree
-         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`.
+         * @description List vault notes as summaries (no `body`), ordered by slug, with an opaque keyset cursor. `scope` narrows to studio or project (project requires `project_id`); without a scope, a caller sees studio notes plus the notes of its accessible projects. Archived notes are excluded unless `include_archived`. `note_type` keeps one note type; `total` counts all matching notes, independently of `limit` and `cursor`.
          */
         get: operations["tree_api_v1_vault_tree_get"];
         put?: never;
@@ -3187,6 +3683,194 @@ export interface paths {
          * @description Ranked search over the vault notes the caller may read. Criteria: `q` (full text, French stemming, words OR-ed), `path` (repeatable, repo-relative) and `task_id` (anchors); at least one is required (422 `missing_search_criteria`). Order: notes anchored to a requested path (or an enclosing directory) or task first, then notes one link away from them, then full-text matches; inside a group by lexical rank, status (validated first), recency. Filters: `scope`, `project_id` (studio notes plus that project's), `note_type` and `status` (repeatable, OR). Superseded notes are excluded unless `include_superseded` or an explicit `status`; archived ones unless an explicit `status`. Hits carry the summary and a short snippet, never the body; `max_chars` caps the answer's text.
          */
         get: operations["search_api_v1_vault_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Export
+         * @description Export the whole studio as a dated ZIP archive (all projects, tasks, decisions, roadmaps, members, file metadata and the stored files), written to object storage. `owner` only; never blocked by a plan or quota overage (read-only recovery path). The archive is downloadable through `GET /studios/{studio_id}/exports/{export_id}`.
+         */
+        post: operations["create_export_api_v1_studios__studio_id__exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Backup
+         * @description Take an on-demand backup of the studio (same archive as an export). `owner` only; refused with `402 plan_limit_reached` past the plan's `on_demand_backups_per_day`, and downloadable for the plan's `backup_daily_retention_days` through `GET /studios/{studio_id}/exports/{id}`.
+         */
+        post: operations["create_backup_api_v1_studios__studio_id__backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Export
+         * @description Short-lived presigned download link of one export archive (at most 15 minutes). `owner` only; an export of another studio or an expired one answers 404.
+         */
+        get: operations["get_export_api_v1_studios__studio_id__exports__export_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Deletion
+         * @description Request the deletion of the studio: the body must retype the studio slug (`409 invalid_confirmation` otherwise). The studio becomes read-only (`status = pending_deletion`) for a configurable grace window (7 days by default) and is really purged once it elapses. `owner` only; never allowed on the internal studio. Idempotent: asking again keeps the first schedule.
+         */
+        post: operations["request_deletion_api_v1_studios__studio_id__deletion_post"];
+        /**
+         * Cancel Deletion
+         * @description Cancel a deletion during the grace window: the schedule is cleared and the studio returns to `active`, or stays `suspended` if an operator suspension is in force. `owner` only; idempotent when nothing is scheduled.
+         */
+        delete: operations["cancel_deletion_api_v1_studios__studio_id__deletion_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/break-glass/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Requests
+         * @description Break-glass requests of this studio, newest first (`owner`/`admin`), with their status. Pending requests past 24 hours and elapsed approved windows are expired here, each appending its own audit row.
+         */
+        get: operations["list_requests_api_v1_studios__studio_id__break_glass_requests_get"];
+        put?: never;
+        /**
+         * Create Request
+         * @description Open a motivated break-glass request for one studio. Instance operator only (`is_operator`); the request grants nothing by itself — the studio owner must approve it. `scope` is `metadata` or `support`; there is no content scope. Every request appends one audit row.
+         */
+        post: operations["create_request_api_v1_studios__studio_id__break_glass_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Request
+         * @description Approve a pending request for a bounded window (`duration_hours`, 1 to 24). Studio `owner` only; another studio's request answers 404 and an already decided one `409 break_glass_not_pending`.
+         */
+        post: operations["approve_request_api_v1_studios__studio_id__break_glass_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny Request
+         * @description Refuse a pending request: nothing is opened and the refusal is journaled. Studio `owner` only; another studio's request answers 404.
+         */
+        post: operations["deny_request_api_v1_studios__studio_id__break_glass_requests__request_id__deny_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/break-glass/requests/{request_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Request
+         * @description Revoke an approved window at any time. Studio `owner` only; a request without an open window answers `409 break_glass_not_open`.
+         */
+        post: operations["revoke_request_api_v1_studios__studio_id__break_glass_requests__request_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studios/{studio_id}/break-glass/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit
+         * @description Append-only break-glass journal of this studio, oldest first, visible to the studio's `owner`/`admin` (Réglages > Confidentialité): request, decision, expiry and revocation, with the actor and the timestamp. Never a content excerpt.
+         */
+        get: operations["list_audit_api_v1_studios__studio_id__break_glass_audit_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3236,6 +3920,8 @@ export interface components {
             summary: string;
             /** @default started */
             status: components["schemas"]["AIWorkStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /**
              * Changed Files
              * @default []
@@ -3316,6 +4002,8 @@ export interface components {
             /** Summary */
             summary?: string | null;
             status?: components["schemas"]["AIWorkStatus"] | null;
+            /** Reason */
+            reason?: string | null;
             /** Changed Files */
             changed_files?: string[] | null;
             /** Tests Run */
@@ -3706,6 +4394,30 @@ export interface components {
              */
             machine_id: string;
         };
+        /** BillingSessionRead */
+        BillingSessionRead: {
+            /** Url */
+            url: string;
+        };
+        /**
+         * BillingStatus
+         * @description Subscription state of one studio, read-only: the plan, Stripe's status,
+         *     the unpaid marker with the end of its grace delay, and the trial end.
+         */
+        BillingStatus: {
+            /** Plan */
+            plan: string;
+            /** Status */
+            status: string | null;
+            /** Past Due Since */
+            past_due_since: string | null;
+            /** Grace Ends At */
+            grace_ends_at: string | null;
+            /** Grace Days */
+            grace_days: number;
+            /** Trial Ends At */
+            trial_ends_at: string | null;
+        };
         /**
          * BindingRelation
          * @description Closed vocabulary of Library Binding types.
@@ -3838,6 +4550,83 @@ export interface components {
          * @enum {string}
          */
         BootstrapSegment: "common" | "project";
+        /** BreakGlassApproval */
+        BreakGlassApproval: {
+            /** Duration Hours */
+            duration_hours: number;
+        };
+        /** BreakGlassAuditRead */
+        BreakGlassAuditRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Event */
+            event: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Studio Id
+             * Format: uuid
+             */
+            studio_id: string;
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** BreakGlassCreate */
+        BreakGlassCreate: {
+            /** Reason */
+            reason: string;
+            /** @default metadata */
+            scope: components["schemas"]["BreakGlassScope"];
+        };
+        /** BreakGlassRequestRead */
+        BreakGlassRequestRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Studio Id
+             * Format: uuid
+             */
+            studio_id: string;
+            /** Operator Ref */
+            operator_ref: string;
+            /** Reason */
+            reason: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Status */
+            status: string;
+            /** Decided By User Id */
+            decided_by_user_id: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
+        };
+        /**
+         * BreakGlassScope
+         * @description What the operator may consult. There is deliberately no `content`.
+         * @enum {string}
+         */
+        BreakGlassScope: "metadata" | "support";
         /** BudgetAlert */
         BudgetAlert: {
             code: components["schemas"]["BudgetAlertCode"];
@@ -4205,6 +4994,15 @@ export interface components {
              */
             new_password: string;
         };
+        /** CheckoutRequest */
+        CheckoutRequest: {
+            /**
+             * Interval
+             * @default month
+             * @enum {string}
+             */
+            interval: "month" | "year";
+        };
         /** ClaimItem */
         ClaimItem: {
             /**
@@ -4518,14 +5316,13 @@ export interface components {
          *     (rate-limit and attribution unit). `task_id` is the mandatory target;
          *     `session_id` optionally narrows it to one live session of that task.
          *     `event_id` is the optional client idempotency key (replay returns the
-         *     original signal, nothing new is stored).
+         *     original signal, nothing new is stored). `from_session_id` may be omitted
+         *     only by an authenticated human (dashboard, no work session): the signal is
+         *     then attributed to the user and rate-limited per user.
          */
         CoordinationEmit: {
-            /**
-             * From Session Id
-             * Format: uuid
-             */
-            from_session_id: string;
+            /** From Session Id */
+            from_session_id?: string | null;
             /**
              * Intent
              * @enum {string}
@@ -4577,6 +5374,23 @@ export interface components {
             decision_ids?: string[];
             /** Paths */
             paths?: string[];
+        };
+        /**
+         * CoordinationReply
+         * @description Human answer to a coordination signal (dashboard, no work session):
+         *     `in_reply_to` names the question/blocker; the server derives the target
+         *     task/session from it. Emitted as a `coordination.heads_up` by the user.
+         */
+        CoordinationReply: {
+            /**
+             * In Reply To
+             * Format: uuid
+             */
+            in_reply_to: string;
+            /** Text */
+            text: string;
+            /** Event Id */
+            event_id?: string | null;
         };
         /**
          * CoordinationSignal
@@ -4696,6 +5510,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Status Reason */
+            status_reason?: string | null;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -4717,6 +5533,14 @@ export interface components {
         };
         DecisionItem: {
             [key: string]: unknown;
+        };
+        /**
+         * DecisionRefuse
+         * @description Optional body of the refuse transition.
+         */
+        DecisionRefuse: {
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * DecisionReview
@@ -4745,7 +5569,7 @@ export interface components {
          * DecisionStatus
          * @enum {string}
          */
-        DecisionStatus: "proposed" | "accepted" | "superseded";
+        DecisionStatus: "proposed" | "accepted" | "superseded" | "refused";
         /**
          * DecisionSupersede
          * @description Body of the supersede transition. Every field is optional: an absent or
@@ -4755,8 +5579,19 @@ export interface components {
          *     intent, never a validity gate on the transition.
          */
         DecisionSupersede: {
+            /** Reason */
+            reason?: string | null;
             /** Superseded By */
             superseded_by?: string | null;
+        };
+        /**
+         * DeletionConfirmation
+         * @description The owner retypes the studio slug: a destructive action needs a
+         *     deliberate, non-replayable confirmation.
+         */
+        DeletionConfirmation: {
+            /** Confirmation */
+            confirmation: string;
         };
         /**
          * DependencyChange
@@ -5062,7 +5897,7 @@ export interface components {
          *     or removed — readers should tolerate unknown types.
          * @enum {string}
          */
-        EventType: "project.created" | "task.created" | "task.started" | "task.updated" | "task.blocked" | "task.completed" | "task_launch.requested" | "task_launch.accepted" | "task_launch.rejected" | "task_launch.cancelled" | "task_launch.expired" | "task_launch.finished" | "session.started" | "session.ended" | "resource.claimed" | "resource.renewed" | "resource.released" | "resource.conflict" | "decision.proposed" | "decision.created" | "decision.accepted" | "decision.superseded" | "library.version.created" | "library.version.activated" | "library.resource.deprecated" | "library.lock.set" | "library.lock.released" | "roadmap.created" | "roadmap.updated" | "roadmap.proposed" | "roadmap.approved" | "roadmap.changes_requested" | "roadmap.rejected" | "roadmap.activated" | "roadmap.completed" | "roadmap.archived" | "roadmap.hydrated" | "agent.started" | "agent.stopped" | "ai_work.started" | "ai_work.completed" | "ai_work.failed" | "ai_work.review_requested" | "ai_work.approved" | "ai_work.changes_requested" | "git.commit" | "git.branch.changed" | "git.pr.opened" | "git.pr.merged" | "graph.updated" | "memory.proposed" | "memory.updated" | "godot.started" | "godot.stopped" | "recording.started" | "recording.finished" | "recording.marker.created" | "build.started" | "build.succeeded" | "build.failed" | "producer.job.requested" | "producer.job.completed" | "producer.job.failed" | "transfer.created" | "transfer.uploading" | "transfer.ready" | "transfer.downloaded" | "transfer.expired" | "transfer.deleted" | "marketing.candidate.created" | "marketing.post.published" | "coordination.heads_up" | "coordination.question" | "coordination.blocked_by" | "coordination.handoff";
+        EventType: "project.created" | "task.created" | "task.started" | "task.updated" | "task.blocked" | "task.completed" | "task.linked" | "task.unlinked" | "task_launch.requested" | "task_launch.accepted" | "task_launch.rejected" | "task_launch.cancelled" | "task_launch.expired" | "task_launch.finished" | "session.started" | "session.ended" | "resource.claimed" | "resource.renewed" | "resource.released" | "resource.conflict" | "decision.proposed" | "decision.created" | "decision.accepted" | "decision.superseded" | "decision.refused" | "library.version.created" | "library.version.activated" | "library.resource.deprecated" | "library.lock.set" | "library.lock.released" | "roadmap.created" | "roadmap.updated" | "roadmap.proposed" | "roadmap.approved" | "roadmap.changes_requested" | "roadmap.rejected" | "roadmap.activated" | "roadmap.completed" | "roadmap.archived" | "roadmap.assigned" | "roadmap.hydrated" | "agent.started" | "agent.stopped" | "ai_work.started" | "ai_work.completed" | "ai_work.failed" | "ai_work.review_requested" | "ai_work.approved" | "ai_work.changes_requested" | "git.commit" | "git.branch.changed" | "git.pr.opened" | "git.pr.merged" | "graph.updated" | "memory.proposed" | "memory.updated" | "godot.started" | "godot.stopped" | "recording.started" | "recording.finished" | "recording.marker.created" | "build.started" | "build.succeeded" | "build.failed" | "producer.job.requested" | "producer.job.completed" | "producer.job.failed" | "transfer.created" | "transfer.uploading" | "transfer.ready" | "transfer.downloaded" | "transfer.expired" | "transfer.deleted" | "marketing.candidate.created" | "marketing.post.published" | "coordination.heads_up" | "coordination.question" | "coordination.blocked_by" | "coordination.handoff";
         /**
          * ExecutionSnapshot
          * @description Read model: one recorded snapshot of one launch attempt.
@@ -5464,6 +6299,48 @@ export interface components {
          * @enum {string}
          */
         IneligibilityReason: "offline" | "no_capabilities_report" | "capabilities_stale" | "owner_no_project_access" | "project_not_registered" | "launches_not_accepted" | "launch_safety_unsupported" | "harness_incompatible" | "at_capacity";
+        /** InfraMeasurementsReport */
+        InfraMeasurementsReport: {
+            /** Window Days */
+            window_days: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Series */
+            series: components["schemas"]["InfraSeries"][];
+        };
+        /** InfraPoint */
+        InfraPoint: {
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /** Value */
+            value: number;
+        };
+        /**
+         * InfraSeries
+         * @description One measured fact over the window, oldest point first. `subject` is a
+         *     table name (empty for an instance-wide fact); `project_id` is set only for
+         *     per-project facts.
+         */
+        InfraSeries: {
+            /** Metric */
+            metric: string;
+            /**
+             * Subject
+             * @default
+             */
+            subject: string;
+            /** Project Id */
+            project_id?: string | null;
+            latest: components["schemas"]["InfraPoint"];
+            /** Points */
+            points: components["schemas"]["InfraPoint"][];
+        };
         /** InitializationAction */
         InitializationAction: {
             section: components["schemas"]["InitializationSection"];
@@ -5668,6 +6545,75 @@ export interface components {
             description?: string | null;
             /** Roadmap Step Key */
             roadmap_step_key?: string | null;
+        };
+        /** InvitationAcceptRequest */
+        InvitationAcceptRequest: {
+            /** Token */
+            token: string;
+        };
+        /** InvitationAccepted */
+        InvitationAccepted: {
+            /**
+             * Studio Id
+             * Format: uuid
+             */
+            studio_id: string;
+            /** Role */
+            role: string;
+        };
+        /** InvitationCreateRequest */
+        InvitationCreateRequest: {
+            /**
+             * Email
+             * @example ada@example.com
+             */
+            email: string;
+            /** @default member */
+            role: components["schemas"]["StudioRole"];
+        };
+        /** InvitationPreviewRequest */
+        InvitationPreviewRequest: {
+            /** Token */
+            token: string;
+        };
+        /** InvitationPreviewResponse */
+        InvitationPreviewResponse: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "valid" | "expired" | "used" | "unknown";
+            /** Studio Name */
+            studio_name?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Inviter Display Name */
+            inviter_display_name?: string | null;
+            /** Email */
+            email?: string | null;
+        };
+        /** InvitationRead */
+        InvitationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Consumed At */
+            consumed_at: string | null;
+            /** Invited By User Id */
+            invited_by_user_id: string | null;
+            /** Created At */
+            created_at: string | null;
         };
         /**
          * LateUsagePolicy
@@ -6332,6 +7278,34 @@ export interface components {
          * @enum {string}
          */
         MeasurementCoverage: "measured" | "estimated" | "unknown";
+        /** MemberRead */
+        MemberRead: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string;
+            /** Role */
+            role: string;
+            /** Granted By User Id */
+            granted_by_user_id: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** @default active */
+            status: components["schemas"]["AccountStatus"];
+            /** Active Session Count */
+            active_session_count?: number | null;
+            /** Device Count */
+            device_count?: number | null;
+        };
+        /** MemberRoleRequest */
+        MemberRoleRequest: {
+            role: components["schemas"]["StudioRole"];
+        };
         /**
          * MissionCounts
          * @description Counts over every run in the window, not only the returned page.
@@ -6568,6 +7542,49 @@ export interface components {
             /** Objective */
             objective?: string | null;
             provenance?: components["schemas"]["WriteProvenance"];
+        };
+        /**
+         * PlanLimit
+         * @description One declared ceiling. `max_value = None` means explicitly unlimited;
+         *     `unit` is a display hint (`bytes`, `days`, `versions`, ...).
+         */
+        PlanLimit: {
+            /** Key */
+            key: string;
+            /** Max Value */
+            max_value?: number | null;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
+        };
+        /**
+         * PlanSummary
+         * @description One plan of the catalogue: `code` is the stable machine value stored on
+         *     `studios.plan`, `rank` orders plans from most restricted to most permissive.
+         */
+        PlanSummary: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+        };
+        /**
+         * PlannedTask
+         * @description A planned Task as read: `task_id` stays `None` until hydration links it.
+         */
+        PlannedTask: {
+            /** Hydration Key */
+            hydration_key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Task Id */
+            task_id?: string | null;
         };
         PreparedContext: {
             [key: string]: unknown;
@@ -7112,6 +8129,11 @@ export interface components {
             expected_version: number;
             /** Comment */
             comment?: string | null;
+            /**
+             * Hydrate
+             * @default true
+             */
+            hydrate: boolean;
         };
         /**
          * ProvenanceSource
@@ -7547,6 +8569,39 @@ export interface components {
          */
         ResourceType: "file" | "folder";
         /**
+         * RetentionKind
+         * @description Retention limit applied; the stored value is the plan limit key without
+         *     its `_retention_days` suffix.
+         * @enum {string}
+         */
+        RetentionKind: "events" | "timeline" | "usage" | "transfers" | "snapshots";
+        /** RetentionNoticeRead */
+        RetentionNoticeRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["RetentionKind"];
+            /**
+             * Cutoff
+             * Format: date-time
+             */
+            cutoff: string;
+            /**
+             * Announced At
+             * Format: date-time
+             */
+            announced_at: string;
+            /**
+             * Purge After
+             * Format: date-time
+             */
+            purge_after: string;
+            /** Exported Hint */
+            exported_hint: boolean;
+        };
+        /**
          * ReviewDecision
          * @enum {string}
          */
@@ -7846,6 +8901,8 @@ export interface components {
             /** Current Step Key */
             current_step_key?: string | null;
             provenance?: components["schemas"]["studio_contracts__roadmaps__Provenance"] | null;
+            /** Assignee User Id */
+            assignee_user_id?: string | null;
             /** Context */
             context?: string | null;
             /** Metadata */
@@ -7854,6 +8911,18 @@ export interface components {
             };
             /** Phases */
             phases?: components["schemas"]["Phase"][];
+        };
+        /**
+         * RoadmapAssign
+         * @description Attribute a roadmap to a user of the project, or remove the attribution
+         *     (`null`). Asking for the current value is a successful no-op.
+         */
+        RoadmapAssign: {
+            /** Assignee User Id */
+            assignee_user_id: string | null;
+            /** Expected Version */
+            expected_version: number;
+            provenance?: components["schemas"]["WriteProvenance"];
         };
         /**
          * RoadmapCreate
@@ -7983,8 +9052,9 @@ export interface components {
         RoadmapOrigin: "manual" | "ai_proposal" | "import";
         /**
          * RoadmapOverview
-         * @description Roadmaps other than the active one, by reference: what is waiting for a
-         *     human decision (`draft_pending`) or finished.
+         * @description Roadmaps not detailed in the context, by reference: active ones beyond
+         *     the detailed slices, then what is waiting for a human decision
+         *     (`draft_pending`) or finished.
          */
         RoadmapOverview: {
             /** Counts */
@@ -8163,6 +9233,8 @@ export interface components {
             /** Current Step Key */
             current_step_key?: string | null;
             provenance?: components["schemas"]["studio_contracts__roadmaps__Provenance"] | null;
+            /** Assignee User Id */
+            assignee_user_id?: string | null;
         };
         /**
          * RoadmapTaskRef
@@ -8849,7 +9921,7 @@ export interface components {
             /** Depends On */
             depends_on?: string[];
             /** Tasks */
-            tasks?: components["schemas"]["TaskPlanItem"][];
+            tasks?: components["schemas"]["PlannedTask"][];
             /** Linked Tasks */
             linked_tasks?: components["schemas"]["LinkedTask"][];
             state_override?: components["schemas"]["StepStateOverride"] | null;
@@ -8968,6 +10040,170 @@ export interface components {
             tasks?: components["schemas"]["TaskPlanItem"][] | null;
             provenance?: components["schemas"]["WriteProvenance"];
         };
+        /** StripeWebhookResult */
+        StripeWebhookResult: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "ignored" | "duplicate";
+        };
+        /**
+         * StudioCounter
+         * @description Consumption of one limit for one studio. `source` says where the value
+         *     came from: `measured` (phase-M `infra_measurements`), `live` (direct count)
+         *     or `default` (nothing measured yet).
+         */
+        StudioCounter: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: number;
+            /**
+             * Source
+             * @default live
+             * @enum {string}
+             */
+            source: "measured" | "live" | "default";
+            /** Measured At */
+            measured_at?: string | null;
+        };
+        /** StudioCreateRequest */
+        StudioCreateRequest: {
+            /**
+             * Name
+             * @example Ada's Studio
+             */
+            name: string;
+        };
+        /** StudioDetail */
+        StudioDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Plan */
+            plan: string;
+            /** Status */
+            status: string;
+            role: components["schemas"]["StudioRole"];
+            /**
+             * Deletion Scheduled At
+             * @description When the studio is scheduled for deletion, or null.
+             */
+            deletion_scheduled_at?: string | null;
+        };
+        /**
+         * StudioEntitlements
+         * @description Plan, limits and counters of one studio: exactly what the Subscription
+         *     and Usage screens display. `upgrade_url` is the subscription screen used by
+         *     every `plan_limit_reached` refusal.
+         */
+        StudioEntitlements: {
+            /**
+             * Studio Id
+             * Format: uuid
+             */
+            studio_id: string;
+            plan: components["schemas"]["PlanSummary"];
+            /** Limits */
+            limits: components["schemas"]["PlanLimit"][];
+            /** Counters */
+            counters: components["schemas"]["StudioCounter"][];
+            /** Upgrade Url */
+            upgrade_url: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+        };
+        /**
+         * StudioRead
+         * @description Active studio seen by its own members (C2 / N5 support).
+         *
+         *     Declared here rather than in `studio-contracts` because it is consumed only
+         *     by this route for now; `suspension_reason` is the motif an operator entered
+         *     when suspending the studio (0050), cleared on lift. No project, file, note
+         *     or message is part of it.
+         */
+        StudioRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Plan */
+            plan: string;
+            /** Status */
+            status: string;
+            /** Suspension Reason */
+            suspension_reason?: string | null;
+            /**
+             * Is Internal
+             * @default false
+             */
+            is_internal: boolean;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StudioRetentionRead */
+        StudioRetentionRead: {
+            /**
+             * Studio Id
+             * Format: uuid
+             */
+            studio_id: string;
+            /** Notices */
+            notices: components["schemas"]["RetentionNoticeRead"][];
+            /** Export Url */
+            export_url: string;
+        };
+        /**
+         * StudioRole
+         * @description A User's role inside one studio (0046 `studio_memberships.role`), weakest
+         *     to strongest. It decides studio management and project reach; the account
+         *     `Role` (readonly|agent|developer|admin) keeps governing machine/agent
+         *     capabilities and grants no implicit project reach any more.
+         * @enum {string}
+         */
+        StudioRole: "viewer" | "member" | "admin" | "owner";
+        /** StudioSummary */
+        StudioSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Plan */
+            plan: string;
+            /** Status */
+            status: string;
+            role: components["schemas"]["StudioRole"];
+        };
         /**
          * SyncItem
          * @description One compact sync element, ids only — never a task description nor
@@ -9066,10 +10302,17 @@ export interface components {
             description?: string | null;
             /** @default created */
             status: components["schemas"]["TaskStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
             /** Claimed By Machine Id */
             claimed_by_machine_id?: string | null;
             /** Claimed By Agent Id */
             claimed_by_agent_id?: string | null;
+            /**
+             * Roadmap Refs
+             * @default []
+             */
+            roadmap_refs: components["schemas"]["TaskRoadmapRef"][];
         };
         /** TaskCreate */
         TaskCreate: {
@@ -9484,6 +10727,76 @@ export interface components {
             recovery?: components["schemas"]["TaskLaunchRecovery"] | null;
             replay_basis?: components["schemas"]["TaskLaunchReplayBasis"] | null;
         };
+        /** TaskLink */
+        TaskLink: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * From Task Id
+             * Format: uuid
+             */
+            from_task_id: string;
+            /**
+             * To Task Id
+             * Format: uuid
+             */
+            to_task_id: string;
+            kind: components["schemas"]["TaskLinkKind"];
+            provenance: components["schemas"]["studio_contracts__roadmaps__Provenance"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TaskLinkCreate */
+        TaskLinkCreate: {
+            /**
+             * To Task Id
+             * Format: uuid
+             */
+            to_task_id: string;
+            /** @default follows */
+            kind: components["schemas"]["TaskLinkKind"];
+            provenance?: components["schemas"]["WriteProvenance"];
+        };
+        /**
+         * TaskLinkItem
+         * @description One optional link of a returned task, seen from that task: it `follows`
+         *     the other one, is `followed_by` it, or is `related`. A bare reference when
+         *     the package already carries the other task (`in_context`).
+         */
+        TaskLinkItem: {
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "follows" | "followed_by" | "related";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title?: string | null;
+            /** Status */
+            status?: string | null;
+            /** In Context */
+            in_context?: ("task" | "related_tasks") | null;
+        };
+        /**
+         * TaskLinkKind
+         * @enum {string}
+         */
+        TaskLinkKind: "follows" | "related";
         /**
          * TaskPlanItem
          * @description A Task the step *would* create at hydration. `hydration_key` is unique
@@ -9507,6 +10820,22 @@ export interface components {
             total: number;
         };
         /**
+         * TaskRoadmapRef
+         * @description Roadmap step a task is linked to (read-only, computed from
+         *     `roadmap_step_task_links`; `tasks` has no roadmap column).
+         */
+        TaskRoadmapRef: {
+            /**
+             * Roadmap Id
+             * Format: uuid
+             */
+            roadmap_id: string;
+            /** Step Key */
+            step_key: string;
+            /** Roadmap Status */
+            roadmap_status: string;
+        };
+        /**
          * TaskStatus
          * @description Task lifecycle. Claiming a task moves it to `in_progress`; releasing
          *     clears the holder without changing the status.
@@ -9520,6 +10849,8 @@ export interface components {
             /** Description */
             description?: string | null;
             status?: components["schemas"]["TaskStatus"] | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * Timeline
@@ -9547,6 +10878,11 @@ export interface components {
             /** Events */
             events: components["schemas"]["EventEnvelope"][];
         };
+        /** TokenBody */
+        TokenBody: {
+            /** Token */
+            token: string;
+        };
         /**
          * TokenMeasurement
          * @description Token count. The unit is fixed by the field it lives in, so a token
@@ -9563,6 +10899,14 @@ export interface components {
              * @constant
              */
             unit: "tokens";
+        };
+        /** TokenPreviewResponse */
+        TokenPreviewResponse: {
+            /**
+             * Valid
+             * @description `true` while the verification link can still be consumed.
+             */
+            valid: boolean;
         };
         /** TokenRequest */
         TokenRequest: {
@@ -9681,6 +11025,13 @@ export interface components {
             quota_bytes: number;
             /** Remaining Bytes */
             remaining_bytes: number;
+            /** Plan Storage Limit Bytes */
+            plan_storage_limit_bytes?: number | null;
+            /**
+             * Plan Storage Used Bytes
+             * @default 0
+             */
+            plan_storage_used_bytes: number;
         };
         /** TransferCreate */
         TransferCreate: {
@@ -9699,6 +11050,14 @@ export interface components {
             content_type: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** TransferOwnershipRequest */
+        TransferOwnershipRequest: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /**
          * TransferStatus
@@ -9721,6 +11080,11 @@ export interface components {
             /** Comment */
             comment?: string | null;
             provenance?: components["schemas"]["WriteProvenance"];
+            /**
+             * Hydrate
+             * @default true
+             */
+            hydrate: boolean;
         };
         /**
          * UnknownCostPolicy
@@ -10818,12 +12182,15 @@ export interface components {
          * VaultTreePage
          * @description A page of the vault tree: summaries (no `body`) ordered by slug, plus an
          *     opaque cursor to fetch the next page (`null` when the last page was read).
+         *     `total` counts every note matching the filters, ignoring `limit` and `cursor`.
          */
         VaultTreePage: {
             /** Items */
             items: components["schemas"]["VaultNoteSummary"][];
             /** Next Cursor */
             next_cursor?: string | null;
+            /** Total */
+            total?: number | null;
         };
         /**
          * VaultVersionPage
@@ -10847,6 +12214,11 @@ export interface components {
             password: string;
             /** Display Name */
             display_name: string;
+            /**
+             * Accept Terms
+             * @default false
+             */
+            accept_terms: boolean;
         };
         /** VersionInfo */
         VersionInfo: {
@@ -11344,7 +12716,7 @@ export interface operations {
                     "application/json": components["schemas"]["AcceptedResponse"];
                 };
             };
-            /** @description `idempotency_key_required`. */
+            /** @description `email_domain_not_allowed`: disposable e-mail domain. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11373,6 +12745,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description `registration_rate_limited`: quota exceeded for `scope` (`ip` or `domain`); the `Retry-After` header gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `registration_bot_protection_unavailable`: the bot-protection hook is enabled but no provider is wired. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11471,6 +12857,46 @@ export interface operations {
             };
             /** @description `idempotency_key_payload_mismatch`: same secret, different body. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_verification_api_v1_auth_verify_email_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPreviewResponse"];
+                };
+            };
+            /** @description `registration_unavailable`: public registration is closed. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11652,6 +13078,1119 @@ export interface operations {
             };
         };
     };
+    list_studios_api_v1_studios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSummary"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_studio_api_v1_studios_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional replay key for safe retries (timeouts, reconnects, offline queue replay). Send a caller-generated unique value per intended resource: replaying the same key with the identical body returns the original response instead of creating a duplicate, even under concurrent retries. Replaying the same key with a different body is a client error (`409 idempotency_key_payload_mismatch`) — always resend the exact same body when retrying. A key whose creation never completed may briefly answer `409 idempotency_key_in_progress`; retry identically. `POST /events` does not use this header (the client-generated `event_id` plays that role instead), and neither do `POST /machines` and `POST /users`. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSummary"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studio_api_v1_studios__studio_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioDetail"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studio_entitlements_api_v1_studios__studio_id__entitlements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioEntitlements"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studio_retention_api_v1_studios__studio_id__retention_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioRetentionRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invitations_api_v1_studios__studio_id__invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationRead"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invitation_api_v1_studios__studio_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional replay key for safe retries (timeouts, reconnects, offline queue replay). Send a caller-generated unique value per intended resource: replaying the same key with the identical body returns the original response instead of creating a duplicate, even under concurrent retries. Replaying the same key with a different body is a client error (`409 idempotency_key_payload_mismatch`) — always resend the exact same body when retrying. A key whose creation never completed may briefly answer `409 idempotency_key_in_progress`; retry identically. `POST /events` does not use this header (the client-generated `event_id` plays that role instead), and neither do `POST /machines` and `POST /users`. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_invitation_api_v1_studios__studio_id__invitations__invitation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_invitation_api_v1_invitations_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_invitation_api_v1_invitations_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationAccepted"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_members_api_v1_studios__studio_id__members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRead"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_studios__studio_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_member_role_api_v1_studios__studio_id__members__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_ownership_api_v1_studios__studio_id__transfer_ownership_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferOwnershipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_checkout_api_v1_studios__studio_id__billing_checkout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSessionRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_billing_status_api_v1_studios__studio_id__billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingStatus"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stripe_webhook_api_v1_billing_stripe_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Stripe-Signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeWebhookResult"];
+                };
+            };
+            /** @description Invalid or missing signature. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Body over the bounded ingress size. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `STUDIO_STRIPE_WEBHOOK_SECRET` unset. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_portal_api_v1_studios__studio_id__billing_portal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSessionRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_projects_api_v1_projects_get: {
         parameters: {
             query?: never;
@@ -11720,6 +14259,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -12394,6 +14954,9 @@ export interface operations {
                 offset?: number;
                 status?: components["schemas"]["TaskStatus"][] | null;
                 mine?: boolean;
+                roadmap_id?: string | null;
+                linked?: boolean | null;
+                claimed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -12892,6 +15455,258 @@ export interface operations {
                      *         "error_code": "version_conflict",
                      *         "server_version": 3
                      *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_task_links_api_v1_tasks__task_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLink"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_task_link_api_v1_tasks__task_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskLinkCreate"];
+            };
+        };
+        responses: {
+            /** @description The link already existed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLink"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLink"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description `dependency_cycle` or `actor_not_owned`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_task_link_api_v1_tasks__task_id__links__other_task_id__delete: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["TaskLinkKind"];
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                other_task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
                      *     }
                      */
                     "application/json": unknown;
@@ -14383,6 +17198,85 @@ export interface operations {
             };
         };
     };
+    reply_coordination_api_v1_coordination_reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinationReply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinationEmitted"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     handoff_api_v1_handoff_post: {
         parameters: {
             query?: never;
@@ -14928,6 +17822,103 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Invalid Decision transition: `accept` only leaves `proposed`, `supersede` only leaves `proposed` or `accepted`, and `superseded` is terminal — no transition is ever allowed out of it. Two admins racing to resolve the same Decision never both succeed: the loser gets this same conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "invalid_decision_transition"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_decision_api_v1_decisions__decision_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DecisionRefuse"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -18001,6 +20992,69 @@ export interface operations {
             };
         };
     };
+    get_infra_measurements_api_v1_internal_infra_measurements_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfraMeasurementsReport"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_subscriptions_api_v1_usage_subscriptions_get: {
         parameters: {
             query: {
@@ -20352,6 +23406,27 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
             /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
             403: {
                 headers: {
@@ -20460,6 +23535,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -20840,7 +23936,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`). */
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20866,6 +23962,24 @@ export interface operations {
                      * @example {
                      *       "detail": {
                      *         "error_code": "missing_content_md5"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
                      *       }
                      *     }
                      */
@@ -20944,7 +24058,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`). */
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20970,6 +24084,24 @@ export interface operations {
                      * @example {
                      *       "detail": {
                      *         "error_code": "missing_content_md5"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
                      *       }
                      *     }
                      */
@@ -21048,6 +24180,22 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Upload state conflict: the transfer is already `ready` (`transfer_already_ready`, uploads are never replaceable), the multipart `upload_id` is unknown for this transfer (`unknown_upload_id` — discard local upload state and start over with `upload/initiate`), or the resumed part size differs from the server constant (`part_size_mismatch`), or the transfer was deleted (`transfer_deleted`: stop uploading, what reached storage is purged). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "transfer_already_ready"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
             /** @description Upload integrity or shape rejected, nothing marked ready: small uploads require `content_md5` at initiate (`missing_content_md5`); the completed size must equal the size declared at creation (`size_mismatch` / `object_not_found`); on the single-upload path the stored bytes are re-verified against the presigned checksum (`content_md5_mismatch`). Part numbers outside the multipart bounds fail as `invalid_part_number`. */
             422: {
                 headers: {
@@ -21058,6 +24206,24 @@ export interface operations {
                      * @example {
                      *       "detail": {
                      *         "error_code": "missing_content_md5"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Object storage failed while purging a deleted transfer (`storage_unavailable`): retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "storage_unavailable",
+                     *         "resource": "transfer",
+                     *         "action": "upload"
                      *       }
                      *     }
                      */
@@ -21127,6 +24293,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "transfer_deleted"
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -21209,7 +24391,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description The transfer is deleted (`transfer_deleted`): a download acknowledgement never resurrects a deleted transfer. Re-read the transfer if another client may have removed it. */
+            /** @description The transfer is deleted (`transfer_deleted`): no download URL is issued and a download acknowledgement never resurrects it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21301,6 +24483,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -22138,6 +25341,7 @@ export interface operations {
             query?: {
                 q?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -22148,6 +25352,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -22228,6 +25434,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -22570,6 +25797,139 @@ export interface operations {
             };
         };
     };
+    list_studio_members_api_v1_studio_members_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Number of matching accounts, regardless of `limit`/`offset`. */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_studio_api_v1_studio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     list_roadmaps_api_v1_projects__project_id__roadmaps_get: {
         parameters: {
             query?: {
@@ -22728,7 +26088,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22839,7 +26199,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23032,7 +26392,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23142,7 +26502,117 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description `invalid_roadmap` (submitted document or edit is semantically invalid; `reason` is one of `duplicate_phase_key`, `duplicate_step_key`, `duplicate_hydration_key`, `unknown_dependency`, `self_dependency`, `duplicate_dependency`, `dependency_cycle`, `limit_exceeded`, `invalid_reorder`; `field` names the offending path), `task_project_mismatch`, or `limit_exceeded` (per-request bound; `limit` names it). A schema-shape error is the framework's native 422. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "invalid_roadmap",
+                     *         "reason": "duplicate_step_key",
+                     *         "field": "steps.P1.1"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    assign_roadmap_api_v1_roadmaps__roadmap_id__assignee_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roadmap_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoadmapAssign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roadmap"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Errors use the platform envelope `{"detail": {"error_code": ...}}` `not_found` (unknown roadmap or project) or `reference_not_found` (unknown phase/step key or task in the request). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "reference_not_found",
+                     *         "message": "step P1.1"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23517,7 +26987,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23822,7 +27292,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23932,7 +27402,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24042,7 +27512,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24156,7 +27626,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24267,7 +27737,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24381,7 +27851,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24491,7 +27961,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24605,7 +28075,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24719,7 +28189,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24829,7 +28299,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24939,7 +28409,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25053,7 +28523,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25161,7 +28631,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25358,7 +28828,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
+            /** @description `version_conflict` (stale `If-Match-Version` / `expected_*version`, carries `server_version`), `invalid_state` (the roadmap status does not accept this write, or the transition is not in the closed table; carries `status`), `active_roadmap_exists` (deprecated, never returned), `dependency_cycle` (carries `path`), `step_has_links`, `duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not attached to the caller's machine) and, on replayable POSTs, `idempotency_key_payload_mismatch` / `idempotency_key_in_progress`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25755,6 +29225,27 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
             /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
             403: {
                 headers: {
@@ -25921,6 +29412,27 @@ export interface operations {
                     /**
                      * @example {
                      *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The studio's plan limit is reached, so this write is refused. `limit` names the ceiling, `upgrade_url` the subscription screen a human can use to lift it. Reading, downloading and exporting are never blocked by a plan limit. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "plan_limit_reached",
+                     *         "limit": "storage_bytes",
+                     *         "upgrade_url": "/settings/subscription",
+                     *         "max_value": 2147483648,
+                     *         "current": 2147483648,
+                     *         "requested": 1024
+                     *       }
                      *     }
                      */
                     "application/json": unknown;
@@ -26158,6 +29670,7 @@ export interface operations {
                 project_id?: string | null;
                 prefix?: string | null;
                 status?: components["schemas"]["VaultNoteStatus"] | null;
+                note_type?: components["schemas"]["VaultNoteType"] | null;
                 include_archived?: boolean;
                 limit?: number;
                 cursor?: string | null;
@@ -26296,6 +29809,875 @@ export interface operations {
                      *     }
                      */
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_export_api_v1_studios__studio_id__exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_backup_api_v1_studios__studio_id__backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_export_api_v1_studios__studio_id__exports__export_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_deletion_api_v1_studios__studio_id__deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletionConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The retyped slug does not match (`invalid_confirmation`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_deletion_api_v1_studios__studio_id__deletion_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_requests_api_v1_studios__studio_id__break_glass_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassRequestRead"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_request_api_v1_studios__studio_id__break_glass_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakGlassCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassRequestRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_request_api_v1_studios__studio_id__break_glass_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakGlassApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassRequestRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The request is no longer awaiting a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deny_request_api_v1_studios__studio_id__break_glass_requests__request_id__deny_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassRequestRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The request is no longer awaiting a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_request_api_v1_studios__studio_id__break_glass_requests__request_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassRequestRead"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No open window to revoke. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_api_v1_studios__studio_id__break_glass_audit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassAuditRead"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

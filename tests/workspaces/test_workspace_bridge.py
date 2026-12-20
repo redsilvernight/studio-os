@@ -341,3 +341,47 @@ def test_save_forgets_the_detected_entry(tmp_path) -> None:
 
     _save_first(bridge, folder)
     assert bridge.list_detected(PROFILE).items == []
+
+
+def test_detach_removes_the_config_but_never_the_folder(tmp_path) -> None:
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "keep.txt").write_text("mine", encoding="utf-8")
+    bridge = _bridge(tmp_path)
+    config = make_config(WS, str(folder))
+    confirmed = bridge.confirm(WorkspaceConfirmRootsRequest(roots=config.roots))
+    bridge.save(
+        WorkspaceSaveConfigRequest(
+            config=config, current_roots=None, root_confirmation_id=confirmed.root_confirmation_id
+        ),
+        PROFILE,
+    )
+
+    result = bridge.detach(WorkspaceScope(workspace_id=WS), PROFILE)
+
+    assert result.workspace_id == WS
+    assert bridge.list(PROFILE).items == []
+    assert (folder / "keep.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_detach_refuses_another_profile_and_unknown_workspace(tmp_path) -> None:
+    folder = tmp_path / "game"
+    folder.mkdir()
+    bridge = _bridge(tmp_path)
+    config = make_config(WS, str(folder))
+    confirmed = bridge.confirm(WorkspaceConfirmRootsRequest(roots=config.roots))
+    bridge.save(
+        WorkspaceSaveConfigRequest(
+            config=config, current_roots=None, root_confirmation_id=confirmed.root_confirmation_id
+        ),
+        PROFILE,
+    )
+
+    with pytest.raises(WorkspaceStoreError) as wrong:
+        bridge.detach(WorkspaceScope(workspace_id=WS), OTHER_PROFILE)
+    assert wrong.value.code is LocalErrorCode.WORKSPACE_CONFIG_INVALID
+    assert bridge.validate(WS, PROFILE).health is WorkspaceHealth.VALID
+
+    with pytest.raises(WorkspaceStoreError) as missing:
+        bridge.detach(WorkspaceScope(workspace_id=UUID(int=7)), PROFILE)
+    assert missing.value.code is LocalErrorCode.WORKSPACE_CONFIG_MISSING

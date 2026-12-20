@@ -56,7 +56,15 @@ describe("prepareDesktop", () => {
     expect(apiBaseUrl()).toBe("https://old.example.com");
   });
 
-  it("probes /healthz on the effective origin and shows Connecté", async () => {
+  it("sans compte, un serveur joint affiche « Non connecté » et non « Tout est synchronisé »", async () => {
+    stubFetch(async () => new Response("ok", { status: 200 }));
+    await prepareDesktop(fakeDesktop({}, ORIGIN));
+    await flush();
+    expect(currentStatus()?.label).toBe("Non connecté");
+  });
+
+  it("probes /healthz on the effective origin and shows Tout est synchronisé", async () => {
+    setToken("jeton-de-test");
     const urls: string[] = [];
     stubFetch(async (url) => {
       urls.push(url);
@@ -70,7 +78,7 @@ describe("prepareDesktop", () => {
     expect(shell?.monitor.snapshot().state).toBe("connected");
     paintShellStatus(document);
     const pill = document.querySelector("#connection-status");
-    expect(pill?.textContent).toContain("Connecté");
+    expect(pill?.textContent).toContain("Tout est synchronisé");
     expect(pill?.getAttribute("data-reason")).toBe("connected");
     expect(document.querySelectorAll("[data-testid=connection-status]")).toHaveLength(1);
   });
@@ -197,7 +205,8 @@ describe("prepareDesktop", () => {
       expect(currentStatus()).toMatchObject({ reason, label });
     });
 
-    it("a daemon read during its start is read again: the pill reaches Connecté without navigation", async () => {
+    it("a daemon read during its start is read again: the pill reaches Tout est synchronisé without navigation", async () => {
+      setToken("jeton-de-test");
       vi.useFakeTimers();
       try {
         const options: { state: "starting" | "running" } = { state: "starting" };
@@ -211,7 +220,7 @@ describe("prepareDesktop", () => {
         options.state = "running";
         await vi.advanceTimersByTimeAsync(1000);
         expect(currentStatus()?.reason).toBe("connected");
-        expect(document.querySelector("#connection-status")?.textContent).toContain("Connecté");
+        expect(document.querySelector("#connection-status")?.textContent).toContain("Tout est synchronisé");
 
         // Settled: no more reads once the state is no longer transient.
         const reads = daemon.calls.filter((c) => c === "daemon.status").length;

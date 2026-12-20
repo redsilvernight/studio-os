@@ -52,6 +52,7 @@ const DETAIL = {
           phase_id: "ph1",
           key: "P0.1",
           position: 0,
+          version: 9,
           title: "Step",
           state: "done",
           available: true,
@@ -283,7 +284,7 @@ describe("createApiRoadmapDataSource.transitionRoadmap", () => {
     expect(GET).not.toHaveBeenCalled();
     expect(POST).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/transitions", {
       params: { path: { roadmap_id: "r1" } },
-      body: { transition: "reopen", expected_version: 7, comment: "Étape oubliée" },
+      body: { transition: "reopen", expected_version: 7, comment: "Étape oubliée", hydrate: true },
     });
   });
 
@@ -318,12 +319,26 @@ describe("createApiRoadmapDataSource with a targeted roadmap", () => {
     expect(roadmap?.id).toBe("r1");
   });
 
+  it("keeps an active roadmap sitting behind a full page of newer ones", async () => {
+    const page = Array.from({ length: 50 }, (_, n) => ({ ...SUMMARY, id: `done-${n}`, status: "completed" }));
+    const GET = vi
+      .fn()
+      .mockResolvedValueOnce(ok(page))
+      .mockResolvedValueOnce(ok([{ ...SUMMARY, id: "old" }]))
+      .mockResolvedValueOnce(ok({ ...DETAIL, id: "old" }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), GET }));
+    await expect(source.load("p1")).resolves.toMatchObject({ id: "old" });
+    expect(GET).toHaveBeenNthCalledWith(2, "/api/v1/projects/{project_id}/roadmaps", {
+      params: { path: { project_id: "p1" }, query: { status: "active", limit: 100, offset: 0 } },
+    });
+  });
+
   it("lists every roadmap for the switcher", async () => {
     const GET = vi.fn().mockResolvedValue(ok([SUMMARY, PROPOSED]));
     const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), GET }));
     await expect(source.listRoadmaps?.("p1")).resolves.toEqual([
-      { id: "r1", title: "Plan", status: "active", progress: SUMMARY.progress },
-      { id: "r9", title: "Bootstrap", status: "proposed", progress: PROPOSED.progress },
+      { id: "r1", title: "Plan", status: "active", progress: SUMMARY.progress, assignee_user_id: null },
+      { id: "r9", title: "Bootstrap", status: "proposed", progress: PROPOSED.progress, assignee_user_id: null },
     ]);
   });
 
@@ -347,5 +362,35 @@ describe("createApiRoadmapDataSource with a targeted roadmap", () => {
       "/api/v1/roadmaps/{roadmap_id}/transitions",
       expect.objectContaining({ params: { path: { roadmap_id: "r9" } } }),
     );
+  });
+});
+
+describe("createApiRoadmapDataSource.assignRoadmap", () => {
+  it("sends the assignee guarded by the read version", async () => {
+    const PUT = vi.fn(async () => ({ data: { ...DETAIL, assignee_user_id: "u1", version: 8 }, response: { ok: true, status: 200 } }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), PUT } as never));
+    const updated = await source.assignRoadmap!(toViewRoadmap({ ...DETAIL, version: 7 } as never), "u1");
+    expect(PUT).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/assignee", {
+      params: { path: { roadmap_id: DETAIL.id } },
+      body: { assignee_user_id: "u1", expected_version: 7 },
+    });
+    expect(updated.assignee_user_id).toBe("u1");
+  });
+});
+
+describe("createApiRoadmapDataSource.setStepCriteria", () => {
+  it("envoie la liste cochée gardée par la version de l'étape", async () => {
+    const PATCH = vi.fn(async () => ({ data: DETAIL, response: { ok: true, status: 200 } }));
+    const source = createApiRoadmapDataSource(fakeClient({ ...emptyFake(), PATCH } as never));
+    const view = toViewRoadmap(DETAIL as never);
+    const step = view.phases![0]!.steps![0]!;
+    await source.setStepCriteria!(view, step, [0, 2]);
+    expect(PATCH).toHaveBeenCalledWith("/api/v1/roadmaps/{roadmap_id}/steps/{step_key}/progress", {
+      params: {
+        path: { roadmap_id: DETAIL.id, step_key: step.key },
+        header: { "If-Match-Version": 9 },
+      },
+      body: { criteria_checked: [0, 2], clear_state_override: false },
+    });
   });
 });

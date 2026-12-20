@@ -6,6 +6,7 @@
  * membres ni à l'annuaire. Zéro erreur page ni CSP.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { answerConfirm } from "./confirm";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const P1 = "11111111-2222-4333-8444-555555555555";
@@ -53,11 +54,12 @@ function apiStub(role: string, stub: Stub) {
     const json = (status: number, body?: unknown): Promise<void> =>
       route.fulfill({ status, contentType: "application/json", body: body === undefined ? "" : JSON.stringify(body) });
     if (url.endsWith("/api/v1/auth/token")) return json(200, { access_token: jwt, token_type: "bearer", expires_in: 900 });
+    if (url.endsWith("/api/v1/studios")) return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: role === "admin" ? "owner" : "member" }]);
     if (url.endsWith("/api/v1/auth/me")) {
       return json(200, { user_id: ADMIN, display_name: "Ada Admin", email: "ada@example.test", role, machine_id: DEV });
     }
     const parsed = new URL(url);
-    if (parsed.pathname.endsWith("/api/v1/users") && request.method() === "GET") {
+    if (parsed.pathname.endsWith("/api/v1/studio/members") && request.method() === "GET") {
       const q = (parsed.searchParams.get("q") ?? "").toLowerCase();
       stub.searches.push(q);
       return json(
@@ -104,7 +106,7 @@ function apiStub(role: string, stub: Stub) {
 
 async function login(page: Page, role: string, stub: Stub): Promise<void> {
   await page.route("**/api/**", apiStub(role, stub));
-  await page.goto(`/#/projects/${P1}/members`);
+  await page.goto(`/#/projets/${P1}/equipe`);
   await expect(page.locator("#login-form")).toBeVisible();
   await page.fill("#login-email", "e2e@example.test");
   await page.fill("#login-password", "e2e-secret");
@@ -152,8 +154,8 @@ test.describe("A0 membres du projet", () => {
     await expect(candidates.filter({ hasText: "Ada Admin" })).toContainText("Votre compte");
     expect(stub.memberCalls.filter((c) => c.startsWith("PUT"))).toEqual([`PUT ${DEV}`]);
 
-    page.once("dialog", (dialog) => void dialog.accept());
     await panel.locator(`[data-revoke="${DEV}"]`).click();
+    await answerConfirm(page, true);
     await expect(panel.locator("[data-msg]")).toHaveText("Membre retiré.");
     await expect(panel).toContainText("Aucun membre");
     expect(stub.memberCalls).toContain(`DELETE ${DEV}`);
@@ -166,7 +168,7 @@ test.describe("A0 membres du projet", () => {
     const stub: Stub = { members: [], memberCalls: [], searches: [] };
     await login(page, "developer", stub);
     const panel = page.locator("#workspace-panel");
-    await expect(panel).toContainText("réservée au rôle admin");
+    await expect(panel).toContainText("Seuls les administrateurs");
     await expect(panel.locator("[data-user-search]")).toHaveCount(0);
     expect(stub.memberCalls).toEqual([]);
     expect(stub.searches).toEqual([]);

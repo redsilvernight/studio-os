@@ -116,6 +116,25 @@ RESP_404_NOT_FOUND: ErrorResponses = {
     )
 }
 
+RESP_402_PLAN_LIMIT: ErrorResponses = {
+    402: _json_response(
+        "The studio's plan limit is reached, so this write is refused. "
+        "`limit` names the ceiling, `upgrade_url` the subscription screen a "
+        "human can use to lift it. Reading, downloading and exporting are "
+        "never blocked by a plan limit.",
+        {
+            "detail": {
+                "error_code": "plan_limit_reached",
+                "limit": "storage_bytes",
+                "upgrade_url": "/settings/subscription",
+                "max_value": 2147483648,
+                "current": 2147483648,
+                "requested": 1024,
+            }
+        },
+    )
+}
+
 RESP_409_VERSION_CONFLICT: ErrorResponses = {
     409: _json_response(
         "Stale `If-Match-Version`: another writer changed the object "
@@ -567,16 +586,17 @@ RESP_409_TRANSFER_STATE: ErrorResponses = {
         "multipart `upload_id` is unknown for this transfer "
         "(`unknown_upload_id` — discard local upload state and start over "
         "with `upload/initiate`), or the resumed part size differs from "
-        "the server constant (`part_size_mismatch`).",
+        "the server constant (`part_size_mismatch`), or the transfer was "
+        "deleted (`transfer_deleted`: stop uploading, what reached storage "
+        "is purged).",
         {"detail": {"error_code": "transfer_already_ready"}},
     )
 }
 
 RESP_409_TRANSFER_DELETED: ErrorResponses = {
     409: _json_response(
-        "The transfer is deleted (`transfer_deleted`): a download "
-        "acknowledgement never resurrects a deleted transfer. Re-read the "
-        "transfer if another client may have removed it.",
+        "The transfer is deleted (`transfer_deleted`): no download URL is "
+        "issued and a download acknowledgement never resurrects it.",
         {"detail": {"error_code": "transfer_deleted"}},
     )
 }
@@ -641,6 +661,20 @@ RESP_401_WEBHOOK_SIGNATURE: ErrorResponses = {
         "with no machine-readable code, so a prober learns nothing. Retry "
         "with the correct `STUDIO_GITHUB_WEBHOOK_SECRET`.",
         {"detail": "invalid webhook signature"},
+    )
+}
+
+RESP_503_TRANSFER_STORAGE: ErrorResponses = {
+    503: _json_response(
+        "Object storage failed while purging a deleted transfer "
+        "(`storage_unavailable`): retry the request.",
+        {
+            "detail": {
+                "error_code": "storage_unavailable",
+                "resource": "transfer",
+                "action": "upload",
+            }
+        },
     )
 }
 

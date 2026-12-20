@@ -227,6 +227,12 @@ class WorkspaceScope(LocalContractModel):
     workspace_id: UUID
 
 
+class WorkspaceDetachResult(LocalContractModel):
+    """The workspace left this machine's registry; its folder is untouched."""
+
+    workspace_id: UUID
+
+
 class WorkspaceListResult(LocalContractModel):
     items: list[WorkspaceStatus] = Field(default_factory=list)
 

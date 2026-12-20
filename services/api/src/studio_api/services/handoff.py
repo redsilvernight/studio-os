@@ -38,7 +38,7 @@ from studio_api.services.authz import (
     Principal,
     ensure_can_write,
     ensure_machine_owned,
-    ensure_project_access,
+    ensure_project_in_studio,
     owns_agent,
 )
 
@@ -52,7 +52,7 @@ async def authorize_handoff(
 ) -> None:
     """Project then role check, plus agent ownership when agent_id is
     provided. Run ahead of the idempotency replay short-circuit."""
-    ensure_project_access(principal, request.project_id, "write")
+    await ensure_project_in_studio(session, principal, request.project_id, "write")
     ensure_can_write(principal, "handoff")
     if request.agent_id is not None:
         agent = await session.get(AgentModel, request.agent_id)
@@ -192,7 +192,7 @@ async def handoff(
             if refreshed is None:
                 raise
             # Convergence compares every field of TaskUpdate (title,
-            # description, status): keep this exhaustive if TaskUpdate grows,
+            # description, status, reason): keep this exhaustive if TaskUpdate grows,
             # otherwise a retry could silently swallow a new field (DEC-0163).
             if (
                 (task_update.title is not None and refreshed.title != task_update.title)
@@ -201,6 +201,9 @@ async def handoff(
                     and refreshed.description != task_update.description
                 )
                 or (task_update.status is not None and refreshed.status != task_update.status.value)
+                or (
+                    task_update.reason is not None and refreshed.status_reason != task_update.reason
+                )
             ):
                 raise
             task = refreshed

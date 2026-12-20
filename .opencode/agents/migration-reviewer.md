@@ -55,7 +55,7 @@ Commands actually run and their result, or "not run" with the reason.
 
 ## Rules
 
-### database (v1, studio, active)
+### database (v2, project, pin)
 
 # Database & Migrations
 
@@ -76,7 +76,7 @@ never treat it as a source of shared truth.
 - A migration ships in the same change as the model/schema change it supports, not as an afterthought.
 - Never run a destructive migration (drop column/table, irreversible data transform) against a real environment without explicit confirmation — see the project's Git safety rule for the same principle applied to schema state.
 
-### python-conventions (v1, studio, active)
+### python-conventions (v2, project, pin)
 
 # Python Conventions
 
@@ -115,7 +115,7 @@ an external system that a client-side watcher observes.
 - Do not write comments explaining what code does or why a decision was made (rationale, task/fix references) — well-named identifiers and commit history cover that.
 - `# TODO` markers for genuine future work are fine; avoid narrative comments otherwise.
 
-### testing (v1, studio, active)
+### testing (v2, project, pin)
 
 # Testing
 
@@ -135,7 +135,7 @@ an external system that a client-side watcher observes.
 
 ## Skills
 
-### alembic-migration (v1, studio, active)
+### alembic-migration (v2, project, pin)
 
 # Alembic migration
 
@@ -181,9 +181,16 @@ without explicit confirmation.
 Revision id and file, round-trip commands actually run with their result,
 tests run, and any destructive step left for confirmation.
 
+## Model requirements
+
+- reasoning: medium
+
+Profile: migration-reviewer-profile (v1, project).
+Requirements only — the adapter never picks a concrete model.
+
 ## Provenance
 
-- agent: migration-reviewer v1 (active_pointer, active)
+- agent: migration-reviewer v2 (active_pointer, active)
 - rules: 3, skills: 1
 
-<!-- studio-managed adapter='opencode' stable-key='migration-reviewer' agent-version=1 -->
+<!-- studio-managed adapter='opencode' stable-key='migration-reviewer' agent-version=2 -->

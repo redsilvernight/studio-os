@@ -22,4 +22,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "load_session",
     "store_session",
     "clear_session",
+    // R7: native presence (tray, OS notifications, autostart, shell settings).
+    "get_presence_settings",
+    "set_notifications_enabled",
+    "set_notification_kind",
+    "set_close_to_tray",
+    "set_autostart",
 ];

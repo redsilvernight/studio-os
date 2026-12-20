@@ -11,6 +11,7 @@
  *   5. un 409 affiche un message puis recharge la version du serveur ;
  *   6. l'historique liste les versions et permet d'en afficher une.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const STAMP = "2026-09-17T10:00:00Z";
@@ -116,6 +117,9 @@ function apiStub(state: StubState) {
     if (url.pathname.endsWith("/api/v1/auth/token")) {
       return json(200, { access_token: "e2e-token", token_type: "bearer", expires_in: 900 });
     }
+    if (url.pathname.endsWith("/api/v1/studios")) {
+      return json(200, [{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role: state.role === "admin" ? "owner" : "member" }]);
+    }
     if (url.pathname.endsWith("/api/v1/auth/me")) {
       return json(200, {
         user_id: ADMIN,
@@ -177,11 +181,11 @@ async function openVault(page: Page, state: StubState): Promise<Error[]> {
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
   await page.route("**/api/**", apiStub(state));
-  await page.goto("/#/vault");
+  await page.goto("/#/connaissances/notes");
   await page.fill("#login-email", "ada@example.test");
   await page.fill("#login-password", "e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
-  await expect(page.locator("#view h1")).toHaveText("Vault");
+  await expect(page.locator("#view h1")).toHaveText("Notes");
   return errors;
 }
 
@@ -209,11 +213,11 @@ test("vault journey: scope, search, safe detail, decision and history", async ({
   /* 3. Recherche : la saisie part sur GET /vault/search. */
   await page.fill("#vault-query", "cache");
   await expect(page.locator("#view")).toContainText("recherche serveur");
-  await expect(page.locator("#view")).toContainText("1 résultat(s)");
+  await expect(page.locator("#view")).toContainText("1 note affichée sur 1");
   expect(state.calls.some((call) => call.startsWith("search q=cache"))).toBe(true);
 
   /* 4. Détail : Markdown rendu, HTML du serveur inerte. */
-  await goHash(page, `#/vault/${NOTE_ID}`);
+  await goHash(page, `#/connaissances/notes/${NOTE_ID}`);
   await expect(page.locator("#view h1")).toHaveText("Stratégie de cache");
   await expect(page.locator("#view .vault-prose")).toContainText("Redis");
   await expect(page.locator("#view")).toContainText("src/cache.ts");
@@ -229,10 +233,11 @@ test("vault journey: scope, search, safe detail, decision and history", async ({
   await expect(page.locator("#vault-version-1")).toBeHidden();
 
   /* 6. Décision : visible pour l'admin, PATCH versionné. */
-  await goHash(page, `#/vault/${PROPOSED_NOTE.id}`);
+  await goHash(page, `#/connaissances/notes/${PROPOSED_NOTE.id}`);
   await expect(page.locator("#view h1")).toHaveText("Convention de nommage");
   await expect(page.locator("#view")).toContainText("Proposée");
   await page.locator("[data-vault-accept]").click();
+  await page.locator('[data-vault-confirm="accept"]').click();
   await expect(page.locator("#view")).toContainText("Validée");
   expect(state.calls).toContain("patch expected_version=1 status=validated");
 
@@ -243,8 +248,9 @@ test("a 409 on acceptance explains itself and reloads the server version", async
   const state: StubState = { role: "admin", calls: [], conflictOnce: true };
   const errors = await openVault(page, state);
 
-  await goHash(page, `#/vault/${PROPOSED_NOTE.id}`);
+  await goHash(page, `#/connaissances/notes/${PROPOSED_NOTE.id}`);
   await page.locator("[data-vault-reject]").click();
+  await page.locator('[data-vault-confirm="reject"]').click();
   await expect(page.locator("[data-vault-msg]")).toContainText("modifié ailleurs");
   // The page reloads the note rather than keeping the stale one.
   await expect(page.locator("#view")).toContainText("Proposée");
@@ -257,12 +263,12 @@ test("a developer sees no accept/reject on a studio note but does on a project o
   const state: StubState = { role: "developer", calls: [], conflictOnce: false };
   const errors = await openVault(page, state);
 
-  await goHash(page, `#/vault/${PROPOSED_NOTE.id}`);
+  await goHash(page, `#/connaissances/notes/${PROPOSED_NOTE.id}`);
   await expect(page.locator("#view")).toContainText("Proposée");
   await expect(page.locator("[data-vault-accept]")).toHaveCount(0);
   await expect(page.locator("[data-vault-reject]")).toHaveCount(0);
 
-  await goHash(page, `#/vault/${OTHER_NOTE_ID}`);
+  await goHash(page, `#/connaissances/notes/${OTHER_NOTE_ID}`);
   await expect(page.locator("#view h1")).toHaveText("Checklist de release");
   // The note is `validated`, so even a writer has nothing to decide.
   await expect(page.locator("[data-vault-accept]")).toHaveCount(0);
@@ -274,11 +280,31 @@ test("a readonly account decides nothing anywhere", async ({ page }) => {
   const state: StubState = { role: "readonly", calls: [], conflictOnce: false };
   const errors = await openVault(page, state);
 
-  await goHash(page, `#/vault/${PROPOSED_NOTE.id}`);
+  await goHash(page, `#/connaissances/notes/${PROPOSED_NOTE.id}`);
   await expect(page.locator("#view")).toContainText("Convention de nommage");
   await expect(page.locator("[data-vault-accept]")).toHaveCount(0);
   await expect(page.locator("[data-vault-reject]")).toHaveCount(0);
   expect(state.calls.some((call) => call.startsWith("patch"))).toBe(false);
 
+  expect(errors).toEqual([]);
+});
+
+test("sous 1100 px, le titre ouvre l'aperçu au-dessus de la liste, sans violation axe", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  const state: StubState = { role: "admin", calls: [], conflictOnce: false };
+  const errors = await openVault(page, state);
+  await page.locator(".vault-item .ds-list-title a", { hasText: "Stratégie de cache" }).click();
+  const preview = page.locator(".vault-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Stratégie de cache");
+  expect(page.url()).not.toContain(NOTE_ID);
+  await expect(preview).toBeFocused();
+  const previewTop = (await preview.boundingBox())?.y ?? Infinity;
+  const listTop = (await page.locator(".vault-list").boundingBox())?.y ?? -Infinity;
+  expect(previewTop).toBeLessThan(listTop);
+  const results = await new AxeBuilder({ page }).include("#view").analyze();
+  expect(results.violations).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -4,8 +4,9 @@ import { createFixtureRoadmapDataSource } from "../roadmapData";
 import { roadmapFixtureProjectIds } from "../roadmapFixtures";
 import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
-import { isRoadmapManagerRole, roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
+import { roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
 import type { Roadmap, RoadmapDataSource, RoadmapPendingProposal } from "../roadmapTypes";
+import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
 describe("Roadmap workspace", () => {
   beforeEach(() => {
@@ -22,9 +23,9 @@ describe("Roadmap workspace", () => {
     return root;
   }
 
-  it("présente l'absence de roadmap comme un choix normal", async () => {
+  it("présente l'absence de plan comme un choix normal", async () => {
     const root = await render(roadmapFixtureProjectIds.noRoadmap);
-    expect(root.textContent).toContain("Ce projet fonctionne sans roadmap");
+    expect(root.textContent).toContain("Ce projet fonctionne sans plan");
     expect(root.textContent).toContain("uniquement si un plan par étapes vous aide");
     expect(root.textContent).not.toContain("mal configuré");
   });
@@ -54,8 +55,7 @@ describe("Roadmap workspace", () => {
     const plan = roadmapPlanHtml(roadmap, roadmap.current_step_key ?? null);
     const execution = roadmapExecutionHtml(roadmap, roadmap.current_step_key ?? null);
     expect(plan).toContain("Plan par phases");
-    expect(execution).toContain("Peut démarrer maintenant");
-    expect(execution).toContain("Bloquées ou en attente");
+    expect(execution).toContain("À suivre");
     expect(`${plan}${execution}`).not.toContain("kanban");
   });
 
@@ -79,16 +79,43 @@ describe("Roadmap workspace", () => {
     expect(root.textContent).toContain("Données de démonstration");
     expect(root.textContent).toContain("Modifications proposées");
     expect(root.querySelectorAll("[data-review]")).toHaveLength(3);
-    expect(root.textContent).toContain("Approuver");
-    expect(root.textContent).toContain("Demander des changements");
+    expect(root.textContent).toContain("Valider et créer les tâches");
+    expect(root.textContent).toMatch(/\d+ tâches? prévues?, en une seule validation\. Rejeter ne crée aucune tâche\./);
+    expect(root.textContent).toContain("tâche prévue · pas encore créée");
+    expect(root.textContent).toContain("Implémenter la boucle de jeu");
+    expect(root.textContent).toContain("Motif (obligatoire pour demander des retouches ou rejeter)");
+    expect(root.textContent).toContain("Demander des retouches");
     expect(root.textContent).toContain("Rejeter");
     (root.querySelector('[data-review="approve"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(root.textContent).toContain("Active"));
   });
 
+  it("exige un motif puis confirme le rejet d'une proposition", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const review = vi.spyOn(source, "reviewProposal");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.proposed, projectName: "P" });
+    (root.querySelector('[data-review="reject"]') as HTMLButtonElement).click();
+    expect(root.querySelector("[data-review-error]")?.textContent).toContain("Écrivez un motif avant de rejeter.");
+    expect(review).not.toHaveBeenCalled();
+    (root.querySelector("[data-review-comment]") as HTMLTextAreaElement).value = "Le portage attendra la version 1.1";
+    (root.querySelector('[data-review="reject"]') as HTMLButtonElement).click();
+    const dialog = document.querySelector("[role=dialog]");
+    expect(dialog?.textContent).toContain("Le portage attendra la version 1.1");
+    expect(dialog?.textContent).toContain("Aucune tâche prévue ne sera créée.");
+    (document.querySelector('[data-ds-confirm="ok"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(root.textContent).toContain("Archivée"));
+    expect(review).toHaveBeenCalledWith(roadmapFixtureProjectIds.proposed, "reject", "Le portage attendra la version 1.1", expect.any(String));
+  });
+
   it("présente une proposition de révision IA (auteur, base, diff) et exige un commentaire pour la refuser", async () => {
     const root = await render(roadmapFixtureProjectIds.active);
+    // Une proposition en attente est d'abord un bandeau « Examiner », pas un formulaire.
+    expect(root.querySelector(".roadmap-proposal-review")).toBeNull();
+    expect(root.querySelector(".roadmap-proposal-banner")?.textContent).toContain("Proposition à examiner");
+    (root.querySelector("[data-examine-revision]") as HTMLButtonElement).click();
     expect(root.querySelector(".roadmap-proposal-review")).not.toBeNull();
+    expect(root.querySelector(".roadmap-proposal-banner")).toBeNull();
     expect(root.textContent).toContain("Proposition à examiner");
     expect(root.textContent).toContain("Clarifier la première étape");
     expect(root.textContent).toContain("fondée sur la révision");
@@ -96,7 +123,7 @@ describe("Roadmap workspace", () => {
     expect(root.querySelectorAll("[data-proposal-review]")).toHaveLength(3);
 
     (root.querySelector('[data-proposal-review="request_changes"]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(root.textContent).toContain("Commentaire requis"));
+    await vi.waitFor(() => expect(root.textContent).toContain("Écrivez un motif avant de demander des retouches."));
     expect(root.querySelector(".roadmap-proposal-review")).not.toBeNull();
 
     (root.querySelector("[data-proposal-comment]") as HTMLTextAreaElement).value = "À revoir";
@@ -106,6 +133,7 @@ describe("Roadmap workspace", () => {
 
   it("approuve une proposition de révision et aligne la version approuvée", async () => {
     const root = await render(roadmapFixtureProjectIds.active);
+    (root.querySelector("[data-examine-revision]") as HTMLButtonElement).click();
     (root.querySelector('[data-proposal-review="approve"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(root.querySelector(".roadmap-proposal-review")).toBeNull());
   });
@@ -115,9 +143,15 @@ describe("Roadmap workspace", () => {
     (root.querySelector("[data-create-roadmap]") as HTMLButtonElement).click();
     const dialog = root.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain("Vous écrivez un brouillon");
+    expect(dialog?.textContent).toContain("Enregistrer le brouillon");
+    expect(dialog?.textContent).not.toContain("Rien n'est envoyé au serveur");
     const title = root.querySelector<HTMLInputElement>('[name="title"]');
     expect(title).not.toBeNull();
     if (title === null) return;
+    title.value = "";
+    (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(root.querySelector("[data-editor-error]")?.textContent).toContain("Donnez un titre au plan.");
     title.value = "Plan manuel";
     (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(root.textContent).toContain("Plan manuel"));
@@ -149,7 +183,7 @@ describe("Roadmap workspace", () => {
     expect(roadmap).not.toBeNull();
     if (roadmap === null) return;
     const html = roadmapShellHtml(roadmap, "plan", roadmap.current_step_key ?? null);
-    expect(html).toContain("Informations techniques");
+    expect(roadmapStepDetailHtml(roadmap.phases?.[0]?.steps?.[0] ?? null, roadmap)).toContain("Informations techniques");
     expect(html).not.toContain("provider");
     expect(html).not.toContain("harness");
   });
@@ -187,13 +221,13 @@ describe("Roadmap switcher and targeted roadmap", () => {
     expect(load).toHaveBeenCalledWith(proposed.project_id, proposed.id);
     expect(loadPendingProposal).toHaveBeenCalledWith(proposed.project_id, proposed.id);
     expect(root.textContent).toContain("Modifications proposées");
-    const select = root.querySelector<HTMLSelectElement>("[data-roadmap-select]")!;
-    expect([...select.options].map((option) => option.value)).toEqual([active.id, proposed.id]);
-    expect(select.value).toBe(proposed.id);
-    expect(select.options[0]?.textContent).toContain("Active");
-    select.value = active.id;
-    select.dispatchEvent(new Event("change"));
-    expect(window.location.hash).toBe(`#/projects/${active.project_id}/roadmap/${active.id}`);
+    expect(root.querySelector("[data-roadmap-select]")).toBeNull();
+    expect(root.textContent).not.toContain("Plan à consulter");
+    const cards = [...root.querySelectorAll<HTMLButtonElement>("[data-plan-card]")];
+    expect(cards.map((card) => card.dataset.planCard)).toEqual([active.id, proposed.id]);
+    expect(cards[0]?.textContent).toContain("Active");
+    cards[0]!.click();
+    expect(window.location.hash).toBe(`#/projets/${active.project_id}/plan/${active.id}`);
   });
 
   it("indique la progression et les roadmaps historiques dans un contrôle compact", async () => {
@@ -203,11 +237,9 @@ describe("Roadmap switcher and targeted roadmap", () => {
       { id: roadmap.id, title: roadmap.title, status: "active", progress: { done: 1, total: 4, skipped: 0, ratio: 0.25 } },
       ...Array.from({ length: 30 }, (_, i) => ({ id: `history-${i}`, title: `Historique ${i} ${"long".repeat(40)}`, status: "archived" as const, progress: { done: 4, total: 4, skipped: 0, ratio: 1 } })),
     ]);
-    const select = root.querySelector<HTMLSelectElement>("[data-roadmap-select]")!;
-    expect(select.options).toHaveLength(31);
-    expect(select.options[0]?.textContent).toContain("Active — 25 %");
-    expect(select.options[1]?.textContent).toContain("Archivée — 100 %");
-    expect(root.querySelector("label")?.htmlFor).toBe(select.id);
+    expect(root.querySelector("select")).toBeNull();
+    const cards = [...root.querySelectorAll("[data-plan-card]")];
+    expect(cards).toHaveLength(0);
     expect(root.querySelectorAll("a")).toHaveLength(0);
   });
 });
@@ -233,7 +265,7 @@ describe("Roadmap lifecycle and review errors", () => {
   it("clôture une roadmap active après confirmation", async () => {
     const root = await render(createFixtureRoadmapDataSource(), roadmapFixtureProjectIds.active);
     click(root, '[data-lifecycle="complete"]');
-    expect(root.textContent).toContain("Clôturer cette roadmap ?");
+    expect(root.textContent).toContain("Clôturer ce plan ?");
     click(root, "[data-lifecycle-confirm]");
     await flush();
     expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("Terminée");
@@ -281,17 +313,15 @@ describe("Roadmap lifecycle and review errors", () => {
     click(root, '[data-lifecycle="complete"]');
     click(root, "[data-lifecycle-confirm]");
     await flush();
-    expect(root.querySelector("[data-lifecycle-error] [role=alert]")?.textContent).toContain("version_conflict");
+    expect(root.querySelector("[data-lifecycle-error] [role=alert]")?.textContent).toContain("modifié ailleurs");
+    expect(root.querySelector("[data-lifecycle-error] [role=alert]")?.textContent).not.toContain("version_conflict");
     expect(load).toHaveBeenCalledTimes(1);
     expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("Active");
   });
 
-  it("masque les actions de cycle de vie sans rôle admin/developer", async () => {
+  it("masque les actions de cycle de vie sans droit de gestion", async () => {
     const root = await render(createFixtureRoadmapDataSource(), roadmapFixtureProjectIds.active, false);
     expect(root.querySelector("[data-lifecycle]")).toBeNull();
-    expect(isRoadmapManagerRole("developer")).toBe(true);
-    expect(isRoadmapManagerRole("agent")).toBe(false);
-    expect(isRoadmapManagerRole(null)).toBe(false);
   });
 
   it("signale une roadmap active à 100 % et propose de la clôturer", async () => {
@@ -305,27 +335,23 @@ describe("Roadmap lifecycle and review errors", () => {
     expect(roadmapLifecycleHtml(done, { allowed: false })).not.toContain("data-lifecycle=");
   });
 
-  it("affiche active_roadmap_exists à l'approbation sans changer le statut", async () => {
+  it("choisit parmi les plans actifs avec des cartes et désigne celui affiché", async () => {
     const fixture = createFixtureRoadmapDataSource();
-    const proposed = (await fixture.load(roadmapFixtureProjectIds.proposed))!;
+    const roadmap = (await fixture.load(roadmapFixtureProjectIds.active))!;
     const source: RoadmapDataSource = {
       ...fixture,
       listRoadmaps: async () => [
-        { id: "r-old", title: "Ancien plan", status: "active" },
-        { id: proposed.id, title: proposed.title, status: "proposed" },
+        { id: roadmap.id, title: roadmap.title, status: "active" },
+        { id: "r-two", title: "Second plan", status: "active" },
+        { id: "r-draft", title: "Brouillon", status: "draft" },
       ],
-      reviewProposal: async () => {
-        throw new ApiError(parseErrorBody(409, { detail: { error_code: "active_roadmap_exists" } }));
-      },
     };
-    const root = await render(source, roadmapFixtureProjectIds.proposed);
-    click(root, '[data-review="approve"]');
-    await flush();
-    const alert = root.querySelector("[data-review-error] [role=alert]");
-    expect(alert?.textContent).toContain("déjà active");
-    expect(alert?.querySelector("a")?.getAttribute("href")).toBe(`#/projects/${roadmapFixtureProjectIds.proposed}/roadmap/r-old`);
-    expect(root.querySelector(".roadmap-title-line")?.textContent).toContain("À examiner");
-    expect(root.querySelector<HTMLButtonElement>('[data-review="approve"]')?.disabled).toBe(false);
+    const root = await render(source, roadmapFixtureProjectIds.active);
+    const cards = [...root.querySelectorAll<HTMLButtonElement>("[data-plan-card]")];
+    expect(cards.map((card) => card.textContent)).toEqual([expect.stringContaining(roadmap.title), expect.stringContaining("Second plan")]);
+    expect(cards.map((card) => card.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    cards[1]?.click();
+    expect(window.location.hash).toBe(`#/projets/${roadmap.project_id}/plan/r-two`);
   });
 
   it("affiche une erreur réseau à l'approbation", async () => {
@@ -402,9 +428,45 @@ describe("Roadmap recentrée sur l'étape courante (P05-roadmaps)", () => {
     const current = root.querySelector("[data-current-step]");
     expect(current).not.toBeNull();
     expect(root.querySelector(".roadmap-phase-strip")).not.toBeNull();
-    expect(root.querySelector(".roadmap-current-criteria")?.textContent).toContain("Critères d'acceptation");
-    expect(root.textContent).toContain("Peut démarrer maintenant");
-    expect(root.textContent).toContain("Bloquées ou en attente");
+    expect(root.querySelector(".roadmap-current-criteria")?.textContent).toContain("critère");
+    expect(root.textContent).toContain("Étape actuelle :");
+    expect(root.textContent).toMatch(/Phase \d+ sur \d+ · /);
+    expect(root.querySelector("[data-launch-ready]")).toBeNull();
+    expect(root.querySelector("[data-view-step]")?.textContent).toBe("Voir l'étape");
+    expect(root.querySelector(".roadmap-detail")).toBeNull();
+    root.querySelector<HTMLButtonElement>("[data-view-step]")!.click();
+    expect(root.querySelector(".roadmap-detail")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>("[data-close-detail]")!.click();
+    expect(root.querySelector(".roadmap-detail")).toBeNull();
+  });
+
+  it("coche un critère de l'étape en cours et réaffiche l'état enregistré", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const setStepCriteria = vi.spyOn(source, "setStepCriteria");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    const box = root.querySelector<HTMLInputElement>(".roadmap-current-criteria input[data-criterion-index]");
+    expect(box).not.toBeNull();
+    box!.checked = true;
+    box!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(setStepCriteria).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }), expect.objectContaining({ key: expect.any(String) }), [0]));
+    await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>(".roadmap-current-criteria input[data-criterion-index]")?.checked).toBe(true));
+  });
+
+  it("revient à l'état précédent quand le critère n'a pas été enregistré", async () => {
+    const source: RoadmapDataSource = {
+      ...createFixtureRoadmapDataSource(),
+      setStepCriteria: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    };
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    const box = root.querySelector<HTMLInputElement>(".roadmap-current-criteria input[data-criterion-index]");
+    box!.checked = true;
+    box!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(root.querySelector("[data-roadmap-reading]")?.textContent).toContain("Le critère n'a pas été enregistré."));
+    expect(root.querySelector<HTMLInputElement>(".roadmap-current-criteria input[data-criterion-index]")?.checked).toBe(false);
   });
 
   it("affiche le bandeau des phases avec la position courante", async () => {
@@ -635,6 +697,8 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
 
   it("monte le panneau après l'étape courante sur une roadmap active", async () => {
     const root = await renderWith(roadmapFixtureProjectIds.active, { client: fakeClient() });
+    expect(root.querySelector("[data-admission-slot]")).toBeNull();
+    (root.querySelector("[data-launch-ready]") as HTMLButtonElement).click();
     const slot = root.querySelector("[data-admission-slot]");
     expect(slot).not.toBeNull();
     expect(root.querySelector("[data-admission-panel]")).not.toBeNull();
@@ -655,6 +719,7 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
 
   it("retire le panneau quand on passe en lecture Plan", async () => {
     const root = await renderWith(roadmapFixtureProjectIds.active, { client: fakeClient() });
+    (root.querySelector("[data-launch-ready]") as HTMLButtonElement).click();
     (root.querySelector('[data-mode="plan"]') as HTMLButtonElement).click();
     expect(root.querySelector('[data-mode="plan"]')?.getAttribute("aria-selected")).toBe("true");
     expect(root.querySelector("[data-admission-slot]")).toBeNull();
@@ -671,7 +736,7 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
           harness_id: null,
           launchable: [],
           excluded: [],
-          machines: [{ machine_id: "m1", display_name: "poste-1", harnesses: [{ harness_id: "claude-code", detected: true, configured: true }] }],
+          machines: [{ machine_id: "m1", display_name: "appareil-1", harnesses: [{ harness_id: "claude-code", detected: true, configured: true }] }],
           plan_digest: "digest-admission",
           evaluated_at: new Date().toISOString(),
         },
@@ -680,6 +745,7 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
       POST: vi.fn(),
     } as unknown as StudioClient;
     const root = await renderWith(roadmapFixtureProjectIds.active, { client });
+    (root.querySelector("[data-launch-ready]") as HTMLButtonElement).click();
     const slot = root.querySelector("[data-admission-slot]");
     (root.querySelector("[data-admission-preview]") as HTMLButtonElement).click();
     await vi.waitFor(() => expect(root.querySelector("[data-admission-harness] option[value='claude-code']")).not.toBeNull());
@@ -689,7 +755,199 @@ describe("Roadmap — panneau « Lancer un lot »", () => {
 
     expect(root.querySelector("[data-admission-slot]")).toBe(slot);
     expect(root.querySelector("[data-admission-harness] option[value='claude-code']")).not.toBeNull();
-    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint.
-    expect(client.GET).toHaveBeenCalledTimes(2);
+    // Un dry-run à l'ouverture + celui du clic ; aucun au repaint (la liste des tâches ne compte pas).
+    expect((vi.mocked(client.GET).mock.calls as unknown as string[][]).filter(([path]) => path !== "/api/v1/tasks")).toHaveLength(2);
+  });
+});
+
+describe("roadmap assignee", () => {
+  const members = [{ id: "me", name: "Moi" }, { id: "you", name: "Collègue" }];
+
+  it("lists the signed-in user's plans first and names the assignees", async () => {
+    const roadmap = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const root = document.createElement("div");
+    root.innerHTML = roadmapSwitcherHtml(roadmap, [
+      { id: "a", title: "Autre", status: "active", assignee_user_id: "you" },
+      { id: "b", title: "Mien", status: "active", assignee_user_id: "me" },
+    ], { members, currentUserId: "me" });
+    const cards = [...root.querySelectorAll<HTMLElement>("[data-plan-card]")];
+    expect(cards.map((card) => card.textContent)).toEqual([
+      expect.stringContaining("Attribué à vous"),
+      expect.stringContaining("Attribué à Collègue"),
+    ]);
+  });
+
+  it("n'affiche plus de champ d'attribution dans l'en-tête du plan", async () => {
+    const projectId = roadmapFixtureProjectIds.active;
+    const base = createFixtureRoadmapDataSource();
+    const current = { ...(await base.load(projectId))!, status: "active" as const, version: 1, assignee_user_id: "me" };
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderRoadmapInto(root, {
+      dataSource: { ...base, load: async () => current, assignRoadmap: async (roadmap) => roadmap },
+      projectId,
+      projectName: "P",
+      members,
+      currentUserId: "me",
+      canManageLifecycle: true,
+    });
+    expect(root.querySelector("[data-roadmap-assignee-form]")).toBeNull();
+    expect(root.querySelector(".roadmap-header")?.textContent).not.toContain("Attribué à");
+    root.remove();
+  });
+
+  it("retire l'attribution depuis l'éditeur", async () => {
+    const projectId = roadmapFixtureProjectIds.active;
+    const base = createFixtureRoadmapDataSource();
+    const current = { ...(await base.load(projectId))!, status: "active" as const, version: 1, assignee_user_id: "me" };
+    const assignRoadmap = vi.fn(async (roadmap: Roadmap, userId: string | null) => ({ ...roadmap, assignee_user_id: userId }));
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderRoadmapInto(root, {
+      dataSource: { ...base, load: async () => current, replaceDocument: async () => current, assignRoadmap },
+      projectId,
+      projectName: "P",
+      members,
+      currentUserId: "me",
+      canManageLifecycle: true,
+    });
+    (root.querySelector("[data-edit-roadmap]") as HTMLButtonElement).click();
+    root.querySelector<HTMLSelectElement>("[data-editor-assignee]")!.value = "";
+    (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(assignRoadmap).toHaveBeenCalledWith(current, null));
+    root.remove();
+  });
+
+  it("propose l'attribution facultative dans l'éditeur", async () => {
+    const projectId = roadmapFixtureProjectIds.active;
+    const base = createFixtureRoadmapDataSource();
+    const current = { ...(await base.load(projectId))!, status: "active" as const, version: 1, assignee_user_id: "me" };
+    const root = document.createElement("div");
+    document.body.append(root);
+    await renderRoadmapInto(root, {
+      dataSource: { ...base, load: async () => current, assignRoadmap: async (roadmap) => roadmap },
+      projectId,
+      projectName: "P",
+      members,
+      currentUserId: "me",
+      canManageLifecycle: true,
+    });
+    (root.querySelector("[data-edit-roadmap]") as HTMLButtonElement).click();
+    const field = root.querySelector<HTMLSelectElement>("[data-editor-assignee]");
+    expect(field).not.toBeNull();
+    expect(field?.value).toBe("me");
+    expect(field?.textContent).toContain("Vous (Moi)");
+    root.remove();
+  });
+});
+
+describe("Roadmap — import JSON", () => {
+  beforeEach(() => {
+    document.body.innerHTML = `<div id="ds-toast-region"></div><main id="root"></main>`;
+  });
+
+  function chooseFile(root: HTMLElement, content: string): void {
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File([content], "plan.json", { type: "application/json" })] });
+    input.dispatchEvent(new Event("change"));
+  }
+
+  it("un plan exporté se réimporte : remplacement du plan et confirmation", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const exported = serializeRoadmapDocument(roadmapToDocument((await source.load(roadmapFixtureProjectIds.active))!));
+    const replaceDocument = vi.spyOn(source, "replaceDocument");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    chooseFile(root, exported);
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Plan importé."));
+    expect(replaceDocument).toHaveBeenCalledWith(roadmapFixtureProjectIds.active, parseRoadmapDocument(exported));
+  });
+
+  it("un fichier invalide : message français, rien n'est remplacé", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const replaceDocument = vi.spyOn(source, "replaceDocument");
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: source, projectId: roadmapFixtureProjectIds.active, projectName: "P" });
+    chooseFile(root, "{ pas du json");
+    await vi.waitFor(() => expect(root.querySelector("[role=alert]")?.textContent).toContain("Import impossible."));
+    expect(root.querySelector("[role=alert]")?.textContent).toContain("Le fichier n'est pas un JSON valide.");
+    expect(root.querySelector("[role=alert]")?.textContent).not.toMatch(/Invalid|malformed/i);
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("Étape actuelle d'un plan actif", () => {
+  const roadmap = {
+    id: "r1", project_id: "p1", title: "Plan", status: "active", revision_no: 1, current_step_key: "s1",
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{
+      key: "s1", title: "Étape", state: "not_started", available: true,
+      acceptance_criteria: ["Validé"], criteria_checked: [],
+      tasks: [{ hydration_key: "h1", title: "Dessiner", description: null }],
+      linked_tasks: [{ task_id: "t1", hydration_key: "h1" }],
+    }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("montre la tâche créée une seule fois, jamais « Prévue »", () => {
+    const html = roadmapCurrentStepHtml(roadmap, null);
+    expect(html).toContain('href="#/taches/t1"><strong>Dessiner</strong>');
+    expect(html).not.toContain("Sera créée");
+    expect(html).not.toContain("Prévue");
+    expect(html).not.toContain("Tâche liée au plan");
+  });
+
+  it("annonce le compte de critères une seule fois à l'écran", () => {
+    const root = document.createElement("div");
+    root.innerHTML = roadmapCurrentStepHtml(roadmap, null);
+    root.querySelectorAll("progress").forEach((bar) => bar.remove());
+    expect(root.textContent?.match(/0 critère sur 1/g)).toHaveLength(1);
+  });
+
+  it("ne cumule pas « Peut démarrer » et « À venir »", () => {
+    const html = roadmapPlanHtml(roadmap, null);
+    expect(html).toContain("Peut démarrer");
+    expect(html).not.toContain("À venir");
+  });
+});
+
+describe("Plan proposé et état vide", () => {
+  const proposed = {
+    id: "r1", project_id: "p1", title: "Plan", status: "proposed", revision_no: 1,
+    phases: [{ key: "a", title: "Phase", objective: null, steps: [{ key: "s1", title: "Étape", state: "not_started", available: true }] }],
+  } as unknown as Parameters<typeof roadmapExecutionHtml>[0];
+
+  it("ne présente pas un plan proposé comme en cours", () => {
+    const html = roadmapShellHtml(proposed, "execution", "s1");
+    expect(html).toContain("Contenu proposé, pas encore validé");
+    for (const absent of ['data-mode="execution"', "Étape actuelle", "du plan terminé", "Peut démarrer", "À venir", "<progress", "Enregistrer au format PDF"]) {
+      expect(html.slice(html.indexOf('class="roadmap-header"'))).not.toContain(absent);
+    }
+  });
+
+  it("permet d'importer un plan depuis l'état vide", async () => {
+    document.body.innerHTML = `<div id="ds-toast-region"></div><main id="root"></main>`;
+    const root = document.getElementById("root") as HTMLElement;
+    const replaceDocument = vi.fn().mockRejectedValue(new Error("refus"));
+    const dataSource = { ...createFixtureRoadmapDataSource(), replaceDocument };
+    await renderRoadmapInto(root, { dataSource, projectId: roadmapFixtureProjectIds.noRoadmap, projectName: "Projet" });
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    const source = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const file = new File([serializeRoadmapDocument(roadmapToDocument(source))], "plan.json", { type: "application/json" });
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(root.textContent).toContain("Import impossible."));
+  });
+});
+
+describe("Cartes de choix de plan", () => {
+  it("dit « Non attribué » et n'affiche pas d'avancement pour une proposition", () => {
+    const current = { id: "r1", title: "A", status: "active" } as unknown as Parameters<typeof roadmapSwitcherHtml>[0];
+    const items = [
+      { id: "r1", title: "A", status: "active", progress: { ratio: 0.45 } },
+      { id: "r2", title: "B", status: "proposed", progress: { ratio: 0 } },
+    ] as unknown as Parameters<typeof roadmapSwitcherHtml>[1];
+    const html = roadmapSwitcherHtml(current, items);
+    expect(html).toContain("Non attribué · 45 %");
+    expect(html).toContain("Non attribué · —");
+    expect(html).not.toContain("Personne");
   });
 });

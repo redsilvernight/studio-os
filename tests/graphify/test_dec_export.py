@@ -228,3 +228,17 @@ def test_slug_folds_accents():
     from scripts.adr_common import slugify
 
     assert slugify("Credential éphémère de lancement") == "credential-ephemere-de-lancement"
+
+
+def test_refused_decision_keeps_its_status_with_or_without_note():
+    snap = dec_export.build_snapshot(
+        PROJECT,
+        [
+            _decision("DEC-0003", "Refusee sans note", status="refused"),
+            _decision("DEC-0004", "Refusee avec note", status="refused"),
+        ],
+        [_note("DEC-0004", "Refusee avec note", status="archived")],
+    )
+    by_id = {d["readable_id"]: d for d in snap["decisions"]}
+    assert by_id["DEC-0003"]["status"] == "refused"
+    assert by_id["DEC-0004"]["status"] == "refused"

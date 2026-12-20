@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Header, Query, Request, status
-from studio_contracts.decisions import Decision, DecisionCreate, DecisionSupersede
+from studio_contracts.decisions import Decision, DecisionCreate, DecisionRefuse, DecisionSupersede
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
@@ -17,6 +17,7 @@ from studio_api.openapi_meta import (
 )
 from studio_api.services import decisions as decisions_service
 from studio_api.services import idempotency as idempotency_service
+from studio_api.services.authz import ensure_optional_project_in_studio
 
 router = APIRouter(prefix="/api/v1/decisions", tags=["decisions"])
 
@@ -81,6 +82,7 @@ async def create_decision(
     ),
 ) -> Decision:
     decisions_service.authorize_create(principal, decision_in.project_id)
+    await ensure_optional_project_in_studio(session, principal, decision_in.project_id, "write")
 
     async def _create() -> Decision:
         return Decision.model_validate(
@@ -95,6 +97,7 @@ async def create_decision(
         Decision,
         _create,
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -122,6 +125,33 @@ async def accept_decision(
 
 
 @router.post(
+    "/{decision_id}/refuse",
+    response_model=Decision,
+    description=(
+        "Refuse a proposed Decision (`proposed` -> `refused`, terminal). Admin "
+        "role only. State transition, not a creation: no `Idempotency-Key` — "
+        "retrying after success answers `409 invalid_decision_transition`."
+    ),
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_DECISION_TRANSITION,
+    },
+)
+async def refuse_decision(
+    decision_id: UUID,
+    session: DbSession,
+    principal: CurrentPrincipal,
+    body: DecisionRefuse | None = Body(default=None),
+) -> Decision:
+    decision = await decisions_service.refuse_decision(
+        session, principal, decision_id, body.reason if body else None
+    )
+    return Decision.model_validate(decision)
+
+
+@router.post(
     "/{decision_id}/supersede",
     response_model=Decision,
     description=(
@@ -135,7 +165,8 @@ async def accept_decision(
         "replacement and what it replaced stay traceable in both "
         "directions. Omit it (or omit the body) to supersede without "
         "naming a replacement — the transition then records nothing but the "
-        "status change."
+        "status change. Optional body `reason` (500 chars max) records why "
+        "and is returned as `status_reason`."
     ),
     responses={
         **RESP_401_UNAUTHORIZED,
@@ -151,13 +182,11 @@ async def supersede_decision(
     principal: CurrentPrincipal,
     body: DecisionSupersede | None = Body(default=None),
 ) -> Decision:
-    superseded_by = body.superseded_by if body else None
-    if superseded_by is None:
-        # Additive: a body-less supersede keeps calling the service exactly
-        # as before, so no existing call changes shape.
-        decision = await decisions_service.supersede_decision(session, principal, decision_id)
-    else:
-        decision = await decisions_service.supersede_decision(
-            session, principal, decision_id, superseded_by=superseded_by
-        )
+    decision = await decisions_service.supersede_decision(
+        session,
+        principal,
+        decision_id,
+        superseded_by=body.superseded_by if body else None,
+        reason=body.reason if body else None,
+    )
     return Decision.model_validate(decision)

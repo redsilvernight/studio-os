@@ -1,7 +1,8 @@
 /**
- * UX V2 P03-shell: adaptive shell at the three target widths (icon rail under
- * 1400 px, full sidebar above), Administration separated at the foot, a single
- * connection status (C4) and the Ctrl K « Aller à… » palette.
+ * UX V2 P03-shell: adaptive shell at the target widths (full sidebar
+ * above 900 px), Atelier navigation (7 daily entries + Studio
+ * group at the foot), a single connection status (C4) and the Ctrl K
+ * « Aller à… » palette.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -25,41 +26,47 @@ async function login(page: Page): Promise<void> {
   await expect(page.locator(".app-sidebar")).toBeVisible();
 }
 
-const WIDTHS = [
-  { width: 1280, rail: true },
-  { width: 1600, rail: false },
-  { width: 2560, rail: false },
-];
+const WIDTHS = [1280, 1600, 2560];
 
-for (const { width, rail } of WIDTHS) {
-  test(`shell at ${width}px: ${rail ? "icon rail" : "full sidebar"}, Administration at the foot`, async ({ page }) => {
+for (const width of WIDTHS) {
+  test(`shell at ${width}px: full sidebar, Studio group after the daily entries`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
     const sidebar = page.locator(".app-sidebar");
     const box = await sidebar.boundingBox();
     expect(box?.x).toBe(0);
-    if (rail) expect(box?.width).toBeLessThan(100);
-    else expect(box?.width).toBeGreaterThan(200);
+    expect(box?.width).toBeGreaterThan(200);
 
-    // Daily entries stay visible; the short label is used in the rail.
-    const daily = page.locator(".app-navgroup").first().locator("a");
-    await expect(daily).toHaveCount(5);
+    // The seven daily entries stay visible with their full label.
+    const daily = page.locator(".app-navgroup").first().locator("a.app-navlink");
+    await expect(daily).toHaveCount(7);
+    expect(await daily.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")))).toEqual([
+      "#/",
+      "#/projets",
+      "#/taches",
+      "#/a-valider",
+      "#/equipe-ia",
+      "#/connaissances/savoir-faire",
+      "#/fichiers",
+    ]);
     for (const link of await daily.all()) await expect(link).toBeVisible();
-    await expect(page.locator('.app-sidebar a[href="#/decisions"] .app-lbl-short')).toBeVisible({ visible: rail });
-    await expect(page.locator('.app-sidebar a[href="#/decisions"]')).toHaveAccessibleName("À valider");
+    await expect(page.locator('.app-sidebar a[href="#/a-valider"]')).toHaveAccessibleName("À valider");
 
-    // Administration sits below the daily group, separated at the foot.
-    const admin = page.locator("details.app-navgroup--admin");
+    // Studio follows the daily group, set apart by its title only (E1 mockup).
+    const studio = page.locator("section.app-navgroup--admin");
     const dailyBox = await page.locator(".app-navgroup").first().boundingBox();
-    const adminBox = await admin.boundingBox();
-    expect((adminBox?.y ?? 0) - ((dailyBox?.y ?? 0) + (dailyBox?.height ?? 0))).toBeGreaterThan(16);
-    // P05-admin: one Administration entry + 6 families, experts outside it.
-    await expect(page.locator('.app-sidebar a[href="#/administration"]')).toHaveCount(1);
-    await expect(page.locator('.app-sidebar a[href="#/workspaces"]')).toHaveCount(1);
-    await admin.evaluate((el) => {
-      (el as HTMLDetailsElement).open = true;
-    });
-    await expect(page.locator('.app-sidebar a[href="#/workspaces"]')).toHaveAccessibleName(/Espaces de travail/);
+    const titleBox = await studio.locator(".app-navgroup-title").boundingBox();
+    const gap = (titleBox?.y ?? 0) - ((dailyBox?.y ?? 0) + (dailyBox?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(gap).toBeLessThanOrEqual(24);
+    await expect(page.locator(".app-nav > .app-navgroup").last()).toHaveClass(/app-navgroup--admin/);
+    await expect(studio.locator("a.app-navlink")).toHaveCount(3);
+    for (const href of ["#/reglages", "#/abonnement", "#/aide"]) {
+      await expect(page.locator(`.app-sidebar a[href="${href}"]`)).toHaveCount(1);
+    }
+    // Expert families live in Réglages, no longer in a sidebar details group.
+    await expect(page.locator(".app-sidebar details")).toHaveCount(0);
+    await expect(page.locator('.app-sidebar a[href="#/reglages/dossiers"]')).toHaveCount(0);
 
     // Exactly one connection status, in the avatar block; no top bar on desktop.
     await expect(page.locator('[data-testid="connection-status"]')).toHaveCount(1);
@@ -69,17 +76,30 @@ for (const { width, rail } of WIDTHS) {
   });
 }
 
-test("Ctrl K opens the « Aller à… » palette and navigates", async ({ page }) => {
+test("Ctrl K opens the « Aller à… » palette and navigates to the Studio group", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page);
   await page.keyboard.press("Control+k");
   const input = page.locator("#app-palette-input");
+  const options = page.locator("#app-palette-list [role=option]");
   await expect(input).toBeFocused();
+  // The palette mirrors the shell (no global search): "configuration" is a
+  // section of Réglages, not a standalone destination anymore.
   await input.fill("configuration");
-  await expect(page.locator("#app-palette-list [role=option]")).toHaveCount(1);
+  await expect(options).toHaveCount(0);
+  await input.fill("réglages");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveAttribute("data-href", "#/reglages");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#\/configuration\/runtimes$/);
+  await expect(page).toHaveURL(/#\/reglages$/);
   await expect(page.locator("#app-palette")).toBeHidden();
+
+  // The former "configuration" destination stays one click away in Réglages.
+  await expect(page.locator("#view h1")).toContainText("Réglages");
+  await page.locator('#view nav[aria-label="Réglages"] a[href="#/reglages/moteurs"]').click();
+  await expect(page).toHaveURL(/#\/reglages\/moteurs$/);
+  // La reprise de focus de la route arrive après le rendu : l'attendre, sinon elle vole celui du bouton.
+  await expect(page.locator("#view")).toBeFocused();
 
   await page.locator("#palette-open").click();
   await expect(input).toBeFocused();
@@ -88,14 +108,17 @@ test("Ctrl K opens the « Aller à… » palette and navigates", async ({ page }
   await expect(page.locator("#palette-open")).toBeFocused();
 });
 
-test("P05-admin overview: one entry, six families, no identifier by default", async ({ page }) => {
+test("P05-admin overview: one entry, every surface reachable, no identifier by default", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page);
-  await page.goto("/#/administration");
+  await page.goto("/#/reglages");
   const view = page.locator("#view");
-  await expect(view.locator("h1")).toContainText("Administration");
-  for (const href of ["#/machines", "#/accounts", "#/transfers", "#/library", "#/configuration/runtimes", "#/workspaces"]) {
+  await expect(view.locator("h1")).toContainText("Réglages");
+  for (const href of ["#/reglages/appareils", "#/reglages/equipe-acces", "#/reglages/moteurs", "#/reglages/dossiers", "#/reglages/mesures"]) {
     await expect(view.locator(`a[href="${href}"]`).first()).toBeVisible();
+  }
+  for (const href of ["#/fichiers", "#/connaissances/savoir-faire"]) {
+    await expect(page.locator(`.app-sidebar a[href="${href}"]`)).toBeVisible();
   }
   await expect(view).not.toContainText("Connecté");
 });

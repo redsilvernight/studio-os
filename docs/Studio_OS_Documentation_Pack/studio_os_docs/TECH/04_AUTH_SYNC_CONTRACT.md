@@ -60,7 +60,11 @@ publique `register`/`resend-verification`/`verify-email` — contrat complet :
   `session_id` (UUID aleatoire par login, pour la tracabilite — aucun etat
   serveur), `auth_version` (entier, copie de `User.auth_version` au login),
   `iat`, `exp`, `type="access"`. `email` et `role` ne sont plus emis : un
-  client lit son identite via `GET /auth/me`, jamais dans le JWT.
+  client lit son identite via `GET /auth/me`, jamais dans le JWT. Claim
+  optionnel additif `studio_id` (UUID, studio actif demande) : les anciens
+  jetons sans ce claim restent valides ; un claim present mais illisible
+  invalide le jeton (`401` generique). Il est revalide contre les
+  memberships du compte a chaque requete.
 - **Validation a chaque principal** (HTTP, SSE ; le MCP n'accepte que des
   tokens machine) : signature et `exp` valides, `type == "access"`, machine
   existante et non revoquee, `sub == machine.owner_user_id`, User existant,
@@ -308,6 +312,71 @@ Trois niveaux, composes par ET logique (jamais OU) :
   fois par requete/appel MCP (`ALL` ou ensemble d'identifiants). Chemins
   serveur de confiance sans `Principal` (webhook GitHub, Producer,
   `resource.conflict`) : exemptes explicitement.
+
+**Studio actif et role de studio (DEC-0382, amende le paragraphe precedent).**
+`Principal` porte desormais `studio_id` (studio actif), `studio_role`
+(`owner|admin|member|viewer`, `studio_memberships.role`) et `is_operator`.
+`project_scope` est toujours borne au studio actif : `StudioWide(studio_id)`
+pour `owner`/`admin` (tout projet du studio, y compris futurs) ; pour
+`member`/`viewer`, leurs `project_memberships` croisees avec les projets
+du studio. Le `Role.ADMIN` global ne donne plus aucune portee implicite ;
+`owner`/`admin` de studio le remplacent (`is_studio_manager`).
+- **Resolution** (`resolve_active_studio`) : claim JWT, puis `X-Studio-Id`,
+  puis `machines.studio_id` (simple preference : le compte n'en est plus
+  membre -> defaut), puis defaut. Studio demande non membre ou en-tete mal
+  forme : `403 resource=studio`.
+- **Defaut** : un seul studio -> celui-la ; sinon le studio interne si le
+  compte en est membre ; sinon la plus ancienne adhesion ; aucune adhesion ->
+  `403` (fail-closed).
+- **Credential de lancement** : lie au studio de son projet ; ignore `X-Studio-Id` ; adhesion absente -> `viewer` a portee vide.
+- **`is_operator`** : ouvre les seules operations d'instance (`403 resource=instance` sinon) ; jamais consulte par une clause de lecture de
+  contenu (un operateur sans adhesion ne lit rien).
+- **Ecriture/provisioning** : `viewer` (ou compte `readonly`) n'ecrit jamais ;
+  provisionner (`authz.can_provision` : projets, machines, users, liens de
+  depot, grilles de prix, approbation et transitions de roadmap, runtime
+  bindings `studio_default`, integration GitHub, initialisation de projet) :
+  `owner`/`admin` du studio actif ; le raccourci compte `developer` ne vaut
+  que pour un membre non `viewer` du studio interne (un `developer` invite
+  `member` ailleurs ne provisionne pas).
+- **Nouveaux comptes** (S2) : a la verification de l'e-mail, le compte
+  rejoint le studio qui a invite son adresse (invitation valide en attente), sinon cree son propre studio dont
+  il est `owner` (il y provisionne son premier projet sans operateur). Avant
+  verification, aucune appartenance. Un compte auto-inscrit est `developer`
+  (il ecrit dans ses studios, borne par son role de studio ; migration 0060
+  pour les comptes S2 existants). Les comptes anterieurs au studio restent
+  rattaches au studio interne (backfill 0046).
+- **Isolation** (`ensure_project_in_studio`) : un projet/une ressource d'un
+  autre studio repond `404 not_found` (comme un id inconnu) a un `owner`/
+  `admin` ; `403` inchange pour un non-manager (l'acces est controle d'abord) ;
+  un id de projet inexistant passe et garde le comportement habituel de
+  l'appelant. Les listes filtrees par projet (taches, claims, sessions,
+  evenements) passent par `project_visibility_clause`/`studio_clause` et
+  renvoient une collection vide pour un projet etranger.
+- **Idempotence** : la cle reservee est `<studio_id>:<endpoint>` (`studio_id`
+  obligatoire ; `idempotency_keys` n'a pas de colonne studio) ; inscription,
+  verification d'e-mail et reinitialisation de mot de passe utilisent la portee
+  d'instance (UUID nul, `INSTANCE_SCOPE`). Une meme `Idempotency-Key` dans deux
+  studios ne rejoue jamais la reponse de l'autre.
+- **SSE** (`GET /events`) : flux borne au studio actif resolu a l'ouverture et
+  fige ; un evenement dont le studio n'est pas resolvable n'est jamais livre
+  (fail-closed) ; sans parametre `project`, seuls les evenements globaux sont
+  portes.
+- **Projets** : slug unique par studio ; les creations posent `studio_id`
+  explicitement ; octroi d'acces projet : le compte doit etre membre du studio
+  du projet, sinon `404` comme un compte inconnu.
+- **Limites connues** : (1) les controles de contenu autrefois portes par
+  `Role.ADMIN` (decisions, agents, Library, runtimes, budgets, lancements,
+  vault...) passent par `is_studio_manager` ; `principal.role` ne garde que les
+  capacites machine/agent ; (2) les routes d'instance (users, machines, infra,
+  CLI `admin_cli`) exigent `is_operator`, pose par la migration `0048` sur les
+  admins globaux existants ; a la creation, seul le premier admin (amorcage)
+  le recoit ; le `downgrade` de `0048` retire le drapeau a TOUS les admins
+  globaux (perte volontaire, a reattribuer) ; (3) `GET /users` est reserve a
+  l'operateur ; l'annuaire des membres d'un studio est `GET /studio/members`
+  (owner/admin du studio actif, comptes de ce studio seulement) ; (4)
+  l'attribution d'`is_operator` hors migration/amorcage n'a pas d'interface ;
+  (5) note de version : `API_CONTRACT_VERSION` passe a 7 (changement additif
+  de contrat, durcissement d'acces des routes d'instance), voir `TECH/02`.
 
 Acces projet — regles (DEC-0103 §7-12) :
 

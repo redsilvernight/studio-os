@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -20,13 +21,17 @@ from studio_contracts.transfers import (
 
 from studio_api.db.models.build import BuildModel
 from studio_api.db.models.transfer import TransferModel
+from studio_api.services import entitlements as entitlements_service
 from studio_api.services.authz import (
     Principal,
     ProjectAction,
     ensure_can_write,
+    ensure_optional_project_in_studio,
     ensure_project_access,
+    ensure_project_in_studio,
     ensure_shared_access,
     ensure_transfer_access,
+    project_in_active_studio,
     project_visibility_clause,
 )
 from studio_api.services.authz import transfer_visibility_clause as _visibility_clause
@@ -35,6 +40,8 @@ from studio_api.storage.provider import StorageProvider, safe_object_key
 
 MULTIPART_THRESHOLD_BYTES = 128 * 1024 * 1024
 PART_SIZE_BYTES = 64 * 1024 * 1024
+ORPHAN_SWEEP_WINDOW = timedelta(days=7)
+logger = logging.getLogger(__name__)
 
 _RETENTION_DAYS = {
     TransferCategory.TEMPORARY: 7,
@@ -46,29 +53,52 @@ def _generate_transfer_code() -> str:
     return f"TRF-{secrets.token_hex(4).upper()}"
 
 
-async def compute_consumption(session: AsyncSession, project_id: uuid.UUID | None) -> int:
+async def compute_consumption(
+    session: AsyncSession, project_id: uuid.UUID | None, studio_id: uuid.UUID | None = None
+) -> int:
     """Sum of size_bytes for every non-deleted transfer in the quota bucket -
-    project-scoped, or the shared unscoped bucket when project_id is None."""
+    project-scoped, or the shared unscoped bucket when project_id is None.
+    With a `studio_id`, the unscoped bucket is per studio: one tenant's
+    project-less transfers never count against another's quota."""
     stmt = select(func.coalesce(func.sum(TransferModel.size_bytes), 0)).where(
         TransferModel.status != "deleted"
     )
     stmt = stmt.where(TransferModel.project_id == project_id)
+    if studio_id is not None:
+        stmt = stmt.where(TransferModel.studio_id == studio_id)
     result = await session.execute(stmt)
     return int(result.scalar_one())
 
 
-async def _lock_quota_bucket(session: AsyncSession, project_id: uuid.UUID | None) -> None:
+async def _lock_quota_bucket(
+    session: AsyncSession, project_id: uuid.UUID | None, studio_id: uuid.UUID | None = None
+) -> None:
     """Postgres advisory lock scoped to the current transaction: held until
     this session's commit/rollback, so a concurrent request for the same
     bucket blocks here instead of both readers seeing the same stale
-    consumption and both passing the check (same race class as DEC-0015)."""
-    bucket_key = str(project_id) if project_id else "unscoped-transfer-quota"
+    consumption and both passing the check (same race class as DEC-0015).
+    The unscoped bucket is namespaced by studio for the same reason."""
+    bucket_key = str(project_id) if project_id else f"unscoped-transfer-quota:{studio_id}"
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": bucket_key})
 
 
 async def _enforce_transfer_limits(
-    session: AsyncSession, settings: Settings, project_id: uuid.UUID | None, size_bytes: int
+    session: AsyncSession,
+    settings: Settings,
+    project_id: uuid.UUID | None,
+    size_bytes: int,
+    studio_id: uuid.UUID | None = None,
 ) -> None:
+    if studio_id is not None:
+        # Plan limits are applied from the single entitlements module: a
+        # per-file ceiling first, then the studio storage counter. A read or a
+        # download never reaches this function.
+        await entitlements_service.enforce_per_item(
+            session, studio_id, entitlements_service.FILE_SIZE_BYTES, size_bytes
+        )
+        await entitlements_service.enforce_capacity(
+            session, studio_id, entitlements_service.STORAGE_BYTES, size_bytes
+        )
     if size_bytes > settings.transfer_max_size_bytes:
         raise HTTPException(
             status.HTTP_413_CONTENT_TOO_LARGE,
@@ -78,8 +108,8 @@ async def _enforce_transfer_limits(
                 "max_size_bytes": settings.transfer_max_size_bytes,
             },
         )
-    await _lock_quota_bucket(session, project_id)
-    consumed = await compute_consumption(session, project_id)
+    await _lock_quota_bucket(session, project_id, studio_id)
+    consumed = await compute_consumption(session, project_id, studio_id)
     if consumed + size_bytes > settings.transfer_project_quota_bytes:
         raise HTTPException(
             status.HTTP_507_INSUFFICIENT_STORAGE,
@@ -120,8 +150,18 @@ async def create_transfer(
     project_slug: str,
 ) -> TransferModel:
     authorize_create(principal, transfer_in.project_id)
+    await ensure_optional_project_in_studio(session, principal, transfer_in.project_id, "write")
+    if transfer_in.project_id is not None and not await project_in_active_studio(
+        session, principal, transfer_in.project_id
+    ):
+        # Missing and foreign projects answer the same 404 for a manager.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "project not found")
     await _enforce_transfer_limits(
-        session, settings, transfer_in.project_id, transfer_in.size_bytes
+        session,
+        settings,
+        transfer_in.project_id,
+        transfer_in.size_bytes,
+        principal.studio_id,
     )
     if transfer_in.build_id is not None:
         build = await session.get(BuildModel, transfer_in.build_id)
@@ -143,6 +183,7 @@ async def create_transfer(
     retention_days = _RETENTION_DAYS.get(transfer_in.category)
     transfer = TransferModel(
         id=transfer_id,
+        studio_id=principal.studio_id,
         transfer_code=_generate_transfer_code(),
         sender_user_id=principal.user.id,
         recipient_user_id=transfer_in.recipient_user_id,
@@ -167,10 +208,19 @@ async def create_transfer(
 async def get_transfer(
     session: AsyncSession, principal: Principal, transfer_id: uuid.UUID
 ) -> TransferModel:
-    transfer = await session.get(TransferModel, transfer_id)
+    """One transfer, bounded by the active studio: another studio's id is
+    unknown here (`404`), exactly like a missing one, so no metadata nor a
+    presigned URL can ever be obtained across tenants (DEC-0382)."""
+    transfer = await session.scalar(
+        select(TransferModel).where(
+            TransferModel.id == transfer_id,
+            TransferModel.studio_id == principal.studio_id,
+        )
+    )
     if transfer is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "transfer not found")
     ensure_transfer_scope(principal, transfer.project_id)
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "read")
     ensure_transfer_access(principal, transfer, "read")
     return transfer
 
@@ -180,7 +230,7 @@ async def list_transfers(
 ) -> list[TransferModel]:
     stmt = select(TransferModel)
     if project_id is not None:
-        ensure_project_access(principal, project_id)
+        await ensure_project_in_studio(session, principal, project_id)
         stmt = stmt.where(TransferModel.project_id == project_id)
     elif (visible := project_visibility_clause(principal, TransferModel.project_id)) is not None:
         stmt = stmt.where(visible)
@@ -189,6 +239,22 @@ async def list_transfers(
         stmt = stmt.where(visibility)
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+async def _refuse_deleted_upload(
+    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
+) -> None:
+    """Row-locks the transfer until commit so a concurrent deletion cannot slip
+    between the check and the write. Presigned URLs outlive a deletion: bytes
+    that landed afterwards are purged here."""
+    await session.refresh(transfer, with_for_update=True)
+    if transfer.status != "deleted":
+        return
+    await _purge_storage(storage, transfer, "upload")
+    raise HTTPException(
+        status.HTTP_409_CONFLICT,
+        detail={"error_code": "transfer_deleted"},
+    )
 
 
 async def initiate_upload(
@@ -200,7 +266,9 @@ async def initiate_upload(
     content_md5: str | None,
 ) -> UploadInitiateResponse:
     ensure_transfer_scope(principal, transfer.project_id, "write")
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if transfer.status == "ready":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -251,7 +319,9 @@ async def refresh_upload_parts(
     table: this server deliberately never persists in-progress multipart
     state, TECH/06_STORAGE_TRANSFER_SPEC.md)."""
     ensure_transfer_scope(principal, transfer.project_id, "write")
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if transfer.status == "ready":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -317,7 +387,9 @@ async def complete_upload(
     A client-declared `size_bytes` that disagrees with the reservation is
     therefore rejected the same way a storage-side mismatch is."""
     ensure_transfer_scope(principal, transfer.project_id, "write")
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
+    await _refuse_deleted_upload(session, storage, transfer)
     if size_bytes != transfer.size_bytes:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -380,6 +452,8 @@ async def complete_upload(
 def get_download_url(
     storage: StorageProvider, settings: Settings, transfer: TransferModel
 ) -> tuple[str, datetime]:
+    if transfer.status == "deleted":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"error_code": "transfer_deleted"})
     url = storage.presign_get(transfer.object_key)
     expires_at = datetime.now(UTC) + timedelta(seconds=settings.presigned_url_ttl_seconds)
     return url, expires_at
@@ -411,14 +485,17 @@ async def acknowledge_download(
     element. A deleted transfer is refused with `409 transfer_deleted`: an
     acknowledgement never resurrects it."""
     ensure_transfer_scope(principal, transfer.project_id)
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "read")
     ensure_transfer_access(principal, transfer, "read")
     ensure_can_write(principal, "transfer")
+    await session.refresh(transfer, with_for_update=True)
     if transfer.status == "deleted":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             detail={"error_code": "transfer_deleted"},
         )
     if transfer.downloaded_at is not None:
+        await session.commit()
         return transfer, True
     return await mark_downloaded(session, transfer), False
 
@@ -433,11 +510,7 @@ async def _abort_dangling_multipart_uploads(storage: StorageProvider, object_key
             await storage.abort_multipart_upload(object_key, str(upload["upload_id"]))
 
 
-async def _do_delete(
-    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
-) -> None:
-    if transfer.status == "deleted":
-        return
+async def _purge_storage(storage: StorageProvider, transfer: TransferModel, action: str) -> None:
     try:
         await _abort_dangling_multipart_uploads(storage, transfer.object_key)
         await storage.delete_object(transfer.object_key)
@@ -447,9 +520,19 @@ async def _do_delete(
             detail={
                 "error_code": "storage_unavailable",
                 "resource": "transfer",
-                "action": "delete",
+                "action": action,
             },
         ) from exc
+
+
+async def _do_delete(
+    session: AsyncSession, storage: StorageProvider, transfer: TransferModel
+) -> None:
+    await session.refresh(transfer, with_for_update=True)
+    if transfer.status == "deleted":
+        await session.commit()
+        return
+    await _purge_storage(storage, transfer, "delete")
     transfer.status = "deleted"
     transfer.deleted_at = datetime.now(UTC)
     await session.commit()
@@ -464,6 +547,7 @@ async def delete_transfer(
     server-internal and bypasses this check the same way `create_event`
     bypasses `resolve_event_identity` for its own internal callers)."""
     ensure_transfer_scope(principal, transfer.project_id, "write")
+    await ensure_optional_project_in_studio(session, principal, transfer.project_id, "write")
     ensure_transfer_access(principal, transfer, "write")
     await _do_delete(session, storage, transfer)
 
@@ -501,7 +585,18 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
     `status != "deleted"` filter excludes rows a previous run already
     cleared. Server-internal (not triggered by a caller), so it deletes
     directly rather than going through `delete_transfer`'s sender/admin
-    ownership check."""
+    ownership check.
+
+    Recently deleted transfers are purged again: a presigned PUT can land
+    after the deletion with no later API call. Only expired transfers are
+    returned."""
+    # shortcut: assumes this runs at least once per sweep window; older
+    # orphans are never revisited, widen ORPHAN_SWEEP_WINDOW if it does not.
+    recently_deleted = select(TransferModel).where(
+        TransferModel.status == "deleted",
+        TransferModel.deleted_at >= datetime.now(UTC) - ORPHAN_SWEEP_WINDOW,
+    )
+    orphan_candidates = (await session.execute(recently_deleted)).scalars().all()
     stmt = select(TransferModel).where(
         TransferModel.expires_at.is_not(None),
         TransferModel.expires_at <= datetime.now(UTC),
@@ -511,4 +606,9 @@ async def expire_transfers(session: AsyncSession, storage: StorageProvider) -> l
     expired = list(result.scalars().all())
     for transfer in expired:
         await _do_delete(session, storage, transfer)
+    for transfer in orphan_candidates:
+        try:
+            await _purge_storage(storage, transfer, "delete")
+        except HTTPException:
+            logger.warning("orphan sweep failed for transfer %s", transfer.id, exc_info=True)
     return expired

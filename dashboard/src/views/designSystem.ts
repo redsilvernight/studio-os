@@ -1,7 +1,7 @@
 /**
  * UI-1 — page interne de démonstration du Design System (DEC-0078).
  *
- * Route `#/design-system`, absente de la navigation de production :
+ * Route `#/reglages/avance/design-system`, absente de la navigation de production :
  * surface de validation visuelle des primitives × états avant la
  * migration des pages métier (UI-2+). Aucun appel API, aucun texte
  * technique traduit, aucun mélange FR/EN.
@@ -25,12 +25,25 @@ import {
   dsStateHtml,
   dsStatus,
   dsStatusDot,
+  dsSystemState,
   dsTabsHtml,
   dsTechDetails,
   initDsTabs,
   openDsDialog,
 } from "../ds/ds";
+import {
+  dsActorAvatar,
+  dsEntitySelect,
+  dsIllustratedEmpty,
+  dsShowMore,
+  dsPersistentNotice,
+  dsSegmented,
+  initDsEntitySelect,
+  initDsPersistentNotice,
+} from "../ds/lot1";
+import { dsMarkdown } from "../ds/markdown";
 import { esc } from "../ui";
+import { UI_LABEL } from "../language";
 
 function demoSection(title: string, hint: string, body: string): string {
   return `<section class="ds-demo-section" aria-label="${esc(title)}">${dsSectionHeader(title)}<p>${esc(hint)}</p>${body}</section>`;
@@ -60,7 +73,7 @@ function sharedStates(): string {
     block("Vide", "Explication + action, jamais un vide sans issue.", "empty", {
       title: "Aucune inspection lancée",
       message: "Choisissez un champ, puis lancez une résolution.",
-      action: { label: "Lancer une inspection", href: "#/inspector" },
+      action: { label: "Lancer une inspection", href: "#/reglages/avance/inspecteur" },
     }) +
     block("Chargement", "Squelette silencieux, une annonce unique.", "loading", {
       title: "Chargement",
@@ -69,19 +82,102 @@ function sharedStates(): string {
     block("Erreur", "Cause affichée, réessai possible, technique repliée.", "error", {
       title: "Résolution impossible",
       message: "Serveur injoignable. Vérifiez la connexion.",
-      action: { label: "Réessayer", href: "#/design-system" },
+      action: { label: UI_LABEL.retry, href: "#/reglages/avance/design-system" },
       details: [{ label: "Route", value: "POST /resolutions", mono: true }],
     }) +
-    `<section class="ds-card state-grid-full">${dsSectionHeader("Hors ligne")}<p class="ds-demo-hint">Le statut de connexion du shell passe en dégradé ; aucune bannière dupliquée ici.</p>` +
+    `<section class="ds-card state-grid-full">${dsSectionHeader(UI_LABEL.offline)}<p class="ds-demo-hint">Le statut de connexion du shell passe en dégradé ; aucune bannière dupliquée ici.</p>` +
     dsStateHtml("offline", {
-      title: "Hors ligne",
+      title: UI_LABEL.offline,
       message: "Le statut unique passe en dégradé, la file locale reste active et les actions attendent la reconnexion.",
-      action: { label: "Reprendre quand reconnecté", href: "#/design-system" },
-      secondary: { label: "Voir la file locale", href: "#/design-system" },
+      action: { label: "Reprendre quand reconnecté", href: "#/reglages/avance/design-system" },
+      secondary: { label: "Voir la file locale", href: "#/reglages/avance/design-system" },
     }) +
     `</section>` +
     `</div>`
   );
+}
+
+/**
+ * Les deux thèmes côte à côte.
+ *
+ * Chaque panneau force son thème via `data-ds-theme-preview` (tokens.css
+ * déclare le même jeu de variables pour `:root` et pour ce sélecteur) :
+ * la comparaison ne dépend donc pas du thème actif sur le poste et les
+ * deux rendus restent visibles ensemble.
+ */
+function themePreviews(): string {
+  const panel = (mode: "light" | "dark", label: string): string =>
+    `<section class="ds-theme-preview" data-ds-theme-preview="${mode}" aria-label="Thème ${label}">
+      <header class="ds-theme-preview-head">
+        <h3>Thème ${label}</h3>
+        <p>${
+          mode === "light"
+            ? "Fond de page bleuté, surfaces blanches, action bleue."
+            : "Fond profond, surfaces ardoise, action éclaircie."
+        }</p>
+      </header>
+      <div class="ds-theme-preview-body">
+        <div class="ds-demo-row">
+          <button class="ds-btn ds-btn--primary" type="button">Action</button>
+          <button class="ds-btn" type="button">Secondaire</button>
+          <button class="ds-btn ds-btn--ghost" type="button">Discrète</button>
+        </div>
+        <div class="ds-demo-row">
+          ${dsBadge("Succès", "success")}
+          ${dsBadge(UI_LABEL.pending, "warning")}
+          ${dsBadge("Erreur", "danger")}
+          ${dsBadge("IA", "ai")}
+        </div>
+        <p class="ds-theme-preview-text">Texte principal et <span class="ds-theme-preview-muted">texte secondaire atténué</span>.</p>
+        ${dsField(
+          `ds-preview-nom-${mode}`,
+          "Champ",
+          `<input class="ds-input" id="FIELD" type="text" value=UI_LABEL.studio />`,
+          "Aide sous le champ.",
+          "",
+        )}
+        <div class="ds-notice ds-notice--info"><strong>Information.</strong>Notice sur fond pastel.</div>
+        ${dsProgress(2, 5, "2 sur 5 (40 %)")}
+      </div>
+    </section>`;
+
+  return `<div class="ds-theme-previews">${panel("light", "clair")}${panel("dark", "sombre")}</div>`;
+}
+
+
+/** Lot 1 (R1-composants) : composants structurants, chacun dans ses états. */
+function lot1Demo(): string {
+  const studios = [
+    { id: "atelier", label: "Atelier Lumière", meta: "Propriétaire" },
+    { id: "nord", label: "Studio Nord", meta: "Membre" },
+    { id: "lecture", label: "Collectif Arc", meta: UI_LABEL.readOnly },
+  ];
+  const entity = `<div class="ds-demo-row">${dsEntitySelect("ds-demo-studio", UI_LABEL.studio, studios, "atelier")}</div>`;
+  const avatars = `<div class="ds-demo-row">${dsActorAvatar("Amina Benali")}${dsActorAvatar("Relecteur", "agent")}</div>`;
+  const notices = `<div class="ds-demo-column">
+    ${dsPersistentNotice("ds-n-info", "info", "Nouveau plan disponible", "Comparez les offres quand vous voulez.")}
+    ${dsPersistentNotice("ds-n-warning", "warning", "Limite bientôt atteinte", "9 projets sur 10 utilisés.", { action: { label: "Voir l'abonnement", href: "#/reglages/avance/design-system" }, dismissible: true })}
+    ${dsPersistentNotice("ds-n-danger", "danger", "Studio suspendu", "Les modifications sont bloquées.")}
+  </div>`;
+  const pager = `<div class="ds-demo-column">${dsShowMore(50, 213, "tâches", "#/reglages/avance/design-system")}${dsShowMore(213, 213, "tâches")}</div>`;
+  const seg = `<div class="ds-demo-row">${dsSegmented("ds-demo-mode", "Mode d'affichage", [{ value: "simple", label: "Simple" }, { value: "expert", label: "Expert" }], "simple")}</div>`;
+  const empty = dsIllustratedEmpty("inbox", UI_LABEL.nothingToReview, "Les propositions des agents apparaîtront ici.", { label: "Voir les projets", href: "#/reglages/avance/design-system" });
+  const form = `<form class="ds-form" novalidate>
+    <div class="ds-form-field"><label for="ds-f-nom">Nom du studio</label><input class="ds-input" id="ds-f-nom" type="text" aria-describedby="ds-f-nom-hint"><span class="ds-form-hint" id="ds-f-nom-hint">Visible par les membres.</span></div>
+    <div class="ds-form-field"><label for="ds-f-mail">Adresse</label><input class="ds-input" id="ds-f-mail" type="email" aria-invalid="true" aria-describedby="ds-f-mail-err"><span class="ds-form-error" id="ds-f-mail-err">Adresse invalide.</span></div>
+    <div class="ds-form-actions"><button class="ds-btn ds-btn--primary" type="button">Créer</button><button class="ds-btn" type="button">Annuler</button></div>
+  </form>`;
+  const prose = dsMarkdown(["### Notes", "", "Texte **gras**, *italique*, `code` et [un lien](https://example.com).", "", "- Premier", "- Second", "", "> Citation"].join("\n"));
+  return demoCard("Composants du lot 1", "Sélecteur, avatars, notifications persistantes, « Afficher plus », bascule, état vide, formulaire, texte mis en forme.", [
+    `<div data-ds-lot1="entity">${demoSection("Sélecteur d'entité", "Flèches, Entrée, Échap ; le rôle est lu avec le nom.", entity)}</div>`,
+    `<div data-ds-lot1="avatar">${demoSection("Avatars", "Humain : initiales. Agent : icône, nom annoncé « Agent … ».", avatars)}</div>`,
+    `<div data-ds-lot1="notice">${demoSection("Notifications persistantes", "Restent tant que la cause demeure ; l'icône accompagne le texte.", notices)}</div>`,
+    `<div data-ds-lot1="more">${demoSection("Afficher plus", "Liste partielle, liste complète.", pager)}</div>`,
+    `<div data-ds-lot1="segmented">${demoSection("Bascule segmentée", "Flèches pour changer de mode.", seg)}</div>`,
+    `<div data-ds-lot1="empty">${demoSection("État vide illustré", "Icône, explication, une action.", empty)}</div>`,
+    `<div data-ds-lot1="form">${demoSection("Formulaire", "Étiquette, aide, erreur associées au champ.", form)}</div>`,
+    `<div data-ds-lot1="markdown">${demoSection("Texte mis en forme", "Markdown sans HTML brut.", prose)}</div>`,
+  ]);
 }
 
 export function designSystemHtml(): string {
@@ -93,29 +189,29 @@ export function designSystemHtml(): string {
     <button class="ds-btn ds-btn--sm" type="button">Compacte</button>
     <button class="ds-btn ds-btn--primary" type="button" disabled>Désactivée</button>
     <button class="ds-btn ds-btn--primary ds-btn--loading" type="button" disabled>Chargement…</button>
-    <button class="ds-icon-btn" type="button" aria-label="Fermer">×</button>
+    <button class="ds-icon-btn" type="button" aria-label=UI_LABEL.close>×</button>
   </div>`;
 
   const badges = `<div class="ds-demo-row">
     ${dsBadge("Neutre")}
     ${dsBadge("Succès", "success")}
-    ${dsBadge("En attente", "warning")}
+    ${dsBadge(UI_LABEL.pending, "warning")}
     ${dsBadge("Erreur", "danger")}
     ${dsBadge("IA · Auxiliaire", "ai")}
     ${dsBadge("Information", "info")}
   </div>
   <div class="ds-demo-row">
     ${dsStatus("success", "Connecté")}
-    ${dsStatus("warning", "En attente")}
+    ${dsStatus("warning", UI_LABEL.pending)}
     ${dsStatus("danger", "Bloqué")}
     ${dsStatus("ai", "Agent actif")}
     ${dsStatus("idle", "Inconnu")}
   </div>`;
 
   const fields = `<div class="ds-demo-grid">
-    ${dsField("ds-nom", "Nom du projet", `<input class="ds-input" id="FIELD" type="text" value="Studio" />`, "Nom affiché dans les listes.", "")}
+    ${dsField("ds-nom", "Nom du projet", `<input class="ds-input" id="FIELD" type="text" value=UI_LABEL.studio />`, "Nom affiché dans les listes.", "")}
     ${dsField("ds-recherche", "Rechercher", `<div class="ds-search"><span class="ds-search-icon" aria-hidden="true">⌕</span><input class="ds-input" id="FIELD" type="search" placeholder="Nom, mot-clé…" /></div>`)}
-    ${dsField("ds-statut", "Statut", `<select class="ds-select" id="FIELD"><option>À faire</option><option>En cours</option><option>Bloqué</option></select>`)}
+    ${dsField("ds-statut", UI_LABEL.status, `<select class="ds-select" id="FIELD"><option>À faire</option><option>En cours</option><option>Bloqué</option></select>`)}
     ${dsField("ds-erreur", "Avec erreur", `<input class="ds-input" id="FIELD" type="text" value="!!" />`, "", "Ce champ est requis.")}
   </div>`;
 
@@ -129,7 +225,7 @@ export function designSystemHtml(): string {
     <caption>Exemple : trois projets, colonnes utiles uniquement.</caption>
     <thead><tr><th scope="col">Nom</th><th scope="col">Statut</th><th scope="col">Mis à jour</th></tr></thead>
     <tbody>
-      <tr><td>Phare</td><td>${dsStatus("success", "Actif")}</td><td>aujourd'hui</td></tr>
+      <tr><td>Phare</td><td>${dsStatus("success", UI_LABEL.active)}</td><td>aujourd'hui</td></tr>
       <tr><td>Digue</td><td>${dsStatus("warning", "En pause")}</td><td>hier</td></tr>
     </tbody>
   </table></div>`;
@@ -139,7 +235,7 @@ export function designSystemHtml(): string {
     <li class="ds-list-item"><div class="grow"><div class="ds-list-title">Relire la proposition d'agent</div><div class="ds-list-sub">En attente depuis hier</div></div>${dsBadge("À examiner", "warning")}</li>
   </ul>`;
 
-  const states = `${dsEmptyState("Aucune tâche", "Créez votre première tâche pour démarrer.", { label: "Créer une tâche", href: "#/design-system" })}<div>${dsSkeleton(3)}</div>`;
+  const states = `${dsEmptyState("Aucune tâche", "Créez votre première tâche pour démarrer.", { label: "Créer une tâche", href: "#/reglages/avance/design-system" })}<div>${dsSkeleton(3)}</div>`;
 
   const indicators = `<div class="ds-demo-grid">
     <div class="ds-card">${dsMetric("Tâches en cours", 4)}</div>
@@ -151,8 +247,8 @@ export function designSystemHtml(): string {
     <button class="ds-btn" type="button" id="ds-open-modal">Ouvrir la modale</button>
     <button class="ds-btn" type="button" id="ds-open-drawer">Ouvrir le tiroir</button>
   </div>
-  ${dsModalHtml({ id: "ds-demo-modal", title: "Exemple de modale", body: "<p>La touche Échap ferme. Le focus revient au bouton d'ouverture.</p>", actions: [{ label: "Fermer", variant: "primary" }] })}
-  ${dsDrawerHtml({ id: "ds-demo-drawer", title: "Exemple de tiroir", body: "<p>Détail progressif : l'information secondaire attend ici.</p>", actions: [{ label: "Fermer", variant: "primary" }] })}`;
+  ${dsModalHtml({ id: "ds-demo-modal", title: "Exemple de modale", body: "<p>La touche Échap ferme. Le focus revient au bouton d'ouverture.</p>", actions: [{ label: UI_LABEL.close, variant: "primary" }] })}
+  ${dsDrawerHtml({ id: "ds-demo-drawer", title: "Exemple de tiroir", body: "<p>Détail progressif : l'information secondaire attend ici.</p>", actions: [{ label: UI_LABEL.close, variant: "primary" }] })}`;
 
   const toasts = `<div class="ds-demo-row">
     <button class="ds-btn" type="button" id="ds-toast-success">Succès</button>
@@ -168,18 +264,18 @@ export function designSystemHtml(): string {
       title: "Travaille sur « Valider des wireframes »",
       body: "Studi'OS · mis à jour il y a 12 min. La relecture détaillée se fait dans À valider.",
       status: dsStatusDot("info", "Session de travail ouverte"),
-      primary: { label: "Ouvrir le travail", href: "#/design-system" },
-      secondary: [{ label: "Voir la tâche liée", href: "#/design-system" }],
+      primary: { label: "Ouvrir le travail", href: "#/reglages/avance/design-system" },
+      secondary: [{ label: "Voir la tâche liée", href: "#/reglages/avance/design-system" }],
     }) +
-    `<div class="ds-demo-row">${dsStatusDot("success", "Opérationnel")}${dsStatusDot("warning", "En attente", true)}<span class="ds-list-sub">La seconde pastille est compacte : libellé réservé aux lecteurs d'écran.</span></div>` +
+    `<div class="ds-demo-row">${dsStatusDot("success", "Opérationnel")}${dsStatusDot("warning", UI_LABEL.pending, true)}<span class="ds-list-sub">La seconde pastille est compacte : libellé réservé aux lecteurs d'écran.</span></div>` +
     dsTechDetails([
-      { label: "Identifiant", value: "aaaaaaaa-0000-4111-8111-000000000001", mono: true },
-      { label: "Révision", value: "v3", mono: true },
-      { label: "Créé le", value: "il y a 12 min" },
+      { label: UI_LABEL.identifier, value: "aaaaaaaa-0000-4111-8111-000000000001", mono: true },
+      { label: UI_LABEL.revision, value: "v3", mono: true },
+      { label: UI_LABEL.createdOn, value: "il y a 12 min" },
     ]) +
     dsErrorState("Chargement impossible", "Les données n'ont pas pu être rechargées.", {
-      label: "Réessayer",
-      href: "#/design-system",
+      label: UI_LABEL.retry,
+      href: "#/reglages/avance/design-system",
     });
 
   const hero = `<section class="ds-hero">
@@ -216,8 +312,32 @@ export function designSystemHtml(): string {
     ${demoCard("États et divulgation", "Cinq états transverses, un seul composant partagé, le technique replié.", [
       demoSection("États", "Vide = explication + action. Chargement = squelette silencieux.", states),
       `<section class="ds-demo-section" id="ds-demo-etats" aria-label="Cinq états transverses">${dsSectionHeader("Cinq états, une seule langue")}<p>Introuvable, vide, chargement, erreur et hors ligne : même gabarit, une seule action primaire, détails repliés.</p>${sharedStates()}</section>`,
+      demoSection(
+        "États système centrés (fiche 16)",
+        "Tuile teintée avec point corail, titre, phrase, puis une issue : aucun état bloquant ou explicatif ne laisse sans bouton.",
+        `<div class="state-grid">` +
+          dsSystemState({
+            tone: "warning",
+            title: "Mise à jour nécessaire",
+            message: "Cette version de Studi'OS n'est plus acceptée par le serveur. Mettez-la à jour pour continuer.",
+            primary: { label: "Recharger la page", href: "#/reglages/avance/design-system" },
+            secondary: { label: "Voir ce qui change", href: "#/reglages/avance/design-system" },
+          }) +
+          dsSystemState({
+            tone: "danger",
+            title: "Studio suspendu",
+            message: "Lecture seule : vous pouvez consulter et exporter, mais plus rien ne peut être modifié ni envoyé.",
+            primary: { label: "Exporter mes données", href: "#/reglages/avance/design-system" },
+            secondary: { label: "Voir l'abonnement", href: "#/abonnement" },
+          }) +
+          `</div>`,
+      ),
       demoSection("Divulgation progressive", "L'essentiel d'abord, le technique replié sur place : héros à action unique, pastille de statut, détails repliés, erreur cohérente avec le vide et le chargement.", progressive),
       demoSection("Indicateurs", "Un chiffre fort, une progression expliquée, des identités lisibles.", indicators),
+    ])}
+    ${lot1Demo()}
+    ${demoCard("Thèmes", "Le même jeu de tokens, deux rendus : clair et sombre, côte à côte.", [
+      demoSection("Les deux thèmes", "Les panneaux ci-dessous forcent leur thème : la comparaison ne dépend pas du thème actif sur l'appareil. Le sélecteur de « Mon compte » choisit « Système », « Clair » ou « Sombre » pour toute la page.", themePreviews()),
     ])}
   </div>
   <aside class="ds-card tool-context" aria-label="Notices, progression et dialogues">
@@ -236,6 +356,8 @@ export function designSystemHtml(): string {
 export function renderDesignSystem(view: HTMLElement): void {
   view.innerHTML = designSystemHtml();
   initDsTabs(view, "ds-demo");
+  initDsEntitySelect(view, "ds-demo-studio");
+  initDsPersistentNotice(view, "ds-n-warning");
   // Le héros propose une seule entrée : descendre aux états, sans changer de route.
   view.querySelector("[data-ds-jump]")?.addEventListener("click", (event) => {
     const target = (event.currentTarget as HTMLElement).dataset.dsJump ?? "";

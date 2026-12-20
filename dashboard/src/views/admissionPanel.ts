@@ -10,6 +10,7 @@
  */
 import { dsBadge, dsEmptyState, dsNotify, dsSectionHeader, dsSkeleton } from "../ds/ds";
 import { describeError, esc, fmtTime } from "../ui";
+import { formatRelative, sfx } from "../format";
 import type { StudioClient } from "../api";
 import { DEFAULT_LAUNCH_TTL_SECONDS } from "../taskLaunchesApi";
 import type {
@@ -45,7 +46,7 @@ export interface AdmissionPanelContext {
 const MAX_BATCH_ITEMS = 50;
 
 const EXCLUSION_REASON_FR: Record<AdmissionExclusionReason, string> = {
-  roadmap_not_active: "la roadmap n'est plus active",
+  roadmap_not_active: "le plan n'est plus actif",
   dependency_pending: "une dépendance est en attente",
   task_data_missing: "des données de tâche manquent",
   task_completed: "la tâche est déjà terminée",
@@ -55,13 +56,13 @@ const EXCLUSION_REASON_FR: Record<AdmissionExclusionReason, string> = {
   launch_active: "un lancement est déjà actif",
   task_claimed_elsewhere: "la tâche est réservée ailleurs",
   claims_held_elsewhere: "des ressources sont réservées ailleurs",
-  no_eligible_machine: "aucun poste éligible",
+  no_eligible_machine: "aucun appareil éligible",
 };
 
 const REFUSAL_REASON_FR: Record<string, string> = {
   duplicate_item: "la tâche apparaît deux fois",
   not_launchable: "la tâche n'est plus lançable",
-  machine_not_eligible: "le poste choisi n'est pas éligible",
+  machine_not_eligible: "l'appareil choisi n'est pas éligible",
   budget_refused: "le budget du projet refuse ce lancement",
 };
 
@@ -115,11 +116,8 @@ function resolveStorage(injected: Storage | undefined): Storage {
 function ageLabel(iso: string): string {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return "âge inconnu";
-  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (seconds < 60) return `évalué il y a ${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `évalué il y a ${minutes} min`;
-  return `évalué le ${fmtTime(iso)}`;
+  const age = formatRelative(iso, Date.now());
+  return age === null ? "âge inconnu" : `évalué ${age}`;
 }
 
 function machineDisplayName(plan: AdmissionDryRun, machineId: string): string {
@@ -182,7 +180,7 @@ function buildItems(plan: AdmissionDryRun, state: PanelState): AdmissionBatchIte
 
 function buildBody(state: PanelState): AdmissionBatchRequest | null {
   const plan = state.plan;
-  if (plan === null || state.harnessId === "") return null;
+  if (plan === null || state.harnessId === "" || typeof plan.plan_digest !== "string" || plan.plan_digest === "") return null;
   const items = buildItems(plan, state);
   if (items.length === 0 || items.length > MAX_BATCH_ITEMS || items.some((item) => item.machine_id === "")) return null;
   return { plan_digest: plan.plan_digest, harness_id: state.harnessId, items, expires_in_seconds: DEFAULT_LAUNCH_TTL_SECONDS };
@@ -194,7 +192,7 @@ function harnessOptionsHtml(plan: AdmissionDryRun, selected: string): string {
   const options = ids
     .map((id) => `<option value="${esc(id)}"${id === selected ? " selected" : ""}>${esc(id)}</option>`)
     .join("");
-  return `<option value="">Choisir un harnais</option>${options}`;
+  return `<option value="">Choisir un assistant IA</option>${options}`;
 }
 
 /** Un candidat sans poste reste cochable visuellement mais ne produit aucun poste. */
@@ -208,8 +206,8 @@ function candidateItemHtml(plan: AdmissionDryRun, state: PanelState, candidate: 
     .join("");
   const machine =
     candidate.machine_ids.length === 0
-      ? `<span class="ds-list-sub">Aucun poste disponible</span>`
-      : `<select data-admission-machine aria-label="Poste pour ${esc(candidate.title)}">${options}</select>`;
+      ? `<span class="ds-list-sub">Aucun appareil disponible</span>`
+      : `<select data-admission-machine aria-label="Appareil pour ${esc(candidate.title)}">${options}</select>`;
   return `<li data-task-id="${esc(candidate.task_id)}">` +
     `<label><input type="checkbox" data-admission-pick${pick.checked ? " checked" : ""}${pick.machineId === "" ? " disabled" : ""}> <strong>${esc(candidate.title)}</strong> <code class="mono">${esc(candidate.step_key)}</code></label>` +
     machine + `</li>`;
@@ -246,10 +244,10 @@ function confirmationHtml(state: PanelState, uid: string): string {
   const count = body.items.length;
   const submit = state.submitting
     ? `<button class="ds-btn ds-btn--primary" type="button" data-admission-submit disabled>Envoi…</button>`
-    : `<button class="ds-btn ds-btn--primary" type="button" data-admission-submit>Lancer ${count} tâche${count > 1 ? "s" : ""}</button>`;
+    : `<button class="ds-btn ds-btn--primary" type="button" data-admission-submit>Lancer ${count} tâche${sfx(count)}</button>`;
   return `<div class="ds-overlay" data-admission-confirmation role="alertdialog" aria-modal="true" aria-labelledby="admission-confirmation-${uid}">` +
     `<div class="ds-modal"><h3 id="admission-confirmation-${uid}">Confirmer le lancement</h3>` +
-    `<p>${count} tâche${count > 1 ? "s" : ""} sur le harnais <code class="mono">${esc(body.harness_id)}</code> · empreinte du plan <code class="mono">${esc(shortDigest(body.plan_digest))}</code></p>` +
+    `<p>${count} tâche${sfx(count)} avec l'assistant IA <code class="mono">${esc(body.harness_id)}</code><span class="roadmap-expert-only"> · empreinte du plan <code class="mono">${esc(shortDigest(body.plan_digest))}</code></span></p>` +
     `<ul class="admission-confirmation-tasks">${rows}</ul>` +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-admission-cancel>Annuler</button>${submit}</div>` +
     `</div></div>`;
@@ -261,7 +259,7 @@ function planBodyHtml(state: PanelState): string {
   if (plan === null) {
     return dsEmptyState(
       "Aucune prévisualisation",
-      "Prévisualisez les tâches disponibles : les tâches lançables, leur ordre et les raisons d'exclusion viennent du serveur.",
+      "Affichez les tâches prêtes à démarrer, leur ordre et les raisons pour lesquelles certaines ne le sont pas.",
     );
   }
   const stale = state.stale
@@ -273,14 +271,14 @@ function planBodyHtml(state: PanelState): string {
     : `<div class="ds-notice ds-notice--danger" role="alert" data-admission-error><strong>Lancement impossible.</strong> ${esc(state.error)}${retry}</div>`;
   const result = state.launches === null
     ? ""
-    : `<div class="ds-notice ds-notice--success" role="status" data-admission-result><strong>${state.launches} lancement${state.launches > 1 ? "s" : ""} créé${state.launches > 1 ? "s" : ""}.</strong></div>`;
+    : `<div class="ds-notice ds-notice--success" role="status" data-admission-result><strong>${state.launches} lancement${sfx(state.launches)} créé${sfx(state.launches)}.</strong></div>`;
   const refusals = state.refusals.length === 0
     ? ""
     : `<div class="ds-notice ds-notice--danger" role="alert"><strong>Lot refusé, rien n'a été créé.</strong><ul data-admission-refusals>${state.refusals.map(refusalItemHtml).join("")}</ul></div>`;
 
   const launchable = plan.launchable ?? [];
   const launchableHtml = launchable.length === 0
-    ? `<p class="ds-list-sub">Aucune tâche lançable pour ce harnais.</p>`
+    ? `<p class="ds-list-sub">Aucune tâche prête pour cet assistant.</p>`
     : `<ul class="admission-launchable-list" data-admission-launchable>${launchable.map((candidate) => candidateItemHtml(plan, state, candidate)).join("")}</ul>`;
 
   const excluded = plan.excluded ?? [];
@@ -294,10 +292,10 @@ function planBodyHtml(state: PanelState): string {
   const overflow = tooMany
     ? `<div class="ds-notice ds-notice--warning" role="status" data-admission-overflow><strong>Lot trop grand.</strong> Le serveur accepte ${MAX_BATCH_ITEMS} tâches par lot : décochez-en ${checked - MAX_BATCH_ITEMS} pour continuer.</div>`
     : "";
-  const confirm = `<div class="admission-actions"><button class="ds-btn ds-btn--primary" type="button" data-admission-confirm${canConfirm ? "" : " disabled"}>Lancer ${checked} tâche${checked > 1 ? "s" : ""}</button></div>`;
+  const confirm = `<div class="admission-actions"><button class="ds-btn ds-btn--primary" type="button" data-admission-confirm${canConfirm ? "" : " disabled"}>Lancer ${checked} tâche${sfx(checked)}</button></div>`;
 
   return stale + error + result + refusals + overflow +
-    `<p class="ds-list-sub" data-admission-digest>Empreinte du plan <code class="mono">${esc(shortDigest(plan.plan_digest))}</code> · ${esc(ageLabel(plan.evaluated_at))}</p>` +
+    `<p class="ds-list-sub" data-admission-digest><span class="roadmap-expert-only">Empreinte du plan <code class="mono">${esc(shortDigest(plan.plan_digest))}</code> · </span>${esc(ageLabel(plan.evaluated_at))}</p>` +
     launchableHtml + excludedHtml + confirm;
 }
 
@@ -393,7 +391,7 @@ export async function renderAdmissionPanelInto(root: HTMLElement, ctx: Admission
       state.stale = false;
       state.refusals = [];
       state.launches = result.launches?.length ?? 0;
-      dsNotify(`${state.launches} lancement${state.launches > 1 ? "s" : ""} demandé${state.launches > 1 ? "s" : ""}.`, "success");
+      dsNotify(`${state.launches} lancement${sfx(state.launches)} demandé${sfx(state.launches)}.`, "success");
       await refresh(state.harnessId === "" ? null : state.harnessId);
     } catch (error) {
       state.submitting = false;
@@ -492,14 +490,14 @@ export async function renderAdmissionPanelInto(root: HTMLElement, ctx: Admission
 
   function panelHtml(current: PanelState): string {
     const harnessOptions = current.plan === null
-      ? `<option value="">Choisir un harnais</option>`
+      ? `<option value="">Choisir un assistant IA</option>`
       : harnessOptionsHtml(current.plan, current.harnessId);
-    return `<section class="admission-panel" data-admission-panel aria-label="Lancer un lot">` +
-      dsSectionHeader("Lancer un lot") +
-      `<p class="ds-list-sub">Le serveur calcule seul l'éligibilité et l'ordre ; ce panneau affiche son dry-run et lui renvoie son empreinte après confirmation.</p>` +
+    return `<section class="admission-panel" data-admission-panel aria-label="Lancer les tâches prêtes">` +
+      dsSectionHeader("Lancer les tâches prêtes") +
+      `<p class="ds-list-sub">Le serveur décide quelles tâches peuvent démarrer et dans quel ordre ; rien n'est lancé avant votre confirmation.</p>` +
       resumeNoticeHtml(current) +
-      `<div class="admission-toolbar"><label>Harnais <select data-admission-harness>${harnessOptions}</select></label>` +
-      `<button class="ds-btn" type="button" data-admission-preview>Prévisualiser les tâches disponibles</button></div>` +
+      `<div class="admission-toolbar"><label>Assistant IA <select data-admission-harness>${harnessOptions}</select></label>` +
+      `<button class="ds-btn" type="button" data-admission-preview>Actualiser les tâches prêtes</button></div>` +
       planBodyHtml(current) +
       (current.confirmation && current.confirmBody !== null ? confirmationHtml(current, uid) : "") +
       `</section>`;

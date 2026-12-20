@@ -240,9 +240,14 @@ describe("Settings › Intégrations IA (web)", () => {
   it("states this is a Desktop feature and calls nothing", async () => {
     const root = document.createElement("main");
     await renderIntegrations(root, WS, webPlatform);
-    expect(root.textContent).toContain("Fonction de Studi'OS Desktop");
+    expect(root.textContent).toContain("La connexion des outils IA se fait depuis l'application");
     expect(root.querySelector("[data-harness]")).toBeNull();
     expect(root.querySelector("form, [data-action], [role=alert]")).toBeNull();
+    // Issue utile : le lien de téléchargement au lieu d'un écran vide.
+    const link = root.querySelector<HTMLAnchorElement>("a[href='https://github.com/redsilvernight/studio-os/releases/tag/desktop-prod']");
+    expect(link?.textContent).toBe("Télécharger l'application");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(root.textContent).toContain("Déjà installée ? Ouvrez-la");
     expect(root.textContent).not.toMatch(/bridge|pont|Tauri|introuvable|erreur/i);
   });
 });
@@ -264,7 +269,7 @@ describe("Settings › Intégrations IA (Desktop)", () => {
       expect(root.textContent).toContain("PC Bureau");
       expect(root.textContent).toContain("Claude Code");
       expect(root.querySelector<HTMLAnchorElement>("[data-testid=workspace-continue]")?.getAttribute("href")).toBe(
-        `#/configuration/integrations/${WS}`,
+        `#/reglages/connexions-ia/${WS}`,
       );
     } finally {
       globalThis.localStorage.removeItem("studio-os.onboarding.v1");
@@ -290,7 +295,7 @@ describe("Settings › Intégrations IA (Desktop)", () => {
     select.value = other;
     select.dispatchEvent(new Event("change"));
     await flush();
-    expect(root.querySelector<HTMLAnchorElement>('[data-testid="workspace-continue"]')!.getAttribute("href")).toBe(`#/configuration/integrations/${other}`);
+    expect(root.querySelector<HTMLAnchorElement>('[data-testid="workspace-continue"]')!.getAttribute("href")).toBe(`#/reglages/connexions-ia/${other}`);
     expect(state.calls.filter((call) => call.command === "harness.detect").map((call) => call.payload["workspace_id"])).toEqual([WS, other]);
   });
 
@@ -299,7 +304,7 @@ describe("Settings › Intégrations IA (Desktop)", () => {
     state.workspaceItems = [{ ...workspace(), health: "inaccessible", action: "grant_access" }];
     const root = await mount(platform, null);
     expect(root.querySelector('[data-testid="workspace-continue"]')).toBeNull();
-    expect(root.querySelector('a[href="#/workspaces"]')).not.toBeNull();
+    expect(root.querySelector('a[href="#/reglages/dossiers"]')).not.toBeNull();
     expect(state.calls).toEqual([]);
   });
 
@@ -308,13 +313,13 @@ describe("Settings › Intégrations IA (Desktop)", () => {
     state.states = { "claude-code": "configured", opencode: "detected" };
     const root = await mount(platform);
     const claude = card(root, "claude-code");
-    expect(claude.textContent).toContain("Configuré");
+    expect(claude.textContent).toContain("Connecté");
     expect(claude.textContent).toContain("2.1.272");
     expect(claude.textContent).toContain(".mcp.json");
-    expect(claude.querySelector("[data-action=preview]")?.textContent).toBe("Reconfigurer");
+    expect(claude.querySelector("[data-action=preview]")?.textContent).toBe("Reconnecter");
     expect(claude.querySelector("[data-action=restore]")).not.toBeNull();
     const opencode = card(root, "opencode");
-    expect(opencode.querySelector("[data-action=preview]")?.textContent).toBe("Configurer");
+    expect(opencode.querySelector("[data-action=preview]")?.textContent).toBe("Connecter");
     expect(opencode.querySelector("[data-action=restore]")).toBeNull();
   });
 
@@ -731,9 +736,9 @@ describe("setup/harness coherence (Codex)", () => {
     const html = integrationsHtml([status("claude-code", "detected") as never], { setup: { plan } as never });
     expect(html).toContain('data-harness="codex"');
     expect(html).toContain("Codex");
-    expect(html).toContain("Installé · non configuré");
+    expect(html).toContain("Pas encore connecté");
     expect(html).not.toContain("Non installé");
     const codexCard = html.split('data-harness="codex"')[1] ?? "";
-    expect(codexCard).toContain("Configurer");
+    expect(codexCard).toContain("Connecter");
   });
 });

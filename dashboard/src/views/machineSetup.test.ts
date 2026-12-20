@@ -98,7 +98,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("« Configurer ce poste » — aperçu", () => {
+describe("« Configurer cet appareil » — aperçu", () => {
   it("n'écrit rien avant la confirmation et montre chaque étape", async () => {
     const { platform, state } = rig();
     const root = await mount(platform);
@@ -130,20 +130,20 @@ describe("« Configurer ce poste » — aperçu", () => {
     expect(text).toContain("Extension de l'outil (opencode)");
   });
 
-  it("explique Git absent sans annoncer le poste entièrement configuré", () => {
+  it("explique Git absent sans annoncer l'appareil entièrement configuré", () => {
     const html = setupSectionHtml({ plan: makePlan({
       versioning: { state: "missing", identity_configured: false, workspaces: 0, repositories: 0, with_identity: 0, with_remote: 0, unavailable: 0 },
     }) });
     expect(html).toContain("Git est absent");
     expect(html).toContain("vérifiez git --version");
-    expect(html).not.toContain("Ce poste est déjà configuré");
+    expect(html).not.toContain("Cet appareil est déjà configuré");
   });
 
   it("distingue dépôt local, identité locale et distant facultatif", () => {
     const html = setupSectionHtml({ plan: makePlan({
       versioning: { state: "checked", identity_configured: false, workspaces: 2, repositories: 1, with_identity: 1, with_remote: 0, unavailable: 0 },
     }) });
-    expect(html).toContain("1 dépôt(s) local(aux)");
+    expect(html).toContain("1 dépôt local");
     expect(html).toContain("0 avec un distant");
     expect(html).toContain("une identité locale au projet suffit");
     expect(html).toContain("Un dépôt distant est facultatif");
@@ -246,7 +246,7 @@ describe("« Configurer ce poste » — aperçu", () => {
   });
 });
 
-describe("« Configurer ce poste » — application", () => {
+describe("« Configurer cet appareil » — application", () => {
   it("lie la confirmation à l'aperçu et ne remplace que les fichiers cochés", async () => {
     const { platform, state } = rig();
     const root = await mount(platform);
@@ -302,8 +302,8 @@ describe("« Configurer ce poste » — application", () => {
     await click(root, "[data-action=confirm-setup]");
     const result = root.querySelector("[data-testid=setup-result]")!;
     expect(result.querySelector("[data-setup-result=guard]")?.textContent).toContain("sauvegarde créée");
-    expect(result.querySelector("[data-testid=setup-result-skills]")?.textContent).toContain("2 fichier(s) écrit(s)");
-    expect(result.textContent).toContain("1 modifiée(s) localement");
+    expect(result.querySelector("[data-testid=setup-result-skills]")?.textContent).toContain("2 fichiers écrits");
+    expect(result.textContent).toContain("1 modifiée localement");
     expect(result.getAttribute("data-result-state")).toBe("partial");
   });
 

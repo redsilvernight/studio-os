@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Explicit grant of the typed app commands (P2 bridge + P3 shell), nothing else: no plugin, no generic primitive.",
-  "windows": ["main"],
+  "description": "Explicit grant of the typed app commands (P2 bridge + P3 shell + R7 presence), nothing else: no plugin, no generic primitive.",
+  "windows": ["main", "settings"],
   "permissions": [
     "allow-desktop-info",
     "allow-bridge-request",
@@ -18,6 +18,11 @@
     "allow-install-update",
     "allow-load-session",
     "allow-store-session",
-    "allow-clear-session"
+    "allow-clear-session",
+    "allow-get-presence-settings",
+    "allow-set-notifications-enabled",
+    "allow-set-notification-kind",
+    "allow-set-close-to-tray",
+    "allow-set-autostart"
   ]
 }

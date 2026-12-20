@@ -236,6 +236,53 @@ def test_workspace_save_refreshes_local_features_immediately(tmp_path) -> None:
     features.refresh.assert_called_once_with(PROFILE)
 
 
+def test_workspace_detach_over_the_bridge_refreshes_features(tmp_path) -> None:
+    folder = tmp_path / "game"
+    folder.mkdir()
+    features = Mock(spec=LocalFeatureRegistry)
+    service = BridgeService(
+        controller(tmp_path, local_features=cast(LocalFeatureRegistry, features))
+    )
+    negotiate(service)
+    roots = {"workspace_root": str(folder), "repo_roots": []}
+    confirmed = answer_payload(
+        service.handle_line(request("workspace.confirm_roots", {"roots": roots}))
+    )
+    answer_payload(
+        service.handle_line(
+            request(
+                "workspace.save_config",
+                {
+                    "config": {
+                        "schema_version": 1,
+                        "workspace_id": str(WS),
+                        "profile": {
+                            "profile_id": "main",
+                            "server_origin": "https://studio.example",
+                        },
+                        "project_id": str(PROJECT_ID),
+                        "roots": roots,
+                        "created_at": "2026-01-15T10:00:00Z",
+                        "updated_at": "2026-01-15T12:00:00Z",
+                    },
+                    "current_roots": None,
+                    "root_confirmation_id": confirmed["root_confirmation_id"],
+                },
+            )
+        )
+    )
+    features.refresh.reset_mock()
+
+    detached = answer_payload(
+        service.handle_line(request("workspace.detach", {"workspace_id": str(WS)}))
+    )
+
+    assert detached == {"workspace_id": str(WS)}
+    features.refresh.assert_called_once_with(PROFILE)
+    assert answer_payload(service.handle_line(request("workspace.list", {}))) == {"items": []}
+    assert folder.is_dir()
+
+
 def test_save_without_confirmation_is_invalid_request(tmp_path) -> None:
     folder = tmp_path / "game"
     folder.mkdir()

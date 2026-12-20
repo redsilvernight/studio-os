@@ -25,12 +25,13 @@ const user = (id: string, display_name: string, email: string): DirectoryUser =>
 describe("onglet Membres", () => {
   it("est un onglet du workspace avec son deep link", () => {
     expect(PROJECT_TABS.map((t) => t.id)).toContain("members");
-    expect(workspaceTabsHtml(P, "members")).toContain(`href="#/projects/${P}/members" aria-selected="true"`);
+    expect(workspaceTabsHtml(P, "members")).toContain(`href="#/projets/${P}/equipe" aria-selected="true"`);
   });
 
   it("explique la restriction admin sans rien lister", () => {
     const html = membersRestrictedHtml();
-    expect(html).toContain("réservée au rôle admin");
+    expect(html).toContain("Seuls les administrateurs");
+    expect(html).toContain("demandez à un administrateur");
     expect(html).not.toContain("data-user-search");
   });
 
@@ -53,13 +54,15 @@ describe("onglet Membres", () => {
         user_email: "admin@example.test",
       },
     ]);
-    expect(html).toContain("2 membre(s)");
+    expect(html).toContain("2 personnes");
     expect(html).toContain("<strong>Dev &lt;Un&gt;</strong>");
     expect(html).toContain("dev@example.test");
     expect(html).toContain(`<td>Admin</td>`);
     expect(html).toContain(`data-revoke="${U}"`);
     expect(html).toContain(`aria-label="Retirer Dev &lt;Un&gt; du projet"`);
-    expect(html).toContain("système (migration)");
+    expect(html).toContain("Ajouté automatiquement");
+    expect(html).not.toContain("migration");
+    expect(html).not.toContain("2026-09-25T10:00:00Z</time>");
     expect(html).toContain("data-user-search");
     expect(html).not.toContain('name="user_id"');
   });
@@ -75,6 +78,7 @@ describe("onglet Membres", () => {
   it("montre un état vide qui garde la recherche d'ajout", () => {
     const html = membersPanelHtml([]);
     expect(html).toContain("Aucun membre");
+    expect(html).toContain("Ajouter quelqu'un");
     expect(html).toContain("Rechercher un utilisateur");
     expect(html).toContain('name="q"');
   });

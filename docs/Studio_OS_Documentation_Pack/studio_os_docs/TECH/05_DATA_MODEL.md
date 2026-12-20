@@ -1,7 +1,7 @@
 # Modele de donnees v1
 
 ## Entites principales
-Studio, User, Machine, Agent, Project, ProjectMembership, MachineProjectConfig, Task, WorkSession, ResourceClaim, Decision, AIWorkLog, Event, Transfer, TransferPart(optional), Notification, Build, Recording, RecordingMarker, MarketingCandidate, LibraryResource, LibraryResourceVersion, LibraryResourceLink, LibraryProjectLock, UsageLedgerEntry, UsageSubscription.
+Studio, StudioMembership, User, Machine, Agent, Project, ProjectMembership, MachineProjectConfig, Task, WorkSession, ResourceClaim, Decision, AIWorkLog, Event, Transfer, TransferPart(optional), Notification, Build, Recording, RecordingMarker, MarketingCandidate, LibraryResource, LibraryResourceVersion, LibraryResourceLink, LibraryProjectLock, UsageLedgerEntry, UsageSubscription.
 
 Statut : les entites Phase 1 ci-dessous (User, Machine, Agent, Project, Task,
 WorkSession, ResourceClaim, Decision, AIWorkLog, Event, Transfer) ont un
@@ -30,6 +30,9 @@ nullabilite est **breaking** et suit `.claude/skills/contract-change`
 (cf. `.claude/rules/contracts.md`).
 
 ## Relations clefs
+- Studio 1-N Project ; User N-N Studio via StudioMembership (0046). Les
+  ressources de premier niveau portent aussi un `studio_id` explicite (voir
+  section Studio).
 - User N-N Project via ProjectMembership (DEC-0103) ; Machine et Agent n'en
   portent jamais en propre (heritage via `Machine.owner_user_id`).
 - Project 1-N Task.
@@ -68,6 +71,10 @@ existant ; la creation par `studio-admin` ou `POST /users` le pose
 immediatement. `session_id` du JWT n'est pas persiste ; seules les sessions
 persistantes du Desktop ont un etat serveur (`RefreshToken`, ci-dessous).
 
+`is_operator` (bool, NOT NULL, defaut `false`, migration `0046`) est un
+drapeau d'operateur independant du `role` global : il n'accorde ni ne retire
+aucun droit a lui seul.
+
 ## AccountToken (A4, DEC-0109 — migration Alembic `0017`, additive et reversible)
 Secret de compte a usage unique : `id`, `user_id` (FK `users`, `ON DELETE
 CASCADE`), `purpose` (`email_verification` | `password_reset`), `token_hash`
@@ -76,7 +83,7 @@ stocke), `created_at`, `expires_at`, `consumed_at` (nullable). Index
 `(user_id, purpose)`. Emettre un secret fait expirer les secrets non consommes
 de meme usage ; la consommation est un `UPDATE` conditionnel
 (`consumed_at IS NULL AND expires_at > now()`). Un User auto-inscrit est cree
-`readonly`, `pending` (`email_verified_at` nul, `password_hash` nul,
+`developer`, `pending` (`email_verified_at` nul, `password_hash` nul,
 `display_name` provisoire = partie locale de l'adresse), sans membership ; mot
 de passe et nom sont poses a la verification.
 
@@ -111,7 +118,11 @@ poste physique de la machine — la machine du Desktop pour une machine-outil,
 niveau, meme proprietaire ; migration Alembic `0036`, additive, sans
 backfill), + champs communs mutables (contrat
 e1963627, etendu DEC-0171, migration Alembic `0024`, additive et
-reversible). `status`
+reversible). `studio_id` (FK `studios.id`, nullable, `ON DELETE RESTRICT`,
+indexe `ix_machines_studio_id`, migration Alembic `0047`, additive et
+reversible, sans backfill) : studio actif choisi en dernier par la machine ;
+simple preference, `NULL` = defaut resolu depuis les adhesions du proprietaire
+(`TECH/04_AUTH_SYNC_CONTRACT.md`). `status`
 (`online|idle|offline`) n'est PAS stocke : derive de `last_seen_at` a la
 lecture (`TECH/04_AUTH_SYNC_CONTRACT.md`).
 
@@ -147,9 +158,148 @@ les NULL restent distincts, lignes existantes inchangees) — cle de recherche
 idempotente du demarrage de session, jamais entree d'autorisation, jamais
 confondue avec `AgentDefinition.stable_key` (parametre de resolution).
 
+## Studio / StudioMembership (migration Alembic `0046`)
+
+`studios` : `id`, `slug` (unique), `name`, `plan` (defaut `free`), `status`
+(defaut `active`), `is_internal` (bool, defaut false ; un seul studio interne,
+index partiel unique `uq_studios_one_internal`), + champs communs mutables. La
+migration cree le studio interne `00000000-0000-0000-0000-000000000001` (slug
+`studio-os`), qui possede toutes les donnees anterieures. La migration `0067`
+passe ce studio interne en `pro` si l'instance a deja des utilisateurs ; une
+installation neuve le garde en `free` (le downgrade le remet en `free`).
+
+`studio_memberships` : `studio_id` (FK Studio, `ON DELETE CASCADE`), `user_id`
+(FK User, `ON DELETE CASCADE`), `role` (`owner|admin|member|viewer`, NOT NULL,
+CHECK `ck_studio_memberships_role`, defaut `member`), `granted_by_user_id`
+(FK User, nullable, `ON DELETE SET NULL`), `created_at`. Cle primaire
+`(studio_id, user_id)`, index `user_id`. Backfill 0046 : chaque User existant
+devient membre du studio interne — `owner` si `User.role = admin`, `member`
+sinon, provenance systeme (`granted_by_user_id` nul) ; toute attribution
+applicative enregistre l'auteur.
+
+`studio_id` (FK `studios.id`, NOT NULL, indexe) est porte par `projects`,
+`decisions`, `vault_notes`, `library_resources`, `runtimes`, `agents`,
+`transfers` et `budget_policies` ; `tasks`, `events` et `roadmaps` en heritent
+via leur `project_id`. La FK est `ON DELETE RESTRICT` : un studio qui porte
+encore des ressources ne peut pas etre supprime, jamais de cascade implicite.
+Ajout 0046 : colonne nullable, backfill vers le studio interne, puis NOT NULL.
+Le `server_default` vers le studio interne etait temporaire : la migration
+`0049` le retire (reversible, le downgrade le restaure). Toute insertion pose
+desormais `studio_id` explicitement, sinon NOT NULL la refuse au lieu de la
+ranger en silence dans le studio interne.
+
+Exception assumee : `studio_memberships` est une table de jointure sans
+`version` ni `updated_at` (seul `created_at`).
+
+### Studio invitations (migration Alembic `0050`)
+
+Table `studio_invitations` : `id`, `studio_id` (FK `studios.id`,
+`ON DELETE CASCADE`, indexe), `email` (adresse normalisee : coupee et
+minuscule, indexee), `role` (`admin|member|viewer`, NOT NULL, CHECK
+`ck_studio_invitations_role`, defaut `member` — `owner` n'est jamais accorde
+par invitation), `token_hash` (SHA-256 du secret, unique : le secret en clair
+n'existe que dans l'e-mail), `expires_at` (7 jours), `consumed_at` (nullable),
+`invited_by_user_id` (FK `users.id`, nullable, `ON DELETE SET NULL`),
+`created_at`. Migration reversible (index et table supprimes au downgrade).
+
+Le secret suit la regle des jetons de compte : valeur aleatoire 256 bits,
+seul son hash est stocke, expiration et usage unique. La consommation est un
+seul `UPDATE ... WHERE consumed_at IS NULL AND expires_at > now RETURNING` :
+deux consommateurs concurrents du meme secret ne peuvent pas reussir tous les
+deux. Une invitation est liee a une adresse : l'accepter exige un compte
+authentifie dont l'e-mail correspond (l'adresse d'un compte pending est
+activee par la verification). Un lien inconnu, expire ou deja consomme repond
+`410` (`invitation_unknown`, `invitation_expired`, `invitation_used`), jamais
+`404`, pour ne pas distinguer un lien brule d'un lien inexistant. Une nouvelle
+invitation pour la meme adresse expire la precedente.
+
+`POST /invitations/preview` (public, non consommante) ne renvoie que
+`state` (`valid|expired|used|unknown`), le nom du studio, le role invite et le
+nom d'affichage de l'inviteur — tous nuls si le secret est inconnu — ainsi que
+l'adresse invitee (`email`), uniquement quand `state` vaut `valid`. Les
+gestionnaires du studio (`owner`/`admin`) invitent et listent/revoquent les
+invitations ; seul `owner` transfere la propriete (le cede en `admin` dans le
+meme commit, donc jamais zero owner). `GET /studios/{id}/members` est lisible
+par tout membre. Un compte auto-inscrit recoit son propre studio (`owner`,
+slug derive du nom d'affichage, unicite par suffixe) a la verification de son
+e-mail, sauf si une invitation en attente vise cette adresse : il rejoint
+alors le studio invitant avec le role invite.
+## Client Stripe d'un studio (migration Alembic `0056`)
+
+Additive et reversible : `studios.stripe_customer_id` (`String(64)`, nullable),
+pose au premier Checkout, unique quand present (index partiel
+`uq_studios_stripe_customer_id`). Identifiant opaque Stripe : aucune donnee de carte.
+
+## Webhooks Stripe (migration Alembic `0057`)
+
+Additive et reversible. Table `stripe_events` (`id` = id d'evenement Stripe en
+cle primaire, `type`, `processed_at`) : journal immuable d'idempotence, sans
+`version` ni `updated_at`. `studios.billing_past_due_since` (nullable) marque le
+debut du delai de grace d'impaye ; apres `stripe_grace_days`, la commande
+`studios downgrade-overdue` ramene le studio au plan `free` sans rien supprimer.
+
+## Statut d'abonnement miroir (migration Alembic `0058`)
+
+Additive et reversible : `studios.billing_status` (nullable, statut Stripe de
+l'abonnement) et `studios.billing_trial_ends_at` (nullable, fin d'essai). Ecrits
+uniquement par le webhook signe ; lus par `GET /studios/{id}/billing` et la
+console operateur.
+
+## Export complet et suppression d'un studio (migration Alembic `0051`)
+
+Additive et reversible (deux colonnes nullables, une table et deux index).
+
+`studios` gagne deux colonnes nullables, `deletion_requested_at` et
+`deletion_scheduled_at` (index partiel `ix_studios_deletion_scheduled_at` sur
+les studios planifies). Les deux valent NULL tant qu'aucune suppression n'est
+demandee. Une demande pose `deletion_requested_at = now`,
+`deletion_scheduled_at = now + STUDIO_DELETION_GRACE_DAYS` (defaut 7 jours) et
+`status = pending_deletion` : le studio est **en lecture seule** (`409
+studio_pending_deletion` sur toute ecriture via `ensure_can_write` /
+`ensure_can_provision`), la lecture, l'export et l'annulation restant ouverts.
+L'annulation efface les deux dates et repasse `status` a `active`, ou a
+`suspended` si `suspension_reason` est renseigne. `status = suspended` (pose et
+leve par la console operateur) met le studio dans la meme lecture seule, avec
+`409 studio_suspended`.
+
+`studio_exports` : `id`, `studio_id` (FK Studio, `ON DELETE CASCADE`),
+`requested_by_user_id` (FK User, nullable, `ON DELETE SET NULL` : supprimer le
+compte demandeur ne detruit pas la trace), `object_key` (cle MinIO de
+l'archive), `created_at`, `expires_at`. Index `studio_id`. Une archive est un
+ZIP construit par le serveur (`studio-export.json` + `files/<transfer_id>/…`),
+depose sous `studios/{studio_id}/exports/{export_id}/studio-{slug}-{date}.zip`.
+`studio-export.json` (schema `studio.export/v1`) contient le studio, ses
+projets, taches, decisions, roadmaps, membres et les metadonnees de chaque
+fichier. L'archive n'est jamais refusee pour depassement de plan ou de quota
+(chemin de recuperation en lecture seule), et n'est accessible qu'a l'`owner`
+du studio (`403 owner_only` pour tout autre role, `404` pour un studio d'un
+autre tenant). Le lien de telechargement est pre-signe et court
+(`STUDIO_EXPORT_URL_TTL_SECONDS`, 900 s maximum) ; `expires_at` de la ligne
+borne la duree de vie de l'archive (`STUDIO_EXPORT_RETENTION_DAYS`).
+
+`purge_due_studios()` (`services/studio_deletion.py`, expose par
+`studio-admin studios purge-due [--dry-run]`) supprime reellement les studios
+dont `deletion_scheduled_at` est passe : objets MinIO (fichiers des transfers et
+prefixe `studios/{studio_id}/`), archives d'export, puis toutes leurs lignes.
+La suppression des lignes est pilotee par le catalogue PostgreSQL : toute table
+portant `studio_id`, et toute table atteignant une ligne condamnee par une cle
+etrangere, est supprimee enfant-avant-parent (ordre calcule, cycle refuse) ;
+une table ajoutee plus tard est donc couverte sans modifier le service. Le
+studio interne (`is_internal`) n'est jamais selectionne, meme planifie a la
+main. La retention des sauvegardes est annoncee par
+`STUDIO_DELETION_BACKUP_RETENTION_DAYS` et la date de purge prevue est
+journalisee a chaque suppression.
+
 ## Project
-`id`, `slug` (unique), `name`, `description` (nullable), `archived` (bool,
-defaut false), + champs communs mutables.
+`id`, `studio_id` (FK Studio, voir section Studio), `slug` (unique **par
+studio** : `uq_projects_studio_slug` sur `(studio_id, slug)` ; l'unicite
+globale `uq_projects_slug` est restauree au downgrade), `name`, `description`
+(nullable), `archived` (bool, defaut false), + champs communs mutables.
+Les creations posent `studio_id` explicitement (defaut interne seulement pour
+le CLI operateur) ; un octroi d'acces projet exige un compte membre du studio
+du projet. `idempotency_keys` n'a pas de colonne studio : le studio est dans
+la cle reservee (`<studio_id>:<endpoint>`, UUID nul pour les operations
+d'instance).
 
 ## ProjectMembership (DEC-0103, additif — migration Alembic reversible)
 Table `project_memberships` : `project_id` (FK Project, `ON DELETE CASCADE`),
@@ -201,6 +351,14 @@ Table `machine_launch_grants` : `machine_id` (FK Machine, `ON DELETE CASCADE`), 
 Cle primaire `(machine_id, user_id)` ; pas de `version` : un droit est accorde ou retire,
 jamais modifie. Ne remplace ni la membership projet ni l'opt-in local de la machine.
 
+## TaskLink (additif, migration 0061)
+Table `task_links` : `id`, `project_id` (FK Project), `from_task_id`,
+`to_task_id` (FK Task, `ON DELETE CASCADE`), `kind` (`follows|related`),
+colonnes de provenance, `created_at`. Unicite `(from_task_id, to_task_id, kind)`,
+`from_task_id <> to_task_id`, les deux taches dans le meme projet (verifie par le
+service). `follows` est acyclique (verrou consultatif par projet) ; `related`
+est non oriente. Non inclus dans l'export/restauration de studio.
+
 ## Task
 `id`, `readable_id` (nullable, unique — ID lisible optionnel a cote de l'UUID
 per `TECH/02_API_CONTRACT.md`), `project_id` (FK Project), `title`,
@@ -221,7 +379,7 @@ depuis les appels authentifies rattaches (pas de heartbeat) ; `status` et
 ## Decision
 `id`, `readable_id` (unique, format `DEC-XXXX`), `project_id` (FK Project,
 nullable — une decision peut etre globale), `task_id` (FK Task, nullable),
-`title`, `body`, `status` (`proposed|accepted|superseded`),
+`title`, `body`, `status` (`proposed|accepted|superseded|refused`),
 `proposed_by_type` (`user|agent|system`), `proposed_by_id`, `created_at`.
 Append-only.
 
@@ -255,6 +413,11 @@ unique par portee hors archive via index partiels ; `search_vector` tsvector
 genere `french` titre A / resume B / corps C, index GIN ; `tags` ARRAY + GIN),
 `vault_note_links` (cle `(source, target, kind)`, pas d'auto-lien, cascade) et
 `vault_note_versions` (cle `(note_id, version)`, snapshot tags/liens JSONB).
+Colonne `decisions.status_reason` (texte, nullable, migration 0064) : motif
+facultatif du refus (`supersede`), NULL sinon.
+Colonnes `tasks.status_reason` et `ai_work_logs.status_reason` (texte, nullable,
+migration 0065) : motif facultatif du dernier changement de statut, NULL sinon.
+
 Le `readable_id` DEC reste fourni par la sequence `decisions_readable_id_seq`,
 commune aux tables `decisions` et `vault_notes` : aucune collision possible.
 
@@ -757,8 +920,12 @@ Nouveau domaine additif ; **aucune colonne `roadmap_id` sur `tasks`**. Tables :
   `status` (`draft|proposed|active|completed|archived`), `metadata` (JSONB
   borne), `revision_no`, `approved_revision_no`, provenance (`origin`,
   `actor_type`, `actor_id`, `agent_id` FK Agent nullable, `machine_id`),
-  + champs communs mutables. Index unique partiel : au plus une roadmap
-  `active` par projet.
+  + champs communs mutables. Plusieurs roadmaps `active` peuvent coexister dans
+  un projet (DEC-0453, remplace la regle « une seule active » de DEC-0084 §8) :
+  la migration `0062` supprime l'index unique partiel d'origine. Son
+  downgrade echoue sans rien modifier tant qu'un projet a plus d'une roadmap `active`.
+  `assignee_user_id` (FK User nullable, `ON DELETE SET NULL`, migration `0063`) :
+  attribution facultative (T5), sans effet sur les droits.
 - `roadmap_phases` / `roadmap_steps` : `id`, `roadmap_id`, (`phase_id`), `key`
   (unique par roadmap), `position`, champs de `PhaseContent`/`StepContent`,
   `state_override` (`done|skipped|null`) + `state_override_reason`,
@@ -788,3 +955,8 @@ phase/etape/lien est celle de sa **creation** (une edition est attribuee par la 
 Fixé à la création par une session utilisateur JWT ; attribution via
 `requested_by_user_id` et `created_at`. Une nouvelle tentative repart à false.
 La migration est réversible ; aucune donnée existante n’est autorisée par défaut.
+
+## Acceptation des conditions (migration Alembic `0059`)
+
+`users.terms_accepted_at` : horodatage nullable, pose par `verify-email` quand
+`accept_terms` vaut true. Aucune valeur retroactive. Reversible.

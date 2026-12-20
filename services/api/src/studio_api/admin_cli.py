@@ -26,10 +26,13 @@ from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.user import UserModel
 from studio_api.db.session import get_session_factory
 from studio_api.services import agents as agents_service
+from studio_api.services import billing as billing_service
 from studio_api.services import execution_snapshots as snapshots_service
 from studio_api.services import github as github_service
 from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
+from studio_api.services import retention as retention_service
+from studio_api.services import studio_deletion as studio_deletion_service
 from studio_api.services import transfers as transfers_service
 from studio_api.services import vault_decision_import as decision_import
 from studio_api.settings import get_settings
@@ -81,6 +84,13 @@ async def _update_user_state(action: str, email: str) -> None:
         user = await operations[action](session, email.strip().lower())
         state = "disabled" if user.disabled_at is not None else "enabled"
         print(f"{action}: {user.email} ({state}, auth_version={user.auth_version})")
+
+
+async def _set_operator(email: str, operator: bool) -> None:
+    async with get_session_factory()() as session:
+        user = await provisioning_service.set_operator(session, email.strip().lower(), operator)
+        await session.commit()
+        print(f"operator: {user.email} ({'granted' if user.is_operator else 'withdrawn'})")
 
 
 async def _create_machine(owner_email: str, display_name: str) -> None:
@@ -166,8 +176,8 @@ async def _grant_project_member(project_ref: str, email: str, admin_email: str) 
         project = await _resolve_project(session, project_ref)
         user = await _resolve_user(session, email)
         admin = await _resolve_user(session, admin_email)
-        if admin.role != Role.ADMIN.value:
-            print(f"{admin_email} is not an admin", file=sys.stderr)
+        if not admin.is_operator:
+            print(f"{admin_email} is not an instance operator", file=sys.stderr)
             raise SystemExit(1)
         _, created = await projects_service.grant_member(
             session, project.id, user.id, granted_by_user_id=admin.id
@@ -220,6 +230,65 @@ async def _purge_execution_snapshots() -> None:
             await session.commit()
             total += deleted
     print(f"{total} execution snapshot(s) deleted")
+
+
+async def _purge_due_studios(dry_run: bool) -> None:
+    """Deletion grace-window worker (0051) — run on a schedule, same model as
+    `_expire_transfers`. Purges every studio whose `deletion_scheduled_at`
+    elapsed: database rows, object-storage files and export archives. The
+    internal studio is never selected."""
+    settings = get_settings()
+    storage = get_storage()
+    async with get_session_factory()() as session:
+        results = await studio_deletion_service.purge_due_studios(
+            session, storage, settings, dry_run=dry_run
+        )
+    verb = "would purge" if dry_run else "purged"
+    for result in results:
+        print(
+            f"{verb} studio {result.studio_id} ({result.slug}): "
+            f"{result.objects_deleted} object(s); backups purged after "
+            f"{result.backup_purge_at.isoformat()}"
+        )
+    print(f"{len(results)} studio(s) {'would be purged' if dry_run else 'purged'}")
+
+
+async def _downgrade_overdue_studios() -> None:
+    """Unpaid grace worker (S4-stripe) — run on a schedule. Studios unpaid for
+    more than `STUDIO_STRIPE_GRACE_DAYS` return to the free plan; no data is
+    deleted."""
+    async with get_session_factory()() as session:
+        downgraded = await billing_service.downgrade_overdue_studios(
+            session, get_settings().stripe_grace_days
+        )
+        await session.commit()
+    for studio_id in downgraded:
+        print(f"downgraded studio {studio_id} to free")
+    print(f"{len(downgraded)} studio(s) downgraded")
+
+
+async def _run_retention() -> None:
+    """Retention worker (0054) — run on a schedule, same model as
+    `_expire_transfers`. Announces what exceeds each studio's plan durations,
+    then executes only the notices whose 7-day window elapsed."""
+    storage = get_storage()
+    async with get_session_factory()() as session:
+        announced = await retention_service.announce_due(session)
+        await session.commit()
+        outcomes = await retention_service.purge_announced(session, storage)
+        await session.commit()
+    for notice in announced:
+        print(
+            f"retention announced: studio {notice.studio_id} {notice.kind} "
+            f"older than {notice.cutoff.isoformat()}, purge after "
+            f"{notice.purge_after.isoformat()}"
+        )
+    for outcome in outcomes:
+        print(
+            f"retention purged: studio {outcome.studio_id} {outcome.kind.value} "
+            f"{outcome.rows_deleted} row(s), {outcome.objects_deleted} object(s)"
+        )
+    print(f"{len(announced)} notice(s) announced, {len(outcomes)} purge(s) executed")
 
 
 async def _abort_stale_multipart_uploads(older_than_days: int, dry_run: bool) -> None:
@@ -510,6 +579,12 @@ def main() -> None:
     ):
         user_sub.add_parser(action, help=help_text).add_argument("--email", required=True)
 
+    user_operator = user_sub.add_parser(
+        "set-operator", help="Grant or withdraw the instance-operator flag (is_operator)"
+    )
+    user_operator.add_argument("--email", required=True)
+    user_operator.add_argument("--revoke", action="store_true")
+
     password_parser = sub.add_parser("set-password", help="Set a user's dashboard password")
     password_parser.add_argument("--email", required=True)
     password_source = password_parser.add_mutually_exclusive_group(required=True)
@@ -561,10 +636,27 @@ def main() -> None:
     )
     abort_stale.add_argument("--dry-run", action="store_true")
 
+    studios_parser = sub.add_parser("studios", help="Manage studios")
+    studios_sub = studios_parser.add_subparsers(dest="studios_command", required=True)
+    studios_purge = studios_sub.add_parser(
+        "purge-due",
+        help="Delete studios whose deletion grace window elapsed (DB rows + MinIO)",
+    )
+    studios_purge.add_argument("--dry-run", action="store_true")
+    studios_sub.add_parser(
+        "downgrade-overdue",
+        help="Return studios unpaid past the grace delay to the free plan (no data deleted)",
+    )
+
     snapshots_parser = sub.add_parser("snapshots", help="Manage execution snapshots")
     snapshots_sub = snapshots_parser.add_subparsers(dest="snapshots_command", required=True)
     snapshots_sub.add_parser(
         "purge-expired", help="Delete execution snapshots past their retention"
+    )
+
+    sub.add_parser(
+        "retention-run",
+        help="Announce plan retention overages, then purge the notices due",
     )
 
     builds_parser = sub.add_parser("builds", help="Manage builds")
@@ -643,6 +735,8 @@ def main() -> None:
             asyncio.run(_create_user(args.display_name, email, args.role))
         elif args.command == "user":
             asyncio.run(_update_user_state(args.user_command, args.email))
+        elif args.command == "user" and args.user_command == "set-operator":
+            asyncio.run(_set_operator(args.email, not args.revoke))
         elif args.command == "set-password":
             password = _read_password_from_stdin() if args.password_stdin else args.password
             asyncio.run(_set_password(args.email, password))
@@ -666,8 +760,14 @@ def main() -> None:
             asyncio.run(_expire_transfers())
         elif args.command == "transfers" and args.transfer_command == "abort-stale-multipart":
             asyncio.run(_abort_stale_multipart_uploads(args.older_than_days, args.dry_run))
+        elif args.command == "studios" and args.studios_command == "purge-due":
+            asyncio.run(_purge_due_studios(args.dry_run))
+        elif args.command == "studios" and args.studios_command == "downgrade-overdue":
+            asyncio.run(_downgrade_overdue_studios())
         elif args.command == "snapshots" and args.snapshots_command == "purge-expired":
             asyncio.run(_purge_execution_snapshots())
+        elif args.command == "retention-run":
+            asyncio.run(_run_retention())
         elif args.command == "builds" and args.builds_command == "reconcile":
             asyncio.run(_reconcile_builds())
         elif args.command == "merge-machines":

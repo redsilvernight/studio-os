@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { describeError, isOfflineError, newUuid } from "./ui";
+import { fmtTimeShort, describeError, isOfflineError, newUuid, userError } from "./ui";
 
 describe("newUuid", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -77,5 +77,31 @@ describe("isOfflineError", () => {
     expect(isOfflineError(apiError(500, null))).toBe(true);
     vi.stubGlobal("navigator", { onLine: true });
     expect(isOfflineError(apiError(500, null))).toBe(false);
+  });
+});
+
+describe("userError", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const apiError = new ApiError({ status: 500, errorCode: null, message: "boom", serverVersion: null });
+  const offline = new TypeError("Failed to fetch");
+
+  it("masque le détail technique hors mode Expert", () => {
+    expect(userError(apiError)).not.toMatch(/HTTP|boom/);
+    expect(userError(offline)).not.toContain("fetch");
+    expect(describeError(offline)).not.toContain("fetch");
+  });
+
+  it("garde le détail en mode Expert", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "expert" });
+    expect(userError(apiError)).toBe(describeError(apiError));
+    expect(userError(offline)).toContain("Failed to fetch");
+  });
+});
+
+describe("fmtTimeShort", () => {
+  it("date lisible sans secondes", () => {
+    expect(fmtTimeShort("2026-10-01T10:15:42Z")).not.toMatch(/\d:\d\d:\d\d/);
+    expect(fmtTimeShort(null)).toBe("—");
   });
 });

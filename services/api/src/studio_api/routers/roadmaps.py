@@ -27,6 +27,7 @@ from studio_contracts.roadmaps import (
     RevisionKind,
     RevisionStatus,
     Roadmap,
+    RoadmapAssign,
     RoadmapCreate,
     RoadmapDiff,
     RoadmapDocument,
@@ -57,6 +58,7 @@ from studio_api.services import roadmap_hydration as hydration_service
 from studio_api.services import roadmap_structure as structure_service
 from studio_api.services import roadmap_support
 from studio_api.services import roadmaps as roadmaps_service
+from studio_api.services.authz import ensure_optional_project_in_studio
 
 router = APIRouter(prefix="/api/v1", tags=["roadmaps"])
 
@@ -92,7 +94,8 @@ RESP_409_WRITE = merge_status(
         "`version_conflict` (stale `If-Match-Version` / `expected_*version`, carries "
         "`server_version`), `invalid_state` (the roadmap status does not accept this "
         "write, or the transition is not in the closed table; carries `status`), "
-        "`active_roadmap_exists`, `dependency_cycle` (carries `path`), `step_has_links`, "
+        "`active_roadmap_exists` (deprecated, never returned), `dependency_cycle` "
+        "(carries `path`), `step_has_links`, "
         "`duplicate_key` (carries `field`), `actor_not_owned` (declared `agent_id` not "
         "attached to the caller's machine) and, on replayable POSTs, "
         "`idempotency_key_payload_mismatch` / `idempotency_key_in_progress`.",
@@ -147,8 +150,8 @@ _REVIEW: ErrorResponses = {
     response_model=list[RoadmapSummary],
     description=(
         "List a project's roadmaps (newest first), optionally by `status`. Requires "
-        "access to the project (`403 forbidden`). A project may have several roadmaps but "
-        "at most one `active`."
+        "access to the project (`403 forbidden`). A project may have several roadmaps, "
+        "including several `active` ones."
     ),
     responses=_READ,
 )
@@ -183,6 +186,7 @@ async def create_roadmap(
     idempotency_key: str | None = IdempotencyKey,
 ) -> Roadmap:
     roadmap_support.authorize_roadmap_create(principal, payload.project_id)
+    await ensure_optional_project_in_studio(session, principal, payload.project_id, "write")
     return await idempotency_service.run_idempotent(
         session,
         request,
@@ -191,6 +195,7 @@ async def create_roadmap(
         Roadmap,
         lambda: roadmaps_service.create_roadmap(session, principal, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -214,6 +219,7 @@ async def import_roadmap(
     idempotency_key: str | None = IdempotencyKey,
 ) -> Roadmap:
     roadmap_support.authorize_roadmap_create(principal, payload.project_id)
+    await ensure_optional_project_in_studio(session, principal, payload.project_id, "write")
     return await idempotency_service.run_idempotent(
         session,
         request,
@@ -222,6 +228,7 @@ async def import_roadmap(
         Roadmap,
         lambda: roadmaps_service.import_roadmap(session, principal, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -270,7 +277,7 @@ async def update_roadmap(
         "`admin`/`developer` (the `agent` role can never activate, approve, reject, complete "
         "or archive an approved plan). `comment` is required for `request_changes`, "
         "`reject` and `reopen`. Activating an already active roadmap is a successful no-op. "
-        "A project has at most one active roadmap."
+        "A project may have several active roadmaps."
     ),
     responses=_WRITE,
 )
@@ -278,6 +285,25 @@ async def transition_roadmap(
     roadmap_id: UUID, payload: TransitionRequest, session: DbSession, principal: CurrentPrincipal
 ) -> Roadmap:
     return await roadmaps_service.transition_roadmap(session, principal, roadmap_id, payload)
+
+
+@router.put(
+    "/roadmaps/{roadmap_id}/assignee",
+    response_model=Roadmap,
+    description=(
+        "Attribute a roadmap to a user with access to its project, or remove the attribution "
+        "(`assignee_user_id: null`). Optional and informative: it orders that user's context "
+        "and grants or removes no right. Needs `admin`/`developer` (never the `agent` role). "
+        "Asking for the current value is a successful no-op; otherwise `expected_version` must "
+        "match (`409 version_conflict`), the roadmap must not be `completed` or `archived` "
+        "(`409 invalid_state`) and an ineligible user answers `404`. Emits `roadmap.assigned`."
+    ),
+    responses=_WRITE,
+)
+async def assign_roadmap(
+    roadmap_id: UUID, payload: RoadmapAssign, session: DbSession, principal: CurrentPrincipal
+) -> Roadmap:
+    return await roadmaps_service.assign_roadmap(session, principal, roadmap_id, payload)
 
 
 @router.get(
@@ -384,6 +410,7 @@ async def create_proposal(
         RoadmapRevision,
         lambda: roadmaps_service.create_proposal(session, principal, roadmap_id, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -456,6 +483,7 @@ async def create_phase(
         Roadmap,
         lambda: structure_service.create_phase(session, principal, roadmap_id, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -564,6 +592,7 @@ async def create_step(
         Roadmap,
         lambda: structure_service.create_step(session, principal, roadmap_id, phase_key, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -696,6 +725,7 @@ async def link_task(
         Roadmap,
         lambda: structure_service.link_task(session, principal, roadmap_id, step_key, payload),
         status.HTTP_201_CREATED,
+        studio_id=principal.studio_id,
     )
 
 
@@ -762,4 +792,5 @@ async def apply_hydration(
         HydrationResult,
         lambda: hydration_service.apply_hydration(session, principal, roadmap_id, payload),
         status.HTTP_200_OK,
+        studio_id=principal.studio_id,
     )

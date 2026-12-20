@@ -21,12 +21,13 @@ describe("contenu des listes Hooks", () => {
     const GET = vi.fn().mockResolvedValue(ok([version(2), version(1)]));
     const contents = await loadHookListContent(fake(GET), [resource("active"), resource("draft", { active_version: 0, status: "draft" })]);
     expect(contents.get("active")?.summary).toMatchObject({ version: 1, mode: "advisory", matcher: null });
+    expect(contents.get("active")?.title).toBe(version(1).title);
     expect(contents.get("draft")?.summary).toMatchObject({ version: 2, mode: "blocking" });
   });
 
   it("ne présente pas une autre version si le pointeur actif est absent", async () => {
     const GET = vi.fn().mockResolvedValue(ok([version(2)]));
-    expect((await loadHookListContent(fake(GET), [resource("h1")])).get("h1")).toEqual({ summary: null });
+    expect((await loadHookListContent(fake(GET), [resource("h1")])).get("h1")).toEqual({ title: null, summary: null });
     expect(hookVersionSummary(version(1, { content: { content_schema: "studio.library.workflow/v1" } }))).toBeNull();
   });
 
@@ -35,7 +36,7 @@ describe("contenu des listes Hooks", () => {
       ? Promise.reject(new Error("lecture impossible")) : Promise.resolve(ok([version(1)])));
     const contents = await loadHookListContent(fake(GET), [resource("ok"), resource("broken")]);
     expect(contents.get("ok")?.summary?.event).toBe("pre_tool");
-    expect(contents.get("broken")).toEqual({ summary: null, error: "lecture impossible" });
+    expect(contents.get("broken")).toEqual({ title: null, summary: null, error: "lecture impossible" });
   });
 
   it("borne à quatre le nombre de lectures simultanées", async () => {

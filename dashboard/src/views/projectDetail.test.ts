@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
 /**
- * Boîte « Coordination à traiter » de la page projet : questions et blocages
+ * Boîte « À traiter » de la page projet : questions et blocages
  * sans réponse, texte d'une autre session toujours échappé, état « indisponible »
  * sans bloquer la page. DOM réel pour le rendu asynchrone (client simulé).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "../api";
+import { resetActorNames } from "../actorNames";
+import { resetStudioStoreForTests, setStudios } from "../studioStore";
 import type { CoordinationItem } from "../coordination";
-import { projectCoordinationHtml, renderProjectCoordinationInto } from "./projectDetail";
+import {
+  projectCoordinationHtml,
+  renderAgentsSummaryInto,
+  renderProjectCoordinationInto,
+} from "./projectDetail";
 
 const TASK_ID = "bbbbbbbb-1111-4222-8333-444444444444";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -45,22 +51,23 @@ function mount(): HTMLElement {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  resetStudioStoreForTests();
 });
 
 describe("projectCoordinationHtml", () => {
   it("item ouvert : intention, texte, heure et lien vers la tâche", () => {
     const html = projectCoordinationHtml([item()]);
-    expect(html).toContain("Coordination à traiter");
+    expect(html).toContain("À traiter");
     expect(html).toContain("Question");
     expect(html).toContain("Le chemin de sortie est-il déjà validé ?");
     expect(html).toContain("<time");
-    expect(html).toContain(`href="#/tasks/${TASK_ID}"`);
+    expect(html).toContain(`href="#/taches/${TASK_ID}"`);
     expect(html).toContain('data-coordination-intent="question"');
   });
 
   it("n'affiche aucun identifiant : ni event, ni session, ni acteur", () => {
     const html = projectCoordinationHtml([item()]);
-    const visible = html.slice(0, html.indexOf(`href="#/tasks/${TASK_ID}"`));
+    const visible = html.slice(0, html.indexOf(`href="#/taches/${TASK_ID}"`));
     expect(visible).not.toMatch(UUID);
     expect(html).not.toContain("in_reply_to");
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
@@ -106,12 +113,12 @@ describe("projectCoordinationHtml", () => {
   it("signal sans tâche liée : l'heure reste, aucun lien mort", () => {
     const html = projectCoordinationHtml([item({ taskId: null })]);
     expect(html).toContain("Question");
-    expect(html).not.toContain('href="#/tasks/');
+    expect(html).not.toContain('href="#/taches/');
   });
 
   it("indisponible : la page reste utilisable et l'état est nommé", () => {
     const html = projectCoordinationHtml(null);
-    expect(html).toContain("Coordination indisponible");
+    expect(html).toContain("À traiter indisponible");
     expect(html).toContain("data-coordination-unavailable");
     expect(html).not.toContain("role=\"alert\"");
   });
@@ -125,19 +132,89 @@ describe("renderProjectCoordinationInto", () => {
       projectId: "p1",
       authed: true,
     });
-    expect(root.innerHTML).toContain("Coordination à traiter");
+    expect(root.innerHTML).toContain("À traiter");
   });
 
   it("échec réseau ou 403 : « indisponible », jamais bloquant, pas de rejeu", async () => {
     const root = mount();
     const client = fakeClient({ status: 500 });
     await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
-    expect(root.innerHTML).toContain("Coordination indisponible");
+    expect(root.innerHTML).toContain("À traiter indisponible");
     expect(root.innerHTML).not.toContain("role=\"alert\"");
     expect(client.GET).toHaveBeenCalledTimes(1);
     expect((client.GET as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({
       params: { query: { project: "p1" } },
     });
+  });
+
+  it("réponse sur place : POST /coordination/reply puis la boîte est relue", async () => {
+    const root = mount();
+    const post = vi.fn(async () => ({ data: {}, error: undefined, response: new Response(null, { status: 201 }) }));
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ event_id: "e1", event_type: "coordination.blocked_by", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "bloqué" } }],
+        response: new Response(null, { status: 200 }),
+      })
+      .mockResolvedValueOnce({ data: [], response: new Response(null, { status: 200 }) });
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    expect(form?.dataset.coordinationReply).toBe("e1");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "Option A";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.innerHTML).toContain("Rien à traiter."));
+    expect(post).toHaveBeenCalledWith("/api/v1/coordination/reply", {
+      body: expect.objectContaining({ in_reply_to: "e1", text: "Option A" }),
+    });
+    expect(root.querySelector("[role=status]")?.textContent).toBe("Réponse envoyée.");
+  });
+
+  it("réponse en espaces seuls : message, aucune requête", async () => {
+    const root = mount();
+    const post = vi.fn();
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "   ";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLElement>("[data-coordination-reply-error]")?.hidden).toBe(false));
+    expect(root.querySelector("[data-coordination-reply-error]")?.textContent).toBe("Saisissez une réponse.");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("réponse refusée : message d'erreur dans le formulaire, saisie conservée", async () => {
+    const root = mount();
+    const post = vi.fn(async () => ({ data: undefined, error: { detail: { error_code: "task_closed" } }, response: new Response(null, { status: 409 }) }));
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: post } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    const form = root.querySelector<HTMLFormElement>("form[data-coordination-reply]");
+    (form?.querySelector("textarea") as HTMLTextAreaElement).value = "Oui";
+    form?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLElement>("[data-coordination-reply-error]")?.hidden).toBe(false));
+    expect((root.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Oui");
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("lecteur seul : le signal est listé sans formulaire de réponse", async () => {
+    setStudios([{ id: "c", name: "Fork", slug: "fork", plan: "Gratuit", status: "active", role: "viewer" }]);
+    const root = mount();
+    const get = vi.fn(async () => ({
+      data: [{ event_id: "e1", event_type: "coordination.question", server_timestamp: "2026-09-12T09:00:00Z", payload: { text: "?" } }],
+      response: new Response(null, { status: 200 }),
+    }));
+    const client = { GET: get, POST: vi.fn() } as unknown as StudioClient;
+    await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: true });
+    expect(root.querySelector(".workspace-coordination-item")).not.toBeNull();
+    expect(root.querySelector("form[data-coordination-reply]")).toBeNull();
   });
 
   it("non connecté : rien n'est rendu et aucun appel n'est fait", async () => {
@@ -146,5 +223,60 @@ describe("renderProjectCoordinationInto", () => {
     await renderProjectCoordinationInto(root, { client, projectId: "p1", authed: false });
     expect(root.innerHTML).toBe("");
     expect(client.GET).not.toHaveBeenCalled();
+  });
+
+  it("l'emplacement cesse d'être « en chargement » après le rendu", async () => {
+    const root = mount();
+    root.setAttribute("aria-busy", "true");
+    await renderProjectCoordinationInto(root, { client: fakeClient({ status: 200, data: [] }), projectId: "p1", authed: true });
+    expect(root.hasAttribute("aria-busy")).toBe(false);
+  });
+});
+
+describe("actions des signaux de coordination", () => {
+  it("question : lien de réponse vers la tâche ; blocage : lien de décision", () => {
+    const question = projectCoordinationHtml([item({ intent: "question" })]);
+    const blocked = projectCoordinationHtml([item({ eventId: "e2", intent: "blocked_by" })]);
+    expect(question).toContain("Répondre");
+    expect(question).toContain(`href="#/taches/${TASK_ID}"`);
+    expect(blocked).toContain("Décider");
+  });
+});
+
+describe("renderAgentsSummaryInto", () => {
+  it("agents au travail dérivés des tâches, jamais de présence inventée", async () => {
+    resetActorNames();
+    const get = vi.fn(async (path: string) => ({
+      data: path === "/api/v1/agents" ? [{ id: "a1", display_name: "Claude" }] : [],
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    }));
+    const root = mount();
+    root.setAttribute("aria-busy", "true");
+    await renderAgentsSummaryInto(root, {
+      client: { GET: get } as unknown as StudioClient,
+      projectId: "p1",
+      authed: true,
+      state: {
+        active_tasks: [{ id: "t1", title: "Intégrer la page contact", status: "in_progress", claimed_by_agent_id: "a1" }],
+        active_claims: [],
+      } as never,
+    });
+    expect(root.innerHTML).toContain("Agents au travail");
+    expect(root.innerHTML).toContain("Claude");
+    expect(root.innerHTML).toContain("Intégrer la page contact");
+    expect(root.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("personne au travail : état explicite, aucun appel réseau superflu", async () => {
+    const get = vi.fn(async () => ({ data: [], error: undefined, response: new Response(null, { status: 200 }) }));
+    const root = mount();
+    await renderAgentsSummaryInto(root, {
+      client: { GET: get } as unknown as StudioClient,
+      projectId: "p1",
+      authed: true,
+      state: { active_tasks: [], active_claims: [] } as never,
+    });
+    expect(root.innerHTML).toContain("Personne au travail pour le moment");
   });
 });

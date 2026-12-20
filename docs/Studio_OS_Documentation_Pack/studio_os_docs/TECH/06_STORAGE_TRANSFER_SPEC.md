@@ -24,6 +24,12 @@ Studio API gere autorisation et metadonnees. MinIO/S3 stocke les octets. Le clie
    re-verifie taille + `content_md5` via `head_object` (defense en
    profondeur, `422 content_md5_mismatch` sinon) puis passe `ready`.
 
+Transfert supprime pendant l'envoi : initiate, refresh-parts et complete
+repondent `409 transfer_deleted` et purgent objet et multipart. Un PUT presigne
+qui aboutit apres la suppression sans autre appel API est purge par
+`studio-admin transfers expire`, qui repasse sur les transferts supprimes depuis
+moins de 7 jours ; le cron doit donc tourner au moins une fois par semaine.
+
 ## Multipart gros fichier
 1. Initiate multipart. La reponse porte `part_urls_expires_at` (DEC-0037,
    additif) — le client peut se refraichir avant meme un premier 403.
@@ -73,6 +79,7 @@ le chemin multipart (MinIO/S3 n'exposent pas de checksum d'objet complet via
 URL pre-signee a un client sans identifiants AWS).
 
 ## Download
+Refusee (`409 transfer_deleted`) pour un transfert supprime.
 URL GET pre-signee courte. Support HTTP Range pour reprise. Apres un
 telechargement reussi, le client emet l'accuse de reception
 `POST /transfers/{id}/downloaded` (idempotent : un rejeu renvoie le transfert

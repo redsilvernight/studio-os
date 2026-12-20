@@ -8,7 +8,7 @@ import { clearToken, hasToken } from "./auth";
 import { resetIdentityCache } from "./identityApi";
 
 export const SESSION_ENDED_NOTICE =
-  "Votre session a expiré ou a été révoquée. Reconnectez-vous pour continuer.";
+  "Pour votre sécurité, reconnectez-vous. Votre travail en attente est conservé.";
 
 export function createSessionEndHandler(backToLogin: (notice: string) => void): () => void {
   return () => {

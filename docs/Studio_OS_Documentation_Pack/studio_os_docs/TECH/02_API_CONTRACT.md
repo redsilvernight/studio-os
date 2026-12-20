@@ -13,6 +13,25 @@ corps canonique inchange et un serveur N-1 refuse le champ inconnu
 (`extra=forbid`). Aucun champ de `studio_contracts` n'est modifie.
 Le schema OpenAPI de ce corps s'appelle desormais `ProjectCreateRequest` (ancien nom `ProjectCreate`).
 
+Version contractuelle 7 — multi-studios (tenant Studio, 2026-11-19),
+`studio_contracts.API_CONTRACT_VERSION=7`, transport `/api/v1` conservé : le
+studio actif (claim JWT `studio_id`, en-tête `X-Studio-Id`, préférence
+`machines.studio_id`, défaut) borne toute lecture et écriture ; un projet ou une
+ressource d'un autre studio répond comme un id inconnu ; l'idempotence est
+scopée par studio ; le flux SSE et le MCP suivent le studio actif ; les routes
+d'instance (`/users*`, `/machines`, `/infra*`) sont réservées à `is_operator`,
+l'annuaire des membres d'un studio est `GET /studio/members`. Aucune forme de
+requête ou de réponse existante ne change et aucun champ n'est devenu
+obligatoire : un client N-1 qui n'envoie ni en-tête ni claim reste dans le studio
+par défaut (l'interne, avec le backfill 0046) et garde son comportement, y compris
+pour les codes de retour. La restriction de droits est la seule différence observable :
+les routes d'instance (`/users*`, `/machines` en vue globale, `/infra*`) passent de
+« admin global » à `is_operator`, donc un admin global créé sans ce drapeau reçoit
+désormais `403` (la migration 0048 le pose sur les admins existants ; seul l'admin
+d'amorçage le reçoit ensuite). Classée `ADDITIVE` par la matrice de compatibilité : un
+client N-1 est `UPGRADE_RECOMMENDED`. Test de non-régression des clients N-1 :
+`tests/api/test_n1_client_compat.py`.
+
 Version contractuelle 5 — révision sémantique P0 livraison (2026-11-04),
 `studio_contracts.API_CONTRACT_VERSION=5`, transport `/api/v1` conservé :
 le bloc sync de handoff cesse d'être auto-acquitté. Ce changement de sens est
@@ -51,7 +70,7 @@ contourne ni le profil lecture seule ni les permissions du poste. Une opération
 nécessitant une commande en mode protégé exige `studio_handoff(task_status=blocked)`
 avec commande et cible ; une nouvelle demande humaine est nécessaire.
 
-Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 6`.
+Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 7`.
 
 Version 4 : un claim protege le couple machine/agent. Une autre identite
 d'agent (y compris `null`) ne remplace plus silencieusement le detenteur sur
@@ -82,6 +101,35 @@ collections sont filtrees silencieusement et un projet inaccessible repond
 Autorisation. Chaque mention « toute machine authentifiee peut lire » de ce
 document s'entend desormais **sous reserve de l'acces projet** pour toute
 ressource rattachee a un projet.
+
+Studio actif (DEC-0382, additif) : en-tete optionnel `X-Studio-Id` (UUID).
+Un en-tete mal forme, ou un studio dont le compte n'est pas membre, repond
+`403 {"detail": {"error_code": "forbidden", "resource": "studio", "action":
+"read"}}` (meme reponse pour un studio inconnu : pas d'oracle d'existence).
+Priorite : claim JWT `studio_id` > en-tete > preference `machines.studio_id`
+(repli sur le defaut si le compte n'en est plus membre) > defaut (regle dans
+`TECH/04_AUTH_SYNC_CONTRACT.md`). Sans en-tete ni claim, le comportement est
+inchange pour les clients N-1. Nouvelles valeurs `resource` du 403 : `studio`
+(gestion/role de studio insuffisant, studio refuse) et `instance` (operation
+reservee a `is_operator`, action `operate`). `API_CONTRACT_VERSION` passe
+de 6 a 7 (voir « Version contractuelle 7 » en tete de ce document). Seule nuance : un
+admin global cree apres la migration `0048` n'a pas `is_operator` et recoit le
+`403 resource=instance` sur `/users*`, `/machines` et `/infra*` ; l'operateur lui
+pose le drapeau par `admin_cli user set-operator --email <e> [--revoke]`, et le
+dashboard (vue Comptes) se replie alors sur `GET /studio/members`.
+
+Isolation par studio (DEC-0382) : une ressource ou un projet d'un AUTRE studio
+repond comme un id inconnu (`404 not_found`) pour un `owner`/`admin` du studio
+actif ; un non-manager garde son `403 resource=project` ; un id de projet
+inexistant garde son comportement habituel. Les listes filtrees par projet
+(taches, claims, sessions, evenements) passant par la clause de visibilite
+renvoient une collection vide pour un projet etranger. Idempotence : cle
+scopee par studio, une meme `Idempotency-Key` dans deux studios ne rejoue
+jamais la reponse de l'autre (`TECH/04_AUTH_SYNC_CONTRACT.md`). SSE `/events` :
+flux borne au studio actif resolu a l'ouverture et fige ; sans `project`, il ne
+porte que les evenements globaux. Slug de projet unique par studio ; l'octroi
+d'un acces projet exige un compte membre du studio du projet (sinon `404`
+comme un compte inconnu).
 
 ## Conventions
 - JSON UTF-8.
@@ -145,6 +193,8 @@ ressource rattachee a un projet.
   autres routes `/api/v1/auth/*`.
 
 ### Inscription publique et recuperation de compte (A4, DU-0/A / DEC-0109, additif)
+
+> S2 : le studio du compte est cree a la verification de l'e-mail (`verify-email`), pas a `register` : membre du studio qui a invite cette adresse si une invitation valide existe (consommee a ce moment), sinon proprietaire de son propre studio. Reponses inchangees.
 Routes sans Bearer (sauf `change-password`), bucket strict par IP de
 `/api/v1/auth/*`. Les reponses `202` sont toujours `{"status": "accepted"}`,
 que l'adresse existe ou non ; les e-mails partent apres la reponse.
@@ -154,7 +204,7 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   `404 {"detail": {"error_code": "registration_unavailable"}}` ; les comptes
   existants ne sont pas affectes.
 - POST /auth/register — body `email` seul ; `Idempotency-Key` obligatoire
-  (`400 idempotency_key_required`). Cree un User `readonly`, `pending`, sans
+  (`400 idempotency_key_required`). Cree un User `developer`, `pending`, sans
   mot de passe ni membership ; tout autre champ (mot de passe, role, etat,
   projet, membership) est ignore. Une adresse deja `active` ou `disabled` ne
   recoit rien ; une adresse encore `pending` recoit un nouveau lien (les
@@ -166,10 +216,19 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   obligatoire. Nouveau lien pour un compte `pending` ; les liens precedents
   expirent.
 - POST /auth/verify-email — body `token`, `password` (12 caracteres a 72
-  octets UTF-8), `display_name` ; `200 {"status": "verified"}`, le compte
+  octets UTF-8), `display_name`, `accept_terms` (facultatif, defaut false :
+  enregistre `users.terms_accepted_at`) ; `200 {"status": "verified"}`, le compte
   `pending` devient `active` et ses autres liens de verification expirent.
   Secret inconnu, expire, deja consomme ou compte non `pending` :
   `400 invalid_or_expired_token`.
+- POST /auth/verify-email/preview — body `token` ; `200 {"valid": bool}`,
+  toujours 200 : `true` seulement si le secret est connu, non consomme,
+  non expire et le compte encore `pending`. Ne consomme rien ; meme 404
+  `registration_unavailable` que `register` quand l'inscription est fermee.
+  Sert a afficher « lien deja utilise » avant la saisie du mot de passe.
+- Adresse e-mail (`register`, `resend-verification`, `forgot-password`) : un
+  domaine contenant au moins un point, sans etiquette vide (`a@b`, `a@b.`,
+  `a@.com` refuses en 422).
 - POST /auth/forgot-password — body `email` ; `Idempotency-Key` obligatoire.
   Lien de reinitialisation pour un compte non `disabled`. Disponible quel que
   soit le flag, des qu'un backend e-mail est configure, sinon
@@ -193,6 +252,37 @@ que l'adresse existe ou non ; les e-mails partent apres la reponse.
   pour ces routes et pour `register` est un HMAC (le corps contient un mot de
   passe ; cle derivee du secret JWT, jamais egale) et la reponse stockee ne
   contient aucun secret.
+
+### Studios (S2, additif)
+
+Tous sous `/api/v1`, `Idempotency-Key` sur les creations. Un studio etranger repond `403 forbidden` comme un id inconnu.
+
+| Route | Reponses | Role |
+|---|---|---|
+| `GET /studios` | 200 | membre : studios du compte avec son `role` (sert a choisir `X-Studio-Id`) |
+| `POST /studios` | 201, 422 | tout compte : cree un studio dont il est `owner` (slug derive du nom) |
+| `GET /studios/{id}` | 200, 403 | membre ; `deletion_scheduled_at` = date de purge ou null |
+| `POST/GET /studios/{id}/invitations` | 201, 200, 402, 403 | `owner`/`admin` ; roles invitables `admin`, `member`, `viewer` ; secret jamais relu ; `402 plan_limit_reached` (`members`) si le studio a deja atteint son plafond de membres (verifie aussi a l'acceptation) |
+| `DELETE /studios/{id}/invitations/{inv}` | 204 | `owner`/`admin` : revoque, le lien cesse de marcher |
+| `POST /invitations/preview` | 200 | public, sans consommer : `state` = `valid`, `expired`, `used`, `unknown` ; `email` (adresse invitee) si `valid` |
+| `POST /invitations/accept` | 200, 403, 410 `invitation_*` | compte authentifie dont l'e-mail est l'adresse invitee ; usage unique |
+| `GET /studios/{id}/members` | 200 | tout membre, `viewer` inclus ; additif (tache b355fe34) : `status` (`pending` = e-mail non verifie, `active`, `disabled`) ; `active_session_count` (sessions ouvertes sur les projets du studio) et `device_count` (appareils non revoques du compte) renseignes pour `owner`/`admin`, `null` sinon |
+| `PATCH/DELETE /studios/{id}/members/{user}` | 200, 204, 409 `last_owner_required` | `owner`/`admin` ; jamais soi-meme ; dernier `owner` protege |
+| `POST /studios/{id}/transfer-ownership` | 200 | `owner` : la cible devient `owner`, l'appelant `admin`, meme commit |
+| `POST /studios/{id}/exports` | 201 | `owner` : archive ZIP datee dans le stockage objet |
+| `GET /studios/{id}/exports/{export}` | 200, 404 | `owner` : lien presigne, 15 minutes au plus |
+| `POST /studios/{id}/deletion` | 200, 409 `invalid_confirmation` | `owner` : retaper le slug ; studio en lecture seule, purge apres `deletion_grace_days` |
+| `DELETE /studios/{id}/deletion` | 204 | `owner` : annule pendant le delai de grace |
+| `POST /studios/{id}/billing/checkout` | 200, 409 `already_subscribed`, 502 `billing_provider_error`, 503 `billing_unavailable` | `owner` : corps `{interval: month\|year}`, renvoie `{url}` Stripe Checkout heberge ; le plan ne change que par webhook signe |
+| `POST /billing/stripe/webhook` | 200, 400, 401, 413, 503 | public, signe `Stripe-Signature` (HMAC, tolerance 5 min) ; seul ecrivain du statut paye ; chaque event applique une fois (`duplicate` au rejeu) ; impaye : delai de grace puis plan `free`, donnees conservees |
+| `POST /studios/{id}/billing/portal` | 200, 409 `no_subscription`, 502, 503 | `owner` : renvoie `{url}` du portail client Stripe |
+
+Studio en cours de suppression (`status = pending_deletion`) : toute ecriture (dont `POST /projects`) repond `409 studio_pending_deletion` ; lecture et export restent permis. Evenements : aucun nouvel evenement (TECH/03 inchange).
+
+Studio suspendu par un operateur (`status = suspended`, additif) : memes refus, avec `409 studio_suspended` (REST et MCP). Restent permis : lecture, telechargement, export, facturation, demande et annulation de suppression, break-glass, retraits d'acces (invitation, membre du studio ou du projet). Dans les deux etats (suspendu, en cours de suppression), invitations, adhesions, changements de role, transfert de propriete, ajout d'acces projet et liens de depot sont refuses. Annuler une suppression ne leve pas une suspension.
+
+### Limites du plan (S3, additif, DEC-0387)
+Erreur unique, produite par `services/entitlements.py` : `402 {"detail": {"error_code": "plan_limit_reached", "limit", "upgrade_url", "max_value", "current", "requested"}}`. `limit` nomme le plafond, `upgrade_url` l'action humaine, `current` et `requested` expliquent le refus sans exposer un autre studio. Elle ne concerne que les ecritures (projets, studios par compte, machines, utilisateurs, vault, transferts, ouverture SSE) ; le debit ne vise que `POST/PUT/PATCH/DELETE`. Lecture, liste, telechargement et export ne sont jamais refuses. Aucun changement d'enveloppe d'evenement ; `Idempotency-Key` conserve (TECH/03 inchange).
 
 ### Projects
 - GET /projects — uniquement les projets accessibles (membership ou `admin`,
@@ -347,11 +437,25 @@ projet, `[]` par defaut ; un client N-1 l'ignore).
 - POST /users (role `admin`, pas de `Idempotency-Key`) — e-mail stocke
   normalise (`strip().lower()`, A3) et unique sans tenir compte de la casse :
   une variante de casse d'un e-mail existant repond `409`.
-- GET /users (role `admin`, additif, tache ac1b9a28) — annuaire pour choisir
+- GET /users (operateur d'instance `is_operator`, additif, tache ac1b9a28) — annuaire pour choisir
   un membre : `q` optionnel (≤200 caracteres, sous-chaine insensible a la
   casse sur `display_name` ou `email`, jokers `%`/`_` pris litteralement),
   `limit` 1–200 (defaut 50) ; tri par nom puis e-mail ; reponse `list[User]`,
-  jamais de hash. Non-admin : `403`.
+  jamais de hash. Non-operateur : `403`.
+- GET /studio/members (owner/admin du studio actif, additif, authz par studio) —
+  annuaire du studio actif pour choisir un membre de projet : memes `q`,
+  `limit`, tri et reponse `list[User]` que `GET /users`, limite aux comptes
+  membres du studio actif ; autre role de studio : `403`.
+- Pagination de l'annuaire (`GET /users`, `GET /studio/members`, additif, tache
+  b355fe34) : `offset` optionnel (≥0, defaut 0, `422` si negatif) ; l'en-tete
+  `X-Total-Count` (expose en CORS) porte le nombre total de comptes filtres par
+  `q`, independamment de `limit`/`offset`. Le corps reste `list[User]`.
+- Note de version (authz par studio, rattachee a `API_CONTRACT_VERSION` 7) :
+  les routes `/users*`, `/machines` (vue de tous les comptes), `/infra*` et le CLI
+  `admin_cli` passent de « role global `admin` » a `is_operator` (migration `0048`
+  : drapeau pose sur les admins globaux existants ; un admin cree ensuite par
+  `POST /users` ou `admin_cli` ne l'a pas, seul l'admin d'amorçage le recoit) ; les controles de contenu de
+  studio suivent `owner`/`admin` du studio actif (`is_studio_manager`).
 - `User` gagne (A3, additif) `status` (`pending|active|disabled`, derive,
   jamais stocke), `email_verified_at` et `disabled_at` (nullables).
 
@@ -388,6 +492,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   (booleen, defaut `false` ; `true` = taches reclamees par une machine dont
   le proprietaire est l'utilisateur authentifie). Combinables avec
   `project_id`, `limit`, `offset` ; tri et visibilite inchanges.
+  `claimed` (booleen optionnel ; `true` = reclamee par une machine ou un
+  agent quelconque, `false` = non reclamee ; absent = tous), additif.
 - POST /tasks
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
@@ -395,6 +501,11 @@ public de bootstrap, pas de secret d'environnement dedie.
   `completed` -> `409 invalid_transition`. Reouverture explicite vers
   `created` autorisee. Une tache `abandoned` n'est ni active (`/projects/{id}/state`)
   ni candidate ; une etape de roadmap l'ignore dans sa derivation.
+  Additif : `reason` (texte <= 500, sans NUL, optionnel) motive le changement de
+  `status` (ex. blocage) et revient en `Task.status_reason` (nullable) ; il
+  remplace le motif precedent, est efface par un `status` sans `reason` ou par un
+  claim ; `reason` sans `status` -> `422 reason_requires_status`. Les blancs
+  autour de `reason` sont retires ; un `reason` vide ou blanc vaut absent.
 - POST /tasks/{id}/claim — claim idempotent (L2, additif/clarification,
   DEC-0160) : reclamer une tache encore `in_progress`, deja tenue par la
   meme machine avec le meme agent, est un no-op (aucun bump de `version`,
@@ -403,7 +514,7 @@ public de bootstrap, pas de secret d'environnement dedie.
   `null`) recoit `409 already_claimed`, sans changer le detenteur. Liberer
   explicitement le claim avant son transfert. Reclamer une tache liberee,
   ou bloquee/terminee avec le meme detenteur, est une reprise reelle
-  (version + `task.started`). Les claims concurrents sont serialises. Accepte
+  (version + `task.started`) ; un claim efface `status_reason`. Les claims concurrents sont serialises. Accepte
   `Idempotency-Key` (meme cle + meme corps = claim d'origine, corps
   different = `409 idempotency_key_payload_mismatch`). Rupture de comportement
   intra-poste annoncee par la version contractuelle 4 ; enveloppe inchangee.
@@ -413,6 +524,20 @@ public de bootstrap, pas de secret d'environnement dedie.
   (detenteur ou admin, `403 forbidden`) evalue avant la version. Seul moyen,
   depuis le retrait MCP de `studio_release_task` (DEC-0186), pour un role
   privilegie de liberer le claim de tache d'une autre machine.
+
+#### Liens entre taches (additif, migration 0061)
+- GET /tasks/{id}/links — liens touchant la tache, dans les deux sens (`TaskLink[]`).
+- POST /tasks/{id}/links `{to_task_id, kind=follows, provenance}` — `follows` :
+  `{id}` est une suite suggeree de `to_task_id` ; `related` : non oriente (range
+  dans l'ordre canonique des UUID). Jamais bloquant : aucun effet sur statut,
+  claim ou admission. Idempotence naturelle sur `(from, to, kind)`, sans
+  `Idempotency-Key` : `201` a la creation, `200` sur le lien existant. Erreurs :
+  `422 self_link`, `422 cross_project_link`, `409 dependency_cycle` (champ
+  `cycle`, `follows` seulement), `409 actor_not_owned`, `404` tache inconnue,
+  `403` projet inaccessible.
+- DELETE /tasks/{id}/links/{other_task_id}?kind=follows — `204`, aussi si le
+  lien est absent. Pour `follows`, `{id}` doit etre la suite ; `kind` doit etre
+  celui du lien. Evenements emis seulement quand une ligne change.
 
 ### Sessions
 - POST /sessions
@@ -466,8 +591,11 @@ public de bootstrap, pas de secret d'environnement dedie.
   expirees sont closes par L2) + `touch_session` + `prepare_context`
   borne et cadre (`task_id`, `files`, `agent_stable_key`) ; sans `task_id`,
   contexte projet + `candidates` (AIB-G) : d'abord les taches liees a
-  l'etape courante de la roadmap, dans l'ordre deterministe du service (pas
-  l'ordre de la base) (`why` `active_roadmap`), puis les autres taches non
+  l'etape courante des roadmaps `active` attribuees a l'utilisateur du principal, a
+  defaut des non attribuees (T5 ; alternance entre roadmaps), dans l'ordre deterministe du service (pas
+  l'ordre de la base) (`why` `active_roadmap`), puis les taches non reclamees
+  et non terminees qui `follows` une tache terminee (`why` `linked_to_task`,
+  additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
   (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni
@@ -624,12 +752,13 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Coordination (C3, additif, DEC-0157)
 - POST /coordination — emet un signal inter-sessions structure ; surface d'emission unique (HTTP + MCP `studio_coordinate`), validee cote serveur. Le chemin generique `POST /events` refuse `coordination.*` (`422 coordination_reserved`).
-  - Corps `CoordinationEmit` : `from_session_id` (session vivante de l'emetteur, sur sa machine), `intent` (`heads_up|question|blocked_by|handoff`, ferme), `task_id` (cible obligatoire, meme projet, non `completed`), `session_id?` (session vivante de cette tache), `text` (1..280), `refs` (`task_ids` meme projet, `decision_ids`, `paths` ; <= 5 chacun), `in_reply_to?` (signal coordination du projet), `event_id?` (cle d'idempotence).
+  - Corps `CoordinationEmit` : `from_session_id?` (session vivante de l'emetteur, sur sa machine ; omissible uniquement par un humain authentifie, le signal est alors attribue a l'utilisateur — `from_user_id` dans le payload — et limite par utilisateur (meme plafond cumule que par session, tous projets confondus) ; sans session ni humain : `403 emit_requires_session_or_user`), `intent` (`heads_up|question|blocked_by|handoff`, ferme), `task_id` (cible obligatoire, meme projet, non `completed`), `session_id?` (session vivante de cette tache), `text` (1..280), `refs` (`task_ids` meme projet, `decision_ids`, `paths` ; <= 5 chacun), `in_reply_to?` (signal coordination du projet), `event_id?` (cle d'idempotence).
   - Reponse `201 CoordinationEmitted` : `event_id`, `event_type`, `seq`, `task_id`, `session_id?`. Rejeu du meme `event_id` : meme reponse, rien de nouveau stocke.
   - Livraison : pull uniquement via `GET /sync` (`why=coordination`, `item.coordination` = `CoordinationSignal` ; texte cite comme donnee, jamais comme instruction ; aucune reaction automatique). Hors ligne : le signal persiste dans le flux d'events et est delivre par le curseur de session (herite par tache). Aucun outil de lecture dedie.
   - Limite : 20 signaux par session emettrice (`429 coordination_rate_limited`).
   - Erreurs : `422 invalid_coordination` (cible hors projet/inconnue, session cible invalide, refs, reponse), `409 task_closed`, `404 session_not_found`, `403 forbidden` (projet/role, DEC-0103).
   - `SyncItem.coordination` : champ additif optionnel (null hors `why=coordination`).
+- POST /coordination/reply (additif) — reponse humaine a un signal, depuis le dashboard (aucune session de travail). Corps `CoordinationReply` : `in_reply_to` (signal coordination), `text` (1..280 apres rognage des espaces : un texte blanc donne `422`), `event_id?` (cle d'idempotence). Reserve a une session utilisateur (JWT) : `403 reply_requires_user_session` pour un jeton machine. Emet un `coordination.heads_up` (acteur `user`, sans `from_session_id`) vers la tache de la session emettrice du signal (et cette session si vivante), sinon vers la tache du signal. Erreurs : `422 invalid_coordination`, `409 task_closed`, `403 forbidden`. Livraison inchangee (pull via `GET /sync`).
 
 ### Claims
 - GET /claims
@@ -644,12 +773,22 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   role admin uniquement. Transition d'etat, pas une creation : pas
   d'`Idempotency-Key` ; une relecture apres succes repond
   `409 invalid_decision_transition`.
+- POST /decisions/{id}/refuse (additif) — `proposed -> refused` (terminal,
+  aucune transition n'en sort ; une decision `accepted` ne peut pas etre
+  refusee). Role admin uniquement, memes regles de non-idempotence et memes
+  reponses (401/403/404/409) que `accept`. Emet `decision.refused` ; la note
+  vault miroir passe `archived`. REST uniquement (pas d'outil MCP).
+  Corps facultatif `{reason?}` (500 caracteres au plus, sans octet NUL ; vide ou
+  blanc = `null`), stocke dans `status_reason`, comme pour `supersede`.
 - POST /decisions/{id}/supersede (additif, DEC-0098) — `proposed|accepted ->
   superseded` (terminal, aucune transition n'en sort). Role admin
   uniquement, memes regles de non-idempotence que `accept`.
 - `POST /decisions/{id}/supersede` accepte en plus un corps JSON **optionnel**
-  `DecisionSupersede` (`{"superseded_by": "<uuid>"}`) ; corps absent =
-  comportement actuel inchange. `superseded_by` est l'UUID de la decision
+  `DecisionSupersede` (`{"superseded_by": "<uuid>", "reason": "<texte>"}`) ;
+  corps absent = comportement actuel inchange. `reason` (additif, optionnel,
+  500 caracteres au plus, limite verifiee avant le retrait des espaces de bord ; chaine vide = absent) est
+  le motif du refus : renvoye en `status_reason` (nullable) dans `Decision`,
+  `422` natif s'il depasse 500 caracteres. `superseded_by` est l'UUID de la decision
   **remplacante** : les deux sont reliees par un lien `supersedes`, donc le
   remplacement et ce qu'il remplace restent tracables dans les deux sens. Le
   lien est une declaration d'intention, jamais une porte de validite de la
@@ -670,9 +809,11 @@ Notes a deux portees (`studio`, `project`) ; schemas `studio_contracts.vault`.
 - GET /vault/notes/{id}/versions?limit&cursor -> `VaultVersionPage` ;
   GET /vault/notes/{id}/versions/{version} -> `VaultNoteVersion`. Chaque
   ecriture acceptee (creation incluse) ajoute une version immuable.
-- GET /vault/tree?scope&project_id&prefix&status&include_archived&limit&cursor
+- GET /vault/tree?scope&project_id&prefix&status&note_type&include_archived&limit&cursor
   -> `VaultTreePage` (resumes sans `body`, tri par slug, curseur opaque ;
-  `limit` 1..200, defaut 50 ; archivees exclues par defaut).
+  `limit` 1..200, defaut 50 ; archivees exclues par defaut). Additif :
+  `note_type` (un `VaultNoteType`) filtre par type ; `total` (entier) compte
+  toutes les notes correspondant aux filtres, hors `limit` et `cursor`.
 - Droits : portee `project` = memberships (`403 forbidden` sinon). Portee
   `studio` : lecture pour tout compte actif ; creation/modification en
   `draft|proposed` pour tout role autorise a ecrire ; `validated`,
@@ -824,7 +965,10 @@ ou annonce. `additional_available` permet la lecture progressive.
   d'une autre machine `403`, d'une autre tache ou d'un autre projet `409
   invalid_session` ; les clients existants qui envoyaient un `session_id`
   arbitraire doivent le corriger.
-- PATCH /ai-work/{id}
+- PATCH /ai-work/{id} — additif : `reason` (texte <= 500, sans NUL, optionnel)
+  motive le changement de `status` (ex. retouche demandee) et revient en
+  `AIWorkLog.status_reason` (nullable) ; memes regles que `PATCH /tasks/{id}`
+  (`reason` sans `status` -> `422 reason_requires_status`).
 - GET /ai-work
 
 Durcissement documente (CC-1, meme categorie que DEC-0025/DEC-0036) :
@@ -1286,6 +1430,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `draft` (ou `proposed` si `submit`), jamais de Task creee
 - `GET /roadmaps/{id}` -> `Roadmap` ; `PATCH /roadmaps/{id}` (`RoadmapUpdate`,
   `If-Match-Version`)
+- `PUT /roadmaps/{id}/assignee` (`RoadmapAssign` : `assignee_user_id` nullable,
+  `expected_version`) -> `Roadmap` (additif, T5) : attribution facultative d'un plan
+  (`null` la retire), `admin`/`developer`, jamais `agent`. Meme valeur = succes sans
+  ecriture ; version perimee `409 version_conflict` ; `completed`/`archived`
+  `409 invalid_state` ; utilisateur inconnu ou sans acces au projet `404`.
+  `RoadmapSummary.assignee_user_id` expose la valeur. N'ouvre ni ne ferme aucun droit
 - `POST /roadmaps/{id}/transitions` (`TransitionRequest`) -> `Roadmap` ; table
   fermee `ROADMAP_TRANSITIONS`, autorite `transition_requires_provision`
   (`draft->proposed` et `draft->archived` : writer ; le reste `admin`/`developer`) ;
@@ -1294,7 +1444,12 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   roadmap `proposed` = premiere validation, distinct de `ProposalReview`
   (revision proposee sur une roadmap approuvee) — les deux emettent
   `roadmap.approved|changes_requested|rejected`, `payload.scope` =
-  `roadmap|revision`
+  `roadmap|revision`. `approve` et `activate` (et l'approbation d'une revision
+  via `ProposalReview`) hydratent les Tasks prevues dans la meme transaction
+  (`hydrate=true` par defaut sur `TransitionRequest` et `ProposalReview` ;
+  `hydrate=false` = ancien flux en deux temps). Un echec de creation annule la
+  validation. Reject, replace et archive ne creent rien. `Step.tasks` expose
+  `PlannedTask` : `task_id` nul tant que la Task n'existe pas
 - Ecritures permises par statut (`ALLOWED_WRITES`, sinon `409 invalid_state`) :
   `draft` = contenu, avancement, liens ; `active` = idem + hydratation +
   proposition de revision ; `proposed` (gele pour relecture),
@@ -1373,7 +1528,9 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   `readonly` ; membership ou `admin`, DEC-0103) ; ecriture : `readonly` -> `403 forbidden`.
 - Erreurs (`{"detail": {"error_code": ...}}`, vocabulaire ferme
   `RoadmapErrorCode`) : `404 not_found|reference_not_found` ; `409
-  version_conflict|base_revision_stale|active_roadmap_exists|invalid_state|
+  version_conflict|base_revision_stale|active_roadmap_exists (deprecie, jamais
+  renvoye, retire a la version suivante : plusieurs roadmaps `active` sont admises,
+  DEC-0453)|invalid_state|
   dependency_cycle|step_has_links|duplicate_key|
   idempotency_key_payload_mismatch|actor_not_owned` ; `422
   invalid_roadmap` (document soumis ; `reason` : `duplicate_phase_key`, `duplicate_step_key`,
@@ -1694,7 +1851,12 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
 - GET /transfers/consumption?project_id={id} — vue de consommation
   (DEC-0019) : `project_id` optionnel (bucket non-scope si absent),
   reponse `TransferConsumption` (`consumed_bytes`, `quota_bytes`,
-  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`. Un
+  `remaining_bytes`), calculee en direct sur `transfers.size_bytes`, plus
+  le plafond de stockage du plan du studio (`plan_storage_limit_bytes`,
+  `null` = illimite ; `plan_storage_used_bytes`, la lecture appliquee par le
+  `402 plan_limit_reached`). Le client affiche la limite la plus proche des
+  deux. Sans `project_id`, lisible par tout membre du studio (y compris
+  `viewer` sans projet) ; avec `project_id`, acces au projet requis. Un
   client Bloc B doit traiter `transfer_too_large`/`quota_exceeded` comme des
   erreurs actionnables (afficher `remaining_bytes`, pas un echec generique) ;
   appeler cet endpoint avant un gros upload pour eviter un aller-retour
@@ -1739,9 +1901,21 @@ cancelled|expired|finished`, charge utile = ids + statut + `reason_code`, aucun 
   (DEC-0025). Chemin single-PUT : re-verification `content_md5` en defense en
   profondeur -> `422 {"detail": {"error_code": "content_md5_mismatch"}}` si
   l'objet reel ne correspond pas a ce qui a ete presigne.
+- Transfert `deleted` sur `upload/initiate`, `upload/refresh-parts` et
+  `upload/complete` -> `409 {"detail": {"error_code": "transfer_deleted"}}` :
+  un envoi ne ressuscite jamais un transfert supprime. Les URLs presignees
+  survivent a la suppression, donc le serveur purge au passage l'objet et les
+  multipart pendants (`503 storage_unavailable` si la purge echoue ; rejouer).
+  Durcissement d'etat : l'erreur est definitive, le client abandonne l'envoi.
+  Client N-1 : une reprise multipart sur un transfert supprime recoit
+  `transfer_deleted` au lieu de `unknown_upload_id`.
+  Des octets arrives sans aucun appel API ulterieur sont purges par le passage
+  suivant de `studio-admin transfers expire` (voir `TECH/06`).
 - POST /transfers/{id}/download-url — `403 forbidden` (DEC-0036) si
   l'appelant n'a aucun des 4 acces de la regle Transfer sur ce transfert
   precis (voir `TECH/04_AUTH_SYNC_CONTRACT.md` section Autorisation).
+  Transfert `deleted` -> `409 {"detail": {"error_code": "transfer_deleted"}}`,
+  aucune URL emise (auparavant : URL vers un objet absent).
 - POST /transfers/{id}/downloaded — accuse de reception emis par le client
   apres un telechargement reussi via l'URL presignee (les octets ne transitent
   jamais par l'API) ; c'est cet appel qui renseigne `downloaded_at` et fait

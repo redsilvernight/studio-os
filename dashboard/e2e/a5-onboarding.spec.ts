@@ -5,12 +5,13 @@
  * ni secret ni jeton dans le stockage, l'URL ou la console. Chaque état
  * d'erreur a son écran ou son message fixe. Zéro erreur page ni CSP.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const USER = "aaaaaaaa-0000-4111-8111-00000000a5a5";
 const P1 = "11111111-2222-4333-8444-5555555555a5";
-const SECRET = "A5-verification-secret-0123456789abcdef";
+const SECRET = `lien-${"a1b2".repeat(8)}`;
 const PASSWORD = "correct horse battery";
 
 const b64url = (value: string): string => Buffer.from(value).toString("base64url");
@@ -30,6 +31,7 @@ const PROJECT = {
 interface Stub {
   registration: "open" | "closed";
   verifyStatus: number;
+  previewValid?: boolean;
   forgotStatus: number;
   loginStatus: number;
   projects: unknown[];
@@ -58,6 +60,7 @@ function apiStub(stub: Stub) {
     if (url.endsWith("/api/v1/auth/register") || url.endsWith("/api/v1/auth/resend-verification")) {
       return stub.registration === "open" ? json(202, { status: "accepted" }) : json(404, coded("registration_unavailable"));
     }
+    if (url.endsWith("/api/v1/auth/verify-email/preview")) return json(200, { valid: stub.previewValid ?? stub.verifyStatus === 200 });
     if (url.endsWith("/api/v1/auth/verify-email")) {
       return stub.verifyStatus === 200 ? json(200, { status: "verified" }) : json(stub.verifyStatus, coded("invalid_or_expired_token"));
     }
@@ -131,10 +134,11 @@ test.describe("A5 onboarding Web", () => {
     await page.fill("input[name=display_name]", "Ada");
     await page.fill("input[name=password]", PASSWORD);
     await page.fill("input[name=confirmation]", PASSWORD);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "verified")).toContainText("Votre compte est actif");
     const verify = stub.requests.find((r) => r.url().endsWith("/api/v1/auth/verify-email"))!;
-    expect(verify.postDataJSON()).toEqual({ token: SECRET, password: PASSWORD, display_name: "Ada" });
+    expect(verify.postDataJSON()).toEqual({ token: SECRET, password: PASSWORD, display_name: "Ada", accept_terms: true });
 
     // Connexion : compte actif sans projet → attente d'accès.
     await submitAccountForm(page);
@@ -147,7 +151,7 @@ test.describe("A5 onboarding Web", () => {
 
     // Accès attribué côté serveur : « Vérifier à nouveau » ouvre le tableau de bord.
     stub.projects = [PROJECT];
-    await page.locator("[data-testid=awaiting-access-recheck]").click();
+    await page.locator("#awaiting-access-recheck").click();
     await expect(page.locator("[data-testid=awaiting-access]")).toHaveCount(0);
     await expect(page.locator("#view")).toContainText("Jeu Phare");
 
@@ -162,6 +166,32 @@ test.describe("A5 onboarding Web", () => {
     expect(seen.fatal).toEqual([]);
   });
 
+  test("scan axe : connexion, inscription, étapes, vérification, invitation", async ({ page }) => {
+    await page.route("**/api/**", apiStub(newStub()));
+    await page.route("**/api/v1/invitations/preview", (route) =>
+      route.fulfill({ status: 200, json: { state: "valid", studio_name: "Atelier Phare", role: "member", inviter_display_name: "Marie", email: "lucie@example.test" } }),
+    );
+    const scan = async (label: string) =>
+      expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${label} ${v.id}`)).toEqual([]);
+
+    await page.goto("/");
+    await expect(page.locator("#login-form")).toBeVisible();
+    await scan("connexion");
+    await page.locator("a[data-account-action=register]").click();
+    await scan("inscription");
+    await page.fill("input[name=email]", "ada@example.test");
+    await submitAccountForm(page);
+    await expect(screen(page, "sent")).toBeVisible();
+    await scan("lien envoyé");
+    await page.goto(`/verify-email#token=${SECRET}`);
+    await expect(screen(page, "verify")).toBeVisible();
+    await scan("vérification");
+    await page.goto(`/#/invitations/accept/${SECRET}`);
+    await page.reload();
+    await expect(page.getByTestId("login-invitation")).toContainText("Marie vous invite dans Atelier Phare");
+    await scan("invitation");
+  });
+
   test("inscriptions fermées : écran dédié", async ({ page }) => {
     const seen = watch(page);
     await page.route("**/api/**", apiStub(newStub({ registration: "closed" })));
@@ -170,6 +200,33 @@ test.describe("A5 onboarding Web", () => {
     await submitAccountForm(page);
     await expect(screen(page, "failure-registration_unavailable")).toContainText("Inscriptions fermées");
     expect(seen.fatal).toEqual([]);
+  });
+
+  test("retour du navigateur : de « Mot de passe oublié » à la connexion, sans quitter l'application", async ({ page }) => {
+    await page.route("**/api/**", apiStub(newStub()));
+    await page.goto("/");
+    await page.locator("a[data-account-action=forgot]").click();
+    await expect(screen(page, "forgot")).toBeVisible();
+    await page.goBack();
+    await expect(page.locator("#login-form")).toBeVisible();
+    await expect(page.locator("h1")).toHaveCount(1);
+    await page.goForward();
+    await expect(screen(page, "forgot")).toBeVisible();
+  });
+
+  test("#/inscription en étant connecté : retour à l'accueil, pas de page introuvable", async ({ page }) => {
+    await page.route("**/healthz", (route) => route.fulfill({ status: 200, json: { status: "ok" } }));
+    await page.route("**/api/**", apiStub(newStub({ projects: [PROJECT] })));
+    await page.goto("/");
+    await page.fill("#login-email", "ada@example.test");
+    await page.fill("#login-password", PASSWORD);
+    await page.locator("#login-form button[type=submit]").click();
+    await expect(page.locator("#view")).toContainText("Jeu Phare");
+    await page.evaluate(() => {
+      location.hash = "#/inscription";
+    });
+    await expect(page.locator("body")).not.toContainText("Cette page n'existe pas");
+    expect(new URL(page.url()).hash).toBe("#/");
   });
 
   test("lien sans secret puis lien expiré : écran dédié et nouveau lien", async ({ page }) => {
@@ -183,9 +240,15 @@ test.describe("A5 onboarding Web", () => {
     await expect(screen(page, "resend")).toBeVisible();
 
     await page.goto(`/verify-email#token=${SECRET}`);
+    await expect(screen(page, "failure-invalid_or_expired_token")).toBeVisible();
+    expect(stub.requests.some((r) => r.url().endsWith("/api/v1/auth/verify-email"))).toBe(false);
+
+    stub.previewValid = true;
+    await page.goto(`/verify-email#token=${SECRET}`);
     await page.fill("input[name=display_name]", "Ada");
     await page.fill("input[name=password]", PASSWORD);
     await page.fill("input[name=confirmation]", PASSWORD);
+    await page.check("input[name=terms]");
     await submitAccountForm(page);
     await expect(screen(page, "failure-invalid_or_expired_token")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(SECRET);
@@ -220,7 +283,7 @@ test.describe("A5 onboarding Web", () => {
 
     await page.route("**/api/v1/auth/forgot-password", (route) => route.abort("connectionrefused"));
     await submitAccountForm(page);
-    await expect(page.locator("[data-testid=account-error]")).toContainText("Serveur injoignable");
+    await expect(page.locator("[data-testid=account-error]")).toContainText("Studi'OS est injoignable");
     await expect(page.locator("input[name=email]")).toHaveValue("ada@example.test");
   });
 
@@ -230,7 +293,7 @@ test.describe("A5 onboarding Web", () => {
     await page.fill("#login-email", "ada@example.test");
     await page.fill("#login-password", PASSWORD);
     await page.locator("#login-form button[type=submit]").click();
-    await expect(page.locator("#login-error")).toContainText("ouvrez d'abord le lien de vérification");
+    await expect(page.locator("#login-error")).toContainText("ouvrez d'abord le lien reçu par e-mail");
     await expect(page.locator("#login-error")).not.toContainText("invalid email");
   });
 });

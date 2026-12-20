@@ -9,7 +9,7 @@
 
 export const FALLBACK_LABEL = {
   agent: "Agent sans nom",
-  machine: "Poste sans nom",
+  machine: "Appareil sans nom",
   project: "Projet sans nom",
   task: "Tâche sans titre",
   user: "Un membre de l'équipe",
@@ -23,7 +23,7 @@ export const ACTION_LABEL = {
 } as const;
 
 /** Libellés lisibles des types d'éléments « À valider » (formes courtes, pour l'Accueil). */
-export const REVIEW_KIND_SHORT_LABEL = {
+const REVIEW_KIND_SHORT_LABEL = {
   ai_work_review: "Travail IA",
   decision_proposal: "Décision",
   resource_conflict: "Conflit",
@@ -35,7 +35,48 @@ export const REVIEW_KIND_SHORT_LABEL = {
 /** Formes longues (page « À valider »). Même vocabulaire que les formes courtes, seule la précision change. */
 export const REVIEW_KIND_LABEL = {
   ...REVIEW_KIND_SHORT_LABEL,
-  decision_proposal: "Proposition de décision",
-  resource_conflict: "Conflit de réservation",
+  decision_proposal: "Décision proposée",
+  resource_conflict: "Fichier occupé en conflit",
   roadmap_proposal: "Proposition de plan",
+} as const;
+
+/** Libellés d'interface partagés par plusieurs vues (un seul endroit à relire ou traduire). */
+export const UI_LABEL = {
+  configuration: "Réglages",
+  refresh: "Actualiser",
+  machines: "Appareils",
+  task: "Tâche",
+  active: "Actif",
+  title: "Titre",
+  vault: "Notes",
+  agent: "Agent",
+  toReview: "À valider",
+  identifier: "Identifiant",
+  pending: "En attente",
+  studio: "Studio",
+  close: "Fermer",
+  transfers: "Transferts",
+  done: "Terminée",
+  signInRequired: "Connexion requise",
+  inProgress: "En cours",
+  library: "Savoir-faire",
+  administration: "Réglages",
+  createdOn: "Créé le",
+  nothingToReview: "Rien à valider",
+  titleRequired: "Le titre est obligatoire.",
+  notProvided: "Non renseigné",
+  runs: "Exécutions",
+  archived: "Archivé",
+  readOnly: "Lecture seule",
+  revision: "Révision",
+  content: "Contenu",
+  status: "Statut",
+  roadmap: "Plan",
+  retry: "Réessayer",
+  offline: "Hors ligne",
+  draft: "Brouillon",
+  cancel: "Annuler",
+  descriptionOptional: "Description (facultative)",
+  signIn: "Connectez-vous",
+  project: "Projet",
 } as const;

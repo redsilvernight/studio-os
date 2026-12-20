@@ -5,6 +5,7 @@ from studio_mcp.tools.decisions import (
     studio_accept_decision,
     studio_add_decision,
     studio_get_decisions,
+    studio_refuse_decision,
     studio_supersede_decision,
 )
 
@@ -90,4 +91,29 @@ async def test_accept_decision_twice_is_a_conflict(
     created = await studio_add_decision("Adopt SSE", "Body", admin_ctx, project_id=str(project.id))
     await studio_accept_decision(created["id"], admin_ctx)
     result = await studio_accept_decision(created["id"], admin_ctx)
+    assert result["error_code"] == "invalid_decision_transition"
+
+
+async def test_refuse_decision_transitions_proposed_to_refused(
+    admin_ctx: FakeContext, project: ProjectModel
+) -> None:
+    created = await studio_add_decision("Adopt SSE", "Body", admin_ctx, project_id=str(project.id))
+    result = await studio_refuse_decision(created["id"], admin_ctx)
+    assert result["status"] == "refused"
+
+
+async def test_refuse_decision_rejects_non_admin(
+    auth_ctx: FakeContext, project: ProjectModel
+) -> None:
+    created = await studio_add_decision("Adopt SSE", "Body", auth_ctx, project_id=str(project.id))
+    result = await studio_refuse_decision(created["id"], auth_ctx)
+    assert result["error_code"] == "forbidden"
+
+
+async def test_refuse_decision_twice_is_a_conflict(
+    admin_ctx: FakeContext, project: ProjectModel
+) -> None:
+    created = await studio_add_decision("Adopt SSE", "Body", admin_ctx, project_id=str(project.id))
+    await studio_refuse_decision(created["id"], admin_ctx)
+    result = await studio_refuse_decision(created["id"], admin_ctx)
     assert result["error_code"] == "invalid_decision_transition"

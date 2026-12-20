@@ -21,7 +21,7 @@ const base = { connection: conn("connected"), daemon: unknownDaemon, compatibili
 
 describe("summarizeShellStatus", () => {
   it("connected is the simple happy path", () => {
-    expect(summarizeShellStatus(base)).toMatchObject({ reason: "connected", level: "ok", label: "Connecté" });
+    expect(summarizeShellStatus(base)).toMatchObject({ reason: "connected", level: "ok", label: "Tout est synchronisé" });
   });
 
   it("covers connecting, unreachable, expired, daemon unavailable, incompatible, restart", () => {
@@ -99,7 +99,7 @@ describe("daemon summary consumes the P1 states without inventing any", () => {
 describe("rendering", () => {
   it("renders one accessible link to the details page, escaped", () => {
     const html = shellStatusHtml({ level: "warn", reason: "auth_expired", label: "Session <expirée>" });
-    expect(html).toContain('href="#/configuration/application"');
+    expect(html).toContain('href="#/reglages/application"');
     expect(html).toContain('role="status"');
     expect(html).toContain("&lt;expirée&gt;");
     expect(html).not.toContain("style=");
@@ -137,7 +137,7 @@ describe("rendering", () => {
     const html = shellStatusHtml(status);
     expect(html).toContain('data-action="retry-status"');
     expect(html.match(/ id="connection-status"/g)).toHaveLength(1);
-    expect(shellStatusHtml({ level: "ok", reason: "connected", label: "Connecté" })).not.toContain("connection-action");
+    expect(shellStatusHtml({ level: "ok", reason: "connected", label: "Tout est synchronisé" })).not.toContain("connection-action");
   });
 
   it("words the server state", () => {
