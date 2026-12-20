@@ -52,6 +52,7 @@ from studio_contracts.project_context import (
     DEFAULT_LIMIT,
     DEFAULT_MAX_CHARS,
     ITEM_TEXT_CAP,
+    LIBRARY_BUDGET_SHARE,
     LIBRARY_SCAN_CAP,
     MAX_FILES,
     MAX_KNOWN_IDS,
@@ -120,6 +121,7 @@ __all__ = [
     "DEFAULT_LIMIT",
     "DEFAULT_MAX_CHARS",
     "ITEM_TEXT_CAP",
+    "LIBRARY_BUDGET_SHARE",
     "LIBRARY_SCAN_CAP",
     "MAX_FILES",
     "MAX_KNOWN_IDS",
@@ -446,6 +448,8 @@ async def _select_tasks(
     ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
 
     related: list[TaskItem] = []
+    # 20 % of the budget left once the library reserve is held (P03-budget):
+    # computing it on max_chars would starve the linked handoff selected next.
     related_budget = (
         budget.slice(int((budget.remaining + budget.used) * 0.2)) if task_id is not None else budget
     )
@@ -1155,8 +1159,7 @@ async def prepare_project_context(
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
-    # Cap (400) plus the smallest budget (1000) always leaves the requested
-    # task at least MIN_TEXT_CHARS, so the anchor of the request is never refused.
+    # The anchor of the request is never refused (see the library reserve below).
     described = budget.take(project.description or "", PROJECT_DESCRIPTION_CAP)
     assert described is not None
     project_ref = ProjectRef(
@@ -1166,6 +1169,12 @@ async def prepare_project_context(
         description=described[0] or None,
         truncated=described[1],
     )
+    # Rules/skills are selected last, so every earlier section could drain them
+    # (P03-budget): their share is held back here and released just before them.
+    # Description cap (400) plus this reserve (250) on the smallest budget (1000)
+    # still leaves the requested task at least MIN_TEXT_CHARS.
+    library_reserve = min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+    budget.remaining -= library_reserve
 
     task, related, related_total = await _select_tasks(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
@@ -1225,6 +1234,12 @@ async def prepare_project_context(
         omitted,
         known_ids,
     )
+    # Half the reserve stays held while rules run, so skills always get theirs;
+    # whatever rules leave over flows on to skills. Below 1600 chars half the
+    # reserve cannot hold one rule (MIN_TEXT_CHARS): rules get that floor first.
+    rules_share = max(library_reserve - library_reserve // 2, min(MIN_TEXT_CHARS, library_reserve))
+    skills_reserve = library_reserve - rules_share
+    budget.remaining += rules_share
     rules, rules_total, rules_capped = await _select_library(
         session,
         principal,
@@ -1237,6 +1252,7 @@ async def prepare_project_context(
         applicable,
         paths,
     )
+    budget.remaining += skills_reserve
     skills, skills_total, skills_capped = await _select_library(
         session,
         principal,
