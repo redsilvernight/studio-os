@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { UI_MODE_STORAGE_KEY } from "./uiMode";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToken, clearToken } from "./auth";
 import { LOGIN_MESSAGES, renderLogin } from "./login";
 import { prepareDesktop, resetDesktopShellForTests } from "./desktopShell";
@@ -38,6 +38,8 @@ afterEach(() => {
 });
 
 describe("login", () => {
+  // A 429 lazily imports the replay module; preload it so flush() suffices under load.
+  beforeAll(() => import("./rateLimitRetry"));
   it("web: no server line, no notice", () => {
     const root = mount();
     expect(root.querySelector("[data-testid=login-server]")).toBeNull();
