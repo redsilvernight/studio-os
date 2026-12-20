@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     request_id_header: str = "x-request-id"
     rate_limit_requests_per_minute: int = 120
-    rate_limit_burst: int = 20
+    rate_limit_burst: int = 60
     # /api/v1/auth/* (login): stricter, always per client IP.
     auth_rate_limit_requests_per_minute: int = 10
     auth_rate_limit_burst: int = 5

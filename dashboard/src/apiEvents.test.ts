@@ -188,3 +188,37 @@ describe("signal d'écriture réussie", () => {
     window.removeEventListener(API_WRITE_EVENT, seen);
   });
 });
+
+describe("observedFetch sur 429", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("rejoue après Retry-After et rend la réponse suivante", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 429, headers: { "retry-after": "2" } }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    globalThis.fetch = fetch as unknown as typeof globalThis.fetch;
+    const pending = observedFetch(new Request("https://x.example/a", { method: "POST", body: "{}" }));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await (fetch.mock.calls[1]![0] as Request).text()).toBe("{}");
+  });
+
+  it("s'arrête après deux nouveaux essais et borne l'attente à 10 s", async () => {
+    vi.useFakeTimers();
+    stubFetch(async () => new Response("", { status: 429, headers: { "retry-after": "600" } }));
+    const pending = observedFetch("https://x.example/a");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await pending).status).toBe(429);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("ne rejoue pas la connexion, qui garde son propre message", async () => {
+    stubFetch(async () => new Response("", { status: 429 }));
+    expect((await observedFetch("https://x.example/api/v1/auth/login")).status).toBe(429);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+});
