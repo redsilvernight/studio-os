@@ -264,9 +264,10 @@ def score(terms: list[str], title: str, body: str = "") -> tuple[int, list[str]]
 # (P03-notes-seuil): one term in the title, or three distinct terms elsewhere.
 # Below it the item is noise and is not returned.
 CONTEXT_MIN_SCORE = 3
-# Distinct objective terms a purely lexical vault note must carry: the bar
-# decisions already apply. One shared word (« dashboard », « budget ») is noise
-# in notes as long as these, even in the title.
+# Distinct objective terms a purely lexical vault note must carry in its title
+# or summary. Stricter than for decisions, where one title term is enough: among
+# notes, one shared word (« dashboard », « budget ») is noise. An objective with
+# fewer terms than this asks for all of them.
 NOTES_MIN_MATCHED_TERMS = 2
 # Age at which the lexical score of an AI work entry is halved; it must keep
 # half of `CONTEXT_MIN_SCORE`, so an entry just at the bar lasts one half-life.
@@ -1077,9 +1078,10 @@ async def _rank_notes(
     only — never a draft, a superseded or an archived note. Anchors, then one
     link away, then full text, in the ranking `vault.search_notes` already
     applies to `GET /vault/search`; a full-text hit whose title and summary
-    carry fewer than `NOTES_MIN_MATCHED_TERMS` terms is dropped. The whole
-    search page is read because decision mirrors, left out here, would
-    otherwise take every one of the `limit` slots.
+    carry fewer than `NOTES_MIN_MATCHED_TERMS` terms (or than the objective
+    has) is dropped, and not counted as available. The whole search page is read
+    because decision mirrors, left out here, would otherwise take every one of
+    the `limit` slots.
 
     The read runs in a savepoint and never fails the context: an unreadable
     vault leaves the rest of the answer intact and is flagged `unavailable`."""
@@ -1104,16 +1106,15 @@ async def _rank_notes(
             mirrored = await _decision_mirrors(session, found.items)
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
         return [], 0, True
+    required = min(NOTES_MIN_MATCHED_TERMS, len(terms))
+    readable = [hit for hit in found.items if hit.note.readable_id not in mirrored]
     hits = [
         hit
-        for hit in found.items
-        if hit.note.readable_id not in mirrored
-        and (
-            hit.reason is not VaultSearchReason.LEXICAL
-            or len(score(terms, hit.note.title, hit.note.summary)[1]) >= NOTES_MIN_MATCHED_TERMS
-        )
+        for hit in readable
+        if hit.reason is not VaultSearchReason.LEXICAL
+        or len(score(terms, hit.note.title, hit.note.summary)[1]) >= required
     ]
-    return hits, found.total - len(mirrored), False
+    return hits, found.total - len(mirrored) - (len(readable) - len(hits)), False
 
 
 def _pick_notes(
@@ -1254,7 +1255,18 @@ async def prepare_project_context(
     note_hits, notes_total, notes_unavailable = await _rank_notes(
         session, principal, project_id, task_id, paths, terms
     )
-    notes_reserve = min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining) if note_hits else 0
+    # Never at the expense of the requested task's description, and only when
+    # the share can hold the first note: else it would cut text for nothing.
+    task_need = 0
+    if note_hits and task_id is not None:
+        wanted = await tasks_service.get_task(session, task_id)
+        if wanted is not None and wanted.project_id == project_id:
+            task_need = len((wanted.description or "")[:ITEM_TEXT_CAP]) + sum(
+                map(len, source_references(wanted.description))
+            )
+    notes_reserve = max(0, min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining - task_need))
+    if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:
+        notes_reserve = 0
     budget.remaining -= notes_reserve
 
     task, related, related_total = await _select_tasks(
