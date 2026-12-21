@@ -260,7 +260,7 @@ SDK MCP (JSON `indent=2`), enveloppe comprise (voir leurs sections).
 
 `studio_prepare_context` accepte un `objective` optionnel lorsqu'un `task_id`
 est fourni : le serveur derive alors les termes depuis le titre et la
-description de cette tache, sans effet de bord. `known_ids` est une map de 100
+description de cette tache (et les noms de fichiers de ses `source_references`), sans effet de bord. `known_ids` est une map de 100
 UUID maximum vers le `content_hash` SHA-256 renvoye precedemment. Une
 correspondance exacte marque la Task, Decision ou AIWork `unchanged=true` :
 l'item reste present, mais son texte long n'est pas renvoye ni debite du

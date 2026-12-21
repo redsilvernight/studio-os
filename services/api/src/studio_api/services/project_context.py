@@ -298,6 +298,7 @@ def _task_objective(title: str, description: str | None) -> str:
     names = dict.fromkeys(
         PurePosixPath(reference.replace("\\", "/")).stem
         for reference in source_references(description)
+        if " " not in reference
     )
     parts = [title, " ".join(list(names)[:5]), description or ""]
     return "\n".join(part for part in parts if part)[:OBJECTIVE_MAX_CHARS].strip()
