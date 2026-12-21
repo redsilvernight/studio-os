@@ -770,12 +770,15 @@ projet et studio, statuts `validated` et `proposed` (jamais `draft`,
 `superseded`, `archived`), bornée à `limit`. Ordre : ancres `task:`/`path:`
 (`vault_anchor`), voisins à un lien (`vault_link`), plein texte (`lexical`).
 Un résultat plein texte dont titre et résumé portent moins de deux termes de
-l'objectif est écarté, ainsi que les miroirs de décisions (avant `limit`).
+l'objectif (un seul si l'objectif n'en a qu'un) est écarté et n'est pas compté
+dans `additional_available` ; les miroirs de décisions sont écartés avant
+`limit`.
 Chaque note : `id`, `scope`, `readable_id`, `slug`, `note_type`, `title`,
 `status`, `summary` (≤ 600), `snippet`, `content_hash`, `truncated`, `why` ;
 jamais le corps. `known_ids` avec le même `content_hash` → `unchanged`, sans
 texte. Tranche dédiée de 20 % de `max_chars`, réservée avant les sections
-précédentes et imputée à `limits.chars_used`.
+précédentes (jamais sur la description de la tâche demandée, ni si elle ne peut
+contenir la première note) et imputée à `limits.chars_used`.
 
 Non couvert : sessions, événements, builds, transferts, mémoire/graphe/Git
 locaux. Ce n'est pas le Context Package (DEC-0057, composé localement par le

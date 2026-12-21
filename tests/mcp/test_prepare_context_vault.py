@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+import pytest
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.machine import MachineModel
@@ -443,3 +444,54 @@ async def test_decision_mirrors_do_not_take_the_note_slots(
     result = await _prepare(auth_ctx, project, "zephyr quokka", limit=1)
 
     assert [entry["id"] for entry in result["notes"]] == [str(lesson.id)]
+
+
+async def test_single_term_objective_still_finds_its_note(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    note = await _note(db_session, principal, project_id=project.id, title="Pagination")
+
+    result = await _prepare(auth_ctx, project, "pagination")
+
+    assert [entry["id"] for entry in result["notes"]] == [str(note.id)]
+
+
+async def test_dropped_notes_are_not_counted_as_available(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _note(db_session, principal, project_id=project.id, title="Zephyr quokka")
+    await _note(db_session, principal, project_id=project.id, title="Zephyr seul")
+
+    result = await _prepare(auth_ctx, project, "zephyr quokka")
+
+    assert result["returned"]["notes"] == 1
+    assert result["additional_available"]["notes"] == 0
+
+
+@pytest.mark.parametrize("summary", ["court", "s" * 600])
+async def test_note_reserve_never_cuts_the_requested_task(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext, summary: str
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    task = await tasks_service.create_task(
+        db_session,
+        principal,
+        TaskCreate(project_id=project.id, title="Pagination", description="d" * 900),
+    )
+    await _note(
+        db_session,
+        principal,
+        project_id=project.id,
+        title="Pagination",
+        summary=summary,
+        anchors=[f"task:{task.id}"],
+    )
+
+    result = await _prepare(auth_ctx, project, "pagination", task_id=str(task.id), max_chars=1_000)
+
+    assert len(result["task"]["description"]) == 900
