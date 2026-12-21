@@ -106,7 +106,10 @@ export const observedFetch: typeof fetch = async (input, requestInit) => {
   }
   let response: Response;
   try {
+    const spare = input instanceof Request ? input.clone() : null;
     response = await globalThis.fetch(input, init);
+    // Lazy: keeps the replay logic out of the initial bundle (budget).
+    if (response.status === 429) response = await (await import("./rateLimitRetry")).default(response, input, init, spare);
   } catch (error) {
     observer?.networkError?.();
     throw error;

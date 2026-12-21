@@ -9,8 +9,8 @@ the old ones, so existing rows always satisfy them. Downgrade restores the
 stricter indexes and refuses (explicit error, nothing changed) when rows of
 different studios share a key.
 
-Revision ID: 0067
-Revises: 0066
+Revision ID: 0068
+Revises: 0067
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0067"
-down_revision: str | None = "0066"
+revision: str = "0068"
+down_revision: str | None = "0067"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -64,6 +64,6 @@ def downgrade() -> None:
         ).first()
         if dup:
             raise RuntimeError(
-                f"downgrade 0067 refused: duplicate ({group}) across studios in {name}"
+                f"downgrade 0068 refused: duplicate ({group}) across studios in {name}"
             )
     _recreate(with_studio=False)

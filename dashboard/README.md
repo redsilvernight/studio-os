@@ -69,10 +69,12 @@ replay the error). Vite only emits `modulepreload` for a lazy chunk's own
 dependencies when that chunk is requested, so nothing deferred is fetched
 from the home page (checked by `e2e/bundle-lazy.spec.ts`).
 
-**Budget for the initial load: 60 kB JS gzip, 20 kB CSS gzip**
+**Budget for the initial load: 61 kB JS gzip, 20 kB CSS gzip**
 (`INITIAL_*_GZIP_BUDGET` in `scripts/analyze-bundle.mjs`), enforced in CI by
 `npm run check:bundle`. Current values (2026-10-10): 41.3 kB / 11.9 kB;
 crossing the budget must be a deliberate, measured decision.
+Raised 60 → 61 kB on 2026-12-20: `dev` measured 59.96 kB, the lazy 429
+replay (`rateLimitRetry.ts`) loader brings it to 60.00 kB.
 `chunkSizeWarningLimit` is left at Vite's default: the warning is gone, not
 silenced.
 
