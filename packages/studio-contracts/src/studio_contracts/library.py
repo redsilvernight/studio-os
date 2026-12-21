@@ -510,11 +510,6 @@ def applies_to_match(applies_to: Sequence[str], paths: Sequence[str]) -> str | N
     return None
 
 
-def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
-    """Whether one of `paths` matches one `applies_to` glob (see `applies_to_match`)."""
-    return applies_to_match(applies_to, paths) is not None
-
-
 _DRIVE_RE = re.compile(r"^[A-Za-z]:/")
 
 

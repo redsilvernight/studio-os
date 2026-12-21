@@ -22,11 +22,11 @@ uv run python -m scripts.vault_eval_p16 --root . --apply   # (ré)écrit ce rapp
 | Réponses `decisions: []` | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | Rappel micro | 75.0 % | 76.3 % | 72.4 % | 72.4 % |
 | Rappel macro | 79.6 % | 79.6 % | 77.4 % | 77.4 % |
-| Précision micro | 25.7 % | 25.8 % | 38.7 % | 38.7 % |
+| Précision micro | 25.7 % | 25.8 % | 38.5 % | 38.5 % |
 | Vrais positifs | 57 | 58 | 55 | 55 |
-| Éléments retournés | 222 | 225 | 142 | 142 |
-| Tokens injectés (total) | 33927 | 16474 | 18898 | 18898 |
-| Tokens par appel (moyenne) | 753.93 | 366.09 | 419.96 | 419.96 |
+| Éléments retournés | 222 | 225 | 143 | 143 |
+| Tokens injectés (total) | 33927 | 16474 | 19000 | 19000 |
+| Tokens par appel (moyenne) | 753.93 | 366.09 | 422.22 | 422.22 |
 
 P04 mesure la recherche vault (`studio_vault_search`), P00, P07 et P16 la sélection
 des décisions de `studio_prepare_context` ; « — » signale une métrique absente.
@@ -41,7 +41,7 @@ des décisions de `studio_prepare_context` ; « — » signale une métrique abs
 
 1. Les 45 ids de requête de `tests/eval/dec_queries.json` sont comparés, dans l'ordre, à ceux des blocs
    P00, P04, P07 et du rejeu P16.
-2. Réponses vides : 0.0 % en P00, 0.0 % en P16 ; rappel micro 75.0 % → 72.4 %, précision micro 25.7 % → 38.7 %. Un rappel inférieur n'est
+2. Réponses vides : 0.0 % en P00, 0.0 % en P16 ; rappel micro 75.0 % → 72.4 %, précision micro 25.7 % → 38.5 %. Un rappel inférieur n'est
    accepté que si les vrais positifs perdus et gagnés ci-dessous expliquent tout
    l'écart et que la précision micro progresse.
 3. Voir la section latence.
@@ -177,24 +177,24 @@ atteindre, le rappel micro maximal est donc 94.7 %.
       "empty_rate": 0.0,
       "expected_total": 76,
       "macro_recall": 0.7741,
-      "micro_precision": 0.3873,
+      "micro_precision": 0.3846,
       "micro_recall": 0.7237,
       "queries": 45,
-      "retrieved_total": 142,
-      "tokens_per_call_mean": 419.96,
-      "tokens_total": 18898,
+      "retrieved_total": 143,
+      "tokens_per_call_mean": 422.22,
+      "tokens_total": 19000,
       "true_positives": 55
     },
     "P16": {
       "empty_rate": 0.0,
       "expected_total": 76,
       "macro_recall": 0.7741,
-      "micro_precision": 0.3873,
+      "micro_precision": 0.3846,
       "micro_recall": 0.7237,
       "queries": 45,
-      "retrieved_total": 142,
-      "tokens_per_call_mean": 419.96,
-      "tokens_total": 18898,
+      "retrieved_total": 143,
+      "tokens_per_call_mean": 422.22,
+      "tokens_total": 19000,
       "true_positives": 55
     }
   },

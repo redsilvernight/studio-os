@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
-from studio_contracts.library import applies_to_match, applies_to_matches
+from studio_contracts.library import applies_to_match
 
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_prepare_context import (
@@ -17,6 +17,10 @@ from tests.mcp.test_prepare_context import (
     _task,
 )
 from tests.mcp.test_prepare_context_aiwork import HANDOFF_SUMMARY, _log
+
+
+def applies_to_matches(applies_to: list[str], paths: list[str]) -> bool:
+    return applies_to_match(applies_to, paths) is not None
 
 
 def test_generic_terms_are_removed_only_when_a_supported_specific_term_exists() -> None:
