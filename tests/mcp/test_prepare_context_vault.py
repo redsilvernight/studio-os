@@ -16,10 +16,12 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
+from studio_api.services import decisions as decisions_service
 from studio_api.services import projects as projects_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services import vault as vault_service
 from studio_api.services.authz import Principal, load_principal
+from studio_contracts.decisions import DecisionCreate
 from studio_contracts.tasks import TaskCreate
 from studio_contracts.vault import (
     VaultLinkKind,
@@ -398,3 +400,46 @@ async def test_unreadable_vault_is_flagged_not_fatal(
     assert "notes" not in result
     assert "notes" not in result["returned"]
     assert result["task"]["id"] == str(task.id)
+
+
+async def test_lexical_note_sharing_a_single_term_is_left_out(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _note(db_session, principal, project_id=project.id, title="Budget du bundle dashboard")
+
+    result = await _prepare(auth_ctx, project, "budget zephyr quokka")
+
+    assert "notes" not in result
+
+
+async def test_decision_mirrors_do_not_take_the_note_slots(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for index in range(3):
+        await decisions_service.create_decision(
+            db_session,
+            principal,
+            DecisionCreate(
+                project_id=project.id,
+                title=f"Zephyr quokka {index}",
+                body="zephyr quokka",
+                proposed_by_type="agent",
+                proposed_by_id=principal.user.id,
+            ),
+        )
+    lesson = await _note(
+        db_session,
+        principal,
+        project_id=project.id,
+        title="Lecon de terrain",
+        summary="Le zephyr du quokka.",
+        note_type="lesson",
+    )
+
+    result = await _prepare(auth_ctx, project, "zephyr quokka", limit=1)
+
+    assert [entry["id"] for entry in result["notes"]] == [str(lesson.id)]

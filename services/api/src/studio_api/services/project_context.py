@@ -22,6 +22,10 @@ Relevance is only what Studi'OS can establish and explain:
   each term counts for its rarity in the vault, so a term every decision shares
   stops being evidence (P07).
 
+A lexical match must also reach `CONTEXT_MIN_SCORE` (related tasks, AI work,
+notes), and AI work fades with age (P03-notes-seuil): nothing rather than noise.
+Structural links never pay that bar.
+
 Every returned item says which of the two selected it (`why`).
 """
 
@@ -86,6 +90,7 @@ from studio_contracts.project_context import (
 )
 from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.vault import (
+    VAULT_SEARCH_LIMIT_MAX,
     VAULT_SEARCH_SNIPPET_MAX,
     VaultNoteStatus,
     VaultNoteType,
@@ -253,6 +258,21 @@ def score(terms: list[str], title: str, body: str = "") -> tuple[int, list[str]]
             total += 1
             matched.append(term)
     return total, matched
+
+
+# Minimum `score` of a purely lexical related task or AI work entry
+# (P03-notes-seuil): one term in the title, or three distinct terms elsewhere.
+# Below it the item is noise and is not returned.
+CONTEXT_MIN_SCORE = 3
+# Distinct objective terms a purely lexical vault note must carry: the bar
+# decisions already apply. One shared word (« dashboard », « budget ») is noise
+# in notes as long as these, even in the title.
+NOTES_MIN_MATCHED_TERMS = 2
+# Age at which the lexical score of an AI work entry is halved; it must keep
+# half of `CONTEXT_MIN_SCORE`, so an entry just at the bar lasts one half-life.
+# Ages are counted from the project's newest entry, not from the clock: same
+# state, same answer.
+AIWORK_HALF_LIFE_DAYS = 30
 
 
 def focused_terms(terms: list[str], documents: Sequence[str]) -> list[str]:
@@ -447,7 +467,7 @@ async def _select_tasks(
     ranked: list[tuple[int, str, str, TaskModel, list[str]]] = []
     for candidate in candidates:
         value, matched = score(terms, candidate.title, candidate.description or "")
-        if value > 0:
+        if value >= CONTEXT_MIN_SCORE:
             ranked.append((value, candidate.title, str(candidate.id), candidate, matched))
     ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
 
@@ -911,19 +931,25 @@ async def _select_ai_work(
 ) -> tuple[list[AIWorkItem], int]:
     """Recent work relevant to the resume: entries on the requested task first
     (newest first — the handoff packet lives here), then entries whose summary
-    lexically overlaps the objective. Bounded by `limit` and its own budget
-    slice, so the section can neither starve nor swamp the rest."""
+    lexically overlaps the objective (at least `CONTEXT_MIN_SCORE`), ranked and
+    dropped by the score halved every `AIWORK_HALF_LIFE_DAYS`. Bounded by
+    `limit` and its own budget slice, so the section can neither starve nor
+    swamp the rest."""
     rows = await ai_work_service.list_ai_work(session, principal, project_id=project_id)
     terms = focused_terms(terms, [row.summary or "" for row in rows])
     linked: list[tuple[float, str, AIWorkLogModel]] = []
-    lexical: list[tuple[int, float, str, AIWorkLogModel, list[str]]] = []
+    lexical: list[tuple[float, float, str, AIWorkLogModel, list[str]]] = []
+    newest = max((row.started_at for row in rows), default=None)
     for row in rows:
         if task_id is not None and row.task_id == task_id:
             linked.append((-row.started_at.timestamp(), str(row.id), row))
         else:
             value, matched = score(terms, "", row.summary or "")
-            if value > 0:
-                lexical.append((-value, -row.started_at.timestamp(), str(row.id), row, matched))
+            assert newest is not None
+            age_days = (newest - row.started_at).total_seconds() / 86_400
+            decayed = value * 0.5 ** (age_days / AIWORK_HALF_LIFE_DAYS)
+            if value >= CONTEXT_MIN_SCORE and decayed >= CONTEXT_MIN_SCORE / 2:
+                lexical.append((-decayed, -row.started_at.timestamp(), str(row.id), row, matched))
     linked.sort(key=lambda entry: entry[:2])
     lexical.sort(key=lambda entry: entry[:3])
 
@@ -1026,30 +1052,27 @@ async def _decision_mirrors(session: AsyncSession, hits: list[VaultSearchHit]) -
     return set(result.scalars().all())
 
 
-async def _select_notes(
+async def _rank_notes(
     session: AsyncSession,
     principal: Principal,
     project_id: uuid.UUID,
     task_id: uuid.UUID | None,
     paths: list[str],
     terms: list[str],
-    limit: int,
-    budget: _Budget,
-    omitted: dict[str, int],
-    known_ids: Mapping[uuid.UUID, str],
-) -> tuple[list[NoteItem], int, bool]:
-    """Vault notes readable from this project (P07, DEC-0187 D6): its own notes
-    plus the studio ones, `validated` and `proposed` only — never a draft, a
-    superseded or an archived note. Anchors, then one link away, then full text,
-    in the ranking `vault.search_notes` already applies to `GET /vault/search`.
+) -> tuple[list[VaultSearchHit], int, bool]:
+    """Relevant vault notes readable from this project (P07, DEC-0187 D6), not
+    yet budgeted: its own notes plus the studio ones, `validated` and `proposed`
+    only — never a draft, a superseded or an archived note. Anchors, then one
+    link away, then full text, in the ranking `vault.search_notes` already
+    applies to `GET /vault/search`; a full-text hit whose title and summary
+    carry fewer than `NOTES_MIN_MATCHED_TERMS` terms is dropped. The whole
+    search page is read because decision mirrors, left out here, would
+    otherwise take every one of the `limit` slots.
 
     The read runs in a savepoint and never fails the context: an unreadable
     vault leaves the rest of the answer intact and is flagged `unavailable`."""
     if not terms and not paths and task_id is None:
         return [], 0, False
-    mark = budget.mark()
-    picked: list[NoteItem] = []
-    refused = 0
     try:
         async with session.begin_nested():
             found = await vault_service.search_notes(
@@ -1063,27 +1086,42 @@ async def _select_notes(
                 include_superseded=False,
                 paths=paths,
                 task_id=task_id,
-                limit=limit,
-                max_chars=limit * _VAULT_ITEM_MAX_CHARS,
+                limit=VAULT_SEARCH_LIMIT_MAX,
+                max_chars=VAULT_SEARCH_LIMIT_MAX * _VAULT_ITEM_MAX_CHARS,
             )
             mirrored = await _decision_mirrors(session, found.items)
-            for hit in found.items:
-                if hit.note.readable_id in mirrored:
-                    continue
-                if len(picked) == limit:
-                    break
-                item = _note_item(hit, terms, budget, known_ids)
-                if item is None:
-                    refused += 1
-                    continue
-                picked.append(item)
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
-        budget.rollback(mark)
         return [], 0, True
+    hits = [
+        hit
+        for hit in found.items
+        if hit.note.readable_id not in mirrored
+        and (
+            hit.reason is not VaultSearchReason.LEXICAL
+            or len(score(terms, hit.note.title, hit.note.summary)[1]) >= NOTES_MIN_MATCHED_TERMS
+        )
+    ]
+    return hits, found.total - len(mirrored), False
 
-    if refused:
-        omitted["notes"] = omitted.get("notes", 0) + refused
-    return picked, found.total - len(mirrored), False
+
+def _pick_notes(
+    hits: list[VaultSearchHit],
+    terms: list[str],
+    limit: int,
+    budget: _Budget,
+    omitted: dict[str, int],
+    known_ids: Mapping[uuid.UUID, str],
+) -> list[NoteItem]:
+    picked: list[NoteItem] = []
+    for hit in hits:
+        if len(picked) == limit:
+            break
+        item = _note_item(hit, terms, budget, known_ids)
+        if item is None:
+            omitted["notes"] = omitted.get("notes", 0) + 1
+            continue
+        picked.append(item)
+    return picked
 
 
 def _clean_files(files: list[str] | None) -> list[str]:
@@ -1202,6 +1240,12 @@ async def prepare_project_context(
         else 0
     )
     budget.remaining -= library_reserve
+    # Same for the notes, selected after sections that would drain them.
+    note_hits, notes_total, notes_unavailable = await _rank_notes(
+        session, principal, project_id, task_id, paths, terms
+    )
+    notes_reserve = min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining) if note_hits else 0
+    budget.remaining -= notes_reserve
 
     task, related, related_total = await _select_tasks(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
@@ -1250,12 +1294,9 @@ async def prepare_project_context(
     decisions, decisions_total = await _select_decisions(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
     )
-    notes, notes_total, notes_unavailable = await _select_notes(
-        session,
-        principal,
-        project_id,
-        task_id,
-        paths,
+    budget.remaining += notes_reserve
+    notes = _pick_notes(
+        note_hits,
         terms,
         limit,
         budget.slice(int(max_chars * NOTES_BUDGET_SHARE)),

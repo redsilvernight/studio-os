@@ -203,3 +203,14 @@ async def test_path_matched_rule_ranks_before_lexical_ones(
     keys = [r["stable_key"] for r in result["rules"]]
     assert keys[0] == "storage"
     assert len(keys) == 2
+
+
+async def test_related_task_sharing_one_description_term_is_left_out(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _task(db_session, principal, project, "Dashboard header", "zephyr")
+    await _task(db_session, principal, project, "Zephyr uploader", "work")
+    result = await _prepare(auth_ctx, project, "zephyr multipart")
+    assert [row["title"] for row in result["related_tasks"]] == ["Zephyr uploader"]
