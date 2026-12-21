@@ -1,3 +1,21 @@
+# Studio OS v0.16.0 — 21/12/2026
+
+## Nouveautés
+
+- Library isolée par studio (P01) : index uniques de `library_resources` préfixés par `studio_id` ; deux studios peuvent porter la même clé (`kind`, `stable_key`), un studio ne voit plus les clés d'un autre ; unicité conservée dans un studio pour les portées studio, project et user.
+- Harnais d'évaluation du contexte injecté (P02) : 20 scénarios, mesure précision/rappel (`scripts/context_harness_eval.py`), baseline `docs/CONTEXT_BASELINE_P02`.
+- `prepare_context` / `start_work` (P03, P05) : racinisation (accents, pluriels) et une variante par racine dans `query_terms`, termes majoritaires pénalisés ; rules retenues par `applies_to` contre `files` ; tranche du budget réservée aux rules/skills ; roadmap détaillée seulement si pertinente, termes génériques du pool de roadmaps ignorés.
+
+## Corrections
+
+- `applies_to` gère les motifs `{a,b}`, normalise les globs et les chemins (`\`, `./`), met les regex en cache.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Migration 0068 (`library_unique_studio_id`, révise 0067) : recrée les index uniques de `library_resources`, strictement plus souples, aucune donnée modifiée. Downgrade refusé tant que des clés sont partagées entre studios.
+- Contrat 07 : `roadmap.why.reason` vaut `linked_to_task` ou `lexical` (au lieu de `active_roadmap`) et `roadmap` est absent si rien n'est pertinent ; nouvelle raison `applies_to`. Aucun consommateur dans le dépôt.
+- Config inchangée.
+
 # Studio OS v0.15.1 — 20/12/2026
 
 ## Corrections
