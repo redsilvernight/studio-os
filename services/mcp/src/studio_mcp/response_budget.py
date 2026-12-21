@@ -17,6 +17,9 @@ import pydantic_core
 
 HANDOFF_ACK_MAX_CHARS = 1_000
 _TEXT_FLOOR = 80
+# First pass of start_work: long texts stay readable while entries are still there.
+_EXCERPT_FLOOR = 300
+_CANDIDATES_KEPT = 3
 
 
 def rendered_chars(payload: Any) -> int:
@@ -128,27 +131,88 @@ def _evict_list(payload: dict[str, Any], holder: dict[str, Any] | None, key: str
     return True
 
 
+def _shorten_longest(payload: dict[str, Any], context: dict[str, Any], floor: int) -> bool:
+    """Halve the longest free text of the answer, never below `floor`."""
+    holders = [
+        *((item, "text") for name in ("rules", "skills") for item in context.get(name) or []),
+        *((item, "body") for item in context.get("decisions") or []),
+        *((context.get(name), "description") for name in ("task", "project")),
+        (payload.get("task"), "description"),
+    ]
+    long = [(h, key) for h, key in holders if h and len(h.get(key) or "") > floor]
+    if not long:
+        return False
+    holder, key = max(long, key=lambda entry: len(entry[0][entry[1]]))
+    holder[key] = holder[key][: max(floor, len(holder[key]) // 2)]
+    if "truncated" in holder:
+        holder["truncated"] = True
+    _count(payload, "excerpts")
+    return True
+
+
+def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """One item off the fullest knowledge section, keeping at least one of
+    each; on a tie the first named goes first, rules last."""
+    sections = [
+        name
+        for name in ("notes", "skills", "decisions", "rules")
+        if len(context.get(name) or []) > 1
+    ]
+    if not sections:
+        return False
+    return _evict_context(payload, context, max(sections, key=lambda name: len(context[name])))
+
+
 def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
+    """Peripheral sections go first, then long texts are excerpted, then the
+    knowledge sections are thinned evenly. The last rule, skill, candidate and
+    the roadmap reference go only when nothing else can."""
     payload = dict(result)
     context: dict[str, Any] = payload.get("prepared_context") or {}
 
     def ctx(section: str) -> Callable[[], bool]:
         return lambda: _evict_context(payload, context, section)
 
+    def extra_candidate() -> bool:
+        if len(payload.get("candidates") or []) <= _CANDIDATES_KEPT:
+            return False
+        return _evict_list(payload, payload, "candidates")
+
+    def spare_candidate() -> bool:
+        if len(payload.get("candidates") or []) <= 1:
+            return False
+        return _evict_list(payload, payload, "candidates")
+
+    def reference_roadmap() -> bool:
+        roadmap = context.get("roadmap")
+        if not roadmap or "progress" not in roadmap:
+            return False
+        context["roadmap"] = _roadmap_reference(roadmap)
+        _count(payload, "roadmap_detail")
+        return True
+
     steps: list[Callable[[], bool]] = [
-        ctx("skills"),
-        ctx("rules"),
-        ctx("notes"),
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
         lambda: _evict_task_link(payload, context),
         ctx("related_tasks"),
-        ctx("decisions"),
-        lambda: _evict_list(payload, payload, "candidates"),
-        ctx("claims"),
         ctx("other_active_roadmaps"),
-        lambda: _drop_context_key(payload, context, "roadmap"),
+        extra_candidate,
+        lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
+        lambda: _evict_crowded(payload, context),
+        lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
+        ctx("notes"),
+        spare_candidate,
+        ctx("decisions"),
+        reference_roadmap,
+        ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
+        # A bare entry still names what to load.
+        lambda: _shorten_longest(payload, context, 0),
+        ctx("skills"),
+        ctx("rules"),
+        lambda: _drop_context_key(payload, context, "roadmap"),
+        lambda: _evict_list(payload, payload, "candidates"),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
         lambda: _shorten(payload.get("task"), "description", flag=None),

@@ -143,3 +143,38 @@ async def test_limit_bounds_and_suppresses(
     bounded = await list_candidate_tasks(db_session, principal, project.id, limit=2)
     assert len(bounded) == 2
     assert len({c.task.id for c in bounded}) == 2
+
+
+async def test_objective_and_files_move_matching_tasks_to_the_front(
+    client: AsyncClient,
+    auth_headers: Headers,
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    principal = await _principal(db_session, machine, project)
+    await _task(client, auth_headers, project, "reprise des transferts")
+    await _task(client, auth_headers, project, "budget de rognage")
+    await _task(client, auth_headers, project, "autre sujet")
+
+    by_objective = await list_candidate_tasks(
+        db_session, principal, project.id, limit=1, terms=["rognage", "budget"]
+    )
+    assert [c.task.title for c in by_objective] == ["budget de rognage"]
+    assert by_objective[0].why.matched_terms == ["rognage", "budget"]
+
+    created = await client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={
+            "project_id": str(project.id),
+            "title": "sans mot commun",
+            "description": "Source: services/mcp/response_budget.py",
+        },
+    )
+    assert created.status_code == 201, created.text
+    await _task(client, auth_headers, project, "plus recente")
+    by_file = await list_candidate_tasks(
+        db_session, principal, project.id, limit=1, files=["x/response_budget.py"]
+    )
+    assert [c.task.title for c in by_file] == ["sans mot commun"]

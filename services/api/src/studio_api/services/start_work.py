@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.project_context import MAX_FILES, MAX_PATH_CHARS
+from studio_contracts.project_context import MAX_FILES, MAX_PATH_CHARS, OBJECTIVE_MAX_CHARS
 from studio_contracts.sessions import WorkSession, WorkSessionCreate
 from studio_contracts.start_work import (
     StartWorkCandidate,
@@ -156,18 +156,26 @@ async def start_work(
             sync=initial_sync,
         )
 
+    objective = (request.objective or "").strip()
+    candidates = await candidates_service.list_candidate_tasks(
+        session,
+        principal,
+        request.project_id,
+        limit=request.limit,
+        terms=context_service.query_terms(objective),
+        files=request.files or (),
+    )
+    # No objective given: the titles of the best candidates say what is next.
+    titles = "\n".join(c.task.title for c in candidates[:3])[:OBJECTIVE_MAX_CHARS].strip()
     context = await context_service.prepare_project_context(
         session,
         principal,
         request.project_id,
-        "vue projet" if request.objective is None else request.objective,
+        objective or titles or "vue projet",
         files=request.files,
         limit=request.limit,
         max_chars=request.max_chars,
         agent_stable_key=request.agent_stable_key,
-    )
-    candidates = await candidates_service.list_candidate_tasks(
-        session, principal, request.project_id, limit=request.limit
     )
     return StartWorkResult(
         prepared_context=context,

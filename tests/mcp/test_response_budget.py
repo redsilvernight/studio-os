@@ -318,3 +318,46 @@ def test_task_links_are_trimmed_before_the_context_is_lost(max_chars: int) -> No
     assert len(context["related_tasks"]) == 1
     assert context["returned"]["task_links"] == remaining == len(links)
     assert context["omitted_for_budget"]["task_links"] == 11 - remaining
+
+
+def _knowledge_payload() -> dict[str, object]:
+    def library(kind: str) -> list[dict[str, object]]:
+        return [
+            {"stable_key": f"{kind}-{i}", "text": "x" * 1500, "truncated": False} for i in range(5)
+        ]
+
+    return {
+        "task": {"id": "t", "status": "in_progress", "version": 1},
+        "session": {"id": "s"},
+        "prepared_context": {
+            "task": {"id": "t", "description": "d" * 1500, "truncated": False},
+            "rules": library("rule"),
+            "skills": library("skill"),
+            "decisions": [
+                {"readable_id": f"DEC-{i:04}", "body": "b" * 1500, "truncated": False}
+                for i in range(5)
+            ],
+            "ai_work": [{"summary": "w" * 1500} for _ in range(5)],
+        },
+        "candidates": [],
+        "sync": None,
+    }
+
+
+def test_start_work_keeps_every_rule_and_skill_at_the_default_budget() -> None:
+    result = fit_start_work(_knowledge_payload(), 12_000)
+
+    assert rendered_chars(result) <= 12_000
+    context = result["prepared_context"]
+    assert len(context["rules"]) == len(context["skills"]) == 5
+    assert all(len(item["text"]) >= 300 and item["truncated"] for item in context["rules"])
+
+
+@pytest.mark.parametrize("max_chars", [2_000, 3_000])
+def test_start_work_keeps_a_rule_and_a_skill_on_a_small_budget(max_chars: int) -> None:
+    result = fit_start_work(_knowledge_payload(), max_chars)
+
+    assert rendered_chars(result) <= max_chars
+    context = result["prepared_context"]
+    assert context["rules"][0]["stable_key"] == "rule-0"
+    assert context["skills"][0]["stable_key"] == "skill-0"
