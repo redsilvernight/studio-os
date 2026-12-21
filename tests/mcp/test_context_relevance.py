@@ -3,9 +3,19 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
+from studio_contracts.library import applies_to_matches
 
 from tests.mcp.conftest import FakeContext
-from tests.mcp.test_prepare_context import Machine, _decision, _prepare, _principal, _project, _task
+from tests.mcp.test_prepare_context import (
+    RULE,
+    Machine,
+    _decision,
+    _library,
+    _prepare,
+    _principal,
+    _project,
+    _task,
+)
 from tests.mcp.test_prepare_context_aiwork import HANDOFF_SUMMARY, _log
 
 
@@ -15,6 +25,40 @@ def test_generic_terms_are_removed_only_when_a_supported_specific_term_exists() 
     assert context_service.focused_terms(["studio"], corpus) == ["studio"]
     assert context_service.focused_terms(["studio", "unknown"], corpus) == ["studio", "unknown"]
     assert context_service.query_terms("non multipart") == ["multipart"]
+
+
+def test_term_variants_meet_through_stem() -> None:
+    assert context_service.stem("Roadmaps".lower()) == context_service.stem("roadmap")
+    assert context_service.stem("décisions") == context_service.stem("decision")
+    assert context_service.stem("contexte") == context_service.stem("context")
+    assert context_service.stem("process") == "process"
+    assert context_service.stem("bus") == "bus"
+    assert context_service.score(["roadmaps"], "Roadmap review", "")[0] == 3
+    assert context_service.score(["tâches"], "", "une tache")[1] == ["tâches"]
+    assert context_service.query_terms("roadmap roadmaps Roadmap") == ["roadmap"]
+
+
+def test_majority_term_is_dropped_minority_term_kept() -> None:
+    corpus = ["studio shared"] * 3 + ["studio multipart", "other", "plain", "misc"]
+    assert context_service.focused_terms(["studio", "multipart"], corpus) == ["multipart"]
+    corpus = ["studio shared"] * 3 + ["multipart", "other", "plain", "misc", "x"]
+    assert context_service.focused_terms(["studio", "multipart"], corpus) == [
+        "studio",
+        "multipart",
+    ]
+
+
+async def test_generic_library_term_does_not_rank_rules(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for index in range(5):
+        await _library(db_session, principal, RULE, f"library-rule-{index}", "library studio")
+    await _library(db_session, principal, RULE, "uploads", "multipart uploads, library")
+    result = await _prepare(auth_ctx, project, "library multipart uploads")
+    assert [r["stable_key"] for r in result["rules"]] == ["uploads"]
+    assert result["rules"][0]["why"]["matched_terms"] == ["multipart", "uploads"]
 
 
 async def test_generic_task_term_does_not_fill_related_tasks(
@@ -59,3 +103,76 @@ async def test_requested_handoff_is_not_starved_by_large_related_task_descriptio
     assert "NEXT update" in result["ai_work"][0]["summary"]
     assert sum(len(row["description"] or "") for row in result["related_tasks"]) <= 600
     assert result["limits"]["chars_used"] <= 3000
+
+
+def test_applies_to_globs_match_repo_relative_paths() -> None:
+    match = applies_to_matches
+    assert match(["**/*.py"], ["setup.py"])
+    assert match(["**/alembic/**/*.py"], ["services/api/alembic/versions/0042_x.py"])
+    assert match(["tests/**/*.py"], [".\\tests\\mcp\\test_x.py"])
+    assert not match(["tests/**/*.py"], ["services/tests.py"])
+    assert not match(["*.py"], ["services/api/x.py"])
+    assert not match([], ["any.py"])
+    assert match(["dashboard/src/**/*.{ts,tsx}"], ["dashboard/src/app/App.tsx"])
+    assert not match(["dashboard/src/**/*.{ts,tsx}"], ["dashboard/src/app/App.css"])
+    assert match(["./tests/**"], ["tests/x.py"])
+    assert match(["tests\\**"], ["tests/x.py"])
+    assert match(["odd{name.py"], ["odd{name.py"])
+    assert match(["src/{*.py"], ["src/{x.py"])
+    assert match(["{a,{b,c}}.py"], ["c.py"])
+    assert not match(["{a,{b,c}}.py"], ["d.py"])
+    assert match(["a,b.py"], ["a,b.py"])
+    assert not match(["a,b.py"], ["a.py"])
+    assert match(["a}.py"], ["a}.py"])
+    assert not match(["x.py"], ["x.py\n"])
+
+
+async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_overlap(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    """P03 simulation: « ajouter studio_id aux index de library_resources »
+    with the model and migration files given — `database` shares no term with
+    the objective but its globs cover the files."""
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _library(
+        db_session,
+        principal,
+        RULE,
+        "database",
+        "Reversible migrations, no data loss.",
+        applies_to=["**/alembic/**/*.py", "**/models/**/*.py"],
+    )
+    await _library(
+        db_session, principal, RULE, "offline-sync", "Outbox replay.", applies_to=["**/daemon/**"]
+    )
+    await _library(db_session, principal, RULE, "naming", "Use snake_case everywhere.")
+    files = [
+        "services/api/src/studio_api/db/models/library.py",
+        "services/api/alembic/versions/0099_library_studio_id.py",
+    ]
+    result = await _prepare(
+        auth_ctx, project, "ajouter studio_id aux index de library_resources", files=files
+    )
+    assert [r["stable_key"] for r in result["rules"]] == ["database"]
+    assert result["rules"][0]["why"]["reason"] == "applies_to"
+    without_files = await _prepare(auth_ctx, project, "ajouter studio_id aux index")
+    assert without_files["rules"] == []
+
+
+async def test_path_matched_rule_ranks_before_lexical_ones(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for index in range(3):
+        await _library(db_session, principal, RULE, f"multipart-{index}", "multipart uploads")
+    await _library(
+        db_session, principal, RULE, "storage", "Resume transfers.", applies_to=["**/storage/**"]
+    )
+    result = await _prepare(
+        auth_ctx, project, "multipart uploads", files=["services/api/storage/s3.py"], limit=2
+    )
+    keys = [r["stable_key"] for r in result["rules"]]
+    assert keys[0] == "storage"
+    assert len(keys) == 2

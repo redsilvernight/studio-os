@@ -41111,7 +41111,8 @@
        "lexical",
        "active_roadmap",
        "vault_anchor",
-       "vault_link"
+       "vault_link",
+       "applies_to"
       ],
       "title": "Reason"
      },

@@ -12266,7 +12266,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "requested" | "linked_to_task" | "task_claim" | "path_conflict" | "project_scope" | "lexical" | "active_roadmap" | "vault_anchor" | "vault_link";
+            reason: "requested" | "linked_to_task" | "task_claim" | "path_conflict" | "project_scope" | "lexical" | "active_roadmap" | "vault_anchor" | "vault_link" | "applies_to";
             /**
              * Matched Terms
              * @default []

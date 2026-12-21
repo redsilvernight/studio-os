@@ -200,7 +200,7 @@ async def test_active_roadmap_carries_status_progress_and_position(
     assert section["progress"] == {"done": 0, "total": 4, "skipped": 0, "ratio": 0.0}
     assert section["current_phase_key"] == "P"
     assert section["current_step"]["key"] == "a"
-    assert section["why"] == {"reason": "active_roadmap", "matched_terms": []}
+    assert section["why"] == {"reason": "lexical", "matched_terms": ["plan"]}
     assert payload["returned"]["roadmap"] == 1
     assert "roadmap_overview" not in payload  # the active roadmap is the only one
 
@@ -648,7 +648,8 @@ async def test_other_sources_are_unchanged_by_an_active_roadmap(
     for source in ("project", "task", "related_tasks", "decisions", "rules", "skills"):
         assert after[source] == before[source]
     assert after["active_work"] == before["active_work"]
-    assert after["roadmap"]["current_step"]["key"] == "a"
+    assert "roadmap" not in after  # unrelated to « Git Watcher »: referenced only (P05)
+    assert after["roadmap_overview"]["counts"] == {"active": 1}
 
 
 async def test_read_only_callers_get_the_same_section(
@@ -719,7 +720,7 @@ async def test_the_section_extends_the_shared_roadmap_context_contract(
     project = await _project(db_session)
     await _import(db_session, principal, project, CHAIN)
     principal_ctx = await roadmap_section.select_roadmap(
-        db_session, principal, project.id, None, {}, 5, _Unlimited()
+        db_session, principal, project.id, None, {}, 5, _Unlimited(), ["plan"]
     )
     item = principal_ctx.item
     assert isinstance(item, RoadmapContext)
