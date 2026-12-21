@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.library import (
     LibraryKind,
     LibraryResolution,
-    applies_to_matches,
+    applies_to_match,
     parse_rule_content,
     parse_skill_content,
 )
@@ -174,7 +174,7 @@ _STOPWORDS = frozenset(
         "que qui quoi dont est sont etre avoir fait faire mais donc car "
         "ces cet cette son ses leur leurs mon mes ton tes nos vos notre votre "
         "plus tout tous toute toutes aussi comme lors puis ainsi "
-        "aux du de la le un en et ou ne pas non"
+        "aux du de la le un en et ou ne pas non tres ete deja apres avant"
     ).split()
 )
 
@@ -197,6 +197,11 @@ def tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+def _fold(token: str) -> str:
+    """`token` without its accents (« être » → « etre »)."""
+    return "".join(c for c in unicodedata.normalize("NFKD", token) if not unicodedata.combining(c))
+
+
 def stem(token: str) -> str:
     """Matching form of a token (P03-termes): accents folded, then one plural
     `s` and one final `e` dropped while at least 4 characters remain, so
@@ -205,9 +210,7 @@ def stem(token: str) -> str:
     response shows keep their surface form.
     shortcut: suffix stripping, no dictionary — improve with a real stemmer if
     the harness shows false merges."""
-    folded = "".join(
-        c for c in unicodedata.normalize("NFKD", token) if not unicodedata.combining(c)
-    )
+    folded = _fold(token)
     if len(folded) > 4 and folded.endswith("s") and not folded.endswith("ss"):
         folded = folded[:-1]
     if len(folded) > 4 and folded.endswith("e"):
@@ -221,11 +224,12 @@ def stems(text: str) -> set[str]:
 
 def query_terms(objective: str) -> list[str]:
     """Distinct objective terms in order of first appearance: at least
-    `MIN_TERM_LENGTH` characters, not purely numeric, not a stop word, one per
+    `MIN_TERM_LENGTH` characters, not purely numeric, not a stop word (compared
+    without accents, so « être »/« très » are dropped too), one per
     `stem` (the first variant wins), capped at `MAX_QUERY_TERMS`."""
     seen: dict[str, str] = {}
     for token in tokens(objective):
-        if len(token) < MIN_TERM_LENGTH or token.isdigit() or token in _STOPWORDS:
+        if len(token) < MIN_TERM_LENGTH or token.isdigit() or _fold(token) in _STOPWORDS:
             continue
         seen.setdefault(stem(token), token)
         if len(seen) == MAX_QUERY_TERMS:
@@ -664,19 +668,19 @@ async def _select_decisions(
 _SCOPE_RANK = {"project": 0, "user": 1, "studio": 2}
 
 
-async def _select_library(
+async def _rank_library(
     session: AsyncSession,
     principal: Principal,
     project_id: uuid.UUID,
     kind: LibraryKind,
     terms: list[str],
-    limit: int,
-    budget: _Budget,
-    omitted: dict[str, int],
     applicable: frozenset[tuple[str, int]] = frozenset(),
     paths: Sequence[str] = (),
 ) -> tuple[list[LibraryItem], int, bool]:
-    """Effective definitions of one textual kind for this project.
+    """Effective definitions of one textual kind for this project, ranked but
+    not yet budgeted (`_pick_library` does that): ranking first lets the
+    caller hold back the library reserve only when there is something to
+    spend it on.
 
     Candidate keys come from `library.list_resources` (already visibility
     filtered — another user's private rows never appear), then each key is
@@ -691,7 +695,8 @@ async def _select_library(
 
     A `rule/v2` whose `applies_to` globs match one of `paths` (P03) is kept
     even without lexical overlap, sorts right after the agent's definitions
-    and carries reason `applies_to`."""
+    and carries reason `applies_to`, its first `matched_terms` entry being
+    the glob that matched."""
     keys: set[str] = set()
     capped = False
     for scope, scope_project in (("project", project_id), ("studio", None), ("user", None)):
@@ -706,7 +711,7 @@ async def _select_library(
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)
 
-    found: list[tuple[str, LibraryResolution, str, str, str, bool]] = []
+    found: list[tuple[str, LibraryResolution, str, str, str, str | None]] = []
     for key in sorted(keys):
         try:
             resolved = await library_service.resolve_definition(
@@ -726,7 +731,7 @@ async def _select_library(
             content = parse(version_row.content)
         except ValueError:
             continue
-        on_path = applies_to_matches(getattr(content, "applies_to", ()), paths)
+        on_path = applies_to_match(getattr(content, "applies_to", ()), paths)
         found.append(
             (
                 key,
@@ -749,6 +754,8 @@ async def _select_library(
         if value == 0 and scope_value != "project" and not applies and not on_path:
             continue
         reason: Reason = "applies_to" if on_path else "lexical" if value > 0 else "project_scope"
+        if on_path:
+            matched = [on_path, *matched]
         item = LibraryItem(
             kind=kind.value,  # type: ignore[arg-type]
             stable_key=key,
@@ -771,9 +778,18 @@ async def _select_library(
             )
         )
     ranked.sort(key=lambda entry: entry[:5])
+    return [item for *_, item in ranked], len(found), capped
 
+
+def _pick_library(
+    kind: LibraryKind,
+    ranked: list[LibraryItem],
+    limit: int,
+    budget: _Budget,
+    omitted: dict[str, int],
+) -> list[LibraryItem]:
     picked: list[LibraryItem] = []
-    for *_, item in ranked:
+    for item in ranked:
         if len(picked) == limit:
             break
         taken = budget.take(item.text)
@@ -783,7 +799,7 @@ async def _select_library(
             continue
         item.text, item.truncated = taken
         picked.append(item)
-    return picked, len(found), capped
+    return picked
 
 
 def _claim_item(claim: ResourceClaimModel, principal: Principal, why: Why) -> ClaimItem:
@@ -1169,11 +1185,22 @@ async def prepare_project_context(
         description=described[0] or None,
         truncated=described[1],
     )
-    # Rules/skills are selected last, so every earlier section could drain them
-    # (P03-budget): their share is held back here and released just before them.
-    # Description cap (400) plus this reserve (250) on the smallest budget (1000)
-    # still leaves the requested task at least MIN_TEXT_CHARS.
-    library_reserve = min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+    # Rules/skills are picked last, so every earlier section could drain them
+    # (P03-budget): their share is held back here and released just before them —
+    # but only when there is a candidate to spend it on, otherwise tasks and
+    # decisions keep it. Description cap (400) plus this reserve (250) on the
+    # smallest budget (1000) still leaves the requested task at least MIN_TEXT_CHARS.
+    rule_ranked, rules_total, rules_capped = await _rank_library(
+        session, principal, project_id, LibraryKind.RULE, terms, applicable, paths
+    )
+    skill_ranked, skills_total, skills_capped = await _rank_library(
+        session, principal, project_id, LibraryKind.SKILL, terms, applicable
+    )
+    library_reserve = (
+        min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+        if rule_ranked or skill_ranked
+        else 0
+    )
     budget.remaining -= library_reserve
 
     task, related, related_total = await _select_tasks(
@@ -1239,32 +1266,15 @@ async def prepare_project_context(
     # whatever rules leave over flows on to skills. Below 1600 chars half the
     # reserve cannot hold one rule (MIN_TEXT_CHARS): rules get that floor first.
     rules_share = max(library_reserve - library_reserve // 2, min(MIN_TEXT_CHARS, library_reserve))
+    if not skill_ranked:
+        rules_share = library_reserve
+    elif not rule_ranked:
+        rules_share = 0
     skills_reserve = library_reserve - rules_share
     budget.remaining += rules_share
-    rules, rules_total, rules_capped = await _select_library(
-        session,
-        principal,
-        project_id,
-        LibraryKind.RULE,
-        terms,
-        limit,
-        budget,
-        omitted,
-        applicable,
-        paths,
-    )
+    rules = _pick_library(LibraryKind.RULE, rule_ranked, limit, budget, omitted)
     budget.remaining += skills_reserve
-    skills, skills_total, skills_capped = await _select_library(
-        session,
-        principal,
-        project_id,
-        LibraryKind.SKILL,
-        terms,
-        limit,
-        budget,
-        omitted,
-        applicable,
-    )
+    skills = _pick_library(LibraryKind.SKILL, skill_ranked, limit, budget, omitted)
 
     returned = {
         "task": 1 if task else 0,

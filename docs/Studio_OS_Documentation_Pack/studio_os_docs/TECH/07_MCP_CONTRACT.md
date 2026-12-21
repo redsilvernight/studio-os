@@ -709,6 +709,10 @@ dans un segment, `**` à travers les segments) est retenue sans recouvrement
 lexical, raison `applies_to`, et trie juste après les définitions de
 l'agent (`agent_applies`), avant les rules lexicales ; résolution
 User > Project > Studio inchangée. Une rule sans `applies_to` reste globale.
+Additif : le glob qui a correspondu est le premier `matched_terms` ; un chemin
+absolu de `files` est essayé par ses suites de segments finales. La réserve
+de budget rules/skills (25 %) n'est retenue que s'il existe au moins un
+candidat rule ou skill.
 
 Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,

@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
-from studio_contracts.library import applies_to_matches
+from studio_contracts.library import applies_to_match, applies_to_matches
 
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_prepare_context import (
@@ -36,6 +36,11 @@ def test_term_variants_meet_through_stem() -> None:
     assert context_service.score(["roadmaps"], "Roadmap review", "")[0] == 3
     assert context_service.score(["tâches"], "", "une tache")[1] == ["tâches"]
     assert context_service.query_terms("roadmap roadmaps Roadmap") == ["roadmap"]
+
+
+def test_accented_stop_words_are_dropped() -> None:
+    assert context_service.query_terms("être très déjà été rapide après") == ["rapide"]
+    assert context_service.query_terms("Être Très lent") == ["lent"]
 
 
 def test_majority_term_is_dropped_minority_term_kept() -> None:
@@ -127,6 +132,17 @@ def test_applies_to_globs_match_repo_relative_paths() -> None:
     assert not match(["x.py"], ["x.py\n"])
 
 
+def test_absolute_paths_match_through_their_trailing_segments() -> None:
+    match = applies_to_matches
+    assert match(["**/alembic/**/*.py"], ["/home/me/repo/services/api/alembic/versions/0068_x.py"])
+    assert match(["tests/**/*.py"], ["C:\\Users\\me\\repo\\tests\\mcp\\test_x.py"])
+    assert match(["services/api/**"], ["c:/repo/services/api/main.py"])
+    assert not match(["tests/**/*.py"], ["/home/me/repo/services/tests.py"])
+    assert not match(["**/daemon/**"], ["/home/me/repo/services/api/main.py"])
+    assert applies_to_match(["**/*.md", "**/alembic/**"], ["/r/alembic/v.py"]) == "**/alembic/**"
+    assert applies_to_match(["**/*.md"], ["/r/alembic/v.py"]) is None
+
+
 async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_overlap(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:
@@ -156,6 +172,7 @@ async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_o
     )
     assert [r["stable_key"] for r in result["rules"]] == ["database"]
     assert result["rules"][0]["why"]["reason"] == "applies_to"
+    assert result["rules"][0]["why"]["matched_terms"][0] == "**/alembic/**/*.py"
     without_files = await _prepare(auth_ctx, project, "ajouter studio_id aux index")
     assert without_files["rules"] == []
 
