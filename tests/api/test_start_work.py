@@ -95,6 +95,69 @@ async def test_default_objective_comes_from_the_task_description(
     assert "zanzibar" in terms
 
 
+async def test_without_files_notes_anchored_to_the_task_paths_are_found(
+    client: AsyncClient,
+    auth_headers: Headers,
+    agent: AgentModel,
+    project: ProjectModel,
+) -> None:
+    created = await client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={
+            "project_id": str(project.id),
+            "title": "work task",
+            "description": "Source: src/from_source.py",
+        },
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+    work = await client.post(
+        "/api/v1/ai-work",
+        headers=auth_headers,
+        json={
+            "project_id": str(project.id),
+            "task_id": task_id,
+            "agent_id": str(agent.id),
+            "summary": "earlier work",
+        },
+    )
+    assert work.status_code == 201, work.text
+    updated = await client.patch(
+        f"/api/v1/ai-work/{work.json()['id']}",
+        headers=auth_headers,
+        json={"changed_files": ["src/from_ai_work.py", "src/from_source.py"]},
+    )
+    assert updated.status_code == 200, updated.text
+    slugs = {"on-source": "src/from_source.py", "on-ai-work": "src/from_ai_work.py"}
+    for slug, path in slugs.items():
+        note = await client.post(
+            "/api/v1/vault/notes",
+            headers=auth_headers,
+            json={
+                "scope": "project",
+                "project_id": str(project.id),
+                "slug": slug,
+                "title": "zebra",
+                "body": "zebra",
+                "status": "proposed",
+                "anchors": [f"path:{path}"],
+            },
+        )
+        assert note.status_code == 201, note.text
+
+    body = _body(project, agent, task_id=task_id)
+    response = await client.post(START, headers=auth_headers, json=body)
+    assert response.status_code == 200, response.text
+    notes = response.json()["prepared_context"]["notes"]
+    assert {note["slug"] for note in notes} == set(slugs)
+
+    # An explicit `files`, even empty, is the caller's: nothing is deduced.
+    explicit = await client.post(START, headers=auth_headers, json={**body, "files": []})
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["prepared_context"].get("notes", []) == []
+
+
 async def test_replay_resumes_and_never_starts_a_second_session(
     client: AsyncClient,
     auth_headers: Headers,

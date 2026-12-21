@@ -9796,7 +9796,9 @@ export interface components {
          *     it, context + candidates only, never a claim nor a session (AIB-G).
          *     `objective` defaults server-side (task title, description and source
          *     references / `vue projet`) when omitted. `files` follows the `prepare_context`
-         *     bounds (at most 20 cleaned paths); `limit`/`max_chars` are passed
+         *     bounds (at most 20 cleaned paths);
+         *     with a task and no `files`, they are deduced from its source references
+         *     and its latest AI work; `limit`/`max_chars` are passed
          *     through to `prepare_context` unchanged.
          */
         StartWorkRequest: {
