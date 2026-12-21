@@ -75,9 +75,15 @@ async def test_default_objective_comes_from_the_task_description(
     agent: AgentModel,
     project: ProjectModel,
 ) -> None:
-    # The reference sits past the objective bound: it must survive the cut.
-    description = "Corriger la pagination du catalogue.\n" + "x " * 600
-    description += "\nSource: src/zanzibar/page.py"
+    # More distinct words than the term caps, then the reference last.
+    description = (
+        "Corriger la pagination du catalogue quand un filtre vendeur reste actif "
+        "après navigation retour depuis une fiche produit archivée, afficher le "
+        "compteur exact, conserver le tri choisi, restaurer la position de "
+        "défilement, journaliser chaque requête lente, prévenir doublons, couvrir "
+        "mobile, tablette, clavier, lecteur écran, traductions manquantes."
+    )
+    description += "\nSource: `services/api/zanzibar_page.py`"
     created = await client.post(
         "/api/v1/tasks",
         headers=auth_headers,
@@ -92,7 +98,9 @@ async def test_default_objective_comes_from_the_task_description(
     terms = response.json()["prepared_context"]["query_terms"]
     assert {"pagination", "catalogue"} <= set(terms)
     assert "reprendre" not in terms
-    assert "zanzibar" in terms
+    # The vault search only reads the first 16 terms.
+    assert "zanzibar" in terms[:16]
+    assert "services" not in terms[:16]
 
 
 async def test_without_files_notes_anchored_to_the_task_paths_are_found(
@@ -107,7 +115,7 @@ async def test_without_files_notes_anchored_to_the_task_paths_are_found(
         json={
             "project_id": str(project.id),
             "title": "work task",
-            "description": "Source: src/from_source.py",
+            "description": "Source: `src/from_source.py`",
         },
     )
     assert created.status_code == 201, created.text

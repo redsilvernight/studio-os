@@ -62,6 +62,10 @@ Demarrer/reprendre en un appel : claim idempotent + reprise ou creation de
 session + contexte borne (avec `task_id`) ; contexte + `candidates` sans
 claim (sans `task_id`, AIB-G). Meme contrat que `POST /start-work`
 (`TECH/02_API_CONTRACT.md` § Start work), `idempotency_key` optionnel.
+Avec `task_id` : sans `objective`, l'objectif vient du titre, des noms de
+fichier des `source_references` et de la description ; `files` absent est
+deduit des `source_references` et du dernier `ai_work` de la tache,
+`files=[]` desactive cette deduction.
 Version API 4 (DEC-0240 proposee) : un autre agent sur la meme machine
 recoit `already_claimed` comme une autre machine ; liberer explicitement le
 claim avant transfert. Les demarrages simultanes du meme couple reprennent

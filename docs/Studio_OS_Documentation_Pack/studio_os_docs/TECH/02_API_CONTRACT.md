@@ -601,6 +601,13 @@ public de bootstrap, pas de secret d'environnement dedie.
   (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni
   session sur ce chemin (`prepare_context` ne gagne aucun effet de bord,
   DEC-0080).
+  Sans `objective` et avec `task_id`, l'objectif est le titre de la tache,
+  puis les noms de fichier (sans dossier ni extension, 5 au plus) de ses
+  `source_references`, puis sa description, borne a 1000 caracteres.
+  Avec `task_id` et `files` absent (ou `null`), `files` est deduit pour le
+  contexte et le `sync` : `source_references` de la tache puis `changed_files`
+  de son dernier `ai_work` qui en a, dedoublonnes, 20 chemins au plus.
+  `files: []` desactive cette deduction.
   `agent_id` doit appartenir a la machine appelante (`409 actor_not_owned`,
   meme regle que `POST /ai-work`). Autorisation avant le court-circuit
   d'idempotence (meme ordre que DEC-0036) : `readonly` -> `403 forbidden`.
