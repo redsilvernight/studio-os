@@ -31,6 +31,7 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
 from typing import Literal
@@ -38,13 +39,20 @@ from typing import Literal
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.library import LibraryKind, parse_rule_content, parse_skill_content
+from studio_contracts.library import (
+    LibraryKind,
+    LibraryResolution,
+    applies_to_matches,
+    parse_rule_content,
+    parse_skill_content,
+)
 from studio_contracts.project_context import (
     AIWORK_BUDGET_SHARE,
     AIWORK_LIST_CAP,
     DEFAULT_LIMIT,
     DEFAULT_MAX_CHARS,
     ITEM_TEXT_CAP,
+    LIBRARY_BUDGET_SHARE,
     LIBRARY_SCAN_CAP,
     MAX_FILES,
     MAX_KNOWN_IDS,
@@ -113,6 +121,7 @@ __all__ = [
     "DEFAULT_LIMIT",
     "DEFAULT_MAX_CHARS",
     "ITEM_TEXT_CAP",
+    "LIBRARY_BUDGET_SHARE",
     "LIBRARY_SCAN_CAP",
     "MAX_FILES",
     "MAX_KNOWN_IDS",
@@ -188,48 +197,74 @@ def tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+def stem(token: str) -> str:
+    """Matching form of a token (P03-termes): accents folded, then one plural
+    `s` and one final `e` dropped while at least 4 characters remain, so
+    « roadmaps »/« roadmap », « décisions »/« decision » and « contexte »/
+    « context » meet. Applied to both sides of every comparison; the terms a
+    response shows keep their surface form.
+    shortcut: suffix stripping, no dictionary — improve with a real stemmer if
+    the harness shows false merges."""
+    folded = "".join(
+        c for c in unicodedata.normalize("NFKD", token) if not unicodedata.combining(c)
+    )
+    if len(folded) > 4 and folded.endswith("s") and not folded.endswith("ss"):
+        folded = folded[:-1]
+    if len(folded) > 4 and folded.endswith("e"):
+        folded = folded[:-1]
+    return folded
+
+
+def stems(text: str) -> set[str]:
+    return {stem(token) for token in tokens(text)}
+
+
 def query_terms(objective: str) -> list[str]:
     """Distinct objective terms in order of first appearance: at least
-    `MIN_TERM_LENGTH` characters, not purely numeric, not a stop word,
-    capped at `MAX_QUERY_TERMS`."""
-    seen: dict[str, None] = {}
+    `MIN_TERM_LENGTH` characters, not purely numeric, not a stop word, one per
+    `stem` (the first variant wins), capped at `MAX_QUERY_TERMS`."""
+    seen: dict[str, str] = {}
     for token in tokens(objective):
         if len(token) < MIN_TERM_LENGTH or token.isdigit() or token in _STOPWORDS:
             continue
-        seen.setdefault(token, None)
+        seen.setdefault(stem(token), token)
         if len(seen) == MAX_QUERY_TERMS:
             break
-    return list(seen)
+    return list(seen.values())
 
 
 def score(terms: list[str], title: str, body: str = "") -> tuple[int, list[str]]:
-    """A term found in the title is worth 3, in the body 1 (never both).
-    Returns `(score, matched terms in query order)`."""
-    title_tokens = set(tokens(title))
-    body_tokens = set(tokens(body))
+    """A term found in the title is worth 3, in the body 1 (never both),
+    compared by `stem`. Returns `(score, matched terms in query order)`."""
+    title_stems = stems(title)
+    body_stems = stems(body)
     total = 0
     matched: list[str] = []
     for term in terms:
-        if term in title_tokens:
+        key = stem(term)
+        if key in title_stems:
             total += 3
             matched.append(term)
-        elif term in body_tokens:
+        elif key in body_stems:
             total += 1
             matched.append(term)
     return total, matched
 
 
 def focused_terms(terms: list[str], documents: Sequence[str]) -> list[str]:
+    """Drop the terms found in a strict majority of `documents` — generic for
+    that corpus (« studio », « library ») — as long as one term is
+    discriminating (in at most a fifth of them). Five documents at least."""
     if len(documents) < 5:
         return terms
     counts = {term: 0 for term in terms}
     for document in documents:
-        present = set(tokens(document))
+        present = stems(document)
         for term in terms:
-            counts[term] += term in present
+            counts[term] += stem(term) in present
     if not any(0 < count <= len(documents) * 0.2 for count in counts.values()):
         return terms
-    return [term for term in terms if counts[term] < len(documents) * 0.6]
+    return [term for term in terms if counts[term] * 2 <= len(documents)]
 
 
 def source_references(description: str | None) -> list[str]:
@@ -413,6 +448,8 @@ async def _select_tasks(
     ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
 
     related: list[TaskItem] = []
+    # 20 % of the budget left once the library reserve is held (P03-budget):
+    # computing it on max_chars would starve the linked handoff selected next.
     related_budget = (
         budget.slice(int((budget.remaining + budget.used) * 0.2)) if task_id is not None else budget
     )
@@ -498,7 +535,7 @@ def _decision_term_weights(rows: list[DecisionModel]) -> dict[str, float]:
     Deterministic and computed from the rows already in hand — no extra query."""
     occurrences: dict[str, int] = {}
     for row in rows:
-        for token in set(tokens(row.title)) | set(tokens(row.body)):
+        for token in stems(row.title) | stems(row.body):
             occurrences[token] = occurrences.get(token, 0) + 1
     return {
         token: math.log((len(rows) + 1) / (count + 0.5)) for token, count in occurrences.items()
@@ -511,14 +548,15 @@ def _decision_score(
     """Weighted lexical score of one decision: a term found in the title is worth
     `DECISION_TITLE_WEIGHT` times its weight, in the body one (never both).
     Returns `(score, matched terms in query order, matched terms in the title)`."""
-    title_tokens = set(tokens(title))
-    body_tokens = set(tokens(body))
+    title_tokens = stems(title)
+    body_tokens = stems(body)
     total = 0.0
     matched: list[str] = []
     in_title = 0
     for term in terms:
-        weight = weights.get(term, 0.0)
-        if term in title_tokens:
+        key = stem(term)
+        weight = weights.get(key, 0.0)
+        if key in title_tokens:
             total += weight * DECISION_TITLE_WEIGHT
             matched.append(term)
             in_title += 1
@@ -636,6 +674,7 @@ async def _select_library(
     budget: _Budget,
     omitted: dict[str, int],
     applicable: frozenset[tuple[str, int]] = frozenset(),
+    paths: Sequence[str] = (),
 ) -> tuple[list[LibraryItem], int, bool]:
     """Effective definitions of one textual kind for this project.
 
@@ -648,7 +687,11 @@ async def _select_library(
     `applicable` holds `(stable_key, version)` pairs from a resolved agent
     definition (P3.3): they are kept even without lexical overlap and sort
     first, flagged `agent_applies` — but they still compete for `limit` and
-    budget. Resolution says what applies; disclosure decides what ships."""
+    budget. Resolution says what applies; disclosure decides what ships.
+
+    A `rule/v2` whose `applies_to` globs match one of `paths` (P03) is kept
+    even without lexical overlap, sorts right after the agent's definitions
+    and carries reason `applies_to`."""
     keys: set[str] = set()
     capped = False
     for scope, scope_project in (("project", project_id), ("studio", None), ("user", None)):
@@ -663,8 +706,7 @@ async def _select_library(
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)
 
-    ranked: list[tuple[int, int, int, str, LibraryItem]] = []
-    total = 0
+    found: list[tuple[str, LibraryResolution, str, str, str, bool]] = []
     for key in sorted(keys):
         try:
             resolved = await library_service.resolve_definition(
@@ -681,22 +723,36 @@ async def _select_library(
             continue
         parse = parse_rule_content if kind is LibraryKind.RULE else parse_skill_content
         try:
-            text = parse(version_row.content).text
+            content = parse(version_row.content)
         except ValueError:
             continue
-        total += 1
-        value, matched = score(
-            terms, f"{key} {version_row.title}", f"{version_row.description or ''} {text}"
+        on_path = applies_to_matches(getattr(content, "applies_to", ()), paths)
+        found.append(
+            (
+                key,
+                resolved,
+                version_row.title,
+                f"{version_row.description or ''} {content.text}",
+                content.text,
+                on_path,
+            )
         )
+
+    # A term most definitions of this kind carry (« studio », « library ») says
+    # nothing about any one of them (P03-termes).
+    terms = focused_terms(terms, [f"{key} {title} {body}" for key, _, title, body, *_ in found])
+    ranked: list[tuple[int, int, int, int, str, LibraryItem]] = []
+    for key, resolved, title, body, text, on_path in found:
+        value, matched = score(terms, f"{key} {title}", body)
         scope_value = resolved.scope.value
         applies = (key, resolved.version) in applicable
-        if value == 0 and scope_value != "project" and not applies:
+        if value == 0 and scope_value != "project" and not applies and not on_path:
             continue
-        reason: Reason = "lexical" if value > 0 else "project_scope"
+        reason: Reason = "applies_to" if on_path else "lexical" if value > 0 else "project_scope"
         item = LibraryItem(
             kind=kind.value,  # type: ignore[arg-type]
             stable_key=key,
-            title=version_row.title,
+            title=title,
             scope=scope_value,
             version=resolved.version,
             version_origin=resolved.version_origin.value,
@@ -704,8 +760,17 @@ async def _select_library(
             why=_why(reason, matched),
             agent_applies=applies,
         )
-        ranked.append((0 if applies else 1, -value, _SCOPE_RANK.get(scope_value, 9), key, item))
-    ranked.sort(key=lambda entry: entry[:4])
+        ranked.append(
+            (
+                0 if applies else 1,
+                0 if on_path else 1,
+                -value,
+                _SCOPE_RANK.get(scope_value, 9),
+                key,
+                item,
+            )
+        )
+    ranked.sort(key=lambda entry: entry[:5])
 
     picked: list[LibraryItem] = []
     for *_, item in ranked:
@@ -718,7 +783,7 @@ async def _select_library(
             continue
         item.text, item.truncated = taken
         picked.append(item)
-    return picked, total, capped
+    return picked, len(found), capped
 
 
 def _claim_item(claim: ResourceClaimModel, principal: Principal, why: Why) -> ClaimItem:
@@ -1094,8 +1159,7 @@ async def prepare_project_context(
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
-    # Cap (400) plus the smallest budget (1000) always leaves the requested
-    # task at least MIN_TEXT_CHARS, so the anchor of the request is never refused.
+    # The anchor of the request is never refused (see the library reserve below).
     described = budget.take(project.description or "", PROJECT_DESCRIPTION_CAP)
     assert described is not None
     project_ref = ProjectRef(
@@ -1105,6 +1169,12 @@ async def prepare_project_context(
         description=described[0] or None,
         truncated=described[1],
     )
+    # Rules/skills are selected last, so every earlier section could drain them
+    # (P03-budget): their share is held back here and released just before them.
+    # Description cap (400) plus this reserve (250) on the smallest budget (1000)
+    # still leaves the requested task at least MIN_TEXT_CHARS.
+    library_reserve = min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+    budget.remaining -= library_reserve
 
     task, related, related_total = await _select_tasks(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
@@ -1146,6 +1216,7 @@ async def prepare_project_context(
         known_tasks,
         limit,
         budget.slice(int(max_chars * ROADMAP_BUDGET_SHARE)),
+        terms,
     )
     for name, count in roadmap.omitted.items():
         omitted[name] = omitted.get(name, 0) + count
@@ -1164,6 +1235,12 @@ async def prepare_project_context(
         omitted,
         known_ids,
     )
+    # Half the reserve stays held while rules run, so skills always get theirs;
+    # whatever rules leave over flows on to skills. Below 1600 chars half the
+    # reserve cannot hold one rule (MIN_TEXT_CHARS): rules get that floor first.
+    rules_share = max(library_reserve - library_reserve // 2, min(MIN_TEXT_CHARS, library_reserve))
+    skills_reserve = library_reserve - rules_share
+    budget.remaining += rules_share
     rules, rules_total, rules_capped = await _select_library(
         session,
         principal,
@@ -1174,7 +1251,9 @@ async def prepare_project_context(
         budget,
         omitted,
         applicable,
+        paths,
     )
+    budget.remaining += skills_reserve
     skills, skills_total, skills_capped = await _select_library(
         session,
         principal,
