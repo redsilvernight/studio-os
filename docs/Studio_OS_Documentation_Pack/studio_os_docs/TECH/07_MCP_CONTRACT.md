@@ -709,6 +709,10 @@ dans un segment, `**` à travers les segments) est retenue sans recouvrement
 lexical, raison `applies_to`, et trie juste après les définitions de
 l'agent (`agent_applies`), avant les rules lexicales ; résolution
 User > Project > Studio inchangée. Une rule sans `applies_to` reste globale.
+Additif : le glob qui a correspondu est le premier `matched_terms` ; un chemin
+absolu de `files` est essayé par ses suites de segments finales (préférer un
+chemin relatif au dépôt : un glob ancré à la racine peut sinon correspondre à
+un dossier imbriqué ou parent).
 
 Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
@@ -718,9 +722,11 @@ Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
 skills (moitié chacune ; sous 1600, au moins 200 pour les rules, les skills
 n'ayant alors plus de garantie propre ; le reliquat
 des rules passe aux skills), retenus avant les autres sections puis libérés
-juste avant elles. Sans rule ni skill candidate, cette part reste inutilisée.
+juste avant elles. Sans skill candidate, les rules reçoivent toute la réserve ;
+sans rule ni skill candidate, rien n'est réservé et les autres sections
+disposent de tout le budget.
 Contexte ciblé : les descriptions des tâches voisines utilisent au plus
-20 % du budget hors réserve rules/skills (soit 15 % de `max_chars`)
+20 % du budget hors réserve rules/skills (soit 15 % de `max_chars` quand la réserve est retenue)
 lorsqu'une tâche est demandée. Le handoff lié est sélectionné
 avant l'aperçu de roadmap, sous sa tranche existante. Les DEC acceptées
 pertinentes précèdent les propositions lexicales ; les liens directs restent
