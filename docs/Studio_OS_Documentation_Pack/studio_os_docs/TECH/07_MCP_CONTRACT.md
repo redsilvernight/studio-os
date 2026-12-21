@@ -702,15 +702,26 @@ Sortie `PreparedContext | McpError` (enveloppée sous `result`) :
 DEC-0088, section ci-dessous) — `roadmap`, `roadmap_overview`, `unavailable`
 (`limits.roadmap_scan_capped` n'apparaît que si vrai). Chaque élément porte
 `why` (`requested`, `linked_to_task`, `task_claim`, `path_conflict`,
-`project_scope`, `lexical`, `active_roadmap`, `vault_anchor` ou `vault_link`
-+ `matched_terms`).
+`project_scope`, `lexical`, `active_roadmap`, `vault_anchor`, `vault_link` ou
+`applies_to` + `matched_terms`). Additif (P03-library-priorite) : une rule
+`rule/v2` dont un glob `applies_to` couvre un chemin de `files` (`*` et `?`
+dans un segment, `**` à travers les segments) est retenue sans recouvrement
+lexical, raison `applies_to`, et trie juste après les définitions de
+l'agent (`agent_applies`), avant les rules lexicales ; résolution
+User > Project > Studio inchangée. Une rule sans `applies_to` reste globale.
 
 Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
 `omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
 `additional_available`. Le budget compte des caractères, pas des tokens.
+Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
+skills (moitié chacune ; sous 1600, au moins 200 pour les rules, les skills
+n'ayant alors plus de garantie propre ; le reliquat
+des rules passe aux skills), retenus avant les autres sections puis libérés
+juste avant elles. Sans rule ni skill candidate, cette part reste inutilisée.
 Contexte ciblé : les descriptions des tâches voisines utilisent au plus
-20 % du budget lorsqu'une tâche est demandée. Le handoff lié est sélectionné
+20 % du budget hors réserve rules/skills (soit 15 % de `max_chars`)
+lorsqu'une tâche est demandée. Le handoff lié est sélectionné
 avant l'aperçu de roadmap, sous sa tranche existante. Les DEC acceptées
 pertinentes précèdent les propositions lexicales ; les liens directs restent
 prioritaires. Sur un corpus d'au moins cinq éléments, un terme présent dans
@@ -758,11 +769,13 @@ Bloc B).
 
 Section Roadmap (P6, DEC-0088) — champs additifs, **absents** (jamais `null`)
 sans objet, donc un projet sans roadmap répond comme avant :
-- Plusieurs roadmaps `active` : au plus 3 tranches détaillées. `roadmap` porte
-  la principale (celle qui contient l'étape de la tâche demandée, sinon la plus
-  récemment créée ; DEC-0453), `other_active_roadmaps` (≤ 2, absent sinon) les suivantes ;
-  le reste n'apparaît que dans `roadmap_overview.others`, actives en tête.
-- Attribution (T5) : sont détaillées la roadmap de la tâche demandée, puis les actives
+- Pertinence (P05) : seules les roadmaps `active` pertinentes sont détaillées, au plus 3 :
+  celle qui contient une étape de la tâche demandée (`why` `linked_to_task`), puis celles
+  dont le titre ou l'objectif partage un terme avec l'objectif (`why` `lexical`, meilleur
+  score d'abord, `matched_terms`). `roadmap` porte la première, `other_active_roadmaps`
+  (≤ 2, absent sinon) les suivantes ; une active sans rapport n'apparaît que dans
+  `roadmap_overview.others`, actives en tête. Aucune pertinente : `roadmap` absent.
+- Attribution (T5) : candidates à la pertinence lexicale, les actives
   attribuées à l'utilisateur du principal (pour un agent : l'utilisateur du compte), à
   défaut les actives non attribuées. Celles attribuées à d'autres ne sont que
   référencées. Sans aucune attribution, comportement inchangé. Si toutes les actives sont
@@ -773,7 +786,7 @@ sans objet, donc un projet sans roadmap répond comme avant :
 - `roadmap` : présent seulement avec une roadmap `active`. C'est un
   sur-ensemble de `RoadmapContext` (`studio.roadmap/v1`, P1 ; ne pas le
   valider en `extra="forbid"` contre le contrat de base) étendu de `status`, `objective`,
-  `truncated`, `why` (`active_roadmap`) et `task_step` (étape de la tâche
+  `truncated`, `why` (`linked_to_task` ou `lexical`) et `task_step` (étape de la tâche
   demandée si ce n'est pas l'étape courante) ; `current_step` ajoute
   `objective`, `criteria_total`/`criteria_checked`, les critères restant à
   satisfaire et `linked_tasks` (référence `in_context` si la Task est déjà

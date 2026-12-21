@@ -70,6 +70,9 @@ TASK_LINKS_BUDGET_SHARE = 0.10
 # Vault notes (P07, DEC-0187 D6): own budget ceiling, summaries only, never bodies.
 NOTES_BUDGET_SHARE = 0.20
 NOTE_SUMMARY_CAP = 600
+# Rules/skills (P03-budget): reserved, not a ceiling. Held back from every
+# earlier section and released for rules then skills, split in half.
+LIBRARY_BUDGET_SHARE = 0.25
 
 Reason = Literal[
     "requested",
@@ -81,6 +84,7 @@ Reason = Literal[
     "active_roadmap",
     "vault_anchor",
     "vault_link",
+    "applies_to",
 ]
 
 TaskLocation = Literal["task", "related_tasks"]

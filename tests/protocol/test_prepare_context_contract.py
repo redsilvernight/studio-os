@@ -25,6 +25,7 @@ def test_canonical_module_defines_budget_constants():
     assert ctx.MIN_TEXT_CHARS == 200
     assert ctx.ROADMAP_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_BUDGET_SHARE == 0.15
+    assert ctx.LIBRARY_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_LIST_CAP == 10
     assert ctx.DEFAULT_LIMIT == 5 and ctx.MAX_LIMIT == 20
 
@@ -68,6 +69,8 @@ def test_why_reasons_unchanged():
         # P07 (DEC-0187 D6), additive: vault notes.
         "vault_anchor",
         "vault_link",
+        # P03-library-priorite, additive: rule/v2 `applies_to` matched `files`.
+        "applies_to",
     }
 
 
