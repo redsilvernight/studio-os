@@ -290,6 +290,18 @@ def source_references(description: str | None) -> list[str]:
     return references
 
 
+def _task_objective(title: str, description: str | None) -> str:
+    """Title then description, cut to the objective bound; the source
+    references the cut would drop are kept at the end."""
+    text = f"{title}\n{description or ''}"
+    cut = text[:OBJECTIVE_MAX_CHARS]
+    lost = [ref for ref in source_references(description) if ref not in cut]
+    if lost:
+        tail = ("\n" + "\n".join(lost))[: OBJECTIVE_MAX_CHARS // 2]
+        cut = text[: OBJECTIVE_MAX_CHARS - len(tail)] + tail
+    return cut.strip()
+
+
 def _content_hash(value: object) -> str:
     encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -1160,9 +1172,7 @@ async def prepare_project_context(
         objective_task = await tasks_service.get_task(session, task_id)
         if objective_task is None or objective_task.project_id != project_id:
             raise _not_found(f"task {task_id} not found in project {project_id}")
-        objective = f"{objective_task.title}\n{objective_task.description or ''}"[
-            :OBJECTIVE_MAX_CHARS
-        ].strip()
+        objective = _task_objective(objective_task.title, objective_task.description)
     else:
         objective = objective.strip()
     if not objective or len(objective) > OBJECTIVE_MAX_CHARS:

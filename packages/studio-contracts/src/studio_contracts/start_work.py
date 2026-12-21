@@ -38,8 +38,8 @@ class StartWorkRequest(IdempotentCreate):
     the mode: with it, claim (idempotent for the same machine) + resume or
     create the agent's open session on the task + scoped context; without
     it, context + candidates only, never a claim nor a session (AIB-G).
-    `objective` defaults server-side (`reprendre la tâche <titre>` /
-    `vue projet`) when omitted. `files` follows the `prepare_context`
+    `objective` defaults server-side (task title, description and source
+    references / `vue projet`) when omitted. `files` follows the `prepare_context`
     bounds (at most 20 cleaned paths); `limit`/`max_chars` are passed
     through to `prepare_context` unchanged."""
 

@@ -69,6 +69,32 @@ async def test_with_task_claims_starts_and_returns_context(
     assert [row["id"] for row in sessions.json()] == [body["session"]["id"]]
 
 
+async def test_default_objective_comes_from_the_task_description(
+    client: AsyncClient,
+    auth_headers: Headers,
+    agent: AgentModel,
+    project: ProjectModel,
+) -> None:
+    # The reference sits past the objective bound: it must survive the cut.
+    description = "Corriger la pagination du catalogue.\n" + "x " * 600
+    description += "\nSource: src/zanzibar/page.py"
+    created = await client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={"project_id": str(project.id), "title": "work task", "description": description},
+    )
+    assert created.status_code == 201, created.text
+
+    response = await client.post(
+        START, headers=auth_headers, json=_body(project, agent, task_id=created.json()["id"])
+    )
+    assert response.status_code == 200, response.text
+    terms = response.json()["prepared_context"]["query_terms"]
+    assert {"pagination", "catalogue"} <= set(terms)
+    assert "reprendre" not in terms
+    assert "zanzibar" in terms
+
+
 async def test_replay_resumes_and_never_starts_a_second_session(
     client: AsyncClient,
     auth_headers: Headers,

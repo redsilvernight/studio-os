@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.project_context import OBJECTIVE_MAX_CHARS
 from studio_contracts.sessions import WorkSession, WorkSessionCreate
 from studio_contracts.start_work import (
     StartWorkCandidate,
@@ -65,13 +64,6 @@ async def authorize_start_work(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
 
 
-def _default_objective(request: StartWorkRequest, task_title: str | None) -> str:
-    if request.objective is not None:
-        return request.objective
-    base = f"reprendre la tache {task_title}" if task_title is not None else "vue projet"
-    return base[:OBJECTIVE_MAX_CHARS]
-
-
 def _session_contract(work_session: WorkSessionModel, settings: Settings) -> WorkSession:
     """Session reads carry derived presence (C1): `status` and `expires_at`
     computed at read time, exactly like the sessions router."""
@@ -111,7 +103,8 @@ async def start_work(
             session,
             principal,
             request.project_id,
-            _default_objective(request, claimed.title),
+            # None: the context builds it from the task itself.
+            request.objective,
             task_id=claimed.id,
             files=request.files,
             limit=request.limit,
@@ -142,7 +135,7 @@ async def start_work(
         session,
         principal,
         request.project_id,
-        _default_objective(request, None),
+        "vue projet" if request.objective is None else request.objective,
         files=request.files,
         limit=request.limit,
         max_chars=request.max_chars,
