@@ -1251,7 +1251,9 @@ async def prepare_project_context(
     if note_hits and task_id is not None:
         wanted = await tasks_service.get_task(session, task_id)
         if wanted is not None and wanted.project_id == project_id:
-            task_need = len((wanted.description or "")[:ITEM_TEXT_CAP])
+            task_need = len((wanted.description or "")[:ITEM_TEXT_CAP]) + sum(
+                map(len, source_references(wanted.description))
+            )
     notes_reserve = max(0, min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining - task_need))
     if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:
         notes_reserve = 0
