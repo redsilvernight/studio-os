@@ -62,6 +62,10 @@ Demarrer/reprendre en un appel : claim idempotent + reprise ou creation de
 session + contexte borne (avec `task_id`) ; contexte + `candidates` sans
 claim (sans `task_id`, AIB-G). Meme contrat que `POST /start-work`
 (`TECH/02_API_CONTRACT.md` § Start work), `idempotency_key` optionnel.
+Avec `task_id` : sans `objective`, l'objectif vient du titre, des noms de
+fichier des `source_references` et de la description ; `files` absent est
+deduit des `source_references` et du dernier `ai_work` de la tache,
+`files=[]` desactive cette deduction.
 Version API 4 (DEC-0240 proposee) : un autre agent sur la meme machine
 recoit `already_claimed` comme une autre machine ; liberer explicitement le
 claim avant transfert. Les demarrages simultanes du meme couple reprennent
@@ -256,7 +260,7 @@ SDK MCP (JSON `indent=2`), enveloppe comprise (voir leurs sections).
 
 `studio_prepare_context` accepte un `objective` optionnel lorsqu'un `task_id`
 est fourni : le serveur derive alors les termes depuis le titre et la
-description de cette tache, sans effet de bord. `known_ids` est une map de 100
+description de cette tache (et les noms de fichiers de ses `source_references`), sans effet de bord. `known_ids` est une map de 100
 UUID maximum vers le `content_hash` SHA-256 renvoye precedemment. Une
 correspondance exacte marque la Task, Decision ou AIWork `unchanged=true` :
 l'item reste present, mais son texte long n'est pas renvoye ni debite du

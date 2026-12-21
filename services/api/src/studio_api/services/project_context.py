@@ -38,6 +38,7 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -301,7 +302,7 @@ def source_references(description: str | None) -> list[str]:
         if match is None:
             continue
         for part in re.split(r"[;,]", match.group(1)):
-            value = part.strip().strip("\"'").strip()
+            value = part.strip().strip("\"'`").strip()
             if value and len(value) <= MAX_PATH_CHARS and value not in references:
                 references.append(value)
             if len(references) == MAX_SOURCE_REFERENCES:
@@ -312,15 +313,16 @@ def source_references(description: str | None) -> list[str]:
 
 
 def _task_objective(title: str, description: str | None) -> str:
-    """Title then description, cut to the objective bound; the source
-    references the cut would drop are kept at the end."""
-    text = f"{title}\n{description or ''}"
-    cut = text[:OBJECTIVE_MAX_CHARS]
-    lost = [ref for ref in source_references(description) if ref not in cut]
-    if lost:
-        tail = ("\n" + "\n".join(lost))[: OBJECTIVE_MAX_CHARS // 2]
-        cut = text[: OBJECTIVE_MAX_CHARS - len(tail)] + tail
-    return cut.strip()
+    """Title, then the file names of the source references, then the
+    description. The names come early so the term caps cannot drop them; the
+    directories stay out so generic segments do not crowd the terms."""
+    names = dict.fromkeys(
+        PurePosixPath(reference.replace("\\", "/")).stem
+        for reference in source_references(description)
+        if " " not in reference
+    )
+    parts = [title, " ".join(list(names)[:5]), description or ""]
+    return "\n".join(part for part in parts if part)[:OBJECTIVE_MAX_CHARS].strip()
 
 
 def _content_hash(value: object) -> str:
