@@ -361,3 +361,19 @@ def test_start_work_keeps_a_rule_and_a_skill_on_a_small_budget(max_chars: int) -
     context = result["prepared_context"]
     assert context["rules"][0]["stable_key"] == "rule-0"
     assert context["skills"][0]["stable_key"] == "skill-0"
+
+
+@pytest.mark.parametrize("max_chars", [3_000, 12_000])
+def test_a_cut_task_description_is_flagged(max_chars: int) -> None:
+    payload = _knowledge_payload()
+    payload["task"] = {"id": "t", "status": "in_progress", "version": 1, "description": "v" * 1500}
+
+    result = fit_start_work(payload, max_chars)
+
+    assert rendered_chars(result) <= max_chars
+    for task in (result["task"], result["prepared_context"]["task"]):
+        if len(task.get("description", "")) < 1500:
+            assert task["truncated"] is True
+    if max_chars == 12_000:
+        assert len(result["task"]["description"]) == 1500
+        assert len(result["prepared_context"]["task"]["description"]) == 1500

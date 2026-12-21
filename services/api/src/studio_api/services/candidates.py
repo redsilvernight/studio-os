@@ -10,6 +10,7 @@ yet, so it carries no HTTP/MCP surface of its own.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -18,7 +19,12 @@ from pathlib import PurePosixPath
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
-from studio_contracts.project_context import DEFAULT_LIMIT, MAX_MATCHED_TERMS_SHOWN, Why
+from studio_contracts.project_context import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    MAX_MATCHED_TERMS_SHOWN,
+    Why,
+)
 from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.tasks import TaskStatus
 
@@ -44,7 +50,7 @@ class CandidateTask:
     why: Why
 
 
-# Unclaimed tasks read per tier when they are ranked against a request.
+# Candidates read, all tiers together, when they are ranked against a request.
 CANDIDATE_SCAN_CAP = 200
 
 
@@ -62,7 +68,10 @@ def _rank(
         value, matched = project_context.score(
             focused, candidate.task.title, candidate.task.description or ""
         )
-        value += project_context.CONTEXT_MIN_SCORE * sum(name in document for name in names)
+        value += project_context.CONTEXT_MIN_SCORE * sum(
+            re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", document) is not None
+            for name in names
+        )
         if value < project_context.CONTEXT_MIN_SCORE:
             ranked.append((0, candidate))
             continue
@@ -125,7 +134,9 @@ async def list_candidate_tasks(
         return []
 
     ranking = bool(terms or files)
-    wanted, limit = limit, max(limit, CANDIDATE_SCAN_CAP) if ranking else limit
+    # Bounded before any query: an absurd `limit` must not reach the database.
+    wanted = min(limit, MAX_LIMIT)
+    limit = CANDIDATE_SCAN_CAP if ranking else wanted
     candidates: list[CandidateTask] = []
     seen: set[uuid.UUID] = set()
 

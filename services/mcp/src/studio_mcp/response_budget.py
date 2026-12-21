@@ -38,7 +38,7 @@ def _fit(payload: dict[str, Any], max_chars: int, steps: list[Callable[[], bool]
     return True
 
 
-def _shorten(holder: dict[str, Any] | None, key: str, flag: str | None = "truncated") -> bool:
+def _shorten(holder: dict[str, Any] | None, key: str) -> bool:
     if not holder or not isinstance(holder.get(key), str) or not holder[key]:
         return False
     text: str = holder[key]
@@ -46,8 +46,7 @@ def _shorten(holder: dict[str, Any] | None, key: str, flag: str | None = "trunca
         holder.pop(key)
     else:
         holder[key] = text[: len(text) // 2]
-    if flag is not None:
-        holder[flag] = True
+    holder["truncated"] = True
     return True
 
 
@@ -132,20 +131,25 @@ def _evict_list(payload: dict[str, Any], holder: dict[str, Any] | None, key: str
 
 
 def _shorten_longest(payload: dict[str, Any], context: dict[str, Any], floor: int) -> bool:
-    """Halve the longest free text of the answer, never below `floor`."""
+    """Halve the longest free text of the answer, never below `floor`. The
+    requested task's description is one of them only at `_TEXT_FLOOR`: it is not
+    traded for more excerpts, and a bare entry outranks it."""
     holders = [
         *((item, "text") for name in ("rules", "skills") for item in context.get(name) or []),
         *((item, "body") for item in context.get("decisions") or []),
-        *((context.get(name), "description") for name in ("task", "project")),
-        (payload.get("task"), "description"),
+        (context.get("project"), "description"),
+        *(
+            ((context.get("task"), "description"), (payload.get("task"), "description"))
+            if floor == _TEXT_FLOOR
+            else ()
+        ),
     ]
     long = [(h, key) for h, key in holders if h and len(h.get(key) or "") > floor]
     if not long:
         return False
     holder, key = max(long, key=lambda entry: len(entry[0][entry[1]]))
     holder[key] = holder[key][: max(floor, len(holder[key]) // 2)]
-    if "truncated" in holder:
-        holder["truncated"] = True
+    holder["truncated"] = True
     _count(payload, "excerpts")
     return True
 
@@ -215,7 +219,7 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         lambda: _evict_list(payload, payload, "candidates"),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
-        lambda: _shorten(payload.get("task"), "description", flag=None),
+        lambda: _shorten(payload.get("task"), "description"),
     ]
     if _fit(payload, max_chars, steps):
         return payload

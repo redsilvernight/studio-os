@@ -380,3 +380,39 @@ async def test_readonly_is_forbidden(
         json=_body(project, agent),
     )
     assert response.status_code == 403
+
+
+async def test_without_task_nor_objective_the_candidate_titles_are_the_objective(
+    client: AsyncClient,
+    auth_headers: Headers,
+    agent: AgentModel,
+    project: ProjectModel,
+) -> None:
+    empty = await client.post(START, headers=auth_headers, json=_body(project, agent))
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["prepared_context"]["query_terms"] == ["vue", "projet"]
+
+    for title in ("zircon", "quartz", "basalte", "granite"):
+        created = await client.post(
+            "/api/v1/tasks",
+            headers=auth_headers,
+            json={"project_id": str(project.id), "title": title},
+        )
+        assert created.status_code == 201, created.text
+
+    response = await client.post(START, headers=auth_headers, json=_body(project, agent))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["prepared_context"]["query_terms"] == [c["title"] for c in body["candidates"][:3]]
+
+
+async def test_without_task_an_absurd_limit_is_refused_not_a_server_error(
+    client: AsyncClient,
+    auth_headers: Headers,
+    agent: AgentModel,
+    project: ProjectModel,
+) -> None:
+    response = await client.post(
+        START, headers=auth_headers, json=_body(project, agent, limit=10**20)
+    )
+    assert response.status_code == 400, response.text

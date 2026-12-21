@@ -178,3 +178,20 @@ async def test_objective_and_files_move_matching_tasks_to_the_front(
         db_session, principal, project.id, limit=1, files=["x/response_budget.py"]
     )
     assert [c.task.title for c in by_file] == ["sans mot commun"]
+
+
+async def test_a_named_path_matches_whole_words_only(
+    client: AsyncClient,
+    auth_headers: Headers,
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    principal = await _principal(db_session, machine, project)
+    await _task(client, auth_headers, project, "module services/api")
+    await _task(client, auth_headers, project, "envoi rapide")
+
+    candidates = await list_candidate_tasks(
+        db_session, principal, project.id, files=["services/api"]
+    )
+    assert [c.task.title for c in candidates] == ["module services/api", "envoi rapide"]
