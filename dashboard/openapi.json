@@ -35470,7 +35470,7 @@
      "agent_id"
     ],
     "title": "StartWorkRequest",
-    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (`reprendre la t\u00e2che <titre>` /\n`vue projet`) when omitted. `files` follows the `prepare_context`\nbounds (at most 20 cleaned paths); `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
+    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (task title, description and source\nreferences / `vue projet`) when omitted. `files` follows the `prepare_context`\nbounds (at most 20 cleaned paths);\nwith a task and no `files`, they are deduced from its source references\nand its latest AI work; `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
    },
    "StartWorkResult": {
     "properties": {
