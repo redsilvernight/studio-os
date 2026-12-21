@@ -435,6 +435,21 @@ async def test_rules_and_skills_keep_their_reserved_share_of_the_budget(
     assert len(smallest["rules"]) == 1 and smallest["rules"][0]["truncated"]
 
 
+async def test_rules_take_the_whole_reserve_when_no_skill_is_a_candidate(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for i in range(10):
+        await _decision(db_session, principal, project, f"watcher decision {i:02d}", "x" * 3000)
+    await _library(db_session, principal, RULE, "watcher-rule", "y" * 3000)
+
+    result = await _prepare(auth_ctx, project, "watcher", max_chars=3000)
+
+    assert result["limits"]["chars_used"] <= 3000
+    assert len(result["rules"][0]["text"]) >= 750  # 25 % of 3000, not half of it
+
+
 async def test_related_task_share_is_a_fifth_of_the_budget_left_by_the_library_reserve(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:

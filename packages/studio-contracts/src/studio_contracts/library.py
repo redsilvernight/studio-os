@@ -499,9 +499,10 @@ def applies_to_match(applies_to: Sequence[str], paths: Sequence[str]) -> str | N
     path (« /home/me/repo/a.py », « C:\\repo\\a.py ») is tried through each of
     its trailing segment runs (« repo/a.py », « a.py »).
     shortcut: a folder in `paths` (« dashboard/src ») only matches a glob
-    that matches the folder path itself, not the files under it; an absolute
-    path can match a root-only glob (« *.py ») through its file name — extend
-    if the harness shows either case misplacing a rule."""
+    that matches the folder path itself, not the files under it; with an
+    absolute path, a root-anchored glob (« *.py », « docs/** ») can match a
+    nested folder or a parent of the repo — pass the repo root if the harness
+    shows either case misplacing a rule."""
     candidates = [c for p in paths for c in _path_candidates(_normalise_path(p))]
     for glob in applies_to:
         regex = _applies_to_regex(glob)
@@ -514,13 +515,10 @@ _DRIVE_RE = re.compile(r"^[A-Za-z]:/")
 
 
 def _path_candidates(path: str) -> list[str]:
-    if not (path.startswith("/") or _DRIVE_RE.match(path)):
+    path = _DRIVE_RE.sub("/", path)
+    if not path.startswith("/"):
         return [path]
-    segments = (
-        [s for s in path[2:].split("/") if s]
-        if _DRIVE_RE.match(path)
-        else [s for s in path.split("/") if s]
-    )
+    segments = [s for s in path.split("/") if s]
     return ["/".join(segments[i:]) for i in range(len(segments))]
 
 

@@ -1268,8 +1268,6 @@ async def prepare_project_context(
     rules_share = max(library_reserve - library_reserve // 2, min(MIN_TEXT_CHARS, library_reserve))
     if not skill_ranked:
         rules_share = library_reserve
-    elif not rule_ranked:
-        rules_share = 0
     skills_reserve = library_reserve - rules_share
     budget.remaining += rules_share
     rules = _pick_library(LibraryKind.RULE, rule_ranked, limit, budget, omitted)

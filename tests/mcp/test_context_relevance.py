@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
 from studio_contracts.library import applies_to_match
+from studio_mcp.server import create_server
 
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_prepare_context import (
@@ -134,6 +135,11 @@ def test_applies_to_globs_match_repo_relative_paths() -> None:
     assert not match(["a,b.py"], ["a.py"])
     assert match(["a}.py"], ["a}.py"])
     assert not match(["x.py"], ["x.py\n"])
+
+
+async def test_published_tool_description_explains_files_and_applies_to() -> None:
+    tools = {tool.name: tool for tool in await create_server().list_tools()}
+    assert "applies_to" in (tools["studio_prepare_context"].description or "")
 
 
 def test_absolute_paths_match_through_their_trailing_segments() -> None:
