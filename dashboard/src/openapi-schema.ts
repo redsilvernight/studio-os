@@ -9794,9 +9794,11 @@ export interface components {
          *     the mode: with it, claim (idempotent for the same machine) + resume or
          *     create the agent's open session on the task + scoped context; without
          *     it, context + candidates only, never a claim nor a session (AIB-G).
-         *     `objective` defaults server-side (`reprendre la tâche <titre>` /
-         *     `vue projet`) when omitted. `files` follows the `prepare_context`
-         *     bounds (at most 20 cleaned paths); `limit`/`max_chars` are passed
+         *     `objective` defaults server-side (task title, description and source
+         *     references; without a task, the titles of the best candidates) when
+         *     omitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);
+         *     with a task and no `files`, they are deduced from its source references
+         *     and its latest AI work; `limit`/`max_chars` are passed
          *     through to `prepare_context` unchanged.
          */
         StartWorkRequest: {
