@@ -212,16 +212,16 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
         lambda: _evict_crowded(payload, context),
         lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
+        # Echoes of the request and of the description: they go before the
+        # entries, and long before the whole context would be lost.
+        lambda: _evict_list(payload, context, "query_terms"),
+        evict_source_reference,
         ctx("notes"),
         spare_candidate,
         ctx("decisions"),
         reference_roadmap,
         ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
-        # Echoes of the request and of the description: they go before the
-        # entries, and long before the whole context would be lost.
-        lambda: _evict_list(payload, context, "query_terms"),
-        evict_source_reference,
         # A bare entry still names what to load.
         lambda: _shorten_longest(payload, context, 0),
         ctx("skills"),
