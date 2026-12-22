@@ -519,3 +519,6 @@ _.plan_storage_used_bytes  # studio_contracts/transfers.py
 # MemberRead : compteurs lus via la sérialisation de GET /studios/{id}/members (owner/admin).
 _.active_session_count  # studio_api/routers/studios.py
 _.device_count  # studio_api/routers/studios.py
+
+# applies_to_matches : ancienne signature publique gardée (contrat additif), sans appelant interne.
+_.applies_to_matches  # studio_contracts/library.py

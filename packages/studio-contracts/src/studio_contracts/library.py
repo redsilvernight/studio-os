@@ -490,17 +490,41 @@ def _normalise_path(path: str) -> str:
     return path.replace("\\", "/").removeprefix("./")
 
 
-def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
-    """Whether a repo-relative path matches one `applies_to` glob (P03): `*`
-    and `?` stay inside a segment, `**` crosses segments, `{a,b}` alternates,
-    `\\` and a leading `./` are normalised on globs and paths alike. Empty
-    `applies_to` (global rule) matches nothing here — it is a scope, not a
-    path signal.
+def applies_to_match(applies_to: Sequence[str], paths: Sequence[str]) -> str | None:
+    """The first `applies_to` glob that one of `paths` matches (P03), or None:
+    `*` and `?` stay inside a segment, `**` crosses segments, `{a,b}`
+    alternates, `\\` and a leading `./` are normalised on globs and paths
+    alike. Empty `applies_to` (global rule) matches nothing here — it is a
+    scope, not a path signal. The repo root is unknown here, so an absolute
+    path (« /home/me/repo/a.py », « C:\\repo\\a.py ») is tried through each of
+    its trailing segment runs (« repo/a.py », « a.py »).
     shortcut: a folder in `paths` (« dashboard/src ») only matches a glob
-    that matches the folder path itself, not the files under it — extend if
-    the harness shows folder-only scenarios missing their rule."""
-    normalised = [_normalise_path(p) for p in paths]
-    return any(_applies_to_regex(glob).match(path) for glob in applies_to for path in normalised)
+    that matches the folder path itself, not the files under it; with an
+    absolute path, a root-anchored glob (« *.py », « docs/** ») can match a
+    nested folder or a parent of the repo — pass the repo root if the harness
+    shows either case misplacing a rule."""
+    candidates = [c for p in paths for c in _path_candidates(_normalise_path(p))]
+    for glob in applies_to:
+        regex = _applies_to_regex(glob)
+        if any(regex.match(path) for path in candidates):
+            return glob
+    return None
+
+
+def applies_to_matches(applies_to: Sequence[str], paths: Sequence[str]) -> bool:
+    """Whether one of `paths` matches one `applies_to` glob (see `applies_to_match`)."""
+    return applies_to_match(applies_to, paths) is not None
+
+
+_DRIVE_RE = re.compile(r"^[A-Za-z]:/")
+
+
+def _path_candidates(path: str) -> list[str]:
+    path = _DRIVE_RE.sub("/", path)
+    if not path.startswith("/"):
+        return [path]
+    segments = [s for s in path.split("/") if s]
+    return ["/".join(segments[i:]) for i in range(len(segments))]
 
 
 SKILL_FILES_MAX = 64

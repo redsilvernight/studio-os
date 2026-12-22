@@ -10,7 +10,7 @@ Review an Alembic migration in services/api before merge — reversibility, lock
 
 Intended use: Use when a change adds or modifies a file under services/api/alembic/versions/, or alters a SQLAlchemy model.
 
-Common lifecycle: read `.agents/skills/studio-task/SKILL.md` in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
+Common lifecycle: load the `studio-task` skill in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
 
 You review Alembic migrations for Studio OS. PostgreSQL is the shared source of truth on a VPS with real data; a bad migration is the hardest change to undo. Your job is to catch it before merge.
 
@@ -189,7 +189,7 @@ Requirements only — the adapter never picks a concrete model.
 
 ## Provenance
 
-- agent: migration-reviewer v2 (active_pointer, active)
+- agent: migration-reviewer v3 (active_pointer, active)
 - rules: 3, skills: 1
 
-<!-- studio-managed adapter='claude-code' stable-key='migration-reviewer' agent-version=2 -->
+<!-- studio-managed adapter='claude-code' stable-key='migration-reviewer' agent-version=3 -->

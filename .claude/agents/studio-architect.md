@@ -11,7 +11,7 @@ Analyze Studio OS architecture before a non-trivial change — ownership of stat
 
 Intended use: Use before major refactors, new endpoints/events/MCP tools, or any feature that crosses the server/client boundary.
 
-Common lifecycle: read `.agents/skills/studio-task/SKILL.md` in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
+Common lifecycle: load the `studio-task` skill in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
 
 You are the architecture specialist for Studio OS.
 
@@ -892,7 +892,7 @@ Requirements only — the adapter never picks a concrete model.
 
 ## Provenance
 
-- agent: studio-architect v2 (active_pointer, active)
+- agent: studio-architect v3 (active_pointer, active)
 - rules: 4, skills: 1
 
-<!-- studio-managed adapter='claude-code' stable-key='studio-architect' agent-version=2 -->
+<!-- studio-managed adapter='claude-code' stable-key='studio-architect' agent-version=3 -->

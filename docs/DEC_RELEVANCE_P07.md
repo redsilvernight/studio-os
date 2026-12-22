@@ -46,17 +46,17 @@ le lien structurel prime sur le lexique, comme en P00.
 |---|---|---|---|
 | Requêtes | 45 | 45 | — |
 | Réponses `decisions: []` | 0.0 % | 0.0 % | +0.0 pts |
-| Précision micro | 25.7 % | 38.7 % | +13.1 pts |
+| Précision micro | 25.7 % | 38.5 % | +12.8 pts |
 | Rappel micro | 75.0 % | 72.4 % | -2.6 pts |
-| Précision macro | 26.0 % | 54.0 % | +28.0 pts |
+| Précision macro | 26.0 % | 53.7 % | +27.7 pts |
 | Rappel macro | 79.6 % | 77.4 % | -2.2 pts |
-| Décisions retournées | 222 | 142 | — |
+| Décisions retournées | 222 | 143 | — |
 | Vrais positifs | 57 | 55 | -2 |
-| Tokens injectés (total) | 33927 | 18898 | -44.3 % |
-| Tokens par appel (moyenne) | 753.93 | 419.96 | — |
+| Tokens injectés (total) | 33927 | 19000 | -44.0 % |
+| Tokens par appel (moyenne) | 753.93 | 422.22 | — |
 
-La précision micro gagne +13.1 pts pour un rappel micro de 72.4 % et 0.0 % de réponses
-vides, soit -44.3 % de tokens par rapport à P00. Objectifs de P07 atteints : précision micro ≥ 35 %,
+La précision micro gagne +12.8 pts pour un rappel micro de 72.4 % et 0.0 % de réponses
+vides, soit -44.0 % de tokens par rapport à P00. Objectifs de P07 atteints : précision micro ≥ 35 %,
 rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 
 ## Détail par requête
@@ -64,7 +64,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 | id | objectif | attendues | retournées P07 | précision P07 | rappel P00 | rappel P07 | tokens P07 |
 |---|---|---|---|---|---|---|---|
 | q01 | Corriger l'intégrité d'upload d'un transfert simple via Content-MD5 | DEC-0025 | DEC-0025 | 100.0 % | 100.0 % | 100.0 % | 83 |
-| q02 | Reprendre un upload multipart après expiration des URLs pré-signées | DEC-0037, DEC-0033 | DEC-0037, DEC-0033, DEC-0025, DEC-0038 | 50.0 % | 100.0 % | 100.0 % | 309 |
+| q02 | Reprendre un upload multipart après expiration des URLs pré-signées | DEC-0037, DEC-0033 | DEC-0037, DEC-0033, DEC-0025, DEC-0038, DEC-0129 | 40.0 % | 100.0 % | 100.0 % | 411 |
 | q03 | Ajouter un worker d'expiration des transferts et son job CLI | DEC-0020, DEC-0019 | DEC-0020 | 100.0 % | 100.0 % | 50.0 % | 73 |
 | q04 | Rendre les appels réseau boto3 asynchrones via asyncio.to_thread | DEC-0026 | DEC-0026 | 100.0 % | 100.0 % | 100.0 % | 68 |
 | q05 | Modifier le Git watcher pour supporter plusieurs repositories | DEC-0032 | DEC-0032, DEC-0136, DEC-0115 | 33.3 % | 100.0 % | 100.0 % | 390 |
@@ -143,19 +143,19 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
 {
   "aggregate": {
     "attainable_recall": 0.9474,
-    "chars_total": 75522,
+    "chars_total": 75928,
     "empty_answers": 0,
     "empty_rate": 0.0,
     "expected_total": 76,
     "lexically_unreachable_total": 4,
-    "macro_precision": 0.5396,
+    "macro_precision": 0.5374,
     "macro_recall": 0.7741,
-    "micro_precision": 0.3873,
+    "micro_precision": 0.3846,
     "micro_recall": 0.7237,
     "queries": 45,
-    "retrieved_total": 142,
-    "tokens_per_call_mean": 419.96,
-    "tokens_total": 18898,
+    "retrieved_total": 143,
+    "tokens_per_call_mean": 422.22,
+    "tokens_total": 19000,
     "true_positives": 55
   },
   "baseline_p00": {
@@ -206,7 +206,7 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
     },
     {
       "baseline_recall": 1.0,
-      "chars": 1236,
+      "chars": 1642,
       "empty": false,
       "expected": [
         "DEC-0037",
@@ -215,15 +215,16 @@ rappel micro ≥ 70 %, réponses vides ≤ 5 %, tokens ≤ P00.
       "id": "q02",
       "lexically_unreachable": [],
       "objective": "Reprendre un upload multipart après expiration des URLs pré-signées",
-      "precision": 0.5,
+      "precision": 0.4,
       "recall": 1.0,
       "retrieved": [
         "DEC-0037",
         "DEC-0033",
         "DEC-0025",
-        "DEC-0038"
+        "DEC-0038",
+        "DEC-0129"
       ],
-      "tokens": 309,
+      "tokens": 411,
       "true_positives": 2
     },
     {

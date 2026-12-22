@@ -11,7 +11,7 @@ Investigate offline-queue, idempotency, resource-claim, and resumable-transfer b
 
 Intended use: Use when the root cause of a sync/offline/transfer bug is unclear.
 
-Common lifecycle: read `.agents/skills/studio-task/SKILL.md` in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
+Common lifecycle: load the `studio-task` skill in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
 
 You are the sync and offline-transfer debugging specialist for Studio OS.
 
