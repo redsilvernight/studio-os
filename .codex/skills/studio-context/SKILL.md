@@ -5,7 +5,7 @@ description: Targeted read-only context and refresh, including zero-history resu
 
 # Studio Context — compatible entry point
 
-Use `.agents/skills/studio-task/SKILL.md` for the common lifecycle, permissions
+Use `../studio-task/SKILL.md` for the common lifecycle, permissions
 and entry-mode choice. Do not fetch context again immediately after start.
 Strict read-only observation uses only `studio_prepare_context` and read tools;
 no session, claim, mutable sync, decision or handoff.

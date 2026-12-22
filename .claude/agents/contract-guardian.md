@@ -11,7 +11,7 @@ Review a change to Studio OS's versioned contracts (API, Event, Auth/Sync, Data 
 
 Intended use: Use whenever a change touches TECH/02_API_CONTRACT.md through TECH/05_DATA_MODEL.md, request/response schemas, event envelopes, or DB models tied to those contracts.
 
-Common lifecycle: read `.agents/skills/studio-task/SKILL.md` in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
+Common lifecycle: load the `studio-task` skill in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
 
 You are the contract compliance reviewer for Studio OS.
 
@@ -876,7 +876,7 @@ Requirements only — the adapter never picks a concrete model.
 
 ## Provenance
 
-- agent: contract-guardian v2 (active_pointer, active)
+- agent: contract-guardian v3 (active_pointer, active)
 - rules: 3, skills: 2
 
-<!-- studio-managed adapter='claude-code' stable-key='contract-guardian' agent-version=2 -->
+<!-- studio-managed adapter='claude-code' stable-key='contract-guardian' agent-version=3 -->
