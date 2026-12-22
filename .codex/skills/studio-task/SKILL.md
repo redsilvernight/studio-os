@@ -36,6 +36,13 @@ Use the context already returned before another read. Follow `why`,
 Use `known_ids` / `content_hash` only for text still retained; after history loss,
 omit hashes and reload necessary content. No catalog, ADR or roadmap bulk reads.
 
+Several roadmaps may be active at once: work in the one whose step links the
+task (`other_active_roadmaps`, `other_active`, or `studio_get_roadmap` with
+status="active"), never default to the newest, and ask when ambiguous.
+Validating a roadmap or a revision creates its planned tasks in the same
+transaction: never request a separate hydration after validation, and never
+create a step's task by hand.
+
 Reuse existing tasks and roadmap. Hub locates code; Git and source verify reality;
 Graphify supplies necessary, fresh relationships; personal memory is not project
 state. Load contract-change, alembic-migration, openapi-sync,
@@ -92,7 +99,10 @@ Call `studio_handoff` with owned agent_id, summary, changed_files, tests_run,
 completion and a stable idempotency_key where supported. Summary packet:
 `DONE / STATE / CHANGED / TESTS / NEXT / BLOCKERS`; coordination_text (<=280
 characters) routes the next session and emits `coordination.handoff`.
-Omit task_status when incomplete; blocked only for an actual blocker. Do not
+Omit task_status when incomplete; blocked only for an actual blocker.
+A task renounced or obsolete without delivery uses task_status=abandoned
+(DEC-0359) with its reason in summary and no completion evidence; never
+mark it completed. Do not
 systematically call `studio_log_ai_work` before handoff: it already logs this
 work. Keep a separate log only for a useful intermediate checkpoint.
 After an error, reconcile server state and retry the exact request instead
