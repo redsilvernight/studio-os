@@ -1116,7 +1116,10 @@ async def _rank_notes(
         if hit.reason is not VaultSearchReason.LEXICAL
         or len(score(terms, hit.note.title, hit.note.summary)[1]) >= required
     ]
-    return hits, found.total - len(mirrored) - (len(readable) - len(hits)), False
+    # Not `found.total`: past the page read, nothing says whether a note passes
+    # the threshold. shortcut: available notes are counted up to
+    # VAULT_SEARCH_LIMIT_MAX; filter in `search_notes` if an exact total matters.
+    return hits, len(hits), False
 
 
 def _pick_notes(
