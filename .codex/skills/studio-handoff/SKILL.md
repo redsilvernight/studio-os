@@ -1,6 +1,6 @@
 ---
-name: studio-handoff
-description: Compatible closing entry point; studio-task owns sync, completion evidence and resumable single-call handoff.
+name: "studio-handoff"
+description: "Compatible closing entry point; studio-task owns sync, completion evidence and resumable single-call handoff."
 ---
 
 # Studio Handoff — compatible entry point

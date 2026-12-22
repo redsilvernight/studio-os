@@ -1,6 +1,6 @@
 ---
-name: studio-task
-description: Canonical Studi'OS cycle for tracked work, read-only audits, resumption, sync and evidence-backed handoff. studio-context and studio-handoff remain compatible entry points.
+name: "studio-task"
+description: "Canonical Studi'OS cycle for tracked work, read-only audits, resumption, sync and evidence-backed handoff. studio-context and studio-handoff remain compatible entry points."
 ---
 
 # Studio Task — common workflow

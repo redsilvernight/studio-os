@@ -142,6 +142,16 @@ class _FakeClient:
                     active_version=2,
                 )
             ]
+        if kwargs["kind"] == "skill":
+            assert kwargs["scope"] == "project"
+            return [
+                SimpleNamespace(
+                    id=uuid.UUID(int=2),
+                    stable_key="project-only",
+                    status=LibraryStatus.ACTIVE,
+                    active_version=1,
+                )
+            ]
         assert kwargs["kind"] == "agent_definition"
         rows = [
             SimpleNamespace(stable_key=key, status=LibraryStatus.ACTIVE, scope=LibraryScope.STUDIO)
@@ -158,6 +168,10 @@ class _FakeClient:
         return rows
 
     async def list_library_versions(self, resource_id: uuid.UUID) -> list[SimpleNamespace]:
+        if resource_id == uuid.UUID(int=2):
+            files = [{"path": "references/completion.md", "text": "done"}]
+            content = {"text": "Body", "files": files}
+            return [SimpleNamespace(version=1, title="Studio task", content=content)]
         assert resource_id == uuid.UUID(int=1)
         return [
             SimpleNamespace(version=1, content={"text": "old"}),
@@ -180,6 +194,16 @@ def test_fetch_projection_bundle_loads_the_studio_protocol_rule() -> None:
     bundle = asyncio.run(fetch_projection_bundle(_FakeClient(sample_definitions()), None))
 
     assert bundle.protocol == PROTOCOL_TEXT
+
+
+def test_fetch_projection_bundle_adds_unbound_project_skills() -> None:
+    client = _FakeClient(sample_definitions())
+
+    bundle = asyncio.run(fetch_projection_bundle(client, uuid.uuid4()))
+
+    assert 'name: "project-only"' in bundle.skills["project-only"]
+    assert bundle.skill_files["project-only"] == (("references/completion.md", "done"),)
+    assert "project-only" not in asyncio.run(fetch_projection_bundle(client, None)).skills
 
 
 def _args(root: Path, **extra: object) -> argparse.Namespace:
