@@ -377,3 +377,27 @@ def test_a_cut_task_description_is_flagged(max_chars: int) -> None:
     if max_chars == 12_000:
         assert len(result["task"]["description"]) == 1500
         assert len(result["prepared_context"]["task"]["description"]) == 1500
+
+
+async def test_start_work_keeps_the_context_with_many_terms_and_sources(
+    auth_ctx: FakeContext, project: ProjectModel, agent: AgentModel
+) -> None:
+    words = " ".join(f"notion{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(80))
+    sources = ", ".join(
+        f"services/api/src/studio_api/services/module_{i}/fichier_source_{i}.py" for i in range(9)
+    )
+    task = await studio_create_task(
+        str(project.id),
+        "Budget avec sources",
+        auth_ctx,
+        description=f"{words}\nSource: {sources}",
+    )
+
+    result = await studio_start_work(
+        str(project.id), str(agent.id), auth_ctx, task_id=task["id"], max_chars=3_000
+    )
+
+    assert len(_text(result)) <= 3_000
+    assert result["prepared_context"] is not None
+    assert result["prepared_context"]["task"]["id"] == task["id"]
+    assert result["trimmed_for_budget"]["query_terms"]

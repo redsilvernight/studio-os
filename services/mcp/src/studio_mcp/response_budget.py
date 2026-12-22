@@ -195,6 +195,13 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         _count(payload, "roadmap_detail")
         return True
 
+    def evict_source_reference() -> bool:
+        task = context.get("task")
+        if not _evict_list(payload, task, "source_references"):
+            return False
+        context["task"]["truncated"] = True
+        return True
+
     steps: list[Callable[[], bool]] = [
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
@@ -211,6 +218,10 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         reference_roadmap,
         ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
+        # Echoes of the request and of the description: they go before the
+        # entries, and long before the whole context would be lost.
+        lambda: _evict_list(payload, context, "query_terms"),
+        evict_source_reference,
         # A bare entry still names what to load.
         lambda: _shorten_longest(payload, context, 0),
         ctx("skills"),
