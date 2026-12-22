@@ -1,3 +1,21 @@
+# Studio OS v0.17.0 — 22/12/2026
+
+## Nouveautés
+
+- `start_work` : sans `objective`, l'objectif vient du titre, des sources et de la description de la tâche ; sans `files`, ils sont déduits des `source_references` et du dernier `ai_work` (`files: []` désactive).
+- Contexte préparé : notes du vault restituées (réserve dédiée), seuil de pertinence sur les tâches voisines et l'AI Work, ancienneté prise en compte ; candidats classés par objectif et fichiers.
+
+## Corrections
+
+- `applies_to` : chemins absolus reconnus, glob correspondant listé en premier dans `matched_terms`.
+- Rognage du budget MCP : rules et skills survivent, les échos de la demande partent avant notes et décisions, `prepared_context` conservé à 3000 caractères en mode compact.
+- `studio-client` : projection et contrôle des skills non rattachés à un agent, verrous de projet respectés ; chemins relatifs au skill pour `studio-task`, `studio-context`, `studio-handoff`.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, config inchangée.
+- Contrats API/MCP (02, 07) : ajouts de comportement décrits ci-dessus ; les entrées sous le seuil de pertinence ne sont plus renvoyées.
+
 # Studio OS v0.16.0 — 21/12/2026
 
 ## Nouveautés

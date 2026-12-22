@@ -1,12 +1,12 @@
 ---
-name: studio-handoff
-description: Compatible closing entry point; studio-task owns sync, completion evidence and resumable single-call handoff.
+name: "studio-handoff"
+description: "Compatible closing entry point; studio-task owns sync, completion evidence and resumable single-call handoff."
 ---
 
 # Studio Handoff — compatible entry point
 
-Follow `.agents/skills/studio-task/SKILL.md`, Validate and close, and its
-`.agents/skills/studio-task/references/completion.md` reference. Do not duplicate
+Follow `../studio-task/SKILL.md`, Validate and close, and its
+`../studio-task/references/completion.md` reference. Do not duplicate
 the common sequence. Strict read-only audits never call a mutable handoff.
 
 `studio_handoff` logs work, releases eligible claims and ends the session.

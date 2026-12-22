@@ -3,7 +3,8 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.services import project_context as context_service
-from studio_contracts.library import applies_to_matches
+from studio_contracts.library import applies_to_match
+from studio_mcp.server import create_server
 
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_prepare_context import (
@@ -17,6 +18,10 @@ from tests.mcp.test_prepare_context import (
     _task,
 )
 from tests.mcp.test_prepare_context_aiwork import HANDOFF_SUMMARY, _log
+
+
+def applies_to_matches(applies_to: list[str], paths: list[str]) -> bool:
+    return applies_to_match(applies_to, paths) is not None
 
 
 def test_generic_terms_are_removed_only_when_a_supported_specific_term_exists() -> None:
@@ -36,6 +41,11 @@ def test_term_variants_meet_through_stem() -> None:
     assert context_service.score(["roadmaps"], "Roadmap review", "")[0] == 3
     assert context_service.score(["tâches"], "", "une tache")[1] == ["tâches"]
     assert context_service.query_terms("roadmap roadmaps Roadmap") == ["roadmap"]
+
+
+def test_accented_stop_words_are_dropped() -> None:
+    assert context_service.query_terms("être très déjà été rapide après") == ["rapide"]
+    assert context_service.query_terms("Être Très lent") == ["lent"]
 
 
 def test_majority_term_is_dropped_minority_term_kept() -> None:
@@ -127,6 +137,22 @@ def test_applies_to_globs_match_repo_relative_paths() -> None:
     assert not match(["x.py"], ["x.py\n"])
 
 
+async def test_published_tool_description_explains_files_and_applies_to() -> None:
+    tools = {tool.name: tool for tool in await create_server().list_tools()}
+    assert "applies_to" in (tools["studio_prepare_context"].description or "")
+
+
+def test_absolute_paths_match_through_their_trailing_segments() -> None:
+    match = applies_to_matches
+    assert match(["**/alembic/**/*.py"], ["/home/me/repo/services/api/alembic/versions/0068_x.py"])
+    assert match(["tests/**/*.py"], ["C:\\Users\\me\\repo\\tests\\mcp\\test_x.py"])
+    assert match(["services/api/**"], ["c:/repo/services/api/main.py"])
+    assert not match(["tests/**/*.py"], ["/home/me/repo/services/tests.py"])
+    assert not match(["**/daemon/**"], ["/home/me/repo/services/api/main.py"])
+    assert applies_to_match(["**/*.md", "**/alembic/**"], ["/r/alembic/v.py"]) == "**/alembic/**"
+    assert applies_to_match(["**/*.md"], ["/r/alembic/v.py"]) is None
+
+
 async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_overlap(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:
@@ -156,6 +182,7 @@ async def test_rule_whose_applies_to_matches_files_is_returned_without_lexical_o
     )
     assert [r["stable_key"] for r in result["rules"]] == ["database"]
     assert result["rules"][0]["why"]["reason"] == "applies_to"
+    assert result["rules"][0]["why"]["matched_terms"][0] == "**/alembic/**/*.py"
     without_files = await _prepare(auth_ctx, project, "ajouter studio_id aux index")
     assert without_files["rules"] == []
 
@@ -176,3 +203,14 @@ async def test_path_matched_rule_ranks_before_lexical_ones(
     keys = [r["stable_key"] for r in result["rules"]]
     assert keys[0] == "storage"
     assert len(keys) == 2
+
+
+async def test_related_task_sharing_one_description_term_is_left_out(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    await _task(db_session, principal, project, "Dashboard header", "zephyr")
+    await _task(db_session, principal, project, "Zephyr uploader", "work")
+    result = await _prepare(auth_ctx, project, "zephyr multipart")
+    assert [row["title"] for row in result["related_tasks"]] == ["Zephyr uploader"]

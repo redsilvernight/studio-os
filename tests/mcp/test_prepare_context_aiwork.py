@@ -9,11 +9,13 @@ logically fresh Agent B — no history passed — resumes from one
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
+from studio_api.db.models.ai_work import AIWorkLogModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.services import ai_work as ai_work_service
@@ -206,3 +208,25 @@ async def test_agent_a_to_b_handoff_resumes_from_one_call(
         db_session, principal, project_id=str(project.id)
     )
     assert sum(1 for e in events_after if e.event_type == "session.ended") == 1
+
+
+async def test_old_lexical_ai_work_fades_while_linked_stays(
+    db_session: AsyncSession, machine: Machine, agent: AgentModel, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    task = await _task(db_session, principal, project, "Sujet principal")
+    other = await _task(db_session, principal, project, "Autre sujet")
+    summary = "zephyr quokka narval"
+    linked = await _log(db_session, principal, project, agent, task.id, "note liee")
+    stale = await _log(db_session, principal, project, agent, other.id, summary)
+    recent = await _log(db_session, principal, project, agent, other.id, summary)
+    weak = await _log(db_session, principal, project, agent, other.id, "zephyr seul")
+    for work, age in ((linked, 400), (stale, 400), (recent, 1), (weak, 0)):
+        row = await db_session.get(AIWorkLogModel, work.id)
+        row.started_at = datetime.now(UTC) - timedelta(days=age)
+    await db_session.flush()
+
+    result = await _prepare(auth_ctx, project, "zephyr quokka narval", task_id=str(task.id))
+
+    assert [entry["id"] for entry in result["ai_work"]] == [str(linked.id), str(recent.id)]

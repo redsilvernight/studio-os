@@ -1,6 +1,6 @@
 ---
-name: openapi-sync
-description: Regenerate the dashboard's OpenAPI snapshot and TypeScript types after an API change, then verify the dashboard still builds. Use after changing a FastAPI route, request/response schema or status code in services/api, or when dashboard/openapi.json or dashboard/src/openapi-schema.ts must be refreshed.
+name: "openapi-sync"
+description: "Regenerate the dashboard's OpenAPI snapshot and TypeScript types after an API change, then verify the dashboard still builds. Use after changing a FastAPI route, request/response schema or status code in services/api, or when dashboard/openapi.json or dashboard/src/openapi-schema.ts must be refreshed."
 ---
 
 # OpenAPI sync

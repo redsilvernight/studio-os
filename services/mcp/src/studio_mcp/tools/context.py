@@ -33,7 +33,9 @@ async def studio_prepare_context(
     (never the whole roadmap). When `task_id` is supplied, `objective` may be
     omitted and is derived from that task. Pass `known_ids` as
     `{id: content_hash}` to receive hash-matching items as `unchanged=true`
-    references without their long text. Pass `agent_stable_key`
+    references without their long text. `files` (repo-relative or absolute)
+    also selects the rules whose `applies_to` globs cover one of them (reason
+    `applies_to`, the matching glob first in `matched_terms`). Pass `agent_stable_key`
     so the agent's resolved rules/skills sort first (flagged `agent_applies`,
     still budgeted)."""
 

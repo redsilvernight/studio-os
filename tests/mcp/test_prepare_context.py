@@ -435,6 +435,21 @@ async def test_rules_and_skills_keep_their_reserved_share_of_the_budget(
     assert len(smallest["rules"]) == 1 and smallest["rules"][0]["truncated"]
 
 
+async def test_rules_take_the_whole_reserve_when_no_skill_is_a_candidate(
+    db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for i in range(10):
+        await _decision(db_session, principal, project, f"watcher decision {i:02d}", "x" * 3000)
+    await _library(db_session, principal, RULE, "watcher-rule", "y" * 3000)
+
+    result = await _prepare(auth_ctx, project, "watcher", max_chars=3000)
+
+    assert result["limits"]["chars_used"] <= 3000
+    assert len(result["rules"][0]["text"]) >= 750  # 25 % of 3000, not half of it
+
+
 async def test_related_task_share_is_a_fifth_of_the_budget_left_by_the_library_reserve(
     db_session: AsyncSession, machine: Machine, auth_ctx: FakeContext
 ) -> None:
@@ -444,12 +459,19 @@ async def test_related_task_share_is_a_fifth_of_the_budget_left_by_the_library_r
     for i in range(5):
         await _task(db_session, principal, project, f"watcher task {i}", "watcher " * 400)
 
+    def spent(result: dict[str, Any]) -> int:
+        return sum(len(t["description"] or "") for t in result["related_tasks"])
+
+    # No rule or skill to spend it on: nothing is held back (20 % of 10000).
+    alone = await _prepare(
+        auth_ctx, project, "watcher", task_id=str(requested.id), max_chars=10_000
+    )
+    assert spent(alone) == 2000
+    await _library(db_session, principal, RULE, "watcher-rule", "Watch the watcher.")
     result = await _prepare(
         auth_ctx, project, "watcher", task_id=str(requested.id), max_chars=10_000
     )
-
-    spent = sum(len(t["description"] or "") for t in result["related_tasks"])
-    assert spent == 1500  # 20 % of 7500: max_chars minus the 25 % library reserve
+    assert spent(result) == 1500  # 20 % of 7500: max_chars minus the 25 % library reserve
 
 
 async def test_identical_inputs_give_identical_output(

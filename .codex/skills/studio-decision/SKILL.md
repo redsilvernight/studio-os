@@ -1,6 +1,6 @@
 ---
-name: studio-decision
-description: Persist only decisions that must survive the session, via existing Studi'OS decision primitives (propose, then admin-gated resolve). Use when a choice constrains future work.
+name: "studio-decision"
+description: "Persist only decisions that must survive the session, via existing Studi'OS decision primitives (propose, then admin-gated resolve). Use when a choice constrains future work."
 ---
 
 # Studio Decision
