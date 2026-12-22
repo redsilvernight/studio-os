@@ -62,6 +62,10 @@ Demarrer/reprendre en un appel : claim idempotent + reprise ou creation de
 session + contexte borne (avec `task_id`) ; contexte + `candidates` sans
 claim (sans `task_id`, AIB-G). Meme contrat que `POST /start-work`
 (`TECH/02_API_CONTRACT.md` § Start work), `idempotency_key` optionnel.
+Avec `task_id` : sans `objective`, l'objectif vient du titre, des noms de
+fichier des `source_references` et de la description ; `files` absent est
+deduit des `source_references` et du dernier `ai_work` de la tache,
+`files=[]` desactive cette deduction.
 Version API 4 (DEC-0240 proposee) : un autre agent sur la meme machine
 recoit `already_claimed` comme une autre machine ; liberer explicitement le
 claim avant transfert. Les demarrages simultanes du meme couple reprennent
@@ -256,7 +260,7 @@ SDK MCP (JSON `indent=2`), enveloppe comprise (voir leurs sections).
 
 `studio_prepare_context` accepte un `objective` optionnel lorsqu'un `task_id`
 est fourni : le serveur derive alors les termes depuis le titre et la
-description de cette tache, sans effet de bord. `known_ids` est une map de 100
+description de cette tache (et les noms de fichiers de ses `source_references`), sans effet de bord. `known_ids` est une map de 100
 UUID maximum vers le `content_hash` SHA-256 renvoye precedemment. Une
 correspondance exacte marque la Task, Decision ou AIWork `unchanged=true` :
 l'item reste present, mais son texte long n'est pas renvoye ni debite du
@@ -736,7 +740,10 @@ un terme attesté dans au plus 20 % du corpus. Une requête portant seulement
 sur le terme commun reste utilisable. Aucun nombre dans `additional_available`
 ou `omitted_for_budget` ne prétend compter des tokens.
 Sélection = liens structurels + recouvrement lexical exact avec l'objectif,
-jamais de recherche sémantique ni de LLM. Mêmes règles d'accès que les
+jamais de recherche sémantique ni de LLM. Seuil : une tâche voisine ou une
+entrée AI Work retenue par le seul texte atteint un score de 3 (un terme dans le
+titre, ou trois termes distincts ailleurs) ; en dessous, rien n'est renvoyé.
+Les liens structurels en sont exemptés. Mêmes règles d'accès que les
 outils de lecture composés (Library `user` d'autrui invisible, Library
 Studio réservée à `admin` ou à un User ayant au moins une membership).
 Accès projet (DEC-0103, rupture sémantique, schémas inchangés) : `project_id`
@@ -750,7 +757,9 @@ accessible, reste `not_found`. Section AI Work (P2) — `ai_work` : entrées de 
 reprise, bornées à `limit`, tranche dédiée de 15 % de `max_chars` sur le même
 mécanisme. Ordre : entrées liées à la tâche demandée d'abord (`linked_to_task`,
 plus récentes d'abord — le paquet de handoff vit ici), puis recouvrement
-lexical du résumé (`lexical`). Chaque entrée : `id`, `status`, `summary`
+lexical du résumé (`lexical`), dont le score est divisé par deux tous les
+30 jours d'écart avec l'entrée la plus récente du projet (entrée écartée sous
+1,5). Chaque entrée : `id`, `status`, `summary`
 (budgeté), `changed_files` / `tests_run` (plafonnés à 10, `truncated` si coupés),
 `started_at`, `ended_at`, `why`. Comptée dans `returned` / `additional_available`
 (`ai_work`), coupures dans `omitted_for_budget`. `studio_get_ai_work` reste
@@ -764,10 +773,16 @@ lisible. Source : recherche vault (`GET /vault/search`, D5) sur les portées
 projet et studio, statuts `validated` et `proposed` (jamais `draft`,
 `superseded`, `archived`), bornée à `limit`. Ordre : ancres `task:`/`path:`
 (`vault_anchor`), voisins à un lien (`vault_link`), plein texte (`lexical`).
+Un résultat plein texte dont titre et résumé portent moins de deux termes de
+l'objectif (un seul si l'objectif n'en a qu'un) est écarté et n'est pas compté
+dans `additional_available` ; les miroirs de décisions sont écartés avant
+`limit`.
 Chaque note : `id`, `scope`, `readable_id`, `slug`, `note_type`, `title`,
 `status`, `summary` (≤ 600), `snippet`, `content_hash`, `truncated`, `why` ;
 jamais le corps. `known_ids` avec le même `content_hash` → `unchanged`, sans
-texte. Tranche dédiée de 20 % de `max_chars`, imputée à `limits.chars_used`.
+texte. Tranche dédiée de 20 % de `max_chars`, réservée avant les sections
+précédentes (jamais sur la description de la tâche demandée, ni si elle ne peut
+contenir la première note) et imputée à `limits.chars_used`.
 
 Non couvert : sessions, événements, builds, transferts, mémoire/graphe/Git
 locaux. Ce n'est pas le Context Package (DEC-0057, composé localement par le

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.project_context import OBJECTIVE_MAX_CHARS
+from studio_contracts.project_context import MAX_FILES, MAX_PATH_CHARS, OBJECTIVE_MAX_CHARS
 from studio_contracts.sessions import WorkSession, WorkSessionCreate
 from studio_contracts.start_work import (
     StartWorkCandidate,
@@ -26,7 +26,9 @@ from studio_contracts.start_work import (
 from studio_contracts.tasks import Task, TaskStatus
 
 from studio_api.db.models.agent import AgentModel
+from studio_api.db.models.task import TaskModel
 from studio_api.db.models.work_session import WorkSessionModel
+from studio_api.services import ai_work as ai_work_service
 from studio_api.services import candidates as candidates_service
 from studio_api.services import project_context as context_service
 from studio_api.services import sessions as sessions_service
@@ -65,11 +67,23 @@ async def authorize_start_work(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
 
 
-def _default_objective(request: StartWorkRequest, task_title: str | None) -> str:
-    if request.objective is not None:
-        return request.objective
-    base = f"reprendre la tache {task_title}" if task_title is not None else "vue projet"
-    return base[:OBJECTIVE_MAX_CHARS]
+async def _task_files(session: AsyncSession, principal: Principal, task: TaskModel) -> list[str]:
+    """Files a task points at, used when the caller names none: its source
+    references, then what its latest AI work with changed files touched.
+    Deduplicated and cut to the `files` bounds."""
+    works = await ai_work_service.list_ai_work(
+        session, principal, project_id=task.project_id, task_id=task.id
+    )
+    latest = max(
+        (work for work in works if work.changed_files),
+        key=lambda work: (work.started_at, str(work.id)),
+        default=None,
+    )
+    paths = context_service.source_references(task.description)
+    if latest is not None:
+        paths += latest.changed_files
+    usable = [path.strip() for path in paths if 0 < len(path.strip()) <= MAX_PATH_CHARS]
+    return list(dict.fromkeys(usable))[:MAX_FILES]
 
 
 def _session_contract(work_session: WorkSessionModel, settings: Settings) -> WorkSession:
@@ -107,13 +121,17 @@ async def start_work(
             ),
             settings,
         )
+        files = request.files
+        if files is None:
+            files = await _task_files(session, principal, claimed)
         context = await context_service.prepare_project_context(
             session,
             principal,
             request.project_id,
-            _default_objective(request, claimed.title),
+            # None: the context builds it from the task itself.
+            request.objective,
             task_id=claimed.id,
-            files=request.files,
+            files=files,
             limit=request.limit,
             max_chars=request.max_chars,
             agent_stable_key=request.agent_stable_key,
@@ -125,7 +143,7 @@ async def start_work(
             session,
             principal,
             session_id=work_session.id,
-            files=request.files,
+            files=files,
             limit=request.limit,
             max_chars=request.max_chars,
         )
@@ -138,18 +156,26 @@ async def start_work(
             sync=initial_sync,
         )
 
+    objective = (request.objective or "").strip()
+    candidates = await candidates_service.list_candidate_tasks(
+        session,
+        principal,
+        request.project_id,
+        limit=request.limit,
+        terms=context_service.query_terms(objective),
+        files=request.files or (),
+    )
+    # No objective given: the titles of the best candidates say what is next.
+    titles = "\n".join(c.task.title for c in candidates[:3])[:OBJECTIVE_MAX_CHARS].strip()
     context = await context_service.prepare_project_context(
         session,
         principal,
         request.project_id,
-        _default_objective(request, None),
+        objective or titles or "vue projet",
         files=request.files,
         limit=request.limit,
         max_chars=request.max_chars,
         agent_stable_key=request.agent_stable_key,
-    )
-    candidates = await candidates_service.list_candidate_tasks(
-        session, principal, request.project_id, limit=request.limit
     )
     return StartWorkResult(
         prepared_context=context,
