@@ -7,6 +7,7 @@
 
 ## Corrections
 
+- `applies_to` : chemins absolus reconnus, glob correspondant listé en premier dans `matched_terms`.
 - Rognage du budget MCP : rules et skills survivent, les échos de la demande partent avant notes et décisions, `prepared_context` conservé à 3000 caractères en mode compact.
 - `studio-client` : projection et contrôle des skills non rattachés à un agent, verrous de projet respectés ; chemins relatifs au skill pour `studio-task`, `studio-context`, `studio-handoff`.
 
