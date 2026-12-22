@@ -1,6 +1,6 @@
 ---
-name: studio-context
-description: Targeted read-only context and refresh, including zero-history resumption. Tracked mutable work enters through studio-task and reuses start_work context.
+name: "studio-context"
+description: "Targeted read-only context and refresh, including zero-history resumption. Tracked mutable work enters through studio-task and reuses start_work context."
 ---
 
 # Studio Context — compatible entry point
