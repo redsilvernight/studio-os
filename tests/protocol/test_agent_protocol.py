@@ -33,6 +33,7 @@ SKILL_TOOLS = {
     },
     "studio-task": {
         "studio_prepare_context",
+        "studio_get_roadmap",
         "studio_claim_resources",
         "studio_start_work",
         "studio_handoff",
