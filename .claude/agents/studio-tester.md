@@ -11,7 +11,7 @@ Validate a completed Studio OS change proportionally to risk — contract compli
 
 Intended use: Use after implementing a feature, before reporting the task as done.
 
-Common lifecycle: read `.agents/skills/studio-task/SKILL.md` in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
+Common lifecycle: load the `studio-task` skill in read-only observer mode. This role's edit_policy takes precedence over any specialized skill; report stale graphs rather than updating them. No session, claim, decision or producer handoff mutations.
 
 You are the QA specialist for Studio OS.
 
@@ -1000,7 +1000,7 @@ Requirements only — the adapter never picks a concrete model.
 
 ## Provenance
 
-- agent: studio-tester v2 (active_pointer, active)
+- agent: studio-tester v3 (active_pointer, active)
 - rules: 4, skills: 3
 
-<!-- studio-managed adapter='claude-code' stable-key='studio-tester' agent-version=2 -->
+<!-- studio-managed adapter='claude-code' stable-key='studio-tester' agent-version=3 -->

@@ -33,6 +33,9 @@ SKILL_TOOLS = {
     },
     "studio-task": {
         "studio_prepare_context",
+        "studio_get_roadmap",
+        "studio_preview_roadmap_hydration",
+        "studio_apply_roadmap_hydration",
         "studio_claim_resources",
         "studio_start_work",
         "studio_handoff",
@@ -112,7 +115,7 @@ def test_skills_exist_with_frontmatter() -> None:
     for name, path in SKILLS.items():
         text = _read(path)
         assert text.startswith("---\n"), f"{name}: missing frontmatter"
-        assert f"name: {name}" in text, f"{name}: frontmatter name mismatch"
+        assert re.search(rf'^name: "?{name}"?$', text, re.M), f"{name}: frontmatter name mismatch"
         assert "description:" in text, f"{name}: frontmatter description missing"
 
 
@@ -195,3 +198,16 @@ def test_skills_teach_sync_checkpoints_and_handoff_signal() -> None:
     assert "studio_sync(agent_id=..., task_id=...)" in task
     assert "Never call `studio_sync` afterward with its" in handoff
     assert "session_not_found" in handoff
+
+
+def test_projected_skill_paths_exist_in_a_fresh_clone() -> None:
+    """`.agents/` is untracked: skills cite each other relatively to their own
+    folder, and no projected skill or agent may point there."""
+    for harness in (".claude", ".codex", ".opencode"):
+        for path in (ROOT / harness).glob("agents/*"):
+            assert ".agents/" not in path.read_text(encoding="utf-8"), path
+        for path in (ROOT / harness).glob("skills/studio-*/SKILL.md"):
+            text = path.read_text(encoding="utf-8")
+            assert ".agents/" not in text, path
+            for cited in re.findall(r"`((?:\.\./|references/)[^`]*)`", text):
+                assert (path.parent / cited).is_file(), f"{path}: {cited}"

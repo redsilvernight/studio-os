@@ -42,6 +42,7 @@ and check_completion returns authoritative=false.
 | Deployment unauthorized | deployed=false; finish only if deployment is not an acceptance gate |
 | Interrupted session | checkpoint with retained IDs, keys, unprocessed signals and NEXT |
 | Blocked | blocked with precise dependency and resumption condition |
+| Renounced or obsolete | abandoned (DEC-0359): summary gives the reason, no completion evidence; refused on a completed task |
 
 Future compatible enforcement: negotiate an evidence capability, measure legacy
 callers, warn on missing evidence, then version the required-field policy. Keep
