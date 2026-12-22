@@ -131,6 +131,9 @@ class _FakeClient:
     def __init__(self, definitions: list[ResolvedAgentDefinition]) -> None:
         self.by_key = {item.agent.stable_key: item for item in definitions}
 
+    async def list_library_locks(self, **kwargs: object) -> list[SimpleNamespace]:
+        return []
+
     async def list_library_resources(self, **kwargs: object) -> list[SimpleNamespace]:
         if kwargs["kind"] == "rule":
             return [
@@ -204,6 +207,58 @@ def test_fetch_projection_bundle_adds_unbound_project_skills() -> None:
     assert 'name: "project-only"' in bundle.skills["project-only"]
     assert bundle.skill_files["project-only"] == (("references/completion.md", "done"),)
     assert "project-only" not in asyncio.run(fetch_projection_bundle(client, None)).skills
+
+
+class _SkillClient(_FakeClient):
+    def __init__(
+        self, definitions: list[ResolvedAgentDefinition], key: str, status: LibraryStatus
+    ) -> None:
+        super().__init__(definitions)
+        self.key, self.status = key, status
+        self.locks: list[SimpleNamespace] = []
+
+    async def list_library_locks(self, **kwargs: object) -> list[SimpleNamespace]:
+        return self.locks
+
+    async def list_library_resources(self, **kwargs: object) -> list[SimpleNamespace]:
+        if kwargs["kind"] != "skill":
+            return await super().list_library_resources(**kwargs)
+        return [
+            SimpleNamespace(
+                id=uuid.UUID(int=3), stable_key=self.key, status=self.status, active_version=2
+            )
+        ]
+
+    async def list_library_versions(self, resource_id: uuid.UUID) -> list[SimpleNamespace]:
+        if resource_id != uuid.UUID(int=3):
+            return await super().list_library_versions(resource_id)
+        return [
+            SimpleNamespace(version=number, title="T", content={"text": f"v{number}"})
+            for number in (1, 2)
+        ]
+
+
+def test_fetch_projection_bundle_honours_project_lock_and_status() -> None:
+    definitions = sample_definitions()
+
+    def fetch(client: _SkillClient) -> dict[str, str]:
+        return asyncio.run(fetch_projection_bundle(client, uuid.uuid4())).skills
+
+    lock = SimpleNamespace(resource_id=uuid.UUID(int=3), locked_version=1)
+    client = _SkillClient(definitions, "pinned", LibraryStatus.ACTIVE)
+    assert fetch(client)["pinned"].endswith("v2")
+    client.locks = [lock]
+    assert fetch(client)["pinned"].endswith("v1")
+    client.status = LibraryStatus.DEPRECATED
+    assert fetch(client)["pinned"].endswith("v1")
+    client.locks = []
+    assert "pinned" not in fetch(client)
+    client.status = LibraryStatus.DRAFT
+    assert "pinned" not in fetch(client)
+
+    bound = bundle_from_resolved(definitions).skills
+    key = next(iter(bound))
+    assert fetch(_SkillClient(definitions, key, LibraryStatus.ACTIVE))[key] == bound[key]
 
 
 def _args(root: Path, **extra: object) -> argparse.Namespace:

@@ -84,20 +84,29 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
 async def _with_project_skills(
     client: Any, project_id: UUID, bundle: ProjectionBundle
 ) -> ProjectionBundle:
-    """Add the active skills scoped to this project that no agent binds
+    """Add the skills scoped to this project that no agent binds
     (entry-point skills such as `studio-task`). An agent-resolved skill of
-    the same key wins: resolution already applied locks and precedence."""
+    the same key wins. A project lock pins the version and keeps a
+    deprecated skill resolvable (DEC-0065 §4)."""
     skills = dict(bundle.skills)
     skill_files = dict(bundle.skill_files)
+    locks = {
+        lock.resource_id: lock.locked_version
+        for lock in await client.list_library_locks(project_id=project_id)
+    }
     for resource in await client.list_library_resources(
         kind=LibraryKind.SKILL.value,
         scope=LibraryScope.PROJECT.value,
         project_id=project_id,
         limit=500,
     ):
-        if resource.stable_key in skills or resource.status is not LibraryStatus.ACTIVE:
+        usable = resource.status is LibraryStatus.ACTIVE or (
+            resource.status is LibraryStatus.DEPRECATED and resource.id in locks
+        )
+        if resource.stable_key in skills or not usable:
             continue
-        version = await _active_version(client, resource)
+        number = locks.get(resource.id, resource.active_version)
+        version = await _version(client, resource.id, number)
         if version is None:
             continue
         skill = ResolvedSkill.model_construct(
@@ -108,9 +117,9 @@ async def _with_project_skills(
     return replace(bundle, skills=skills, skill_files=skill_files)
 
 
-async def _active_version(client: Any, resource: Any) -> Any:
-    for version in await client.list_library_versions(resource.id):
-        if version.version == resource.active_version:
+async def _version(client: Any, resource_id: UUID, number: int) -> Any:
+    for version in await client.list_library_versions(resource_id):
+        if version.version == number:
             return version
     return None
 
@@ -122,7 +131,7 @@ async def _fetch_protocol(client: Any) -> str | None:
         kind=LibraryKind.RULE.value, scope=LibraryScope.STUDIO.value, limit=500
     ):
         if resource.stable_key == PROTOCOL_RULE_KEY and resource.status is LibraryStatus.ACTIVE:
-            version = await _active_version(client, resource)
+            version = await _version(client, resource.id, resource.active_version)
             if version is not None:
                 text = version.content.get("text")
                 return text if isinstance(text, str) else None
