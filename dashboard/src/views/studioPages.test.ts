@@ -16,7 +16,7 @@ describe("subscription (R2-coque)", () => {
     expect(view.innerHTML).toContain("Abonnement");
     expect(view.innerHTML).toContain("Atelier Phare");
     expect(view.innerHTML).toContain("Gratuit");
-    expect(view.innerHTML).toContain("Actif");
+    expect(view.innerHTML).toContain("sans limite de durée");
   });
 
   it("explains the restriction to non-owners instead of failing", () => {

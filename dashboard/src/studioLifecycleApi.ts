@@ -227,6 +227,11 @@ export function getStudioExport(baseUrl: string, studioId: string, exportId: str
   );
 }
 
+/** POST /studios/{id}/backups : sauvegarde à la demande (propriétaire, quota du plan). */
+export function createStudioBackup(baseUrl: string, studioId: string): Promise<{ id: string; expires_at: string }> {
+  return request<{ id: string; expires_at: string }>(baseUrl, `${studioPath(studioId)}/backups`, "POST");
+}
+
 /** `confirmSlug` = slug du studio, retapé dans le dialogue de conséquences. */
 export function scheduleStudioDeletion(baseUrl: string, studioId: string, confirmSlug: string): Promise<StudioDeletion> {
   return request<StudioDeletion>(baseUrl, `${studioPath(studioId)}/deletion`, "POST", { confirm_slug: confirmSlug });

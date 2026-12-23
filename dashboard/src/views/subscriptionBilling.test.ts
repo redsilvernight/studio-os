@@ -31,7 +31,7 @@ describe("subscription billing (N3)", () => {
   it("shows the portal on Pro without pending notice", () => {
     setStudios([studio("Pro")]);
     const html = subscriptionHtml("owner", "success");
-    expect(html).toContain("Gérer l'abonnement");
+    expect(html).toContain("Factures, carte et résiliation");
     expect(html).not.toContain("En attente");
     expect(html).not.toContain("sub-upgrade");
   });
@@ -50,6 +50,37 @@ describe("subscription billing (N3)", () => {
     const warning = view.querySelector("#sub-confirm-text")!.textContent;
     expect(warning).toContain("plus d'envoi tant que vous dépassez");
     expect(warning).toContain("plus de 14 jours supprimés");
+  });
+
+  it("sauvegarde à la demande, puis propose le lien, ou dit la limite atteinte", async () => {
+    setStudios([studio("Pro")]);
+    let limited = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          return limited
+            ? new Response(JSON.stringify({ detail: { error_code: "plan_limit_reached" } }), { status: 402 })
+            : new Response(JSON.stringify({ id: "b1", expires_at: "2027-01-21T12:00:00Z" }), { status: 201 });
+        const link = String(url).includes("/exports/b1") ? { download_url: "https://files.example/b1" } : { counters: [], limits: [] };
+        return new Response(JSON.stringify(link), { status: 200 });
+      }),
+    );
+    const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+    const view = document.createElement("div");
+    renderSubscription(view, "owner", { baseUrl: "" });
+    const button = view.querySelector<HTMLButtonElement>("#sub-backup-btn")!;
+    button.click();
+    await tick();
+    expect(view.querySelector("#sub-backup-status")?.textContent).toContain("21/01/2027");
+    view.querySelector<HTMLButtonElement>("[data-backup-link]")!.click();
+    await tick();
+    expect(view.querySelector("#sub-backup-status a")?.getAttribute("href")).toBe("https://files.example/b1");
+    limited = true;
+    button.disabled = false;
+    button.click();
+    await tick();
+    expect(view.querySelector('#sub-backup-status [role="alert"]')?.textContent).toContain("une sauvegarde par jour");
   });
 
   it("affiche « Gratuit » pour le code serveur free", () => {
@@ -118,9 +149,9 @@ const status = (over: Partial<Parameters<typeof billingNoticeHtml>[0]>): Paramet
 
 describe("billing status and usage (S4b)", () => {
   it("announces the trial end and the unpaid grace end, nothing otherwise", () => {
-    expect(billingNoticeHtml(status({ status: "trialing", trial_ends_at: "2026-12-07T10:00:00Z" }))).toContain("Essai gratuit en cours");
+    expect(billingNoticeHtml(status({ status: "trialing", trial_ends_at: "2026-12-07T10:00:00Z" }))).toContain("Essai Pro");
     const unpaid = billingNoticeHtml(status({ status: "past_due", past_due_since: "2026-11-20T10:00:00Z", grace_ends_at: "2026-11-27T10:00:00Z" }));
-    expect(unpaid).toContain("Paiement en échec");
+    expect(unpaid).toContain("Le paiement a échoué");
     expect(unpaid).toContain("7 jours de grâce");
     expect(billingNoticeHtml(status({}))).toBe("");
   });
@@ -164,9 +195,9 @@ describe("billing status and usage (S4b)", () => {
     await flush();
     await flush();
     expect(view.querySelectorAll('[role="tab"]').length).toBe(0);
-    expect(view.querySelector("#sub-billing")?.textContent).toContain("Essai gratuit en cours");
+    expect(view.querySelector("#sub-billing")?.textContent).toContain("Essai Pro");
     expect(view.querySelector("h1")?.textContent).toBe("Abonnement");
-    expect(view.textContent).toContain("Plan de «Atelier Phare».");
+    expect(view.textContent).toContain("Plan du studio « Atelier Phare ».");
     expect(view.textContent).not.toContain("Studio Atelier Phare");
     view.remove();
     const usageView = document.createElement("div");

@@ -34,7 +34,7 @@ async function openBeforeStudios(page: Page, hash: string): Promise<() => Promis
 test("#/abonnement avec un studio mémorisé : la vue attend la liste des studios", async ({ page }) => {
   const arrive = await openBeforeStudios(page, "#/abonnement");
   await arrive();
-  await expect(page.locator("#subscription-plan")).toHaveText("Plan actuel");
+  await expect(page.locator("#subscription-plan")).toContainText("est en plan");
 });
 
 test("réglages des moteurs : les droits du propriétaire sont là dès le premier rendu", async ({ page }) => {
