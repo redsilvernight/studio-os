@@ -336,7 +336,7 @@ export function subscriptionHtml(
   );
 }
 
-/** « Sauvegarder maintenant », puis « Télécharger » quand l'archive est prête. */
+/** « Sauvegarder maintenant » : l'archive est prête au retour, le lien est demandé aussitôt. */
 function wireBackup(view: HTMLElement, baseUrl: string, studioId: string): void {
   const button = view.querySelector<HTMLButtonElement>("#sub-backup-btn");
   const box = view.querySelector<HTMLElement>("#sub-backup-status");
@@ -345,20 +345,31 @@ function wireBackup(view: HTMLElement, baseUrl: string, studioId: string): void 
     box.innerHTML = `<div class="ds-notice ds-notice--${tone}" role="${tone === "danger" ? "alert" : "status"}">${html}</div>`;
   };
   let backupId = "";
+  const focusAction = (): void => box.querySelector<HTMLElement>("a, button")?.focus();
+  const askLink = (): Promise<void> =>
+    getStudioExport(baseUrl, studioId, backupId).then(
+      ({ download_url }) => {
+        if (download_url === "") throw new Error("lien vide");
+        notice(
+          "info",
+          `Sauvegarde terminée. Téléchargez-la maintenant : ce lien, valable 15 minutes, ne sera plus proposé après avoir quitté la page. <a class="ds-btn" href="${esc(download_url)}">Télécharger</a>`,
+        );
+      },
+    ).catch(() => notice("danger", `Lien indisponible. <button class="ds-btn" type="button" data-backup-link>Réessayer</button>`));
   button.addEventListener("click", () => {
     button.disabled = true;
     notice("info", "Sauvegarde en cours…");
     createStudioBackup(baseUrl, studioId).then(
-      ({ id, expires_at }) => {
+      ({ id }) => {
         backupId = id;
-        notice("info", `Sauvegarde lancée, gardée jusqu'au ${esc(dayLabel(expires_at))}. <button class="ds-btn" type="button" data-backup-link>Obtenir le lien</button>`);
+        return askLink();
       },
       (error: unknown) => {
         button.disabled = false;
         notice(
           "danger",
           error instanceof ApiError && error.status === 402
-            ? "Limite atteinte : une sauvegarde par jour. Réessayez demain."
+            ? "Limite atteinte : une sauvegarde par jour. Réessayez 24 h après la dernière."
             : "Sauvegarde impossible. Réessayez dans un instant.",
         );
       },
@@ -366,12 +377,7 @@ function wireBackup(view: HTMLElement, baseUrl: string, studioId: string): void 
   });
   box.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest("[data-backup-link]") === null) return;
-    getStudioExport(baseUrl, studioId, backupId).then(
-      ({ download_url }) => {
-        if (download_url !== "") notice("info", `Sauvegarde prête, lien valable 15 minutes. <a class="ds-btn" href="${esc(download_url)}">Télécharger</a>`);
-      },
-      () => notice("info", `L'archive n'est pas encore prête. <button class="ds-btn" type="button" data-backup-link>Réessayer</button>`),
-    );
+    void askLink().then(focusAction);
   });
 }
 

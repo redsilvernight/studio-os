@@ -216,7 +216,7 @@ export function transferStudioOwnership(baseUrl: string, studioId: string, userI
 }
 
 export function createStudioExport(baseUrl: string, studioId: string): Promise<StudioExportRef> {
-  return request<StudioExportRef>(baseUrl, `${studioPath(studioId)}/exports`, "POST");
+  return request<StudioExportRef>(baseUrl, `${studioPath(studioId)}/exports`, "POST", undefined, studioId);
 }
 
 export function getStudioExport(baseUrl: string, studioId: string, exportId: string): Promise<StudioExportLink> {
@@ -224,12 +224,14 @@ export function getStudioExport(baseUrl: string, studioId: string, exportId: str
     baseUrl,
     `${studioPath(studioId)}/exports/${encodeURIComponent(exportId)}`,
     "GET",
+    undefined,
+    studioId,
   );
 }
 
 /** POST /studios/{id}/backups : sauvegarde à la demande (propriétaire, quota du plan). */
 export function createStudioBackup(baseUrl: string, studioId: string): Promise<{ id: string; expires_at: string }> {
-  return request<{ id: string; expires_at: string }>(baseUrl, `${studioPath(studioId)}/backups`, "POST");
+  return request<{ id: string; expires_at: string }>(baseUrl, `${studioPath(studioId)}/backups`, "POST", undefined, studioId);
 }
 
 /** `confirmSlug` = slug du studio, retapé dans le dialogue de conséquences. */

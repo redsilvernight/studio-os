@@ -52,12 +52,16 @@ describe("subscription billing (N3)", () => {
     expect(warning).toContain("plus de 14 jours supprimés");
   });
 
-  it("sauvegarde à la demande, puis propose le lien, ou dit la limite atteinte", async () => {
+  it("sauvegarde à la demande, donne le lien pour le studio affiché, ou dit la limite atteinte", async () => {
     setStudios([studio("Pro")]);
     let limited = false;
+    let linkDown = true;
+    const sent: (string | undefined)[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (/backups|exports/.test(String(url))) sent.push((init?.headers as Record<string, string>)["X-Studio-Id"]);
+        if (String(url).includes("/exports/b1") && linkDown) return new Response("{}", { status: 500 });
         if (init?.method === "POST")
           return limited
             ? new Response(JSON.stringify({ detail: { error_code: "plan_limit_reached" } }), { status: 402 })
@@ -72,15 +76,16 @@ describe("subscription billing (N3)", () => {
     const button = view.querySelector<HTMLButtonElement>("#sub-backup-btn")!;
     button.click();
     await tick();
-    expect(view.querySelector("#sub-backup-status")?.textContent).toContain("21/01/2027");
+    linkDown = false;
     view.querySelector<HTMLButtonElement>("[data-backup-link]")!.click();
     await tick();
     expect(view.querySelector("#sub-backup-status a")?.getAttribute("href")).toBe("https://files.example/b1");
+    expect(sent).toEqual(["s1", "s1", "s1"]);
     limited = true;
     button.disabled = false;
     button.click();
     await tick();
-    expect(view.querySelector('#sub-backup-status [role="alert"]')?.textContent).toContain("une sauvegarde par jour");
+    expect(view.querySelector('#sub-backup-status [role="alert"]')?.textContent).toContain("24 h après la dernière");
   });
 
   it("affiche « Gratuit » pour le code serveur free", () => {
