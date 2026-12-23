@@ -600,3 +600,24 @@ def test_main_dispatches_snapshots_purge_expired(monkeypatch: pytest.MonkeyPatch
     admin_cli.main()
 
     assert calls == ["purge"]
+
+
+@pytest.mark.parametrize(("flags", "operator"), [([], True), (["--revoke"], False)])
+def test_main_dispatches_user_set_operator(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], operator: bool
+) -> None:
+    calls: list[tuple[str, bool]] = []
+
+    async def fake_set_operator(email: str, value: bool) -> None:
+        calls.append((email, value))
+
+    monkeypatch.setattr(admin_cli, "_set_operator", fake_set_operator)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["studio-admin", "user", "set-operator", "--email", "ada@example.test", *flags],
+    )
+
+    admin_cli.main()
+
+    assert calls == [("ada@example.test", operator)]
