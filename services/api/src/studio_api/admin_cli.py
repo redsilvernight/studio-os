@@ -733,10 +733,10 @@ def main() -> None:
                 print("error: --display-name must not be empty", file=sys.stderr)
                 raise SystemExit(2)
             asyncio.run(_create_user(args.display_name, email, args.role))
-        elif args.command == "user":
-            asyncio.run(_update_user_state(args.user_command, args.email))
         elif args.command == "user" and args.user_command == "set-operator":
             asyncio.run(_set_operator(args.email, not args.revoke))
+        elif args.command == "user":
+            asyncio.run(_update_user_state(args.user_command, args.email))
         elif args.command == "set-password":
             password = _read_password_from_stdin() if args.password_stdin else args.password
             asyncio.run(_set_password(args.email, password))
