@@ -964,5 +964,51 @@ describe("Liste de tous les plans", () => {
     expect(root.textContent).toContain("1 plan actif");
     expect(root.textContent).toContain("Étape actuelle");
     expect(root.querySelector(".roadmap-title-line")).toBeNull();
+    // `.roadmap-view` masquerait la liste à l'impression.
+    expect(root.querySelector(".roadmap-view")).toBeNull();
+  });
+
+  async function renderList(extra: Partial<RoadmapDataSource> = {}): Promise<{ root: HTMLElement; id: string }> {
+    window.location.hash = "";
+    const fixture = createFixtureRoadmapDataSource();
+    const roadmap = (await fixture.load(roadmapFixtureProjectIds.active))!;
+    const source: RoadmapDataSource = { ...fixture, load: async () => roadmap, listRoadmaps: async () => [{ id: roadmap.id, title: roadmap.title, status: "active" }], ...extra };
+    const root = document.createElement("div");
+    await renderRoadmapInto(root, {
+      dataSource: source, projectId: roadmap.project_id, projectName: "P", canManageLifecycle: true,
+      client: {} as never, members: [{ id: "me", name: "Moi" }], currentUserId: "me",
+    });
+    return { root, id: roadmap.id };
+  }
+
+  it("réessaie un plan en erreur, puis signale sa révision proposée", async () => {
+    const roadmap = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    let calls = 0;
+    const { root } = await renderList({
+      load: async () => { calls += 1; if (calls === 1) throw new Error("réseau"); return roadmap; },
+      loadPendingProposal: async () => ({}) as never,
+    });
+    root.querySelector<HTMLButtonElement>("[data-retry-plan]")!.click();
+    await vi.waitFor(() => expect(root.textContent).toContain("Étape actuelle :"));
+    expect(root.querySelector("[data-retry-plan]")).toBeNull();
+    expect(root.textContent).toContain(`Proposition à examiner : révision de ${roadmap.title}`);
+  });
+
+  it("lance les tâches prêtes en ouvrant le plan", async () => {
+    const { root, id } = await renderList();
+    root.querySelector<HTMLButtonElement>("[data-launch-plan]")!.click();
+    expect(window.location.hash).toContain(`/plan/${id}`);
+  });
+
+  it("propose l'attribution à la création et ouvre le plan importé", async () => {
+    const roadmap = (await createFixtureRoadmapDataSource().load(roadmapFixtureProjectIds.active))!;
+    const { root } = await renderList({ assignRoadmap: async (plan) => plan, replaceDocument: async () => ({ ...roadmap, id: "nouveau" }) });
+    root.querySelector<HTMLButtonElement>("[data-create-roadmap]")!.click();
+    expect(root.querySelector("[data-editor-assignee]")).not.toBeNull();
+    const input = root.querySelector<HTMLInputElement>("[data-import-file]")!;
+    const file = { text: async () => JSON.stringify({ title: "Importé", phases: [] }) };
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(window.location.hash).toContain("/plan/nouveau"));
   });
 });

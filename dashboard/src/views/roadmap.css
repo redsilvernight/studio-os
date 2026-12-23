@@ -735,7 +735,7 @@
 }
 
 .roadmap-list-error {
-  color: var(--ds-danger-text, var(--ds-text));
+  color: var(--ds-danger);
 }
 
 .roadmap-list-fold {

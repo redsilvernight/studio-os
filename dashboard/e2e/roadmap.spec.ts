@@ -275,9 +275,15 @@ test.describe("Roadmap workspace", () => {
     const strip = page.getByRole("navigation", { name: "Plans actifs" });
     await expect(strip.getByRole("link")).toHaveCount(2);
     await expect(strip.getByRole("link", { name: /Plan audio/ })).toHaveAttribute("aria-current", "page");
-    await strip.getByRole("link", { name: /Plan gameplay/ }).click();
+    await page.setViewportSize({ width: 375, height: 800 });
+    await strip.getByRole("link", { name: /Plan gameplay/ }).focus();
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/plan\/r-gameplay$/);
     await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toHaveCount(1);
+    // Après repaint : le focus revient sur le lien, visible dans la bande à 375 px.
+    const chosen = strip.getByRole("link", { name: /Plan gameplay/ });
+    await expect(chosen).toBeFocused();
+    await expect(chosen).toBeInViewport({ ratio: 0.9 });
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
   });

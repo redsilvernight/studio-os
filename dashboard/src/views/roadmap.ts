@@ -645,7 +645,7 @@ function planCardHtml(item: RoadmapListItem, state: PlanListState): string {
   } else {
     const step = allSteps(detail).find((entry) => entry.key === detail.current_step_key) ?? findRoadmapCurrentStep(detail);
     const total = step?.acceptance_criteria?.length ?? 0;
-    const criteria = total > 0 ? `<br>${plural(step?.criteria_checked?.length ?? 0, "critère", "critères")} sur ${total}` : "";
+    const criteria = total > 0 ? `<br>${plural(new Set((step?.criteria_checked ?? []).filter((index) => index >= 0 && index < total)).size, "critère", "critères")} sur ${total}` : "";
     current = `<p class="ds-list-sub"${step ? ` data-current-step="${esc(step.key)}"` : ""}>${step ? `Étape actuelle : <b class="roadmap-current-title">${esc(step.title)}</b>${criteria}` : "Aucune étape courante"}</p>`;
   }
   const extra = detail === undefined || detail === "error"
@@ -691,7 +691,7 @@ export function planListHtml(state: PlanListState): string {
   const body = active.length > 0
     ? `<h2 class="roadmap-list-title">Plans actifs</h2><div class="roadmap-list-grid">${active.map((item) => planCardHtml(item, state)).join("")}</div>`
     : dsEmptyState("Aucun plan actif", "Créez un plan ou rouvrez un plan terminé.");
-  return `<div class="roadmap-view roadmap-list"><div class="roadmap-list-head"><p class="ds-list-sub">${summary.join(" · ")}</p>${actions}</div>` +
+  return `<div class="roadmap-list"><div class="roadmap-list-head"><p class="ds-list-sub">${summary.join(" · ")}</p>${actions}</div>` +
     banners + body +
     planFoldHtml(state, "draft", "Brouillons", "Brouillon") +
     planFoldHtml(state, "completed", "Terminés", "Terminé", active.length === 0) +
@@ -884,6 +884,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     }
     if (listed === null) roadmap = await ctx.dataSource.load(ctx.projectId, ctx.roadmapId);
   } catch (error) {
+    pendingLaunchPlan = null;
     root.innerHTML = roadmapErrorNotice("Plan indisponible.", error);
     return;
   }
@@ -910,6 +911,11 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
   };
   const openPlan = (id: string): void => {
     window.location.hash = `#/projets/${ctx.projectId}/plan/${id}`;
+  };
+  /** Un autre plan que celui de l’URL : la navigation l’affiche ; sinon repaint sur place. */
+  const showSaved = (id: string): void => {
+    if (listView || (ctx.dataSource.listRoadmaps !== undefined && id !== ctx.roadmapId)) openPlan(id);
+    else paint();
   };
   const canManage = ctx.canManageLifecycle ?? ctx.dataSource.demo === true;
   // Sans indication de rôle, création et édition restent proposées (le serveur revérifie).
@@ -963,7 +969,6 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     await refreshTasks();
   }
   if (listView) {
-    root.innerHTML = `<div aria-busy="true"><p class="ds-list-sub" role="status">Chargement des plans…</p>${dsSkeleton(5)}</div>`;
     await Promise.all(roadmaps.filter((item) => item.status === "active").map((item) => loadPlan(item.id)));
   }
 
@@ -1000,6 +1005,8 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       else expandedPhases.delete(key);
     });
     if (listView) {
+      // Les sections repliées ouvertes ou fermées par l’utilisateur le restent après un repaint.
+      const folds = [...root.querySelectorAll<HTMLDetailsElement>("[data-fold]")].map((fold) => [fold.dataset.fold!, fold.open] as const);
       root.innerHTML = planListHtml({
         projectId: ctx.projectId,
         roadmaps,
@@ -1009,6 +1016,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         canWrite,
         canLaunch: canWrite && canManage && ctx.client !== undefined,
       });
+      for (const [status, open] of folds) {
+        const fold = root.querySelector<HTMLDetailsElement>(`[data-fold="${status}"]`);
+        if (fold) fold.open = open;
+      }
       bind();
       return;
     }
@@ -1041,13 +1052,19 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     root.querySelectorAll<HTMLDetailsElement>("[data-done-phase]").forEach((details) => {
       details.open = expandedPhases.has(details.dataset.donePhase!);
     });
+    bind();
+    mountAdmission(roadmap);
+    // Au premier rendu, le routeur peint dans un nœud hors document : défilement et focus attendent l'insertion.
+    if (root.isConnected) revealCurrentPlan();
+    else requestAnimationFrame(revealCurrentPlan);
+  };
+
+  const revealCurrentPlan = (): void => {
     // Bandeau défilant sur petit écran : le plan affiché reste visible.
     const strip = root.querySelector<HTMLElement>(".roadmap-plan-strip");
     const current = strip?.querySelector<HTMLElement>("[aria-current]");
     if (strip && current) strip.scrollLeft = current.offsetLeft - strip.offsetLeft;
-    bind();
-    mountAdmission(roadmap);
-    if (pendingPlanCardFocus !== null) {
+    if (pendingPlanCardFocus !== null && root.isConnected) {
       root.querySelector<HTMLElement>(`[data-plan-card="${CSS.escape(pendingPlanCardFocus)}"]`)?.focus();
       pendingPlanCardFocus = null;
     }
@@ -1079,8 +1096,8 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
 
   const editorAssigneeField = (): string => {
     const members = ctx.members ?? [];
-    if (!canManage || roadmap === null || ctx.dataSource.assignRoadmap === undefined || members.length === 0) return "";
-    const selected = editorAssigneeValue ?? roadmap.assignee_user_id ?? "";
+    if (!canManage || ctx.dataSource.assignRoadmap === undefined || members.length === 0) return "";
+    const selected = editorAssigneeValue ?? roadmap?.assignee_user_id ?? "";
     const options = [`<option value="">Personne</option>`]
       .concat(members.map((member) => `<option value="${esc(member.id)}"${member.id === selected ? " selected" : ""}>${esc(member.id === ctx.currentUserId ? `Vous (${member.name})` : member.name)}</option>`))
       .join("");
@@ -1153,8 +1170,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         editorAssigneeValue = null;
         close();
         selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
-        if (listView) openPlan(roadmap.id);
-        else paint();
+        showSaved(roadmap.id);
         if (assignmentError === null) dsNotify("Brouillon enregistré.", "success");
         else dsNotify(`Brouillon enregistré, attribution non appliquée. ${assignFailureMessage(assignmentError)}`, "danger", ASSIGN_ERROR_TOAST_MS);
       } catch (error) {
@@ -1171,13 +1187,14 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     fileInput?.addEventListener("change", async () => {
       const file = fileInput.files?.[0];
       if (file === undefined) return;
+      // Permet de choisir à nouveau le même fichier après correction.
+      fileInput.value = "";
       try {
         const document = parseRoadmapDocument(await file.text());
         roadmap = await ctx.dataSource.replaceDocument(ctx.projectId, document);
         pendingProposal = null;
         selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
-        if (listView) openPlan(roadmap.id);
-        else paint();
+        showSaved(roadmap.id);
         dsNotify("Plan importé.", "success");
       } catch (error) {
         root.insertAdjacentHTML("afterbegin", roadmapErrorNotice("Import impossible.", error));
