@@ -358,8 +358,9 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
     }
     setBusy(false);
   };
-  const triggers = view.querySelectorAll<HTMLButtonElement>("#sub-upgrade, #sub-manage-btn");
-  const setBusy = (busy: boolean): void => triggers.forEach((button) => (button.disabled = busy));
+  // Interrogé à chaque appel : « Mettre à jour la carte » arrive après coup.
+  const setBusy = (busy: boolean): void =>
+    view.querySelectorAll<HTMLButtonElement>("#sub-upgrade, #sub-manage-btn, #sub-card-btn").forEach((button) => (button.disabled = busy));
   const go = (call: Promise<{ url: string }>): void => {
     setBusy(true);
     if (feedback !== null) feedback.innerHTML = `<div class="ds-notice ds-notice--info" role="status">Redirection vers Stripe…</div>`;
