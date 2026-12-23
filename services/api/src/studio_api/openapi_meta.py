@@ -126,7 +126,7 @@ RESP_402_PLAN_LIMIT: ErrorResponses = {
             "detail": {
                 "error_code": "plan_limit_reached",
                 "limit": "storage_bytes",
-                "upgrade_url": "/settings/subscription",
+                "upgrade_url": "/#/abonnement",
                 "max_value": 2147483648,
                 "current": 2147483648,
                 "requested": 1024,

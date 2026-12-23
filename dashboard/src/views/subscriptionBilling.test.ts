@@ -36,6 +36,22 @@ describe("subscription billing (N3)", () => {
     expect(html).not.toContain("sub-upgrade");
   });
 
+  it("states the prices, what Pro adds and what cancelling removes", async () => {
+    setStudios([studio("Pro")]);
+    const counters = [{ key: "storage_bytes", value: 3 * 1024 ** 3 }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ counters, limits: [], past_due_since: null, status: "active" }), { status: 200 })));
+    const view = document.createElement("div");
+    renderSubscription(view, "owner", { baseUrl: "" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(view.textContent).toContain("Ce que Pro vous apporte");
+    expect(view.textContent).toContain("Prix par studio");
+    expect(view.textContent).toContain("modification refusée");
+    view.querySelector<HTMLButtonElement>("#sub-manage-btn")!.click();
+    const warning = view.querySelector("#sub-confirm-text")!.textContent;
+    expect(warning).toContain("plus d'envoi tant que vous dépassez");
+    expect(warning).toContain("plus de 14 jours supprimés");
+  });
+
   it("affiche « Gratuit » pour le code serveur free", () => {
     setStudios([studio("free")]);
     const html = subscriptionHtml("owner", null);

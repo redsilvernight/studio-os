@@ -60,7 +60,7 @@ def _assert_plan_limit(response: Response, limit: str, max_value: int, current: 
     assert detail["limit"] == limit
     assert detail["max_value"] == max_value
     assert detail["current"] == current
-    assert detail["upgrade_url"] == "/settings/subscription"
+    assert detail["upgrade_url"] == "/#/abonnement"
 
 
 async def test_list_studios_returns_only_the_callers_memberships(
@@ -120,7 +120,7 @@ async def test_entitlements_expose_plan_declared_limits_and_measured_counters(
     counters = {counter["key"]: counter for counter in body["counters"]}
     assert counters["storage_bytes"]["value"] == 123_456
     assert counters["storage_bytes"]["source"] == "measured"
-    assert body["upgrade_url"] == "/settings/subscription"
+    assert body["upgrade_url"] == "/#/abonnement"
 
 
 async def test_entitlements_refuse_a_studio_the_caller_does_not_belong_to(
@@ -175,7 +175,7 @@ async def test_storage_limit_refuses_the_write_and_never_blocks_reads(
     detail = response.json()["detail"]
     assert detail["error_code"] == "plan_limit_reached"
     assert detail["limit"] == "storage_bytes"
-    assert detail["upgrade_url"] == "/settings/subscription"
+    assert detail["upgrade_url"] == "/#/abonnement"
     assert detail["max_value"] == 2 * GIB
     assert detail["current"] == 2 * GIB
 

@@ -23,7 +23,8 @@ describe("subscription (R2-coque)", () => {
     setStudios([{ id: "a", name: "Atelier Phare", slug: "phare", plan: "Pro", status: "active", role: "member" }]);
     const view = document.createElement("div");
     renderSubscription(view, "member");
-    expect(view.innerHTML).toContain("Réservé au propriétaire");
+    expect(view.innerHTML).toContain("Seul le propriétaire peut changer de plan");
+    expect(view.innerHTML).not.toContain("sub-upgrade");
     expect(view.innerHTML).not.toMatch(/role="alert"/);
   });
 
