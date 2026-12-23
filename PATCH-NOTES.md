@@ -1,3 +1,18 @@
+# Studio OS v0.18.0 — 23/12/2026
+
+## Nouveautés
+
+- Onglet Plan : sans plan choisi, liste de tous les plans du projet (actifs en cartes, brouillons, terminés et archivés repliés) ; propositions et révisions à examiner signalées.
+- Plan ouvert : retour « Tous les plans » et bande des plans actifs.
+
+## Corrections
+
+- Un seul plan actif était visible quand il y en avait plusieurs.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, aucun changement de contrat ni de config.
+
 # Studio OS v0.17.0 — 22/12/2026
 
 ## Nouveautés
