@@ -439,3 +439,37 @@ async def test_retention_endpoint_lists_open_notices_for_members(
         f"/api/v1/studios/{studio.id}/retention", headers=_headers(other_machine[1], studio.id)
     )
     assert forbidden.status_code == 403
+
+
+async def test_a_plan_upgrade_during_the_notice_window_protects_the_data(
+    db_session: AsyncSession, machine: tuple[MachineModel, str]
+) -> None:
+    studio = await _studio(db_session, plan="free")
+    project = await _project(db_session, studio)
+    await _event(db_session, project, 100 * DAY)
+    await _event(db_session, project, 400 * DAY)
+    await retention_service.announce_due(db_session, now=NOW)
+
+    studio.plan = "pro"
+    await db_session.flush()
+    outcomes = await retention_service.purge_announced(db_session, None, now=NOW + 8 * DAY)  # type: ignore[arg-type]
+
+    assert [outcome.rows_deleted for outcome in outcomes] == [1, 0]
+    assert await _event_count(db_session, project.id) == 1
+
+
+async def test_an_unlimited_duration_during_the_notice_window_drops_the_notice(
+    db_session: AsyncSession, machine: tuple[MachineModel, str]
+) -> None:
+    studio = await _studio(db_session, plan="free")
+    project = await _project(db_session, studio)
+    await _event(db_session, project, 100 * DAY)
+    await retention_service.announce_due(db_session, now=NOW)
+
+    await _set_limit(db_session, "free", "event_retention_days", None)
+    await _set_limit(db_session, "free", "timeline_retention_days", None)
+    outcomes = await retention_service.purge_announced(db_session, None, now=NOW + 8 * DAY)  # type: ignore[arg-type]
+
+    assert outcomes == []
+    assert await _event_count(db_session, project.id) == 1
+    assert await _notice(db_session, studio.id, RetentionKind.EVENTS) is None

@@ -238,6 +238,25 @@ cle primaire, `type`, `processed_at`) : journal immuable d'idempotence, sans
 debut du delai de grace d'impaye ; apres `stripe_grace_days`, la commande
 `studios downgrade-overdue` ramene le studio au plan `free` sans rien supprimer.
 
+### Planification (`docker/install-maintenance-cron.sh`)
+
+Aucune commande du cycle de vie des plans ne tourne d'elle-meme : un merge ou un
+deploiement ne planifie rien. Un operateur installe la crontab sur l'hote :
+
+```bash
+./docker/install-maintenance-cron.sh ~/studio-logs                   # downgrade-overdue seul
+./docker/install-maintenance-cron.sh ~/studio-logs --with-retention  # + retention-run
+```
+
+`downgrade-overdue` passe a 03:15 et ne supprime rien. `retention-run` passe a
+03:30, apres la sauvegarde de 02:00 : le premier passage annonce, les suivants
+purgent les annonces de plus de 7 jours, **sans retour possible**. Il concerne
+tous les studios, studio interne compris. Il n'a pas de mode a blanc : compter
+les donnees concernees avant de l'activer. La duree du plan est relue au moment
+de purger (un reabonnement protege les donnees). Relancer sans
+`--with-retention` retire la tache de purge. Journal : `<log_dir>/maintenance.log`
+et table `retention_purge_log`.
+
 ## Statut d'abonnement miroir (migration Alembic `0058`)
 
 Additive et reversible : `studios.billing_status` (nullable, statut Stripe de
