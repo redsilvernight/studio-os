@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-mode="simple"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Abonnement — proposition de maquettes</title>
+<link rel="stylesheet" href="atelier.css">
+<style>
+.wrap{max-width:920px}.tab2{flex-wrap:wrap}
+.now{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.now .big{font-size:22px;line-height:28px;font-weight:700}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}
+.plan{display:flex;flex-direction:column;gap:12px}
+.plan+.plan{margin-top:0}
+.plan.hl{border:2px solid var(--act)}
+.plan h3{display:flex;align-items:center;gap:10px;font-size:20px}
+.price{font-size:32px;line-height:38px;font-weight:700}.price small{font-size:15px;font-weight:400;color:var(--tx2)}
+.plan ul{list-style:none;margin:0;padding:0;font-size:15px}
+.plan li{padding:6px 0;border-top:1px solid var(--bd);display:flex;gap:10px}
+.plan li:before{content:"✓";color:var(--ok);font-weight:700}
+.plan .btn{justify-content:center;margin-top:auto}
+.cmp th[scope=row]{font-size:14.5px;color:var(--tx);font-weight:400;border-bottom:1px solid var(--bd)}
+.cmp th[scope=colgroup]{padding-top:18px;color:var(--tx);font-weight:700}
+.cmp td:nth-child(3),.cmp th:nth-child(3){background:var(--act-bg)}
+.sec{margin:26px 0 10px;font-size:18px;font-weight:700}
+.faq dt{font-weight:600;margin-top:10px}.faq dd{margin:0;color:var(--tx2);font-size:15px}
+.seg2{display:inline-flex;gap:6px;border:0;padding:0;margin:14px 0 0}
+.seg2 label{border:1px solid var(--bd2);border-radius:999px;padding:5px 14px;font-size:14px;cursor:pointer}
+.seg2 label:has(:checked){background:var(--act-bg);border-color:var(--act);color:var(--act-tx);font-weight:600}
+.seg2 label:focus-within{outline:3px solid var(--in)}
+.seg2 input{position:absolute;opacity:0}
+.an{display:none}.fiche:has(.y:checked) .an{display:inline}.fiche:has(.y:checked) .mo{display:none}
+.use{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:14px}
+</style></head><body>
+<div class="bar" role="toolbar" aria-label="Présentation">
+<b>Abonnement · proposition</b><a href="index.html">Index</a><span class="sp"></span>
+<span>Thème</span><span class="seg" id="b-theme"><button data-v="light">Clair</button><button data-v="dark">Sombre</button><button data-v="system">Système</button></span>
+<span class="seg" id="b-mode" hidden></span>
+<span class="seg"><button id="b-all" aria-pressed="false">Tous les états</button></span></div>
+
+<div class="page">
+<p class="sub">Trois questions, dans cet ordre : qu'est-ce que j'ai, qu'est-ce que j'achète, que se passe-t-il si j'arrête. Valeurs = limites réellement appliquées par le serveur.</p>
+<section class="fiche" id="abo">
+<div class="tabs" role="group" aria-label="États de l'écran">
+<button data-s="free">Plan Gratuit</button><button data-s="pro">Pro actif</button><button data-s="trial">Essai en cours</button><button data-s="due">Paiement en échec</button><button data-s="mbr">Membre non propriétaire</button><button data-s="down">Confirmation · quitter Pro</button>
+</div>
+
+<!-- GRATUIT -->
+<div class="frame" data-st="free"><p class="cap">Plan Gratuit : comparer et choisir</p><div class="app solo"><div class="main"><div class="wrap">
+<div class="tab2"><a href="#abo">Mon compte</a><a href="#abo">Équipe et accès</a><a href="#abo">Appareils</a><a href="#abo">Moteurs IA</a><a href="#abo">Application</a><a class="on" href="#abo" aria-current="page">Abonnement</a><a href="#abo">Usage</a><a href="#abo">Confidentialité</a></div>
+<h1 class="pt">Abonnement</h1><p class="sub">Toutes les fonctions sont incluses dans les deux plans. Pro ajoute de la place, de la durée et des sauvegardes.</p>
+
+<div class="card">
+ <div class="now"><div><div class="big">Studio OS est en plan Gratuit</div><p class="hint">0 € · sans limite de durée</p></div></div>
+ <div class="use">
+  <div><div class="lbl"><span>Stockage</span><b>1,6 / 2 Gio</b></div><div class="meter wa" role="meter" aria-label="Stockage" aria-valuenow="80" aria-valuemin="0" aria-valuemax="100"><i style="width:80%"></i></div></div>
+  <div><div class="lbl"><span>Membres</span><b>2 / 10</b></div><div class="meter" role="meter" aria-label="Membres" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"><i style="width:20%"></i></div></div>
+  <div><div class="lbl"><span>Appareils</span><b>3 / 5</b></div><div class="meter" role="meter" aria-label="Appareils" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"><i style="width:60%"></i></div></div>
+  <div><div class="lbl"><span>Projets</span><b>4 / 50</b></div><div class="meter" role="meter" aria-label="Projets" aria-valuenow="8" aria-valuemin="0" aria-valuemax="100"><i style="width:8%"></i></div></div>
+ </div>
+</div>
+
+<fieldset class="seg2"><legend class="hint">Facturation de Pro</legend><label><input type="radio" name="p" checked>Mensuelle</label><label><input type="radio" name="p" class="y">Annuelle · 2 mois offerts</label></fieldset>
+<div class="plans">
+ <article class="card plan"><h3>Gratuit <span class="pill nd">Votre plan</span></h3>
+  <p class="price">0 €</p><p class="hint">Pour démarrer et travailler en petite équipe.</p>
+  <ul><li>Projets, tâches, roadmaps, agents IA, connaissances, application desktop</li><li>2 Gio de fichiers, 100 Mo par fichier</li><li>Historique sur 30 jours</li><li>10 membres, 5 appareils, 50 projets</li><li>Export complet de vos données</li></ul></article>
+ <article class="card plan hl"><h3>Pro</h3>
+  <p class="price"><span class="mo">9 € <small>/ mois</small></span><span class="an">90 € <small>/ an, soit 7,50 € par mois</small></span></p><p class="hint">Prix par studio, pas par membre.</p>
+  <ul><li><b>Tout le plan Gratuit, plus :</b></li><li>25 Gio de fichiers, 5 Gio par fichier</li><li>Historique sur 1 an</li><li>25 membres, appareils et projets illimités</li><li>Sauvegarde du studio, 1 par jour, gardée 30 jours</li></ul>
+  <button class="btn p">Essayer Pro 14 jours</button><p class="hint">Puis <span class="mo">9 € par mois</span><span class="an">90 € par an</span>. Résiliable avant la fin de l'essai sans rien payer.</p></article>
+</div>
+
+<h2 class="sec">Comparaison détaillée</h2>
+<div class="card"><table class="tbl cmp">
+<thead><tr><th scope="col">Ce qui change</th><th scope="col">Gratuit</th><th scope="col">Pro</th></tr></thead>
+<tbody>
+<tr><th scope="colgroup" colspan="3">Fichiers</th></tr>
+<tr><th scope="row">Stockage du studio</th><td>2 Gio</td><td>25 Gio</td></tr>
+<tr><th scope="row">Taille maximale d'un fichier</th><td>100 Mo</td><td>5 Gio</td></tr>
+<tr><th scope="row">Fichiers partagés conservés</th><td>14 jours</td><td>90 jours</td></tr>
+<tr><th scope="colgroup" colspan="3">Historique</th></tr>
+<tr><th scope="row">Activité et chronologie</th><td>30 jours</td><td>1 an</td></tr>
+<tr><th scope="row">Consommation IA</th><td>30 jours</td><td>1 an</td></tr>
+<tr><th scope="row">Versions gardées par note de connaissance</th><td>10</td><td>200</td></tr>
+<tr><th scope="row">Instantanés d'exécution des agents</th><td>14 jours</td><td>90 jours</td></tr>
+<tr><th scope="colgroup" colspan="3">Équipe</th></tr>
+<tr><th scope="row">Membres</th><td>10</td><td>25</td></tr>
+<tr><th scope="row">Appareils</th><td>5</td><td>Illimité</td></tr>
+<tr><th scope="row">Projets</th><td>50</td><td>Illimité</td></tr>
+<tr><th scope="row">Studios créés par compte</th><td>2</td><td>10</td></tr>
+<tr><th scope="colgroup" colspan="3">Sécurité et débit</th></tr>
+<tr><th scope="row">Sauvegarde du studio à la demande</th><td>Non</td><td>1 par jour, gardée 30 jours</td></tr>
+<tr><th scope="row">Connexions en direct simultanées</th><td>5</td><td>50</td></tr>
+<tr><th scope="row">Requêtes par minute</th><td>60</td><td>600</td></tr>
+</tbody></table></div>
+
+<h2 class="sec">Avant de payer</h2>
+<dl class="card faq">
+<dt>Que se passe-t-il si j'arrête Pro ?</dt><dd>Le studio repasse en Gratuit. Lecture et export restent ouverts ; les ajouts au-delà des limites sont refusés. Ce qui dépasse la durée de conservation est supprimé, après une annonce 7 jours avant.</dd>
+<dt>Qui voit ma carte ?</dt><dd>Stripe seulement. Studi'OS ne la voit jamais. Factures et résiliation sont dans le portail Stripe.</dd>
+<dt>Qui peut changer le plan ?</dt><dd>Le propriétaire du studio.</dd>
+</dl>
+</div></div></div></div>
+
+<!-- PRO -->
+<div class="frame" data-st="pro"><p class="cap">Pro actif : suivre ce que l'on paie, sans revendre</p><div class="app solo"><div class="main"><div class="wrap">
+<h1 class="pt">Abonnement</h1><p class="sub">Plan du studio « Studio OS ».</p>
+<div class="card">
+ <div class="now"><div><div class="big">Pro <span class="pill ok">Actif</span></div><p class="hint">9 € par mois · prochain prélèvement le 12/01/2027</p></div><button class="btn p">Factures, carte et résiliation</button></div>
+ <div class="use">
+  <div><div class="lbl"><span>Stockage</span><b>3,2 / 25 Gio</b></div><div class="meter"><i style="width:13%"></i></div></div>
+  <div><div class="lbl"><span>Membres</span><b>2 / 25</b></div><div class="meter"><i style="width:8%"></i></div></div>
+  <div><div class="lbl"><span>Appareils</span><b>3 · illimité</b></div></div>
+  <div><div class="lbl"><span>Projets</span><b>4 · illimité</b></div></div>
+ </div>
+</div>
+<h2 class="sec">Ce que Pro vous apporte</h2>
+<div class="card">
+ <div class="row"><div class="g"><b>Fichiers</b><span>25 Gio, 5 Gio par fichier, gardés 90 jours (Gratuit : 2 Gio, 100 Mo, 14 jours)</span></div></div>
+ <div class="row"><div class="g"><b>Historique d'un an</b><span>Activité, chronologie, consommation IA (Gratuit : 30 jours)</span></div></div>
+ <div class="row"><div class="g"><b>Sauvegarde</b><span>Dernière : hier à 18:04, gardée jusqu'au 21/01</span></div><button class="btn">Sauvegarder maintenant</button></div>
+</div>
+<div class="btns"><button class="btn g">Voir la comparaison complète</button></div>
+</div></div></div></div>
+
+<!-- ESSAI -->
+<div class="frame" data-st="trial"><p class="cap">Essai : la date et le montant en premier</p><div class="app solo"><div class="main"><div class="wrap">
+<h1 class="pt">Abonnement</h1>
+<div class="ban in" role="status"><div><b>Essai Pro : 9 jours restants</b>Premier prélèvement de 9 € le 01/01/2027. Résiliez avant cette date pour ne rien payer.<div class="btns"><button class="btn">Gérer ou résilier</button></div></div></div>
+<p class="sub">La suite de l'écran est identique à « Pro actif ».</p>
+</div></div></div></div>
+
+<!-- IMPAYE -->
+<div class="frame" data-st="due"><p class="cap">Paiement en échec</p><div class="app solo"><div class="main"><div class="wrap">
+<h1 class="pt">Abonnement</h1>
+<div class="ban er" role="alert"><div><b>Le paiement de 9 € a échoué</b>Mettez à jour votre carte avant le 30/12/2026. Après cette date, le studio repasse en Gratuit ; vous gardez l'accès en lecture et l'export.<div class="btns"><button class="btn">Mettre à jour la carte</button></div></div></div>
+<p class="sub">La suite de l'écran est identique à « Pro actif ».</p>
+</div></div></div></div>
+
+<!-- MEMBRE -->
+<div class="frame" data-st="mbr"><p class="cap">Membre : voit le plan, ne paie pas</p><div class="app solo"><div class="main"><div class="wrap">
+<h1 class="pt">Abonnement</h1>
+<div class="card"><div class="big h3">Ce studio est en plan Gratuit</div><p class="hint">Seul le propriétaire peut changer de plan. Demandez-lui si vous avez besoin de plus de place.</p><div class="btns"><a class="btn" href="#abo">Voir l'usage et comparer les plans</a></div></div>
+</div></div></div></div>
+
+<!-- QUITTER -->
+<div class="frame" data-st="down"><p class="cap">Modale avant le portail Stripe</p><div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+<h3 id="dlg-t">Ouvrir le portail Stripe ?</h3>
+<p>Vous pourrez y voir vos factures, changer de carte ou résilier. Si vous résiliez, à la fin de la période payée :</p>
+<p>• stockage ramené à 2 Gio (vous utilisez 3,2 Gio : plus d'envoi tant que vous dépassez)<br>• historique ramené à 30 jours, après une annonce 7 jours avant<br>• plus de nouvelle sauvegarde</p>
+<div class="btns"><button class="btn">Annuler</button><button class="btn p">Continuer vers Stripe</button></div>
+</div></div></div>
+</section>
+</div>
+<script src="atelier.js"></script>
+</body></html>

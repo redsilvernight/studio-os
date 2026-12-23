@@ -14,7 +14,8 @@
  * `GET /studios/{id}/billing` (S4b) donne l'état Stripe : essai en cours (fin
  * de l'essai), impayé (fin du délai de grâce avant retour au plan gratuit,
  * données conservées). L'onglet « Usage » montre les compteurs du plan
- * (`GET /studios/{id}/entitlements`), lisibles par tout membre.
+ * (`GET /studios/{id}/entitlements`), lisibles par tout membre. La comparaison
+ * des deux plans vient de `billingPlans.ts`.
  */
 import { dsBadge, dsModalHtml, dsStateHtml, closeDsDialog, focusDsErrorBox, openDsDialog } from "../ds/ds";
 import { formatNumber, formatVolume } from "../format";
@@ -23,6 +24,7 @@ import { getActiveStudio } from "../studioStore";
 import type { StudioRole } from "../studiosApi";
 import { planLabel, settingsPageHeader } from "./settings";
 import "./subscription.css";
+import { PLAN_LIMITS } from "../billingPlans";
 import {
   BILLING_PRICES,
   billingErrorMessage,
@@ -105,38 +107,139 @@ export function usageHtml(entitlements: StudioEntitlements): string {
     : `<ul class="sub-usage">${rows.join("")}</ul>`;
 }
 
-function planCards(pro: boolean): string {
-  const price = `<p class="hint">Le paiement se fait chez Stripe ; Studi'OS ne voit jamais votre carte.</p>`;
-  const free =
-    `<section class="app-card sub-plan" aria-labelledby="sub-free"><div class="app-card-text">` +
-    `<h2 id="sub-free">Gratuit</h2><p class="sub-price">0 €</p>` +
-    `<p id="sub-free-limits">Limites du plan Gratuit : chargement…</p>` +
-    (pro ? "" : `<p>${dsBadge("Votre plan", "neutral")}</p>`) +
-    `</div></section>`;
-  const proCardHtml =
-    `<section class="app-card sub-plan" aria-labelledby="sub-pro"><div class="app-card-text">` +
-    `<h2 id="sub-pro">Pro</h2><p class="sub-price">${esc(BILLING_PRICES.month)}</p>` +
-    `<p>100 Gio · 25 places · appareils illimités · essai de 14 jours, sans engagement.</p>` +
-    (pro
-      ? `<p>${dsBadge("Votre plan", "info")}</p></div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-manage-btn">Gérer l'abonnement</button></div></section>`
-      : `<fieldset class="ds-field"><legend>Facturation</legend>` +
-        `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle · ${esc(BILLING_PRICES.month)}</label> ` +
-        `<label><input type="radio" name="sub-interval" value="year"> Annuelle · ${esc(BILLING_PRICES.year)}</label></fieldset>` +
-        `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-upgrade">Essayer Pro 14 jours</button></div></section>`);
-  return `<div class="sub-plans">${free}${proCardHtml}</div>${price}`;
+type LimitKey = keyof typeof PLAN_LIMITS;
+const FREE = 0;
+const PRO = 1;
+type Column = typeof FREE | typeof PRO;
+
+/** Valeur lisible d'une limite du catalogue. */
+function limit(key: LimitKey, column: Column): string {
+  const value: number | null = PLAN_LIMITS[key][column];
+  if (value === null) return "Illimité";
+  if (key.endsWith("_bytes"))
+    return value < 1024 ** 3 ? `${formatNumber(value / 1024 ** 2)} Mio` : formatVolume(value);
+  if (key.endsWith("_days")) return value === 365 ? "1 an" : `${formatNumber(value)} jours`;
+  return formatNumber(value);
 }
 
-/** Limites du plan courant (valeurs du serveur, jamais recopiées ici). */
-function freeLimitsText(entitlements: StudioEntitlements): string {
-  const parts = [
-    ["storage_bytes", (n: number) => formatVolume(n)],
-    ["members", (n: number) => `${formatNumber(n)} places`],
-    ["machines", (n: number) => `${formatNumber(n)} appareils`],
-  ].flatMap(([key, fmt]) => {
-    const max = entitlements.limits.find((item) => item.key === key)?.max_value;
-    return max === undefined || max === null ? [] : [(fmt as (n: number) => string)(max)];
+const backupLabel = (column: Column): string =>
+  PLAN_LIMITS.on_demand_backups_per_day[column] === 0
+    ? "Non"
+    : `${limit("on_demand_backups_per_day", column)} par jour, gardée ${limit("backup_daily_retention_days", column)}`;
+
+const COMPARISON: [string, [string, LimitKey | "backup"][]][] = [
+  ["Fichiers", [
+    ["Stockage du studio", "storage_bytes"],
+    ["Taille maximale d'un fichier", "file_size_bytes"],
+    ["Fichiers partagés conservés", "transfer_retention_days"],
+  ]],
+  ["Historique", [
+    ["Activité", "event_retention_days"],
+    ["Chronologie", "timeline_retention_days"],
+    ["Consommation IA", "usage_retention_days"],
+    ["Versions gardées par note de connaissance", "vault_versions_per_note"],
+    ["Instantanés d'exécution des agents", "snapshot_retention_days"],
+  ]],
+  ["Équipe", [
+    ["Membres", "members"],
+    ["Appareils", "machines"],
+    ["Projets", "projects"],
+    ["Studios créés par compte", "studios_per_account"],
+  ]],
+  ["Sécurité et débit", [
+    ["Sauvegarde du studio à la demande", "backup"],
+    ["Connexions en direct simultanées", "sse_connections"],
+    ["Requêtes par minute", "requests_per_minute"],
+  ]],
+];
+
+function comparisonHtml(): string {
+  const groups = COMPARISON.map(([group, rows]) => {
+    const lines = rows.map(([label, key]) => {
+      const cell = (column: Column): string => esc(key === "backup" ? backupLabel(column) : limit(key, column));
+      return `<tr><th scope="row">${esc(label)}</th><td>${cell(FREE)}</td><td>${cell(PRO)}</td></tr>`;
+    });
+    return `<tbody><tr><th scope="colgroup" colspan="3">${esc(group)}</th></tr>${lines.join("")}</tbody>`;
   });
-  return parts.length === 0 ? "Limites du plan Gratuit non communiquées." : parts.join(" · ");
+  return (
+    `<table class="sub-cmp"><caption class="sub-sr">Comparaison des plans Gratuit et Pro</caption>` +
+    `<thead><tr><th scope="col">Ce qui change</th><th scope="col">Gratuit</th><th scope="col">Pro</th></tr></thead>${groups.join("")}</table>`
+  );
+}
+
+const bullets = (items: string[]): string => `<ul class="sub-list">${items.map((item) => `<li>${item}</li>`).join("")}</ul>`;
+
+function planCards(): string {
+  const storage = (column: Column): string =>
+    `${limit("storage_bytes", column)} de fichiers, ${limit("file_size_bytes", column)} par fichier`;
+  const free =
+    `<section class="app-card sub-plan" aria-labelledby="sub-free"><div class="app-card-text">` +
+    `<h2 id="sub-free">Gratuit ${dsBadge("Votre plan", "neutral")}</h2><p class="sub-price">0 €</p>` +
+    `<p class="hint">Pour démarrer et travailler en petite équipe.</p>` +
+    bullets([
+      "Projets, tâches, roadmaps, agents IA, connaissances, application desktop",
+      storage(FREE),
+      `Historique sur ${limit("event_retention_days", FREE)}`,
+      `${limit("members", FREE)} membres, ${limit("machines", FREE)} appareils, ${limit("projects", FREE)} projets`,
+      "Lecture et export de vos données toujours ouverts",
+    ]) +
+    `</div></section>`;
+  const pro =
+    `<section class="app-card sub-plan sub-plan--pro" aria-labelledby="sub-pro"><div class="app-card-text">` +
+    `<h2 id="sub-pro">Pro</h2>` +
+    `<p class="sub-price"><span class="sub-month">${esc(BILLING_PRICES.month)}</span><span class="sub-year">${esc(BILLING_PRICES.year)}</span></p>` +
+    `<p class="hint">Prix par studio, pas par membre.</p>` +
+    bullets([
+      "<strong>Tout le plan Gratuit, plus :</strong>",
+      storage(PRO),
+      `Historique sur ${limit("event_retention_days", PRO)}`,
+      `${limit("members", PRO)} membres, appareils et projets illimités`,
+      `Sauvegarde du studio, ${backupLabel(PRO)}`,
+    ]) +
+    `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-upgrade">Essayer Pro 14 jours</button></div>` +
+    `<p class="hint">Résiliable avant la fin de l'essai sans rien payer.</p></section>`;
+  return (
+    `<fieldset class="ds-field sub-interval"><legend>Facturation de Pro</legend>` +
+    `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle</label>` +
+    `<label><input type="radio" name="sub-interval" value="year"> Annuelle · 2 mois offerts</label></fieldset>` +
+    `<div class="sub-plans">${free}${pro}</div>`
+  );
+}
+
+function proBenefitsHtml(): string {
+  const rows: [string, string][] = [
+    ["Fichiers", `${limit("storage_bytes", PRO)}, ${limit("file_size_bytes", PRO)} par fichier, gardés ${limit("transfer_retention_days", PRO)} (Gratuit : ${limit("storage_bytes", FREE)}, ${limit("file_size_bytes", FREE)}, ${limit("transfer_retention_days", FREE)})`],
+    ["Historique", `Activité, chronologie et consommation IA sur ${limit("event_retention_days", PRO)} (Gratuit : ${limit("event_retention_days", FREE)})`],
+    ["Équipe", `${limit("members", PRO)} membres, appareils et projets illimités (Gratuit : ${limit("members", FREE)}, ${limit("machines", FREE)}, ${limit("projects", FREE)})`],
+    ["Sauvegarde", `Sauvegarde du studio à la demande, ${backupLabel(PRO)}`],
+  ];
+  return (
+    `<section class="app-card" aria-labelledby="sub-benefits"><div class="app-card-text"><h2 id="sub-benefits">Ce que Pro vous apporte</h2>` +
+    bullets(rows.map(([label, text]) => `<strong>${esc(label)}</strong> · ${esc(text)}`)) +
+    `</div></section>` +
+    `<details class="app-card sub-details"><summary>Voir la comparaison complète</summary>${comparisonHtml()}</details>`
+  );
+}
+
+const FAQ =
+  `<section class="app-card" aria-labelledby="sub-faq"><div class="app-card-text"><h2 id="sub-faq">Avant de payer</h2><dl class="sub-faq">` +
+  `<dt>Que se passe-t-il si j'arrête Pro ?</dt><dd>Le studio repasse en Gratuit. Lecture et export restent ouverts ; les ajouts au-delà des limites sont refusés. Ce qui dépasse la durée de conservation est supprimé, après une annonce 7 jours avant.</dd>` +
+  `<dt>Qui voit ma carte ?</dt><dd>Stripe seulement, Studi'OS ne la voit jamais. Factures et résiliation sont dans le portail Stripe.</dd>` +
+  `<dt>Qui peut changer le plan ?</dt><dd>Le propriétaire du studio.</dd></dl></div></section>`;
+
+/** Ce que la résiliation retire, rappelé avant d'ouvrir le portail. */
+function portalWarningHtml(storageUsed: number | null): string {
+  const over = storageUsed !== null && storageUsed > PLAN_LIMITS.storage_bytes[FREE];
+  return (
+    `<p>Vous allez être redirigé vers le portail Stripe : factures, carte et résiliation.</p>` +
+    `<p>Si vous résiliez, à la fin de la période payée :</p>` +
+    bullets([
+      `stockage ramené à ${limit("storage_bytes", FREE)}` +
+        (over ? ` (vous utilisez ${esc(formatVolume(storageUsed))} : plus d'envoi tant que vous dépassez)` : ""),
+      `historique ramené à ${limit("event_retention_days", FREE)}, après une annonce 7 jours avant`,
+      "plus de nouvelle sauvegarde",
+    ])
+  );
 }
 
 export function subscriptionHtml(
@@ -149,46 +252,51 @@ export function subscriptionHtml(
     initialTab === "usage" ? "Usage" : "Abonnement",
     initialTab === "usage"
       ? "Consommation du studio actif face aux limites de son plan."
-      : `Plan de «${getActiveStudio()?.name ?? "ce studio"}».`,
+      : `Plan de «${studio?.name ?? "ce studio"}». Pro ajoute de la place, de la durée et des sauvegardes.`,
     initialTab === "usage" ? "usage" : "subscription",
   );
-  const restricted =
-    dsStateHtml("empty", {
-      title: "Réservé au propriétaire",
-      message: `La gestion de l'abonnement${studio === null ? "" : ` de « ${studio.name} »`} est réservée au propriétaire du studio. Demandez-lui de modifier le plan. L'usage reste lisible par tous les membres.`,
-      action: { label: "Retour à Aujourd'hui", href: "#/" },
-    });
-  const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
   if (studio === null) {
     return (
       `${header}` +
       dsStateHtml("empty", { title: "Aucun studio", message: "Aucun studio n'est disponible pour le moment." })
     );
   }
+  const owner = role === "owner";
   const pro = isPro(studio.plan);
   const status = studio.status === "suspended" ? dsBadge("Suspendu", "danger") : dsBadge("Actif", "success");
+  const price = !pro
+    ? "0 € · sans limite de durée"
+    : `${BILLING_PRICES.month} ou ${BILLING_PRICES.year}, selon la facturation choisie`;
   const current =
-    `<section class="app-card" aria-labelledby="subscription-plan"><div class="app-card-text">` +
+    `<section class="app-card sub-current" aria-labelledby="subscription-plan"><div class="app-card-text">` +
     `<h2 id="subscription-plan">Plan actuel</h2>` +
-    `<p>Plan ${dsBadge(planLabel(studio.plan), planTone(studio.plan))} · État ${status}</p>` +
+    `<p class="sub-now">${esc(studio.name)} est en plan ${dsBadge(planLabel(studio.plan), planTone(studio.plan))} ${status}</p>` +
+    `<p class="hint">${esc(price)}</p>` +
     (studio.status === "suspended"
       ? `<p>Ce studio est suspendu : la lecture reste possible, les nouveaux envois sont refusés. Contactez le support pour régulariser.</p>`
       : "") +
-    `</div><div class="settings-actions"><a class="ds-btn" href="#/aide">Comprendre les plans</a></div></section>`;
+    (owner ? "" : `<p>Seul le propriétaire peut changer de plan. Demandez-lui si vous avez besoin de plus de place.</p>`) +
+    `<div id="sub-current-usage" aria-live="polite"><p>Chargement de l'usage…</p></div></div>` +
+    (owner && pro
+      ? `<div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-manage-btn">Gérer l'abonnement</button></div>`
+      : "") +
+    `</section>`;
   const modal = dsModalHtml({
     id: "sub-confirm",
     title: "Continuer vers Stripe",
-    body: `<p id="sub-confirm-text">Vous allez être redirigé vers la page de paiement sécurisée de Stripe.</p>`,
+    body: `<div id="sub-confirm-text"></div>`,
     actions: [
       { label: "Annuler", id: "sub-confirm-cancel" },
       { label: "Continuer", id: "sub-confirm-ok", variant: "primary" },
     ],
   });
-  const plan = role !== "owner" ? restricted : current + planCards(pro);
+  const compare = `<section class="app-card" aria-labelledby="sub-compare"><div class="app-card-text"><h2 id="sub-compare">Comparaison détaillée</h2>${comparisonHtml()}</div></section>`;
+  const offers = pro ? proBenefitsHtml() : (owner ? planCards() : "") + compare + FAQ;
+  const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
   return (
     `${header}<div id="sub-feedback">${returnNotice(checkoutReturn, pro)}</div><div id="sub-billing" role="status"></div>` +
-    (initialTab === "usage" ? usage : plan) +
-    (role === "owner" ? modal : "")
+    (initialTab === "usage" ? usage : `<div class="sub-page">${current}${offers}</div>`) +
+    (owner ? modal : "")
   );
 }
 
@@ -199,18 +307,16 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
   view.innerHTML = subscriptionHtml(role, checkoutReturn, initialTab);
   const studio = getActiveStudio();
   if (options === undefined || studio === null) return;
-  const usage = view.querySelector<HTMLElement>("#sub-usage");
-  // L'usage est lisible par tous les membres ; seule la facturation est réservée au propriétaire.
+  // Page Usage ou carte « Plan actuel » : les mêmes compteurs, lisibles par tout membre.
+  const usage = view.querySelector<HTMLElement>("#sub-usage, #sub-current-usage");
+  let storageUsed: number | null = null;
   getEntitlements(options.baseUrl, studio.id).then(
     (entitlements) => {
+      storageUsed = entitlements.counters.find((item) => item.key === "storage_bytes")?.value ?? null;
       if (usage !== null) usage.innerHTML = usageHtml(entitlements);
-      const freeLimits = view.querySelector<HTMLElement>("#sub-free-limits");
-      if (freeLimits !== null) freeLimits.textContent = freeLimitsText(entitlements);
     },
     (error: unknown) => {
       if (usage !== null) usage.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert">${esc(billingErrorMessage(error))}</div>`;
-      const freeLimits = view.querySelector<HTMLElement>("#sub-free-limits");
-      if (freeLimits !== null) freeLimits.textContent = "Limites du plan Gratuit indisponibles pour le moment.";
     },
   );
   if (role !== "owner") return;
@@ -250,7 +356,7 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
   const manage = view.querySelector<HTMLButtonElement>("#sub-manage-btn");
   manage?.addEventListener("click", () => {
     pending = "portal";
-    if (confirmText !== null) confirmText.textContent = "Vous allez être redirigé vers le portail Stripe pour gérer votre abonnement.";
+    if (confirmText !== null) confirmText.innerHTML = portalWarningHtml(storageUsed);
     openDsDialog(view, "sub-confirm", manage);
   });
   ok?.addEventListener("click", () => {
