@@ -303,7 +303,7 @@ export function subscriptionHtml(
   const offers = pro ? proBenefitsHtml() : (owner ? planCards() : "") + compare + FAQ;
   const usage = `<div id="sub-usage" aria-live="polite"><p>Chargement de l'usage…</p></div>`;
   return (
-    `${header}<div id="sub-feedback">${returnNotice(checkoutReturn, pro)}</div><div id="sub-billing" role="status"></div>` +
+    `${header}<div id="sub-feedback">${returnNotice(checkoutReturn, pro)}</div><div id="sub-billing" aria-live="polite"></div>` +
     (initialTab === "usage" ? usage : `<div class="sub-page">${current}${offers}</div>`) +
     (owner ? modal : "")
   );
@@ -340,7 +340,10 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
     },
   );
   billing?.addEventListener("click", (event) => {
-    if ((event.target as HTMLElement).closest("#sub-card-btn") !== null) go(createPortal(options.baseUrl, studio.id));
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("#sub-card-btn");
+    if (button === null) return;
+    button.disabled = true;
+    go(createPortal(options.baseUrl, studio.id));
   });
   const redirect = options.redirect ?? ((url: string) => window.location.assign(url));
   const feedback = view.querySelector<HTMLElement>("#sub-feedback");
