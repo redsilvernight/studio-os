@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr" data-theme="light" data-mode="simple"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Tous les plans — maquette</title>
+<link rel="stylesheet" href="atelier.css">
+<style>
+.plans{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-bottom:24px}
+.plans .card{margin:0;display:flex;flex-direction:column;gap:6px}
+.plans .btns{margin-top:auto;padding-top:8px}
+.head{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.head>div:first-child{flex:1;min-width:240px}
+.strip{display:flex;gap:8px;overflow-x:auto;margin-bottom:16px;padding:2px}
+.strip .btn{white-space:nowrap}.strip .btn[aria-current]{border-color:var(--act);box-shadow:0 0 0 1px var(--act)}
+details.card summary{cursor:pointer;font-weight:700}
+</style></head><body>
+<div class="bar" role="toolbar" aria-label="Présentation">
+<b>Tous les plans</b><a href="plan.html#p1">Fiche P1 actuelle</a><span class="sp"></span>
+<span>Thème</span><span class="seg" id="b-theme"><button data-v="light">Clair</button><button data-v="dark">Sombre</button><button data-v="system">Système</button></span>
+<span>Mode</span><span class="seg" id="b-mode"><button data-v="simple">Simple</button><button data-v="expert">Expert</button></span>
+<span class="seg"><button id="b-all" aria-pressed="false">Tous les états</button></span></div>
+<div class="page">
+<p class="sub">Révision proposée de la fiche P1. L’onglet Plan ouvre la liste de tous les plans ; un plan s’ouvre depuis la liste. Données d’illustration. En attente de validation.</p>
+<section class="fiche" id="l"><header><h2>P1a · Onglet Plan : tous les plans</h2><span class="ref">/projets/:id/plan</span></header>
+<div class="tabs" role="group" aria-label="États de l’écran"></div></section>
+<section class="fiche" id="d"><header><h2>P1b · Un plan ouvert</h2><span class="ref">/projets/:id/plan/:planId</span></header>
+<div class="tabs" role="group" aria-label="États de l’écran"></div></section>
+<div class="notes">
+<div><h4>Règles</h4><ul><li>La liste s’affiche toujours, même avec un seul plan.</li><li>Ordre : à examiner, puis actifs (les miens d’abord), brouillons, terminés, archivés.</li><li>Terminés et archivés sont repliés, sans limite à 6.</li><li>Dans un plan, la bande des plans actifs reste visible pour passer de l’un à l’autre.</li></ul></div>
+<div><h4>Données (code existant)</h4><ul><li><code>listRoadmaps</code> : titre, statut, avancement, attribution.</li><li>Étape actuelle : <code>load()</code> par plan actif seulement (même principe que <code>overviewSteps</code>).</li><li>Aucune nouvelle API.</li></ul></div>
+<div><h4>Changements de code</h4><ul><li><code>planCardsHtml</code> (roadmap.ts) : remplacé par la liste.</li><li>La route sans identifiant ouvre la liste au lieu du plan le plus récent.</li></ul></div>
+</div></div>
+<script>
+(function(){
+var pill=function(c,t){return '<span class="pill '+c+'">'+t+'</span>'};
+var meter=function(p){return '<div class="lbl"><span>'+p+' % du plan terminé</span></div><div class="meter" role="img" aria-label="'+p+' % terminé"><i style="width:'+p+'%"></i></div>'};
+function card(p,ro){return '<article class="card"><div>'+pill('ok','Actif')+' <span class="hint">'+p.who+'</span></div><b>'+p.t+'</b>'+meter(p.pc)+
+ (p.err?'<p class="err-t">Étape actuelle non chargée.</p>':'<p class="hint">Étape actuelle : <b>'+p.step+'</b><br>'+p.crit+'</p>')+
+ '<div class="btns"><a class="btn p" href="#d">Ouvrir</a>'+(ro?'':p.err?'<button class="btn">Réessayer</button>':'<button class="btn">Lancer les tâches prêtes</button>')+'</div></article>'}
+var A={t:'Workflow jeu vidéo du studio',who:'Attribué à vous',pc:11,step:'Créer les documents types d’un jeu',crit:'0 critère sur 3'},
+B={t:'Page boutique et bande-annonce',who:'Attribué à Léa',pc:45,step:'Rédiger la fiche boutique',crit:'2 critères sur 4'},
+C={t:'Portage manette',who:'Non attribué',pc:20,step:'Cartographier les commandes',crit:'1 critère sur 2'};
+function rows(list,label,cls){return list.map(function(r){return '<div class="row"><div class="g"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>'+pill(cls,label)+'<a class="btn" href="#d">Ouvrir</a></div>'}).join('')}
+function fold(title,n,body,open){return '<details class="card"'+(open?' open':'')+'><summary>'+title+' ('+n+')</summary>'+body+'</details>'}
+var done=rows([['Library isolée par studio et contexte fiable','18 étapes sur 18'],['Refonte grand public « Atelier »','41 étapes sur 45']],'Terminé','in'),
+arch=rows([['Vault serveur à deux portées','18 étapes sur 18'],['Studi’OS Desktop — environnement local','13 étapes sur 13']],'Archivé','')+'<p class="hint">+ 10 autres.</p>';
+function shell(body,sub,ro){return '<div class="app solo"><main class="main"><p class="hint">Projets › Studio OS</p><div class="head"><div><h1 class="pt">Studio OS</h1><p class="sub">'+sub+'</p></div>'+
+ (ro?'':'<div class="btns"><button class="btn p">Nouveau plan</button><button class="btn">Importer (JSON)</button></div>')+
+ '</div><nav class="tab2"><a href="#l">Résumé</a><a href="#l" class="on">Plan</a><a href="#l">Tâches</a><a href="#l">Activité</a><a href="#l">Équipe</a></nav>'+body+'</main></div>'}
+var grid=function(c,ro){return '<h3 class="h3">Plans actifs</h3><div class="plans">'+c.map(function(p){return card(p,ro)}).join('')+'</div>'};
+var rest=fold('Terminés',2,done)+fold('Archivés',12,arch);
+var prop='<div class="ban wa" role="status"><div style="flex:1"><b>Proposition à examiner : Localisation en jeu</b></div><button class="btn">Examiner</button></div>';
+var draft=fold('Brouillons',1,rows([['Démo du salon','Pas encore proposé']],'Brouillon','wa'));
+var L=[
+['n','Plusieurs plans actifs',shell(prop+grid([A,B,C])+draft+rest,'3 plans actifs · 1 proposition à examiner')],
+['un','Un seul plan actif',shell(grid([A])+rest,'1 plan actif · 14 terminés ou archivés')],
+['zero','Aucun plan actif',shell('<div class="card empty"><h3 class="h3">Aucun plan actif</h3><p>Créez un plan ou rouvrez un plan terminé.</p></div><br>'+fold('Terminés',2,done,1)+fold('Archivés',12,arch),'0 plan actif')],
+['vide','Aucun plan',shell('<div class="card empty"><h3 class="h3">Ce projet fonctionne sans plan</h3><p>Ajoutez-en un seulement si un suivi par étapes vous aide.</p></div>','Aucun plan')],
+['load','Chargement',shell('<div aria-busy="true"><div class="plans"><div class="card"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div><div class="card"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div></div>','Chargement des plans…')],
+['err','Un plan en erreur',shell(grid([A,{t:B.t,who:B.who,pc:B.pc,err:1}])+rest,'2 plans actifs')],
+['ro','Lecture seule',shell(grid([A,B],1)+rest,'2 plans actifs · lecture seule',1)]];
+function detail(list){return shell('<p><a href="#l">‹ Tous les plans</a></p><nav class="strip" aria-label="Plans actifs">'+list.map(function(p,i){return '<a class="btn" href="#d"'+(i?'':' aria-current="page"')+'>'+p.t+' · '+p.pc+' %</a>'}).join('')+'</nav>'+
+ '<div class="card"><div class="head"><div><h3 class="h3">'+A.t+' '+pill('ok','Actif')+'</h3></div><div class="btns"><button class="btn">Modifier le plan</button><button class="btn">Plus ⌄</button></div></div>'+meter(11)+'</div>'+
+ '<nav class="tab2" style="margin-top:16px"><a href="#d" class="on">En cours</a><a href="#d">Tout le plan</a></nav><div class="card"><h3 class="h3">Étape actuelle : '+A.step+'</h3><p class="hint">Phase 1 sur 6 · '+A.crit+'</p><div class="btns"><button class="btn p">Lancer les tâches prêtes</button><button class="btn">Voir l’étape</button></div></div>','Plan du projet')}
+var D=[['n','Parmi 3 plans actifs',detail([A,B,C])],['un','Seul plan actif',detail([A])]];
+[['l',L],['d',D]].forEach(function(f){var s=document.getElementById(f[0]);f[1].forEach(function(x){
+ s.querySelector('.tabs').insertAdjacentHTML('beforeend','<button data-s="'+x[0]+'">'+x[1]+'</button>');
+ s.insertAdjacentHTML('beforeend','<div class="frame" data-st="'+x[0]+'"><p class="cap">'+x[1]+'</p>'+x[2]+'</div>')})});
+})();
+</script>
+<script src="atelier.js"></script>
+</body></html>
