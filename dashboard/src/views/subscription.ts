@@ -75,9 +75,9 @@ const dayLabel = (iso: string): string => new Date(iso).toLocaleDateString("fr-F
 /** Essai en cours ou impayé : seuls états de `GET .../billing` qui demandent un avis. */
 export function billingNoticeHtml(status: BillingStatus): string {
   if (status.past_due_since !== null && status.grace_ends_at !== null)
-    return `<div class="ds-notice ds-notice--danger"><strong>Paiement en échec.</strong> Mettez à jour votre moyen de paiement avant le ${esc(dayLabel(status.grace_ends_at))} (${status.grace_days} jours de grâce) : passé ce délai, le studio repasse au plan gratuit. Vos données sont conservées.</div>`;
+    return `<div class="ds-notice ds-notice--danger" role="alert"><strong>Paiement en échec.</strong> Mettez à jour votre moyen de paiement avant le ${esc(dayLabel(status.grace_ends_at))} (${status.grace_days} jours de grâce) : passé ce délai, le studio repasse au plan gratuit. Ensuite, ce qui dépasse les durées du plan Gratuit peut être supprimé. <button class="ds-btn" type="button" id="sub-card-btn">Mettre à jour la carte</button></div>`;
   if (status.status === "trialing" && status.trial_ends_at !== null)
-    return `<div class="ds-notice ds-notice--info"><strong>Essai gratuit en cours.</strong> Il se termine le ${esc(dayLabel(status.trial_ends_at))} ; le premier paiement a lieu à cette date, résiliable avant depuis le portail.</div>`;
+    return `<div class="ds-notice ds-notice--info"><strong>Essai gratuit en cours.</strong> Il se termine le ${esc(dayLabel(status.trial_ends_at))} ; le premier paiement (${esc(PRICES)}, selon la facturation choisie) a lieu à cette date, résiliable avant depuis le portail.</div>`;
   return "";
 }
 
@@ -108,6 +108,9 @@ export function usageHtml(entitlements: StudioEntitlements): string {
 }
 
 type LimitKey = keyof typeof PLAN_LIMITS;
+// Aucun bouton de sauvegarde dans le dashboard : ne pas laisser croire le contraire.
+const BACKUP_HOW = "(par l'API, pas encore de bouton dans l'application)";
+const PRICES = `${BILLING_PRICES.month} ou ${BILLING_PRICES.year}`;
 const FREE = 0;
 const PRO = 1;
 type Column = typeof FREE | typeof PRO;
@@ -137,7 +140,7 @@ const COMPARISON: [string, [string, LimitKey | "backup"][]][] = [
     ["Activité", "event_retention_days"],
     ["Chronologie", "timeline_retention_days"],
     ["Consommation IA", "usage_retention_days"],
-    ["Versions gardées par note de connaissance", "vault_versions_per_note"],
+    ["Versions maximales par note de connaissance (au-delà, modification refusée)", "vault_versions_per_note"],
     ["Instantanés d'exécution des agents", "snapshot_retention_days"],
   ]],
   ["Équipe", [
@@ -147,7 +150,7 @@ const COMPARISON: [string, [string, LimitKey | "backup"][]][] = [
     ["Studios créés par compte", "studios_per_account"],
   ]],
   ["Sécurité et débit", [
-    ["Sauvegarde du studio à la demande", "backup"],
+    [`Sauvegarde du studio à la demande ${BACKUP_HOW}`, "backup"],
     ["Connexions en direct simultanées", "sse_connections"],
     ["Requêtes par minute", "requests_per_minute"],
   ]],
@@ -161,6 +164,7 @@ function comparisonHtml(): string {
     });
     return `<tbody><tr><th scope="colgroup" colspan="3">${esc(group)}</th></tr>${lines.join("")}</tbody>`;
   });
+  groups.unshift(`<tbody><tr><th scope="row">Prix par studio</th><td>0 €</td><td>${esc(PRICES)}</td></tr></tbody>`);
   return (
     `<table class="sub-cmp"><caption class="sub-sr">Comparaison des plans Gratuit et Pro</caption>` +
     `<thead><tr><th scope="col">Ce qui change</th><th scope="col">Gratuit</th><th scope="col">Pro</th></tr></thead>${groups.join("")}</table>`
@@ -194,14 +198,14 @@ function planCards(): string {
       storage(PRO),
       `Historique sur ${limit("event_retention_days", PRO)}`,
       `${limit("members", PRO)} membres, appareils et projets illimités`,
-      `Sauvegarde du studio, ${backupLabel(PRO)}`,
+      `Sauvegarde du studio, ${backupLabel(PRO)} ${BACKUP_HOW}`,
     ]) +
     `</div><div class="settings-actions"><button class="ds-btn ds-btn--primary" type="button" id="sub-upgrade">Essayer Pro 14 jours</button></div>` +
     `<p class="hint">Résiliable avant la fin de l'essai sans rien payer.</p></section>`;
   return (
     `<fieldset class="ds-field sub-interval"><legend>Facturation de Pro</legend>` +
-    `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle</label>` +
-    `<label><input type="radio" name="sub-interval" value="year"> Annuelle · 2 mois offerts</label></fieldset>` +
+    `<label><input type="radio" name="sub-interval" value="month" checked> Mensuelle · ${esc(BILLING_PRICES.month)}</label>` +
+    `<label><input type="radio" name="sub-interval" value="year"> Annuelle · ${esc(BILLING_PRICES.year)} (2 mois offerts)</label></fieldset>` +
     `<div class="sub-plans">${free}${pro}</div>`
   );
 }
@@ -211,7 +215,7 @@ function proBenefitsHtml(): string {
     ["Fichiers", `${limit("storage_bytes", PRO)}, ${limit("file_size_bytes", PRO)} par fichier, gardés ${limit("transfer_retention_days", PRO)} (Gratuit : ${limit("storage_bytes", FREE)}, ${limit("file_size_bytes", FREE)}, ${limit("transfer_retention_days", FREE)})`],
     ["Historique", `Activité, chronologie et consommation IA sur ${limit("event_retention_days", PRO)} (Gratuit : ${limit("event_retention_days", FREE)})`],
     ["Équipe", `${limit("members", PRO)} membres, appareils et projets illimités (Gratuit : ${limit("members", FREE)}, ${limit("machines", FREE)}, ${limit("projects", FREE)})`],
-    ["Sauvegarde", `Sauvegarde du studio à la demande, ${backupLabel(PRO)}`],
+    ["Sauvegarde", `Sauvegarde du studio à la demande, ${backupLabel(PRO)} ${BACKUP_HOW}`],
   ];
   return (
     `<section class="app-card" aria-labelledby="sub-benefits"><div class="app-card-text"><h2 id="sub-benefits">Ce que Pro vous apporte</h2>` +
@@ -223,7 +227,7 @@ function proBenefitsHtml(): string {
 
 const FAQ =
   `<section class="app-card" aria-labelledby="sub-faq"><div class="app-card-text"><h2 id="sub-faq">Avant de payer</h2><dl class="sub-faq">` +
-  `<dt>Que se passe-t-il si j'arrête Pro ?</dt><dd>Le studio repasse en Gratuit. Lecture et export restent ouverts ; les ajouts au-delà des limites sont refusés. Ce qui dépasse la durée de conservation est supprimé, après une annonce 7 jours avant.</dd>` +
+  `<dt>Que se passe-t-il si j'arrête Pro ?</dt><dd>Le studio repasse en Gratuit. Lecture et export restent ouverts ; les ajouts au-delà des limites sont refusés. Les fichiers partagés, instantanés et historiques plus anciens que les durées du plan Gratuit sont supprimés, au plus tôt 7 jours après, sans e-mail d'avertissement : exportez avant ce que vous voulez garder.</dd>` +
   `<dt>Qui voit ma carte ?</dt><dd>Stripe seulement, Studi'OS ne la voit jamais. Factures et résiliation sont dans le portail Stripe.</dd>` +
   `<dt>Qui peut changer le plan ?</dt><dd>Le propriétaire du studio.</dd></dl></div></section>`;
 
@@ -236,9 +240,12 @@ function portalWarningHtml(storageUsed: number | null): string {
     bullets([
       `stockage ramené à ${limit("storage_bytes", FREE)}` +
         (over ? ` (vous utilisez ${esc(formatVolume(storageUsed))} : plus d'envoi tant que vous dépassez)` : ""),
-      `historique ramené à ${limit("event_retention_days", FREE)}, après une annonce 7 jours avant`,
+      `fichiers partagés et instantanés d'agents de plus de ${limit("transfer_retention_days", FREE)} supprimés`,
+      `historique de plus de ${limit("event_retention_days", FREE)} supprimé`,
+      `note de connaissance ayant déjà ${limit("vault_versions_per_note", FREE)} versions : plus modifiable`,
       "plus de nouvelle sauvegarde",
-    ])
+    ]) +
+    `<p>Les suppressions ont lieu au plus tôt 7 jours après, sans e-mail d'avertissement : exportez avant ce que vous voulez garder.</p>`
   );
 }
 
@@ -266,14 +273,16 @@ export function subscriptionHtml(
   const status = studio.status === "suspended" ? dsBadge("Suspendu", "danger") : dsBadge("Actif", "success");
   const price = !pro
     ? "0 € · sans limite de durée"
-    : `${BILLING_PRICES.month} ou ${BILLING_PRICES.year}, selon la facturation choisie`;
+    : owner
+      ? "Montant, périodicité et factures : dans le portail Stripe."
+      : "Plan payant, géré par le propriétaire.";
   const current =
     `<section class="app-card sub-current" aria-labelledby="subscription-plan"><div class="app-card-text">` +
     `<h2 id="subscription-plan">Plan actuel</h2>` +
     `<p class="sub-now">${esc(studio.name)} est en plan ${dsBadge(planLabel(studio.plan), planTone(studio.plan))} ${status}</p>` +
     `<p class="hint">${esc(price)}</p>` +
     (studio.status === "suspended"
-      ? `<p>Ce studio est suspendu : la lecture reste possible, les nouveaux envois sont refusés. Contactez le support pour régulariser.</p>`
+      ? `<p>Ce studio est suspendu : la lecture reste possible, les nouveaux envois sont refusés. Si un paiement a échoué, mettez la carte à jour ; sinon contactez le support.</p>`
       : "") +
     (owner ? "" : `<p>Seul le propriétaire peut changer de plan. Demandez-lui si vous avez besoin de plus de place.</p>`) +
     `<div id="sub-current-usage" aria-live="polite"><p>Chargement de l'usage…</p></div></div>` +
@@ -315,8 +324,8 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
       storageUsed = entitlements.counters.find((item) => item.key === "storage_bytes")?.value ?? null;
       if (usage !== null) usage.innerHTML = usageHtml(entitlements);
     },
-    (error: unknown) => {
-      if (usage !== null) usage.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert">${esc(billingErrorMessage(error))}</div>`;
+    () => {
+      if (usage !== null) usage.innerHTML = `<div class="ds-notice ds-notice--danger" role="alert">Impossible de charger l'usage du studio. Rechargez la page.</div>`;
     },
   );
   if (role !== "owner") return;
@@ -325,8 +334,14 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
     (status) => {
       if (billing !== null) billing.innerHTML = billingNoticeHtml(status);
     },
-    () => undefined,
+    () => {
+      if (billing !== null)
+        billing.innerHTML = `<div class="ds-notice ds-notice--info">État de facturation indisponible. Rechargez la page.</div>`;
+    },
   );
+  billing?.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("#sub-card-btn") !== null) go(createPortal(options.baseUrl, studio.id));
+  });
   const redirect = options.redirect ?? ((url: string) => window.location.assign(url));
   const feedback = view.querySelector<HTMLElement>("#sub-feedback");
   const ok = view.querySelector<HTMLButtonElement>("#sub-confirm-ok");
@@ -350,7 +365,10 @@ export function renderSubscription(view: HTMLElement, role: StudioRole, options?
   const upgrade = view.querySelector<HTMLButtonElement>("#sub-upgrade");
   upgrade?.addEventListener("click", () => {
     pending = "checkout";
-    if (confirmText !== null) confirmText.textContent = "Vous allez être redirigé vers la page de paiement sécurisée de Stripe.";
+    const yearly = view.querySelector<HTMLInputElement>('input[name="sub-interval"][value="year"]')?.checked === true;
+    const price = yearly ? BILLING_PRICES.year : BILLING_PRICES.month;
+    if (confirmText !== null)
+      confirmText.textContent = `14 jours d'essai, puis ${price}. Vous allez être redirigé vers la page de paiement sécurisée de Stripe.`;
     openDsDialog(view, "sub-confirm", upgrade);
   });
   const manage = view.querySelector<HTMLButtonElement>("#sub-manage-btn");
