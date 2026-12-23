@@ -238,7 +238,8 @@ async function openRoadmap(page: Page, projectId: string, options: OpenOptions =
     served.set(projectId, updated);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(updated) });
   });
-  await go(page, `#/projets/${projectId}/plan`);
+  const planId = served.get(projectId)?.id;
+  await go(page, `#/projets/${projectId}/plan${planId === undefined ? "" : `/${String(planId)}`}`);
   await expect(page.locator("#workspace-panel")).toBeVisible();
 }
 
@@ -260,15 +261,22 @@ test.describe("Roadmap workspace", () => {
     expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
   });
 
-  test("plusieurs plans actifs : liste, sélection au clavier et scan axe", async ({ page }) => {
-    await openRoadmap(page, roadmapFixtureProjectIds.several);
-    const plans = page.getByRole("group", { name: "Choisir un plan" });
-    await expect(plans.getByRole("button")).toHaveCount(2);
-    const audio = plans.getByRole("button", { name: /Plan audio/ });
-    await audio.focus();
+  test("plusieurs plans actifs : liste, ouverture au clavier, bande de navigation et scan axe", async ({ page }) => {
+    const projectId = roadmapFixtureProjectIds.several;
+    await openRoadmap(page, projectId);
+    await page.getByRole("link", { name: "Tous les plans" }).click();
+    await expect(page).toHaveURL(new RegExp(`/projets/${projectId}/plan$`));
+    await expect(page.locator(".roadmap-list-card")).toHaveCount(2);
+    const axeList = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axeList.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
+    await page.getByRole("link", { name: "Ouvrir Plan audio" }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/plan\/r-audio$/);
-    await expect(page.getByRole("group", { name: "Choisir un plan" }).getByRole("button", { name: /Plan audio/ })).toHaveAttribute("aria-pressed", "true");
+    const strip = page.getByRole("navigation", { name: "Plans actifs" });
+    await expect(strip.getByRole("link")).toHaveCount(2);
+    await expect(strip.getByRole("link", { name: /Plan audio/ })).toHaveAttribute("aria-current", "page");
+    await strip.getByRole("link", { name: /Plan gameplay/ }).click();
+    await expect(page).toHaveURL(/plan\/r-gameplay$/);
     await expect(page.getByRole("heading", { name: /Étape actuelle/ })).toHaveCount(1);
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(axe.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);

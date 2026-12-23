@@ -605,40 +605,98 @@ function planAssigneeLabel(item: RoadmapListItem, people: RoadmapPeople): string
   return `Attribué à ${people.members.find((member) => member.id === item.assignee_user_id)?.name ?? "un autre membre"}`;
 }
 
-/** Cartes des plans du quotidien : actifs, propositions et plan affiché. */
-function planCardsHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: RoadmapPeople): string {
-  const visible = roadmaps
-    .filter((item) => item.status === "active" || item.status === "proposed" || item.id === roadmap.id)
-    .slice(0, 6);
-  if (visible.length < 2) return "";
-  const cards = visible
+const planHref = (projectId: string, planId: string): string => `#/projets/${esc(projectId)}/plan/${esc(planId)}`;
+
+/** Au-dessus d'un plan ouvert : retour à la liste et bande des plans actifs. */
+export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: RoadmapPeople = NOBODY): string {
+  if (roadmaps.length === 0) return "";
+  const links = mineFirst(roadmaps.filter((item) => item.status === "active"), people.currentUserId)
     .map((item) => {
       const selected = item.id === roadmap.id;
-      // Une proposition n'a pas d'avancement : « — » plutôt qu'un « 0 % » trompeur.
-      const progress = item.status === "proposed" ? undefined : item.progress ?? (selected ? roadmap.progress : undefined);
-      const hint = `${esc(planAssigneeLabel(item, people))} · ${progress === undefined ? "—" : `${percent(progress.ratio)} %`}`;
-      return `<button class="roadmap-plan-card${selected ? " is-current" : ""}" type="button" data-plan-card="${esc(item.id)}" aria-pressed="${selected ? "true" : "false"}">` +
-        `<span class="roadmap-plan-card-title">${esc(item.title)}</span>` +
-        `<span class="roadmap-plan-card-meta">${dsBadge(STATUS_LABELS[item.status], statusTone(item.status))}</span>` +
-        `<span class="roadmap-plan-card-hint">${hint}</span></button>`;
+      const progress = item.progress ?? (selected ? roadmap.progress : undefined);
+      const suffix = progress === undefined ? "" : ` · ${percent(progress.ratio)} %`;
+      return `<a class="ds-btn roadmap-plan-link" href="${planHref(roadmap.project_id, item.id)}" data-plan-card="${esc(item.id)}"${selected ? ` aria-current="page"` : ""}>${esc(item.title)}${suffix}</a>`;
     })
     .join("");
-  return `<div class="roadmap-plan-cards" role="group" aria-label="Choisir un plan">${cards}</div>`;
+  return `<div class="roadmap-switcher roadmap-no-print"><a class="roadmap-back" href="#/projets/${esc(roadmap.project_id)}/plan">‹ Tous les plans</a>` +
+    (links === "" ? "" : `<nav class="roadmap-plan-strip" aria-label="Plans actifs">${links}</nav>`) +
+    `</div>`;
 }
 
-function plansSummaryHtml(roadmaps: RoadmapListItem[]): string {
-  const active = roadmaps.filter((item) => item.status === "active").length;
-  const proposed = roadmaps.filter((item) => item.status === "proposed").length;
-  if (active === 0 && proposed === 0) return "";
-  const parts = [plural(active, "plan actif", "plans actifs")];
-  if (proposed > 0) parts.push(plural(proposed, "proposition à examiner", "propositions à examiner"));
-  return `<p class="ds-list-sub roadmap-plans-summary">${parts.join(" · ")}</p>`;
+export interface PlanListState {
+  projectId: string;
+  roadmaps: RoadmapListItem[];
+  /** Détail des plans actifs : `"error"` si le chargement a échoué. */
+  details: Map<string, Roadmap | "error">;
+  /** Plans actifs portant une révision proposée. */
+  revisions: Set<string>;
+  people?: RoadmapPeople;
+  canWrite: boolean;
+  canLaunch: boolean;
 }
 
-export function roadmapSwitcherHtml(roadmap: Roadmap, roadmaps: RoadmapListItem[], people: RoadmapPeople = NOBODY): string {
-  if (roadmaps.length < 2) return "";
-  const sorted = mineFirst(roadmaps, people.currentUserId);
-  return `<nav class="roadmap-switcher roadmap-no-print" aria-label="Plans du projet">${plansSummaryHtml(sorted)}${planCardsHtml(roadmap, sorted, people)}</nav>`;
+function planCardHtml(item: RoadmapListItem, state: PlanListState): string {
+  const detail = state.details.get(item.id);
+  const ratio = item.progress?.ratio ?? (typeof detail === "object" ? detail.progress?.ratio : undefined);
+  const progress = ratio === undefined ? "" : dsProgress(percent(ratio), 100, `${percent(ratio)} % du plan terminé`);
+  let current: string;
+  if (detail === undefined || detail === "error") {
+    current = `<p class="roadmap-list-error">Étape actuelle non chargée.</p>`;
+  } else {
+    const step = allSteps(detail).find((entry) => entry.key === detail.current_step_key) ?? findRoadmapCurrentStep(detail);
+    const total = step?.acceptance_criteria?.length ?? 0;
+    const criteria = total > 0 ? `<br>${plural(step?.criteria_checked?.length ?? 0, "critère", "critères")} sur ${total}` : "";
+    current = `<p class="ds-list-sub"${step ? ` data-current-step="${esc(step.key)}"` : ""}>${step ? `Étape actuelle : <b class="roadmap-current-title">${esc(step.title)}</b>${criteria}` : "Aucune étape courante"}</p>`;
+  }
+  const extra = detail === undefined || detail === "error"
+    ? `<button class="ds-btn" type="button" data-retry-plan="${esc(item.id)}">Réessayer</button>`
+    : state.canLaunch ? `<button class="ds-btn" type="button" data-launch-plan="${esc(item.id)}">Lancer les tâches prêtes</button>` : "";
+  return `<article class="roadmap-list-card" data-plan="${esc(item.id)}"><div class="roadmap-list-meta">${dsBadge("Actif", "success")}<span class="ds-list-sub">${esc(planAssigneeLabel(item, state.people ?? NOBODY))}</span></div>` +
+    `<h3>${esc(item.title)}</h3>${progress}${current}` +
+    `<div class="roadmap-list-actions"><a class="ds-btn ds-btn--primary" href="${planHref(state.projectId, item.id)}" aria-label="Ouvrir ${esc(item.title)}">Ouvrir</a>${extra}</div></article>`;
+}
+
+function planFoldHtml(state: PlanListState, status: RoadmapStatus, title: string, label: string, open = false): string {
+  const items = state.roadmaps.filter((item) => item.status === status);
+  if (items.length === 0) return "";
+  const rows = items.map((item) => {
+    const sub = status === "draft" ? "Pas encore proposé" : item.progress ? `${item.progress.done} étapes sur ${item.progress.total}` : "";
+    return `<li class="ds-list-item"><div class="grow"><div class="ds-list-title">${esc(item.title)}</div><div class="ds-list-sub">${sub}</div></div>` +
+      `${dsBadge(label, statusTone(status))}<a class="ds-btn ds-btn--sm" href="${planHref(state.projectId, item.id)}" aria-label="Ouvrir ${esc(item.title)}">Ouvrir</a></li>`;
+  }).join("");
+  return `<details class="roadmap-list-fold" data-fold="${status}"${open ? " open" : ""}><summary>${title} (${items.length})</summary><ul class="ds-list">${rows}</ul></details>`;
+}
+
+// shortcut: l’API ne renvoie que les 50 plans les plus récents et tous les actifs ; paginer si un projet dépasse ce volume.
+/** Onglet Plan sans plan choisi : tous les plans du projet (maquette plans-multiples). */
+export function planListHtml(state: PlanListState): string {
+  const count = (status: RoadmapStatus): number => state.roadmaps.filter((item) => item.status === status).length;
+  const active = mineFirst(state.roadmaps.filter((item) => item.status === "active"), state.people?.currentUserId);
+  const proposals = state.roadmaps.filter((item) => item.status === "proposed");
+  const pending = proposals.length + state.revisions.size;
+  const closed = count("completed") + count("archived");
+  const summary = [plural(active.length, "plan actif", "plans actifs")];
+  if (pending > 0) summary.push(plural(pending, "proposition à examiner", "propositions à examiner"));
+  else if (active.length === 1 && closed > 0) summary.push(plural(closed, "terminé ou archivé", "terminés ou archivés"));
+  if (!state.canWrite) summary.push("lecture seule");
+  const banner = (id: string, title: string): string =>
+    `<div class="ds-notice ds-notice--warning roadmap-proposal-banner" role="status"><div><strong>Proposition à examiner : ${esc(title)}</strong></div>` +
+    `<a class="ds-btn" href="${planHref(state.projectId, id)}">Examiner</a></div>`;
+  const banners = proposals.map((item) => banner(item.id, item.title)).join("") +
+    active.filter((item) => state.revisions.has(item.id)).map((item) => banner(item.id, `révision de ${item.title}`)).join("");
+  const actions = state.canWrite
+    ? `<div class="roadmap-actions"><button class="ds-btn ds-btn--primary" type="button" data-create-roadmap>Nouveau plan</button><button class="ds-btn" type="button" data-import-json>Importer (JSON)</button>` +
+      `<input class="ds-sr-only" type="file" accept="application/json,.json" aria-label="Choisir un fichier de plan JSON" data-import-file></div>`
+    : "";
+  const body = active.length > 0
+    ? `<h2 class="roadmap-list-title">Plans actifs</h2><div class="roadmap-list-grid">${active.map((item) => planCardHtml(item, state)).join("")}</div>`
+    : dsEmptyState("Aucun plan actif", "Créez un plan ou rouvrez un plan terminé.");
+  return `<div class="roadmap-view roadmap-list"><div class="roadmap-list-head"><p class="ds-list-sub">${summary.join(" · ")}</p>${actions}</div>` +
+    banners + body +
+    planFoldHtml(state, "draft", "Brouillons", "Brouillon") +
+    planFoldHtml(state, "completed", "Terminés", "Terminé", active.length === 0) +
+    planFoldHtml(state, "archived", "Archivés", "Archivé") +
+    `</div>`;
 }
 
 /** Bandeau « Examiner » : une proposition en attente ne prend plus la tête de page (maquette P2). */
@@ -810,14 +868,21 @@ function emptyDocument(projectName: string): RoadmapDocument {
   return { format: "studio.roadmap/v1", title: `Plan de ${projectName}`, objective: null, context: null, metadata: {}, phases: [], exported_at: null, revision_no: null };
 }
 
-/** Plan dont la carte reprend le focus après le repaint déclenché par sa sélection. */
+/** Plan dont le lien reprend le focus après le repaint déclenché par sa sélection. */
 let pendingPlanCardFocus: string | null = null;
+/** « Lancer les tâches prêtes » depuis la liste : le plan s'ouvre avec le panneau de lot. */
+let pendingLaunchPlan: string | null = null;
 
 export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewContext): Promise<void> {
   root.innerHTML = dsSkeleton(5);
-  let roadmap: Roadmap | null;
+  let roadmap: Roadmap | null = null;
+  let listed: RoadmapListItem[] | null = null;
   try {
-    roadmap = await ctx.dataSource.load(ctx.projectId, ctx.roadmapId);
+    // Sans plan choisi, l'onglet liste les plans ; une source à plan unique l'ouvre directement.
+    if (ctx.roadmapId === undefined && ctx.dataSource.listRoadmaps !== undefined) {
+      listed = await ctx.dataSource.listRoadmaps(ctx.projectId);
+    }
+    if (listed === null) roadmap = await ctx.dataSource.load(ctx.projectId, ctx.roadmapId);
   } catch (error) {
     root.innerHTML = roadmapErrorNotice("Plan indisponible.", error);
     return;
@@ -825,7 +890,27 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
   let mode: RoadmapMode = "execution";
   let selectedKey: string | null = roadmap?.current_step_key ?? (roadmap === null ? null : findRoadmapCurrentStep(roadmap)?.key) ?? (roadmap === null ? null : allSteps(roadmap)[0]?.key) ?? null;
   let pendingProposal: RoadmapPendingProposal | null = null;
-  let roadmaps: RoadmapListItem[] = [];
+  let roadmaps: RoadmapListItem[] = listed ?? [];
+  const listView = listed !== null && listed.length > 0;
+  const details = new Map<string, Roadmap | "error">();
+  const revisions = new Set<string>();
+  const loadPlan = async (id: string): Promise<void> => {
+    try {
+      const plan = await ctx.dataSource.load(ctx.projectId, id);
+      details.set(id, plan ?? "error");
+    } catch {
+      details.set(id, "error");
+      return;
+    }
+    try {
+      if ((await ctx.dataSource.loadPendingProposal(ctx.projectId, id)) !== null) revisions.add(id);
+    } catch {
+      /* la révision reste visible en ouvrant le plan */
+    }
+  };
+  const openPlan = (id: string): void => {
+    window.location.hash = `#/projets/${ctx.projectId}/plan/${id}`;
+  };
   const canManage = ctx.canManageLifecycle ?? ctx.dataSource.demo === true;
   // Sans indication de rôle, création et édition restent proposées (le serveur revérifie).
   const canWrite = ctx.canWrite ?? ctx.canManageLifecycle !== false;
@@ -860,10 +945,11 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
   if (roadmap !== null) {
     // Un lancement interrompu (rechargement) rouvre le panneau pour proposer la reprise.
     try {
-      launchOpen = pendingAdmissionBody(roadmap.id) !== null;
+      launchOpen = pendingLaunchPlan === roadmap.id || pendingAdmissionBody(roadmap.id) !== null;
     } catch {
       launchOpen = false;
     }
+    pendingLaunchPlan = null;
     try {
       pendingProposal = await ctx.dataSource.loadPendingProposal(ctx.projectId, roadmap.id);
     } catch {
@@ -875,6 +961,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       roadmaps = [];
     }
     await refreshTasks();
+  }
+  if (listView) {
+    root.innerHTML = `<div aria-busy="true"><p class="ds-list-sub" role="status">Chargement des plans…</p>${dsSkeleton(5)}</div>`;
+    await Promise.all(roadmaps.filter((item) => item.status === "active").map((item) => loadPlan(item.id)));
   }
 
   // Le panneau « Lancer un lot » garde son état entre deux rendus de la
@@ -909,6 +999,19 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
       if (details.open) expandedPhases.add(key);
       else expandedPhases.delete(key);
     });
+    if (listView) {
+      root.innerHTML = planListHtml({
+        projectId: ctx.projectId,
+        roadmaps,
+        details,
+        revisions,
+        people: { members: ctx.members ?? [], currentUserId: ctx.currentUserId },
+        canWrite,
+        canLaunch: canWrite && canManage && ctx.client !== undefined,
+      });
+      bind();
+      return;
+    }
     if (roadmap === null) {
       root.innerHTML = `<div class="roadmap-optional">${dsEmptyState("Ce projet fonctionne sans plan", "Ajoutez-en un uniquement si un plan par étapes vous aide.")}` +
         `<button class="ds-btn ds-btn--primary" type="button" data-create-roadmap>Créer un plan</button>` +
@@ -938,10 +1041,10 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     root.querySelectorAll<HTMLDetailsElement>("[data-done-phase]").forEach((details) => {
       details.open = expandedPhases.has(details.dataset.donePhase!);
     });
-    // Bandeau défilant sur petit écran : la carte du plan affiché reste visible.
-    const strip = root.querySelector<HTMLElement>(".roadmap-plan-cards");
-    const card = strip?.querySelector<HTMLElement>(".is-current");
-    if (strip && card) strip.scrollLeft = card.offsetLeft - strip.offsetLeft;
+    // Bandeau défilant sur petit écran : le plan affiché reste visible.
+    const strip = root.querySelector<HTMLElement>(".roadmap-plan-strip");
+    const current = strip?.querySelector<HTMLElement>("[aria-current]");
+    if (strip && current) strip.scrollLeft = current.offsetLeft - strip.offsetLeft;
     bind();
     mountAdmission(roadmap);
     if (pendingPlanCardFocus !== null) {
@@ -1050,7 +1153,8 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         editorAssigneeValue = null;
         close();
         selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
-        paint();
+        if (listView) openPlan(roadmap.id);
+        else paint();
         if (assignmentError === null) dsNotify("Brouillon enregistré.", "success");
         else dsNotify(`Brouillon enregistré, attribution non appliquée. ${assignFailureMessage(assignmentError)}`, "danger", ASSIGN_ERROR_TOAST_MS);
       } catch (error) {
@@ -1072,18 +1176,28 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         roadmap = await ctx.dataSource.replaceDocument(ctx.projectId, document);
         pendingProposal = null;
         selectedKey = roadmap.current_step_key ?? findRoadmapCurrentStep(roadmap)?.key ?? allSteps(roadmap)[0]?.key ?? null;
-        paint();
+        if (listView) openPlan(roadmap.id);
+        else paint();
         dsNotify("Plan importé.", "success");
       } catch (error) {
         root.insertAdjacentHTML("afterbegin", roadmapErrorNotice("Import impossible.", error));
       }
     });
+    root.querySelectorAll<HTMLButtonElement>("[data-retry-plan]").forEach((button) => button.addEventListener("click", async () => {
+      const id = button.dataset.retryPlan!;
+      button.disabled = true;
+      await loadPlan(id);
+      paint();
+      root.querySelector<HTMLElement>(`[data-plan="${CSS.escape(id)}"] a, [data-plan="${CSS.escape(id)}"] button`)?.focus();
+    }));
+    root.querySelectorAll<HTMLButtonElement>("[data-launch-plan]").forEach((button) => button.addEventListener("click", () => {
+      pendingLaunchPlan = button.dataset.launchPlan!;
+      openPlan(pendingLaunchPlan);
+    }));
     if (roadmap === null) return;
-    root.querySelectorAll<HTMLButtonElement>("[data-plan-card]").forEach((button) => button.addEventListener("click", () => {
-      const id = button.dataset.planCard;
-      if (id === undefined || id === roadmap?.id || !roadmaps.some((item) => item.id === id)) return;
-      pendingPlanCardFocus = id; // le changement de plan repeint la page : le focus revient sur la carte
-      window.location.hash = `#/projets/${ctx.projectId}/plan/${id}`;
+    root.querySelectorAll<HTMLAnchorElement>("[data-plan-card]").forEach((link) => link.addEventListener("click", () => {
+      // le changement de plan repeint la page : le focus revient sur le lien
+      if (link.dataset.planCard !== roadmap?.id) pendingPlanCardFocus = link.dataset.planCard ?? null;
     }));
     root.querySelectorAll<HTMLButtonElement>("[data-examine-plan]").forEach((button) => button.addEventListener("click", () => {
       const id = button.dataset.examinePlan;

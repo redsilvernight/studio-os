@@ -118,7 +118,7 @@ async function mockRoadmapApi(page: Page, mocks: Mocks = {}): Promise<void> {
 async function openRoadmap(page: Page, mocks: Mocks = {}, identity: { role?: string } = {}): Promise<void> {
   await login(page, "#/projets", newCaptured(), identity);
   await mockRoadmapApi(page, mocks);
-  await go(page, `#/projets/${P1}/plan`);
+  await go(page, `#/projets/${P1}/plan/${ROADMAP_ID}`);
   await expect(page.locator("#workspace-panel")).toBeVisible();
 }
 
