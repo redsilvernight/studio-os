@@ -207,7 +207,7 @@ describe("export et suppression", () => {
     await scheduleStudioDeletion(BASE, "s1", "atelier-phare");
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/studios/s1/deletion`);
     expect(calls[0]?.method).toBe("POST");
-    expect(calls[0]?.body).toEqual({ confirm_slug: "atelier-phare" });
+    expect(calls[0]?.body).toEqual({ confirmation: "atelier-phare" });
   });
 
   it("annule la suppression pendant le délai de grâce", async () => {
