@@ -7,7 +7,7 @@
  *
  * Contrat : POST /studios/{id}/exports -> {id} ; GET /studios/{id}/exports/{eid}
  * -> {download_url, expires_at} (lien pré-signé court) ; POST /studios/{id}/deletion
- * {confirm_slug} -> {deletion_scheduled_at} ; DELETE /studios/{id}/deletion annule
+ * {confirmation} -> {deletion_scheduled_at} ; DELETE /studios/{id}/deletion annule
  * pendant le délai. L'export est permis dans tous les états (limite, suspendu) ;
  * la suppression est réservée au propriétaire.
  *

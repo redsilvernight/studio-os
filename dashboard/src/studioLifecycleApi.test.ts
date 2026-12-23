@@ -10,6 +10,7 @@ import {
   acceptInvitation,
   cancelStudioDeletion,
   createStudio,
+  createStudioBackup,
   createStudioExport,
   createStudioInvitation,
   getStudio,
@@ -32,6 +33,7 @@ interface Call {
   url: string;
   method: string;
   body: unknown;
+  studio: string | undefined;
 }
 
 function mockFetch(status: number, payload: unknown): Call[] {
@@ -40,6 +42,7 @@ function mockFetch(status: number, payload: unknown): Call[] {
     calls.push({
       url: String(input),
       method: init?.method ?? "GET",
+      studio: (init?.headers as Record<string, string> | undefined)?.["X-Studio-Id"],
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     });
     return {
@@ -174,6 +177,16 @@ describe("membres", () => {
 });
 
 describe("export et suppression", () => {
+  it("envoie le studio visé aux routes réservées au studio actif", async () => {
+    const calls = mockFetch(200, {});
+    await createStudioExport(BASE, "s2");
+    await getStudioExport(BASE, "s2", "exp_1");
+    await createStudioBackup(BASE, "s2");
+    await scheduleStudioDeletion(BASE, "s2", "atelier-phare");
+    await cancelStudioDeletion(BASE, "s2");
+    expect(calls.map((c) => c.studio)).toEqual(["s2", "s2", "s2", "s2", "s2"]);
+  });
+
   it("prépare un export", async () => {
     const calls = mockFetch(200, { id: "exp_1" });
     const created = await createStudioExport(BASE, "s1");
@@ -194,7 +207,7 @@ describe("export et suppression", () => {
     await scheduleStudioDeletion(BASE, "s1", "atelier-phare");
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/studios/s1/deletion`);
     expect(calls[0]?.method).toBe("POST");
-    expect(calls[0]?.body).toEqual({ confirm_slug: "atelier-phare" });
+    expect(calls[0]?.body).toEqual({ confirmation: "atelier-phare" });
   });
 
   it("annule la suppression pendant le délai de grâce", async () => {
