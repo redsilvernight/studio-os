@@ -9,7 +9,7 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.yml"
 fail() {
   printf 'error: %s\n' "$1" >&2

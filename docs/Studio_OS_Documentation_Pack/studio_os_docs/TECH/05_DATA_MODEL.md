@@ -254,8 +254,16 @@ purgent les annonces de plus de 7 jours, **sans retour possible**. Il concerne
 tous les studios, studio interne compris. Il n'a pas de mode a blanc : compter
 les donnees concernees avant de l'activer. La duree du plan est relue au moment
 de purger (un reabonnement protege les donnees). Relancer sans
-`--with-retention` retire la tache de purge. Journal : `<log_dir>/maintenance.log`
-et table `retention_purge_log`.
+`--with-retention` retire la tache de purge.
+Journal : `<log_dir>/maintenance.log` et table `retention_purge_log`.
+
+La tache est rattachee au chemin reel du checkout : relancer depuis le meme
+checkout, et controler avec `crontab -l` apres un deplacement. Une annonce deja
+ouverte (lancement manuel, ou tache desactivee puis reactivee) et echue est
+purgee des le premier passage, sans nouveau preavis : lire
+`retention_purge_notices` avant d'activer. Les annonces ne sont visibles que par
+`GET /studios/{studio_id}/retention` et le journal : aucun ecran du dashboard ni
+message aux membres.
 
 ## Statut d'abonnement miroir (migration Alembic `0058`)
 
