@@ -236,10 +236,10 @@ export function createStudioBackup(baseUrl: string, studioId: string): Promise<{
 
 /** `confirmSlug` = slug du studio, retapé dans le dialogue de conséquences. */
 export function scheduleStudioDeletion(baseUrl: string, studioId: string, confirmSlug: string): Promise<StudioDeletion> {
-  return request<StudioDeletion>(baseUrl, `${studioPath(studioId)}/deletion`, "POST", { confirm_slug: confirmSlug });
+  return request<StudioDeletion>(baseUrl, `${studioPath(studioId)}/deletion`, "POST", { confirm_slug: confirmSlug }, studioId);
 }
 
 /** Annule la suppression programmée pendant le délai de grâce. */
 export function cancelStudioDeletion(baseUrl: string, studioId: string): Promise<void> {
-  return request<void>(baseUrl, `${studioPath(studioId)}/deletion`, "DELETE");
+  return request<void>(baseUrl, `${studioPath(studioId)}/deletion`, "DELETE", undefined, studioId);
 }
