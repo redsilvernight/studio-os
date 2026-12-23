@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Plans and limits (DEC-0401/DEC-0402): the single subscription screen every
     # `plan_limit_reached` response points at. Relative path = dashboard route.
-    billing_upgrade_url: str = "/settings/subscription"
+    billing_upgrade_url: str = "/#/abonnement"  # route à dièse du dashboard
     # Stripe (S4-stripe): the key lives in the environment only (never in the
     # repo or the logs). Unset = billing disabled, the routes answer 503.
     stripe_secret_key: SecretStr | None = None

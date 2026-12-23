@@ -138,7 +138,7 @@ Aucune spécification du VPS ni coût par Gio n'est documenté dans le dépôt :
 
 | Limite | Gratuit | Pro (prix à fixer) | Coût visé |
 |---|---|---|---|
-| Stockage MinIO par studio | 2 Gio | 100 Gio, puis palier par tranche de 100 Gio | principal |
+| Stockage MinIO par studio | 2 Gio | 25 Gio (DEC-0494) | principal |
 | Taille max d'un fichier | 100 Mo | 5 Gio | MinIO, bande passante |
 | Rétention événements/timeline | 30 jours | 12 mois | PostgreSQL |
 | Rétention `usage_ledger_entries` | 30 jours | 12 mois | PostgreSQL |
