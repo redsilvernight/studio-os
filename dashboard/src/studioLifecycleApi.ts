@@ -25,13 +25,14 @@
  * - POST /studios/{id}/transfer-ownership {user_id}  -> 204
  * - POST /studios/{id}/exports           -> StudioExportRef
  * - GET  /studios/{id}/exports/{export_id} -> StudioExportLink
- * - POST /studios/{id}/deletion {confirm_slug} -> StudioDeletion
+ * - POST /studios/{id}/deletion {confirmation} -> StudioDeletion
  * - DELETE /studios/{id}/deletion        -> 204 (annule pendant le délai)
  */
 import { ApiError, parseErrorBody } from "./api";
 import { observedFetch } from "./apiEvents";
 import { getToken } from "./auth";
 import { clientNegotiationHeaders } from "./clientIdentity";
+import type { components } from "./openapi-schema";
 
 /** Préfixe canonique du serveur (comme openapi-schema : /api/v1/…). */
 export const STUDIO_API_PREFIX = "/api/v1";
@@ -236,10 +237,10 @@ export function createStudioBackup(baseUrl: string, studioId: string): Promise<{
 
 /** `confirmSlug` = slug du studio, retapé dans le dialogue de conséquences. */
 export function scheduleStudioDeletion(baseUrl: string, studioId: string, confirmSlug: string): Promise<StudioDeletion> {
-  return request<StudioDeletion>(baseUrl, `${studioPath(studioId)}/deletion`, "POST", { confirm_slug: confirmSlug });
+  return request<StudioDeletion>(baseUrl, `${studioPath(studioId)}/deletion`, "POST", { confirmation: confirmSlug } satisfies components["schemas"]["DeletionConfirmation"], studioId);
 }
 
 /** Annule la suppression programmée pendant le délai de grâce. */
 export function cancelStudioDeletion(baseUrl: string, studioId: string): Promise<void> {
-  return request<void>(baseUrl, `${studioPath(studioId)}/deletion`, "DELETE");
+  return request<void>(baseUrl, `${studioPath(studioId)}/deletion`, "DELETE", undefined, studioId);
 }

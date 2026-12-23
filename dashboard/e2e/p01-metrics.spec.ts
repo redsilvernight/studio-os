@@ -137,7 +137,7 @@ const SCREENS: readonly Screen[] = [
   {
     id: "roadmap",
     label: "Roadmap",
-    hash: `#/projets/${P1}/plan`,
+    hash: `#/projets/${P1}/plan/r-p01`,
     majors: "#view [data-major]",
     ready: "#view .roadmap-phase-strip",
     needsRoadmap: true,

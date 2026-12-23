@@ -33,7 +33,7 @@ async function open(page: Page, done = false): Promise<void> {
   await page.route(new RegExp(`/api/v1/projects/${P1}/roadmaps$`), (route) => route.fulfill({ json: plans }));
   await page.route(/\/api\/v1\/roadmaps\/[^/]+$/, (route) => route.fulfill({ json: plans.find((plan) => route.request().url().endsWith(`/${plan.id}`)) }));
   await page.route(/\/api\/v1\/roadmaps\/[^/]+\/revisions/, (route) => route.fulfill({ json: [] }));
-  await go(page, `#/projets/${P1}/plan`);
+  await go(page, `#/projets/${P1}/plan/retours-active`);
   await expect(page.locator(".roadmap-view")).toBeVisible();
 }
 
