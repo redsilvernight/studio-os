@@ -188,6 +188,7 @@ describe("skills sync indicator", () => {
     await flush();
     expect(calls).toContain('skills.apply:{"confirm":true,"resolutions":[{"stable_key":"delegate","choice":"library","preview_hash":"' + "1".repeat(64) + '"}]}');
     expect(calls.filter((call) => call.startsWith("skills.apply"))).toHaveLength(1);
+    expect(document.getElementById("skills-sync-dialog-body")?.textContent).not.toContain("Les autres éléments restent en attente");
   });
 
   it("offers rules and agents with their own paths and sends their kind", async () => {
@@ -408,5 +409,116 @@ describe("R7 fiche 18 : alertes de synchronisation persistantes", () => {
       "Prendre celle du studio",
       "Garder la mienne, rien que pour moi",
     ]);
+  });
+});
+
+describe("messages de la fenêtre de synchronisation", () => {
+  const dialog = (): HTMLElement => document.getElementById("skills-sync-dialog-body")!;
+  const row = (key = "delegate"): HTMLElement => document.querySelector<HTMLElement>(`[data-skill="skill:${key}"]`)!;
+  const choose = (key: string, value: string): void => {
+    const select = document.querySelector<HTMLSelectElement>(`[data-skills-choice="skill:${key}"]`)!;
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+  };
+  const act = (action: string): void => document.querySelector<HTMLElement>(`[data-skills-action="${action}"]`)!.click();
+  const open = async (platform: ReturnType<typeof platformWith>): Promise<void> => {
+    mountSkillsSync(platform);
+    await flush();
+    document.getElementById("skills-sync")?.click();
+    await flush();
+  };
+  const conflicts = (): SkillsSyncStatus => status({ state: "conflicts", conflicts: ["k"] });
+  const refusing = (error: Record<string, unknown>) => fakeDesktop({
+    request: async (command: string) =>
+      command === "skills.status" ? answer(conflicts())
+        : command === "skills.preview" ? answer(previewResult())
+          : ({ ok: false, error: { code: "invalid_request", retryable: false, message: "private", ...error } } as unknown as BridgeAnswer),
+  } as never);
+
+  it("montre les fichiers réellement différents, annexes comprises", async () => {
+    const plan = previewResult();
+    const aux = ".claude/skills/delegate/refs/a.md";
+    plan.skills![0]!.targets = [{ harness: "agents", state: "locally_modified" }, { harness: "assistant", state: "locally_modified" }];
+    plan.skills![0]!.diff = `--- ${aux}\n+++ ${aux}\n@@ -1 +1 @@\n-local\n+A\nSame change in .agents/skills/delegate/refs/a.md\n`;
+    await open(platformWith(conflicts, [], plan));
+    const details = row().querySelector(".ds-tech")!.textContent;
+    expect(details).toContain(aux);
+    expect(details).toContain(".agents/skills/delegate/refs/a.md");
+    expect(details).not.toContain("SKILL.md");
+    choose("delegate", "library");
+    act("apply");
+    expect(document.querySelector(".skills-sync-confirmation")!.textContent).toContain(aux);
+  });
+
+  it("nomme un fichier illisible, explique quoi faire et retire la publication", async () => {
+    const plan = previewResult();
+    const file = ".claude/skills/delegate/refs/a.md";
+    plan.skills![0]!.diff = `Binary files ${file} and ${file} differ\n`;
+    await open(platformWith(conflicts, [], plan));
+    const note = row().querySelector(".ds-error")!;
+    expect(note.textContent).toContain(`~/${file}`);
+    expect(note.textContent).toContain("UTF-8");
+    expect(row().querySelector("select")!.getAttribute("aria-describedby")).toBe(note.id);
+    const recheck = document.querySelectorAll('[data-skills-action="refresh"]');
+    expect(recheck).toHaveLength(1);
+    expect(recheck[0]!.closest("details")).toBeNull();
+    const values = (key: string): string[] => [...row(key).querySelectorAll("option")].map((option) => option.value);
+    expect(values("delegate")).toEqual(["", "local", "library"]);
+    expect(values("graphify")).toContain("publish");
+  });
+
+  it("sépare les éléments remplacés de ceux gardés pour soi", async () => {
+    await open(platformWith(conflicts));
+    choose("delegate", "library");
+    choose("graphify", "publish");
+    act("apply");
+    const replaced = document.querySelector('[data-skills-group="replaced"]')!.textContent!;
+    const kept = document.querySelector('[data-skills-group="kept"]')!.textContent!;
+    expect(replaced).toContain("delegate");
+    expect(replaced).not.toContain("graphify");
+    expect(kept).toContain("graphify");
+    expect(kept).not.toContain("delegate");
+    expect(kept).toContain("vos propres appareils");
+    expect(kept).toContain("administrateurs du studio");
+    expect(document.querySelector(".skills-sync-confirmation")!.textContent).not.toContain("vous seul");
+  });
+
+  it.each([
+    [{ reason: "preview_changed" }, ["comparez de nouveau", "refaites vos choix"]],
+    [{}, ["comparez de nouveau", "refaites vos choix"]],
+    [{ reason: "content_too_long", stable_key: "delegate", file: "refs/a.md", limit: 65536 }, ["delegate", "refs/a.md", "65\u202f536"]],
+    [{ reason: "content_too_long", stable_key: "delegate", limit: 524288 }, ["delegate", "524\u202f288"]],
+    [{ reason: "copies_differ", stable_key: "delegate", file: ".agents/x.md", other_file: ".claude/x.md" }, ["delegate", "~/.agents/x.md", "~/.claude/x.md", "identiques"]],
+    [{ reason: "file_not_utf8", stable_key: "delegate", file: ".claude/x.md" }, ["delegate", "~/.claude/x.md", "UTF-8"]],
+  ])("signale le refus %o dans une alerte visible qui dit quoi faire", async (details, expected) => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    await open(refusing({ details }));
+    choose("delegate", "publish");
+    act("apply");
+    act("confirm");
+    await flush();
+    const alert = dialog().querySelector<HTMLElement>('[role="alert"]')!;
+    for (const text of expected) expect(alert.textContent).toContain(text);
+    expect(alert.textContent).not.toContain("private");
+    expect(alert.compareDocumentPosition(document.querySelector(".skills-sync-list")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scrolled.mock.contexts).toContain(alert);
+    scrolled.mockRestore();
+  });
+
+  it("dit qu'un choix est à refaire quand le fichier a changé entre-temps", async () => {
+    let plan = previewResult();
+    await open(fakeDesktop({
+      request: async (command: string) => command === "skills.status" ? answer(conflicts()) : answer(plan),
+    } as never));
+    choose("delegate", "library");
+    choose("graphify", "library");
+    plan = previewResult();
+    plan.skills![0]!.preview_hash = "9".repeat(64);
+    act("refresh");
+    await flush();
+    const alert = dialog().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("delegate");
+    expect(alert.textContent).not.toContain("graphify");
+    expect(alert.textContent).toContain("choisissez");
   });
 });

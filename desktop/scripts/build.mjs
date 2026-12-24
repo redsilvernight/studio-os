@@ -19,7 +19,7 @@
 // 4. compiles the shell with `tauri build --no-bundle` (or `--bundles nsis` with --installer).
 import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ALLOW_INSECURE_ORIGIN_ENV, allowInsecureOrigin, arg, buildChannel, buildDir, dashboardDir, dashboardOut, DEFAULT_API_URL, desktopDir, flag, overlayPath, runOrFail, tauriCli, tauriDir, validateBuildApiUrl, viteCli } from "./lib.mjs";
+import { ALLOW_INSECURE_ORIGIN_ENV, allowInsecureOrigin, arg, buildChannel, buildDir, CHANNELS, dashboardDir, dashboardOut, DEFAULT_API_URL, desktopDir, flag, overlayPath, runOrFail, tauriCli, tauriDir, validateBuildApiUrl, viteCli } from "./lib.mjs";
 import { importPfx, pfxImportFromEnv, requireWindowsSigning, windowsSigningFromEnv } from "./windows-signing.mjs";
 
 const insecureOriginAllowed = allowInsecureOrigin();
@@ -99,7 +99,7 @@ await runOrFail(node, [tauriCli(), ...tauriArgs, "--config", overlayPath], {
     [ALLOW_INSECURE_ORIGIN_ENV]: insecureOriginAllowed ? "1" : "0",
   },
 });
-console.log("\n✔ built: desktop/src-tauri/target/release/studio-desktop.exe");
+console.log(`\n✔ built: desktop/src-tauri/target/release/${CHANNELS[channel].binaryName}.exe`);
 if (installer) {
   console.log("✔ installer: desktop/src-tauri/target/release/bundle/nsis/");
   // B4 — report the Authenticode state of every delivered executable

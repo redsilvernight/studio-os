@@ -201,6 +201,7 @@ async def _discover_agent_keys(
                 project_id=scoped_project,
                 limit=_DISCOVERY_PAGE,
                 offset=offset,
+                own_user_only=True,
             )
             keys.update(row.stable_key for row in rows if row.status == "active")
             if len(rows) < _DISCOVERY_PAGE:

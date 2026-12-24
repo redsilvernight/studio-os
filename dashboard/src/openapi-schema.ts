@@ -1382,7 +1382,7 @@ export interface paths {
         };
         /**
          * List Library
-         * @description List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only — collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`.
+         * @description List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only — collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`. With `X-Studio-Client: daemon`, an admin only gets their own User rows.
          */
         get: operations["list_library_api_v1_library_get"];
         put?: never;

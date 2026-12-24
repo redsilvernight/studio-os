@@ -25,7 +25,37 @@
   Pop $0
 !macroend
 
+; The template only closes "${MAINBINARYNAME}.exe". When this install still holds
+; an executable under a former name, stop that one, by full path, so it can be
+; replaced. No /T: the running app may be the parent of this very installer.
+!macro StudioStopRenamedApp
+  ReadRegStr $1 SHCTX "${UNINSTKEY}" "MainBinaryName"
+  ${If} $1 != ""
+  ${AndIf} $1 != "${MAINBINARYNAME}.exe"
+    System::Call 'Kernel32::SetEnvironmentVariable(t "STUDIO_OLDEXE", t "$INSTDIR\$1")'
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -eq $$env:STUDIO_OLDEXE } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
+    Pop $0
+  ${EndIf}
+!macroend
+
+; The template's "already installed" page suggests uninstalling first, and the
+; uninstaller of a former-name version closes the other channel by name. Hide that
+; install from the page (it looks for it in SHCTX) so it is updated in place.
+; Not run in silent mode, where the page does not exist. The template defines its
+; product name after this file: a channel build passes both names.
+!ifdef STUDIO_FORMER_BINARY
+  !define MUI_CUSTOMFUNCTION_GUIINIT StudioSkipFormerUninstaller
+  Function StudioSkipFormerUninstaller
+    ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${STUDIO_PRODUCT_NAME}" "MainBinaryName"
+    ${If} $R0 == "${STUDIO_FORMER_BINARY}.exe"
+      SetShellVarContext all
+    ${EndIf}
+  FunctionEnd
+!endif
+
 !macro NSIS_HOOK_PREINSTALL
+  SetShellVarContext current ; per-user install, see StudioSkipFormerUninstaller
+  !insertmacro StudioStopRenamedApp
   !insertmacro StudioStopDaemon
 !macroend
 

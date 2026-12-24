@@ -30,7 +30,6 @@ import { lazyView, renderViewLoadError, ViewLoadError } from "./lazyView";
 import { forgetLocalIdentity } from "./localIdentity";
 import { getPlatform } from "./platform";
 import { getDesktopShell, paintShellStatus, prepareDesktop, setDesktopHooks } from "./desktopShell";
-import { mountSkillsSync } from "./skillsSync";
 import { parseRoute } from "./router";
 import { canonicalHash } from "./routeAliases";
 import { bindShortcut, closePalette, isPaletteOpen, mountPalette, paletteEntries } from "./commandPalette";
@@ -823,7 +822,7 @@ function mountShell(): void {
     studioPlan(),
   );
   paintShellStatus(document);
-  mountSkillsSync(getPlatform(), hasToken);
+  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken));
   paintUpdateBanner(document);
   wirePalette();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));

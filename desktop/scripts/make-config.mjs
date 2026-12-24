@@ -31,10 +31,12 @@ export function desktopCsp(apiUrl, storageUrl) {
 
 export const CHANNEL_HOOKS_FILE = "installer-hooks.nsh";
 
-/** Channel-specific NSIS hooks: the base hooks with the channel's data folder. */
+/** Channel-specific NSIS hooks: the base hooks with the channel's names (Dev used to share Prod's executable name). */
 export function channelHooks(channel) {
   const hooks = join(tauriDir, "installer", "hooks.nsh").replaceAll("/", "\\");
-  return `!define STUDIO_DATA_DIR "${CHANNELS[channel].dataDir}"\n!include "${hooks}"\n`;
+  const { dataDir, productName } = CHANNELS[channel];
+  const defines = { STUDIO_DATA_DIR: dataDir, STUDIO_PRODUCT_NAME: productName, STUDIO_FORMER_BINARY: CHANNELS.prod.binaryName };
+  return `${Object.entries(defines).map(([name, value]) => `!define ${name} "${value}"\n`).join("")}!include "${hooks}"\n`;
 }
 
 /** The frozen daemon folder, relative to src-tauri (so nothing absolute is written). */
@@ -47,7 +49,7 @@ export const DEV_SERVER_RESOURCE = { "../.build/dev-server/": "dev-server/" };
  * `updater`: `{ pubkey, endpoint }` - only then is the update mechanism present;
  *   the public key is baked in and the artifacts are signed by the build.
  * `channel`: `prod` keeps the base identity; `dev` installs side by side
- *   (own identifier, product name, install folder and daemon data folder).
+ *   (own identifier, product name, executable, install folder and daemon data folder).
  * `signing`: `{ certificateThumbprint, digestAlgorithm, timestampUrl }` (B4,
  *   dormant per DEC-0129) - Authenticode is applied by Tauri DURING the build,
  *   so the minisign updater signatures cover the final signed bytes. Merged
@@ -64,6 +66,7 @@ export function overlay({ apiUrl, storageUrl, sidecar, installer = false, update
   if (channel !== "prod") {
     out.productName = identity.productName;
     out.identifier = identity.identifier;
+    out.mainBinaryName = identity.binaryName;
     bundle.shortDescription = identity.productName;
     bundle.windows = { nsis: { installerHooks: `../.build/${CHANNEL_HOOKS_FILE}` } };
     if (installer) bundle.resources = { ...(bundle.resources ?? {}), ...DEV_SERVER_RESOURCE };

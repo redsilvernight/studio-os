@@ -27,7 +27,7 @@ administrateur, WebView2 via `embedBootstrapper`. MSI/WiX n'est pas produit : un
 canonique, celui que la chaîne Tauri 2.11 épinglée construit et que le test d'installation
 réel vérifie.
 
-Contenu installé : `studio-desktop.exe`, `sidecar\` (daemon gelé + `sidecar-manifest.json` +
+Contenu installé : `studio-desktop.exe` (`studio-desktop-dev.exe` pour Dev), `sidecar\` (daemon gelé + `sidecar-manifest.json` +
 `THIRD_PARTY_INVENTORY.json`), désinstalleur. Rien de mutable dans le dossier d'installation.
 Aucun LLM, fournisseur ni clé API n'est embarqué. Aucun Python, Node, Rust, Git ni pip requis
 chez l'utilisateur.
@@ -307,6 +307,11 @@ Le canal Dev s'installe à côté de Prod : identifiant
 serveur MCP `studio-os-dev` dans les configurations des outils. Les e-mails de
 validation de l'instance locale sont écrits sous
 `%APPDATA%\StudioOS-Dev\server\mail`.
+L'exécutable de Dev a son propre nom (`studio-desktop-dev.exe`) : l'installateur
+ferme toute application du même nom, quel que soit son dossier. Une version de Dev
+antérieure à ce nom reste fermée par l'installateur de Prod.
+Par-dessus cette ancienne version, l'installateur de Dev ne propose pas de la
+désinstaller d'abord (son désinstalleur fermerait Prod) : il la met à jour sur place.
 
 Depuis B3, le workflow génère `SHA256SUMS.txt` (GNU `sha256sum -c`) et
 `provenance.json` (`studio.release-provenance/v1` : commit, tag, dirty,
