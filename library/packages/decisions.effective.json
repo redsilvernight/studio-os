@@ -169,12 +169,12 @@
   "version": 2
  },
  {
-  "decision": "CORE_PUBLIC",
-  "destination": "core",
+  "decision": "EXCLUDED_OBSOLETE",
+  "destination": null,
   "key": "pixel-art-direction",
   "kind": "skill",
   "new": false,
-  "rationale": "Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande.",
+  "rationale": "Déprécié dans la Library le 2026-12-24 ; remplacé par `asset-2d` et `asset-3d`.",
   "scope": "studio",
   "source": "library/studio/skills/pixel-art-direction",
   "supersedes": null,
@@ -338,12 +338,12 @@
   "version": 1
  },
  {
-  "decision": "CORE_PUBLIC",
-  "destination": "core",
+  "decision": "EXCLUDED_OBSOLETE",
+  "destination": null,
   "key": "godot-tester",
   "kind": "agent_definition",
   "new": false,
-  "rationale": "Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande.",
+  "rationale": "Déprécié dans la Library le 2026-12-24 ; remplacé par `game-tester`, tous moteurs.",
   "scope": "studio",
   "source": "library/studio/agents/godot-tester.md",
   "supersedes": null,
@@ -361,7 +361,7 @@
   "source": "library/studio/agents/graphiste.md",
   "supersedes": null,
   "tier": "specialized",
-  "version": 1
+  "version": 3
  },
  {
   "decision": "CORE_PUBLIC",
@@ -780,15 +780,15 @@
   "version": 1
  },
  {
-  "decision": "EXCLUDED_DUPLICATE",
+  "decision": "EXCLUDED_OBSOLETE",
   "destination": null,
   "key": "godot-tester",
   "kind": "agent_definition",
   "new": false,
-  "rationale": "Doublon de la définition Core `godot-tester` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale).",
+  "rationale": "Copie user d'une définition dépréciée ; remplacée par la définition Core `game-tester`.",
   "scope": "user",
   "source": "home:agents/godot-tester.md",
-  "supersedes": "core/agent_definition/godot-tester",
+  "supersedes": null,
   "tier": "base",
   "version": 1
  },
@@ -986,5 +986,44 @@
   "supersedes": null,
   "tier": "base",
   "version": 0
+ },
+ {
+  "decision": "CORE_PUBLIC",
+  "destination": "core",
+  "key": "game-tester",
+  "kind": "agent_definition",
+  "new": true,
+  "rationale": "Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande.",
+  "scope": "studio",
+  "source": "library/studio/agents/game-tester.md",
+  "supersedes": null,
+  "tier": "specialized",
+  "version": 1
+ },
+ {
+  "decision": "CORE_PUBLIC",
+  "destination": "core",
+  "key": "asset-2d",
+  "kind": "skill",
+  "new": true,
+  "rationale": "Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande.",
+  "scope": "studio",
+  "source": "library/studio/skills/asset-2d",
+  "supersedes": null,
+  "tier": "specialized",
+  "version": 2
+ },
+ {
+  "decision": "CORE_PUBLIC",
+  "destination": "core",
+  "key": "asset-3d",
+  "kind": "skill",
+  "new": true,
+  "rationale": "Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande.",
+  "scope": "studio",
+  "source": "library/studio/skills/asset-3d",
+  "supersedes": null,
+  "tier": "specialized",
+  "version": 2
  }
 ]

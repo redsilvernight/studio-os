@@ -61,17 +61,17 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/agents/godot-tester.md",
-     "sha256": "6587d8b21fd56499f029661ec9d61a118c66b8b1ff8e87542bf7f3a4eef7afde"
+     "path": "library/studio/agents/game-tester.md",
+     "sha256": "fc80b80f2c5b6a46ca65176e720ffa65f572a7056c70cfeea9fadd32aea67393"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "e0a1828444ed701e347c8f4d64b5b7379008fd355549a863dd701714697a3ea4",
-   "source": "library/studio/agents/godot-tester.md",
-   "stable_key": "godot-tester",
+   "sha256": "0a67e070493b2ec4fe9d4554cd33da9f3359dde7c6106b54f59b79832190c95c",
+   "source": "library/studio/agents/game-tester.md",
+   "stable_key": "game-tester",
    "status": "ready",
    "supersedes": null,
    "tier": "specialized",
@@ -88,20 +88,20 @@
    "files": [
     {
      "path": "library/studio/agents/graphiste.md",
-     "sha256": "f86b3ad1631439a67a4521149688315510016c7e2abd99dd6bbf8ba86a9e0c3c"
+     "sha256": "e0c7ec3b7fb0b0f39b3952c0149477211f7f551dba6c74eb139ed91294f2df72"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "b293f24b56ccdf0cfc790a9e46f04b7fd26888d17813b9942a8d9313bcf2ecdb",
+   "sha256": "c13960140225e5d79673222007e14308319a99be867773fce85d317ca77a6a1f",
    "source": "library/studio/agents/graphiste.md",
    "stable_key": "graphiste",
    "status": "ready",
    "supersedes": null,
    "tier": "specialized",
-   "version": 1,
+   "version": 3,
    "visibility": "public"
   },
   {
@@ -556,6 +556,78 @@
    "dependencies": [],
    "files": [
     {
+     "path": "library/studio/skills/asset-2d/SKILL.md",
+     "sha256": "f91718ae88cd2748df52af0bdaf818aecf3c537d9d59e077b8e1a7163786d4cf"
+    },
+    {
+     "path": "library/studio/skills/asset-2d/references/drawn.md",
+     "sha256": "0c1d03640317f0fa59df46b4819713513aa75cb6728a37ce5657d1c258f472fb"
+    },
+    {
+     "path": "library/studio/skills/asset-2d/references/pixel.md",
+     "sha256": "65526d09cfa500d651a3b328c673b6af73881b6f5f1f3721a46e0b09634e2203"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "adea5a4372b990ead5e4992041b74fd05eaf4e84be92ddb9e540903dcde9bf17",
+   "source": "library/studio/skills/asset-2d",
+   "stable_key": "asset-2d",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "specialized",
+   "version": 2,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
+     "path": "library/studio/skills/asset-3d/SKILL.md",
+     "sha256": "cc4c34ebb8800dd76b4c1f91faaba9db462008220efe4e01eb7979af37ae1363"
+    },
+    {
+     "path": "library/studio/skills/asset-3d/references/animation.md",
+     "sha256": "93c6d2ab9450575f0b98f6271eed329565a01ab587442640d6b0e65112f91a38"
+    },
+    {
+     "path": "library/studio/skills/asset-3d/references/characters.md",
+     "sha256": "c39ee932e57a837ed1a63eaad42e8c90f8ba0d61eb609a0ef7d3fbd5f0c77e2d"
+    },
+    {
+     "path": "library/studio/skills/asset-3d/references/props.md",
+     "sha256": "0f73dd290d61d96a4bf368824b55f504ef17c3de49aa3a7bff91774871aa2a3a"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "a9ba6ad79d893c3173a2e9857a84f4e70149273c29aeedf84af8f0e3b86ec8ea",
+   "source": "library/studio/skills/asset-3d",
+   "stable_key": "asset-3d",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "specialized",
+   "version": 2,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
      "path": "library/studio/skills/delegate/SKILL.md",
      "sha256": "cc7a961bbe07747b71b9e06568f10810244f8f80b396e5124906da9cdddff7f9"
     }
@@ -675,32 +747,6 @@
    "supersedes": null,
    "tier": "base",
    "version": 2,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/skills/pixel-art-direction/SKILL.md",
-     "sha256": "5159418ddfc1af4e952ca03474f72f18e4196310aad6437a646d3252851f1541"
-    }
-   ],
-   "kind": "skill",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "3080bf8fab78139fc96708e6f1ea4cde60c108494bb8d8bd7e1dcf879fe40324",
-   "source": "library/studio/skills/pixel-art-direction",
-   "stable_key": "pixel-art-direction",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
    "visibility": "public"
   },
   {
