@@ -55,22 +55,14 @@ def _is_deprecated_override(resource: Any) -> bool:
 async def without_foreign_user_rows(api: Any, resources: Iterable[Any]) -> list[Any]:
     """Drop `user` rows the caller does not own: an admin may read them, but
     they never apply to, nor get written from, the admin's own machine. The
-    identity is read only when a `user` row is present; unknown, no such row
-    is kept."""
+    identity is read only when a `user` row is present, and a failed lookup
+    propagates: dropping the caller's own rows would project the Studio
+    version over them."""
     rows = list(resources)
     if all(str(r.scope) != "user" for r in rows):
         return rows
-    try:
-        owner = (await api.get_own_machine()).owner_user_id
-    except StudioApiError as exc:
-        if exc.status_code not in (404, 405):
-            raise
-        owner = None
-    return [
-        r
-        for r in rows
-        if str(r.scope) != "user" or (owner is not None and r.owner_user_id == owner)
-    ]
+    owner = (await api.get_own_machine()).owner_user_id
+    return [r for r in rows if str(r.scope) != "user" or r.owner_user_id == owner]
 
 
 @dataclass(frozen=True)

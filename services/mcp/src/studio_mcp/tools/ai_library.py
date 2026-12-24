@@ -270,6 +270,7 @@ async def studio_discover_definitions(
             project_id=parsed_project,
             limit=limit,
             offset=offset,
+            own_user_only=True,
         )
         return DefinitionList(
             definitions=[LibraryResource.model_validate(r) for r in resources],

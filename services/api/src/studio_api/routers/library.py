@@ -54,7 +54,8 @@ locks_router = APIRouter(prefix="/api/v1/library-locks", tags=["library"])
         "visible to their owner (or an admin) only — collections never "
         "count, list, or hint at another user's private resources. Project "
         "rows need their project, Studio rows at least one project; a "
-        "`project_id` the caller cannot access answers `403 forbidden`."
+        "`project_id` the caller cannot access answers `403 forbidden`. With "
+        "`X-Studio-Client: daemon`, an admin only gets their own User rows."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )

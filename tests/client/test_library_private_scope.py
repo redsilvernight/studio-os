@@ -43,10 +43,8 @@ class _Row:
 class _Api:
     """An older server: an admin's listing still returns every user row."""
 
-    def __init__(
-        self, rows: list[_Row], *, owner: UUID | None = ADMIN, identity_error: int | None = None
-    ) -> None:
-        self.rows, self.owner, self.identity_error = rows, owner, identity_error
+    def __init__(self, rows: list[_Row], *, identity_error: int | None = None) -> None:
+        self.rows, self.identity_error = rows, identity_error
         self.identity_calls = 0
         self.deprecated: list[UUID] = []
 
@@ -54,7 +52,7 @@ class _Api:
         self.identity_calls += 1
         if self.identity_error is not None:
             raise StudioApiError(self.identity_error, None, "no identity")
-        return SimpleNamespace(owner_user_id=self.owner)
+        return SimpleNamespace(owner_user_id=ADMIN)
 
     async def list_library_resources(
         self, *, kind: str | None = None, scope: str | None = None, **_: Any
@@ -110,11 +108,11 @@ async def test_text_projection_ignores_another_users_row() -> None:
     assert [(i.stable_key, i.scope) for i in result.items] == [("shared", "studio")]
 
 
-async def test_unknown_identity_fails_closed() -> None:
-    common = _Row("studio")
-    rows = [_Row("user", None), _Row("user", ADMIN), common]
-    assert await _effective(_Api(rows, owner=None), "rule") == [common.id]
-    assert await _effective(_Api(rows, identity_error=404), "rule") == [common.id]
+@pytest.mark.parametrize("status_code", [404, 405, 503])
+async def test_unknown_identity_never_falls_back_to_the_studio_version(status_code: int) -> None:
+    api = _Api([_Row("user", ADMIN), _Row("studio")], identity_error=status_code)
+    with pytest.raises(StudioApiError):
+        await LibraryContextProvider(api).fetch_effective_versions(None, kind="rule")
 
 
 async def test_identity_is_not_requested_without_a_user_row() -> None:
