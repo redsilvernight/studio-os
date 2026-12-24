@@ -42,7 +42,15 @@ test("deux studios : lectures et écritures visent le studio affiché", async ({
   await expect.poll(() => calls.find((c) => c.method === "POST" && c.path === "/api/v1/projects")?.studio).toBe(B);
 
   // Les relectures déclenchées par la création (encore sur B) doivent être finies.
-  await page.waitForLoadState("networkidle");
+  // `networkidle` est déjà atteint depuis la connexion : on attend un vrai silence.
+  await expect.poll(() => calls.some((c) => c.method === "GET" && c.path.endsWith("/tasks"))).toBe(true);
+  await expect
+    .poll(async () => {
+      const before = calls.length;
+      await page.waitForTimeout(500);
+      return calls.length - before;
+    })
+    .toBe(0);
   calls.length = 0;
   await page.locator("#studio-button").click();
   await page.locator(`#studio-menu [data-studio-id="${A}"]`).click();
