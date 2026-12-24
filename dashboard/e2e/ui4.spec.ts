@@ -8,6 +8,7 @@
  * (hors dépôt) pour la validation visuelle du rapport UI-4.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { dropReadCache } from "./support/ui16-stub";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const SHOTS = "C:/Users/redsi/AppData/Local/Temp/opencode/ui4";
@@ -279,6 +280,8 @@ test.describe("UI-4 projets et workspace", () => {
       await gate;
       await route.fallback();
     });
+    // Sans cela, un clic dans les 2 s est servi par le cache : rien à retenir.
+    await dropReadCache(page);
     await view.locator('[data-ws-tab="tasks"]').click();
     await expect(view).toHaveAttribute("aria-busy", "true");
     await expect(view.locator("#workspace-panel .ds-skeleton")).toBeVisible();
