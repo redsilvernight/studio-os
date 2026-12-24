@@ -118,6 +118,7 @@ describe("subscription billing (N3)", () => {
     expect((view.querySelector("#sub-confirm") as HTMLElement).hidden).toBe(false);
     (view.querySelector("#sub-confirm-ok") as HTMLElement).click();
     await flush();
+    await flush();
     const [url, init] = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/checkout")) as unknown as [string, RequestInit];
     expect(url).toBe("http://api/api/v1/studios/s1/billing/checkout");
     expect(init.body).toBe('{"interval":"year"}');
