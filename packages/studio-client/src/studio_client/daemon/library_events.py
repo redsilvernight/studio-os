@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -15,33 +15,39 @@ from studio_client.watchers.base import PollingWatcher, SleepFn
 DEFAULT_LIBRARY_EVENT_POLL_SECONDS = 30.0
 CURSOR_FILE_NAME = "library-events-cursor.json"
 EVENTS_PAGE_LIMIT = 500
-GLOBAL_CURSOR_KEY = "studio"
-"""Reserved cursor key of the project-less Studio flux. It can never collide
-with a per-project cursor: those are keyed by `str(UUID)`."""
+CURSOR_KEY = "studio"
+"""Key of the single cursor in the cursor file. Files written before the
+grouped poll also hold one cursor per project, keyed by `str(UUID)`."""
+CURSOR_OVERLAP = timedelta(seconds=60)
+"""Window re-read on every poll: `server_timestamp` is set before the commit,
+so an event can become visible after a more recent one of another project."""
 LIBRARY_TRIGGER_TYPES = frozenset(
     {EventType.LIBRARY_VERSION_ACTIVATED, EventType.LIBRARY_RESOURCE_DEPRECATED}
 )
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
+Cursor = tuple[datetime, frozenset[UUID]]
+
 
 class LibraryEventWatcher(PollingWatcher):
-    """Polls `GET /events` for each followed project, plus the project-less
-    Studio flux (`GET /events` without `project_id`, contract v2), and calls
-    `on_library_change` once per poll when a library activation or
-    deprecation was published.
+    """Polls `GET /events` once per cycle, whatever the number of followed
+    projects, and calls `on_library_change` once per poll when a library
+    activation or deprecation was published for a followed project or for the
+    whole Studio (`project_id is None`, contract v2).
 
-    The Studio scope no longer depends on the workspace projects: a daemon
-    with no followed project still sees a Studio activation through the
-    global flux, under its own persistent cursor (`GLOBAL_CURSOR_KEY`,
-    which can never collide with a `str(UUID)` project key). The
-    project-less listing also carries other projects' rows, so only
-    `project_id is None` events feed the trigger.
+    The listing without `project` holds every project the machine can read in
+    its active studio plus the Studio `library.*` events, so it covers what
+    one request per project returned; other projects' rows are ignored here.
 
-    Each cursor (last `server_timestamp` plus the event ids already seen at
-    that instant, since `since` is inclusive) only advances after the
-    callback succeeded, so a network cut replays the same events on the next
-    poll instead of losing them."""
+    The cursor (`since`, plus the event ids already seen from that instant on)
+    only advances after the callback succeeded, so a network cut replays the
+    same events on the next poll instead of losing them.
+
+    A page can be truncated without looking full: the server applies `limit`
+    before it drops other studios' rows. Rows come newest first, so a complete
+    page always ends with the events already seen; when one of them is missing
+    an activation may be missing too, and the callback runs as a precaution."""
 
     def __init__(
         self,
@@ -60,64 +66,47 @@ class LibraryEventWatcher(PollingWatcher):
         self._on_library_change = on_library_change
 
     async def poll_once(self) -> None:
-        cursors = self._load_cursors()
-        updated = dict(cursors)
-        triggered = False
-        for project_id in self._project_ids():
-            key = str(project_id)
-            cursor = cursors.get(key)
-            if cursor is None:
-                latest = await self._client.list_events(project_id=project_id, limit=1)
-                updated[key] = _advance(None, latest)
-                continue
-            since, seen = cursor
-            events = await self._client.list_events(
-                project_id=project_id, since=since, limit=EVENTS_PAGE_LIMIT
-            )
-            fresh = [event for event in events if event.event_id not in seen]
-            if not fresh:
-                continue
-            triggered = triggered or any(
-                event.event_type in LIBRARY_TRIGGER_TYPES for event in fresh
-            )
-            updated[key] = _advance(cursor, events)
-        cursor = updated.get(GLOBAL_CURSOR_KEY)
+        cursor = self._load_cursor()
+        events = await self._client.list_events(
+            since=cursor[0] if cursor else None, limit=EVENTS_PAGE_LIMIT
+        )
         if cursor is None:
-            latest = await self._client.list_events(limit=1)
-            updated[GLOBAL_CURSOR_KEY] = _advance(None, latest)
-        else:
-            since, seen = cursor
-            events = await self._client.list_events(since=since, limit=EVENTS_PAGE_LIMIT)
-            fresh = [
-                event for event in events if event.event_id not in seen and event.project_id is None
-            ]
-            if fresh:
-                triggered = triggered or any(
-                    event.event_type in LIBRARY_TRIGGER_TYPES for event in fresh
-                )
-                updated[GLOBAL_CURSOR_KEY] = _advance(cursor, events)
-        if triggered:
+            self._save_cursor(_cursor_after(events))
+            return
+        _, seen = cursor
+        fresh = [event for event in events if event.event_id not in seen]
+        # Nothing seen yet: the page has no known event to end with.
+        maybe_truncated = not seen <= {event.event_id for event in events} if seen else bool(events)
+        if not fresh and not maybe_truncated:
+            return
+        followed = {None, *self._project_ids()}
+        if maybe_truncated or any(
+            event.event_type in LIBRARY_TRIGGER_TYPES and event.project_id in followed
+            for event in fresh
+        ):
             await asyncio.to_thread(self._on_library_change)
-        if updated != cursors:
-            self._save_cursors(updated)
+        self._save_cursor(_cursor_after(events))
 
-    def _load_cursors(self) -> dict[str, tuple[datetime, frozenset[UUID]]]:
+    def _load_cursor(self) -> Cursor | None:
+        """The oldest stored cursor: resuming a pre-grouped file from there
+        replays some events at worst, and never skips one."""
         try:
             raw = json.loads(self._cursor_path.read_text(encoding="utf-8"))
-            return {
-                key: (
+            cursors = [
+                (
                     datetime.fromisoformat(value["since"]),
                     frozenset(UUID(item) for item in value["seen"]),
                 )
-                for key, value in raw.items()
-            }
+                for value in raw.values()
+            ]
+            return min(cursors, key=lambda cursor: cursor[0], default=None)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return {}
+            return None
 
-    def _save_cursors(self, cursors: dict[str, tuple[datetime, frozenset[UUID]]]) -> None:
+    def _save_cursor(self, cursor: Cursor) -> None:
+        since, seen = cursor
         payload = {
-            key: {"since": since.isoformat(), "seen": sorted(str(item) for item in seen)}
-            for key, (since, seen) in cursors.items()
+            CURSOR_KEY: {"since": since.isoformat(), "seen": sorted(str(item) for item in seen)}
         }
         self._cursor_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._cursor_path.with_suffix(".tmp")
@@ -125,10 +114,8 @@ class LibraryEventWatcher(PollingWatcher):
         temporary.replace(self._cursor_path)
 
 
-def _advance(
-    cursor: tuple[datetime, frozenset[UUID]] | None, events: Sequence[EventEnvelope]
-) -> tuple[datetime, frozenset[UUID]]:
+def _cursor_after(events: Sequence[EventEnvelope]) -> Cursor:
     if not events:
-        return cursor if cursor is not None else (_EPOCH, frozenset())
-    newest = max(event.server_timestamp for event in events)
-    return newest, frozenset(event.event_id for event in events if event.server_timestamp == newest)
+        return _EPOCH, frozenset()
+    since = max(event.server_timestamp for event in events) - CURSOR_OVERLAP
+    return since, frozenset(event.event_id for event in events if event.server_timestamp >= since)

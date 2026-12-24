@@ -10,13 +10,14 @@
  *   lancement et session au dépliage. Aucun UUID hors dsTechDetails repliés.
  * - Temps réel : le shell re-rend la vue sur SSE. En `lost`, bandeau +
  *   rafraîchissement automatique borné (30 s, 10 essais) puis arrêt annoncé ;
- *   arrêt immédiat si la vue est détachée ou si le direct revient.
+ *   arrêt immédiat si la vue est détachée ou si le direct revient ; en pause
+ *   (aucun essai consommé) tant que l'onglet est masqué.
  */
 import type { StudioClient } from "../api";
 import { ApiError } from "../api";
 import { dsBadge, dsErrorState, dsSectionHeader, dsSkeleton, dsStateHtml, dsTechDetails, type DsTechRow, type DsTone } from "../ds/ds";
 import { fetchProjectMission, type MissionRun, type ProjectMission } from "../missionApi";
-import { LIVE_CHANGE_EVENT } from "../realtime";
+import { LIVE_CHANGE_EVENT, whenVisible } from "../realtime";
 import { describeError, esc, fmtTime } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, UI_LABEL } from "../language";
 import { agentRef, machineRef } from "../actorNames";
@@ -305,20 +306,28 @@ export async function renderMissionInto(root: HTMLElement, ctx: MissionViewConte
   const maxPolls = ctx.maxPolls ?? MISSION_MAX_POLLS;
   let polls = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancelHeldLoad = (): void => {};
   let runs: MissionRun[] = [];
   let mission: ProjectMission | null = null;
 
   root.innerHTML = panelHtml(dsSkeleton(4));
 
-  const schedule = (): void => {
+  const stopPoll = (): void => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    cancelHeldLoad();
+  };
+
+  const schedule = (): void => {
+    stopPoll();
     if (!current() || live() !== "lost" || polls >= maxPolls) return;
     timer = setTimeout(() => {
       timer = null;
-      if (!current() || !root.isConnected || live() !== "lost") return;
-      polls += 1;
-      void load();
+      cancelHeldLoad = whenVisible(() => {
+        if (!current() || !root.isConnected || live() !== "lost") return;
+        polls += 1;
+        void load();
+      });
     }, pollMs);
   };
 
@@ -398,7 +407,7 @@ export async function renderMissionInto(root: HTMLElement, ctx: MissionViewConte
     if (root.isConnected) seenConnected = true;
     if (!current() || (seenConnected && !root.isConnected)) {
       window.removeEventListener(LIVE_CHANGE_EVENT, onLiveChange);
-      if (timer !== null) clearTimeout(timer);
+      stopPoll();
       return;
     }
     polls = 0;
@@ -406,7 +415,8 @@ export async function renderMissionInto(root: HTMLElement, ctx: MissionViewConte
       paint();
       schedule();
     } else {
-      void load();
+      stopPoll();
+      cancelHeldLoad = whenVisible(() => void load());
     }
   };
   window.addEventListener(LIVE_CHANGE_EVENT, onLiveChange);
