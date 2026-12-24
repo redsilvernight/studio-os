@@ -17,6 +17,7 @@ from studio_contracts.library import (
 )
 
 from studio_client.api_client import StudioApiClient
+from studio_client.context.library import without_foreign_user_rows
 
 PublishKind = Literal["rule", "skill", "agent", "hook", "model_profile", "workflow"]
 PublishAction = Literal["created", "new_version", "unchanged"]
@@ -78,9 +79,10 @@ async def _find_resource(
             limit=_LISTING_PAGE,
             offset=offset,
         )
-        for resource in page:
-            if resource.stable_key == key and resource.project_id == project_id:
-                return resource
+        matches = [r for r in page if r.stable_key == key and r.project_id == project_id]
+        own: list[LibraryResource] = await without_foreign_user_rows(client, matches)
+        if own:
+            return own[0]
         if len(page) < _LISTING_PAGE:
             return None
         offset += _LISTING_PAGE

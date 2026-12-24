@@ -1,3 +1,25 @@
+# Studio OS v0.19.1 — 24/12/2026
+
+## Améliorations
+
+- Fenêtre des choix de savoir-faire : ce qui sera remplacé par la version du studio et ce qui reste personnel sont séparés avant confirmation ; les détails techniques listent les fichiers réellement différents.
+- Dashboard : cette fenêtre n'est chargée qu'à la demande dans Desktop, ce qui allège le chargement initial.
+
+## Corrections
+
+- Un choix est proposé quand seul un fichier annexe d'un skill diffère.
+- Une version personnelle (`user`) ne s'installe plus sur les appareils des administrateurs et n'est plus écrasée quand l'identité est inconnue. La consultation et l'édition administratives restent possibles (DEC-0063).
+- Un fichier illisible (non UTF-8) ne bloque plus la fenêtre : il est nommé, avec la marche à suivre.
+- Fichier trop long ou copies divergentes : message clair au lieu d'une erreur de connexion.
+- Publication refusée pour un `SKILL.md` vidé dont une annexe a été modifiée.
+- Desktop Dev : exécutable distinct de l'application stable ; l'ancien Dev n'est plus proposé à la désinstallation.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, aucun changement de config.
+- Contrat (additif, TECH/04) : `GET /library` avec `X-Studio-Client: daemon` ne rend que les versions personnelles de l'appelant.
+- Une version personnelle d'un autre membre déjà installée chez un administrateur y reste si le studio n'a pas d'équivalent ; un remplacement déjà effectué n'est pas annulé.
+
 # Studio OS v0.19.0 — 24/12/2026
 
 ## Nouveautés

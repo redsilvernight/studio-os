@@ -8,7 +8,6 @@ Auto-sync at daemon startup is orchestrated from ``daemon.runtime``.
 from __future__ import annotations
 
 import asyncio
-import difflib
 import json
 import logging
 import os
@@ -24,6 +23,9 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from studio_contracts.library import (
+    RULE_SKILL_TEXT_MAX_LENGTH,
+    SKILL_FILE_TEXT_MAX_LENGTH,
+    SKILL_FILES_TOTAL_MAX_LENGTH,
     LibraryActivate,
     LibraryDeprecate,
     LibraryKind,
@@ -33,7 +35,7 @@ from studio_contracts.library import (
     LibraryVersionCreate,
     LibraryVersionRef,
 )
-from studio_contracts.local.common import ComponentId, LocalError, LocalErrorCode
+from studio_contracts.local.common import ComponentId, LocalError, LocalErrorCode, MetadataValue
 from studio_contracts.local.skills import (
     SkillCheckEntry,
     SkillHarnessTarget,
@@ -53,7 +55,11 @@ from studio_contracts.local.skills import (
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.context.errors import ContextError
-from studio_client.context.library import LibraryContextItem, LibraryContextProvider
+from studio_client.context.library import (
+    LibraryContextItem,
+    LibraryContextProvider,
+    without_foreign_user_rows,
+)
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.drift import (
     SyncState,
@@ -82,7 +88,9 @@ from studio_client.skill_sync import (
     apply_skill_sync,
     diff_skill_plan,
     fetch_skill_projections,
+    file_diff,
     plan_skill_sync,
+    read_local_file,
 )
 from studio_client.tokens import TokenStore, origin_of
 
@@ -117,6 +125,7 @@ class DefinitionTargetPlan:
     current_text: str | None
     current_sha256: str | None
     desired_text: str
+    raw: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -171,9 +180,16 @@ def _error(
     component: ComponentId,
     *,
     retryable: bool,
+    details: dict[str, MetadataValue] | None = None,
 ) -> LocalFeatureError:
     return LocalFeatureError(
-        LocalError(code=code, message=message, component=component, retryable=retryable)
+        LocalError(
+            code=code,
+            message=message,
+            component=component,
+            retryable=retryable,
+            details=details or {},
+        )
     )
 
 
@@ -402,12 +418,11 @@ def _plan_definition_target(
         return DefinitionTargetPlan(harness, path, "missing", None, None, rendered)
     if not path.is_file():
         raise SkillSyncError(f"definition target is not a regular file: {path}")
-    try:
-        current = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        raise SkillSyncError(f"definition target is not valid UTF-8: {path}") from exc
-    state = classify_state(current, rendered, managed_hash)
-    return DefinitionTargetPlan(harness, path, state, current, hash_text(current), rendered)
+    current, raw, current_hash = read_local_file(path)
+    state: SyncState = (
+        "locally_modified" if current is None else classify_state(current, rendered, managed_hash)
+    )
+    return DefinitionTargetPlan(harness, path, state, current, current_hash, rendered, raw)
 
 
 def _plan_retired_definition(
@@ -448,12 +463,7 @@ def _verify_definition_plan_is_fresh(plan: DefinitionSyncPlan) -> None:
                 raise SkillSyncConflictError(
                     f"definition target changed since planning: {target.path}"
                 )
-            try:
-                current_hash = hash_text(target.path.read_text(encoding="utf-8"))
-            except UnicodeDecodeError as exc:
-                raise SkillSyncConflictError(
-                    f"definition target changed since planning: {target.path}"
-                ) from exc
+            current_hash = read_local_file(target.path)[2]
         else:
             current_hash = None
         if current_hash != target.current_sha256:
@@ -533,7 +543,10 @@ def apply_definition_sync(
         backup_root = plan.home / ".studio-os" / "backups" / "definitions" / timestamp
         for entry in plan.entries:
             for target in entry.all_targets:
-                if target.state != "locally_modified" or target.current_text is None:
+                if target.state != "locally_modified":
+                    continue
+                original = target.current_text if target.raw is None else target.raw
+                if original is None:
                     continue
                 backup_path = (
                     backup_root
@@ -542,7 +555,7 @@ def apply_definition_sync(
                     / target.harness
                     / "definition.md"
                 )
-                _atomic_write(backup_path, target.current_text)
+                _atomic_write(backup_path, original)
                 backups.append(backup_path)
 
     written: list[Path] = []
@@ -593,7 +606,9 @@ async def revert_override(
     ``library restore`` brings the override text back."""
 
     rows = await api.list_library_resources(kind=library_kind, limit=limit)
-    live = [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    live = await without_foreign_user_rows(
+        api, [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    )
     override = next((r for r in live if str(r.scope) == "user"), None)
     if override is None:
         raise SkillSyncError("no active user override for this item")
@@ -795,7 +810,10 @@ def _preview_hash(entry: SkillPlanEntry) -> str:
         "stable_key": entry.projection.stable_key,
         "version": entry.projection.version,
         "desired_sha256": entry.sha256,
-        "targets": [(target.harness, target.current_sha256) for target in entry.all_targets],
+        "desired_files": entry.aux_hashes,
+        "targets": [
+            (target.harness, target.rel, target.current_sha256) for target in entry.all_files
+        ],
     }
     return sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -830,7 +848,7 @@ _PROVENANCE_PREFIX = "<!-- studio-os-library:"
 
 @dataclass(frozen=True)
 class OverrideDraft:
-    """One locally modified file to publish as the caller's personal version.
+    """One locally modified item to publish as the caller's personal version.
 
     Carries the local content only: the common base is resolved over HTTP at
     publication time, by the server that owns the precedence rules."""
@@ -870,14 +888,104 @@ def split_local_override(text: str) -> tuple[str | None, str]:
     return description, "".join(lines).strip("\n")
 
 
+def _refuse_publish(
+    kind: str, stable_key: str, reason: str, message: str, **extra: MetadataValue
+) -> LocalFeatureError:
+    details: dict[str, MetadataValue] = {
+        "reason": reason,
+        "kind": kind,
+        "stable_key": stable_key,
+        **extra,
+    }
+    return _error(
+        LocalErrorCode.INVALID_REQUEST,
+        message,
+        ComponentId.DAEMON,
+        retryable=False,
+        details={k: v[:256] if isinstance(v, str) else v for k, v in details.items()},
+    )
+
+
 def _locally_modified_text(
+    home: Path,
+    kind: str,
+    stable_key: str,
     targets: Sequence[SkillTargetPlan | DefinitionTargetPlan],
 ) -> str | None:
-    """The user's own copy that the publication must capture (main file only)."""
-    for target in targets:
-        if target.state == "locally_modified" and target.current_text:
-            return target.current_text
-    return None
+    """The user's own copy of one file, refused when it is unreadable or ambiguous."""
+    modified = [target for target in targets if target.state == "locally_modified"]
+    for target in modified:
+        if target.current_text is None:
+            raise _refuse_publish(
+                kind,
+                stable_key,
+                "file_not_utf8",
+                "A file that is not UTF-8 text cannot be published.",
+                file=target.path.relative_to(home).as_posix(),
+            )
+    for target in modified[1:]:
+        if _published_part(target) != _published_part(modified[0]):
+            raise _refuse_publish(
+                kind,
+                stable_key,
+                "copies_differ",
+                "The local copies of this file differ; make them identical before publishing.",
+                file=modified[0].path.relative_to(home).as_posix(),
+                other_file=target.path.relative_to(home).as_posix(),
+            )
+    return modified[0].current_text if modified else None
+
+
+def _published_part(target: SkillTargetPlan | DefinitionTargetPlan) -> object:
+    if isinstance(target, SkillTargetPlan) and target.rel is not None:
+        return target.current_text
+    return split_local_override(target.current_text or "")
+
+
+def _with_local_files(home: Path, entry: SkillPlanEntry) -> LibraryContextItem:
+    """The projection with the user's own copy of each modified auxiliary file."""
+    local: dict[str, str] = {}
+    for path, _ in entry.projection.files:
+        text = _locally_modified_text(
+            home,
+            "skill",
+            entry.projection.stable_key,
+            [target for target in entry.aux if target.rel == path],
+        )
+        if text is not None:
+            local[path] = text
+    return replace(
+        entry.projection,
+        files=tuple((path, local.get(path, text)) for path, text in entry.projection.files),
+    )
+
+
+def _check_publishable_length(kind: str, projection: LibraryContextItem, text: str) -> None:
+    message = "The content exceeds the length the Library accepts."
+    if kind == "agent":
+        return
+    main = "SKILL.md" if kind == "skill" else f"{projection.stable_key}.md"
+    for path, content, limit in (
+        (main, text, RULE_SKILL_TEXT_MAX_LENGTH),
+        *((path, content, SKILL_FILE_TEXT_MAX_LENGTH) for path, content in projection.files),
+    ):
+        if len(content) > limit:
+            raise _refuse_publish(
+                kind,
+                projection.stable_key,
+                "content_too_long",
+                message,
+                file=path,
+                limit=limit,
+            )
+    if sum(len(content) for _, content in projection.files) > SKILL_FILES_TOTAL_MAX_LENGTH:
+        raise _refuse_publish(
+            kind,
+            projection.stable_key,
+            "content_too_long",
+            message,
+            limit=SKILL_FILES_TOTAL_MAX_LENGTH,
+        )
 
 
 def _override_draft(
@@ -891,6 +999,7 @@ def _override_draft(
             ComponentId.DAEMON,
             retryable=False,
         )
+    _check_publishable_length(kind, projection, text)
     return OverrideDraft(
         kind=kind,
         stable_key=projection.stable_key,
@@ -916,11 +1025,16 @@ def override_drafts(
     for skill_entry in plan.entries:
         identity = ("skill", skill_entry.projection.stable_key)
         if identity in wanted:
-            drafts[identity] = _override_draft(
-                "skill",
-                skill_entry.projection,
-                _locally_modified_text(skill_entry.all_targets),
+            projection = _with_local_files(plan.home, skill_entry)
+            local_text = _locally_modified_text(
+                plan.home, "skill", projection.stable_key, skill_entry.all_targets
             )
+            main_modified = any(
+                target.state == "locally_modified" for target in skill_entry.all_targets
+            )
+            if not main_modified and projection.files != skill_entry.projection.files:
+                local_text = skill_entry.rendered
+            drafts[identity] = _override_draft("skill", projection, local_text)
     for definition_entry in definitions.entries:
         kind = _manifest_kind(definition_entry.projection.library_kind)
         identity = (kind, definition_entry.projection.stable_key)
@@ -928,7 +1042,12 @@ def override_drafts(
             drafts[identity] = _override_draft(
                 kind,
                 definition_entry.projection,
-                _locally_modified_text(definition_entry.targets),
+                _locally_modified_text(
+                    definitions.home,
+                    kind,
+                    definition_entry.projection.stable_key,
+                    definition_entry.targets,
+                ),
             )
     missing = [
         (resolution.kind.value, resolution.stable_key)
@@ -954,23 +1073,20 @@ def _override_content(draft: OverrideDraft, base: dict[str, Any] | None) -> dict
     """The common version as a template, with the user's local prose in it.
 
     Keeping the common `content_schema` preserves every other field the
-    schema allows (`applies_to`, skill files, agent instructions) while the
-    free prose becomes the caller's own."""
+    schema allows (`applies_to`, agent instructions) while the free prose and
+    the skill files become the caller's own."""
     content: dict[str, Any] = (
         dict(base) if base else {"content_schema": draft.projection.content_schema}
     )
     if draft.kind == "skill":
-        content.setdefault(
-            "files",
-            [
-                {
-                    "path": path,
-                    "text": text,
-                    "sha256": sha256(text.encode("utf-8")).hexdigest(),
-                }
-                for path, text in draft.projection.files
-            ],
-        )
+        content["files"] = [
+            {
+                "path": path,
+                "text": text,
+                "sha256": sha256(text.encode("utf-8")).hexdigest(),
+            }
+            for path, text in draft.projection.files
+        ]
         if content["content_schema"].endswith("/v2") or "disable_model_invocation" in content:
             content.setdefault(
                 "disable_model_invocation", draft.projection.disable_model_invocation
@@ -997,9 +1113,10 @@ async def _find_library_resource(
         page = await client.list_library_resources(
             kind=kind.value, scope=scope.value, limit=_SKILL_LIMIT, offset=offset
         )
-        for resource in page:
-            if resource.stable_key == stable_key:
-                return resource
+        matches = [r for r in page if r.stable_key == stable_key]
+        own: list[LibraryResource] = await without_foreign_user_rows(client, matches)
+        if own:
+            return own[0]
         if len(page) < _SKILL_LIMIT:
             return None
         offset += _SKILL_LIMIT
@@ -1020,8 +1137,8 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
 
     Reuses the existing override publication surface (create resource with
     `derived_from`, or a new version of the caller's own override, then
-    activation). The row stays private: the server only ever lists it for its
-    owner, so no other user sees or receives it."""
+    activation). The row stays private: only its owner's machines receive it;
+    an admin can still read it but never projects nor publishes over it."""
     kind = _PUBLISH_KINDS[draft.kind]
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
     content = _override_content(draft, await _base_version_content(client, common))
@@ -1096,22 +1213,13 @@ def _diff_definition_entry(home: Path, entry: DefinitionPlanEntry) -> str:
     for target in entry.all_targets:
         if target.state == "current":
             continue
-        if target.state != "missing":
+        relative = target.path.relative_to(home).as_posix()
+        if target.current_text is not None:
             if (target.current_text, target.desired_text) in seen:
+                chunks.append(f"Same change in {relative}\n")
                 continue
             seen.add((target.current_text, target.desired_text))
-        relative = target.path.relative_to(home).as_posix()
-        current_lines = (
-            [] if target.current_text is None else target.current_text.splitlines(keepends=True)
-        )
-        chunks.extend(
-            difflib.unified_diff(
-                current_lines,
-                target.desired_text.splitlines(keepends=True),
-                fromfile="/dev/null" if target.state == "missing" else relative,
-                tofile=relative,
-            )
-        )
+        chunks.append(file_diff(relative, target.current_text, target.desired_text, target.raw))
     return "".join(chunks)
 
 
@@ -1130,7 +1238,13 @@ def _sync_paths(
         snapshot[plan.manifest_path] = (
             plan.manifest_path.read_bytes() if plan.manifest_path.is_file() else None
         )
-        targets = [target for entry in plan.entries for target in entry.all_targets]
+        targets = [
+            target
+            for entry in plan.entries
+            for target in (
+                entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets
+            )
+        ]
         targets.extend(plan.retired)
         for target in targets:
             snapshot[target.path] = target.path.read_bytes() if target.path.is_file() else None
@@ -1174,12 +1288,7 @@ def preview_skills(
         SkillPreviewEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=[
-                SkillTargetState(
-                    harness=_HARNESS[target.harness], state=SkillSyncState(target.state)
-                )
-                for target in entry.targets
-            ],
+            targets=_target_states(entry),
             diff=diff_skill_plan(replace(plan, entries=(entry,), retired=())),
             preview_hash=_preview_hash(entry),
         )
@@ -1263,6 +1372,7 @@ def apply_skills(
                     "Skill versions changed since preview; compare them again before applying.",
                     ComponentId.DAEMON,
                     retryable=False,
+                    details={"reason": "preview_changed"},
                 )
         if any(resolution.choice == "publish" for resolution in request.resolutions):
             # `publish` writes the local content as the caller's own version
@@ -1378,7 +1488,7 @@ def apply_skills(
                 conflicts=(*result.conflicts, *definition_result.conflicts),
             )
         for extra in result.conflicts:
-            label = str(extra.relative_to(root) if extra.is_absolute() else extra)
+            label = (extra.relative_to(root) if extra.is_absolute() else extra).as_posix()
             if label not in conflict_keys:
                 conflict_keys.append(label)
         for journal in journals:

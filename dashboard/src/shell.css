@@ -748,8 +748,13 @@ a.app-connection:hover .app-connection-label {
   color: var(--ds-text-muted);
   font-size: var(--ds-text-xs);
 }
-.skills-sync-comparison {
+.skills-sync-comparison,
+.skills-sync-row > .ds-error {
   grid-column: 1 / -1;
+}
+.skills-sync-content .ds-error {
+  color: var(--ds-danger);
+  overflow-wrap: anywhere;
 }
 .skills-sync-comparison summary,
 .skills-sync-technical summary {

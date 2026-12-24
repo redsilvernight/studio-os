@@ -742,6 +742,7 @@ async def _rank_library(
             scope=scope,
             project_id=scope_project,
             limit=LIBRARY_SCAN_CAP,
+            own_user_only=True,
         )
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)

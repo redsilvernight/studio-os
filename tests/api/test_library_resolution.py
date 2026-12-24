@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_api.db.models.library import LibraryResourceModel
+from studio_api.db.models.library import LibraryResourceModel, LibraryResourceVersionModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.studio import INTERNAL_STUDIO_ID
@@ -489,3 +489,96 @@ async def machine(admin_machine: tuple[MachineModel, str]) -> tuple[MachineModel
     """Studio-scope writes are admin-only (P70a): these suites seed Studio
     definitions through the default caller, so it is an admin here."""
     return admin_machine
+
+
+@pytest.mark.parametrize(
+    "kind", [LibraryKind.RULE, LibraryKind.SKILL, LibraryKind.AGENT_DEFINITION, LibraryKind.HOOK]
+)
+async def test_admin_never_resolves_another_users_row(
+    db_session: AsyncSession,
+    machine: tuple[MachineModel, str],
+    other_machine: tuple[MachineModel, str],
+    kind: LibraryKind,
+) -> None:
+    admin = await _principal(db_session, machine)
+    other = await _principal(db_session, other_machine)
+    row = {"studio_id": INTERNAL_STUDIO_ID, "kind": kind.value, "status": "active"}
+    studio = LibraryResourceModel(
+        **row, stable_key="shared", scope="studio", active_version=1, owner_user_id=admin.user.id
+    )
+    private = LibraryResourceModel(
+        **row, stable_key="shared", scope="user", active_version=1, owner_user_id=other.user.id
+    )
+    lonely = LibraryResourceModel(
+        **row, stable_key="lonely", scope="user", active_version=1, owner_user_id=other.user.id
+    )
+    db_session.add_all([studio, private, lonely])
+    await db_session.flush()
+    db_session.add_all(
+        LibraryResourceVersionModel(resource_id=r.id, version=1, title="t", content={})
+        for r in (studio, private, lonely)
+    )
+    await db_session.flush()
+
+    async def resolve(principal: Principal, key: str) -> UUID:
+        return (
+            await library_service.resolve_definition(db_session, principal, kind, key)
+        ).resource_id
+
+    assert await resolve(admin, "shared") == studio.id
+    assert await resolve(other, "shared") == private.id
+    with pytest.raises(HTTPException) as exc_info:
+        await resolve(admin, "lonely")
+    assert exc_info.value.status_code == 404
+
+
+async def test_admin_own_row_wins_over_another_users_row(
+    db_session: AsyncSession,
+    machine: tuple[MachineModel, str],
+    other_machine: tuple[MachineModel, str],
+) -> None:
+    admin = await _principal(db_session, machine)
+    other = await _principal(db_session, other_machine)
+    studio = await _create(db_session, admin, "twin")
+    await _activate(db_session, admin, studio)
+    foreign = await _create(db_session, other, "twin", LibraryScope.USER)
+    await _activate(db_session, other, foreign)
+    own = await _create(db_session, admin, "twin", LibraryScope.USER)
+    await _activate(db_session, admin, own)
+
+    async def resolved_id() -> UUID:
+        return (
+            await library_service.resolve_definition(db_session, admin, LibraryKind.RULE, "twin")
+        ).resource_id
+
+    assert await resolved_id() == own.id
+    await db_session.refresh(own)
+    await library_service.deprecate_resource(db_session, admin, own, own.version)
+    assert await resolved_id() == studio.id
+
+
+async def test_pin_by_key_ignores_another_users_row(
+    db_session: AsyncSession,
+    machine: tuple[MachineModel, str],
+    other_machine: tuple[MachineModel, str],
+) -> None:
+    admin = await _principal(db_session, machine)
+    other = await _principal(db_session, other_machine)
+    studio = await _create(db_session, admin, "pinned-rule")
+    await _activate(db_session, admin, studio)
+    await _create(db_session, other, "pinned-rule", LibraryScope.USER)
+
+    pin = DependencyPin(kind=LibraryKind.RULE, stable_key="pinned-rule", version=1)
+    mine = await _create(
+        db_session,
+        admin,
+        "pinning-skill",
+        LibraryScope.USER,
+        kind=LibraryKind.SKILL,
+        dependencies=[pin],
+    )
+    await _activate(db_session, admin, mine)
+    resolved = await library_service.resolve_definition(
+        db_session, admin, LibraryKind.SKILL, "pinning-skill"
+    )
+    assert resolved.resource_id == mine.id

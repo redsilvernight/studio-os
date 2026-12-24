@@ -68,6 +68,23 @@ export function skillsPreviewErrorMessage(error: LocalError): string {
   return "Impossible de charger les versions. Vérifiez la connexion puis réessayez.";
 }
 
+/** A refused apply: what blocked it, on which file, and what to do next. */
+export function skillsApplyErrorMessage(error: LocalError): string {
+  const { reason, stable_key: key, file, other_file: other, limit } = error.details ?? {};
+  switch (reason) {
+    case "content_too_long":
+      return `« ${key} » n'a pas été publié : ${file ? `le fichier ${file} dépasse` : "ses fichiers annexes dépassent ensemble"} la limite de ${Number(limit).toLocaleString("fr-FR")} caractères. Raccourcissez ${file ? "ce fichier" : "ces fichiers"}, puis refaites vos choix. Rien n'a été modifié.`;
+    case "copies_differ":
+      return `« ${key} » n'a pas été publié : vos deux copies du même fichier sont différentes (~/${file} et ~/${other}). Rendez-les identiques, puis refaites vos choix. Rien n'a été modifié.`;
+    case "file_not_utf8":
+      return `« ${key} » n'a pas été publié : le fichier ~/${file} n'est pas un texte UTF-8. Réenregistrez-le en UTF-8 ou prenez la version du studio. Rien n'a été modifié.`;
+    case "preview_changed":
+      return "Rien n'a été appliqué : des versions ont changé depuis la comparaison. La liste vient d'être relue : comparez de nouveau les versions, puis refaites vos choix.";
+  }
+  const message = harnessErrorMessage(error);
+  return error.code === "invalid_request" ? `${message} La liste vient d'être relue : comparez de nouveau les versions, puis refaites vos choix.` : message;
+}
+
 export function applySkills(platform: Platform, selection: boolean | readonly SkillResolution[] = false): Promise<HarnessOutcome<SkillsApplyResult>> {
   const payload = typeof selection === "boolean"
     ? selection ? { confirm: true, overwrite: true } : { confirm: true }

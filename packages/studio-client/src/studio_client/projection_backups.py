@@ -77,14 +77,18 @@ def prepare_projection_backup(
         if not _managed_path(relative):
             raise BootstrapError("refusing to back up a non-projection target")
         target = _safe_target(root, relative)
-        current = target.read_text(encoding="utf-8") if target.is_file() else None
-        if current == text:
-            continue
-        saved = backup_file(root, relative, directory) if current is not None else None
+        exists = target.is_file()
+        try:
+            current = target.read_text(encoding="utf-8") if exists else None
+            if current == text:
+                continue
+        except UnicodeDecodeError:
+            pass
+        saved = backup_file(root, relative, directory) if exists else None
         entries.append(
             BackupEntry(
                 path=relative,
-                action="created" if current is None else "replaced",
+                action="replaced" if exists else "created",
                 backup=saved.relative_to(directory).as_posix() if saved else None,
                 after_label=_label(text) if text is not None else "absent",
             )

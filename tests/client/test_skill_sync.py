@@ -22,6 +22,8 @@ from studio_client.skill_sync import (
     split_opencode_section,
 )
 
+_OWNER = uuid4()
+
 
 @dataclass
 class _Resource:
@@ -33,6 +35,7 @@ class _Resource:
     status: str = "active"
     active_version: int = 1
     version: int = 1
+    owner_user_id: UUID = _OWNER
 
 
 @dataclass
@@ -57,6 +60,9 @@ class _FakeApi:
         self.resources = resources
         self.versions = versions
         self.calls: list[tuple[str, Any]] = []
+
+    async def get_own_machine(self) -> Any:
+        return SimpleNamespace(owner_user_id=_OWNER)
 
     async def list_library_resources(
         self, *, kind: str | None = None, limit: int
