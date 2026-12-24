@@ -188,6 +188,7 @@ describe("skills sync indicator", () => {
     await flush();
     expect(calls).toContain('skills.apply:{"confirm":true,"resolutions":[{"stable_key":"delegate","choice":"library","preview_hash":"' + "1".repeat(64) + '"}]}');
     expect(calls.filter((call) => call.startsWith("skills.apply"))).toHaveLength(1);
+    expect(document.getElementById("skills-sync-dialog-body")?.textContent).not.toContain("Les autres éléments restent en attente");
   });
 
   it("offers rules and agents with their own paths and sends their kind", async () => {

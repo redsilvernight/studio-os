@@ -404,7 +404,7 @@ function bindActions(platform: Platform): void {
           const shared = selection.filter((item) => item.choice === "publish").length;
           const notes = [
             shared ? `${shared} version${sfx(shared)} gardée${sfx(shared)} rien que pour vous.` : "",
-            kept ? "Les versions locales conservées restent personnalisées et seront signalées aux prochaines vérifications." : "Les autres éléments restent en attente.",
+            kept ? "Les versions locales conservées restent personnalisées et seront signalées aux prochaines vérifications." : "",
           ].filter(Boolean);
           operationNote = `Choix appliqués. ${notes.join(" ")}`;
           if (document.getElementById(DIALOG_ID)?.hidden) {
