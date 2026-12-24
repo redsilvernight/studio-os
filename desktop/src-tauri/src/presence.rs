@@ -486,6 +486,7 @@ fn app_state(app: &AppHandle) -> State<'_, PresenceState> {
 fn show_window(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.show();
+        let _ = window.unminimize();
         let _ = window.set_focus();
     }
 }
