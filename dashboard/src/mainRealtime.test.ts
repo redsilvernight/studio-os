@@ -20,6 +20,9 @@ vi.mock("./realtime", async (original) => ({
   },
 }));
 
+// Seul le shell est testé : la vraie page planterait sur les réponses vides ci-dessous.
+vi.mock("./views/projectDetail", () => ({ renderProjectDetail: async () => {} }));
+
 function setHidden(hidden: boolean): void {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
   document.dispatchEvent(new Event("visibilitychange"));
@@ -62,4 +65,7 @@ it("changer de projet ferme l'ancien flux ; la bannière de conflit survit à l'
   expect(banner.hidden).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   expect(banner.hidden).toBe(true);
-});
+  vi.useRealTimers();
+  // Fil d’Ariane et bandeaux arrivent en import différé : les laisser finir avant la fermeture du DOM.
+  await vi.dynamicImportSettled();
+}, 20_000);
