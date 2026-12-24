@@ -419,6 +419,28 @@ describe("lectures partagées", () => {
     expect(sent).toBe(2);
   });
 
+  it("des lectures sans réponse rendent leur place après 5 s, une seule fois, et ne sont plus rejointes", async () => {
+    vi.useFakeTimers();
+    const stuck = Array.from({ length: 6 }, (_, i) => observedFetch(url(`tasks/${i}`)));
+    const queued = Array.from({ length: 7 }, (_, i) => observedFetch(url(`projects/${i}`)));
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(calls).toHaveLength(6);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(12);
+    // Réponse tardive : l'appelant la reçoit, sans rendre une seconde place.
+    answer(0);
+    expect(await (await stuck[0]!).json()).toBe(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(12);
+    const again = observedFetch(url("tasks/1"));
+    answer(6);
+    answer(7);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.slice(12).map((c) => c.input)).toEqual([url("projects/6"), url("tasks/1")]);
+    calls.forEach((_, i) => answer(i));
+    await Promise.all([...stuck, ...queued, again]);
+  });
+
   it("six 429 en attente n'interbloquent pas la file", async () => {
     await import("./rateLimitRetry");
     vi.useFakeTimers();

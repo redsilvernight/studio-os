@@ -110,6 +110,8 @@ async function forgetStaleStudio(response: Response, sent: string): Promise<void
 /** Plus court que tout polling (3 à 5 s) : un poll relit toujours le serveur. */
 const CACHE_TTL_MS = 2000;
 const MAX_CONCURRENT_READS = 6;
+/** Une lecture sans réponse au-delà rend sa place et n'est plus rejointe. */
+const READ_HOLD_MS = 5000;
 
 /** Connexion longue : ni cache, ni fusion, ni place du plafond. */
 const STREAM_PATH = "/api/v1/events/stream";
@@ -117,7 +119,7 @@ const STREAM_PATH = "/api/v1/events/stream";
 const UNSHARED_PATH = /\/api\/v1\/auth\/|\/exports?(\/|\?|$)/;
 
 interface SharedRead {
-  /** Heure d'envoi une fois la réponse 2xx reçue ; Infinity en vol, 0 si non réutilisable. */
+  /** Heure d'envoi après une réponse 2xx ; Infinity en file, repoussée en vol, 0 si non réutilisable. */
   sentAt: number;
   response: Promise<Response>;
 }
@@ -139,15 +141,23 @@ const waitingReads: (() => void)[] = [];
 async function withReadSlot(run: () => Promise<Response>): Promise<Response> {
   if (activeReads < MAX_CONCURRENT_READS) activeReads++;
   else await new Promise<void>((resolve) => waitingReads.push(resolve));
+  let held = true;
+  const release = (): void => {
+    if (!held) return;
+    held = false;
+    const next = waitingReads.shift();
+    if (next) next();
+    else activeReads--;
+  };
+  const timer = setTimeout(release, READ_HOLD_MS);
   try {
     const response = await run();
     // La place couvre aussi le corps ; il est gardé en mémoire pour les clones.
     await response.clone().arrayBuffer();
     return response;
   } finally {
-    const next = waitingReads.shift();
-    if (next) next();
-    else activeReads--;
+    clearTimeout(timer);
+    release();
   }
 }
 
@@ -190,23 +200,23 @@ export const observedFetch: typeof fetch = async (input, requestInit) => {
   let read = reads.get(key);
   if (read === undefined) {
     let sentAt = 0;
-    const created: SharedRead = {
-      sentAt: Infinity,
-      response: withReadSlot(() => {
-        sentAt = Date.now();
-        // Sans signal : l'abandon d'un appelant n'annule pas la lecture des autres.
-        return send(input, { ...init, signal: null }, sent);
-      }).then(
-        (response) => {
-          created.sentAt = response.ok ? sentAt : 0;
-          return response;
-        },
-        (error: unknown) => {
-          created.sentAt = 0;
-          throw error;
-        },
-      ),
-    };
+    const created = { sentAt: Infinity } as SharedRead;
+    // Affectée après coup : l'envoi, immédiat si une place est libre, date déjà la lecture.
+    created.response = withReadSlot(() => {
+      sentAt = Date.now();
+      created.sentAt = sentAt + READ_HOLD_MS - CACHE_TTL_MS;
+      // Sans signal : l'abandon d'un appelant n'annule pas la lecture des autres.
+      return send(input, { ...init, signal: null }, sent);
+    }).then(
+      (response) => {
+        created.sentAt = response.ok ? sentAt : 0;
+        return response;
+      },
+      (error: unknown) => {
+        created.sentAt = 0;
+        throw error;
+      },
+    );
     read = created;
     reads.set(key, read);
   }
