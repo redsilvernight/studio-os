@@ -20,6 +20,7 @@ import {
   configureSkillsSync,
   getSkillsSyncStatus,
   previewSkills,
+  skillsApplyErrorMessage,
   skillsPreviewErrorMessage,
   SYNC_STATE_LABELS,
   SYNC_STATE_LEVELS,
@@ -48,6 +49,7 @@ let preview: SkillsPreviewResult | null = null;
 let previewLoading = false;
 let previewIssue = "";
 let operationNote = "";
+let operationIssue = "";
 let confirming = false;
 let previewGeneration = 0;
 const choices = new Map<string, "local" | "library" | "publish">();
@@ -82,6 +84,21 @@ function targetPath(entry: PreviewEntry, harness: string): string {
   return `${root}/skills/${key}/SKILL.md`;
 }
 
+function unreadablePaths(entry: PreviewEntry): string[] {
+  return [...entry.diff.matchAll(/^Binary files (.+) and \1 differ$/gm)].map((match) => match[1]!);
+}
+
+/** Fichiers réellement différents, lus dans les en-têtes du diff ; à défaut, le fichier principal. */
+function changedPaths(entry: PreviewEntry): string[] {
+  const headers = [...entry.diff.matchAll(/^(?:--- .+\n\+\+\+ (\..+)\n@@ .*|Same change in (.+))$/gm)].map((match) => (match[1] ?? match[2])!);
+  const paths = [...new Set([...headers, ...unreadablePaths(entry)])];
+  return paths.length ? paths : entry.targets.filter((target) => target.state !== "current").map((target) => targetPath(entry, target.harness));
+}
+
+function pathRows(entry: PreviewEntry, label: string): { label: string; value: string; mono: true }[] {
+  return changedPaths(entry).map((value) => ({ label, value, mono: true }));
+}
+
 function pendingSkills(plan: SkillsPreviewResult | null): PreviewEntry[] {
   return (plan?.skills ?? []).filter((skill) => skill.targets.some((target) => target.state !== "current"));
 }
@@ -101,17 +118,23 @@ function skillRowHtml(skill: PreviewEntry): string {
   const selected = choices.get(id) ?? "";
   const missing = skill.targets.every((target) => target.state === "missing");
   const local = skill.targets.some((target) => target.state === "locally_modified");
+  const unreadable = unreadablePaths(skill);
+  const noteId = `skills-sync-unreadable-${id.replace(":", "-")}`;
   const state = local ? "Modifié localement" : missing ? "Absent" : "Mise à jour disponible";
   return `<li class="skills-sync-row" data-skill="${esc(id)}">` +
     `<div class="skills-sync-identity"><strong>${esc(key)}</strong><span class="ds-badge ds-badge--neutral">${kind}</span><span class="ds-badge ds-badge--${local ? "warning" : "neutral"}">${state}</span>` +
     `</div>` +
-    `<select class="ds-input" data-skills-choice="${esc(id)}" aria-label="Version à utiliser pour ${kind} ${esc(key)}"${busy || !skill.preview_hash ? " disabled" : ""}>` +
+    `<select class="ds-input" data-skills-choice="${esc(id)}" aria-label="Version à utiliser pour ${kind} ${esc(key)}"${unreadable.length ? ` aria-describedby="${esc(noteId)}"` : ""}${busy || !skill.preview_hash ? " disabled" : ""}>` +
     `<option value=""${selected === "" ? " selected" : ""}>Choisir une version…</option>` +
     `<option value="local"${selected === "local" ? " selected" : ""}${missing ? " disabled" : ""}>Garder ma version</option>` +
     `<option value="library"${selected === "library" ? " selected" : ""}>Prendre celle du studio</option>` +
-    (local ? `<option value="publish"${selected === "publish" ? " selected" : ""}>Garder la mienne, rien que pour moi</option>` : "") +
+    (local && !unreadable.length ? `<option value="publish"${selected === "publish" ? " selected" : ""}>Garder la mienne, rien que pour moi</option>` : "") +
     `</select>` +
-    dsTechDetails(skill.targets.map((target) => ({ label: target.harness, value: targetPath(skill, target.harness), mono: true }))) +
+    (unreadable.length
+      ? `<p class="ds-error" id="${esc(noteId)}">Impossible de lire ${unreadable.map((path) => `<code>~/${esc(path)}</code>`).join(", ")} : ce n'est pas un texte UTF-8. ` +
+        `Réenregistrez en UTF-8 puis cliquez sur « Vérifier de nouveau », ou prenez la version du studio (l'original est d'abord sauvegardé).</p>`
+      : "") +
+    dsTechDetails(pathRows(skill, "Fichier différent")) +
     `<details class="skills-sync-comparison"><summary>Comparer les versions de ${esc(key)}</summary>` +
     `<div class="skills-sync-legend"><span>− Ma version</span><span>+ Version du studio · v${skill.version}</span></div>` +
     `<pre class="skills-sync-diff"><code>${diffHtml(skill.diff || "Aucune différence.")}</code></pre></details></li>`;
@@ -148,26 +171,26 @@ export function skillsIndicatorHtml(status: SkillsSyncStatus | null, failed = fa
   );
 }
 
+function confirmationGroupHtml(group: "replaced" | "kept", title: string, help: string, items: PreviewEntry[]): string {
+  if (items.length === 0) return "";
+  return `<div data-skills-group="${group}"><h4>${title}</h4><p>${help}</p>` +
+    `<ul>${items.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>` +
+    dsTechDetails(items.flatMap((skill) => pathRows(skill, skill.stable_key))) + `</div>`;
+}
+
 export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolean): string {
   const pending = pendingSkills(preview);
   const count = choices.size;
-  const replacements = pending.filter((skill) => {
-    const choice = choices.get(entryId(skill));
-    return choice === "library" || choice === "publish";
-  });
+  const replaced = pending.filter((skill) => choices.get(entryId(skill)) === "library");
   const published = pending.filter((skill) => choices.get(entryId(skill)) === "publish");
   const compatible = pending.every((skill) => Boolean(skill.preview_hash));
   const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : SYNC_STATE_MESSAGES[status.state];
   const subtitle = pending.length ? `${pending.length} élément${sfx(pending.length)} à vérifier avant la mise à jour` : message;
   const confirmation = confirming
     ? `<section class="skills-sync-confirmation" aria-labelledby="skills-sync-confirm-title"><h3 id="skills-sync-confirm-title">Vérifier les choix</h3>` +
-      `<p>${replacements.length ? "Ces éléments prendront la version choisie ; votre version actuelle est d'abord sauvegardée :" : "Vos versions seront conservées pour cette synchronisation."}</p>` +
-      (replacements.length ? `<ul>${replacements.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>` +
-        dsTechDetails(replacements.flatMap((skill) => skill.targets.filter((target) => target.state !== "current").map((target) => ({ label: skill.stable_key, value: targetPath(skill, target.harness), mono: true })))) : "") +
-      (published.length
-        ? `<p>Votre version de ${published.length > 1 ? "ces éléments devient" : "cet élément devient"} une version personnalisée, visible de vous seul et active sur cet appareil :</p>` +
-          `<ul>${published.map((skill) => `<li><strong>${KIND_LABELS[entryKind(skill)]} ${esc(skill.stable_key)}</strong></li>`).join("")}</ul>`
-        : "") +
+      (replaced.length || published.length ? "" : `<p>Vos versions seront conservées pour cette synchronisation.</p>`) +
+      confirmationGroupHtml("replaced", "Remplacés par la version du studio", "Votre version actuelle est d'abord sauvegardée.", replaced) +
+      confirmationGroupHtml("kept", "Gardés pour moi", "Votre version devient une version personnalisée, utilisée seulement par vos propres appareils. Les administrateurs du studio peuvent encore la consulter.", published) +
       `<p class="skills-sync-help">Les éléments sans choix restent en attente.</p>` +
       dsTechDetails([{ label: "Sauvegardes", value: "~/.studio-os/backups", mono: true }]) + `</section>` : "";
   return `<div class="skills-sync-content"><p class="skills-sync-subtitle">${esc(subtitle)}</p>` +
@@ -175,6 +198,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
       ? `<p class="skills-sync-notice">Vos modifications ont été conservées.</p>` : "") +
     (previewLoading ? `<p role="status">Chargement des versions à comparer…</p>` : "") +
     (previewIssue ? `<p class="ds-error" role="alert">${esc(previewIssue)}</p>` : "") +
+    (operationIssue ? `<p class="ds-error" role="alert" data-skills-issue>${esc(operationIssue)}</p>` : "") +
     (!compatible ? `<p class="ds-error" role="alert">Mettez à jour l'assistant local pour choisir une version par fichier.</p>` : "") +
     (!confirming && pending.length ? `<h3 class="skills-sync-section-title">Choisissez la version à utiliser</h3><ul class="skills-sync-list">${pending.map(skillRowHtml).join("")}</ul>` : "") +
     confirmation +
@@ -189,7 +213,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
     `<footer class="skills-sync-footer"><span class="skills-sync-progress" aria-live="polite">${count ? `${count} choix prêt${sfx(count)} · ${pending.length - count} en attente` : "Les éléments sans choix restent en attente."}</span>` +
     `<div class="skills-sync-actions">` +
     (confirming ? `<button class="ds-btn" type="button" data-skills-action="back"${busy ? " disabled" : ""}>Revenir aux choix</button>` : `<button class="ds-btn" type="button" data-ds-close>${pending.length ? "Plus tard" : "Fermer"}</button>`) +
-    (pending.length && compatible ? `<button class="ds-btn ds-btn--${confirming && replacements.length ? "danger" : "primary"}" type="button" data-skills-action="${confirming ? "confirm" : "apply"}"${busy || count === 0 || previewLoading ? " disabled" : ""}>${busy ? "Application…" : confirming ? replacements.length ? "Confirmer le remplacement" : "Confirmer les choix" : `Appliquer ${count || "les"} choix`}</button>` : "") +
+    (pending.length && compatible ? `<button class="ds-btn ds-btn--${confirming && replaced.length ? "danger" : "primary"}" type="button" data-skills-action="${confirming ? "confirm" : "apply"}"${busy || count === 0 || previewLoading ? " disabled" : ""}>${busy ? "Application…" : confirming ? replaced.length ? "Confirmer le remplacement" : "Confirmer les choix" : `Appliquer ${count || "les"} choix`}</button>` : "") +
     (!pending.length && previewIssue ? `<button class="ds-btn ds-btn--primary" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Réessayer</button>` : "") +
     `</div></footer>`;
 }
@@ -260,6 +284,7 @@ function openDetail(platform: Platform, trigger: HTMLElement | null): void {
   preview = null;
   confirming = false;
   operationNote = "";
+  operationIssue = "";
   previewIssue = "";
   previewLoading = true;
   renderDetail(platform);
@@ -291,10 +316,14 @@ async function loadPreview(platform: Platform): Promise<void> {
   } else if (outcome?.ok) {
     const previous = new Map((preview?.skills ?? []).map((skill) => [entryId(skill), skill.preview_hash]));
     preview = outcome.value;
+    const changed: string[] = [];
     for (const key of choices.keys()) {
       const skill = pendingSkills(preview).find((entry) => entryId(entry) === key);
-      if (!skill || previous.get(key) !== skill.preview_hash) choices.delete(key);
+      if (skill && previous.get(key) === skill.preview_hash) continue;
+      choices.delete(key);
+      if (skill) changed.push(skill.stable_key);
     }
+    if (changed.length) operationIssue = `Ces éléments ont changé depuis votre choix : ${changed.join(", ")}. Comparez de nouveau les versions, puis choisissez encore une version.`;
   } else {
     preview = null;
     choices.clear();
@@ -302,6 +331,7 @@ async function loadPreview(platform: Platform): Promise<void> {
   }
   confirming = false;
   renderDetail(platform);
+  document.querySelector(`#${DIALOG_ID}-body [data-skills-issue]`)?.scrollIntoView({ block: "nearest" });
 }
 
 function paint(): void {
@@ -322,6 +352,7 @@ function bindActions(platform: Platform): void {
   root.querySelectorAll('[data-skills-action="refresh"]').forEach((button) => button.addEventListener("click", () => {
     if (busy || previewLoading) return;
     confirming = false;
+    operationIssue = "";
     previewLoading = true;
     renderDetail(platform);
     void refresh(platform, false).then(() => loadPreview(platform));
@@ -357,12 +388,14 @@ function bindActions(platform: Platform): void {
     });
     if (!confirming || selection.length === 0) return;
     busy = true;
+    operationNote = "";
+    operationIssue = "";
     renderDetail(platform);
     document.getElementById(`${DIALOG_ID}-title`)?.focus();
     void (async () => {
       try {
         const outcome = await applySkills(platform, selection);
-        if (!outcome.ok) operationNote = harnessErrorMessage(outcome.error);
+        if (!outcome.ok) operationIssue = skillsApplyErrorMessage(outcome.error);
         else {
           const kept = selection.filter((item) => item.choice === "local").length;
           const shared = selection.filter((item) => item.choice === "publish").length;
@@ -376,13 +409,13 @@ function bindActions(platform: Platform): void {
           }
         }
       } catch {
-        operationNote = "Impossible d'appliquer les choix. Vérifiez la connexion puis réessayez.";
+        operationIssue = "Impossible d'appliquer les choix. Vérifiez la connexion puis réessayez.";
       } finally {
         busy = false;
         choices.clear();
         await refresh(platform, false);
         await loadPreview(platform);
-        if (!document.getElementById(DIALOG_ID)?.hidden) document.getElementById(`${DIALOG_ID}-title`)?.focus();
+        if (!document.getElementById(DIALOG_ID)?.hidden) document.getElementById(`${DIALOG_ID}-title`)?.focus({ preventScroll: operationIssue !== "" });
       }
     })();
   });
@@ -504,6 +537,7 @@ export function resetSkillsSyncForTests(): void {
   previewLoading = false;
   previewIssue = "";
   operationNote = "";
+  operationIssue = "";
   confirming = false;
   previewGeneration += 1;
   choices.clear();

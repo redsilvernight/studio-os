@@ -10,6 +10,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -62,6 +63,8 @@ class SkillTargetPlan:
     managed: bool = True
     """False when nothing proves Studio OS owns the existing file (no manifest
     hash, no Library provenance marker): a same-key file of the user."""
+    raw: bytes | None = None
+    """Original bytes of an existing file that is not UTF-8 text (`current_text` is None)."""
 
 
 @dataclass(frozen=True)
@@ -412,25 +415,37 @@ def diff_skill_plan(plan: SkillSyncPlan) -> str:
             if target.state == "current":
                 continue
             desired = _desired_text(entry, target)
-            if target.state != "missing":
+            relative = target.path.relative_to(plan.home).as_posix()
+            if target.current_text is not None:
                 if (target.current_text, desired) in seen:
+                    chunks.append(f"Same change in {relative}\n")
                     continue
                 seen.add((target.current_text, desired))
-            desired_lines = desired.splitlines(keepends=True)
-            relative = target.path.relative_to(plan.home).as_posix()
-            current_lines = (
-                [] if target.current_text is None else target.current_text.splitlines(keepends=True)
-            )
-            chunks.extend(
-                difflib.unified_diff(
-                    current_lines,
-                    desired_lines,
-                    fromfile="/dev/null" if target.state == "missing" else relative,
-                    tofile=relative,
-                    lineterm="\n",
-                )
-            )
+            chunks.append(file_diff(relative, target.current_text, desired, target.raw))
     return "".join(chunks)
+
+
+def file_diff(relative: str, current: str | None, desired: str, raw: bytes | None) -> str:
+    """Unified diff of one target; an existing non-UTF-8 file is named, never decoded."""
+    if raw is not None:
+        return f"Binary files {relative} and {relative} differ\n"
+    lines = difflib.unified_diff(
+        [] if current is None else current.splitlines(keepends=True),
+        desired.splitlines(keepends=True),
+        fromfile="/dev/null" if current is None else relative,
+        tofile=relative,
+    )
+    return "".join(line if line.endswith("\n") else f"{line}\n" for line in lines)
+
+
+def read_local_file(path: Path) -> tuple[str | None, bytes | None, str]:
+    """`(text, raw, sha256)` of an existing file; `raw` is set only when it is not UTF-8."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raw = path.read_bytes()
+        return None, raw, sha256(raw).hexdigest()
+    return text, None, _sha256(text)
 
 
 def apply_skill_sync(
@@ -495,7 +510,10 @@ def apply_skill_sync(
         backup_root = plan.home / ".studio-os" / "backups" / "skills" / timestamp
         for entry in plan.entries:
             for target in entry.all_files:
-                if target.state != "locally_modified" or target.current_text is None:
+                if target.state != "locally_modified":
+                    continue
+                original = target.current_text if target.raw is None else target.raw
+                if original is None:
                     continue
                 backup_path = _backup_path(
                     backup_root,
@@ -503,7 +521,7 @@ def apply_skill_sync(
                     target.harness,
                     target.rel,
                 )
-                _atomic_write(backup_path, target.current_text)
+                _atomic_write(backup_path, original)
                 backups.append(backup_path)
 
     written: list[Path] = []
@@ -590,10 +608,18 @@ def _plan_opencode_target(
         return SkillTargetPlan("opencode", path, "missing", None, None, rendered)
     if not path.is_file():
         raise SkillSyncError(f"skill target is not a regular file: {path}")
-    try:
-        current = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        raise SkillSyncError(f"skill target is not valid UTF-8: {path}") from exc
+    current, raw, current_hash = read_local_file(path)
+    if current is None:
+        return SkillTargetPlan(
+            "opencode",
+            path,
+            "locally_modified",
+            None,
+            current_hash,
+            rendered,
+            managed=_is_managed(None, managed_hash),
+            raw=raw,
+        )
     current_base, addendum = split_opencode_section(current)
     desired = render_opencode_skill(rendered, addendum)
     state = classify_state(current_base, rendered, managed_hash)
@@ -604,7 +630,7 @@ def _plan_opencode_target(
         path,
         state,
         current,
-        _sha256(current),
+        current_hash,
         desired,
         managed=_is_managed(current, managed_hash),
     )
@@ -622,14 +648,15 @@ def _plan_target(
         return SkillTargetPlan(harness, path, "missing", None, None)
     if not path.is_file():
         raise SkillSyncError(f"skill target is not a regular file: {path}")
-    try:
-        current = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        raise SkillSyncError(f"skill target is not valid UTF-8: {path}") from exc
-    current_hash = _sha256(current)
-    state = classify_state(current, rendered, managed_hash)
+    current, raw, current_hash = read_local_file(path)
     return SkillTargetPlan(
-        harness, path, state, current, current_hash, managed=_is_managed(current, managed_hash)
+        harness,
+        path,
+        "locally_modified" if current is None else classify_state(current, rendered, managed_hash),
+        current,
+        current_hash,
+        managed=_is_managed(current, managed_hash),
+        raw=raw,
     )
 
 
@@ -711,7 +738,7 @@ def _verify_plan_is_fresh(plan: SkillSyncPlan) -> None:
         if target.path.exists():
             if not target.path.is_file():
                 raise SkillSyncConflictError(f"skill target changed since planning: {target.path}")
-            current_hash = _sha256(target.path.read_text(encoding="utf-8"))
+            current_hash = read_local_file(target.path)[2]
         else:
             current_hash = None
         if current_hash != target.current_sha256:
@@ -778,21 +805,20 @@ def _plan_aux_targets(
                 continue
             if not path.is_file():
                 raise SkillSyncError(f"skill file target is not a regular file: {path}")
-            try:
-                current = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError as exc:
-                raise SkillSyncError(f"skill file target is not valid UTF-8: {path}") from exc
-            state = classify_state(current, text, managed.get(rel))
+            current, raw, current_hash = read_local_file(path)
             targets.append(
                 SkillTargetPlan(
                     harness,
                     path,
-                    state,
+                    "locally_modified"
+                    if current is None
+                    else classify_state(current, text, managed.get(rel)),
                     current,
-                    _sha256(current),
+                    current_hash,
                     text,
                     rel,
                     managed=_is_managed(current, managed.get(rel)),
+                    raw=raw,
                 )
             )
     return tuple(targets)
@@ -864,21 +890,18 @@ def _load_managed_files(manifest_path: Path) -> dict[str, dict[str, str]]:
     return result
 
 
-def _atomic_write(path: Path, text: str) -> None:
+def _atomic_write(path: Path, content: str | bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="",
             dir=path.parent,
             prefix=f".{path.name}.",
             suffix=".tmp",
             delete=False,
         ) as stream:
             temporary = Path(stream.name)
-            stream.write(text)
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)

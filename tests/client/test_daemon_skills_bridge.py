@@ -16,6 +16,7 @@ from studio_client.daemon import skills_bridge
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.service import BridgeService, DaemonController
 from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.projection_backups import restore_projection_backup
 from studio_client.skill_sync import apply_skill_sync, plan_skill_sync
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import (
@@ -826,6 +827,18 @@ def test_auxiliary_only_conflict_is_listed_and_resolvable(
     assert _claude_state(controller.skills_preview()) == "current"
 
 
+def test_preview_names_every_copy_sharing_the_same_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, _ = _aux_conflict_home(tmp_path)
+    shared = "skills/studio-git-flow/refs/a.md"
+    (home / ".agents" / shared).write_text("local", encoding="utf-8")
+    (home / ".claude" / shared).write_text("local", encoding="utf-8")
+    _patch_fetch(monkeypatch, [_multi()])
+    diff = _controller(tmp_path / "data", home).skills_preview().skills[0].diff
+    assert diff.splitlines()[-3:] == ["-local", "+A", f"Same change in .claude/{shared}"]
+
+
 def test_auxiliary_edit_after_preview_invalidates_the_choice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -917,11 +930,192 @@ def test_publish_is_refused_when_the_main_file_was_emptied(tmp_path: Path) -> No
     assert exc.value.error.code.value == "invalid_request"
 
 
-def test_publish_keeps_the_first_of_diverging_auxiliary_copies(tmp_path: Path) -> None:
+def _refused(call) -> dict:
+    with pytest.raises(LocalFeatureError) as exc:
+        call()
+    assert exc.value.error.code.value == "invalid_request"
+    assert exc.value.error.retryable is False
+    return exc.value.error.details
+
+
+def test_publish_is_refused_when_auxiliary_copies_differ(tmp_path: Path) -> None:
     home, _ = _aux_conflict_home(tmp_path)
     agents = home / ".agents" / "skills" / "studio-git-flow" / "refs" / "a.md"
     agents.write_text("agents copy\n", encoding="utf-8")
-    assert dict(_publish_draft(home, _multi()).projection.files)["refs/a.md"] == "agents copy\n"
+    assert _refused(lambda: _publish_draft(home, _multi())) == {
+        "reason": "copies_differ",
+        "kind": "skill",
+        "stable_key": "studio-git-flow",
+        "file": ".agents/skills/studio-git-flow/refs/a.md",
+        "other_file": ".claude/skills/studio-git-flow/refs/a.md",
+    }
+    agents.write_text("local\n", encoding="utf-8")
+    assert dict(_publish_draft(home, _multi()).projection.files)["refs/a.md"] == "local\n"
+
+
+@pytest.mark.parametrize("other", ["another body\n", ""])
+def test_publish_is_refused_when_main_copies_differ(tmp_path: Path, other: str) -> None:
+    home, _ = _aux_conflict_home(tmp_path)
+    for harness, text in ((".agents", other), (".claude", "my body\n")):
+        (home / harness / "skills" / "studio-git-flow" / "SKILL.md").write_text(
+            text, encoding="utf-8"
+        )
+    details = _refused(lambda: _publish_draft(home, _multi()))
+    assert details["reason"] == "copies_differ"
+    assert details["file"] == ".agents/skills/studio-git-flow/SKILL.md"
+    assert details["other_file"] == ".claude/skills/studio-git-flow/SKILL.md"
+
+
+_LATIN1 = b"caf\xe9 \xff\r\n"
+
+
+@pytest.mark.parametrize("name", ["refs/a.md", "SKILL.md"])
+def test_unreadable_skill_file_is_named_and_does_not_block_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    home = tmp_path / "home"
+    projections = [_multi(), _projection("delegate")]
+    apply_skill_sync(plan_skill_sync(home, projections))
+    label = f".claude/skills/studio-git-flow/{name}"
+    unreadable = home / label
+    unreadable.write_bytes(_LATIN1)
+    (home / ".agents" / "skills" / "delegate" / "SKILL.md").unlink()
+    _patch_fetch(monkeypatch, projections)
+    controller = _controller(tmp_path / "data", home)
+
+    preview = controller.skills_preview()
+    blocked = next(e for e in preview.skills if e.stable_key == "studio-git-flow")
+    assert f"Binary files {label} and {label} differ\n" in blocked.diff
+    assert "\ufffd" not in blocked.diff
+
+    result = controller.skills_apply(SkillsApplyRequest(confirm=True))
+    assert result.conflicts == [label]
+    assert result.added == [".agents/skills/delegate/SKILL.md"]
+    assert unreadable.read_bytes() == _LATIN1
+
+    monkeypatch.setattr(
+        skills_bridge, "_publish_overrides", lambda *a: pytest.fail("nothing may be published")
+    )
+    token = next(
+        e.preview_hash
+        for e in controller.skills_preview().skills
+        if e.stable_key == "studio-git-flow"
+    )
+    assert _refused(lambda: _resolve(controller, "publish", token)) == {
+        "reason": "file_not_utf8",
+        "kind": "skill",
+        "stable_key": "studio-git-flow",
+        "file": label,
+    }
+    assert unreadable.read_bytes() == _LATIN1
+
+    result = _resolve(controller, "library", token)
+    assert result.conflicts == []
+    assert Path(result.backups[0]).read_bytes() == _LATIN1
+    assert unreadable.read_bytes() != _LATIN1
+    assert label in restore_projection_backup(home)
+    assert unreadable.read_bytes() == _LATIN1
+
+
+def test_unreadable_file_edited_after_preview_invalidates_the_choice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    aux.write_bytes(_LATIN1)
+    _patch_fetch(monkeypatch, [_multi()])
+    controller = _controller(tmp_path / "data", home)
+    token = controller.skills_preview().skills[0].preview_hash
+    aux.write_bytes(b"\xfe other")
+    assert _refused(lambda: _resolve(controller, "library", token)) == {"reason": "preview_changed"}
+    assert aux.read_bytes() == b"\xfe other"
+
+
+def test_unreadable_definition_is_named_and_restorable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, definitions = _definitions_home(tmp_path)
+    rule = next(item for item in definitions if item.library_kind == "rule")
+    label = f".claude/rules/{rule.stable_key}.md"
+    target = home / label
+    target.write_bytes(_LATIN1)
+    _patch_fetch(monkeypatch, definitions)
+    controller = _controller(tmp_path / "data", home)
+
+    entry = next(e for e in controller.skills_preview().skills if e.kind.value == "rule")
+    assert f"Binary files {label} and {label} differ\n" in entry.diff
+
+    def resolve(choice: str):
+        return controller.skills_apply(
+            SkillsApplyRequest(
+                confirm=True,
+                resolutions=[
+                    SkillResolution(
+                        kind="rule",
+                        stable_key=rule.stable_key,
+                        choice=choice,
+                        preview_hash=entry.preview_hash,
+                    )
+                ],
+            )
+        )
+
+    details = _refused(lambda: resolve("publish"))
+    assert (details["reason"], details["file"]) == ("file_not_utf8", label)
+    assert _LATIN1 in [Path(path).read_bytes() for path in resolve("library").backups]
+    assert target.read_bytes() != _LATIN1
+    restore_projection_backup(home)
+    assert target.read_bytes() == _LATIN1
+
+
+def test_too_long_auxiliary_file_is_refused_before_any_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    projections = [_projection("delegate"), _multi()]
+    apply_skill_sync(plan_skill_sync(home, projections))
+    for harness in (".agents", ".claude"):
+        (home / harness / "skills" / "delegate" / "SKILL.md").write_text("Mine\n", "utf-8")
+        (home / harness / "skills" / "studio-git-flow" / "refs" / "a.md").write_text(
+            "x" * 65_537, encoding="utf-8"
+        )
+    _patch_fetch(monkeypatch, projections)
+    controller = _controller(tmp_path / "data", home)
+    published: list[str] = []
+
+    async def fake_publish(client, draft):
+        published.append(draft.stable_key)
+
+    monkeypatch.setattr(skills_bridge, "_publish_override", fake_publish)
+    resolutions = [
+        SkillResolution(stable_key=e.stable_key, choice="publish", preview_hash=e.preview_hash)
+        for e in sorted(controller.skills_preview().skills, key=lambda e: e.stable_key)
+    ]
+    assert [r.stable_key for r in resolutions] == ["delegate", "studio-git-flow"]
+    details = _refused(
+        lambda: controller.skills_apply(SkillsApplyRequest(confirm=True, resolutions=resolutions))
+    )
+    assert details == {
+        "reason": "content_too_long",
+        "kind": "skill",
+        "stable_key": "studio-git-flow",
+        "file": "refs/a.md",
+        "limit": 65_536,
+    }
+    assert published == []
+
+
+def test_publish_enforces_main_and_total_length_limits(tmp_path: Path) -> None:
+    home, _ = _aux_conflict_home(tmp_path)
+    files = tuple((f"refs/{index}.md", "x" * 60_000) for index in range(9))
+    details = _refused(lambda: _publish_draft(home, _multi(files=(*files, ("refs/a.md", "A\n")))))
+    assert (details["reason"], details["limit"]) == ("content_too_long", 524_288)
+    assert "file" not in details
+
+    for harness in (".agents", ".claude"):
+        main = home / harness / "skills" / "studio-git-flow" / "SKILL.md"
+        main.write_text("x" * 65_537, encoding="utf-8")
+    details = _refused(lambda: _publish_draft(home, _multi()))
+    assert (details["file"], details["limit"]) == ("SKILL.md", 65_536)
 
 
 def test_publish_uses_the_effective_files_not_the_common_ones(tmp_path: Path) -> None:
