@@ -247,6 +247,11 @@ pub fn run() {
     // updater configuration (public key + endpoint); otherwise it is absent.
     let updates_configured = context.config().plugins.0.contains_key("updater");
     let mut builder = tauri::Builder::default()
+        // First: a second launch shows the running window and exits here, before
+        // the setup hook (local server, windows, tray, sidecar) ever runs.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            presence::show_main(app)
+        }))
         // R7: OS notifications (Rust side only: the renderer gets no plugin).
         .plugin(tauri_plugin_notification::init())
         // R7: opt-in launch at login (Rust side only).

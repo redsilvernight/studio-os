@@ -434,6 +434,8 @@ def setup_middleware(app: FastAPI, settings: Settings) -> None:
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
+            # Chromium caps preflight caching at 2 h; Starlette defaults to 10 min.
+            max_age=7200,
             expose_headers=[
                 settings.request_id_header,
                 UPDATE_HEADER,
