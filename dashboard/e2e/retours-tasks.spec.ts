@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dropReadCache } from "./support/ui16-stub";
 
 const projectId = "11111111-2222-4333-8444-555555555555";
 const project = { id: projectId, slug: "retours", name: "Projet retours", description: "Un objectif lisible", archived: false, version: 1, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z" };
@@ -107,6 +108,7 @@ test("résumés projet cohérents : texte long, état vide et erreur restent lis
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("project-summary-375.png"), fullPage: true });
   state.clearCoordination();
+  await dropReadCache(page);
   await page.locator('[data-ws-tab="tasks"]').click();
   await page.locator('[data-ws-tab="overview"]').click();
   await expect(page.getByLabel("À traiter", { exact: true })).toContainText("Rien à traiter");

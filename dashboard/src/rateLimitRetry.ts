@@ -39,7 +39,8 @@ export default async function retryRateLimited(
 ): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
   if (url.includes("/api/v1/auth/")) return response;
-  const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  // An explicit null detaches a shared read from its first caller's signal.
+  const signal = init?.signal !== undefined ? init.signal : input instanceof Request ? input.signal : undefined;
   // Only the rate limiter sends Retry-After: a handler's own 429 (e.g.
   // coordination_rate_limited) would not clear within the wait.
   for (let attempt = 0; attempt < RATE_LIMIT_RETRIES && response.status === 429 && response.headers?.has("retry-after"); attempt++) {

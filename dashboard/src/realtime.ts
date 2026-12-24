@@ -9,6 +9,7 @@
  * additionally surfaces a transient banner from the event's own payload
  * (no extra REST call), per dashboard/README.md's DASH-2 promise.
  */
+import { invalidateApiCache } from "./apiEvents";
 import type { SseMessage } from "./sse";
 import { openLiveProjectStream, type LiveStreamHandle } from "./sse";
 import type { components } from "./openapi-schema";
@@ -76,6 +77,7 @@ export function startRealtimeConnection(
     onMessage: (message) => {
       const event = parseEventEnvelope(message);
       if (event === null) return;
+      invalidateApiCache();
       if (event.event_type === "resource.conflict") callbacks.onConflict?.(event);
       scheduleRefetch();
     },

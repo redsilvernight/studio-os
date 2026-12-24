@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient } from "./api";
+import { invalidateApiCache } from "./apiEvents";
 import {
   activeSessions,
   buildMachineRows,
@@ -98,22 +99,25 @@ describe("activeSessions", () => {
 });
 
 describe("fetchCanonicalMachines", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    invalidateApiCache();
+  });
 
   it("returns the list on 200", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [{ id: "m1" }] }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([{ id: "m1" }])));
     await expect(fetchCanonicalMachines("", "tok")).resolves.toEqual([{ id: "m1" }]);
   });
 
   it("returns null when the endpoint does not exist (405)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 405, json: async () => null }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(null, { status: 405 })));
     await expect(fetchCanonicalMachines("", "tok")).resolves.toBeNull();
   });
 
   it("throws a machine-readable error on 403", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ detail: "forbidden" }) }),
+      vi.fn().mockResolvedValue(Response.json({ detail: "forbidden" }, { status: 403 })),
     );
     await expect(fetchCanonicalMachines("", "tok")).rejects.toMatchObject({ status: 403 });
   });
@@ -170,7 +174,10 @@ describe("buildMachineRows excludes the dashboard identity", () => {
 });
 
 describe("renameMachine", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    invalidateApiCache();
+  });
 
   const patch = vi.fn();
   const mockClient = { PATCH: patch } as unknown as StudioClient;
