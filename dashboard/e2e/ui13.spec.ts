@@ -176,12 +176,12 @@ test.describe("UI-13 navigation et shell", () => {
     const view = page.locator("#view");
     await expect(view.locator(".task-row")).toHaveCount(2);
     const baseline = captured.tasksListRequests;
-    // Rendus comptés directement : deux rendus simultanés partageraient leurs lectures.
+    // Rendus comptés directement : deux rendus simultanés partageraient leurs lectures (squelettes exclus).
     await page.evaluate(() => {
       const w = window as unknown as { __renders: number };
       w.__renders = 0;
       new MutationObserver((records) => {
-        for (const r of records) for (const n of r.addedNodes) if ((n as Element).id === "view") w.__renders += 1;
+        for (const r of records) for (const n of r.addedNodes) if ((n as Element).id === "view" && !(n as Element).hasAttribute("aria-busy")) w.__renders += 1;
       }).observe(document.body, { childList: true, subtree: true });
     });
 
