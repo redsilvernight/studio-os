@@ -38,7 +38,23 @@
   ${EndIf}
 !macroend
 
+; The template's "already installed" page suggests uninstalling first, and the
+; uninstaller of a former-name version closes the other channel by name. Hide that
+; install from the page (it looks for it in SHCTX) so it is updated in place.
+; Not run in silent mode, where the page does not exist. The template defines its
+; product name after this file: a channel build passes both names.
+!ifdef STUDIO_FORMER_BINARY
+  !define MUI_CUSTOMFUNCTION_GUIINIT StudioSkipFormerUninstaller
+  Function StudioSkipFormerUninstaller
+    ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${STUDIO_PRODUCT_NAME}" "MainBinaryName"
+    ${If} $R0 == "${STUDIO_FORMER_BINARY}.exe"
+      SetShellVarContext all
+    ${EndIf}
+  FunctionEnd
+!endif
+
 !macro NSIS_HOOK_PREINSTALL
+  SetShellVarContext current ; per-user install, see StudioSkipFormerUninstaller
   !insertmacro StudioStopRenamedApp
   !insertmacro StudioStopDaemon
 !macroend

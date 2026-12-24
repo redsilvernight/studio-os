@@ -31,10 +31,12 @@ export function desktopCsp(apiUrl, storageUrl) {
 
 export const CHANNEL_HOOKS_FILE = "installer-hooks.nsh";
 
-/** Channel-specific NSIS hooks: the base hooks with the channel's data folder. */
+/** Channel-specific NSIS hooks: the base hooks with the channel's names (Dev used to share Prod's executable name). */
 export function channelHooks(channel) {
   const hooks = join(tauriDir, "installer", "hooks.nsh").replaceAll("/", "\\");
-  return `!define STUDIO_DATA_DIR "${CHANNELS[channel].dataDir}"\n!include "${hooks}"\n`;
+  const { dataDir, productName } = CHANNELS[channel];
+  const defines = { STUDIO_DATA_DIR: dataDir, STUDIO_PRODUCT_NAME: productName, STUDIO_FORMER_BINARY: CHANNELS.prod.binaryName };
+  return `${Object.entries(defines).map(([name, value]) => `!define ${name} "${value}"\n`).join("")}!include "${hooks}"\n`;
 }
 
 /** The frozen daemon folder, relative to src-tauri (so nothing absolute is written). */

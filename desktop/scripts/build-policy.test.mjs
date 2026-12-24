@@ -117,7 +117,7 @@ test("the dev channel installs side by side with its own identity and data", asy
   assert.equal(out.bundle.windows.nsis.installerHooks, `../.build/${CHANNEL_HOOKS_FILE}`);
   assert.deepEqual(out.bundle.resources["../.build/dev-server/"], "dev-server/");
   const hooks = channelHooks("dev");
-  assert.match(hooks, /^!define STUDIO_DATA_DIR "StudioOS-Dev"\n!include ".+\\installer\\hooks\.nsh"\n$/);
+  assert.match(hooks, /^!define STUDIO_DATA_DIR "StudioOS-Dev"\n!define STUDIO_PRODUCT_NAME "Studi’OS Desktop Dev"\n!define STUDIO_FORMER_BINARY "studio-desktop"\n!include ".+\\installer\\hooks\.nsh"\n$/);
   assert.throws(() => overlay({ apiUrl: "https://a.example", channel: "staging" }), /unknown channel/);
 });
 
