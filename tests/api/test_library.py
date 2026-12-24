@@ -206,6 +206,43 @@ async def test_user_scope_isolated_without_existence_leak(
     assert admin_get.status_code == 200
 
 
+async def test_admin_views_keep_user_rows_that_the_local_client_never_receives(
+    client: AsyncClient,
+    other_auth_headers: dict[str, str],
+    admin_auth_headers: dict[str, str],
+) -> None:
+    created = (
+        await client.post(
+            "/api/v1/library", headers=other_auth_headers, json=_skill_payload("user")
+        )
+    ).json()
+
+    async def listed(headers: dict[str, str], family: str | None) -> set[str]:
+        extra = {"X-Studio-Client": family} if family else {}
+        response = await client.get(
+            "/api/v1/library", headers={**headers, **extra}, params={"scope": "user"}
+        )
+        assert response.status_code == 200
+        return {item["id"] for item in response.json()}
+
+    for family in (None, "dashboard", "desktop"):
+        assert created["id"] in await listed(admin_auth_headers, family)
+    assert created["id"] not in await listed(admin_auth_headers, "daemon")
+    assert created["id"] in await listed(other_auth_headers, "daemon")
+
+    detail = await client.get(
+        f"/api/v1/library/{created['id']}",
+        headers={**admin_auth_headers, "X-Studio-Client": "daemon"},
+    )
+    assert detail.status_code == 200
+    deprecated = await client.post(
+        f"/api/v1/library/{created['id']}/deprecate",
+        headers=admin_auth_headers,
+        json={"expected_resource_version": detail.json()["version"]},
+    )
+    assert deprecated.status_code == 200
+
+
 async def test_project_scope_create_and_version_event(
     client: AsyncClient, auth_headers: dict[str, str], project: ProjectModel
 ) -> None:

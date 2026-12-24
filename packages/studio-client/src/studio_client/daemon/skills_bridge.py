@@ -53,7 +53,11 @@ from studio_contracts.local.skills import (
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.context.errors import ContextError
-from studio_client.context.library import LibraryContextItem, LibraryContextProvider
+from studio_client.context.library import (
+    LibraryContextItem,
+    LibraryContextProvider,
+    without_foreign_user_rows,
+)
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.drift import (
     SyncState,
@@ -593,7 +597,9 @@ async def revert_override(
     ``library restore`` brings the override text back."""
 
     rows = await api.list_library_resources(kind=library_kind, limit=limit)
-    live = [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    live = await without_foreign_user_rows(
+        api, [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    )
     override = next((r for r in live if str(r.scope) == "user"), None)
     if override is None:
         raise SkillSyncError("no active user override for this item")
@@ -1018,9 +1024,10 @@ async def _find_library_resource(
         page = await client.list_library_resources(
             kind=kind.value, scope=scope.value, limit=_SKILL_LIMIT, offset=offset
         )
-        for resource in page:
-            if resource.stable_key == stable_key:
-                return resource
+        matches = [r for r in page if r.stable_key == stable_key]
+        own: list[LibraryResource] = await without_foreign_user_rows(client, matches)
+        if own:
+            return own[0]
         if len(page) < _SKILL_LIMIT:
             return None
         offset += _SKILL_LIMIT
@@ -1041,8 +1048,8 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
 
     Reuses the existing override publication surface (create resource with
     `derived_from`, or a new version of the caller's own override, then
-    activation). The row stays private: the server only ever lists it for its
-    owner, so no other user sees or receives it."""
+    activation). The row stays private: only its owner's machines receive it;
+    an admin can still read it but never projects nor publishes over it."""
     kind = _PUBLISH_KINDS[draft.kind]
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
     content = _override_content(draft, await _base_version_content(client, common))

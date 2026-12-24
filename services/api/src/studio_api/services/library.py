@@ -231,9 +231,13 @@ async def list_resources(
     project_id: UUID | None = None,
     limit: int = 100,
     offset: int = 0,
+    *,
+    own_user_only: bool = False,
 ) -> list[LibraryResourceModel]:
     """Collection filters apply before exposure: another user's private rows
-    are never counted, listed, or hinted at (DEC-0063 precision 1)."""
+    are never counted, listed, or hinted at (DEC-0063 precision 1).
+    `own_user_only` also leaves them out for an admin: listings that feed a
+    resolution or a local projection, not an administrative view."""
     conditions = []
     if kind is not None:
         conditions.append(LibraryResourceModel.kind == kind)
@@ -245,6 +249,13 @@ async def list_resources(
     conditions.append(studio_clause(principal, LibraryResourceModel.studio_id))
     if (visible := _read_clause(principal)) is not None:
         conditions.append(visible)
+    if own_user_only:
+        conditions.append(
+            or_(
+                LibraryResourceModel.scope != "user",
+                LibraryResourceModel.owner_user_id == principal.user.id,
+            )
+        )
     stmt = (
         select(LibraryResourceModel)
         .order_by(LibraryResourceModel.created_at.asc())
@@ -260,11 +271,13 @@ async def list_resources(
 
 
 async def _resolve_pin(
-    session: AsyncSession, principal: Principal, pin: DependencyPin
+    session: AsyncSession, principal: Principal, source: LibraryResourceModel, pin: DependencyPin
 ) -> LibraryResourceModel:
     """A pin names `(kind, stable_key)`; it must resolve to exactly one
     resource visible to the caller, otherwise the dependency is ambiguous
-    (409) or unknown (404, same shape as missing — never a leak)."""
+    (409) or unknown (404, same shape as missing — never a leak). By key,
+    only the user rows of the source's owner (or the caller, for a shared
+    source) compete; a pin by id names its row."""
     stmt = select(LibraryResourceModel).where(
         LibraryResourceModel.studio_id == principal.studio_id,
         LibraryResourceModel.kind == pin.kind.value,
@@ -272,6 +285,14 @@ async def _resolve_pin(
     )
     if isinstance(pin, ResourceDependencyPin):
         stmt = stmt.where(LibraryResourceModel.id == pin.resource_id)
+    else:
+        owner_id = source.owner_user_id if source.scope == "user" else principal.user.id
+        stmt = stmt.where(
+            or_(
+                LibraryResourceModel.scope != "user",
+                LibraryResourceModel.owner_user_id == owner_id,
+            )
+        )
     rows = (await session.execute(stmt)).scalars().all()
     candidates = [r for r in rows if _can_read(principal, r)]
     if not candidates:
@@ -581,7 +602,7 @@ async def _create_version_row(
     seen_targets: set[UUID] = set()
     model_profile_count = 0
     for pin in dependencies:
-        target = await _resolve_pin(session, principal, pin)
+        target = await _resolve_pin(session, principal, resource, pin)
         target_version = await _version_row(session, target.id, pin.version)
         if target_version is None:
             raise HTTPException(
@@ -1296,7 +1317,13 @@ async def _resolve_inner(
         stmt = stmt.where(LibraryResourceModel.scope != "project")
     rows = (await session.execute(stmt)).scalars().all()
     visible = sorted(
-        (r for r in rows if r.scope in _SCOPE_RANK and _can_read(principal, r)),
+        (
+            r
+            for r in rows
+            if r.scope in _SCOPE_RANK
+            and _can_read(principal, r)
+            and (r.scope != "user" or r.owner_user_id == principal.user.id)
+        ),
         key=lambda r: _SCOPE_RANK[r.scope],
     )
     if not visible:

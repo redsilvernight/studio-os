@@ -18,6 +18,7 @@ from studio_contracts.library import (
     LibraryVersionBatchResult,
     LibraryVersionCreate,
 )
+from studio_contracts.version import CLIENT_HEADER
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
@@ -58,6 +59,7 @@ locks_router = APIRouter(prefix="/api/v1/library-locks", tags=["library"])
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
 async def list_library(
+    request: Request,
     session: DbSession,
     principal: CurrentPrincipal,
     kind: str | None = Query(default=None),
@@ -74,6 +76,9 @@ async def list_library(
         project_id=project_id,
         limit=limit,
         offset=offset,
+        # The local client projects and publishes from this listing; releases
+        # already installed do not filter other users' rows for an admin.
+        own_user_only=request.headers.get(CLIENT_HEADER, "").lower() == "daemon",
     )
     return [LibraryResource.model_validate(r) for r in resources]
 
