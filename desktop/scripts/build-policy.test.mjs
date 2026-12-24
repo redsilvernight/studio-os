@@ -88,9 +88,11 @@ test("the prod channel keeps the base identity so installs upgrade in place", as
   const base = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
   assert.equal(CHANNELS.prod.productName, base.productName);
   assert.equal(CHANNELS.prod.identifier, base.identifier);
+  assert.equal(CHANNELS.prod.binaryName, base.mainBinaryName);
   const out = overlay({ apiUrl: "https://a.example", installer: true });
   assert.equal(out.identifier, undefined);
   assert.equal(out.productName, undefined);
+  assert.equal(out.mainBinaryName, undefined);
   assert.equal(out.bundle.windows, undefined);
 });
 
@@ -108,10 +110,14 @@ test("the dev channel installs side by side with its own identity and data", asy
   assert.equal(out.identifier, CHANNELS.dev.identifier);
   assert.equal(out.productName, CHANNELS.dev.productName);
   assert.notEqual(out.identifier, CHANNELS.prod.identifier);
+  // The installer closes running apps by executable name: a shared name would
+  // close the other channel.
+  assert.equal(out.mainBinaryName, CHANNELS.dev.binaryName);
+  assert.notEqual(out.mainBinaryName, CHANNELS.prod.binaryName);
   assert.equal(out.bundle.windows.nsis.installerHooks, `../.build/${CHANNEL_HOOKS_FILE}`);
   assert.deepEqual(out.bundle.resources["../.build/dev-server/"], "dev-server/");
   const hooks = channelHooks("dev");
-  assert.match(hooks, /^!define STUDIO_DATA_DIR "StudioOS-Dev"\n!include ".+\\installer\\hooks\.nsh"\n$/);
+  assert.match(hooks, /^!define STUDIO_DATA_DIR "StudioOS-Dev"\n!define STUDIO_PRODUCT_NAME "Studi’OS Desktop Dev"\n!define STUDIO_FORMER_BINARY "studio-desktop"\n!include ".+\\installer\\hooks\.nsh"\n$/);
   assert.throws(() => overlay({ apiUrl: "https://a.example", channel: "staging" }), /unknown channel/);
 });
 
