@@ -47,7 +47,7 @@ export const DEV_SERVER_RESOURCE = { "../.build/dev-server/": "dev-server/" };
  * `updater`: `{ pubkey, endpoint }` - only then is the update mechanism present;
  *   the public key is baked in and the artifacts are signed by the build.
  * `channel`: `prod` keeps the base identity; `dev` installs side by side
- *   (own identifier, product name, install folder and daemon data folder).
+ *   (own identifier, product name, executable, install folder and daemon data folder).
  * `signing`: `{ certificateThumbprint, digestAlgorithm, timestampUrl }` (B4,
  *   dormant per DEC-0129) - Authenticode is applied by Tauri DURING the build,
  *   so the minisign updater signatures cover the final signed bytes. Merged
@@ -64,6 +64,7 @@ export function overlay({ apiUrl, storageUrl, sidecar, installer = false, update
   if (channel !== "prod") {
     out.productName = identity.productName;
     out.identifier = identity.identifier;
+    out.mainBinaryName = identity.binaryName;
     bundle.shortDescription = identity.productName;
     bundle.windows = { nsis: { installerHooks: `../.build/${CHANNEL_HOOKS_FILE}` } };
     if (installer) bundle.resources = { ...(bundle.resources ?? {}), ...DEV_SERVER_RESOURCE };

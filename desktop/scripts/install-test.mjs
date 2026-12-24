@@ -15,7 +15,7 @@ import { isMainPage } from "./app-page.mjs";
 import { preserveInstallMemory } from "./installer-memory.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect as netConnect } from "node:net";
 import { tmpdir } from "node:os";
@@ -47,6 +47,12 @@ function reg(...args) {
 }
 const installedKey = () => reg("query", UNINSTALL_KEY).status === 0;
 
+// The installed release may still use a former executable name (update test).
+function desktopImage() {
+  const out = reg("query", UNINSTALL_KEY, "/v", "MainBinaryName").stdout ?? "";
+  return /MainBinaryName\s+REG_SZ\s+(\S+)/.exec(out)?.[1] ?? `${CHANNEL.binaryName}.exe`;
+}
+
 function processCount(image) {
   const out = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], { encoding: "utf8" }).stdout;
   return out.split("\n").filter((l) => l.toLowerCase().includes(image.toLowerCase())).length;
@@ -54,7 +60,7 @@ function processCount(image) {
 
 // Names, pids and main window handle of what survived a close (CI-only failures).
 function processDetails() {
-  const script = "Get-Process studio-desktop,studio-daemon -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.ProcessName) pid=$($_.Id) window=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding)\" }";
+  const script = "Get-Process studio-desktop*,studio-daemon -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.ProcessName) pid=$($_.Id) window=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding)\" }";
   return spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout.trim().split(/\r?\n/).join("; ");
 }
 
@@ -131,7 +137,7 @@ async function attach(app, stderrTail) {
   const state = app.exitCode === null ? `still running (pid ${app.pid})` : `exited with ${app.exitCode}`;
   throw new Error(
     `could not attach to the installed Desktop over CDP: app ${state}; ` +
-      `desktop processes ${processCount("studio-desktop.exe")}, webview processes ${processCount("msedgewebview2.exe")}; ` +
+      `desktop processes ${processCount(desktopImage())}, webview processes ${processCount("msedgewebview2.exe")}; ` +
       `CDP targets: ${await cdpTargets()}; ${webviewCommandLines()}; ${devToolsActivePort()}; stderr: ${stderrTail().slice(-600) || "(empty)"}`,
   );
 }
@@ -169,8 +175,8 @@ function pidsOf(image) {
 async function main() {
   if (!existsSync(installerPath)) throw new Error(`missing ${installerPath} - run: npm run package`);
   if (installedKey()) throw new Error(`${PRODUCT} is already installed for this user; uninstall it first (this test never touches a real install)`);
-  if (processCount("studio-daemon.exe") > 0 || processCount("studio-desktop.exe") > 0) {
-    throw new Error("a studio-daemon.exe / studio-desktop.exe process is already running; stop it first");
+  if (processCount("studio-daemon.exe") > 0 || processCount(desktopImage()) > 0) {
+    throw new Error(`a studio-daemon.exe / ${desktopImage()} process is already running; stop it first`);
   }
 
   const root = mkdtempSync(join(tmpdir(), "studio-install-test-"));
@@ -187,14 +193,22 @@ async function main() {
   const size = statSync(installerPath).size;
   console.log(`installer ${installerPath} (${(size / 1048576).toFixed(1)} MB) -> ${instDir}`);
 
+  // Stands for the other channel, open during the install: its executable name, in
+  // another folder. The installer must leave it running.
+  const other = CHANNELS[buildChannel() === "dev" ? "prod" : "dev"];
+  const otherExe = join(root, `${other.binaryName}.exe`);
+  copyFileSync(process.execPath, otherExe);
+  const otherApp = spawn(otherExe, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+
   try {
     // ---- 1. install ---------------------------------------------------------
     const t0 = Date.now();
     const code = await runSilent(installerPath, ["/S", `/D=${instDir}`]);
     check("install.silent_exit_zero_without_elevation", code === 0, `exit ${code} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
-    const exe = join(instDir, "studio-desktop.exe");
+    check("install.other_channel_left_running", otherApp.pid !== undefined && otherApp.exitCode === null && otherApp.signalCode === null, `${other.binaryName}.exe (pid ${otherApp.pid}) still running`);
+    const exe = join(instDir, `${CHANNEL.binaryName}.exe`);
     const files = existsSync(instDir) ? listFiles(instDir) : [];
-    check("install.app_and_uninstaller_present", existsSync(exe) && existsSync(join(instDir, "uninstall.exe")), `studio-desktop.exe, uninstall.exe in ${instDir}`);
+    check("install.app_and_uninstaller_present", existsSync(exe) && existsSync(join(instDir, "uninstall.exe")), `${CHANNEL.binaryName}.exe, uninstall.exe in ${instDir}`);
     check("install.sidecar_folder_present", existsSync(join(instDir, "sidecar", "studio-daemon.exe")) && existsSync(join(instDir, "sidecar", "_internal")), "sidecar/studio-daemon.exe + sidecar/_internal");
     const manifest = existsSync(join(instDir, "sidecar", "sidecar-manifest.json")) ? JSON.parse(readFileSync(join(instDir, "sidecar", "sidecar-manifest.json"), "utf8")) : null;
     check("install.sidecar_manifest_present", manifest?.protocol === "studio.local/v1" && Boolean(manifest?.daemon_version), JSON.stringify(manifest));
@@ -252,7 +266,7 @@ async function main() {
         if (!stamp) await sleep(500);
       }
       check("launch.user_data_lives_outside_install_dir", stamp?.format === 1 && !listFiles(instDir).some((f) => /format\.json$/i.test(f)), `format.json ${JSON.stringify(stamp)} under the redirected %APPDATA%, none under the install dir`);
-      const sockets = listeningSockets([...daemons, ...pidsOf("studio-desktop.exe")]);
+      const sockets = listeningSockets([...daemons, ...pidsOf(desktopImage())]);
       check("launch.no_listener_on_all_interfaces", sockets.every((s) => !s.startsWith("0.0.0.0:") && !s.startsWith("[::]:")), sockets.length ? sockets.join(", ") : "no listening socket");
       const exported = await invoke(page, "export_diagnostics", {});
       const exportFile = exported.value?.file ? String(exported.value.file) : "";
@@ -279,11 +293,11 @@ async function main() {
     } finally {
       if (browser) await browser.close().catch(() => {});
       const close = spawnSync("powershell", ["-NoProfile", "-Command", `$p = Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue; "window=$($p.MainWindowHandle) sent=$($p.CloseMainWindow())"`], { encoding: "utf8" }).stdout.trim();
-      for (let i = 0; i < 20 && (processCount("studio-desktop.exe") > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
-      const leftover = processCount("studio-desktop.exe") + processCount("studio-daemon.exe");
+      for (let i = 0; i < 20 && (processCount(desktopImage()) > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
+      const leftover = processCount(desktopImage()) + processCount("studio-daemon.exe");
       const details = leftover ? `; ${processDetails()}; close: ${close}; presence: ${presence}` : "";
       // Both images: a surviving Desktop would break every later launch.
-      if (leftover > 0) spawnSync("taskkill", ["/IM", "studio-desktop.exe", "/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
+      if (leftover > 0) spawnSync("taskkill", ["/IM", desktopImage(), "/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
       // Sans le réglage désactivé, la fenêtre se réduit : le contrôle masquerait la vraie erreur.
       if (ready) check("launch.graceful_close_leaves_no_process", leftover === 0, `processes left after a normal close: ${leftover}${details}`);
     }
@@ -307,8 +321,9 @@ async function main() {
     check("uninstall.registry_key_removed", !installedKey(), UNINSTALL_KEY);
     check("uninstall.user_data_kept_by_default", readFileSync(join(appData, CHANNEL.dataDir, "config.toml"), "utf8") === "# user setting\n" && existsSync(join(appData, CHANNEL.dataDir, "format.json")), "daemon data folder kept");
     check("uninstall.vault_untouched", readFileSync(join(vault, "note.md"), "utf8") === "# my note\n", "vault note intact");
-    check("uninstall.no_process_left", processCount("studio-daemon.exe") === 0 && processCount("studio-desktop.exe") === 0, "no studio process left");
+    check("uninstall.no_process_left", processCount("studio-daemon.exe") === 0 && processCount(desktopImage()) === 0, "no studio process left");
   } finally {
+    otherApp.kill();
     if (installedKey()) {
       const u = join(instDir, "uninstall.exe");
       if (existsSync(u)) await runSilent(u, ["/S", `_?=${instDir}`]);
@@ -434,20 +449,20 @@ function samePath(a, b) {
 function desktopExecutables() {
   const out = spawnSync(
     "powershell",
-    ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='studio-desktop.exe'\" | ForEach-Object { $_.ExecutablePath }"],
+    ["-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "Name='${desktopImage()}'" | ForEach-Object { $_.ExecutablePath }`],
     { encoding: "utf8" },
   ).stdout ?? "";
   return out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
 async function closeDesktop() {
-  for (const pid of pidsOf("studio-desktop.exe")) {
+  for (const pid of pidsOf(desktopImage())) {
     spawnSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).CloseMainWindow() | Out-Null`], { stdio: "ignore" });
   }
-  for (let i = 0; i < 30 && (processCount("studio-desktop.exe") > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
-  const leftover = processCount("studio-desktop.exe") + processCount("studio-daemon.exe");
+  for (let i = 0; i < 30 && (processCount(desktopImage()) > 0 || processCount("studio-daemon.exe") > 0); i++) await sleep(500);
+  const leftover = processCount(desktopImage()) + processCount("studio-daemon.exe");
   if (leftover > 0) {
-    spawnSync("taskkill", ["/IM", "studio-desktop.exe", "/T", "/F"], { stdio: "ignore" });
+    spawnSync("taskkill", ["/IM", desktopImage(), "/T", "/F"], { stdio: "ignore" });
     spawnSync("taskkill", ["/IM", "studio-daemon.exe", "/T", "/F"], { stdio: "ignore" });
   }
   return leftover;
@@ -456,8 +471,8 @@ async function closeDesktop() {
 async function upgradeMain(oldInstaller, expected) {
   if (!existsSync(oldInstaller)) throw new Error(`missing ${oldInstaller} (the published release N)`);
   if (installedKey()) throw new Error(`${PRODUCT} is already installed for this user; uninstall it first (this test never touches a real install)`);
-  if (processCount("studio-daemon.exe") > 0 || processCount("studio-desktop.exe") > 0) {
-    throw new Error("a studio-daemon.exe / studio-desktop.exe process is already running; stop it first");
+  if (processCount("studio-daemon.exe") > 0 || processCount(desktopImage()) > 0) {
+    throw new Error(`a studio-daemon.exe / ${desktopImage()} process is already running; stop it first`);
   }
   const root = mkdtempSync(join(tmpdir(), "studio-update-test-"));
   const instDir = join(root, "Programs", PRODUCT);
@@ -476,11 +491,11 @@ async function upgradeMain(oldInstaller, expected) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`,
   };
   for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"]) delete baseEnv[name];
-  const exe = join(instDir, "studio-desktop.exe");
+  const installedExe = () => join(instDir, desktopImage());
 
   /** Launch the installed app and hand its page to `body`; always closes it. */
   async function withApp(extraEnv, body) {
-    const app = spawn(exe, [], { env: { ...baseEnv, ...extraEnv }, stdio: ["ignore", "ignore", "pipe"] });
+    const app = spawn(installedExe(), [], { env: { ...baseEnv, ...extraEnv }, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     app.stderr.on("data", (chunk) => {
       stderr = (stderr + chunk).slice(-4000);
@@ -544,7 +559,7 @@ async function upgradeMain(oldInstaller, expected) {
 
     // (c) Real update from the published feed, no manual step.
     // Not `withApp`: its close would also stop the app the installer relaunches.
-    const old = spawn(exe, [], { env: baseEnv, stdio: ["ignore", "ignore", "pipe"] });
+    const old = spawn(installedExe(), [], { env: baseEnv, stdio: ["ignore", "ignore", "pipe"] });
     let oldStderr = "";
     old.stderr.on("data", (chunk) => {
       oldStderr = (oldStderr + chunk).slice(-4000);
@@ -567,10 +582,10 @@ async function upgradeMain(oldInstaller, expected) {
     // dir, close it, then run N+1 ourselves on N's isolated data.
     let relaunchedFrom = [];
     for (let i = 0; i < 60 && relaunchedFrom.length === 0; i++) {
-      relaunchedFrom = desktopExecutables().filter((p) => samePath(p, exe));
+      relaunchedFrom = desktopExecutables().filter((p) => samePath(p, installedExe()));
       if (relaunchedFrom.length === 0) await sleep(1000);
     }
-    check("update.app_relaunched_by_installer", relaunchedFrom.length > 0, `studio-desktop.exe running from: ${desktopExecutables().join(", ") || "none"}`);
+    check("update.app_relaunched_by_installer", relaunchedFrom.length > 0, `${desktopImage()} running from: ${desktopExecutables().join(", ") || "none"}`);
     await closeDesktop();
     await withApp({}, async (page) => {
       check("update.relaunched_is_n_plus_1", (await versionOf(page)) === expected, `N+1 reports ${await versionOf(page)} on N's data`);

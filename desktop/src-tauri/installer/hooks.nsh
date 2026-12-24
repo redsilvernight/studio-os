@@ -25,7 +25,21 @@
   Pop $0
 !macroend
 
+; The template only closes "${MAINBINARYNAME}.exe". When this install still holds
+; an executable under a former name, stop that one, by full path, so it can be
+; replaced. No /T: the running app may be the parent of this very installer.
+!macro StudioStopRenamedApp
+  ReadRegStr $1 SHCTX "${UNINSTKEY}" "MainBinaryName"
+  ${If} $1 != ""
+  ${AndIf} $1 != "${MAINBINARYNAME}.exe"
+    System::Call 'Kernel32::SetEnvironmentVariable(t "STUDIO_OLDEXE", t "$INSTDIR\$1")'
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -eq $$env:STUDIO_OLDEXE } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
+    Pop $0
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro StudioStopRenamedApp
   !insertmacro StudioStopDaemon
 !macroend
 
