@@ -20,6 +20,12 @@ vi.mock("./realtime", async (original) => ({
   },
 }));
 
+// Seul le shell est testé : la vraie page planterait sur les réponses vides ci-dessous.
+vi.mock("./views/projectDetail", async (original) => ({
+  ...(await original<typeof import("./views/projectDetail")>()),
+  renderProjectDetail: async () => {},
+}));
+
 function setHidden(hidden: boolean): void {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
   document.dispatchEvent(new Event("visibilitychange"));
