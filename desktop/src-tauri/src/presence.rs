@@ -278,10 +278,7 @@ pub fn toasts_for(settings: &PresenceSettings, fresh: &[SnapshotItem]) -> Vec<To
     }
     Vec::from([Toast {
         title: "Nouvelles validations demandées".to_owned(),
-        body: format!(
-            "{} demandes vous attendent dans À valider.",
-            enabled.len()
-        ),
+        body: format!("{} demandes vous attendent dans À valider.", enabled.len()),
     }])
 }
 
@@ -337,9 +334,12 @@ pub fn build_tray_menu<R: Runtime>(
                 .build(app)?,
         )
         .item(
-            &CheckMenuItemBuilder::with_id(menu_id::CLOSE_TO_TRAY, "Réduire dans la zone de notification")
-                .checked(settings.close_to_tray)
-                .build(app)?,
+            &CheckMenuItemBuilder::with_id(
+                menu_id::CLOSE_TO_TRAY,
+                "Réduire dans la zone de notification",
+            )
+            .checked(settings.close_to_tray)
+            .build(app)?,
         )
         .item(&MenuItemBuilder::with_id(menu_id::SETTINGS, "Réglages…").build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
@@ -616,10 +616,9 @@ mod tests {
         labels.sort_unstable();
         labels.dedup();
         assert_eq!(labels.len(), NOTIFICATION_KINDS.len());
-        assert!(NOTIFICATION_KINDS.iter().all(|(_, l)| l
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_uppercase())));
+        assert!(NOTIFICATION_KINDS
+            .iter()
+            .all(|(_, l)| l.chars().next().is_some_and(|c| c.is_uppercase())));
         assert_eq!(kind_label("nope"), "Validation demandée");
     }
 
@@ -629,9 +628,7 @@ mod tests {
         // `studio_client.daemon.presence` (cross-language contract).
         assert_eq!(
             snapshot_path(Path::new("/data")),
-            Path::new("/data")
-                .join(PRESENCE_SUBDIR)
-                .join(SNAPSHOT_FILE)
+            Path::new("/data").join(PRESENCE_SUBDIR).join(SNAPSHOT_FILE)
         );
         assert_eq!(SUPPORTED_SNAPSHOT_SCHEMA, 1);
         let ok = parse_snapshot(
@@ -668,8 +665,11 @@ mod tests {
         assert_eq!(fresh, vec![a.clone(), b.clone()]);
         assert!(new_items(&[a.clone(), b.clone()], &mut seen).is_empty());
         // "b" resolved then reopened: it notifies again.
-        assert!(new_items(&[a.clone()], &mut seen).is_empty());
-        assert_eq!(new_items(&[a.clone(), b.clone()], &mut seen), vec![b.clone()]);
+        assert!(new_items(std::slice::from_ref(&a), &mut seen).is_empty());
+        assert_eq!(
+            new_items(&[a.clone(), b.clone()], &mut seen),
+            vec![b.clone()]
+        );
     }
 
     #[test]

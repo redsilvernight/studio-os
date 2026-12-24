@@ -72,10 +72,11 @@ jobs:
       - name: Sync workspace
         run: uv sync --all-packages
       - name: Install Node dependencies
-        run: |
-          npm ci
-          npm ci --prefix ../dashboard
+        run: npm ci
         working-directory: desktop
+      - name: Install dashboard dependencies
+        run: npm ci
+        working-directory: dashboard
       - name: Version coherence gate
         run: npm run version:check
         working-directory: desktop

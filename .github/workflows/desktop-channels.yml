@@ -83,10 +83,11 @@ jobs:
       - name: Sync workspace
         run: uv sync --all-packages
       - name: Install Node dependencies
-        run: |
-          npm ci
-          npm ci --prefix ../dashboard
+        run: npm ci
         working-directory: desktop
+      - name: Install dashboard dependencies
+        run: npm ci
+        working-directory: dashboard
       - name: Stamp the channel build version
         run: node scripts/version.mjs --channel-build $env:STUDIO_DESKTOP_CHANNEL ${{ github.run_number }}
         shell: pwsh
