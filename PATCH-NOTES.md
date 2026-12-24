@@ -10,7 +10,7 @@
 ## Améliorations
 
 - Lectures API du dashboard : requêtes identiques fusionnées, réponses gardées 2 s et oubliées après une écriture, 6 lectures simultanées au plus (une lecture sans réponse rend sa place après 5 s).
-- Événements : un seul `GET /events` par cycle côté daemon et un seul flux côté dashboard, quel que soit le nombre de projets ; relectures suspendues quand la page est masquée.
+- Événements : un seul `GET /events` par cycle côté daemon, quel que soit le nombre de projets ; relectures du dashboard suspendues quand l'onglet du navigateur est masqué.
 - Préflights CORS gardés 2 h par le navigateur (`Access-Control-Max-Age: 7200`).
 
 ## Corrections
