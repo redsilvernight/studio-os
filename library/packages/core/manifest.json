@@ -557,7 +557,7 @@
    "files": [
     {
      "path": "library/studio/skills/asset-2d/SKILL.md",
-     "sha256": "f91718ae88cd2748df52af0bdaf818aecf3c537d9d59e077b8e1a7163786d4cf"
+     "sha256": "0071b7698b06ddbc0bc26410f629ae531c473bddfae59ec40bc40589338aebbd"
     },
     {
      "path": "library/studio/skills/asset-2d/references/drawn.md",
@@ -572,7 +572,7 @@
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "adea5a4372b990ead5e4992041b74fd05eaf4e84be92ddb9e540903dcde9bf17",
+   "sha256": "aafd3b176558b0d845d8281f1041d2f8057dbe67554dba89bb8dedfa290d844c",
    "source": "library/studio/skills/asset-2d",
    "stable_key": "asset-2d",
    "status": "ready",
@@ -591,7 +591,7 @@
    "files": [
     {
      "path": "library/studio/skills/asset-3d/SKILL.md",
-     "sha256": "cc4c34ebb8800dd76b4c1f91faaba9db462008220efe4e01eb7979af37ae1363"
+     "sha256": "813a76ef36dd6623753fcc0c82b089ffb338c01424f4d45102f00c7abcd6ec8f"
     },
     {
      "path": "library/studio/skills/asset-3d/references/animation.md",
@@ -610,7 +610,7 @@
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "a9ba6ad79d893c3173a2e9857a84f4e70149273c29aeedf84af8f0e3b86ec8ea",
+   "sha256": "4d229b98fd95dd07a2f152516e218310985fc69b2c678531a8a4346835c22fd2",
    "source": "library/studio/skills/asset-3d",
    "stable_key": "asset-3d",
    "status": "ready",

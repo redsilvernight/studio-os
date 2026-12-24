@@ -10,7 +10,7 @@ description: "Produire un asset 3D de jeu stylisé peint : objet, objet destruct
 But : un modèle reconstruit par script, accepté par contrôle, puis vu éclairé et en mouvement dans le jeu.
 
 ## Prérequis
-Dépôt `Cantogrel/game-workbench` (« banc »), `uv`, Blender 4.5, Godot 4.7.2. Chercher les chemins, ne pas les supposer. Absent : le signaler avec source, taille et licence, attendre l'accord.
+Dépôt du banc d'essai du studio (« banc »), `uv`, Blender 4.5, Godot 4.7.2. Chercher les chemins, ne pas les supposer. Absent : le signaler avec source, taille et licence, attendre l'accord.
 
 Outils, depuis le dossier du jeu : `uv run --project <banc> python -m workbench.<outil> …`
 Blender : `<blender> -b --factory-startup --python-exit-code 1 -P <script.py> -- <arguments>`

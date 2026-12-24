@@ -10,7 +10,7 @@ description: "Produire un asset 2D de jeu cohérent : sprite pixel art, 2D dessi
 But : un asset du même style que les autres, accepté par contrôle, puis vu en jeu à sa taille réelle.
 
 ## Prérequis
-Dépôt `Cantogrel/game-workbench` (« banc ») sur le poste, et `uv`. Chercher son chemin, ne pas le supposer. Depuis le dossier du jeu, chaque outil se lance ainsi :
+Dépôt du banc d'essai du studio (« banc ») sur le poste, et `uv`. Chercher son chemin, ne pas le supposer. Depuis le dossier du jeu, chaque outil se lance ainsi :
 
 `uv run --project <banc> python -m workbench.<outil> …`
 
