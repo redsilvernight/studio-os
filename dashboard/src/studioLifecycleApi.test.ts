@@ -45,11 +45,7 @@ function mockFetch(status: number, payload: unknown): Call[] {
       studio: (init?.headers as Record<string, string> | undefined)?.["X-Studio-Id"],
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     });
-    return {
-      ok: status >= 200 && status < 300,
-      status,
-      json: async () => payload,
-    } as Response;
+    return new Response(status === 204 ? null : JSON.stringify(payload), { status });
   }) as unknown as typeof fetch;
   return calls;
 }

@@ -4,7 +4,8 @@
  * The client reports what it observes on every call — the server answered, the
  * network failed, the session was refused — so the Desktop shell can show one
  * honest connection state without polling. With no observer installed (the web
- * build) this is a transparent `fetch`.
+ * build) no signal is emitted. API reads are also merged, briefly cached and
+ * capped here, so views reading the same resources share one request.
  */
 import { getToken } from "./auth";
 import { advisoryLatest, parseUpgradeRequired, type UpgradeInfo } from "./clientCompatibility";
@@ -59,8 +60,16 @@ function refusedCurrentSession(input: RequestInfo | URL, init?: RequestInit): bo
 /** Une écriture a réussi : les compteurs globaux (badge « À valider ») sont à relire. */
 export const API_WRITE_EVENT = "studio:api-write";
 
+function methodOf(input: RequestInfo | URL, init?: RequestInit): string {
+  return (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+}
+
+function headersOf(input: RequestInfo | URL, init?: RequestInit): Headers {
+  return new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+}
+
 function isWrite(input: RequestInfo | URL, init?: RequestInit): boolean {
-  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  const method = methodOf(input, init);
   return method !== "GET" && method !== "HEAD" && !urlOf(input).includes("/api/v1/auth/");
 }
 
@@ -75,7 +84,7 @@ function withStudio(input: RequestInfo | URL, init?: RequestInit): { init?: Requ
   const path = urlOf(input).split("?")[0] ?? "";
   if (studioId === null || authorizationOf(input, init) === null) return { init, sent: null };
   if (!path.includes("/api/v1/") || UNSCOPED_PATH.test(path)) return { init, sent: null };
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const headers = headersOf(input, init);
   if (headers.has(STUDIO_HEADER)) return { init, sent: null };
   headers.set(STUDIO_HEADER, studioId);
   return { init: { ...init, headers }, sent: studioId };
@@ -98,12 +107,115 @@ async function forgetStaleStudio(response: Response, sent: string): Promise<void
   globalThis.dispatchEvent?.(new CustomEvent(STUDIO_STALE_EVENT));
 }
 
+/** Plus court que tout polling (3 à 5 s) : un poll relit toujours le serveur. */
+const CACHE_TTL_MS = 2000;
+const MAX_CONCURRENT_READS = 6;
+
+/** Connexion longue : ni cache, ni fusion, ni place du plafond. */
+const STREAM_PATH = "/api/v1/events/stream";
+/** Session et exports (volumineux ou liens à durée courte) : jamais partagés. */
+const UNSHARED_PATH = /\/api\/v1\/auth\/|\/exports?(\/|\?|$)/;
+
+interface SharedRead {
+  /** Heure d'envoi une fois la réponse 2xx reçue ; Infinity en vol, 0 si non réutilisable. */
+  sentAt: number;
+  response: Promise<Response>;
+}
+
+const reads = new Map<string, SharedRead>();
+
+/**
+ * Oublie toutes les lectures, celles en vol comprises : retirées de la table,
+ * elles ne sont plus rejointes et leur réponse n'est plus resservie.
+ */
+export function invalidateApiCache(): void {
+  reads.clear();
+}
+
+let activeReads = 0;
+const waitingReads: (() => void)[] = [];
+
+/** Une place est cédée directement au premier en attente (FIFO strict). */
+async function withReadSlot(run: () => Promise<Response>): Promise<Response> {
+  if (activeReads < MAX_CONCURRENT_READS) activeReads++;
+  else await new Promise<void>((resolve) => waitingReads.push(resolve));
+  try {
+    const response = await run();
+    // La place couvre aussi le corps ; il est gardé en mémoire pour les clones.
+    await response.clone().arrayBuffer();
+    return response;
+  } finally {
+    const next = waitingReads.shift();
+    if (next) next();
+    else activeReads--;
+  }
+}
+
+/** Rejette dès l'abandon de cet appelant, sans toucher au travail partagé. */
+function abortable(work: Promise<Response>, signal: AbortSignal | null | undefined): Promise<Response> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 export const observedFetch: typeof fetch = async (input, requestInit) => {
   const { init, sent } = withStudio(input, requestInit);
-  if (observer?.refuse?.(urlOf(input))) {
+  const url = urlOf(input);
+  if (observer?.refuse?.(url)) {
     observer.networkError?.();
     throw new TypeError("no server address configured");
   }
+  if (methodOf(input, init) !== "GET" || !url.includes("/api/v1/") || url.includes(STREAM_PATH)) {
+    return send(input, init, sent);
+  }
+  const request = input instanceof Request ? input : null;
+  const signal = init?.signal ?? request?.signal;
+  signal?.throwIfAborted();
+  if (UNSHARED_PATH.test(url) || (init?.cache ?? request?.cache) === "no-store") {
+    return abortable(
+      withReadSlot(() => {
+        signal?.throwIfAborted(); // abandonné en file : aucun envoi
+        return send(input, init, sent);
+      }),
+      signal,
+    );
+  }
+  // Tous les en-têtes : session, studio et format séparent les réponses.
+  const key = JSON.stringify([url, [...headersOf(input, init)]]);
+  const now = Date.now();
+  for (const [k, read] of reads) if (now - read.sentAt >= CACHE_TTL_MS) reads.delete(k);
+  let read = reads.get(key);
+  if (read === undefined) {
+    let sentAt = 0;
+    const created: SharedRead = {
+      sentAt: Infinity,
+      response: withReadSlot(() => {
+        sentAt = Date.now();
+        // Sans signal : l'abandon d'un appelant n'annule pas la lecture des autres.
+        return send(input, { ...init, signal: null }, sent);
+      }).then(
+        (response) => {
+          created.sentAt = response.ok ? sentAt : 0;
+          return response;
+        },
+        (error: unknown) => {
+          created.sentAt = 0;
+          throw error;
+        },
+      ),
+    };
+    read = created;
+    reads.set(key, read);
+  }
+  return (await abortable(read.response, signal)).clone();
+};
+
+async function send(input: RequestInfo | URL, init: RequestInit | undefined, sent: string | null): Promise<Response> {
+  const write = isWrite(input, init);
+  if (write) invalidateApiCache();
   let response: Response;
   try {
     const spare = input instanceof Request ? input.clone() : null;
@@ -113,9 +225,12 @@ export const observedFetch: typeof fetch = async (input, requestInit) => {
   } catch (error) {
     observer?.networkError?.();
     throw error;
+  } finally {
+    // Avant API_WRITE_EVENT, dont les écouteurs relisent aussitôt.
+    if (write) invalidateApiCache();
   }
   observer?.reachable?.();
-  if (response.ok && isWrite(input, requestInit)) globalThis.dispatchEvent?.(new CustomEvent(API_WRITE_EVENT));
+  if (response.ok && write) globalThis.dispatchEvent?.(new CustomEvent(API_WRITE_EVENT));
   if (response.status === 403 && sent !== null) await forgetStaleStudio(response, sent);
   if (response.status === 401 && refusedCurrentSession(input, init)) observer?.unauthorized?.();
   const headers = response.headers;
@@ -135,4 +250,4 @@ export const observedFetch: typeof fetch = async (input, requestInit) => {
     }
   }
   return response;
-};
+}

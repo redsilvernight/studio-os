@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseEventEnvelope, startRealtimeConnection } from "./realtime";
+import * as apiEvents from "./apiEvents";
 import * as sseModule from "./sse";
 import type { LiveStreamCallbacks, LiveStreamHandle } from "./sse";
 
@@ -72,6 +73,13 @@ describe("startRealtimeConnection", () => {
     expect(onRefetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(50);
     expect(onRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("vide le cache des lectures avant la relecture", () => {
+    const invalidate = vi.spyOn(apiEvents, "invalidateApiCache");
+    startRealtimeConnection("", "tok", "proj-1", { onRefetch: vi.fn() });
+    emit('{"event_type":"task.updated"}');
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it("drops malformed data frames without calling onRefetch or throwing", async () => {
