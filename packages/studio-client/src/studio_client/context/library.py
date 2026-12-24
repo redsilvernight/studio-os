@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -49,6 +50,27 @@ selection, no server rule reimplemented, no invisible candidate ever named.
 
 def _is_deprecated_override(resource: Any) -> bool:
     return str(resource.scope) == "user" and str(getattr(resource, "status", "")) == "deprecated"
+
+
+async def without_foreign_user_rows(api: Any, resources: Iterable[Any]) -> list[Any]:
+    """Drop `user` rows the caller does not own: an admin may read them, but
+    they never apply to, nor get written from, the admin's own machine. The
+    identity is read only when a `user` row is present; unknown, no such row
+    is kept."""
+    rows = list(resources)
+    if all(str(r.scope) != "user" for r in rows):
+        return rows
+    try:
+        owner = (await api.get_own_machine()).owner_user_id
+    except StudioApiError as exc:
+        if exc.status_code not in (404, 405):
+            raise
+        owner = None
+    return [
+        r
+        for r in rows
+        if str(r.scope) != "user" or (owner is not None and r.owner_user_id == owner)
+    ]
 
 
 @dataclass(frozen=True)
@@ -142,7 +164,7 @@ class LibraryContextProvider:
         stable_keys: dict[str, set[str]] | None = None,
     ) -> LibraryFetchResult:
         wanted = set(kinds)
-        resources = await self._list_all(limit=limit)
+        resources = await without_foreign_user_rows(self._api, await self._list_all(limit=limit))
         locks = (
             await self._api.list_library_locks(project_id=project_id)
             if project_id is not None
@@ -201,7 +223,9 @@ class LibraryContextProvider:
         """Effective (shadowed, lock-aware) raw versions of one structured
         kind, for local projections that need the full content rather than
         injectable text (e.g. `hook`)."""
-        resources = await self._list_all(kind=kind, limit=limit)
+        resources = await without_foreign_user_rows(
+            self._api, await self._list_all(kind=kind, limit=limit)
+        )
         locks = (
             await self._api.list_library_locks(project_id=project_id)
             if project_id is not None
@@ -232,8 +256,8 @@ class LibraryContextProvider:
     def _is_applicable(self, resource: Any, project_id: UUID | None) -> bool:
         """Keep rows from the layer stack valid for this composition.
 
-        Studio and user rows always apply (visibility was enforced
-        server-side, filter-first). Project rows apply only to their own
+        Studio rows always apply, and so do user rows: only the caller's own
+        reach this point (`without_foreign_user_rows`). Project rows apply only to their own
         project — without a `project_id` the Project layer is absent
         (DEC-0065 §1). Unknown scopes fail closed.
         """

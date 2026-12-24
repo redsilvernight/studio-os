@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -35,6 +36,9 @@ class _DbApi:
         return await library_service.list_resources(
             self.session, self.principal, limit=limit, offset=offset
         )
+
+    async def get_own_machine(self) -> SimpleNamespace:
+        return SimpleNamespace(owner_user_id=self.principal.user.id)
 
     async def list_library_locks(self, *, project_id: UUID | None):
         return await library_service.list_locks(self.session, self.principal, project_id)
