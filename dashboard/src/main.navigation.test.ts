@@ -5,9 +5,18 @@ import { setToken } from "./auth";
 import { STUDIO_CHANGE_EVENT } from "./studioStore";
 
 type Paint = (root: HTMLElement) => Promise<void>;
-const views = vi.hoisted(() => ({ tasks: null as unknown as Paint, projects: null as unknown as Paint }));
+const views = vi.hoisted(() => ({ tasks: null as unknown as Paint, projects: null as unknown as Paint, project: null as unknown as Paint }));
 
 vi.mock("./views/tasks", () => ({ renderTasksInto: (root: HTMLElement) => views.tasks(root) }));
+vi.mock("./views/projectDetail", async (original) => {
+  const { workspaceTabsHtml } = await original<typeof import("./views/projectDetail")>();
+  return {
+    renderProjectDetail: async (root: HTMLElement, _ctx: unknown, id: string, tab: "overview" | "tasks") => {
+      await views.project(root);
+      root.innerHTML = `<div class="workspace"><h1>Projet ${id}</h1>${workspaceTabsHtml(id, tab)}<div id="workspace-panel">Contenu ${tab}</div></div>`;
+    },
+  };
+});
 vi.mock("./views/projects", () => ({ renderProjects: (root: HTMLElement) => views.projects(root) }));
 
 const view = (): HTMLElement => document.getElementById("view") as HTMLElement;
@@ -52,6 +61,7 @@ beforeAll(async () => {
   views.tasks = ready(TASKS);
   history.replaceState(null, "", "#/taches");
   setToken("jeton-de-test");
+  await import("./views/projectDetail"); // chargée d'avance : son import est long sous charge
   await import("./main");
   await vi.waitFor(() => expect(view().textContent).toContain("Tâches prêtes"));
 });
@@ -116,6 +126,42 @@ describe("navigation du shell", () => {
     expect(skeleton()).not.toBeNull();
     tasks.finish();
     await vi.waitFor(() => expect(view().textContent).toBe("Tâches relues"));
+  });
+
+  it("garde l'en-tête et les onglets d'un projet, seul le panneau attend", async () => {
+    views.project = async () => {};
+    await go("#/projets/p1");
+    await vi.waitFor(() => expect(view().textContent).toContain("Contenu overview"));
+    const shown = view();
+    const header = shown.querySelector("h1");
+    const selected = (): (string | undefined)[] =>
+      [...view().querySelectorAll<HTMLElement>('[aria-selected="true"]')].map((tab) => tab.dataset["wsTab"]);
+
+    const project = pendingView("");
+    views.project = project.paint;
+    await go("#/projets/p1/taches");
+    expect(view().querySelector("h1")).toBe(header);
+    expect(selected()).toEqual(["tasks"]);
+    expect(view().querySelector("#workspace-panel .ds-skeleton")).not.toBeNull();
+    expect(view().textContent).not.toContain("Contenu overview");
+    // L'ancienne vue, si elle répond encore, n'écrit plus à l'écran.
+    shown.innerHTML = "ancienne vue";
+    expect(view().querySelector("h1")).toBe(header);
+
+    // Autre onglet pendant l'attente : même squelette, onglet actif à jour.
+    const waiting = skeleton();
+    await go("#/projets/p1/plan");
+    expect(skeleton()).toBe(waiting);
+    expect(selected()).toEqual(["roadmap"]);
+
+    // Autre projet pendant l'attente : l'en-tête du premier disparaît.
+    await go("#/projets/p2");
+    expect(view().querySelector("h1")).toBeNull();
+    expect(skeleton()).not.toBeNull();
+    views.project = async () => {};
+    await go("#/projets/p2/taches");
+    await vi.waitFor(() => expect(view().textContent).toContain("Contenu tasks"));
+    expect(view().textContent).toContain("Projet p2");
   });
 
   it("remplace le squelette par l'erreur quand la vue échoue", async () => {

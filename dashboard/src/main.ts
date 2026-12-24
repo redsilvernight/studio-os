@@ -267,18 +267,40 @@ let paintedRoute: string | null = null;
 /**
  * Retour immédiat d'une navigation : navigation active et squelette. Nœud neuf,
  * pour que l'ancienne vue n'écrive plus à l'écran ; un squelette déjà en place
- * reste (ni clignotement, ni seconde annonce).
+ * reste (ni clignotement, ni seconde annonce). D'un onglet à l'autre d'un même
+ * projet, l'en-tête et les onglets restent : seul le panneau attend.
  */
 function showSkeleton(route: Route): void {
   paintedRoute = null;
   paintNav(route);
   const old = document.getElementById("view");
-  if (old === null || old.hasAttribute("aria-busy")) return;
+  if (old === null) return;
+  const workspace = old.querySelector(".workspace");
+  const panel = workspace?.querySelector("#workspace-panel");
+  const sameProject =
+    route.name === "project" && old.querySelector("#ws-tab-overview")?.getAttribute("href") === `#/projets/${route.id}`;
+  if (sameProject) {
+    workspace?.querySelector("details")?.removeAttribute("open");
+    for (const link of old.querySelectorAll<HTMLElement>("[role=tab]")) {
+      const active = link.dataset["wsTab"] === route.tab;
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+      link.setAttribute("aria-selected", String(active));
+      link.tabIndex = active ? 0 : -1;
+    }
+    panel?.setAttribute("aria-labelledby", `ws-tab-${route.tab}`);
+  }
+  if (old.hasAttribute("aria-busy") && (sameProject || !workspace)) return;
   const pending = document.createElement("main");
   pending.id = "view";
   pending.tabIndex = -1;
   pending.setAttribute("aria-busy", "true");
-  pending.innerHTML = dsSkeleton(4);
+  if (sameProject && workspace && panel) {
+    const waiting = panel.cloneNode() as Element;
+    waiting.innerHTML = dsSkeleton(4);
+    panel.replaceWith(waiting);
+    pending.append(workspace);
+  } else pending.innerHTML = dsSkeleton(4);
   old.replaceWith(pending);
 }
 
