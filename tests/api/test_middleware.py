@@ -96,6 +96,7 @@ async def test_cors_configured() -> None:
         assert response.status_code == 200
         assert response.headers.get("access-control-allow-origin") == "https://studio.example.com"
         assert "GET" in (response.headers.get("access-control-allow-methods") or "")
+        assert response.headers.get("access-control-max-age") == "7200"
 
 
 @pytest.mark.asyncio
