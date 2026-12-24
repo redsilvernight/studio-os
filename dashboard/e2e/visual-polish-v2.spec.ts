@@ -7,7 +7,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { expectClean, globalOverflow, go, login, newCaptured, P1, watchErrors } from "./support/ui16-stub";
+import { dropReadCache, expectClean, globalOverflow, go, login, newCaptured, P1, watchErrors } from "./support/ui16-stub";
 
 const LONG_TITLE =
   "Réécriture complète du module de synchronisation hors ligne avec rejeu idempotent des écritures et reprise après coupure réseau prolongée";
@@ -81,6 +81,7 @@ async function withData(page: Page, hash: string): Promise<{ patches: Patch[] }>
       : route.fallback(),
   );
   // Recharge la vue pour prendre les données longues en compte.
+  await dropReadCache(page);
   await page.evaluate(() => {
     const h = window.location.hash;
     window.location.hash = "#/equipe-ia";
