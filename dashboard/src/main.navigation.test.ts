@@ -9,8 +9,9 @@ const views = vi.hoisted(() => ({ tasks: null as unknown as Paint, projects: nul
 
 vi.mock("./views/tasks", () => ({ renderTasksInto: (root: HTMLElement) => views.tasks(root) }));
 vi.mock("./views/projectDetail", async (original) => {
-  const { workspaceTabsHtml } = await original<typeof import("./views/projectDetail")>();
+  const { workspaceTabsHtml, holdProjectTabs } = await original<typeof import("./views/projectDetail")>();
   return {
+    holdProjectTabs,
     renderProjectDetail: async (root: HTMLElement, _ctx: unknown, id: string, tab: "overview" | "tasks") => {
       await views.project(root);
       root.innerHTML = `<div class="workspace"><h1>Projet ${id}</h1>${workspaceTabsHtml(id, tab)}<div id="workspace-panel">Contenu ${tab}</div></div>`;
