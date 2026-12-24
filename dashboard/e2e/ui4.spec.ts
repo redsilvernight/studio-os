@@ -269,6 +269,28 @@ test.describe("UI-4 projets et workspace", () => {
     expect(fatal).toEqual([]);
   });
 
+  test("changer d'onglet garde l'en-tête : seul le panneau montre le squelette", async ({ page }) => {
+    await login(page, `#/projets/${P1}`);
+    const view = page.locator("#view");
+    await expect(view).toContainText("Caméra Android bloquée");
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/state", async (route) => {
+      await gate;
+      await route.fallback();
+    });
+    await view.locator('[data-ws-tab="tasks"]').click();
+    await expect(view).toHaveAttribute("aria-busy", "true");
+    await expect(view.locator("#workspace-panel .ds-skeleton")).toBeVisible();
+    await expect(view.locator("h1")).toContainText("Jeu Phare");
+    await expect(view.locator('[role="tab"]')).toHaveCount(5);
+    await expect(view.locator('[aria-selected="true"]')).toHaveAttribute("data-ws-tab", "tasks");
+    await expect(page.locator("#breadcrumb-slot")).toBeHidden();
+    release();
+    await expect(view).not.toHaveAttribute("aria-busy", "true");
+    await expect(view.locator("#workspace-panel")).toContainText("Caméra Android bloquée");
+  });
+
   test("workspace : header stable, 5 onglets, deep links, back/forward", async ({ page }) => {
     const { csp, fatal } = watchErrors(page);
     await login(page, `#/projets/${P1}`);

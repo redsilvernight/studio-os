@@ -122,6 +122,36 @@ export function workspaceTabsHtml(projectId: string, tab: ProjectTab): string {
   return `<div class="workspace-nav"><nav class="ds-tabs" role="tablist" aria-label="Sections du projet" data-ws-tabs>${visible}</nav></div>`;
 }
 
+/**
+ * Changement d'onglet en attente : si `view` montre déjà ce projet, active
+ * l'onglet et met un squelette dans un panneau neuf, que l'ancienne vue ne peut
+ * plus écrire. Rend `false`, sans rien changer, pour un autre contenu.
+ */
+export function holdProjectTabs(view: HTMLElement, projectId: string, tab: ProjectTab): boolean {
+  const panel = view.querySelector<HTMLElement>("#workspace-panel");
+  const overview = view.querySelector("#ws-tab-overview")?.getAttribute("href");
+  if (panel === null || overview !== `#/projets/${projectId}`) return false;
+  view.querySelector(".workspace-more")?.removeAttribute("open");
+  for (const link of view.querySelectorAll<HTMLElement>("[data-ws-tab]")) {
+    const active = link.dataset["wsTab"] === tab;
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+    if (link.getAttribute("role") !== "tab") continue;
+    link.setAttribute("aria-selected", String(active));
+    link.tabIndex = active ? 0 : -1;
+  }
+  const waiting = view.hasAttribute("aria-busy") ? panel : (panel.cloneNode() as HTMLElement);
+  waiting.removeAttribute("aria-label");
+  waiting.removeAttribute("aria-labelledby");
+  if (PROJECT_TABS_VISIBLE.includes(tab)) waiting.setAttribute("aria-labelledby", `ws-tab-${tab}`);
+  else waiting.setAttribute("aria-label", PROJECT_TABS.find((entry) => entry.id === tab)?.label ?? tab);
+  if (waiting !== panel) {
+    waiting.innerHTML = dsSkeleton(4);
+    panel.replaceWith(waiting);
+  }
+  return true;
+}
+
 /** Flèches gauche/droite et Début/Fin entre les 5 onglets visibles. */
 export function initWorkspaceTabs(root: ParentNode): void {
   const group = root.querySelector("[data-ws-tabs]");

@@ -616,7 +616,8 @@ summary:focus-visible,
 }
 
 /* Squelettes de chargement (zones, pas de texte clignotant). */
-.ds-skeleton {
+.ds-skeleton,
+.ds-skeleton > div {
   display: grid;
   gap: var(--ds-space-3);
 }
