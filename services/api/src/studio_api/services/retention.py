@@ -10,7 +10,10 @@ Retention is a two-step contract, never a silent deletion:
   not duplicated.
 - `purge_announced` deletes only rows and objects older than the cutoff of an
   open notice whose `purge_after` elapsed, then closes the notice and writes a
-  content-free `retention_purge_log` row (row and object counts only).
+  content-free `retention_purge_log` row (row and object counts only). The
+  plan is read again at that point: a studio whose duration grew since the
+  announcement only loses what exceeds the new one, and a now unlimited kind
+  drops the notice without deleting anything.
 
 The timeline is a projection of the studio events (no separate store), so
 `timeline` shares the events target. Transfers are the only kind carrying
@@ -196,26 +199,27 @@ async def _delete_transfer_objects(
     return len(object_keys)
 
 
+async def _plan_durations(session: AsyncSession) -> tuple[str, dict[tuple[str, str], int | None]]:
+    """The default plan code and every `(plan, limit_key)` retention duration."""
+    default_plan = (
+        await session.scalar(select(PlanModel.code).where(PlanModel.is_default.is_(True))) or "free"
+    )
+    rows = await session.execute(
+        select(
+            PlanLimitModel.plan_code,
+            PlanLimitModel.limit_key,
+            PlanLimitModel.max_value,
+        ).where(PlanLimitModel.limit_key.in_(LIMIT_KEYS.values()))
+    )
+    return default_plan, {(plan_code, key): value for plan_code, key, value in rows.all()}
+
+
 async def announce_due(
     session: AsyncSession, now: datetime | None = None
 ) -> list[RetentionPurgeNoticeModel]:
     """Open one notice per `(studio, kind)` whose plan duration is exceeded."""
     announced_at = now or datetime.now(UTC)
-    default_plan = (
-        await session.scalar(select(PlanModel.code).where(PlanModel.is_default.is_(True))) or "free"
-    )
-    limits: dict[tuple[str, str], int | None] = {}
-    limit_rows = (
-        await session.execute(
-            select(
-                PlanLimitModel.plan_code,
-                PlanLimitModel.limit_key,
-                PlanLimitModel.max_value,
-            ).where(PlanLimitModel.limit_key.in_(LIMIT_KEYS.values()))
-        )
-    ).all()
-    for plan_code, limit_key, max_value in limit_rows:
-        limits[(plan_code, limit_key)] = max_value
+    default_plan, limits = await _plan_durations(session)
 
     open_rows = (
         await session.execute(
@@ -284,18 +288,27 @@ async def purge_announced(
         .scalars()
         .all()
     )
+    default_plan, limits = await _plan_durations(session)
     outcomes: list[RetentionPurgeOutcome] = []
     for notice in notices:
         kind = RetentionKind(notice.kind)
+        plan = await session.scalar(
+            select(StudioModel.plan).where(StudioModel.id == notice.studio_id)
+        )
+        days = limits.get((plan or default_plan, LIMIT_KEYS[kind]))
+        if days is None:
+            await session.delete(notice)
+            continue
+        cutoff = min(notice.cutoff, purged_at - timedelta(days=days))
         objects_deleted = 0
         if kind is RetentionKind.TRANSFERS:
             deleted_objects = await _delete_transfer_objects(
-                session, storage, notice.studio_id, notice.cutoff
+                session, storage, notice.studio_id, cutoff
             )
             if deleted_objects is None:
                 continue
             objects_deleted = deleted_objects
-        rows_deleted = await _delete_overdue(session, notice.studio_id, kind, notice.cutoff)
+        rows_deleted = await _delete_overdue(session, notice.studio_id, kind, cutoff)
         notice.purged_at = purged_at
         session.add(
             RetentionPurgeLogModel(

@@ -117,6 +117,11 @@ summary:focus-visible,
   border-color: var(--ds-danger);
   color: var(--ds-danger-ink);
 }
+.ds-btn--danger:hover:not(:disabled) {
+  background: var(--ds-danger);
+  border-color: var(--ds-danger);
+  filter: brightness(0.9);
+}
 .ds-btn--ghost {
   background: transparent;
   border-color: transparent;
@@ -611,7 +616,8 @@ summary:focus-visible,
 }
 
 /* Squelettes de chargement (zones, pas de texte clignotant). */
-.ds-skeleton {
+.ds-skeleton,
+.ds-skeleton > div {
   display: grid;
   gap: var(--ds-space-3);
 }

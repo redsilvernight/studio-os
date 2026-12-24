@@ -21,6 +21,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.format]
+# Textes publiés dans la Library : les reformater les ferait diverger de la version active.
+exclude = ["library/studio/skills/**/*.md"]
+
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's Query()/Header()/Depends() in argument defaults is the documented
 # idiom, not the mutable-default footgun B008 flags.

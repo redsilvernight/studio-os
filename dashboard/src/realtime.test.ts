@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseEventEnvelope, startRealtimeConnection } from "./realtime";
+import * as apiEvents from "./apiEvents";
 import * as sseModule from "./sse";
 import type { LiveStreamCallbacks, LiveStreamHandle } from "./sse";
 
@@ -22,6 +24,11 @@ describe("parseEventEnvelope", () => {
     expect(parseEventEnvelope({ seq: null, data: "42" })).toBeNull();
   });
 });
+
+function setHidden(hidden: boolean): void {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
 
 describe("startRealtimeConnection", () => {
   let capturedCallbacks: LiveStreamCallbacks | null = null;
@@ -46,6 +53,7 @@ describe("startRealtimeConnection", () => {
   });
 
   afterEach(() => {
+    setHidden(false);
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -65,6 +73,13 @@ describe("startRealtimeConnection", () => {
     expect(onRefetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(50);
     expect(onRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("vide le cache des lectures avant la relecture", () => {
+    const invalidate = vi.spyOn(apiEvents, "invalidateApiCache");
+    startRealtimeConnection("", "tok", "proj-1", { onRefetch: vi.fn() });
+    emit('{"event_type":"task.updated"}');
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it("drops malformed data frames without calling onRefetch or throwing", async () => {
@@ -104,5 +119,42 @@ describe("startRealtimeConnection", () => {
 
     expect(onRefetch).not.toHaveBeenCalled();
     expect(closed).toBe(true);
+  });
+
+  it("onglet masqué : aucune relecture, une seule au retour, conflits transmis aussitôt", async () => {
+    const onRefetch = vi.fn();
+    const onConflict = vi.fn();
+    startRealtimeConnection("", "tok", "proj-1", { onRefetch, onConflict });
+
+    setHidden(true);
+    emit('{"event_type":"resource.conflict","payload":{"resource_path":"a.tscn"}}');
+    await vi.advanceTimersByTimeAsync(1000);
+    emit('{"event_type":"task.updated"}');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onConflict).toHaveBeenCalledTimes(1);
+    expect(onRefetch).not.toHaveBeenCalled();
+
+    setHidden(false);
+    expect(onRefetch).toHaveBeenCalledTimes(1);
+    setHidden(true);
+    setHidden(false);
+    expect(onRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("close() onglet masqué : la relecture en attente et son écouteur disparaissent", async () => {
+    const onRefetch = vi.fn();
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    const connection = startRealtimeConnection("", "tok", "proj-1", { onRefetch });
+
+    setHidden(true);
+    emit('{"event_type":"task.created"}');
+    await vi.advanceTimersByTimeAsync(1000);
+    connection.close();
+    setHidden(false);
+
+    expect(onRefetch).not.toHaveBeenCalled();
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledWith("visibilitychange", added.mock.calls[0]?.[1]);
   });
 });

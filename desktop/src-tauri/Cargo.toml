@@ -1,6 +1,6 @@
 [package]
 name = "studio-desktop"
-version = "0.18.1"
+version = "0.19.0"
 description = "Studi'OS Desktop - Tauri 2 shell with managed daemon lifecycle"
 edition = "2021"
 rust-version = "1.77"
@@ -31,6 +31,8 @@ regex = { version = "1", default-features = false, features = ["std", "unicode-p
 getrandom = "0.3"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
+# One process per app identifier: a second launch shows the running window.
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 # Read-only: tells a persistent WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS apart from

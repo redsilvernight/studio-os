@@ -33,10 +33,10 @@ export const VIEW_LOAD_RETRY_ID = "view-load-retry";
 
 function viewLoadErrorHtml(): string {
   return (
-    dsPageHeader("Page indisponible", "Le contenu de cette page n'a pas pu être téléchargé.") +
+    dsPageHeader("Page indisponible", "Le contenu de cette page n'a pas pu être affiché.") +
     dsStateHtml("error", {
       title: "Chargement impossible",
-      message: "Vérifiez votre connexion puis rechargez la page. Votre session devra peut-être être rouverte.",
+      message: "Rechargez la page. Si l'erreur persiste, vérifiez votre connexion. Votre session devra peut-être être rouverte.",
       action: { label: "Recharger la page", id: VIEW_LOAD_RETRY_ID },
     })
   );
