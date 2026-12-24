@@ -1,3 +1,29 @@
+# Studio OS v0.19.0 — 24/12/2026
+
+## Nouveautés
+
+- Dashboard : squelette de la page dès le clic de navigation ; entre deux onglets d'un projet, l'en-tête reste et seul le panneau attend.
+- Desktop : une seule instance par canal ; relancer l'application réaffiche la fenêtre existante.
+- Paquet Core de la Library : `game-tester`, `asset-2d` et `asset-3d` remplacent `godot-tester` et `pixel-art-direction` ; `graphiste` mis à jour.
+- `docker/install-maintenance-cron.sh` : planifie `studios downgrade-overdue` chaque jour et, avec `--with-retention`, la purge de conservation (suppression irréversible).
+
+## Améliorations
+
+- Lectures API du dashboard : requêtes identiques fusionnées, réponses gardées 2 s et oubliées après une écriture, 6 lectures simultanées au plus (une lecture sans réponse rend sa place après 5 s).
+- Événements : un seul `GET /events` par cycle côté daemon et un seul flux côté dashboard, quel que soit le nombre de projets ; relectures suspendues quand la page est masquée.
+- Préflights CORS gardés 2 h par le navigateur (`Access-Control-Max-Age: 7200`).
+
+## Corrections
+
+- `studio-admin user set-operator` n'est plus intercepté par la branche `user`.
+- `retention-run` relit le plan du studio avant de purger : un réabonnement pendant le préavis est pris en compte.
+- Bouton d'action dangereuse lisible au survol.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Aucune migration, aucun changement de contrat ni de config.
+- Le déploiement n'active pas la maintenance planifiée : lancer `docker/install-maintenance-cron.sh <log_dir>` sur le VPS pour l'installer.
+
 # Studio OS v0.18.0 — 23/12/2026
 
 ## Nouveautés
