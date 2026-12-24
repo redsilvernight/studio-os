@@ -471,7 +471,9 @@ d'une ressource Project est ouverte a tout membre en role d'ecriture
 (`developer`/`agent`), pas seulement a son createur (P70b) ; User reste
 reservee a son proprietaire (`owner_user_id`) ou `admin` ; `GET /library` et
 `GET /library-locks` filtrent silencieusement les lignes invisibles au lieu
-de 403.
+de 403. Le droit admin sur User est administratif : une ligne User ne
+s'applique qu'a son proprietaire (resolution, projection, liste de decouverte MCP), et
+`GET /library` avec `X-Studio-Client: daemon` ne rend que les siennes.
 
 Exception a l'ownership ci-dessus (DEC-0041) : sur `PATCH /ai-work/{id}`, un
 `status` cible `approved`/`changes_requested` exige `admin` strictement —

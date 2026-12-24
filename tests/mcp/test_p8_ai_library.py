@@ -16,6 +16,7 @@ from studio_api.routers import resolutions as resolutions_router
 from studio_api.routers import runtime_bindings as bindings_router
 from studio_api.routers import runtimes as runtimes_router
 from studio_api.services import library as library_service
+from studio_api.services import provisioning as provisioning_service
 from studio_api.services import runtime_bindings as bindings_service
 from studio_api.services.authz import Principal, load_principal
 from studio_contracts.library import (
@@ -426,6 +427,26 @@ async def test_p8_discover_list_and_read(
 # ---------------------------------------------------------------------------
 # Publish (§17) + Principal-before-idempotence (§9, §35)
 # ---------------------------------------------------------------------------
+
+
+async def test_p8_discover_never_offers_an_admin_another_users_definitions(
+    db_session: AsyncSession, machine: tuple[MachineModel, str]
+) -> None:
+    admin = await provisioning_service.create_user(
+        db_session, "Admin", f"{uuid.uuid4()}@example.test", "admin"
+    )
+    admin_machine, token = await provisioning_service.create_machine(db_session, admin.id, "admin")
+    foreign, own = _key("p8-foreign"), _key("p8-own")
+    for owner, key in ((machine[0], foreign), (admin_machine, own)):
+        principal = await load_principal(db_session, owner)
+        await _create(db_session, principal, RULE, key, _rule_content(), scope=LibraryScope.USER)
+
+    listed = as_dict(
+        await p8.studio_discover_definitions(
+            FakeContext({"authorization": f"Bearer {token}"}), kind="rule", scope="user"
+        )
+    )
+    assert [d["stable_key"] for d in listed["definitions"]] == [own]
 
 
 async def test_p8_publish_lifecycle(

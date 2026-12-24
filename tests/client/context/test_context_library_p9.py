@@ -37,6 +37,8 @@ from studio_client.knowledge import ScopePolicy, VaultMemoryProvider
 from studio_client.outbox.store import connect
 from studio_client.tokens import MemoryTokenStore
 
+_OWNER = uuid4()
+
 
 @dataclass
 class FakeLibraryResource:
@@ -47,6 +49,7 @@ class FakeLibraryResource:
     status: str = "active"
     active_version: int = 1
     project_id: UUID | None = None
+    owner_user_id: UUID = _OWNER
 
 
 @dataclass
@@ -104,6 +107,9 @@ class FakeLibraryApi:
         self._locks = locks or []
         self._fail_with = fail_with
         self.calls = calls if calls is not None else []
+
+    async def get_own_machine(self) -> Any:
+        return SimpleNamespace(owner_user_id=_OWNER)
 
     async def list_library_resources(self, **kwargs: Any) -> list[FakeLibraryResource]:
         self.calls.append("list_library_resources")

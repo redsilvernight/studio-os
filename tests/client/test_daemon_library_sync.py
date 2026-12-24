@@ -229,6 +229,9 @@ def test_two_syncs_write_nothing_the_second_time(tmp_path: Path, monkeypatch) ->
     assert [row["kind"] for row in manifest["items"]] == ["agent", "rule"]
 
 
+_OWNER = uuid4()
+
+
 @dataclass
 class _Resource:
     id: UUID
@@ -238,6 +241,7 @@ class _Resource:
     status: str = "active"
     active_version: int = 1
     project_id: UUID | None = None
+    owner_user_id: UUID = _OWNER
 
 
 @dataclass
@@ -254,6 +258,9 @@ class _ReadOnlyApi:
         self.resources = resources
         self.versions = versions
         self.calls: list[str] = []
+
+    async def get_own_machine(self) -> Any:
+        return SimpleNamespace(owner_user_id=_OWNER)
 
     async def list_library_resources(
         self, *, kind: str | None = None, limit: int = 100

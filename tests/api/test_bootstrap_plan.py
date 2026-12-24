@@ -236,3 +236,31 @@ async def test_discovery_over_limit_is_refused(
     assert exc.value.status_code == 422
     assert isinstance(exc.value.detail, dict)
     assert exc.value.detail["reason"] == "too_many_agents"
+
+
+async def test_admin_plan_ignores_another_users_agent(
+    db_session: AsyncSession,
+    admin_machine: tuple[MachineModel, str],
+    machine: tuple[MachineModel, str],
+    project: ProjectModel,
+) -> None:
+    admin = await _principal(db_session, admin_machine)
+    owner = await _principal(db_session, machine)
+    await _world(db_session, admin)
+    private, _ = await library_service.create_resource(
+        db_session,
+        owner,
+        LibraryResourceCreate(
+            kind=AGENT,
+            stable_key="plan-private",
+            scope=LibraryScope.USER,
+            title="Private agent",
+            content=_agent_content(),
+        ),
+    )
+    await library_service.activate_resource_version(db_session, owner, private, 1, private.version)
+
+    plan = await plan_service.build_bootstrap_plan(
+        db_session, admin, BootstrapPlanRequest(project_id=project.id)
+    )
+    assert "plan-private" not in {a.stable_key for a in plan.artifacts}
