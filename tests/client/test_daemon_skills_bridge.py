@@ -895,6 +895,46 @@ def test_publish_choice_includes_modified_auxiliary_files(
     assert controller.skills_check().in_sync
 
 
+def _publish_draft(home: Path, projection) -> skills_bridge.OverrideDraft:
+    resolution = SkillResolution(
+        stable_key="studio-git-flow", choice="publish", preview_hash="0" * 64
+    )
+    (draft,) = skills_bridge.override_drafts(
+        plan_skill_sync(home, [projection]),
+        skills_bridge.plan_definition_sync(home, []),
+        [resolution],
+    )
+    return draft
+
+
+def test_publish_is_refused_when_the_main_file_was_emptied(tmp_path: Path) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    for harness in (".agents", ".claude"):
+        main = home / harness / "skills" / "studio-git-flow" / "SKILL.md"
+        main.write_text("", encoding="utf-8")
+    with pytest.raises(LocalFeatureError) as exc:
+        _publish_draft(home, _multi())
+    assert exc.value.error.code.value == "invalid_request"
+
+
+def test_publish_keeps_the_first_of_diverging_auxiliary_copies(tmp_path: Path) -> None:
+    home, _ = _aux_conflict_home(tmp_path)
+    agents = home / ".agents" / "skills" / "studio-git-flow" / "refs" / "a.md"
+    agents.write_text("agents copy\n", encoding="utf-8")
+    assert dict(_publish_draft(home, _multi()).projection.files)["refs/a.md"] == "agents copy\n"
+
+
+def test_publish_uses_the_effective_files_not_the_common_ones(tmp_path: Path) -> None:
+    home, _ = _aux_conflict_home(tmp_path)
+    base = {
+        "content_schema": "studio.library.skill/v1",
+        "text": "common body",
+        "files": [{"path": "refs/common.md", "text": "C\n", "sha256": "0" * 64}],
+    }
+    content = skills_bridge._override_content(_publish_draft(home, _multi()), base)
+    assert [file["path"] for file in content["files"]] == ["refs/a.md", "refs/b.md"]
+
+
 def test_configure_disables_and_persists_the_setting(tmp_path: Path, monkeypatch) -> None:
     home = tmp_path / "home"
     home.mkdir()

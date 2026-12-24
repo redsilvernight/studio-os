@@ -884,7 +884,9 @@ def _locally_modified_text(
 
 
 def _with_local_files(entry: SkillPlanEntry) -> LibraryContextItem:
-    """The projection with the user's own copy of each modified auxiliary file."""
+    """The projection with the user's own copy of each modified auxiliary file.
+
+    When harness copies diverge, the first one wins, as for the main file."""
     local: dict[str, str] = {}
     for target in entry.aux:
         if (
@@ -937,7 +939,10 @@ def override_drafts(
         if identity in wanted:
             projection = _with_local_files(skill_entry)
             local_text = _locally_modified_text(skill_entry.all_targets)
-            if local_text is None and projection.files != skill_entry.projection.files:
+            main_modified = any(
+                target.state == "locally_modified" for target in skill_entry.all_targets
+            )
+            if not main_modified and projection.files != skill_entry.projection.files:
                 local_text = skill_entry.rendered
             drafts[identity] = _override_draft("skill", projection, local_text)
     for definition_entry in definitions.entries:
