@@ -795,7 +795,10 @@ def _preview_hash(entry: SkillPlanEntry) -> str:
         "stable_key": entry.projection.stable_key,
         "version": entry.projection.version,
         "desired_sha256": entry.sha256,
-        "targets": [(target.harness, target.current_sha256) for target in entry.all_targets],
+        "desired_files": entry.aux_hashes,
+        "targets": [
+            (target.harness, target.rel, target.current_sha256) for target in entry.all_files
+        ],
     }
     return sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -830,7 +833,7 @@ _PROVENANCE_PREFIX = "<!-- studio-os-library:"
 
 @dataclass(frozen=True)
 class OverrideDraft:
-    """One locally modified file to publish as the caller's personal version.
+    """One locally modified item to publish as the caller's personal version.
 
     Carries the local content only: the common base is resolved over HTTP at
     publication time, by the server that owns the precedence rules."""
@@ -873,11 +876,27 @@ def split_local_override(text: str) -> tuple[str | None, str]:
 def _locally_modified_text(
     targets: Sequence[SkillTargetPlan | DefinitionTargetPlan],
 ) -> str | None:
-    """The user's own copy that the publication must capture (main file only)."""
+    """The user's own copy of the main file that the publication must capture."""
     for target in targets:
         if target.state == "locally_modified" and target.current_text:
             return target.current_text
     return None
+
+
+def _with_local_files(entry: SkillPlanEntry) -> LibraryContextItem:
+    """The projection with the user's own copy of each modified auxiliary file."""
+    local: dict[str, str] = {}
+    for target in entry.aux:
+        if (
+            target.state == "locally_modified"
+            and target.rel is not None
+            and target.current_text is not None
+        ):
+            local.setdefault(target.rel, target.current_text)
+    return replace(
+        entry.projection,
+        files=tuple((path, local.get(path, text)) for path, text in entry.projection.files),
+    )
 
 
 def _override_draft(
@@ -916,11 +935,11 @@ def override_drafts(
     for skill_entry in plan.entries:
         identity = ("skill", skill_entry.projection.stable_key)
         if identity in wanted:
-            drafts[identity] = _override_draft(
-                "skill",
-                skill_entry.projection,
-                _locally_modified_text(skill_entry.all_targets),
-            )
+            projection = _with_local_files(skill_entry)
+            local_text = _locally_modified_text(skill_entry.all_targets)
+            if local_text is None and projection.files != skill_entry.projection.files:
+                local_text = skill_entry.rendered
+            drafts[identity] = _override_draft("skill", projection, local_text)
     for definition_entry in definitions.entries:
         kind = _manifest_kind(definition_entry.projection.library_kind)
         identity = (kind, definition_entry.projection.stable_key)
@@ -954,23 +973,20 @@ def _override_content(draft: OverrideDraft, base: dict[str, Any] | None) -> dict
     """The common version as a template, with the user's local prose in it.
 
     Keeping the common `content_schema` preserves every other field the
-    schema allows (`applies_to`, skill files, agent instructions) while the
-    free prose becomes the caller's own."""
+    schema allows (`applies_to`, agent instructions) while the free prose and
+    the skill files become the caller's own."""
     content: dict[str, Any] = (
         dict(base) if base else {"content_schema": draft.projection.content_schema}
     )
     if draft.kind == "skill":
-        content.setdefault(
-            "files",
-            [
-                {
-                    "path": path,
-                    "text": text,
-                    "sha256": sha256(text.encode("utf-8")).hexdigest(),
-                }
-                for path, text in draft.projection.files
-            ],
-        )
+        content["files"] = [
+            {
+                "path": path,
+                "text": text,
+                "sha256": sha256(text.encode("utf-8")).hexdigest(),
+            }
+            for path, text in draft.projection.files
+        ]
         if content["content_schema"].endswith("/v2") or "disable_model_invocation" in content:
             content.setdefault(
                 "disable_model_invocation", draft.projection.disable_model_invocation
@@ -1130,7 +1146,13 @@ def _sync_paths(
         snapshot[plan.manifest_path] = (
             plan.manifest_path.read_bytes() if plan.manifest_path.is_file() else None
         )
-        targets = [target for entry in plan.entries for target in entry.all_targets]
+        targets = [
+            target
+            for entry in plan.entries
+            for target in (
+                entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets
+            )
+        ]
         targets.extend(plan.retired)
         for target in targets:
             snapshot[target.path] = target.path.read_bytes() if target.path.is_file() else None
@@ -1174,12 +1196,7 @@ def preview_skills(
         SkillPreviewEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=[
-                SkillTargetState(
-                    harness=_HARNESS[target.harness], state=SkillSyncState(target.state)
-                )
-                for target in entry.targets
-            ],
+            targets=_target_states(entry),
             diff=diff_skill_plan(replace(plan, entries=(entry,), retired=())),
             preview_hash=_preview_hash(entry),
         )

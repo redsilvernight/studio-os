@@ -26,6 +26,7 @@ from studio_contracts.library import (
     LibraryVersion,
     LibraryVersionBatchItem,
     LibraryVersionBatchResult,
+    SkillContent,
 )
 from studio_contracts.local.bridge import BridgeRequest
 from studio_contracts.local.handshake import HandshakeRequest
@@ -786,6 +787,112 @@ def test_publish_choice_requires_a_locally_modified_file(
             )
         )
     assert exc.value.error.code.value == "invalid_request"
+
+
+def _aux_conflict_home(tmp_path: Path) -> tuple[Path, Path]:
+    home = tmp_path / "home"
+    apply_skill_sync(plan_skill_sync(home, [_multi()]))
+    aux = home / ".claude" / "skills" / "studio-git-flow" / "refs" / "a.md"
+    aux.write_text("local\n", encoding="utf-8")
+    return home, aux
+
+
+def _resolve(controller: DaemonController, choice: str, token: str | None):
+    return controller.skills_apply(
+        SkillsApplyRequest(
+            confirm=True,
+            resolutions=[
+                SkillResolution(stable_key="studio-git-flow", choice=choice, preview_hash=token)
+            ],
+        )
+    )
+
+
+def test_auxiliary_only_conflict_is_listed_and_resolvable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    _patch_fetch(monkeypatch, [_multi()])
+    controller = _controller(tmp_path / "data", home)
+
+    preview = controller.skills_preview()
+    assert _claude_state(preview) == "locally_modified"
+    assert "refs/a.md" in preview.skills[0].diff
+
+    result = _resolve(controller, "library", preview.skills[0].preview_hash)
+    assert result.conflicts == [] and len(result.backups) == 1
+    assert Path(result.backups[0]).read_text(encoding="utf-8") == "local\n"
+    assert aux.read_text(encoding="utf-8") == "A\n"
+    assert _claude_state(controller.skills_preview()) == "current"
+
+
+def test_auxiliary_edit_after_preview_invalidates_the_choice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    _patch_fetch(monkeypatch, [_multi()])
+    controller = _controller(tmp_path / "data", home)
+    token = controller.skills_preview().skills[0].preview_hash
+    aux.write_text("edited after preview\n", encoding="utf-8")
+    with pytest.raises(LocalFeatureError) as exc:
+        _resolve(controller, "library", token)
+    assert exc.value.error.code.value == "invalid_request"
+    assert aux.read_text(encoding="utf-8") == "edited after preview\n"
+
+
+def test_failed_apply_restores_auxiliary_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    _patch_fetch(monkeypatch, [_multi()])
+    controller = _controller(tmp_path / "data", home)
+    token = controller.skills_preview().skills[0].preview_hash
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(skills_bridge, "apply_definition_sync", fail)
+    with pytest.raises(LocalFeatureError):
+        _resolve(controller, "library", token)
+    assert aux.read_text(encoding="utf-8") == "local\n"
+
+
+@pytest.mark.parametrize("main_edited", [False, True])
+def test_publish_choice_includes_modified_auxiliary_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_edited: bool
+) -> None:
+    home, aux = _aux_conflict_home(tmp_path)
+    if main_edited:
+        main = aux.parents[1] / "SKILL.md"
+        main.write_text(main.read_text(encoding="utf-8") + "\nlocal edit\n", encoding="utf-8")
+    _patch_fetch(monkeypatch, [_multi()])
+    controller = _controller(tmp_path / "data", home)
+    published: list[dict] = []
+
+    async def fake_publish(config, token_store, drafts):
+        base = {
+            "content_schema": "studio.library.skill/v1",
+            "text": "common body",
+            "files": [{"path": "refs/a.md", "text": "A\n", "sha256": "0" * 64}],
+        }
+        content = skills_bridge._override_content(drafts[0], base)
+        published.append(SkillContent.model_validate(content).model_dump())
+        files = tuple((file["path"], file["text"]) for file in content["files"])
+        _patch_fetch(monkeypatch, [replace(_user_projection(content["text"]), files=files)])
+        return ()
+
+    monkeypatch.setattr(skills_bridge, "_publish_overrides", fake_publish)
+    result = _resolve(controller, "publish", controller.skills_preview().skills[0].preview_hash)
+
+    assert result.conflicts == []
+    assert [(f["path"], f["text"]) for f in published[0]["files"]] == [
+        ("refs/a.md", "local\n"),
+        ("refs/b.md", "B\n"),
+    ]
+    assert published[0]["text"].startswith("# Git flow\n\nSECRET-BODY-MARKER")
+    assert ("local edit" in published[0]["text"]) is main_edited
+    assert aux.read_text(encoding="utf-8") == "local\n"
+    assert controller.skills_check().in_sync
 
 
 def test_configure_disables_and_persists_the_setting(tmp_path: Path, monkeypatch) -> None:
