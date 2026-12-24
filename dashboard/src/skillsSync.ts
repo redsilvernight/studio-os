@@ -131,8 +131,8 @@ function skillRowHtml(skill: PreviewEntry): string {
     (local && !unreadable.length ? `<option value="publish"${selected === "publish" ? " selected" : ""}>Garder la mienne, rien que pour moi</option>` : "") +
     `</select>` +
     (unreadable.length
-      ? `<p class="ds-error" id="${esc(noteId)}">Impossible de lire ${unreadable.map((path) => `<code>~/${esc(path)}</code>`).join(", ")} : ce n'est pas un texte UTF-8. ` +
-        `Réenregistrez en UTF-8 puis cliquez sur « Vérifier de nouveau », ou prenez la version du studio (l'original est d'abord sauvegardé).</p>`
+      ? `<p class="ds-error" id="${esc(noteId)}">Impossible de lire ${unreadable.map((path) => `<code>~/${esc(path)}</code>`).join(", ")} : ce fichier n'est pas enregistré au format UTF-8. ` +
+        `Dans votre éditeur, enregistrez-le au format UTF-8 puis cliquez sur « Vérifier de nouveau », ou prenez la version du studio (l'original est d'abord sauvegardé).</p>`
       : "") +
     dsTechDetails(pathRows(skill, "Fichier différent")) +
     `<details class="skills-sync-comparison"><summary>Comparer les versions de ${esc(key)}</summary>` +
@@ -185,13 +185,15 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
   const published = pending.filter((skill) => choices.get(entryId(skill)) === "publish");
   const compatible = pending.every((skill) => Boolean(skill.preview_hash));
   const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : SYNC_STATE_MESSAGES[status.state];
+  const unreadable = !confirming && pending.some((skill) => unreadablePaths(skill).length > 0);
+  const recheck = `<button class="ds-btn${unreadable ? "" : " ds-btn--ghost"}" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Vérifier de nouveau</button>`;
   const subtitle = pending.length ? `${pending.length} élément${sfx(pending.length)} à vérifier avant la mise à jour` : message;
   const confirmation = confirming
     ? `<section class="skills-sync-confirmation" aria-labelledby="skills-sync-confirm-title"><h3 id="skills-sync-confirm-title">Vérifier les choix</h3>` +
       (replaced.length || published.length ? "" : `<p>Vos versions seront conservées pour cette synchronisation.</p>`) +
       confirmationGroupHtml("replaced", "Remplacés par la version du studio", "Votre version actuelle est d'abord sauvegardée.", replaced) +
       confirmationGroupHtml("kept", "Gardés pour moi", "Votre version devient une version personnalisée, utilisée seulement par vos propres appareils. Les administrateurs du studio peuvent encore la consulter.", published) +
-      `<p class="skills-sync-help">Les éléments sans choix restent en attente.</p>` +
+      (pending.length > count ? `<p class="skills-sync-help">Les éléments sans choix restent en attente.</p>` : "") +
       dsTechDetails([{ label: "Sauvegardes", value: "~/.studio-os/backups", mono: true }]) + `</section>` : "";
   return `<div class="skills-sync-content"><p class="skills-sync-subtitle">${esc(subtitle)}</p>` +
     (pending.some((skill) => skill.targets.some((target) => target.state === "locally_modified")) || status?.state === "conflicts"
@@ -209,9 +211,10 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
     (status?.added?.length ? `<h3>Ajoutés</h3>${nameList(status.added)}` : "") +
     (status?.updated?.length ? `<h3>Mis à jour</h3>${nameList(status.updated)}` : "") +
     (status ? `<button class="ds-btn ds-btn--ghost" type="button" data-skills-action="toggle"${busy ? " disabled" : ""}>${status.auto_sync_enabled ? "Désactiver" : "Activer"} la synchronisation automatique</button>` : "") +
-    `<button class="ds-btn ds-btn--ghost" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Vérifier de nouveau</button></details></div>` +
+    (unreadable ? "" : recheck) + `</details></div>` +
     `<footer class="skills-sync-footer"><span class="skills-sync-progress" aria-live="polite">${count ? `${count} choix prêt${sfx(count)} · ${pending.length - count} en attente` : "Les éléments sans choix restent en attente."}</span>` +
     `<div class="skills-sync-actions">` +
+    (unreadable ? recheck : "") +
     (confirming ? `<button class="ds-btn" type="button" data-skills-action="back"${busy ? " disabled" : ""}>Revenir aux choix</button>` : `<button class="ds-btn" type="button" data-ds-close>${pending.length ? "Plus tard" : "Fermer"}</button>`) +
     (pending.length && compatible ? `<button class="ds-btn ds-btn--${confirming && replaced.length ? "danger" : "primary"}" type="button" data-skills-action="${confirming ? "confirm" : "apply"}"${busy || count === 0 || previewLoading ? " disabled" : ""}>${busy ? "Application…" : confirming ? replaced.length ? "Confirmer le remplacement" : "Confirmer les choix" : `Appliquer ${count || "les"} choix`}</button>` : "") +
     (!pending.length && previewIssue ? `<button class="ds-btn ds-btn--primary" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Réessayer</button>` : "") +
@@ -400,7 +403,7 @@ function bindActions(platform: Platform): void {
           const kept = selection.filter((item) => item.choice === "local").length;
           const shared = selection.filter((item) => item.choice === "publish").length;
           const notes = [
-            shared ? `${shared} version${sfx(shared)} publiée${sfx(shared)} dans votre Library personnelle.` : "",
+            shared ? `${shared} version${sfx(shared)} gardée${sfx(shared)} rien que pour vous.` : "",
             kept ? "Les versions locales conservées restent personnalisées et seront signalées aux prochaines vérifications." : "Les autres éléments restent en attente.",
           ].filter(Boolean);
           operationNote = `Choix appliqués. ${notes.join(" ")}`;

@@ -458,6 +458,9 @@ describe("messages de la fenêtre de synchronisation", () => {
     expect(note.textContent).toContain(`~/${file}`);
     expect(note.textContent).toContain("UTF-8");
     expect(row().querySelector("select")!.getAttribute("aria-describedby")).toBe(note.id);
+    const recheck = document.querySelectorAll('[data-skills-action="refresh"]');
+    expect(recheck).toHaveLength(1);
+    expect(recheck[0]!.closest("details")).toBeNull();
     const values = (key: string): string[] => [...row(key).querySelectorAll("option")].map((option) => option.value);
     expect(values("delegate")).toEqual(["", "local", "library"]);
     expect(values("graphify")).toContain("publish");
