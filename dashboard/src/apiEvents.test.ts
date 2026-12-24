@@ -402,6 +402,23 @@ describe("lectures partagées", () => {
     await Promise.all(last);
   });
 
+  it("l'abandon du premier appelant pendant l'attente d'un 429 ne fait pas échouer les autres", async () => {
+    await import("./rateLimitRetry");
+    let sent = 0;
+    stubFetch(async () =>
+      sent++ === 0 ? new Response("", { status: 429, headers: { "Retry-After": "1" } }) : new Response("ok"),
+    );
+    const controller = new AbortController();
+    const first = observedFetch(new Request(url("tasks/429"), { signal: controller.signal }));
+    const second = observedFetch(new Request(url("tasks/429")));
+    const refused = expect(first).rejects.toThrow("annulé");
+    await settle();
+    controller.abort(new Error("annulé"));
+    await refused;
+    expect(await (await second).text()).toBe("ok");
+    expect(sent).toBe(2);
+  });
+
   it("six 429 en attente n'interbloquent pas la file", async () => {
     await import("./rateLimitRetry");
     vi.useFakeTimers();
