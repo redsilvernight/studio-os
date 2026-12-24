@@ -50,6 +50,19 @@ export function parseEventEnvelope(message: SseMessage): EventEnvelope | null {
   }
 }
 
+/** Exécute `run` tout de suite si l'onglet est visible, sinon une fois, à son
+ * retour. Rend l'annulation (retire l'écouteur en attente). */
+export function whenVisible(run: () => void): () => void {
+  const onChange = (): void => {
+    if (document.hidden) return;
+    document.removeEventListener("visibilitychange", onChange);
+    run();
+  };
+  document.addEventListener("visibilitychange", onChange);
+  onChange();
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
 export interface RealtimeConnection {
   close: () => void;
 }
@@ -63,12 +76,15 @@ export function startRealtimeConnection(
 ): RealtimeConnection {
   const debounceMs = options.debounceMs ?? 300;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let cancelHeldRefetch = (): void => {};
 
   const scheduleRefetch = (): void => {
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      callbacks.onRefetch();
+      // Onglet masqué : une seule relecture gardée, jouée au retour.
+      cancelHeldRefetch();
+      cancelHeldRefetch = whenVisible(callbacks.onRefetch);
     }, debounceMs);
   };
 
@@ -93,6 +109,7 @@ export function startRealtimeConnection(
         clearTimeout(debounceTimer);
         debounceTimer = null;
       }
+      cancelHeldRefetch();
       handle.close();
     },
   };

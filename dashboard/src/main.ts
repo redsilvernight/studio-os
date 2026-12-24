@@ -48,7 +48,7 @@ import {
 } from "./studioStore";
 import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
-import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
+import { LIVE_CHANGE_EVENT, startRealtimeConnection, whenVisible, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
 import { API_WRITE_EVENT, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
@@ -335,7 +335,7 @@ async function render(): Promise<void> {
   void syncSuspendedBanner(baseUrl, authed, route.name === "studioSuspended");
 }
 
-let conflictBannerTimer: ReturnType<typeof setTimeout> | null = null;
+let cancelConflictBannerHide = (): void => {};
 
 function showConflictBanner(event: EventEnvelope): void {
   const banner = document.getElementById("conflict-banner");
@@ -343,11 +343,18 @@ function showConflictBanner(event: EventEnvelope): void {
   const resourcePath = typeof event.payload?.["resource_path"] === "string" ? event.payload["resource_path"] : "ressource inconnue";
   banner.textContent = `Conflit de ressource : ${resourcePath}`;
   banner.hidden = false;
-  if (conflictBannerTimer !== null) clearTimeout(conflictBannerTimer);
-  conflictBannerTimer = setTimeout(() => {
-    banner.hidden = true;
-    conflictBannerTimer = null;
-  }, 8000);
+  cancelConflictBannerHide();
+  // Les 8 s ne courent que sous les yeux : onglet masqué, la bannière attend.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancelWait = whenVisible(() => {
+    timer = setTimeout(() => {
+      banner.hidden = true;
+    }, 8000);
+  });
+  cancelConflictBannerHide = () => {
+    cancelWait();
+    clearTimeout(timer);
+  };
 }
 
 /** 403 on the live stream: no access to the selected project. Stays visible
@@ -355,10 +362,7 @@ function showConflictBanner(event: EventEnvelope): void {
 function showStreamDeniedBanner(): void {
   const banner = document.getElementById("conflict-banner");
   if (banner === null) return;
-  if (conflictBannerTimer !== null) {
-    clearTimeout(conflictBannerTimer);
-    conflictBannerTimer = null;
-  }
+  cancelConflictBannerHide();
   banner.innerHTML =
     `<span>Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.</span>` +
     `<button type="button" class="ds-btn ds-btn--sm" data-stream-retry>Réessayer</button>`;
