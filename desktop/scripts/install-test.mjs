@@ -58,6 +58,14 @@ function processCount(image) {
   return out.split("\n").filter((l) => l.toLowerCase().includes(image.toLowerCase())).length;
 }
 
+// Any channel: installers and closeDesktop() stop processes by name, and release N
+// of Dev may still carry the Prod name.
+function refuseIfRunning() {
+  const images = ["studio-daemon.exe", ...Object.values(CHANNELS).map((c) => `${c.binaryName}.exe`)];
+  const running = images.filter((image) => processCount(image) > 0);
+  if (running.length > 0) throw new Error(`${running.join(", ")} already running; stop it first`);
+}
+
 // Names, pids and main window handle of what survived a close (CI-only failures).
 function processDetails() {
   const script = "Get-Process studio-desktop*,studio-daemon -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.ProcessName) pid=$($_.Id) window=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding)\" }";
@@ -175,9 +183,7 @@ function pidsOf(image) {
 async function main() {
   if (!existsSync(installerPath)) throw new Error(`missing ${installerPath} - run: npm run package`);
   if (installedKey()) throw new Error(`${PRODUCT} is already installed for this user; uninstall it first (this test never touches a real install)`);
-  if (processCount("studio-daemon.exe") > 0 || processCount(desktopImage()) > 0) {
-    throw new Error(`a studio-daemon.exe / ${desktopImage()} process is already running; stop it first`);
-  }
+  refuseIfRunning();
 
   const root = mkdtempSync(join(tmpdir(), "studio-install-test-"));
   const instDir = join(root, "Programs", PRODUCT);
@@ -471,9 +477,7 @@ async function closeDesktop() {
 async function upgradeMain(oldInstaller, expected) {
   if (!existsSync(oldInstaller)) throw new Error(`missing ${oldInstaller} (the published release N)`);
   if (installedKey()) throw new Error(`${PRODUCT} is already installed for this user; uninstall it first (this test never touches a real install)`);
-  if (processCount("studio-daemon.exe") > 0 || processCount(desktopImage()) > 0) {
-    throw new Error(`a studio-daemon.exe / ${desktopImage()} process is already running; stop it first`);
-  }
+  refuseIfRunning();
   const root = mkdtempSync(join(tmpdir(), "studio-update-test-"));
   const instDir = join(root, "Programs", PRODUCT);
   const appData = join(root, "appdata");

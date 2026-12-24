@@ -310,6 +310,9 @@ validation de l'instance locale sont écrits sous
 L'exécutable de Dev a son propre nom (`studio-desktop-dev.exe`) : l'installateur
 ferme toute application du même nom, quel que soit son dossier. Une version de Dev
 antérieure à ce nom reste fermée par l'installateur de Prod.
+À l'inverse, une installation manuelle par-dessus cette ancienne version propose
+de la désinstaller d'abord : son désinstalleur ferme encore Prod, après
+confirmation. Choisir de ne pas désinstaller l'évite.
 
 Depuis B3, le workflow génère `SHA256SUMS.txt` (GNU `sha256sum -c`) et
 `provenance.json` (`studio.release-provenance/v1` : commit, tag, dirty,
