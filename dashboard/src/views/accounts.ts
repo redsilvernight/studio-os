@@ -326,9 +326,6 @@ export async function renderAccounts(
   // Fiche E4 « Chargement » : le squelette occupe la page avant l'identité et
   // les listes — jamais un écran vide le temps des appels réseau.
   root.innerHTML = pageHtml(accountsLoadingHtml());
-  // Le routeur rend dans un <main> détaché échangé après coup : peindre aussi la page visible.
-  const live = document.getElementById("view");
-  if (live !== null && live !== root) live.innerHTML = root.innerHTML;
   const identity = await fetchIdentity(ctx.client);
   if (identity === null) {
     root.innerHTML =

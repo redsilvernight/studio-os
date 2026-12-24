@@ -169,6 +169,11 @@ describe("missionRunHtml", () => {
   });
 });
 
+function setHidden(hidden: boolean): void {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 describe("renderMissionInto", () => {
   it("compteurs issus de `counts` (toute la fenêtre), pas de la page", async () => {
     const root = mount();
@@ -237,6 +242,49 @@ describe("renderMissionInto", () => {
     other.remove();
     await vi.advanceTimersByTimeAsync(5000);
     expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("onglet masqué : poll en pause sans consommer d'essai, reprise au retour", async () => {
+    vi.useFakeTimers();
+    const root = mount();
+    const { client, get } = fakeClient(() => ({ status: 200, data: mission([run()]) }));
+    await renderMissionInto(root, { client, projectId: "p1", authed: true, live: () => "lost", pollMs: 1000, maxPolls: 3 });
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(root.textContent).toContain("(1/3)");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(get).toHaveBeenCalledTimes(4);
+  });
+
+  it("onglet masqué puis vue détachée : aucune lecture au retour", async () => {
+    vi.useFakeTimers();
+    const root = mount();
+    const { client, get } = fakeClient(() => ({ status: 200, data: mission([]) }));
+    await renderMissionInto(root, { client, projectId: "p1", authed: true, live: () => "lost", pollMs: 1000 });
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    root.remove();
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("direct rétabli onglet masqué : une seule relecture, au retour", async () => {
+    let state: LiveState = "lost";
+    const root = mount();
+    const { client, get } = fakeClient(() => ({ status: 200, data: mission([]) }));
+    await renderMissionInto(root, { client, projectId: "p1", authed: true, live: () => state, pollMs: 60_000 });
+    setHidden(true);
+    for (state of ["live", "lost", "live"] as LiveState[]) window.dispatchEvent(new CustomEvent(LIVE_CHANGE_EVENT));
+    expect(get).toHaveBeenCalledTimes(1);
+    setHidden(false);
+    await vi.waitFor(() => expect(root.querySelector('[data-mission-live="lost"]')).toBeNull());
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it("rendu dans un nœud détaché (staging du shell) : les runs s'affichent quand même", async () => {

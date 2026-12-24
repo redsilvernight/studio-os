@@ -6,8 +6,9 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Décision | Nombre |
 |---|---:|
-| CORE_PUBLIC | 38 |
-| EXCLUDED_DUPLICATE | 6 |
+| CORE_PUBLIC | 39 |
+| EXCLUDED_DUPLICATE | 5 |
+| EXCLUDED_OBSOLETE | 3 |
 | NOT_PUBLISHABLE | 4 |
 | NOT_READY | 10 |
 | PERSONAL_PRIVATE | 16 |
@@ -15,7 +16,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Package | Entrées prêtes |
 |---|---:|
-| core | 38 |
+| core | 39 |
 | project | 2 |
 | personal | 16 |
 
@@ -27,8 +28,9 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | project | model_profile | `coding-standard` | 1 | PROJECT_SPECIFIC | project | `library/project/profiles/coding-standard.md` | Profil de modèle des agents de revue du projet ; contenu récupéré depuis la Library. |
 | studio | agent_definition | `chef-marketing` | 1 | CORE_PUBLIC | core | `library/studio/agents/chef-marketing.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
 | studio | agent_definition | `devops` | 1 | CORE_PUBLIC | core | `library/studio/agents/devops.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
-| studio | agent_definition | `godot-tester` | 1 | CORE_PUBLIC | core | `library/studio/agents/godot-tester.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
-| studio | agent_definition | `graphiste` | 1 | CORE_PUBLIC | core | `library/studio/agents/graphiste.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
+| studio (nouveau) | agent_definition | `game-tester` | 1 | CORE_PUBLIC | core | `library/studio/agents/game-tester.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
+| studio | agent_definition | `godot-tester` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/agents/godot-tester.md` | Déprécié dans la Library le 2026-12-24 ; remplacé par `game-tester`, tous moteurs. |
+| studio | agent_definition | `graphiste` | 3 | CORE_PUBLIC | core | `library/studio/agents/graphiste.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
 | studio | agent_definition | `monteur-video` | 1 | CORE_PUBLIC | core | `library/studio/agents/monteur-video.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
 | studio | agent_definition | `reader` | 1 | CORE_PUBLIC | core | `library/studio/agents/reader.md` | Rôle stable et neutre ; outils métier déclarés dans « Prérequis » avec repli. |
 | studio | agent_definition | `sound-designer` | 1 | CORE_PUBLIC | core | `library/studio/agents/sound-designer.md` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
@@ -45,12 +47,14 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio | rule | `routing` | 1 | CORE_PUBLIC | core | `library/studio/rules/routing.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `studio-protocol` | 3 | CORE_PUBLIC | core | `.studio/studio-protocol.md` | Remplacée par la rule canonique `.studio/studio-protocol.md` (8 points, entrées read-only/mutable) ; l'ancien texte v2 n'est plus la source. Remplace studio/rule/studio-protocol v2 (library/studio/rules/studio-protocol.md). |
 | studio | rule | `studio-workflow` | 2 | CORE_PUBLIC | core | `library/studio/rules/studio-workflow.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
+| studio (nouveau) | skill | `asset-2d` | 2 | CORE_PUBLIC | core | `library/studio/skills/asset-2d` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
+| studio (nouveau) | skill | `asset-3d` | 2 | CORE_PUBLIC | core | `library/studio/skills/asset-3d` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
 | studio | skill | `delegate` | 1 | CORE_PUBLIC | core | `library/studio/skills/delegate` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `itch-io-publish` | 1 | CORE_PUBLIC | core | `library/studio/skills/itch-io-publish` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
 | studio | skill | `new-project` | 1 | CORE_PUBLIC | core | `library/studio/skills/new-project` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `next` | 2 | CORE_PUBLIC | core | `library/studio/skills/next` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `phase` | 2 | CORE_PUBLIC | core | `library/studio/skills/phase` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
-| studio | skill | `pixel-art-direction` | 1 | CORE_PUBLIC | core | `library/studio/skills/pixel-art-direction` | Spécialisé mais générique : prérequis (outils, comptes) déclarés avec repli, aucune référence personnelle ; installé seulement sur demande. |
+| studio | skill | `pixel-art-direction` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/skills/pixel-art-direction` | Déprécié dans la Library le 2026-12-24 ; remplacé par `asset-2d` et `asset-3d`. |
 | studio | skill | `release` | 1 | CORE_PUBLIC | core | `library/studio/skills/release` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `review-pr` | 1 | CORE_PUBLIC | core | `library/studio/skills/review-pr` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `roadmap-builder` | 1 | CORE_PUBLIC | core | `library/studio/skills/roadmap-builder` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
@@ -65,7 +69,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio | workflow | `task` | 1 | CORE_PUBLIC | core | `library/studio/workflows/task.md` | Workflow documenté composé de rôles génériques. |
 | user | agent_definition | `chef-marketing` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `chef-marketing` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/chef-marketing. |
 | user | agent_definition | `devops` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `devops` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/devops. |
-| user | agent_definition | `godot-tester` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `godot-tester` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/godot-tester. |
+| user | agent_definition | `godot-tester` | 1 | EXCLUDED_OBSOLETE | — | `home:…` | Copie user d'une définition dépréciée ; remplacée par la définition Core `game-tester`. |
 | user | agent_definition | `graphiste` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `graphiste` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/graphiste. |
 | user | agent_definition | `haiku-reader-fallback` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
 | user | agent_definition | `haiku-worker-fallback` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |

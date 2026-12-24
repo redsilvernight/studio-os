@@ -46,11 +46,12 @@ import {
   setStudios,
   forgetStudioChoice,
 } from "./studioStore";
+import { dsSkeleton } from "./ds/ds";
 import { createRenderGuard } from "./renderGuard";
 import { syncSuspendedBanner } from "./studioSuspendedBanner";
-import { LIVE_CHANGE_EVENT, startRealtimeConnection, type RealtimeConnection } from "./realtime";
+import { LIVE_CHANGE_EVENT, startRealtimeConnection, whenVisible, type RealtimeConnection } from "./realtime";
 import type { LiveState } from "./views/mission";
-import { API_WRITE_EVENT, setApiObserver } from "./apiEvents";
+import { API_WRITE_EVENT, invalidateApiCache, setApiObserver } from "./apiEvents";
 import { getActiveStudioId, STUDIO_STALE_EVENT } from "./studioContext";
 import { fetchIdentity, resetIdentityCache } from "./identityApi";
 import { SESSION_ENDED_NOTICE, createSessionEndHandler } from "./session";
@@ -114,9 +115,10 @@ async function renderRoute(
       await (await load(() => import("./views/projects"))).renderProjects(staging, { client, authed });
       break;
     case "project": {
-      const [{ renderProjectDetail }, { createApiRoadmapDataSource }, { createFixtureRoadmapDataSource }] = await load(() =>
+      const [{ renderProjectDetail, holdProjectTabs }, { createApiRoadmapDataSource }, { createFixtureRoadmapDataSource }] = await load(() =>
         Promise.all([import("./views/projectDetail"), import("./roadmapApi"), import("./roadmapData")]),
       );
+      holdTabs = holdProjectTabs;
       // Authenticated sessions read the canonical P3 API; anonymous or
       // development sessions keep the session-local fixture (tests, offline).
       fixtureRoadmapDataSource ??= createFixtureRoadmapDataSource();
@@ -260,6 +262,34 @@ async function renderRoute(
   }
 }
 
+/** Route dont le contenu est affiché ; `null` tant qu'un squelette tient la place. */
+let paintedRoute: string | null = null;
+
+/** Fourni par la page projet, une fois son chunk chargé. */
+let holdTabs: typeof import("./views/projectDetail").holdProjectTabs | undefined;
+
+/**
+ * Retour immédiat d'une navigation : navigation active et squelette. Nœud neuf,
+ * pour que l'ancienne vue n'écrive plus à l'écran ; un squelette déjà en place
+ * reste (ni clignotement, ni seconde annonce). D'un onglet à l'autre d'un même
+ * projet, l'en-tête et les onglets restent : seul le panneau attend.
+ */
+function showSkeleton(route: Route): void {
+  paintedRoute = null;
+  paintNav(route);
+  const old = document.getElementById("view");
+  if (old === null) return;
+  const held = route.name === "project" && holdTabs?.(old, route.id, route.tab);
+  if (old.hasAttribute("aria-busy") && (held || !old.querySelector(".workspace"))) return;
+  const pending = document.createElement("main");
+  pending.id = "view";
+  pending.tabIndex = -1;
+  pending.setAttribute("aria-busy", "true");
+  if (held) pending.append(...old.childNodes);
+  else pending.innerHTML = dsSkeleton(4);
+  old.replaceWith(pending);
+}
+
 async function render(): Promise<void> {
   const my = renderGuard.next();
   // Ancienne adresse (lien partagé, favori) : réécrite sans entrée d'historique.
@@ -284,25 +314,29 @@ async function render(): Promise<void> {
       return;
     }
   }
+  // Route nouvelle seulement : un re-rendu de la page affichée garde son contenu.
+  const routeKey = JSON.stringify(route);
+  const navigating = routeKey !== paintedRoute;
+  if (navigating) showSkeleton(route);
   const baseUrl = resolveApiUrl(apiBaseUrl());
   const client = createApiClient(baseUrl);
   const authed = hasToken();
-  // Le choix de studio n'attend rien : son squelette doit apparaître tout de suite.
-  const needsContext = authed && route.name !== "studios";
-  if (needsContext) await loadActorNames(client);
-  // Studio pas encore connu : la vue attend la liste plutôt que de se peindre
-  // sans lui (« Aucun studio », droits d'un autre rôle) puis d'être repeinte.
-  if (needsContext && getActiveStudio() === null) await studiosLoaded;
-  if (!renderGuard.isCurrent(my)) return;
   const staging = document.createElement("main");
-  // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
-  // l'Accueil plutôt qu'un tableau de bord vide (#/projets garde l'état
-  // vide explicite A0).
-  const awaiting = authed && route.name === "dashboard" && (await projectAccess(client)) === "none";
-  if (awaiting) {
-    renderAwaitingAccess(staging, () => void render(), client);
-  } else {
-    try {
+  try {
+    // Le choix de studio n'attend rien : son squelette doit apparaître tout de suite.
+    const needsContext = authed && route.name !== "studios";
+    if (needsContext) await loadActorNames(client);
+    // Studio pas encore connu : la vue attend la liste plutôt que de se peindre
+    // sans lui (« Aucun studio », droits d'un autre rôle) puis d'être repeinte.
+    if (needsContext && getActiveStudio() === null) await studiosLoaded;
+    if (!renderGuard.isCurrent(my)) return;
+    // A5 : un compte actif sans aucun projet voit « En attente d'accès » à
+    // l'Accueil plutôt qu'un tableau de bord vide (#/projets garde l'état
+    // vide explicite A0).
+    const awaiting = authed && route.name === "dashboard" && (await projectAccess(client)) === "none";
+    if (awaiting) {
+      renderAwaitingAccess(staging, () => void render(), client);
+    } else {
       // Le chunk arrive après un délai : une navigation plus récente ou une
       // session terminée entre-temps (401 → écran de connexion) ne doit plus
       // déclencher les appels API de la vue.
@@ -312,11 +346,15 @@ async function render(): Promise<void> {
         return module;
       };
       await renderRoute(staging, route, { client, baseUrl, authed, load });
-    } catch (error) {
-      if (error instanceof StaleRender) return;
-      if (!(error instanceof ViewLoadError)) throw error;
-      renderViewLoadError(staging, () => location.reload());
     }
+  } catch (error) {
+    if (error instanceof StaleRender) return;
+    if (!(error instanceof ViewLoadError)) {
+      // Sans contenu à garder, l'erreur remplace le squelette.
+      if (!navigating) throw error;
+      console.error(error);
+    }
+    renderViewLoadError(staging, () => location.reload());
   }
   if (!renderGuard.isCurrent(my)) return;
   // Le staging DEVIENT #view : les vues capturent la racine en closure
@@ -329,13 +367,14 @@ async function render(): Promise<void> {
   // Un re-rendu temps réel rend le focus au champ qui l'avait (même id).
   const focusedId = old.contains(document.activeElement) ? (document.activeElement?.id ?? "") : "";
   old.replaceWith(staging);
+  paintedRoute = routeKey;
   if (focusedId !== "" && focusedId !== "view") document.getElementById(focusedId)?.focus({ preventScroll: true });
   paintNavAndConnection(route, authed);
   paintShellStatus(document);
   void syncSuspendedBanner(baseUrl, authed, route.name === "studioSuspended");
 }
 
-let conflictBannerTimer: ReturnType<typeof setTimeout> | null = null;
+let cancelConflictBannerHide = (): void => {};
 
 function showConflictBanner(event: EventEnvelope): void {
   const banner = document.getElementById("conflict-banner");
@@ -343,11 +382,18 @@ function showConflictBanner(event: EventEnvelope): void {
   const resourcePath = typeof event.payload?.["resource_path"] === "string" ? event.payload["resource_path"] : "ressource inconnue";
   banner.textContent = `Conflit de ressource : ${resourcePath}`;
   banner.hidden = false;
-  if (conflictBannerTimer !== null) clearTimeout(conflictBannerTimer);
-  conflictBannerTimer = setTimeout(() => {
-    banner.hidden = true;
-    conflictBannerTimer = null;
-  }, 8000);
+  cancelConflictBannerHide();
+  // Les 8 s ne courent que sous les yeux : onglet masqué, la bannière attend.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancelWait = whenVisible(() => {
+    timer = setTimeout(() => {
+      banner.hidden = true;
+    }, 8000);
+  });
+  cancelConflictBannerHide = () => {
+    cancelWait();
+    clearTimeout(timer);
+  };
 }
 
 /** 403 on the live stream: no access to the selected project. Stays visible
@@ -355,10 +401,7 @@ function showConflictBanner(event: EventEnvelope): void {
 function showStreamDeniedBanner(): void {
   const banner = document.getElementById("conflict-banner");
   if (banner === null) return;
-  if (conflictBannerTimer !== null) {
-    clearTimeout(conflictBannerTimer);
-    conflictBannerTimer = null;
-  }
+  cancelConflictBannerHide();
   banner.innerHTML =
     `<span>Accès à ce projet refusé : les mises à jour en direct sont arrêtées. Demandez l'accès à un administrateur.</span>` +
     `<button type="button" class="ds-btn ds-btn--sm" data-stream-retry>Réessayer</button>`;
@@ -546,15 +589,25 @@ function refreshReviewCount(authed: boolean): void {
 
 // Approuver, refuser, valider un plan : le badge suit sans attendre la prochaine navigation.
 window.addEventListener(API_WRITE_EVENT, () => refreshReviewCount(getToken() !== null));
+// Un bouton (« Actualiser », « Vérifier à nouveau »…) relit toujours le
+// serveur ; seule la navigation par lien profite du cache court. En capture :
+// avant le gestionnaire du bouton.
+document.addEventListener("click", (event) => {
+  if ((event.target as Element).closest("button")) invalidateApiCache();
+}, true);
 
-function paintNavAndConnection(route: Route, authed: boolean): void {
+function paintNav(route: Route): void {
   syncNav(route, document, getDesktopShell() !== null, loadUiMode(), studioRole(), studioPlan());
-  refreshReviewCount(authed);
   const crumbSlot = document.getElementById("breadcrumb-slot");
   if (crumbSlot !== null) {
     // Route relue à l'arrivée du chunk : une navigation entre-temps l'emporte.
     void import("./breadcrumb").then((m) => (crumbSlot.innerHTML = m.breadcrumbHtml(parseRoute(location.hash))), () => {});
   }
+}
+
+function paintNavAndConnection(route: Route, authed: boolean): void {
+  paintNav(route);
+  refreshReviewCount(authed);
   if (getDesktopShell() === null) {
     paintConnection(webConnectionView(authed), document);
     paintWebOffline();
@@ -756,6 +809,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
 }
 
 function mountShell(): void {
+  paintedRoute = null; // coquille neuve : le squelette occupe la zone vide
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   applyUiMode(loadUiMode());

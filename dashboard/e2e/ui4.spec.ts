@@ -8,6 +8,7 @@
  * (hors dépôt) pour la validation visuelle du rapport UI-4.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { dropReadCache } from "./support/ui16-stub";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 const SHOTS = "C:/Users/redsi/AppData/Local/Temp/opencode/ui4";
@@ -267,6 +268,30 @@ test.describe("UI-4 projets et workspace", () => {
 
     expect(csp).toEqual([]);
     expect(fatal).toEqual([]);
+  });
+
+  test("changer d'onglet garde l'en-tête : seul le panneau montre le squelette", async ({ page }) => {
+    await login(page, `#/projets/${P1}`);
+    const view = page.locator("#view");
+    await expect(view).toContainText("Caméra Android bloquée");
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/state", async (route) => {
+      await gate;
+      await route.fallback();
+    });
+    // Sans cela, un clic dans les 2 s est servi par le cache : rien à retenir.
+    await dropReadCache(page);
+    await view.locator('[data-ws-tab="tasks"]').click();
+    await expect(view).toHaveAttribute("aria-busy", "true");
+    await expect(view.locator("#workspace-panel .ds-skeleton")).toBeVisible();
+    await expect(view.locator("h1")).toContainText("Jeu Phare");
+    await expect(view.locator('[role="tab"]')).toHaveCount(5);
+    await expect(view.locator('[aria-selected="true"]')).toHaveAttribute("data-ws-tab", "tasks");
+    await expect(page.locator("#breadcrumb-slot")).toBeHidden();
+    release();
+    await expect(view).not.toHaveAttribute("aria-busy", "true");
+    await expect(view.locator("#workspace-panel")).toContainText("Caméra Android bloquée");
   });
 
   test("workspace : header stable, 5 onglets, deep links, back/forward", async ({ page }) => {

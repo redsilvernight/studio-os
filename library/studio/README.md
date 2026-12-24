@@ -6,8 +6,8 @@ Définitions communes à tous les utilisateurs de Studio OS, pensées pour un po
 | Kind | Dossier | Clés |
 |---|---|---|
 | rule | `rules/` | `core`, `git-flow`, `studio-protocol`, `studio-workflow`, `routing`, `memory`, `code-minimal` |
-| skill | `skills/<clé>/SKILL.md` | `next`, `phase`, `delegate`, `new-project`, `release`, `review-pr`, `triage`, `roadmap-builder`, `workstation-setup`, `pixel-art-direction`, `sound-design`, `itch-io-publish`, `tiktok-pipeline` |
-| agent_definition | `agents/` | `reader`, `worker`, `verifier`, `graphiste`, `sound-designer`, `monteur-video`, `devops`, `godot-tester`, `chef-marketing` |
+| skill | `skills/<clé>/SKILL.md` | `next`, `phase`, `delegate`, `new-project`, `release`, `review-pr`, `triage`, `roadmap-builder`, `workstation-setup`, `asset-2d`, `asset-3d`, `sound-design`, `itch-io-publish`, `tiktok-pipeline` |
+| agent_definition | `agents/` | `reader`, `worker`, `verifier`, `graphiste`, `sound-designer`, `monteur-video`, `devops`, `game-tester`, `chef-marketing` |
 | model_profile | `profiles/` | `single-agent` |
 | workflow | `workflows/` | `task`, `hotfix`, `phase`, `new-project`, `release` |
 | hook | `hooks/` | `git-guard`, `session-start`, `stop-check` |

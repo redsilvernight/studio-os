@@ -12,6 +12,7 @@
  * parcours courts.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { dropReadCache } from "./support/ui16-stub";
 
 const CSP_RE = /content security policy|securitypolicyviolation/i;
 
@@ -175,16 +176,27 @@ test.describe("UI-13 navigation et shell", () => {
     const view = page.locator("#view");
     await expect(view.locator(".task-row")).toHaveCount(2);
     const baseline = captured.tasksListRequests;
+    // Rendus comptés directement : deux rendus simultanés partageraient leurs lectures (squelettes exclus).
+    await page.evaluate(() => {
+      const w = window as unknown as { __renders: number };
+      w.__renders = 0;
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if ((n as Element).id === "view" && !(n as Element).hasAttribute("aria-busy")) w.__renders += 1;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
 
     // 10 allers-retours Tasks → Projects : chaque retour doit produire
     // EXACTEMENT un chargement de « Maintenant » (2 requêtes : actives + à
     // démarrer), donc un seul render, un seul listener.
     for (let i = 0; i < 10; i += 1) {
+      await dropReadCache(page);
       await go(page, "#/projets");
       await expect(view.locator("h1")).toContainText("Projets");
+      await dropReadCache(page);
       await go(page, "#/taches");
       await expect(view.locator(".task-row")).toHaveCount(2);
     }
+    expect(await page.evaluate(() => (window as unknown as { __renders: number }).__renders)).toBe(20);
     // + 1 requête de santé par rendu de la liste Projets (point de couleur).
     expect(captured.tasksListRequests - baseline).toBe(10 * 2 + 10);
     expect(await page.locator(".app-shell").count()).toBe(1);

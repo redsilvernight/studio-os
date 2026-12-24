@@ -285,3 +285,16 @@ export async function go(page: Page, hash: string): Promise<void> {
 export async function globalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
 }
+
+/**
+ * Vide le cache court des lectures (2 s), comme tout clic sur un bouton : à appeler
+ * quand un test change les données simulées puis navigue aussitôt par lien.
+ */
+export async function dropReadCache(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.click();
+    button.remove();
+  });
+}
