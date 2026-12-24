@@ -791,6 +791,7 @@ function mountStudioSelector(client: ReturnType<typeof createApiClient>): void {
 }
 
 function mountShell(): void {
+  paintedRoute = null; // coquille neuve : le squelette occupe la zone vide
   const app = document.getElementById("app");
   if (app === null) throw new Error("#app missing");
   applyUiMode(loadUiMode());
