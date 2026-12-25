@@ -123,10 +123,16 @@ jobs:
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "previous"
-          gh release download "desktop-$env:STUDIO_DESKTOP_CHANNEL" -p "StudiOS-Setup-$env:STUDIO_DESKTOP_CHANNEL.exe" -p latest.json -D $dir 2>&1 | Out-Null
+          $tag = "desktop-$env:STUDIO_DESKTOP_CHANNEL"
+          # Only a missing release or feed is normal. Any other gh failure stops here:
+          # without UPDATE_TEST_PREVIOUS, the prune below deletes the previous installer.
+          $assets = gh release view $tag --json assets --jq ".assets[].name" 2>&1
+          if ($LASTEXITCODE -ne 0 -and "$assets" -notmatch "release not found") { "::error title=previous-release::$assets"; exit 1 }
+          if ($assets -notcontains "latest.json") { "::notice title=update-test::the previous release has no updater (no latest.json): N -> N+1 is proven from the next build on"; exit 0 }
+          $out = gh release download $tag -p "StudiOS-Setup-$env:STUDIO_DESKTOP_CHANNEL.exe" -p latest.json -D $dir 2>&1
+          if ($LASTEXITCODE -ne 0) { "::error title=previous-release::$out"; exit 1 }
           $feed = Join-Path $dir "latest.json"
           $version = (Get-Content desktop/package.json | ConvertFrom-Json).version
-          if (-not (Test-Path $feed)) { "::notice title=update-test::the previous release has no updater (no latest.json): N -> N+1 is proven from the next build on"; exit 0 }
           $previous = (Get-Content $feed | ConvertFrom-Json).version
           "UPDATE_TEST_PREVIOUS=$previous" >> $env:GITHUB_ENV
           if ($previous -eq $version) { "::notice title=update-test::the previous release already is $version (re-run): nothing to update"; exit 0 }
