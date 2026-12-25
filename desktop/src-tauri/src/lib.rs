@@ -240,7 +240,8 @@ pub fn run() {
     let exit_sidecar = sidecar.clone();
     let shell_state = shell_commands::ShellState::fixed(store.clone(), channel_origin);
     // R7 presence: same per-user config directory as `shell-settings.json`.
-    let presence_state = presence::PresenceState::new(store.as_ref().map(|s| s.dir().to_path_buf()));
+    let presence_state =
+        presence::PresenceState::new(store.as_ref().map(|s| s.dir().to_path_buf()));
 
     // The updater is compiled in but only active when this build carries an
     // updater configuration (public key + endpoint); otherwise it is absent.
@@ -406,9 +407,7 @@ pub fn run() {
                 .build()?;
 
             // R7: tray with menu, rebuilt from the settings after each toggle.
-            let presence_settings = app
-                .state::<presence::PresenceState>()
-                .snapshot();
+            let presence_settings = app.state::<presence::PresenceState>().snapshot();
             let tray_menu = presence::build_tray_menu(app.handle(), &presence_settings)?;
             let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
                 .expect("bundled tray icon");
