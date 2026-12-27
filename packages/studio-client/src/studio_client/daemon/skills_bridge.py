@@ -1140,7 +1140,9 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
     activation). The row stays private: only its owner's machines receive it;
     an admin can still read it but never projects nor publishes over it."""
     kind = _PUBLISH_KINDS[draft.kind]
-    common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
+    common = await _find_library_resource(
+        client, kind, draft.stable_key, LibraryScope.STUDIO
+    ) or await _find_library_resource(client, kind, draft.stable_key, LibraryScope.PLATFORM)
     content = _override_content(draft, await _base_version_content(client, common))
     derived_from = (
         LibraryVersionRef(resource_id=common.id, version=common.active_version)

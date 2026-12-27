@@ -1135,6 +1135,12 @@ les evenements sont inchanges.
 
 ### AI Library (P1, additif, DEC-0062/0063/0064)
 
+Portee `platform` (additif, DEC-0517) : valeur supplementaire de `LibraryScope`,
+rendue par toutes les lectures a tous les studios. Aucune route publique ne
+l'ecrit : creation, nouvelle version, `activate` et `deprecate` repondent
+`403 forbidden` (`reason: platform_read_only`). Le lock d'une version `platform`
+est permis pour un projet du studio : configuration du projet, catalogue intact.
+
 - GET /library — liste filtree (`kind`, `scope`, `project_id`, `limit`,
   `offset`). Les lignes User d'autrui sont exclues avant exposition (ni
   comptage, ni indice) ; lecture Studio/Project ouverte a toute machine

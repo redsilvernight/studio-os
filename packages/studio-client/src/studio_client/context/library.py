@@ -39,9 +39,9 @@ I/O, no injectable prose). Those kinds are skipped with `out_of_scope`, never
 serialized blindly.
 """
 
-_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2}
+_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2, "platform": 3}
 """Shadowing rank mirrored from the public DEC-0065 total order
-(`User > Project(project_id) > Studio`). Applied client-side over the
+(`User > Project(project_id) > Studio > Platform`). Applied client-side over the
 already-visible rows returned by the P7 `GET /api/v1/library` listing (which
 filters visibility first but does not resolve shadowing): pure deterministic
 selection, no server rule reimplemented, no invisible candidate ever named.
@@ -248,13 +248,13 @@ class LibraryContextProvider:
     def _is_applicable(self, resource: Any, project_id: UUID | None) -> bool:
         """Keep rows from the layer stack valid for this composition.
 
-        Studio rows always apply, and so do user rows: only the caller's own
+        Platform and Studio rows always apply, and so do user rows: only the caller's own
         reach this point (`without_foreign_user_rows`). Project rows apply only to their own
         project — without a `project_id` the Project layer is absent
         (DEC-0065 §1). Unknown scopes fail closed.
         """
         scope = str(resource.scope)
-        if scope == "studio" or scope == "user":
+        if scope in ("platform", "studio", "user"):
             return True
         if scope == "project":
             return project_id is not None and resource.project_id == project_id

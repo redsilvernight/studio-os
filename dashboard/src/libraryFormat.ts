@@ -69,6 +69,7 @@ const SCOPE_LABELS: Record<LibraryScope, string> = {
   studio: "Pour tout le studio",
   project: "Pour ce projet",
   user: "Pour moi",
+  platform: "Fourni par Studi'OS",
 };
 
 export function scopeLabel(scope: LibraryScope): string {
