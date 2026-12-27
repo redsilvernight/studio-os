@@ -50,16 +50,16 @@ describe("dossiers liés à une ancienne adresse", () => {
     expect(document.getElementById("ignored-workspaces-alert")).toBeNull();
   });
 
-  it("garde l'alerte quand la liste ne répond pas", async () => {
+  it.each([["internal_error", true], ["invalid_request", false]])("garde l'alerte quand la liste répond %s", async (code, explained) => {
     paintIgnoredAlert(1);
     const h = harness([PROJECT]);
     const request = h.platform.request.bind(h.platform);
     h.platform.request = (async (command: Parameters<Platform["request"]>[0], payload: Record<string, unknown>) =>
-      command === "workspace.list_ignored" ? { ok: false, error: { code: "internal_error" } } : request(command, payload)) as Platform["request"];
+      command === "workspace.list_ignored" ? { ok: false, error: { code } } : request(command, payload)) as Platform["request"];
     const root = document.createElement("div");
     await renderWorkspaces(root, h.platform, { client: h.client, authed: true });
     expect(document.getElementById("ignored-workspaces-alert")).not.toBeNull();
-    expect(root.textContent).toContain("n'a pas pu être lue");
+    expect(root.textContent?.includes("n'a pas pu être lue")).toBe(explained);
   });
 
   it("ne propose pas la reprise d'un projet absent du serveur actuel", async () => {
