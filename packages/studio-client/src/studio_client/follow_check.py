@@ -66,11 +66,14 @@ def _observed_commits(registry_dir: Path, profile: ProfileRef) -> dict[str, str]
                     "SELECT key, value_json FROM sync_state WHERE key LIKE ?",
                     (f"{_SYNC_KEY_PREFIX}%",),
                 ).fetchall()
-                for key, value in rows:
-                    path = workspace_binding_key(key.removeprefix(_SYNC_KEY_PREFIX))
-                    observed[path] = str(json.loads(value)["commit_sha"])
-        except (sqlite3.Error, ValueError, KeyError, TypeError):
+        except (sqlite3.Error, ValueError):
             continue
+        for key, value in rows:
+            path = workspace_binding_key(key.removeprefix(_SYNC_KEY_PREFIX))
+            try:
+                observed[path] = str(json.loads(value)["commit_sha"])
+            except (ValueError, KeyError, TypeError):
+                continue
     return observed
 
 
