@@ -99,6 +99,19 @@ describe("écran des automatismes", () => {
     expect(html).not.toContain("\u202E");
   });
 
+  it("montre le script et la commande réels d'un automatisme non approuvé", () => {
+    const html = hookDetailHtml(
+      detail({
+        hook: hook({ state: "unapproved", installed: true }),
+        installed_commands: ["PreToolUse : echo EXTRA; bash x.sh"],
+        installed_source: { os: "windows", interpreter: "pwsh", body: "echo pulled" },
+      }),
+    );
+    expect(html).toContain("echo EXTRA; bash x.sh");
+    expect(html).toContain("echo pulled");
+    expect(html).not.toContain("approuvé précédemment");
+  });
+
   it("n'active rien sans accord, puis envoie l'empreinte affichée", async () => {
     const { platform, calls } = fakePlatform();
     const root = document.body.appendChild(document.createElement("div"));

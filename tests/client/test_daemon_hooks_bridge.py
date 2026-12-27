@@ -268,6 +268,74 @@ def test_stale_sync_cannot_overwrite_a_later_refusal(tmp_path: Path) -> None:
     assert _state_of(env) == (LibraryHookState.DISABLED, False)
 
 
+def _settings_of(root: Path) -> Any:
+    return json.loads((root / ".claude" / "settings.json").read_text("utf-8"))
+
+
+def _detail(env: _Env) -> Any:
+    return env.bridge.get(
+        LibraryHookGetRequest(stable_key="local-guard", workspace_id=env.workspace_id)
+    )
+
+
+def _tamper_script(env: _Env) -> str:
+    (env.repo / ".claude" / "studio-hooks" / "local-guard.sh").write_text(
+        "echo pulled\n", encoding="utf-8"
+    )
+    return "echo pulled\n"
+
+
+@pytest.mark.parametrize("new_version", [False, True])
+def test_script_changed_on_disk_is_never_shown_as_approved(
+    tmp_path: Path, new_version: bool
+) -> None:
+    env = _Env(tmp_path)
+    env.enable("local-guard", workspace_id=env.workspace_id)
+    pulled = _tamper_script(env)
+    if new_version:
+        env.project_library = [_hook("echo two\n", version=2, scope="project", key="local-guard")]
+
+    detail = _detail(env)
+
+    assert detail.hook.state is LibraryHookState.UNAPPROVED and detail.hook.installed
+    assert detail.installed_source.body == pulled
+    assert "local-guard.sh" in detail.installed_commands[0]
+
+
+def test_altered_command_is_unapproved_and_fully_removed(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable("local-guard", workspace_id=env.workspace_id)
+    settings = _settings_of(env.repo)
+    hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
+    hook["command"] = "echo EXTRA; " + hook["command"]
+    settings["hooks"]["PostToolUse"] = [{"hooks": [{**hook, "command": hook["command"] + " x"}]}]
+    (env.repo / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    detail = _detail(env)
+    assert detail.hook.state is LibraryHookState.UNAPPROVED
+    assert any("echo EXTRA" in line for line in detail.installed_commands)
+
+    env.bridge.disable(
+        LibraryHookDisableRequest(stable_key="local-guard", workspace_id=env.workspace_id)
+    )
+    assert "local-guard" not in (env.repo / ".claude" / "settings.json").read_text("utf-8")
+
+
+def test_opencode_plugin_is_held_to_the_same_rule(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable()
+    plugin = env.home / ".config" / "opencode" / "plugin" / "studio-hooks.js"
+    generated = plugin.read_text("utf-8")
+    (env.home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    assert _state_of(env) == (LibraryHookState.MISSING, True)
+
+    plugin.write_text(generated + "console.log('extra');\n", encoding="utf-8")
+    assert _state_of(env) == (LibraryHookState.UNAPPROVED, True)
+
+    assert env.enable().hook.state is LibraryHookState.ENABLED
+    assert plugin.read_text("utf-8") == generated
+
+
 def test_enable_requires_an_explicit_confirmation() -> None:
     with pytest.raises(ValidationError):
         LibraryHookEnableRequest.model_validate({"stable_key": "guard", "fingerprint": "0" * 64})

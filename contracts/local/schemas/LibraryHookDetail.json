@@ -347,6 +347,15 @@
     "hook": {
       "$ref": "#/$defs/LibraryHookSummary"
     },
+    "installed_commands": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Installed Commands",
+      "type": "array"
+    },
     "installed_source": {
       "anyOf": [
         {

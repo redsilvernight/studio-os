@@ -12,7 +12,7 @@ import logging
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -54,6 +54,8 @@ from studio_client.hook_sync import (
     apply_hook_sync,
     current_hook_os,
     fetch_hook_projections,
+    hook_fingerprint,
+    match_approved,
     plan_hook_sync,
     read_hook_state,
     select_script,
@@ -109,22 +111,27 @@ def _rendered(script: LibraryHookScript | None) -> str | None:
 
 
 def _read_script(active: ActiveHook | None) -> str | None:
-    if active is None:
+    if active is None or active.script is None:
         return None
     try:
-        return active.path.read_text(encoding="utf-8", errors="replace")
+        return active.script.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
 
 
 def _on_disk(active: ActiveHook | None) -> LibraryHookScript | None:
     text = _read_script(active)
-    if active is None or text is None or len(text) > HOOK_SCRIPT_MAX_LENGTH:
+    if (
+        active is None
+        or active.script is None
+        or text is None
+        or len(text) > HOOK_SCRIPT_MAX_LENGTH
+    ):
         return None
     interpreter = {".ps1": HookShell.PWSH, ".py": HookShell.PYTHON, ".js": HookShell.NODE}
     return LibraryHookScript(
         os=HookOs(current_hook_os()),
-        interpreter=interpreter.get(active.path.suffix, HookShell.BASH),
+        interpreter=interpreter.get(active.script.suffix, HookShell.BASH),
         body=text,
     )
 
@@ -139,17 +146,50 @@ def _modified(state: HookLocalState, key: str, expected: str | None) -> bool:
     return text != expected
 
 
+def _runs(state: HookLocalState, key: str) -> bool:
+    if state.plugin_altered is not None and key in state.plugin_altered:
+        return True
+    active = state.active.get(key)
+    return active is not None and active.script is not None
+
+
+def _commands(state: HookLocalState, key: str) -> list[str]:
+    active = state.active.get(key)
+    lines: list[str] = []
+    for event, group in active.occurrences if active else ():
+        matcher = group.get("matcher")
+        where = event if matcher is None else f"{event} [{matcher}]"
+        lines.append(f"{where} : {group['hooks'][0].get('command')}")
+    if active and active.plugin_row:
+        row = active.plugin_row
+        argv = " ".join(map(str, row.get("argv") or []))
+        lines.append(f"OpenCode {row.get('event')} [{row.get('matcher')}] : {argv}")
+    if state.plugin_altered is not None and key in state.plugin_altered:
+        lines.append("OpenCode : le plugin studio-hooks.js a été modifié à la main")
+    return [line[:2000] for line in lines[:50]]
+
+
 def _summary(scope: _Scope, entry: HookPlanEntry, state: HookLocalState) -> LibraryHookSummary:
     projection = entry.projection
     key = projection.stable_key
     content = projection.content
-    active = key in state.active
-    if entry.status == "installed":
-        hook_state = LibraryHookState.ENABLED if active else LibraryHookState.MISSING
-    elif entry.status == "needs_consent" and key in state.consents:
-        hook_state = LibraryHookState.NEEDS_RECONSENT
-    elif active:
+    # What this user approved here and what therefore may be running.
+    baseline = projection if entry.status in ("installed", "no_variant") else None
+    consented = entry.status == "needs_consent" and key in state.consents
+    record = _approved(state, key)
+    if consented and record is not None and hook_fingerprint(record[2]) == state.consents[key]:
+        baseline = replace(projection, content=record[2])
+    match = None
+    if baseline is not None:
+        match = match_approved(scope.root, state, baseline, project=scope.project)
+    running = _runs(state, key)
+    unapproved = match == "differs" or (baseline is None and running)
+    if unapproved:
         hook_state = LibraryHookState.UNAPPROVED
+    elif entry.status == "installed":
+        hook_state = LibraryHookState.ENABLED if match == "match" else LibraryHookState.MISSING
+    elif consented:
+        hook_state = LibraryHookState.NEEDS_RECONSENT
     elif select_script(content, current_hook_os()) is None:
         hook_state = LibraryHookState.UNSUPPORTED
     else:
@@ -167,7 +207,7 @@ def _summary(scope: _Scope, entry: HookPlanEntry, state: HookLocalState) -> Libr
         mode=content.mode,
         timeout_seconds=content.timeout_seconds,
         state=hook_state,
-        installed=active,
+        installed=running or unapproved,
         locally_modified=_modified(state, key, _rendered(_script(content))),
         fingerprint=projection.fingerprint,
         approved_version=None if approved is None else approved[0],
@@ -175,16 +215,20 @@ def _summary(scope: _Scope, entry: HookPlanEntry, state: HookLocalState) -> Libr
 
 
 def _retired(scope: _Scope, state: HookLocalState) -> dict[str, LibraryHookSummary]:
-    """Hooks the settings still run although the Library no longer offers them."""
+    """Hooks still run although the Library no longer offers them."""
     known = {projection.stable_key for projection in scope.projections}
     events = {name: event for event, name in CLAUDE_EVENTS.items()}
     found: dict[str, LibraryHookSummary] = {}
     for key, active in sorted(state.active.items()):
-        if key in known or active.claude_event not in events:
+        if key in known or not _runs(state, key):
             continue
         row = state.rows.get(key, {})
         record = _approved(state, key)
         content = None if record is None else record[2]
+        names = [event for event, _ in active.occurrences] + [str(row.get("claude_event"))]
+        trigger = next((events[name] for name in names if name in events), None)
+        if trigger is None:
+            continue
         origin = row.get("scope") or (LibraryHookOrigin.PROJECT if scope.project else "user")
         found[key] = LibraryHookSummary(
             stable_key=key,
@@ -193,7 +237,7 @@ def _retired(scope: _Scope, state: HookLocalState) -> dict[str, LibraryHookSumma
             title=key if record is None else record[1][:1000],
             description=None if content is None else content.description,
             version=row.get("version"),
-            trigger=events[active.claude_event],
+            trigger=trigger,
             matcher=None if content is None else content.matcher,
             mode=None if content is None else content.mode,
             timeout_seconds=None if content is None else content.timeout_seconds,
@@ -269,7 +313,9 @@ class LibraryHooksBridge:
         disk = _on_disk(state.active.get(key))
         retired = _retired(scope, state).get(key)
         if retired is not None:
-            return LibraryHookDetail(hook=retired, installed_source=disk)
+            return LibraryHookDetail(
+                hook=retired, installed_source=disk, installed_commands=_commands(state, key)
+            )
         entry = self._entry(plan, key)
         source = _script(entry.projection.content)
         previous = _approved(state, key)
@@ -287,11 +333,13 @@ class LibraryHooksBridge:
                 source=_script(content),
             )
             changes = _changes(content, entry.projection.content)
-        expected = {_rendered(source), _rendered(None if approved is None else approved.source)}
+        hook = _summary(scope, entry, state)
+        unapproved = hook.state is LibraryHookState.UNAPPROVED
         return LibraryHookDetail(
-            hook=_summary(scope, entry, state),
+            hook=hook,
             source=source,
-            installed_source=None if _rendered(disk) in expected else disk,
+            installed_source=disk if unapproved else None,
+            installed_commands=_commands(state, key) if unapproved else [],
             approved=approved,
             changes=changes,
         )

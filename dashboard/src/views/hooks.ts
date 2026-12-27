@@ -111,9 +111,11 @@ function installedNote(hook: LibraryHookSummary): string {
         ? "L'ancien script, approuvé précédemment, s'exécute toujours tant que vous n'approuvez pas le nouveau ou ne le désactivez pas."
         : "L'ancien script n'est plus installé : rien ne s'exécute sans nouvel accord.";
     case "unapproved":
-      return "Ce script s'exécute déjà (fichiers présents dans le dossier), sans que vous l'ayez approuvé sur cet ordinateur. Lisez-le, puis approuvez-le ou désactivez-le.";
+      return "Ce qui s'exécute ne correspond pas à ce que vous avez approuvé sur cet ordinateur (fichiers reçus avec le dossier ou modifiés). Lisez le script et la commande réels, puis approuvez la version de la bibliothèque ou désactivez-le.";
     case "missing":
-      return "Vous l'avez approuvé, mais le script ou sa commande a disparu : rien ne s'exécute. Réinstallez-le.";
+      return hook.installed
+        ? "Vous l'avez approuvé, mais une partie de l'installation a disparu ; le reste s'exécute encore. Réinstallez-le ou désactivez-le."
+        : "Vous l'avez approuvé, mais le script ou sa commande a disparu : rien ne s'exécute. Réinstallez-le.";
     case "retired":
       return "La bibliothèque ne propose plus cet automatisme, mais il s'exécute toujours. Vous pouvez le désactiver.";
     default:
@@ -133,22 +135,26 @@ function notes(hook: LibraryHookSummary): string {
     .join("");
 }
 
-function scriptHtml(label: string, source: LibraryHookDetail["source"]): string {
-  if (!source) return `<p class="settings-intro">${esc(label)} : aucun script pour ce système.</p>`;
-  const hidden = source.body.match(HIDDEN)?.length ?? 0;
+function codeHtml(label: string, detail: string, text: string): string {
+  const hidden = text.match(HIDDEN)?.length ?? 0;
   const warning = hidden
-    ? `<p class="ds-field-error" role="alert" data-testid="hidden-chars">Attention : ${hidden} caractère${sfx(hidden)} invisible${sfx(hidden)} ou bidirectionnel${sfx(hidden)} dans ce script, signalé${sfx(hidden)} par ⟨U+…⟩. Ce que vous lisez peut différer de ce qui s'exécute.</p>`
+    ? `<p class="ds-field-error" role="alert" data-testid="hidden-chars">Attention : ${hidden} caractère${sfx(hidden)} invisible${sfx(hidden)} ou bidirectionnel${sfx(hidden)} dans ce texte, signalé${sfx(hidden)} par ⟨U+…⟩. Ce que vous lisez peut différer de ce qui s'exécute.</p>`
     : "";
-  const body = esc(source.body).replace(
+  const body = esc(text).replace(
     HIDDEN,
     (char) => `<mark>⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`,
   );
   // Le saut de ligne après <pre> est absorbé par l'analyseur : le script reste intact.
   return (
-    `<p class="settings-intro"><strong>${esc(label)}</strong> · ${esc(source.interpreter)} (${esc(source.os)})</p>` +
+    `<p class="settings-intro"><strong>${esc(label)}</strong>${esc(detail)}</p>` +
     warning +
     `<div class="setup-diff"><pre class="mono" tabindex="0" role="region" aria-label="${esc(label)}">\n${body}</pre></div>`
   );
+}
+
+function scriptHtml(label: string, source: LibraryHookDetail["source"]): string {
+  if (!source) return `<p class="settings-intro">${esc(label)} : aucun script pour ce système.</p>`;
+  return codeHtml(label, ` · ${source.interpreter} (${source.os})`, source.body);
 }
 
 function changesHtml(detail: LibraryHookDetail): string {
@@ -189,11 +195,14 @@ export function hookDetailHtml(detail: LibraryHookDetail): string {
   const onDisk = detail.installed_source
     ? scriptHtml(`Script actuellement installé de « ${hook.title} »`, detail.installed_source)
     : "";
+  const commands = detail.installed_commands?.length
+    ? codeHtml(`Commandes réellement exécutées par « ${hook.title} »`, "", detail.installed_commands.join("\n"))
+    : "";
   const library =
     hook.state === "retired"
       ? ""
       : scriptHtml(`Script ${hook.state === "needs_reconsent" ? "nouveau" : "complet"} (version ${hook.version}) de « ${hook.title} »`, detail.source);
-  return `<p class="settings-intro">${esc(facts.join(" · "))}</p>` + notes(hook) + changesHtml(detail) + onDisk + library;
+  return `<p class="settings-intro">${esc(facts.join(" · "))}</p>` + notes(hook) + changesHtml(detail) + commands + onDisk + library;
 }
 
 export function hookListHtml(hooks: LibraryHookSummary[], folders: Map<string, string> = new Map()): string {

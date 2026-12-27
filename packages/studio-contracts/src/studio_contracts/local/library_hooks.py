@@ -39,7 +39,7 @@ class LibraryHookState(StrEnum):
     UNSUPPORTED = "unsupported"
     # Approved at this content, but the script or its command is gone: enable again.
     MISSING = "missing"
-    # Runs although this user never approved it here (e.g. versioned project files).
+    # What runs is not what this user approved here (versioned or altered files).
     UNAPPROVED = "unapproved"
     # No longer active in the Library, still installed: can only be disabled.
     RETIRED = "retired"
@@ -126,6 +126,8 @@ class LibraryHookDetail(LocalContractModel):
     source: LibraryHookScript | None = None
     # The script actually on disk, when it is neither `source` nor the approved one.
     installed_source: LibraryHookScript | None = None
+    # The command lines that really run, for an unapproved or retired hook.
+    installed_commands: list[str] = Field(default=[], max_length=50)
     approved: LibraryHookApproved | None = None
     # Differences between `approved` and the current content.
     changes: list[LibraryHookChange] = Field(default=[], max_length=8)
