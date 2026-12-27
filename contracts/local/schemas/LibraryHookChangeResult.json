@@ -1,0 +1,190 @@
+{
+  "$defs": {
+    "HookEvent": {
+      "description": "Closed, harness-neutral hook trigger vocabulary. Each local adapter\nmaps it to its harness event (e.g. `PreToolUse`,\n`tool.execute.before`, ...); an event a harness cannot express is skipped\nfor that harness and reported, never approximated.",
+      "enum": [
+        "session_start",
+        "session_end",
+        "user_prompt",
+        "pre_tool",
+        "post_tool",
+        "stop",
+        "subagent_stop",
+        "notification",
+        "pre_compact"
+      ],
+      "title": "HookEvent",
+      "type": "string"
+    },
+    "HookMode": {
+      "description": "`blocking`: a non-zero exit may veto the action (only meaningful on\n`pre_tool` / `user_prompt` / `stop`); `advisory`: output is informative,\nfailures never block.",
+      "enum": [
+        "blocking",
+        "advisory"
+      ],
+      "title": "HookMode",
+      "type": "string"
+    },
+    "LibraryHookOrigin": {
+      "enum": [
+        "platform",
+        "studio",
+        "project",
+        "user"
+      ],
+      "title": "LibraryHookOrigin",
+      "type": "string"
+    },
+    "LibraryHookState": {
+      "enum": [
+        "enabled",
+        "disabled",
+        "needs_reconsent",
+        "unsupported"
+      ],
+      "title": "LibraryHookState",
+      "type": "string"
+    },
+    "LibraryHookSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved Version"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "installed": {
+          "title": "Installed",
+          "type": "boolean"
+        },
+        "locally_modified": {
+          "default": false,
+          "title": "Locally Modified",
+          "type": "boolean"
+        },
+        "matcher": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matcher"
+        },
+        "mode": {
+          "$ref": "#/$defs/HookMode"
+        },
+        "origin": {
+          "$ref": "#/$defs/LibraryHookOrigin"
+        },
+        "stable_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Stable Key",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/LibraryHookState"
+        },
+        "timeout_seconds": {
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 1000,
+          "title": "Title",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/HookEvent"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace Id"
+        }
+      },
+      "required": [
+        "stable_key",
+        "origin",
+        "title",
+        "version",
+        "trigger",
+        "mode",
+        "timeout_seconds",
+        "state",
+        "installed",
+        "fingerprint"
+      ],
+      "title": "LibraryHookSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "backups_created": {
+      "default": false,
+      "title": "Backups Created",
+      "type": "boolean"
+    },
+    "hook": {
+      "$ref": "#/$defs/LibraryHookSummary"
+    },
+    "left_modified": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Left Modified",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "hook"
+  ],
+  "title": "LibraryHookChangeResult",
+  "type": "object"
+}

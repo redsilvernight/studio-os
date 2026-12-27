@@ -13,7 +13,7 @@ import difflib
 import json
 import re
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,10 +35,13 @@ _MANIFEST_SCHEMA_VERSION = 1
 _MANIFEST_RELATIVE = (".studio-os", "library-hooks-manifest.json")
 _CONSENT_RELATIVE = (".studio", "hook-consent.json")
 _DISABLED_RELATIVE = (".studio", "hook-disabled.json")
+# Content of each consented hook, so a later change can be shown against it.
+_APPROVED_RELATIVE = (".studio", "hook-approved.json")
 # Project mode: consent stays per machine, under the Git-ignored `.studio-os/`
 # (a project's `.studio/` is versioned).
 _PROJECT_CONSENT_RELATIVE = (".studio-os", "hook-consent.json")
 _PROJECT_DISABLED_RELATIVE = (".studio-os", "hook-disabled.json")
+_PROJECT_APPROVED_RELATIVE = (".studio-os", "hook-approved.json")
 # Versioned project settings must not embed a machine path.
 _CLAUDE_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
 _CLAUDE_SETTINGS_RELATIVE = (".claude", "settings.json")
@@ -173,6 +176,40 @@ class HookSyncResult:
     """Locally modified targets left untouched (only when ``overwrite`` is False)."""
 
 
+@dataclass(frozen=True)
+class HookLocalState:
+    """What this machine remembers about the hooks of one root (home or checkout)."""
+
+    consents: dict[str, str]
+    disabled: set[str]
+    approved: dict[str, dict[str, Any]]
+    """Per key: `{"version": int, "content": HookContent JSON}` as consented."""
+    installed: dict[str, bool]
+    """Keys with an installed script; True when it was edited locally."""
+
+
+def read_hook_state(home: Path | str, *, project: bool = False) -> HookLocalState:
+    root = Path(home).expanduser().resolve()
+    installed: dict[str, bool] = {}
+    for row in _load_manifest(root.joinpath(*_MANIFEST_RELATIVE))["hooks"]:
+        path = _resolve_managed(root, row.get("script"))
+        text = None if path is None else _read_text(path)
+        if text is not None:
+            installed[row["stable_key"]] = hash_text(text) != row.get("sha256")
+    return HookLocalState(
+        consents=_load_consents(
+            root.joinpath(*(_PROJECT_CONSENT_RELATIVE if project else _CONSENT_RELATIVE))
+        ),
+        disabled=_load_disabled(
+            root.joinpath(*(_PROJECT_DISABLED_RELATIVE if project else _DISABLED_RELATIVE))
+        ),
+        approved=_load_approved(
+            root.joinpath(*(_PROJECT_APPROVED_RELATIVE if project else _APPROVED_RELATIVE))
+        ),
+        installed=installed,
+    )
+
+
 def hook_fingerprint(content: HookContent) -> str:
     """sha256 of the canonical JSON of a hook content (consent key)."""
 
@@ -276,6 +313,15 @@ def plan_hook_sync(
         disabled.add(key)
         consents.pop(key, None)
 
+    approved_path = root.joinpath(*(_PROJECT_APPROVED_RELATIVE if project else _APPROVED_RELATIVE))
+    approved = {k: v for k, v in _load_approved(approved_path).items() if k in consents}
+    for key, projection in by_key.items():
+        if consents.get(key) == projection.fingerprint:
+            approved[key] = {
+                "content": projection.content.model_dump(mode="json"),
+                "version": projection.version,
+            }
+
     manifest_path = root.joinpath(*_MANIFEST_RELATIVE)
     manifest = _load_manifest(manifest_path)
     previous_rows = {row["stable_key"]: row for row in manifest["hooks"]}
@@ -340,6 +386,7 @@ def plan_hook_sync(
     state_files = (
         (consent_path, _read_text(consent_path), _render_json(dict(sorted(consents.items())))),
         (disabled_path, _read_text(disabled_path), _render_json(sorted(disabled))),
+        (approved_path, _read_text(approved_path), _render_json(approved)),
     )
     return HookSyncPlan(
         home=root,
@@ -382,14 +429,21 @@ def diff_hook_plan(plan: HookSyncPlan) -> str:
     return "".join(chunks)
 
 
-def apply_hook_sync(plan: HookSyncPlan, *, overwrite: bool = False) -> HookSyncResult:
+def apply_hook_sync(
+    plan: HookSyncPlan, *, overwrite: bool = False, overwrite_paths: Collection[Path] = ()
+) -> HookSyncResult:
     """Apply a plan: back up, write atomically, delete obsolete, persist state.
 
     Locally modified targets are skipped (never overwritten) unless ``overwrite``
-    is True; they are reported in ``result.conflicts``.
+    is True or they are named in ``overwrite_paths``; skipped ones are reported in
+    ``result.conflicts``.
     """
 
-    skipped = () if overwrite else plan.locally_modified
+    skipped = (
+        ()
+        if overwrite
+        else tuple(t for t in plan.locally_modified if t.path not in overwrite_paths)
+    )
     skipped_paths = {target.path for target in skipped}
     _verify_plan_is_fresh(plan)
 
@@ -761,6 +815,13 @@ def _load_disabled(path: Path) -> set[str]:
     if not isinstance(payload, list):
         return set()
     return {key for key in payload if isinstance(key, str)}
+
+
+def _load_approved(path: Path) -> dict[str, dict[str, Any]]:
+    payload = _load_json(path)
+    if not isinstance(payload, dict):
+        return {}
+    return {key: value for key, value in payload.items() if isinstance(value, dict)}
 
 
 def _load_json(path: Path) -> Any:

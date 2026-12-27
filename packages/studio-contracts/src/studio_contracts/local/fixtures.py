@@ -211,6 +211,7 @@ DESKTOP_CAPABILITIES = [
     "launch.settings",
     "publication.plan",
     "publication.publish",
+    "hooks.manage",
     "setup.apply",
     "setup.plan",
     "skills.apply",
