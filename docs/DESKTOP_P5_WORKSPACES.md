@@ -102,8 +102,13 @@ l'application, il écrit cette adresse dans `app-origin.json` (racine du profil)
   les affiche (`workspace.list_ignored`) et propose la reprise (`workspace.adopt`), seulement
   si le projet existe sur le serveur actuel. Un lien portant des `secret_references` est refusé.
 - `studio-client workspaces check --path` dit si le dossier est réellement suivi : `followed`
-  (code 0) exige un relevé Git du daemon (`git_watcher:*` dans l'outbox) ; sinon
+  (code 0) exige le daemon de cette adresse en marche et, dans son outbox, un relevé
+  (`git_watcher:*`) égal au commit actuel de chaque dépôt ; sinon `daemon_stopped`,
   `not_observed`, `watching_off`, `other_origin` ou `not_linked` (code 1).
+- `auto-link` suit l'adresse de l'application, même si `config.toml` est resté sur l'ancienne,
+  à condition que le consentement porte sur cette adresse ; sinon `config_mismatch`. Le client
+  ne peut pas distinguer une nouvelle adresse d'un autre serveur : ce nouvel accord
+  (`auto-link-consent grant`, qui propose l'adresse de l'application) le tranche.
 - L'assistant « Nouveau projet » (Desktop) propose de choisir le dossier, lié dès la création.
 
 ## Dette P6/P7

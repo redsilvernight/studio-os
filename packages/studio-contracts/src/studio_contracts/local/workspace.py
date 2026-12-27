@@ -15,11 +15,12 @@ from studio_contracts.local.common import (
     LocalErrorCode,
     OpaqueId,
     RelativePath,
+    ServerOrigin,
     ShortText,
     UtcDatetime,
     WorkspaceRootPath,
 )
-from studio_contracts.local.identity import ProfileRef, SecretReference, ServerOrigin
+from studio_contracts.local.identity import ProfileRef, SecretReference
 
 WORKSPACE_CONFIG_SCHEMA_VERSION = 1
 WORKSPACE_CONFIG_USER_RELATIVE_PATH = "workspaces/{workspace_id}.json"

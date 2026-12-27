@@ -1298,6 +1298,8 @@ def _workspaces_auto_link(args: argparse.Namespace, config: ClientConfig | None)
 
 
 def _workspaces_auto_link_consent(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    from studio_workspaces import read_app_origin
+
     from studio_client import auto_link
 
     registry_dir = Path(args.registry_dir) if args.registry_dir else default_config_path().parent
@@ -1310,7 +1312,7 @@ def _workspaces_auto_link_consent(args: argparse.Namespace, config: ClientConfig
     origin = (
         origin_of(args.api_base_url)
         if args.api_base_url
-        else auto_link.mcp_origin(Path.cwd(), Path.home())
+        else read_app_origin(registry_dir) or auto_link.mcp_origin(Path.cwd(), Path.home())
     )
     if origin is None:
         print("error: no studio-os MCP url found; pass --api-base-url", file=sys.stderr)

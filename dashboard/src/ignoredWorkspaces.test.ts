@@ -4,7 +4,7 @@ import type { StudioClient } from "./api";
 import { paintIgnoredAlert } from "./ignoredWorkspaces";
 import type { Platform } from "./platform";
 import { renderWorkspaces } from "./views/workspacesPage";
-import { isFolderLinked, linkProjectFolder } from "./workspaces/api";
+import { isFolderLinked, linkProjectFolder, sameFolder } from "./workspaces/api";
 
 const PROFILE = { profile_id: "default", server_origin: "https://studio.example.test" };
 const PROJECT = { id: "22222222-2222-4222-8222-222222222222", name: "Jeu Phare", slug: "jeu-phare", archived: false };
@@ -80,5 +80,6 @@ describe("dossier choisi à la création d'un projet", () => {
     const items = [{ config: { roots: { workspace_root: "C:/Work/Jeu" } } }] as unknown as Parameters<typeof isFolderLinked>[0];
     expect(isFolderLinked(items, "c:\\work\\jeu\\")).toBe(true);
     expect(isFolderLinked(items, "C:/Work/autre")).toBe(false);
+    expect(sameFolder("C:/Work/Jeu", "c:\\work\\jeu")).toBe(true);
   });
 });

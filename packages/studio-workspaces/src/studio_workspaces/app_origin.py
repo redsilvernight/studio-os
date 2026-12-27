@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 # The daemon follows only the workspaces of its own server origin. It writes
@@ -25,4 +26,11 @@ def write_app_origin(registry_dir: Path, server_origin: str) -> None:
     path = registry_dir / APP_ORIGIN_FILE
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps({"server_origin": server_origin}) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    for attempt in range(5):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:  # Windows: a reader has the file open
+            if attempt == 4:
+                raise
+            time.sleep(0.05)

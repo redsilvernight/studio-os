@@ -170,12 +170,6 @@ const NOTICE_ICON: Record<DsNoticeTone, DsIconName> = {
   danger: "alert-triangle",
 };
 
-/**
- * Notification persistante : reste affichée tant que la cause demeure
- * (limite de plan, studio suspendu…). Danger = `alert`, le reste `status`.
- * `dismissible` ajoute un bouton de fermeture (à câbler avec
- * `initDsPersistentNotice`). L'icône accompagne toujours le texte.
- */
 /** Pile unique des alertes permanentes : elles s'empilent sans se recouvrir. */
 export function alertStack(): HTMLElement {
   const existing = document.getElementById("alert-stack");
@@ -187,6 +181,12 @@ export function alertStack(): HTMLElement {
   return stack;
 }
 
+/**
+ * Notification persistante : reste affichée tant que la cause demeure
+ * (limite de plan, studio suspendu…). Danger = `alert`, le reste `status`.
+ * `dismissible` ajoute un bouton de fermeture (à câbler avec
+ * `initDsPersistentNotice`). L'icône accompagne toujours le texte.
+ */
 export function dsPersistentNotice(
   id: string,
   tone: DsNoticeTone,

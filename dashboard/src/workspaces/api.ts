@@ -143,6 +143,10 @@ export function isFolderLinked(items: WorkspaceStatus[], root: string): boolean 
   return items.some((item) => item.config != null && folderKey(item.config.roots.workspace_root) === wanted);
 }
 
+export function sameFolder(left: string, right: string): boolean {
+  return folderKey(left) === folderKey(right);
+}
+
 function folderKey(path: string): string {
   return path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 }

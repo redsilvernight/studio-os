@@ -40,7 +40,7 @@ if ((-not $project -or $ignored) -and (Get-Command studio-client -ErrorAction Si
     if ($root -and (Test-Path (Join-Path $root 'AGENTS.md'))) {
         $link = studio-client workspaces auto-link --path $root --json 2>$null | ConvertFrom-Json
         if ($link.status -in 'linked', 'already_linked') { $project = [string]$link.project_id; $origin = [string]$link.server_origin; $ignored = $false }
-        elseif ($link.status -and $link.status -ne 'no_project_id') { $hint = "lien auto: $($link.status)" + $(if ($link.status -eq 'no_consent') { ' (studio-client workspaces auto-link-consent grant)' }) }
+        elseif ($link.status -and $link.status -ne 'no_project_id') { $hint = "lien auto: $($link.status)" + $(if ($link.status -in 'no_consent', 'config_mismatch') { ' (studio-client workspaces auto-link-consent grant)' }) }
     }
 }
 

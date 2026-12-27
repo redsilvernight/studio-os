@@ -35,7 +35,12 @@ def registry_watch_source(registry_dir: Path) -> WatchSource:
     def source(profile: ProfileRef) -> list[WorkspaceWatchEntry]:
         nonlocal reported
         # Read on every sync: only a change of the ignored set is logged.
-        ignored = store.ignored_workspaces(profile)
+        workspaces = store.all_workspaces()
+        ignored = [
+            config
+            for config in workspaces
+            if config.profile.profile_id == profile.profile_id and config.profile != profile
+        ]
         current = frozenset(config.workspace_id for config in ignored)
         if current != reported:
             for config in ignored:
@@ -50,7 +55,8 @@ def registry_watch_source(registry_dir: Path) -> WatchSource:
             reported = current
         return [
             WorkspaceWatchEntry(config.workspace_id, config.project_id, daemon_watch_plan(config))
-            for config in store.list_workspaces(profile)
+            for config in workspaces
+            if config.profile == profile
         ]
 
     return source

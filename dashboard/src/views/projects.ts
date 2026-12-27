@@ -381,7 +381,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   let folder: string | null = null;
 
   const chooseFolder = async (): Promise<void> => {
-    const [{ pickWorkspaceFolder }, { isFolderLinked, listWorkspaces }] = await Promise.all([
+    const [{ pickWorkspaceFolder }, { isFolderLinked, listIgnoredWorkspaces, listWorkspaces, sameFolder }] = await Promise.all([
       import("./workspacesPage"),
       import("../workspaces/api"),
     ]);
@@ -395,6 +395,11 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
     const linked = await listWorkspaces(getPlatform());
     if (linked.ok && isFolderLinked(linked.value, picked.path)) {
       folderStatus.textContent = `« ${picked.displayName} » est déjà lié à un autre projet. Choisissez un autre dossier.`;
+      return;
+    }
+    const ignored = await listIgnoredWorkspaces(getPlatform());
+    if (ignored.ok && ignored.value.some((item) => sameFolder(item.root, picked.path))) {
+      folderStatus.textContent = `« ${picked.displayName} » est déjà lié à un projet, par une ancienne adresse du serveur. Reprenez son suivi dans Réglages, Dossiers du projet.`;
       return;
     }
     folder = picked.path;

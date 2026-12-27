@@ -126,7 +126,8 @@ try {
     if ($appOrigin -and $wsServerOrigin -and $wsServerOrigin -ne $appOrigin) {
         $lead = "Projet lie a Studio OS mais dossier NON SUIVI par l'application " +
             "(autre adresse de serveur : $wsServerOrigin) ; reprendre le suivi avec " +
-            "``studio-client workspaces auto-link --path <depot>`` ; "
+            "``studio-client workspaces auto-link --path <depot>`` ou dans " +
+            "l'application : Reglages, Dossiers du projet ; "
         $wsServerOrigin = $appOrigin
     }
     $base = $lead + $projText + ' Branches : skill studio-git-flow.'

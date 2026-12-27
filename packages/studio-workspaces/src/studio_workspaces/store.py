@@ -240,8 +240,9 @@ class WorkspaceStore:
     def adopt(
         self, workspace_id: UUID, profile: ProfileRef, updated_at: datetime
     ) -> LocalWorkspaceConfig:
-        """Move an ignored link to the origin of `profile`. The caller has
-        checked that the project exists on that server."""
+        """Move an ignored link to the origin of `profile`. Nothing here asks
+        the server: the caller holds the user's word that it is the same one
+        (consent to that origin, explicit command, or the app's button)."""
         stored = next(
             (c for c in self.ignored_workspaces(profile) if c.workspace_id == workspace_id), None
         )
