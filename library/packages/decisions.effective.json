@@ -689,12 +689,12 @@
   "version": 1
  },
  {
-  "decision": "PERSONAL_PRIVATE",
-  "destination": "personal",
+  "decision": "NOT_READY",
+  "destination": null,
   "key": "git-guard",
   "kind": "hook",
   "new": false,
-  "rationale": "Version poste du hook Core : relais vers le garde-fou OpenCode dispatch ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement.",
+  "rationale": "Version poste du hook Core : relais vers le garde-fou OpenCode dispatch ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement. [source introuvable]",
   "scope": "user",
   "source": "home:library-hooks/git-guard",
   "supersedes": null,
@@ -702,12 +702,12 @@
   "version": 1
  },
  {
-  "decision": "PERSONAL_PRIVATE",
-  "destination": "personal",
+  "decision": "NOT_READY",
+  "destination": null,
   "key": "session-start",
   "kind": "hook",
   "new": false,
-  "rationale": "Version poste du hook Core : hub local et annonce dispatch ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement.",
+  "rationale": "Version poste du hook Core : hub local et annonce dispatch ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement. [source introuvable]",
   "scope": "user",
   "source": "home:library-hooks/session-start",
   "supersedes": null,
@@ -715,12 +715,12 @@
   "version": 1
  },
  {
-  "decision": "PERSONAL_PRIVATE",
-  "destination": "personal",
+  "decision": "NOT_READY",
+  "destination": null,
   "key": "stop-check",
   "kind": "hook",
   "new": false,
-  "rationale": "Version poste du hook Core : rappel mémoire unique par session ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement.",
+  "rationale": "Version poste du hook Core : rappel mémoire unique par session ; remplace le hook Core au scope user (DEC-0317). Hook sous consentement. [source introuvable]",
   "scope": "user",
   "source": "home:library-hooks/stop-check",
   "supersedes": null,
