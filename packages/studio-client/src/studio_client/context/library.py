@@ -177,9 +177,9 @@ class LibraryContextProvider:
             )
         ]
         visible = [r for r in selected if self._is_applicable(r, project_id)]
-        effective = self._apply_shadowing(visible)
+        effective = self._apply_shadowing(visible, locked_version)
         visible_all = [r for r in resources if self._is_applicable(r, project_id)]
-        all_effective = self._apply_shadowing(visible_all)
+        all_effective = self._apply_shadowing(visible_all, locked_version)
 
         items: list[LibraryContextItem] = []
         skipped: dict[str, int] = {}
@@ -232,7 +232,7 @@ class LibraryContextProvider:
         ]
         visible = [r for r in selected if self._is_applicable(r, project_id)]
         rows: list[LibraryEffectiveVersion] = []
-        shadowed = self._apply_shadowing(visible)
+        shadowed = self._apply_shadowing(visible, locked_version)
         await self._prefetch_versions(shadowed, locked_version)
         for resource in sorted(shadowed, key=lambda r: r.stable_key):
             version_number = locked_version.get(resource.id, resource.active_version)
@@ -261,14 +261,28 @@ class LibraryContextProvider:
         return False
 
     @staticmethod
-    def _apply_shadowing(resources: list[Any]) -> list[Any]:
+    def _apply_shadowing(resources: list[Any], locked: dict[UUID, int]) -> list[Any]:
         """One effective definition per `(kind, stable_key)`: lowest rank wins.
 
+        A never-activated draft the project did not lock never hides the
+        platform definition of its key (same rule as the server).
         Shadowed rows are dropped silently — per DEC-0065 §7 the provenance
         names the effective resource only, never the discarded candidates.
         Deterministic regardless of HTTP/DB return order.
         """
         best: dict[tuple[str, str], Any] = {}
+        platform_keys = {
+            (str(r.kind), r.stable_key) for r in resources if str(r.scope) == "platform"
+        }
+        resources = [
+            r
+            for r in resources
+            if not (
+                (str(r.kind), r.stable_key) in platform_keys
+                and r.active_version == 0
+                and r.id not in locked
+            )
+        ]
         live = [r for r in resources if not _is_deprecated_override(r)]
         keys_with_live = {(str(r.kind), r.stable_key) for r in live}
         for resource in resources:

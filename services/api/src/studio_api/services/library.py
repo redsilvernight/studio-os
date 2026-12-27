@@ -331,8 +331,16 @@ async def _resolve_pin(
         )
     rows = (await session.execute(stmt)).scalars().all()
     candidates = [r for r in rows if principal is None or _can_read(principal, r)]
-    if any(r.scope != LibraryScope.PLATFORM.value for r in candidates):
-        candidates = [r for r in candidates if r.scope != LibraryScope.PLATFORM.value]
+    local = [r for r in candidates if r.scope != LibraryScope.PLATFORM.value]
+    if local and len(local) < len(candidates):
+        # A never-activated draft lacking the pinned version does not capture
+        # a pin that the platform definition can honour.
+        usable = [
+            r
+            for r in local
+            if r.active_version > 0 or await _version_row(session, r.id, pin.version) is not None
+        ]
+        candidates = usable or [r for r in candidates if r not in local]
     if not candidates:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
@@ -922,8 +930,11 @@ async def publish_platform_resource(
                 title,
                 description,
                 content,
-            ) and sorted((p.kind, p.stable_key, p.version) for p in detail.dependencies) == sorted(
-                (p.kind, p.stable_key, p.version) for p in dependencies
+            ) and sorted(
+                (p.kind, p.stable_key, p.version, p.relation) for p in detail.dependencies
+            ) == sorted(
+                (p.kind, p.stable_key, p.version, p.relation or binding_relation_for(kind, p.kind))
+                for p in dependencies
             ):
                 number = resource.active_version
                 await session.commit()
@@ -1451,28 +1462,32 @@ async def _resolve_inner(
     )
     if not visible:
         raise _Unresolvable("missing_or_invisible_definition")
-    # A never-activated draft is not yet a customization: it must not hide the
-    # platform definition of the same key.
+    locks: dict[UUID, int] = {}
+    if project_id is not None:
+        lock_stmt = select(LibraryProjectLockModel).where(
+            LibraryProjectLockModel.project_id == project_id,
+            LibraryProjectLockModel.resource_id.in_([r.id for r in visible]),
+        )
+        locks = {
+            lock.resource_id: lock.locked_version
+            for lock in (await session.execute(lock_stmt)).scalars()
+        }
+    # A never-activated draft is not yet a customization: unless the project
+    # locked it, it must not hide the platform definition of the same key.
     has_platform = visible[-1].scope == LibraryScope.PLATFORM.value
     live = [
         r
         for r in visible
         if not (r.scope == "user" and r.status == "deprecated")
-        and not (has_platform and r.active_version == 0)
+        and not (has_platform and r.active_version == 0 and r.id not in locks)
     ]
     effective = (live or visible)[0]
 
     origin = VersionOrigin.ACTIVE
     version_number = effective.active_version
-    if project_id is not None:
-        lock_stmt = select(LibraryProjectLockModel).where(
-            LibraryProjectLockModel.project_id == project_id,
-            LibraryProjectLockModel.resource_id == effective.id,
-        )
-        lock = (await session.execute(lock_stmt)).scalar_one_or_none()
-        if lock is not None:
-            version_number = lock.locked_version
-            origin = VersionOrigin.LOCK
+    if effective.id in locks:
+        version_number = locks[effective.id]
+        origin = VersionOrigin.LOCK
     if version_number <= 0:
         raise _Unresolvable("no_usable_version")
     target = await _version_row(session, effective.id, version_number)

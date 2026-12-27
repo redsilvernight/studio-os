@@ -14,7 +14,7 @@ from studio_api.services import library as library_service
 from studio_api.services.authz import load_principal
 from studio_api.services.initialization import StudioServicesInitializationTarget
 from studio_contracts.initialization import InitializationResourceRef
-from studio_contracts.library import DependencyPin, LibraryKind
+from studio_contracts.library import BindingRelation, DependencyPin, LibraryKind
 
 from tests.api.test_studio_isolation_projects import Actor, _actor, _create_project
 
@@ -254,3 +254,70 @@ async def test_platform_bindings_stay_in_the_catalog(
     )
     assert updates.status_code == 200, updates.text
     assert updates.json()["items"][0]["resource_id"] == str(platform_id)
+
+
+async def test_locked_draft_keeps_hiding_the_platform_definition(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    key = f"locked-draft-{uuid.uuid4().hex[:8]}"
+    owner = await _actor(db_session, "owner")
+    project_id = await _create_project(client, owner)
+    await _publish(db_session, key)
+    draft = await _create(client, owner, key, "studio")
+    assert await _resolved(db_session, owner, key, project_id) == ("platform", 1)
+
+    locked = await client.post(
+        "/api/v1/library-locks",
+        headers=owner.headers,
+        json={"project_id": project_id, "resource_id": draft["id"], "locked_version": 1},
+    )
+    assert locked.status_code == 201, locked.text
+    assert await _resolved(db_session, owner, key, project_id) == ("studio", 1)
+    assert await _resolved(db_session, owner, key) == ("platform", 1)
+
+
+async def test_draft_does_not_capture_a_platform_only_version_pin(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    key = f"pin-draft-{uuid.uuid4().hex[:8]}"
+    owner = await _actor(db_session, "owner")
+    await _publish(db_session, key)
+    await _publish(db_session, key, "Platform text, v2.")
+    await _create(client, owner, key, "studio")
+    response = await client.post(
+        "/api/v1/library",
+        headers=owner.headers,
+        json={
+            "kind": "skill",
+            "stable_key": f"{key}-skill",
+            "scope": "studio",
+            "title": "Skill",
+            "content": {"content_schema": "studio.library.skill/v1", "text": "Skill."},
+            "dependencies": [{"kind": "rule", "stable_key": key, "version": 2}],
+        },
+    )
+    assert response.status_code == 201, response.text
+
+
+async def test_platform_idempotency_compares_the_relation(db_session: AsyncSession) -> None:
+    key = f"relation-{uuid.uuid4().hex[:8]}"
+    await _publish(db_session, key)
+
+    async def publish(relation: BindingRelation | None) -> int:
+        _, version = await library_service.publish_platform_resource(
+            db_session,
+            kind=LibraryKind.SKILL,
+            stable_key=key,
+            title="Skill",
+            content={"content_schema": "studio.library.skill/v1", "text": "Skill."},
+            dependencies=[
+                DependencyPin(kind=LibraryKind.RULE, stable_key=key, version=1, relation=relation)
+            ],
+        )
+        return version
+
+    assert await publish(None) == 1
+    assert await publish(BindingRelation.REFINES_SKILL_RULE) == 1
+    with pytest.raises(HTTPException) as refused:
+        await publish(BindingRelation.USES_SKILL)
+    assert refused.value.status_code == 422
