@@ -82,7 +82,9 @@ def _can_read(principal: Principal, resource: LibraryResourceModel) -> bool:
     """User definitions are owner-or-admin only (DEC-0063); Project ones
     follow their project, Studio ones need at least one project (DEC-0103
     §4/§11, composed by AND). Every level is additionally bounded by the
-    active studio (DEC-0382)."""
+    active studio (DEC-0382). Platform ones are readable by everyone."""
+    if resource.scope == LibraryScope.PLATFORM.value:
+        return True
     if resource.studio_id != principal.studio_id:
         return False
     if resource.scope == "user":
@@ -108,8 +110,33 @@ def ensure_resource_scope(
 ) -> None:
     """Project level of a definition, checked before the User-scope 404
     masking (DEC-0103 §8): Project scope needs its project, Studio scope
-    at least one project; User scope keeps its owner-or-admin rule."""
+    at least one project; User scope keeps its owner-or-admin rule.
+    Platform definitions are read by everyone and written by no studio."""
+    if resource.scope == LibraryScope.PLATFORM.value:
+        if action != "read":
+            raise _platform_read_only()
+        return
     _ensure_scope_access(principal, resource.project_id, resource.scope == "user", action)
+
+
+def _platform_read_only() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        detail={
+            "error_code": "forbidden",
+            "resource": "library",
+            "action": "write",
+            "reason": "platform_read_only",
+        },
+    )
+
+
+def _in_studio(principal: Principal) -> ColumnElement[bool]:
+    """Rows of the active studio plus the shared platform catalog."""
+    return or_(
+        studio_clause(principal, LibraryResourceModel.studio_id),
+        LibraryResourceModel.scope == LibraryScope.PLATFORM.value,
+    )
 
 
 def _read_clause(principal: Principal) -> ColumnElement[bool] | None:
@@ -120,13 +147,15 @@ def _read_clause(principal: Principal) -> ColumnElement[bool] | None:
         LibraryResourceModel.scope == "user",
         LibraryResourceModel.owner_user_id == principal.user.id,
     )
+    platform = LibraryResourceModel.scope == "platform"
     scope = principal.project_scope
     if isinstance(scope, StudioWide):
         return or_(own, LibraryResourceModel.scope != "user")
     if not scope:
-        return own
+        return or_(own, platform)
     return or_(
         own,
+        platform,
         and_(LibraryResourceModel.scope == "project", LibraryResourceModel.project_id.in_(scope)),
         LibraryResourceModel.scope == "studio",
     )
@@ -146,7 +175,7 @@ async def get_resource(
     resource = await session.get(LibraryResourceModel, resource_id)
     if resource is None:
         return None
-    if resource.studio_id != principal.studio_id:
+    if resource.studio_id not in (None, principal.studio_id):
         # Another studio's resource answers exactly like an unknown id.
         return None
     ensure_resource_scope(principal, resource)
@@ -246,7 +275,7 @@ async def list_resources(
     if project_id is not None:
         await ensure_project_in_studio(session, principal, project_id)
         conditions.append(LibraryResourceModel.project_id == project_id)
-    conditions.append(studio_clause(principal, LibraryResourceModel.studio_id))
+    conditions.append(_in_studio(principal))
     if (visible := _read_clause(principal)) is not None:
         conditions.append(visible)
     if own_user_only:
@@ -271,21 +300,28 @@ async def list_resources(
 
 
 async def _resolve_pin(
-    session: AsyncSession, principal: Principal, source: LibraryResourceModel, pin: DependencyPin
+    session: AsyncSession,
+    principal: Principal | None,
+    source: LibraryResourceModel,
+    pin: DependencyPin,
 ) -> LibraryResourceModel:
     """A pin names `(kind, stable_key)`; it must resolve to exactly one
     resource visible to the caller, otherwise the dependency is ambiguous
     (409) or unknown (404, same shape as missing — never a leak). By key,
     only the user rows of the source's owner (or the caller, for a shared
-    source) compete; a pin by id names its row."""
+    source) compete; a pin by id names its row. A studio's own row wins over
+    the platform one of the same key; a platform source (or the operator,
+    `principal is None`) only ever binds platform rows."""
     stmt = select(LibraryResourceModel).where(
-        LibraryResourceModel.studio_id == principal.studio_id,
+        LibraryResourceModel.scope == LibraryScope.PLATFORM.value
+        if principal is None
+        else _in_studio(principal),
         LibraryResourceModel.kind == pin.kind.value,
         LibraryResourceModel.stable_key == pin.stable_key,
     )
     if isinstance(pin, ResourceDependencyPin):
         stmt = stmt.where(LibraryResourceModel.id == pin.resource_id)
-    else:
+    elif principal is not None:
         owner_id = source.owner_user_id if source.scope == "user" else principal.user.id
         stmt = stmt.where(
             or_(
@@ -294,7 +330,17 @@ async def _resolve_pin(
             )
         )
     rows = (await session.execute(stmt)).scalars().all()
-    candidates = [r for r in rows if _can_read(principal, r)]
+    candidates = [r for r in rows if principal is None or _can_read(principal, r)]
+    local = [r for r in candidates if r.scope != LibraryScope.PLATFORM.value]
+    if local and len(local) < len(candidates):
+        # A never-activated draft lacking the pinned version does not capture
+        # a pin that the platform definition can honour.
+        usable = [
+            r
+            for r in local
+            if r.active_version > 0 or await _version_row(session, r.id, pin.version) is not None
+        ]
+        candidates = usable or [r for r in candidates if r not in local]
     if not candidates:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
@@ -514,7 +560,7 @@ async def _check_derived_from(
     resource: LibraryResourceModel,
     ref: LibraryVersionRef,
 ) -> None:
-    """Only a user version derives, from an existing common (studio) version
+    """Only a user version derives, from an existing common (studio or platform) version
     of the same `(kind, stable_key)` (P50a/D1)."""
     source = await session.get(LibraryResourceModel, ref.resource_id)
     if (
@@ -529,7 +575,7 @@ async def _check_derived_from(
         "not_user_scope"
         if resource.scope != "user"
         else "not_common_scope"
-        if source.scope != "studio"
+        if source.scope not in ("studio", "platform")
         else "key_mismatch"
         if (source.kind, source.stable_key) != (resource.kind, resource.stable_key)
         else None
@@ -543,7 +589,7 @@ async def _check_derived_from(
 
 async def _create_version_row(
     session: AsyncSession,
-    principal: Principal,
+    principal: Principal | None,
     resource: LibraryResourceModel,
     version: int,
     title: str,
@@ -582,7 +628,7 @@ async def _create_version_row(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"error_code": "invalid_hook", **hook_errors[0]},
             )
-    if derived_from is not None:
+    if derived_from is not None and principal is not None:
         await _check_derived_from(session, principal, resource, derived_from)
     version_row = LibraryResourceVersionModel(
         resource_id=resource.id,
@@ -590,7 +636,7 @@ async def _create_version_row(
         title=title,
         description=description,
         content=dict(content),
-        created_by_user_id=principal.user.id,
+        created_by_user_id=principal.user.id if principal else None,
         derived_from_resource_id=derived_from.resource_id if derived_from else None,
         derived_from_version=derived_from.version if derived_from else None,
     )
@@ -602,7 +648,12 @@ async def _create_version_row(
     seen_targets: set[UUID] = set()
     model_profile_count = 0
     for pin in dependencies:
-        target = await _resolve_pin(session, principal, resource, pin)
+        target = await _resolve_pin(
+            session,
+            None if resource.scope == LibraryScope.PLATFORM.value else principal,
+            resource,
+            pin,
+        )
         target_version = await _version_row(session, target.id, pin.version)
         if target_version is None:
             raise HTTPException(
@@ -667,6 +718,9 @@ async def _emit_library_event(
         project_id: UUID | None = resource.project_id
     elif resource.scope == LibraryScope.STUDIO.value:
         project_id = None
+    elif resource.scope == LibraryScope.PLATFORM.value and extra and "project_id" in extra:
+        # A platform lock is the project's own configuration: traced there.
+        project_id = UUID(str(extra["project_id"]))
     else:
         return
     await events_service.create_event(
@@ -696,8 +750,8 @@ async def _emit_library_event(
 def authorize_write(principal: Principal, resource: LibraryResourceModel) -> None:
     """Project then role check of a definition mutation, run ahead of the
     idempotency replay short-circuit (DEC-0036, DEC-0103 §12). Another
-    studio's resource is unknown here (404)."""
-    if resource.studio_id != principal.studio_id:
+    studio's resource is unknown here (404), a platform one is read-only."""
+    if resource.studio_id not in (None, principal.studio_id):
         raise _not_found()
     ensure_resource_scope(principal, resource, "write")
     ensure_can_write(principal, "library")
@@ -715,6 +769,8 @@ def _ensure_studio_admin(principal: Principal) -> None:
 def authorize_create(principal: Principal, scope: str, project_id: UUID | None) -> None:
     """Project (or shared-data) then role check of a definition creation,
     run ahead of the idempotency replay short-circuit."""
+    if scope == LibraryScope.PLATFORM.value:
+        raise _platform_read_only()
     _ensure_scope_access(principal, project_id, scope == "user", "write")
     if scope == "studio":
         _ensure_studio_admin(principal)
@@ -825,6 +881,84 @@ async def create_resource(
         {"version": 1},
     )
     return resource, version_row
+
+
+async def publish_platform_resource(
+    session: AsyncSession,
+    *,
+    kind: LibraryKind,
+    stable_key: str,
+    title: str,
+    content: dict[str, Any],
+    description: str | None = None,
+    dependencies: Sequence[DependencyPin] = (),
+    actor_user_id: UUID | None = None,
+) -> tuple[LibraryResourceModel, int]:
+    """Operator-only (seed tooling, never routed): create or update the platform
+    definition `(kind, stable_key)` and activate it (DEC-0517). Dependencies
+    must name platform definitions already published. Identical input is a
+    no-op; a change adds one immutable version. Commits, and returns the
+    resource with its active version number. No event: the row has no studio."""
+    resource = (
+        await session.execute(
+            select(LibraryResourceModel)
+            .where(
+                LibraryResourceModel.scope == LibraryScope.PLATFORM.value,
+                LibraryResourceModel.kind == kind.value,
+                LibraryResourceModel.stable_key == stable_key,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if resource is None:
+        resource = LibraryResourceModel(
+            studio_id=None,
+            kind=kind.value,
+            stable_key=stable_key,
+            scope=LibraryScope.PLATFORM.value,
+            status=LibraryStatus.DRAFT.value,
+            active_version=0,
+            created_by_user_id=actor_user_id,
+        )
+        session.add(resource)
+        await session.flush()
+    elif resource.status == LibraryStatus.ACTIVE.value:
+        current = await _version_row(session, resource.id, resource.active_version)
+        if current is not None:
+            detail = await version_detail(session, current)
+            if (detail.title, detail.description, detail.content) == (
+                title,
+                description,
+                content,
+            ) and sorted(
+                (p.kind, p.stable_key, p.version, p.relation) for p in detail.dependencies
+            ) == sorted(
+                (p.kind, p.stable_key, p.version, p.relation or binding_relation_for(kind, p.kind))
+                for p in dependencies
+            ):
+                number = resource.active_version
+                await session.commit()
+                return resource, number
+    max_version = await session.scalar(
+        select(func.max(LibraryResourceVersionModel.version)).where(
+            LibraryResourceVersionModel.resource_id == resource.id
+        )
+    )
+    number = int(max_version or 0) + 1
+    try:
+        row = await _create_version_row(
+            session, None, resource, number, title, description, content, dependencies
+        )
+    except HTTPException:
+        await session.rollback()
+        raise
+    row.created_by_user_id = actor_user_id
+    resource.active_version = number
+    resource.status = LibraryStatus.ACTIVE.value
+    resource.version += 1
+    await session.commit()
+    await session.refresh(resource)
+    return resource, number
 
 
 async def create_resource_version(
@@ -1053,7 +1187,7 @@ async def batch_get_versions(
         .all()
     }
     for resource in resources.values():
-        if resource.studio_id == principal.studio_id:
+        if resource.studio_id in (None, principal.studio_id):
             ensure_resource_scope(principal, resource)
     readable = {rid for rid, resource in resources.items() if _can_read(principal, resource)}
     rows = {
@@ -1150,7 +1284,7 @@ async def list_locks(
         LibraryResourceModel,
         LibraryProjectLockModel.resource_id == LibraryResourceModel.id,
     )
-    stmt = stmt.where(studio_clause(principal, LibraryResourceModel.studio_id))
+    stmt = stmt.where(_in_studio(principal))
     stmt = stmt.where(
         LibraryProjectLockModel.project_id.in_(
             select(ProjectModel.id).where(ProjectModel.studio_id == principal.studio_id)
@@ -1256,7 +1390,7 @@ async def release_lock(
     return released
 
 
-_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2}
+_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2, "platform": 3}
 
 
 class _Unresolvable(Exception):
@@ -1281,7 +1415,7 @@ async def resolve_definition(
     project_id: UUID | None = None,
 ) -> LibraryResolution:
     """Deterministic scope resolution (DEC-0065): filter visible candidates
-    first, then shadow `User > Project(project_id) > Studio`, then pick the
+    first, then shadow `User > Project(project_id) > Studio > Platform`, then pick the
     effective version (project lock, else active). Pure read: open to every
     authenticated role, and identical inputs always yield identical outputs.
     No endpoint exposes this in P2. An inaccessible `project_id` answers
@@ -1302,7 +1436,7 @@ async def _resolve_inner(
     project_id: UUID | None,
 ) -> LibraryResolution:
     stmt = select(LibraryResourceModel).where(
-        LibraryResourceModel.studio_id == principal.studio_id,
+        _in_studio(principal),
         LibraryResourceModel.kind == kind.value,
         LibraryResourceModel.stable_key == stable_key,
     )
@@ -1328,20 +1462,32 @@ async def _resolve_inner(
     )
     if not visible:
         raise _Unresolvable("missing_or_invisible_definition")
-    live = [r for r in visible if not (r.scope == "user" and r.status == "deprecated")]
+    locks: dict[UUID, int] = {}
+    if project_id is not None:
+        lock_stmt = select(LibraryProjectLockModel).where(
+            LibraryProjectLockModel.project_id == project_id,
+            LibraryProjectLockModel.resource_id.in_([r.id for r in visible]),
+        )
+        locks = {
+            lock.resource_id: lock.locked_version
+            for lock in (await session.execute(lock_stmt)).scalars()
+        }
+    # A never-activated draft is not yet a customization: unless the project
+    # locked it, it must not hide the platform definition of the same key.
+    has_platform = visible[-1].scope == LibraryScope.PLATFORM.value
+    live = [
+        r
+        for r in visible
+        if not (r.scope == "user" and r.status == "deprecated")
+        and not (has_platform and r.active_version == 0 and r.id not in locks)
+    ]
     effective = (live or visible)[0]
 
     origin = VersionOrigin.ACTIVE
     version_number = effective.active_version
-    if project_id is not None:
-        lock_stmt = select(LibraryProjectLockModel).where(
-            LibraryProjectLockModel.project_id == project_id,
-            LibraryProjectLockModel.resource_id == effective.id,
-        )
-        lock = (await session.execute(lock_stmt)).scalar_one_or_none()
-        if lock is not None:
-            version_number = lock.locked_version
-            origin = VersionOrigin.LOCK
+    if effective.id in locks:
+        version_number = locks[effective.id]
+        origin = VersionOrigin.LOCK
     if version_number <= 0:
         raise _Unresolvable("no_usable_version")
     target = await _version_row(session, effective.id, version_number)

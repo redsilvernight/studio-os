@@ -421,3 +421,20 @@ def test_project_mode_writes_machine_neutral_settings_and_ignored_consent(
 
     cli.main(["hooks-library", "check", "--project-id", project_id, "--project-dir", str(tmp_path)])
     assert "failures 0" in capsys.readouterr().out
+
+
+def test_platform_hook_needs_consent_and_is_shadowed_by_studio(tmp_path: Path) -> None:
+    provider = _Provider()
+    provider.publish("guard", 1, _content())
+    provider.resources["guard"].scope = "platform"
+
+    plan, result = _sync(tmp_path, provider)
+
+    assert [(e.projection.scope, e.status) for e in plan.entries] == [("platform", "needs_consent")]
+    assert result.written == ()
+    assert not _script(tmp_path).exists()
+
+    studio = _Resource(id=uuid4(), stable_key="guard")
+    provider.resources["studio-guard"] = studio
+    provider.versions.append(_Version(studio.id, 1, "Hook studio", _content("echo studio\n")))
+    assert [p.scope for p in provider.projections()] == ["studio"]

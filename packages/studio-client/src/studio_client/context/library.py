@@ -39,9 +39,9 @@ I/O, no injectable prose). Those kinds are skipped with `out_of_scope`, never
 serialized blindly.
 """
 
-_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2}
+_SCOPE_RANK = {"user": 0, "project": 1, "studio": 2, "platform": 3}
 """Shadowing rank mirrored from the public DEC-0065 total order
-(`User > Project(project_id) > Studio`). Applied client-side over the
+(`User > Project(project_id) > Studio > Platform`). Applied client-side over the
 already-visible rows returned by the P7 `GET /api/v1/library` listing (which
 filters visibility first but does not resolve shadowing): pure deterministic
 selection, no server rule reimplemented, no invisible candidate ever named.
@@ -177,9 +177,9 @@ class LibraryContextProvider:
             )
         ]
         visible = [r for r in selected if self._is_applicable(r, project_id)]
-        effective = self._apply_shadowing(visible)
+        effective = self._apply_shadowing(visible, locked_version)
         visible_all = [r for r in resources if self._is_applicable(r, project_id)]
-        all_effective = self._apply_shadowing(visible_all)
+        all_effective = self._apply_shadowing(visible_all, locked_version)
 
         items: list[LibraryContextItem] = []
         skipped: dict[str, int] = {}
@@ -232,7 +232,7 @@ class LibraryContextProvider:
         ]
         visible = [r for r in selected if self._is_applicable(r, project_id)]
         rows: list[LibraryEffectiveVersion] = []
-        shadowed = self._apply_shadowing(visible)
+        shadowed = self._apply_shadowing(visible, locked_version)
         await self._prefetch_versions(shadowed, locked_version)
         for resource in sorted(shadowed, key=lambda r: r.stable_key):
             version_number = locked_version.get(resource.id, resource.active_version)
@@ -248,27 +248,41 @@ class LibraryContextProvider:
     def _is_applicable(self, resource: Any, project_id: UUID | None) -> bool:
         """Keep rows from the layer stack valid for this composition.
 
-        Studio rows always apply, and so do user rows: only the caller's own
+        Platform and Studio rows always apply, and so do user rows: only the caller's own
         reach this point (`without_foreign_user_rows`). Project rows apply only to their own
         project — without a `project_id` the Project layer is absent
         (DEC-0065 §1). Unknown scopes fail closed.
         """
         scope = str(resource.scope)
-        if scope == "studio" or scope == "user":
+        if scope in ("platform", "studio", "user"):
             return True
         if scope == "project":
             return project_id is not None and resource.project_id == project_id
         return False
 
     @staticmethod
-    def _apply_shadowing(resources: list[Any]) -> list[Any]:
+    def _apply_shadowing(resources: list[Any], locked: dict[UUID, int]) -> list[Any]:
         """One effective definition per `(kind, stable_key)`: lowest rank wins.
 
+        A never-activated draft the project did not lock never hides the
+        platform definition of its key (same rule as the server).
         Shadowed rows are dropped silently — per DEC-0065 §7 the provenance
         names the effective resource only, never the discarded candidates.
         Deterministic regardless of HTTP/DB return order.
         """
         best: dict[tuple[str, str], Any] = {}
+        platform_keys = {
+            (str(r.kind), r.stable_key) for r in resources if str(r.scope) == "platform"
+        }
+        resources = [
+            r
+            for r in resources
+            if not (
+                (str(r.kind), r.stable_key) in platform_keys
+                and r.active_version == 0
+                and r.id not in locked
+            )
+        ]
         live = [r for r in resources if not _is_deprecated_override(r)]
         keys_with_live = {(str(r.kind), r.stable_key) for r in live}
         for resource in resources:

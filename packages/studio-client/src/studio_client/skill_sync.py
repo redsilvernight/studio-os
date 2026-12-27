@@ -37,7 +37,7 @@ _WINDOWS_RESERVED_NAMES = {
     *(f"COM{index}" for index in range(1, 10)),
     *(f"LPT{index}" for index in range(1, 10)),
 }
-GLOBAL_PROJECTION_SCOPES = frozenset({"studio", "user"})
+GLOBAL_PROJECTION_SCOPES = frozenset({"platform", "studio", "user"})
 
 
 class SkillSyncError(RuntimeError):

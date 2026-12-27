@@ -522,3 +522,6 @@ _.device_count  # studio_api/routers/studios.py
 
 # applies_to_matches : ancienne signature publique gardée (contrat additif), sans appelant interne.
 _.applies_to_matches  # studio_contracts/library.py
+
+# publish_platform_resource : appele par scripts/library_import.py (hors perimetre vulture).
+_.publish_platform_resource  # studio_api/services/library.py

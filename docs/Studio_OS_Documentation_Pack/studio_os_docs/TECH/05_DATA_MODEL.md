@@ -188,6 +188,13 @@ Le `server_default` vers le studio interne etait temporaire : la migration
 desormais `studio_id` explicitement, sinon NOT NULL la refuse au lieu de la
 ranger en silence dans le studio interne.
 
+Portee `platform` (0069, DEC-0517) : `library_resources.studio_id` est nullable,
+NULL exactement quand `scope = 'platform'` (`ck_library_resource_platform_studio`),
+unique par `(kind, stable_key)` (`uq_library_resource_platform`). Catalogue
+partage sans copie, lisible par tout studio, ecrit seulement par l'outil
+operateur (`services.library.publish_platform_resource`). Le downgrade refuse
+tant que des lignes `platform` existent.
+
 Exception assumee : `studio_memberships` est une table de jointure sans
 `version` ni `updated_at` (seul `created_at`).
 
@@ -838,6 +845,9 @@ no-op). Non-live = révoqué ou machine attachée supprimée/révoquée
 aucun adaptateur (P10).
 
 ## AI Library — P2 resolution (DEC-0065, service pur, sans endpoint)
+
+Depuis DEC-0517 le rang est `User > Project > Studio > Platform` ; un brouillon
+jamais active ne masque pas la definition `platform` de meme cle.
 
 `resolve_definition(principal, kind, stable_key, project_id?)` : filtre
 visibilite d'abord, shadowing `User > Project(project_id) > Studio` sur rang

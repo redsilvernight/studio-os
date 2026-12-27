@@ -29,6 +29,8 @@ class LibraryKind(StrEnum):
 
 
 class LibraryScope(StrEnum):
+    PLATFORM = "platform"
+    """Operator-managed catalog, read-only for every studio (DEC-0517)."""
     STUDIO = "studio"
     PROJECT = "project"
     USER = "user"
