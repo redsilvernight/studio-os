@@ -295,6 +295,7 @@
     "LibraryHookSummary",
     "LibraryHooksListRequest",
     "LibraryHooksListResult",
+    "LibraryHooksScopeError",
     "LocalError",
     "LocalFeatures",
     "LocalWorkspaceConfig",

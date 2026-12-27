@@ -28,7 +28,7 @@ class LibraryHookOrigin(StrEnum):
 
 
 class LibraryHookState(StrEnum):
-    # Approved at this exact content and installed by the last synchronization.
+    # Approved at this exact content, script and command in place.
     ENABLED = "enabled"
     # The default: never approved, or turned off.
     DISABLED = "disabled"
@@ -37,6 +37,12 @@ class LibraryHookState(StrEnum):
     NEEDS_RECONSENT = "needs_reconsent"
     # No script variant for this operating system.
     UNSUPPORTED = "unsupported"
+    # Approved at this content, but the script or its command is gone: enable again.
+    MISSING = "missing"
+    # Runs although this user never approved it here (e.g. versioned project files).
+    UNAPPROVED = "unapproved"
+    # No longer active in the Library, still installed: can only be disabled.
+    RETIRED = "retired"
 
 
 class LibraryHookChange(StrEnum):
@@ -56,17 +62,20 @@ class LibraryHookSummary(LocalContractModel):
     workspace_id: UUID | None = None
     title: str = Field(max_length=1000)
     description: str | None = Field(default=None, max_length=1000)
-    version: int = Field(ge=1)
+    # `version`, `mode`, `timeout_seconds`, `fingerprint` are null only for a
+    # retired hook this machine has no approval record of.
+    version: int | None = Field(default=None, ge=1)
     trigger: HookEvent
     matcher: str | None = Field(default=None, max_length=200)
-    mode: HookMode
-    timeout_seconds: int = Field(ge=1, le=600)
+    mode: HookMode | None = None
+    timeout_seconds: int | None = Field(default=None, ge=1, le=600)
     state: LibraryHookState
+    # The harness settings run a script of this hook right now.
     installed: bool
-    # The installed script was edited by hand on this machine.
+    # The installed script differs from what Studi'OS wrote.
     locally_modified: bool = False
     # Fingerprint of the content to approve; send it back to `enable`.
-    fingerprint: Sha256Hex
+    fingerprint: Sha256Hex | None = None
     approved_version: int | None = Field(default=None, ge=1)
 
 
@@ -94,7 +103,15 @@ class LibraryHooksListRequest(LocalContractModel):
     """Read-only: the daemon resolves the home, the workspaces and the Library."""
 
 
+class LibraryHooksScopeError(LocalContractModel):
+    """One folder (or the account, `workspace_id` null) that could not be read."""
+
+    workspace_id: UUID | None = None
+    message: str = Field(max_length=500)
+
+
 class LibraryHooksListResult(LocalContractModel):
+    errors: list[LibraryHooksScopeError] = Field(default=[], max_length=500)
     hooks: list[LibraryHookSummary] = Field(default=[], max_length=500)
     checked_at: UtcDatetime
 
@@ -107,6 +124,8 @@ class LibraryHookGetRequest(LocalContractModel):
 class LibraryHookDetail(LocalContractModel):
     hook: LibraryHookSummary
     source: LibraryHookScript | None = None
+    # The script actually on disk, when it is neither `source` nor the approved one.
+    installed_source: LibraryHookScript | None = None
     approved: LibraryHookApproved | None = None
     # Differences between `approved` and the current content.
     changes: list[LibraryHookChange] = Field(default=[], max_length=8)

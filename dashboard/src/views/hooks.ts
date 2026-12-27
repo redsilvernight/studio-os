@@ -38,6 +38,9 @@ const STATE_LABELS: Record<LibraryHookState, string> = {
   disabled: "Désactivé",
   needs_reconsent: "Nouvel accord nécessaire",
   unsupported: "Non pris en charge sur ce système",
+  missing: "Approuvé, mais non installé",
+  unapproved: "Actif sans accord sur ce poste",
+  retired: "Retiré, encore installé",
 };
 
 const STATE_TONES: Record<LibraryHookState, DsTone> = {
@@ -45,6 +48,9 @@ const STATE_TONES: Record<LibraryHookState, DsTone> = {
   disabled: "neutral",
   needs_reconsent: "warning",
   unsupported: "neutral",
+  missing: "warning",
+  unapproved: "warning",
+  retired: "warning",
 };
 
 const CHANGE_LABELS: Record<LibraryHookChange, string> = {
@@ -58,7 +64,11 @@ const CHANGE_LABELS: Record<LibraryHookChange, string> = {
 };
 
 const SCOPE_WARNING =
-  "Activer ou désactiver synchronise aussi les autres automatismes du même périmètre (votre compte sur cet ordinateur, ou le dossier du projet).";
+  "Activer ou désactiver synchronise aussi le même périmètre (votre compte sur cet ordinateur, ou le dossier du projet) : les automatismes déjà approuvés sont réinstallés et ceux retirés de la bibliothèque sont désinstallés. Un automatisme en attente d'un nouvel accord garde sa version approuvée.";
+
+// Caractères de contrôle, de format (bidirectionnels, sans chasse) et séparateurs
+// de ligne Unicode : ils peuvent faire lire autre chose que ce qui s'exécute.
+const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 export function hooksErrorMessage(error: LocalError | null | undefined): string {
   switch (error?.code) {
@@ -94,16 +104,26 @@ function triggerText(trigger: string, matcher: string | null | undefined): strin
   return `${OPTION_LABELS[trigger] ?? trigger}${matcher ? ` (filtre : ${matcher})` : ""}`;
 }
 
-const installedNote = (hook: LibraryHookSummary): string =>
-  hook.state !== "needs_reconsent"
-    ? ""
-    : hook.installed
-      ? "L'ancien script, approuvé précédemment, s'exécute toujours tant que vous n'approuvez pas le nouveau ou ne le désactivez pas."
-      : "L'ancien script n'est plus installé : rien ne s'exécute sans nouvel accord.";
+function installedNote(hook: LibraryHookSummary): string {
+  switch (hook.state) {
+    case "needs_reconsent":
+      return hook.installed
+        ? "L'ancien script, approuvé précédemment, s'exécute toujours tant que vous n'approuvez pas le nouveau ou ne le désactivez pas."
+        : "L'ancien script n'est plus installé : rien ne s'exécute sans nouvel accord.";
+    case "unapproved":
+      return "Ce script s'exécute déjà (fichiers présents dans le dossier), sans que vous l'ayez approuvé sur cet ordinateur. Lisez-le, puis approuvez-le ou désactivez-le.";
+    case "missing":
+      return "Vous l'avez approuvé, mais le script ou sa commande a disparu : rien ne s'exécute. Réinstallez-le.";
+    case "retired":
+      return "La bibliothèque ne propose plus cet automatisme, mais il s'exécute toujours. Vous pouvez le désactiver.";
+    default:
+      return "";
+  }
+}
 
 const modifiedNote = (hook: LibraryHookSummary): string =>
   hook.locally_modified
-    ? "Le fichier installé a été modifié à la main : activer ou désactiver le remplacera (ou le retirera), après sauvegarde de votre version."
+    ? "Le fichier installé diffère de celui écrit par Studi'OS : activer ou désactiver le remplacera (ou le retirera), après sauvegarde de sa version."
     : "";
 
 function notes(hook: LibraryHookSummary): string {
@@ -115,10 +135,19 @@ function notes(hook: LibraryHookSummary): string {
 
 function scriptHtml(label: string, source: LibraryHookDetail["source"]): string {
   if (!source) return `<p class="settings-intro">${esc(label)} : aucun script pour ce système.</p>`;
+  const hidden = source.body.match(HIDDEN)?.length ?? 0;
+  const warning = hidden
+    ? `<p class="ds-field-error" role="alert" data-testid="hidden-chars">Attention : ${hidden} caractère${sfx(hidden)} invisible${sfx(hidden)} ou bidirectionnel${sfx(hidden)} dans ce script, signalé${sfx(hidden)} par ⟨U+…⟩. Ce que vous lisez peut différer de ce qui s'exécute.</p>`
+    : "";
+  const body = esc(source.body).replace(
+    HIDDEN,
+    (char) => `<mark>⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`,
+  );
   // Le saut de ligne après <pre> est absorbé par l'analyseur : le script reste intact.
   return (
     `<p class="settings-intro"><strong>${esc(label)}</strong> · ${esc(source.interpreter)} (${esc(source.os)})</p>` +
-    `<div class="setup-diff"><pre class="mono" tabindex="0" role="region" aria-label="${esc(label)}">\n${esc(source.body)}</pre></div>`
+    warning +
+    `<div class="setup-diff"><pre class="mono" tabindex="0" role="region" aria-label="${esc(label)}">\n${body}</pre></div>`
   );
 }
 
@@ -129,7 +158,7 @@ function changesHtml(detail: LibraryHookDetail): string {
   const values: Partial<Record<LibraryHookChange, [string, string]>> = {
     trigger: [triggerText(approved.trigger, null), triggerText(hook.trigger, null)],
     matcher: [approved.matcher ?? "aucun", hook.matcher ?? "aucun"],
-    mode: [OPTION_LABELS[approved.mode] ?? approved.mode, OPTION_LABELS[hook.mode] ?? hook.mode],
+    mode: [OPTION_LABELS[approved.mode] ?? approved.mode, OPTION_LABELS[hook.mode ?? ""] ?? hook.mode ?? ""],
     timeout: [`${approved.timeout_seconds} s`, `${hook.timeout_seconds} s`],
     description: [approved.description ?? "aucune", hook.description ?? "aucune"],
   };
@@ -150,13 +179,21 @@ function changesHtml(detail: LibraryHookDetail): string {
 
 export function hookDetailHtml(detail: LibraryHookDetail): string {
   const { hook } = detail;
-  return (
-    `<p class="settings-intro">Origine : ${esc(ORIGIN_LABELS[hook.origin])} · Déclencheur : ${esc(triggerText(hook.trigger, hook.matcher))} · ` +
-    `${esc(OPTION_LABELS[hook.mode] ?? hook.mode)} · ${hook.timeout_seconds} s au plus · version ${hook.version}</p>` +
-    notes(hook) +
-    changesHtml(detail) +
-    scriptHtml(`Script ${hook.state === "needs_reconsent" ? "nouveau" : "complet"} (version ${hook.version}) de « ${hook.title} »`, detail.source)
-  );
+  const facts = [
+    `Origine : ${ORIGIN_LABELS[hook.origin]}`,
+    `Déclencheur : ${triggerText(hook.trigger, hook.matcher)}`,
+    hook.mode ? (OPTION_LABELS[hook.mode] ?? hook.mode) : "",
+    hook.timeout_seconds ? `${hook.timeout_seconds} s au plus` : "",
+    hook.version ? `version ${hook.version}` : "",
+  ].filter(Boolean);
+  const onDisk = detail.installed_source
+    ? scriptHtml(`Script actuellement installé de « ${hook.title} »`, detail.installed_source)
+    : "";
+  const library =
+    hook.state === "retired"
+      ? ""
+      : scriptHtml(`Script ${hook.state === "needs_reconsent" ? "nouveau" : "complet"} (version ${hook.version}) de « ${hook.title} »`, detail.source);
+  return `<p class="settings-intro">${esc(facts.join(" · "))}</p>` + notes(hook) + changesHtml(detail) + onDisk + library;
 }
 
 export function hookListHtml(hooks: LibraryHookSummary[], folders: Map<string, string> = new Map()): string {
@@ -167,12 +204,14 @@ export function hookListHtml(hooks: LibraryHookSummary[], folders: Map<string, s
     .map((hook, index) => {
       const folder = hook.workspace_id ? ` · ${folders.get(hook.workspace_id) ?? "Dossier associé"}` : "";
       const name = esc(`${hook.title}${folder}`);
+      const review = hook.state === "needs_reconsent" || hook.state === "unapproved";
+      const verb = review ? "Revoir et approuver" : hook.state === "missing" ? "Réinstaller" : "Activer";
       const enable =
-        hook.state === "disabled" || hook.state === "needs_reconsent"
-          ? `<button class="ds-btn ds-btn--primary" type="button" data-action="enable" aria-label="${hook.state === "needs_reconsent" ? "Revoir et approuver" : "Activer"} ${name}">${hook.state === "needs_reconsent" ? "Revoir et approuver…" : "Activer…"}</button>`
+        review || hook.state === "disabled" || hook.state === "missing"
+          ? `<button class="ds-btn ds-btn--primary" type="button" data-action="enable" aria-label="${verb} ${name}">${verb}…</button>`
           : "";
       const disable =
-        hook.state === "enabled" || hook.state === "needs_reconsent" || hook.installed
+        hook.state === "enabled" || hook.state === "needs_reconsent" || hook.state === "missing" || hook.installed
           ? `<button class="ds-btn" type="button" data-action="disable" aria-label="Désactiver ${name}">Désactiver</button>`
           : "";
       return (
@@ -218,8 +257,9 @@ export async function renderHooks(root: HTMLElement, platform: Platform = getPla
     return;
   }
   const hooks = listed.value.hooks ?? [];
+  const errors = listed.value.errors ?? [];
   const folders = new Map<string, string>();
-  if (hooks.some((hook) => hook.workspace_id)) {
+  if (hooks.some((hook) => hook.workspace_id) || errors.some((error) => error.workspace_id)) {
     const workspaces = await listWorkspaces(platform);
     for (const workspace of workspaces.ok ? workspaces.value : []) {
       const folder = workspace.config?.roots.workspace_root.split(/[\\/]/).filter(Boolean).at(-1);
@@ -231,6 +271,12 @@ export async function renderHooks(root: HTMLElement, platform: Platform = getPla
     `<section class="settings-domain" data-testid="hooks">` +
     (notice ? `<p class="${notice.error ? "ds-field-error" : "settings-notice"}" role="${notice.error ? "alert" : "status"}" tabindex="-1" data-testid="hooks-notice">${esc(notice.text)}</p>` : "") +
     `<p class="settings-intro">${esc(SCOPE_WARNING)}</p>` +
+    errors
+      .map((error) => {
+        const where = error.workspace_id ? `le dossier « ${folders.get(error.workspace_id) ?? "Dossier associé"} »` : "votre compte sur cet ordinateur";
+        return `<p class="ds-field-error" role="alert" data-testid="hooks-scope-error">${esc(`Impossible de lire les automatismes pour ${where} : un fichier de configuration est illisible ou le consentement est versionné dans Git.`)}</p>`;
+      })
+      .join("") +
     hookListHtml(hooks, folders) +
     `</section>`;
   root.querySelector<HTMLElement>("[data-testid=hooks-notice]")?.focus();

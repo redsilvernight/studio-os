@@ -81,6 +81,24 @@ describe("écran des automatismes", () => {
     expect(html).not.toContain("<script>");
   });
 
+  it("propose de désactiver ou d'approuver selon la présence réelle", () => {
+    const list = (over: Partial<LibraryHookSummary>) => hookListHtml([hook(over)]);
+    expect(list({ state: "unapproved", installed: true })).toContain("Actif sans accord sur ce poste");
+    expect(list({ state: "unapproved", installed: true })).toContain('data-action="disable"');
+    expect(list({ state: "missing" })).toContain("Réinstaller");
+    const retired = list({ state: "retired", installed: true, mode: null, version: null, fingerprint: null });
+    expect(retired).toContain("Retiré, encore installé");
+    expect(retired).not.toContain('data-action="enable"');
+    expect(retired).toContain('data-action="disable"');
+  });
+
+  it("signale les caractères bidirectionnels et invisibles du script", () => {
+    const html = hookDetailHtml(detail({ source: { os: "windows", interpreter: "pwsh", body: "a\u202Eb\u200Bc\n\td" } }));
+    expect(html).toContain("2 caractères invisibles");
+    expect(html).toContain("⟨U+202E⟩");
+    expect(html).not.toContain("\u202E");
+  });
+
   it("n'active rien sans accord, puis envoie l'empreinte affichée", async () => {
     const { platform, calls } = fakePlatform();
     const root = document.body.appendChild(document.createElement("div"));

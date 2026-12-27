@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -15,7 +17,12 @@ from studio_client.daemon.hooks_bridge import LibraryHooksBridge
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.project_projections import RepoTarget
 from studio_client.daemon.service import BridgeService, DaemonController
-from studio_client.hook_sync import HookProjection
+from studio_client.hook_sync import (
+    HookProjection,
+    HookSyncConflictError,
+    apply_hook_sync,
+    plan_hook_sync,
+)
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import HookContent
 from studio_contracts.local.common import LocalErrorCode
@@ -145,6 +152,120 @@ def test_enable_replaces_a_foreign_script_instead_of_running_it(tmp_path: Path) 
 
     assert env.enable().backups_created
     assert env.script().read_text(encoding="utf-8") == "echo one\n"
+
+
+def _state_of(env: _Env, key: str = "guard", **kwargs: Any) -> tuple[LibraryHookState, bool]:
+    hook = env.bridge.get(LibraryHookGetRequest(stable_key=key, **kwargs)).hook
+    return hook.state, hook.installed
+
+
+@pytest.mark.parametrize("action", ["enable", "disable"])
+def test_changing_another_hook_keeps_the_approved_one_running(tmp_path: Path, action: str) -> None:
+    env = _Env(tmp_path)
+    env.library = [_hook(), _hook("echo other\n", key="other")]
+    env.enable("guard")
+    plugin = env.home / ".config" / "opencode" / "plugin" / "studio-hooks.js"
+    env.library[0] = _hook("echo two\n", version=2)
+
+    env.enable("other")
+    if action == "disable":
+        env.bridge.disable(LibraryHookDisableRequest(stable_key="other"))
+
+    assert _state_of(env) == (LibraryHookState.NEEDS_RECONSENT, True)
+    assert env.script().read_text("utf-8") == "echo one\n"
+    assert "guard.sh" in (env.home / ".claude" / "settings.json").read_text("utf-8")
+    assert "guard.sh" in plugin.read_text("utf-8")
+
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="guard"))
+    assert _state_of(env) == (LibraryHookState.DISABLED, False)
+    assert not env.script().exists()
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+def test_versioned_project_hook_is_shown_as_running_without_consent(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    here = {"workspace_id": env.workspace_id}
+    env.enable("local-guard", **here)
+    _git(env.repo, "init", "-q")
+    _git(env.repo, "add", "-A")
+    tracked = subprocess.run(
+        ["git", "-C", str(env.repo), "ls-files"], check=True, capture_output=True, text=True
+    ).stdout
+    # Consent never reaches the repository, whatever the project ignores.
+    assert ".claude/settings.json" in tracked and ".studio-os" not in tracked
+    shutil.rmtree(env.repo / ".studio-os")  # a fresh clone
+
+    assert _state_of(env, "local-guard", **here) == (LibraryHookState.UNAPPROVED, True)
+
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="local-guard", **here))
+    assert _state_of(env, "local-guard", **here) == (LibraryHookState.DISABLED, False)
+    assert "local-guard" not in (env.repo / ".claude" / "settings.json").read_text("utf-8")
+
+
+def test_versioned_consent_is_not_honored_and_fails_only_its_folder(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable("local-guard", workspace_id=env.workspace_id)
+    _git(env.repo, "init", "-q")
+    _git(env.repo, "add", "-f", ".studio-os/hook-consent.json")
+
+    listed = env.bridge.list()
+
+    assert [h.stable_key for h in listed.hooks] == ["guard"]
+    assert [e.workspace_id for e in listed.errors] == [env.workspace_id]
+
+
+def test_unreadable_project_settings_fail_only_that_folder(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    (env.repo / ".claude").mkdir()
+    (env.repo / ".claude" / "settings.json").write_text("{ not json", encoding="utf-8")
+
+    listed = env.bridge.list()
+
+    assert [h.stable_key for h in listed.hooks] == ["guard"]
+    assert [e.workspace_id for e in listed.errors] == [env.workspace_id]
+
+
+def test_retired_hook_stays_listed_and_can_be_disabled(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable()
+    env.library = []
+
+    [hook] = [h for h in env.bridge.list().hooks if h.workspace_id is None]
+    assert (hook.stable_key, hook.state, hook.installed) == (
+        "guard",
+        LibraryHookState.RETIRED,
+        True,
+    )
+    detail = env.bridge.get(LibraryHookGetRequest(stable_key="guard"))
+    assert detail.installed_source is not None and detail.installed_source.body == "echo one\n"
+
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="guard"))
+    assert not env.script().exists()
+    assert [h for h in env.bridge.list().hooks if h.workspace_id is None] == []
+
+
+def test_consented_but_absent_script_is_missing_and_reinstallable(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable()
+    env.script().unlink()
+
+    assert _state_of(env) == (LibraryHookState.MISSING, False)
+    assert env.enable().hook.state is LibraryHookState.ENABLED
+
+
+def test_stale_sync_cannot_overwrite_a_later_refusal(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    env.enable()
+    stale = plan_hook_sync(env.home, env.library)
+
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="guard"))
+
+    with pytest.raises(HookSyncConflictError):
+        apply_hook_sync(stale)
+    assert _state_of(env) == (LibraryHookState.DISABLED, False)
 
 
 def test_enable_requires_an_explicit_confirmation() -> None:

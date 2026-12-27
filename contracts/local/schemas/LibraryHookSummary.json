@@ -40,7 +40,10 @@
         "enabled",
         "disabled",
         "needs_reconsent",
-        "unsupported"
+        "unsupported",
+        "missing",
+        "unapproved",
+        "retired"
       ],
       "title": "LibraryHookState",
       "type": "string"
@@ -75,9 +78,17 @@
       "title": "Description"
     },
     "fingerprint": {
-      "pattern": "^[0-9a-f]{64}$",
-      "title": "Fingerprint",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fingerprint"
     },
     "installed": {
       "title": "Installed",
@@ -102,7 +113,15 @@
       "title": "Matcher"
     },
     "mode": {
-      "$ref": "#/$defs/HookMode"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HookMode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "origin": {
       "$ref": "#/$defs/LibraryHookOrigin"
@@ -117,10 +136,18 @@
       "$ref": "#/$defs/LibraryHookState"
     },
     "timeout_seconds": {
-      "maximum": 600,
-      "minimum": 1,
-      "title": "Timeout Seconds",
-      "type": "integer"
+      "anyOf": [
+        {
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Timeout Seconds"
     },
     "title": {
       "maxLength": 1000,
@@ -131,9 +158,17 @@
       "$ref": "#/$defs/HookEvent"
     },
     "version": {
-      "minimum": 1,
-      "title": "Version",
-      "type": "integer"
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     },
     "workspace_id": {
       "anyOf": [
@@ -153,13 +188,9 @@
     "stable_key",
     "origin",
     "title",
-    "version",
     "trigger",
-    "mode",
-    "timeout_seconds",
     "state",
-    "installed",
-    "fingerprint"
+    "installed"
   ],
   "title": "LibraryHookSummary",
   "type": "object"
