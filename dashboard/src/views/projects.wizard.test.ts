@@ -220,4 +220,27 @@ describe("création guidée (DOM réel)", () => {
     const saved = request.mock.calls.find(([command]) => command === "workspace.save_config")?.[1];
     expect(saved).toMatchObject({ config: { project_id: PROJECT.id, roots: { workspace_root: "C:/Work/jeu-phare" }, features: { watchers: true } } });
   });
+
+  it("Desktop : un dossier choisi avant une réouverture n'est pas repris", async () => {
+    setToken("session-test");
+    resetIdentityCache();
+    let pick: (value: unknown) => void = () => undefined;
+    vi.spyOn(platformModule, "getPlatform").mockReturnValue({
+      mode: "desktop",
+      request: async () => ({ ok: true, response: { payload: { items: [] } } }),
+      chooseFolder: () => new Promise((resolve) => { pick = resolve; }),
+    } as unknown as platformModule.Platform);
+    const root = mount();
+    await renderProjects(root, { client: fakeClient().client, authed: true });
+    const open = root.querySelector<HTMLButtonElement>("#project-new")!;
+    const choose = root.querySelector<HTMLButtonElement>("[data-project-folder]")!;
+    open.click();
+    choose.click();
+    const before = pick;
+    await vi.waitFor(() => expect(pick).not.toBe(before));
+    open.click();
+    pick({ status: "selected", path: "C:/Work/ancien", display_name: "ancien" });
+    await vi.waitFor(() => expect(choose.disabled).toBe(false));
+    expect(root.querySelector("#project-folder-status")?.textContent).not.toContain("ancien");
+  });
 });

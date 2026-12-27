@@ -380,6 +380,8 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   const folderStatus = form.querySelector<HTMLElement>("#project-folder-status");
   let folder: string | null = null;
   let checkingFolder = false;
+  // Change à chaque remise à zéro : un choix lancé avant ne vaut plus.
+  let folderRound = 0;
 
   /** La création attend la vérification : sinon le dossier serait perdu sans un mot. */
   const setCheckingFolder = (checking: boolean): void => {
@@ -390,12 +392,13 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   };
 
   const chooseFolder = async (): Promise<void> => {
+    const round = folderRound;
     const [{ pickWorkspaceFolder }, { isFolderLinked, listIgnoredWorkspaces, listWorkspaces, sameFolder }] = await Promise.all([
       import("./workspacesPage"),
       import("../workspaces/api"),
     ]);
     const picked = await pickWorkspaceFolder();
-    if (picked.kind === "cancelled" || folderStatus === null) return;
+    if (round !== folderRound || picked.kind === "cancelled" || folderStatus === null) return;
     folder = null;
     folderStatus.textContent = "Vérification du dossier…";
     if (picked.kind !== "selected") {
@@ -403,11 +406,13 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
       return;
     }
     const linked = await listWorkspaces(getPlatform());
+    if (round !== folderRound) return;
     if (linked.ok && isFolderLinked(linked.value, picked.path)) {
       folderStatus.textContent = `« ${picked.displayName} » est déjà lié à un autre projet. Choisissez un autre dossier.`;
       return;
     }
     const ignored = await listIgnoredWorkspaces(getPlatform());
+    if (round !== folderRound) return;
     if (ignored.ok && ignored.value.some((item) => sameFolder(item.root, picked.path))) {
       folderStatus.textContent = `« ${picked.displayName} » est déjà lié à un projet, par une ancienne adresse du serveur. Reprenez son suivi dans Réglages, Dossiers du projet.`;
       return;
@@ -456,6 +461,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   const reset = (): void => {
     form.reset();
     folder = null;
+    folderRound += 1;
     if (folderStatus !== null) folderStatus.textContent = PROJECT_FOLDER_HINT;
     slugManuallyEdited = false;
     syncSlug();
@@ -481,7 +487,11 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
         folder = null;
         if (folderStatus !== null) folderStatus.textContent = "Le dossier n'a pas pu être vérifié. Réessayez ou créez le projet sans dossier.";
       })
-      .finally(() => setCheckingFolder(false));
+      .finally(() => {
+        setCheckingFolder(false);
+        // Désactiver le bouton lui a pris le focus ; ne le rendre que s'il s'est perdu.
+        if (document.activeElement === document.body) form.querySelector<HTMLButtonElement>("[data-project-folder]")?.focus();
+      });
   });
   nameInput?.addEventListener("input", syncSlug);
   slugInput?.addEventListener("input", () => {

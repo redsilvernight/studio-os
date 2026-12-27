@@ -273,6 +273,8 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
     if (ignored.ok) {
       state.ignored = ignored.value;
       paintIgnoredAlert(state.ignored.length);
+    } else if (ignored.error.code !== "unknown_command") {
+      state.error = "La liste des dossiers non suivis n'a pas pu être lue. Rouvrez cette page pour réessayer.";
     }
   };
   const adopt = async (workspaceId: string): Promise<void> => {
