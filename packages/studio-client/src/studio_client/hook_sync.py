@@ -356,6 +356,7 @@ def _refuse_versioned_state(root: Path) -> None:
     try:
         listed = subprocess.run(
             ["git", "-C", str(root), "ls-files", "--", *relatives],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=30,
