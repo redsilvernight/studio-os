@@ -38,6 +38,7 @@ function pageState(over: Partial<PageState> = {}): PageState {
   return {
     items: [],
     detected: [],
+    ignored: [],
     projects: [],
     identity: null,
     role: null,
@@ -163,6 +164,7 @@ describe("P3-detected link journey", () => {
           });
         }
         if (command === "workspace.list_detected") return answer({ items: detected });
+        if (command === "workspace.list_ignored") return answer({ items: [] });
         if (command === "workspace.confirm_roots") return answer({ root_confirmation_id: "rc-e2e", expires_in_s: 600 });
         if (command === "workspace.save_config") {
           const config = (payload as { config: Record<string, unknown> }).config;

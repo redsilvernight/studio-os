@@ -45,8 +45,9 @@ async function apiStub(role: string, repositoriesStatus: number) {
   return { stub, calls };
 }
 
-async function installDesktop(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function installDesktop(page: Page, former: object[] = []): Promise<void> {
+  await page.addInitScript((initial) => {
+    let ignored = initial;
     window.localStorage.setItem(
       "studio-os.onboarding.v1",
       JSON.stringify({ schema: 1, status: "completed", current: "termine" }),
@@ -97,6 +98,19 @@ async function installDesktop(page: Page): Promise<void> {
         });
       }
       if (req.command === "workspace.list_detected") return answer({ items: detected });
+      if (req.command === "workspace.list_ignored") return answer({ items: ignored });
+      if (req.command === "workspace.adopt") {
+        ignored = [];
+        return answer({
+          schema_version: 1,
+          workspace_id: req.payload["workspace_id"],
+          profile: { profile_id: "default", server_origin: location.origin },
+          project_id: "22222222-2222-4222-8222-222222222222",
+          roots: { workspace_root: "C:/Projects/former-game", repo_roots: [] },
+          created_at: "2026-11-10T09:00:00Z",
+          updated_at: "2026-11-10T09:00:00Z",
+        });
+      }
       if (req.command === "workspace.confirm_roots") return answer({ root_confirmation_id: "rc-e2e", expires_in_s: 600 });
       if (req.command === "workspace.save_config") {
         const config = req.payload["config"] as Record<string, unknown>;
@@ -108,7 +122,7 @@ async function installDesktop(page: Page): Promise<void> {
       return error(req, "not_supported", "unsupported");
     };
     (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
-  });
+  }, former);
 }
 
 async function login(page: Page, role: string, repositoriesStatus: number): Promise<string[]> {
@@ -205,5 +219,23 @@ test.describe("workspaces P3-detected (Desktop)", () => {
     await expect(page.locator('[data-testid="workspaces-desktop"]')).toContainText("déjà rattaché à un autre projet", { timeout: 10_000 });
     await expect(section).toContainText("untracked-game");
     expectClean(watch, [/Failed to load resource.*409/]);
+  });
+
+  test("a folder linked through a former server address is flagged, then followed again", async ({ page }) => {
+    const watch = watchErrors(page);
+    await installDesktop(page, [
+      { workspace_id: "33333333-3333-4333-8333-333333333333", project_id: PROJECT_ID, project_slug: "mon-jeu", root: "C:/Projects/former-game", server_origin: "https://former.example.test" },
+    ]);
+    await login(page, "developer", 201);
+    const alert = page.locator("#ignored-workspaces-alert");
+    await expect(alert).toContainText("1 dossier non suivi");
+    const section = page.getByTestId("ignored-workspaces");
+    await expect(section).toContainText("former-game");
+    expect(await new AxeBuilder({ page }).include('[data-testid="ignored-workspaces"]').withTags(["wcag2a", "wcag2aa"]).analyze().then((result) => result.violations)).toEqual([]);
+    if (process.env["STUDIO_E2E_SHOT"]) await page.screenshot({ path: process.env["STUDIO_E2E_SHOT"] });
+    await section.getByRole("button", { name: "Reprendre le suivi de former-game" }).click();
+    await expect(page.locator('[data-testid="workspaces-desktop"]')).toContainText("Suivi repris", { timeout: 10_000 });
+    await expect(alert).toHaveCount(0);
+    expectClean(watch);
   });
 });

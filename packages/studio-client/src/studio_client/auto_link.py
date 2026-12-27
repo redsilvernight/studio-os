@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import UUID
 
 from pydantic import ValidationError
+from studio_contracts.local.common import LocalErrorCode
 from studio_contracts.local.identity import ProfileRef
 from studio_workspaces import WorkspaceStoreError, register_workspace
 
@@ -177,7 +178,12 @@ def auto_link(
         profile = ProfileRef(profile_id=config.profile_id, server_origin=origin)
         result = register_workspace(registry_dir, profile, project_id, str(repo))
     except WorkspaceStoreError as exc:
-        status = AutoLinkStatus.CONFLICT if "another project" in str(exc) else AutoLinkStatus.FAILED
+        if exc.code is LocalErrorCode.WRONG_PROFILE:
+            status = AutoLinkStatus.CONFIG_MISMATCH
+        elif "another project" in str(exc):
+            status = AutoLinkStatus.CONFLICT
+        else:
+            status = AutoLinkStatus.FAILED
         return AutoLinkResult(status, project_id, origin, str(exc), written)
     status = (
         AutoLinkStatus.ALREADY_LINKED

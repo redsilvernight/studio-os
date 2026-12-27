@@ -3,6 +3,7 @@ import { getPlatform, type PickResult, type Platform } from "../platform";
 import type {
   DetectedRepositoryView,
   IdentityView,
+  IgnoredWorkspaceView,
   LocalWorkspaceConfig,
   WorkspaceStatus,
 } from "../platform/generated/local-contracts.generated";
@@ -11,13 +12,16 @@ import { confirmDs } from "../ds/confirm";
 import { canProvisionStudio, fetchIdentity, type AuthIdentity } from "../identityApi";
 import { describeError, esc } from "../ui";
 import { settingsPageHeader } from "./settings";
+import { paintIgnoredAlert } from "../ignoredWorkspaces";
 import {
+  adoptWorkspace,
   confirmRoots,
   detachWorkspace,
   detectedFolderName,
   findLinkedWorkspace,
   linkDetectedRepository,
   listDetectedRepositories,
+  listIgnoredWorkspaces,
   listWorkspaces,
   saveWorkspaceConfig,
   workspaceErrorMessage,
@@ -40,6 +44,7 @@ export interface WorkspacesContext { client: StudioClient; authed: boolean }
 export interface PageState {
   items: WorkspaceStatus[];
   detected: DetectedRepositoryView[];
+  ignored: IgnoredWorkspaceView[];
   projects: Project[];
   identity: IdentityView | null;
   role: string | null;
@@ -164,6 +169,26 @@ export function detectedSectionHtml(state: PageState, outcome: FolderPickOutcome
     status + `</section>`;
 }
 
+/**
+ * Dossiers liés via une autre adresse de serveur. La reprise n'est proposée que
+ * si le projet existe sur le serveur actuel : sinon ce serait un autre serveur,
+ * pas la même installation à une nouvelle adresse.
+ */
+export function ignoredSectionHtml(state: PageState): string {
+  if (state.ignored.length === 0) return "";
+  const rows = state.ignored.map((entry) => {
+    const folder = detectedFolderName(entry.root);
+    const project = state.projects.find((item) => item.id === entry.project_id);
+    const action = project
+      ? `<button type="button" class="ds-btn ds-btn--primary" data-workspace-adopt="${esc(entry.workspace_id)}"${state.busy ? " disabled" : ""} aria-label="${esc(`Reprendre le suivi de ${folder}`)}">Reprendre le suivi</button>`
+      : `<p class="ds-list-sub">Ce projet est introuvable sur le serveur actuel. Vérifiez que vous êtes connecté au bon serveur.</p>`;
+    return `<li class="ds-card"><h3>${esc(folder)}</h3>` +
+      `<p class="ds-list-sub">Projet : ${esc(project?.name ?? entry.project_slug ?? "inconnu")} · Ancienne adresse : ${esc(entry.server_origin)}</p>${action}</li>`;
+  }).join("");
+  return `<section class="ds-notice ds-notice--warning" aria-labelledby="ignored-workspaces-title" data-testid="ignored-workspaces"><h2 id="ignored-workspaces-title">Dossiers non suivis</h2>` +
+    `<p>L'adresse du serveur a changé depuis leur liaison : leurs commits ne remontent plus. Aucun fichier n'est modifié par la reprise.</p><ul class="ds-list">${rows}</ul></section>`;
+}
+
 function cardsHtml(state: PageState): string {
   if (state.items.length === 0) return workspaceListHtml([]);
   return `<ul class="ds-list">${state.items.map((item) => {
@@ -195,13 +220,14 @@ export function workspacesPageHtml(mode: "web" | "desktop", outcome: FolderPickO
   return `${header}<section class="ds-card" data-testid="workspaces-desktop">` +
     `${state?.error ? `<div class="ds-notice ds-notice--danger" role="alert"><p>${esc(state.error)}</p><button type="button" class="ds-btn" data-workspaces-retry>Réessayer</button></div>` : ""}` +
     `${state?.notice ? `<p role="status">${esc(state.notice)}</p>` : ""}` +
+    `${state ? ignoredSectionHtml(state) : ""}` +
     `${state ? cardsHtml(state) : workspaceListHtml([])}` +
     `${state ? detectedSectionHtml(state, outcome) : ""}</section>`;
 }
 
 export async function renderWorkspaces(root: HTMLElement, platform: Platform = getPlatform(), ctx: WorkspacesContext | null = null): Promise<void> {
   if (platform.mode === "web") { root.innerHTML = workspacesPageHtml("web", null); return; }
-  const state: PageState = { items: [], detected: [], projects: [], identity: null, role: null, outcome: null, selectedProject: "", error: "", notice: "", busy: false, linking: null, editing: null };
+  const state: PageState = { items: [], detected: [], ignored: [], projects: [], identity: null, role: null, outcome: null, selectedProject: "", error: "", notice: "", busy: false, linking: null, editing: null };
   const paint = (): void => {
     root.innerHTML = workspacesPageHtml("desktop", state.outcome, state);
     root.querySelector<HTMLSelectElement>("#workspace-project")?.addEventListener("change", (event) => { state.selectedProject = (event.target as HTMLSelectElement).value; });
@@ -209,6 +235,7 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
       const index = Number(button.dataset["detectedLink"]);
       if (Number.isInteger(index)) void linkDetected(index);
     }));
+    root.querySelectorAll<HTMLButtonElement>("[data-workspace-adopt]").forEach((button) => button.addEventListener("click", () => void adopt(button.dataset["workspaceAdopt"] ?? "")));
     root.querySelectorAll<HTMLButtonElement>("[data-workspace-edit]").forEach((button) => button.addEventListener("click", () => { state.editing = button.dataset["workspaceEdit"] ?? null; paint(); root.querySelector<HTMLElement>("[data-workspace-config] h3")?.scrollIntoView({ block: "nearest" }); }));
     root.querySelectorAll<HTMLFormElement>("[data-workspace-config]").forEach((form) => form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -241,6 +268,20 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
     const detected = await listDetectedRepositories(platform);
     // Démon plus ancien sans list_detected : la page reste utilisable, liste vide.
     state.detected = detected.ok ? detected.value : [];
+    const ignored = await listIgnoredWorkspaces(platform);
+    state.ignored = ignored.ok ? ignored.value : [];
+    paintIgnoredAlert(state.ignored.length);
+  };
+  const adopt = async (workspaceId: string): Promise<void> => {
+    if (state.busy) return;
+    state.busy = true; state.error = ""; state.notice = ""; paint();
+    try {
+      const result = await adoptWorkspace(platform, workspaceId);
+      if (!result.ok) throw new Error(workspaceErrorMessage(result.error));
+      state.notice = "Suivi repris : les prochains commits de ce dossier remonteront.";
+      await refresh();
+    } catch (error) { state.error = describeError(error); }
+    state.busy = false; paint();
   };
   const linkDetected = async (entryIndex: number): Promise<void> => {
     if (state.busy || !canLinkDetected(state.role)) return;

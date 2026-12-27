@@ -154,6 +154,8 @@ from studio_contracts.local.workspace import (
     DetectedRepositoryListResult,
     DetectedRepositoryView,
     GitState,
+    IgnoredWorkspaceListResult,
+    IgnoredWorkspaceView,
     IndexLocation,
     KnowledgeConfig,
     LocalFeatures,
@@ -1240,6 +1242,17 @@ def build_fixtures() -> list[LocalFixture]:
         ]
     )
     fixtures["workspace.detected.empty"] = DetectedRepositoryListResult(items=[])
+    fixtures["workspace.ignored.list"] = IgnoredWorkspaceListResult(
+        items=[
+            IgnoredWorkspaceView(
+                workspace_id=WORKSPACE_ID,
+                project_id=PROJECT_ID,
+                project_slug="demo-game",
+                root="C:/Work/demo-game",
+                server_origin="https://former.example.test",
+            )
+        ]
+    )
     fixtures["workspace.detach.result"] = WorkspaceDetachResult(workspace_id=WORKSPACE_ID)
 
     fixtures["identity.view.ok"] = _identity_view(_secret_status(SecretStatus.PRESENT, None))

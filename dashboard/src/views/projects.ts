@@ -40,6 +40,7 @@ import { homeProjectHealth } from "./overview";
 import { loadUiMode, type UiMode } from "../uiMode";
 import { icon } from "../shell";
 import { canProvisionProjects } from "../identityApi";
+import { getPlatform } from "../platform";
 import { selectProject } from "../store";
 import { describeError, esc, fmtTime } from "../ui";
 import { sfx } from "../format";
@@ -173,8 +174,10 @@ export function slugWithSuffix(base: string, attempt: number): string {
 
 export const PROJECT_WIZARD_STEPS = ["Nom", "Usage", "Premier pas"] as const;
 
+const PROJECT_FOLDER_HINT = "Ses commits et ses branches seront suivis dès la création.";
+
 /** Corps de la modale : trois étapes, deux champs utiles, Expert replié. */
-export function projectCreateFormHtml(): string {
+export function projectCreateFormHtml(withFolder = false): string {
   const indicators = PROJECT_WIZARD_STEPS.map(
     (label, index) =>
       `<li data-wizard-indicator="${index + 1}"${index === 0 ? ' aria-current="step"' : ""}>${index + 1}. ${esc(label)}</li>`,
@@ -190,6 +193,11 @@ export function projectCreateFormHtml(): string {
       "Le nom suffit : l'adresse courte est créée pour vous.",
     ) +
     `<p class="project-slug-preview">Adresse courte : <code class="mono" data-project-slug-preview>${projectSlugFromName("")}</code> — modifiable en mode Expert.</p>` +
+    (withFolder
+      ? `<div class="ds-field"><span id="project-folder-label">Dossier du projet sur cet appareil (facultatif)</span>` +
+        `<p><button class="ds-btn" type="button" data-project-folder aria-describedby="project-folder-label project-folder-status">Choisir un dossier…</button></p>` +
+        `<p class="ds-list-sub" id="project-folder-status" role="status">${PROJECT_FOLDER_HINT}</p></div>`
+      : "") +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>${UI_LABEL.cancel}</button>` +
     `<button class="ds-btn ds-btn--primary" type="button" data-wizard-next>Continuer</button></div>` +
     `</section>` +
@@ -295,7 +303,7 @@ export function projectsPageHtml(data: ProjectsPageData): string {
     body = `<ul class="projects-grid">${visible.map((project) => cardHtml(project, data.tasks ?? null, mode)).join("")}</ul>`;
   }
   const dialog = canCreate
-    ? dsModalHtml({ id: "project-create-dialog", title: "Nouveau projet", body: projectCreateFormHtml() })
+    ? dsModalHtml({ id: "project-create-dialog", title: "Nouveau projet", body: projectCreateFormHtml(getPlatform().mode === "desktop") })
     : "";
   return `<div class="projects">${header}${hint}${toolbar}${body}${dialog}</div>`;
 }
@@ -369,6 +377,42 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   const submit = form.querySelector<HTMLButtonElement>("#project-create-submit");
   let step = 1;
   let slugManuallyEdited = false;
+  const folderStatus = form.querySelector<HTMLElement>("#project-folder-status");
+  let folder: string | null = null;
+
+  const chooseFolder = async (): Promise<void> => {
+    const [{ pickWorkspaceFolder }, { isFolderLinked, listWorkspaces }] = await Promise.all([
+      import("./workspacesPage"),
+      import("../workspaces/api"),
+    ]);
+    const picked = await pickWorkspaceFolder();
+    if (picked.kind === "cancelled" || folderStatus === null) return;
+    folder = null;
+    if (picked.kind !== "selected") {
+      folderStatus.textContent = "Le dossier n'a pas pu être sélectionné. Réessayez ou créez le projet sans dossier.";
+      return;
+    }
+    const linked = await listWorkspaces(getPlatform());
+    if (linked.ok && isFolderLinked(linked.value, picked.path)) {
+      folderStatus.textContent = `« ${picked.displayName} » est déjà lié à un autre projet. Choisissez un autre dossier.`;
+      return;
+    }
+    folder = picked.path;
+    folderStatus.textContent = `Dossier choisi : ${picked.displayName}. ${PROJECT_FOLDER_HINT}`;
+  };
+
+  /** Le projet existe déjà : un échec de liaison se dit, sans masquer la création. */
+  const followFolder = async (root: string, project: Project): Promise<void> => {
+    const failure = "Dossier non suivi : ouvrez une session IA dans ce dossier, puis liez-le depuis Réglages, Dossiers du projet.";
+    try {
+      const { linkProjectFolder } = await import("../workspaces/api");
+      const result = await linkProjectFolder(client, getPlatform(), { root, projectId: project.id, projectSlug: project.slug });
+      if (result.ok) dsNotify("Dossier lié : ses prochains commits remonteront dans le projet.", "success");
+      else dsNotify(`${result.message} ${failure}`, "warning");
+    } catch {
+      dsNotify(failure, "warning");
+    }
+  };
 
   const showStep = (next: number): void => {
     step = next;
@@ -396,6 +440,8 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
 
   const reset = (): void => {
     form.reset();
+    folder = null;
+    if (folderStatus !== null) folderStatus.textContent = PROJECT_FOLDER_HINT;
     slugManuallyEdited = false;
     syncSlug();
     setCreateError(root, "");
@@ -412,6 +458,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
     openDsDialog(root, dialogId, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
     nameInput?.focus();
   });
+  form.querySelector("[data-project-folder]")?.addEventListener("click", () => void chooseFolder());
   nameInput?.addEventListener("input", syncSlug);
   slugInput?.addEventListener("input", () => {
     slugManuallyEdited = slugInput.value.trim() !== projectSlugFromName(nameInput?.value ?? "");
@@ -467,6 +514,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
         const created = await createProject(client, { ...input, slug }, newIdempotencyKey());
         closeDsDialog(root, dialogId);
         dsNotify(`Projet « ${created.name} » créé.`, "success");
+        if (folder !== null) void followFolder(folder, created);
         if (slug !== input.slug) dsNotify(`Adresse courte ajustée : ${slug}.`, "info");
         void refresh().then(() => {
           root.querySelector<HTMLElement>("#project-new")?.focus();

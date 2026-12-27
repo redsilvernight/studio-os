@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { StudioClient } from "../api";
 import { setToken, clearToken } from "../auth";
 import { resetIdentityCache } from "../identityApi";
+import * as platformModule from "../platform";
 import { renderProjects } from "./projects";
 
 const PROJECT = {
@@ -58,6 +59,7 @@ function mount(): HTMLElement {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
   clearToken();
   resetIdentityCache();
@@ -177,5 +179,41 @@ describe("création guidée (DOM réel)", () => {
     expect(root.querySelector("#project-create-dialog")).toBeNull();
     expect(root.textContent).toContain("réservée aux propriétaires et administrateurs du studio");
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("Desktop : le dossier choisi est lié au projet dès sa création", async () => {
+    setToken("session-test");
+    resetIdentityCache();
+    const request = vi.fn(async (command: string, _payload?: Record<string, unknown>) => ({
+      ok: true,
+      response: {
+        payload:
+          command === "identity.get_view"
+            ? { profile: { profile_id: "default", server_origin: "https://studio.example.test" } }
+            : command === "workspace.confirm_roots"
+              ? { root_confirmation_id: "rc" }
+              : { items: [] },
+      },
+    }));
+    vi.spyOn(platformModule, "getPlatform").mockReturnValue({
+      mode: "desktop",
+      request,
+      chooseFolder: async () => ({ status: "selected", path: "C:/Work/jeu-phare", display_name: "jeu-phare" }),
+    } as unknown as platformModule.Platform);
+    const { client } = fakeClient();
+    const root = mount();
+    await renderProjects(root, { client, authed: true });
+    root.querySelector<HTMLButtonElement>("#project-new")?.click();
+    const name = root.querySelector<HTMLInputElement>("#project-name")!;
+    name.value = "Jeu Phare";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    root.querySelector<HTMLButtonElement>("[data-project-folder]")?.click();
+    await vi.waitFor(() => expect(root.querySelector("#project-folder-status")?.textContent).toContain("Dossier choisi : jeu-phare"));
+    root.querySelector<HTMLButtonElement>('[data-wizard-pane="1"] [data-wizard-next]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-wizard-pane="2"] [data-wizard-next]')?.click();
+    root.querySelector<HTMLFormElement>("#project-create-form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(request.mock.calls.map(([command]) => command)).toContain("workspace.save_config"));
+    const saved = request.mock.calls.find(([command]) => command === "workspace.save_config")?.[1];
+    expect(saved).toMatchObject({ config: { project_id: PROJECT.id, roots: { workspace_root: "C:/Work/jeu-phare" }, features: { watchers: true } } });
   });
 });

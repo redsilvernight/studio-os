@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 from studio_contracts.local.workspace import (
     LocalFeatures,
     WatcherConfig,
@@ -65,3 +67,22 @@ def test_the_source_reflects_a_removed_association(tmp_path: Path) -> None:
     assert len(source(PROFILE)) == 1
     store.config_path(WS_A).unlink()
     assert source(PROFILE) == []
+
+
+def test_ignored_links_are_logged_once_per_change(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logging.getLogger("studio_client.daemon"), "propagate", True)
+    registry = tmp_path / "registry"
+    store = WorkspaceStore(registry, RootConfirmationService())
+    foreign = PROFILE.model_copy(update={"server_origin": "https://former.example.test"})
+    _seed(store, WS_A, tmp_path / "a", [], foreign)
+    source = registry_watch_source(registry)
+
+    for _ in range(3):
+        assert source(PROFILE) == []
+
+    [record] = caplog.records
+    assert str(WS_A) in record.getMessage()
+    assert "https://former.example.test" in record.getMessage()
+    assert str(tmp_path) not in record.getMessage()

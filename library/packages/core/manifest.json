@@ -293,14 +293,14 @@
     },
     {
      "path": "library/studio/hooks/session-start.ps1",
-     "sha256": "7c147857701976a1eab1b7f52baa0011c7e3b0b6e024f4d43e934fbc39729879"
+     "sha256": "a64a85cf4a9fe345ecb2f39ceb8fad1e72c6c93d5e286b2c379984ab3c7aff11"
     }
    ],
    "kind": "hook",
    "owner": "studio",
    "requires_consent": true,
    "scope": "studio",
-   "sha256": "64ecce1e2a3e8de31e95bb77819ff77e3a15b8845f7ed535422d7d5fe0844dca",
+   "sha256": "2f96b3afbf74e0f35f9ca4440a079483387131f1e4f227226736aee60c679451",
    "source": "library/studio/hooks/session-start",
    "stable_key": "session-start",
    "status": "ready",
@@ -681,14 +681,14 @@
    "files": [
     {
      "path": "library/studio/skills/new-project/SKILL.md",
-     "sha256": "6da655797c5ddfe3a7a429c6963b1b9bbf927fd08237f7246f42196d679388ca"
+     "sha256": "631d59cfbdf1f0b63336423c52a2f9a87c869c928bd59d4c3f2b4c71e3554452"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "8aadf93849e994d8e8b01a0f2160e04a9f3c7a5ccc3347dc2eacca3261f9c5a0",
+   "sha256": "7bb5f2e21dd5ac77492dd4ef75b86ee242453f4db15f344c830bc6954f1db4f5",
    "source": "library/studio/skills/new-project",
    "stable_key": "new-project",
    "status": "ready",
@@ -915,14 +915,14 @@
    "files": [
     {
      "path": "library/studio/skills/workstation-setup/SKILL.md",
-     "sha256": "5461aebd7c09b1872f115709445eda0524aba29f40a7928d91727fdab1e5bedf"
+     "sha256": "d58b08b510c800640a7fb6c119bd4bb5b2e65f4d056e0d6646b13a379beb1d96"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "b06b7f512963c0304503a0cbca9a5b34f7c20a5dabc921d35cf8396e84489e6c",
+   "sha256": "640e496b17c748741e476cae44f5dd6bd36d1c2f4ddef0630d004f405434b4b3",
    "source": "library/studio/skills/workstation-setup",
    "stable_key": "workstation-setup",
    "status": "ready",

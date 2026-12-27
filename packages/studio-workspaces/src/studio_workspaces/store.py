@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -226,6 +227,36 @@ class WorkspaceStore:
             except WorkspaceStoreError:
                 continue
         return configs
+
+    def ignored_workspaces(self, profile: ProfileRef) -> Sequence[LocalWorkspaceConfig]:
+        """Links of this profile left on another server origin: the daemon does
+        not follow them."""
+        return [
+            config
+            for config in self.all_workspaces()
+            if config.profile.profile_id == profile.profile_id and config.profile != profile
+        ]
+
+    def adopt(
+        self, workspace_id: UUID, profile: ProfileRef, updated_at: datetime
+    ) -> LocalWorkspaceConfig:
+        """Move an ignored link to the origin of `profile`. The caller has
+        checked that the project exists on that server."""
+        stored = next(
+            (c for c in self.ignored_workspaces(profile) if c.workspace_id == workspace_id), None
+        )
+        if stored is None:
+            raise WorkspaceStoreError(
+                LocalErrorCode.WORKSPACE_CONFIG_MISSING, "no ignored workspace config"
+            )
+        if stored.secret_references:
+            raise WorkspaceStoreError(
+                LocalErrorCode.INVALID_REQUEST, "secret references are bound to the former origin"
+            )
+        adopted = stored.model_copy(update={"profile": profile, "updated_at": updated_at})
+        self._same_folder_conflict(adopted, reject_same_project=True)
+        self._write(adopted)
+        return adopted
 
     def migrate(self, workspace_id: UUID) -> LocalWorkspaceConfig:
         path = self.config_path(workspace_id)
