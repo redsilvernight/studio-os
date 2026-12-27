@@ -208,7 +208,11 @@ describe("création guidée (DOM réel)", () => {
     name.value = "Jeu Phare";
     name.dispatchEvent(new Event("input", { bubbles: true }));
     root.querySelector<HTMLButtonElement>("[data-project-folder]")?.click();
+    // Rien n'avance tant que le dossier n'est pas vérifié.
+    const next = root.querySelector<HTMLButtonElement>('[data-wizard-pane="1"] [data-wizard-next]');
+    expect(next?.disabled).toBe(true);
     await vi.waitFor(() => expect(root.querySelector("#project-folder-status")?.textContent).toContain("Dossier choisi : jeu-phare"));
+    await vi.waitFor(() => expect(next?.disabled).toBe(false));
     root.querySelector<HTMLButtonElement>('[data-wizard-pane="1"] [data-wizard-next]')?.click();
     root.querySelector<HTMLButtonElement>('[data-wizard-pane="2"] [data-wizard-next]')?.click();
     root.querySelector<HTMLFormElement>("#project-create-form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));

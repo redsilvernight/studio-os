@@ -50,6 +50,16 @@ describe("dossiers liés à une ancienne adresse", () => {
     expect(document.getElementById("ignored-workspaces-alert")).toBeNull();
   });
 
+  it("garde l'alerte quand la liste ne répond pas", async () => {
+    paintIgnoredAlert(1);
+    const h = harness([PROJECT]);
+    const request = h.platform.request.bind(h.platform);
+    h.platform.request = (async (command: Parameters<Platform["request"]>[0], payload: Record<string, unknown>) =>
+      command === "workspace.list_ignored" ? { ok: false, error: { code: "internal_error" } } : request(command, payload)) as Platform["request"];
+    await renderWorkspaces(document.createElement("div"), h.platform, { client: h.client, authed: true });
+    expect(document.getElementById("ignored-workspaces-alert")).not.toBeNull();
+  });
+
   it("ne propose pas la reprise d'un projet absent du serveur actuel", async () => {
     const h = harness([]);
     const root = document.createElement("div");
@@ -74,6 +84,13 @@ describe("dossier choisi à la création d'un projet", () => {
     const saved = h.sent.find((item) => item.command === "workspace.save_config")?.payload["config"];
     expect(saved).toMatchObject({ profile: PROFILE, project_id: PROJECT.id, features: { watchers: true } });
     expect(h.client.POST).not.toHaveBeenCalled();
+  });
+
+  it.each([["3d-racer", null], ["a".repeat(80), null], ["racer-3d", "racer-3d"]])("lie un projet d'adresse %s", async (slug, expected) => {
+    const h = harness([PROJECT]);
+    expect(await linkProjectFolder(h.client, h.platform, { root: "C:/Work/neuf", projectId: PROJECT.id, projectSlug: slug })).toEqual({ ok: true });
+    const config = h.sent.find((item) => item.command === "workspace.save_config")?.payload["config"];
+    expect(config).toMatchObject({ project_slug: expected });
   });
 
   it("reconnaît un dossier déjà lié, quels que soient les séparateurs", () => {

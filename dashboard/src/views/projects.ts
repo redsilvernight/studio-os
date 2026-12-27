@@ -379,6 +379,15 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
   let slugManuallyEdited = false;
   const folderStatus = form.querySelector<HTMLElement>("#project-folder-status");
   let folder: string | null = null;
+  let checkingFolder = false;
+
+  /** La création attend la vérification : sinon le dossier serait perdu sans un mot. */
+  const setCheckingFolder = (checking: boolean): void => {
+    checkingFolder = checking;
+    form.querySelectorAll<HTMLButtonElement>("[data-project-folder], [data-wizard-next]").forEach((button) => {
+      button.disabled = checking;
+    });
+  };
 
   const chooseFolder = async (): Promise<void> => {
     const [{ pickWorkspaceFolder }, { isFolderLinked, listIgnoredWorkspaces, listWorkspaces, sameFolder }] = await Promise.all([
@@ -388,6 +397,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
     const picked = await pickWorkspaceFolder();
     if (picked.kind === "cancelled" || folderStatus === null) return;
     folder = null;
+    folderStatus.textContent = "Vérification du dossier…";
     if (picked.kind !== "selected") {
       folderStatus.textContent = "Le dossier n'a pas pu être sélectionné. Réessayez ou créez le projet sans dossier.";
       return;
@@ -463,7 +473,16 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
     openDsDialog(root, dialogId, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
     nameInput?.focus();
   });
-  form.querySelector("[data-project-folder]")?.addEventListener("click", () => void chooseFolder());
+  form.querySelector("[data-project-folder]")?.addEventListener("click", () => {
+    if (checkingFolder) return;
+    setCheckingFolder(true);
+    void chooseFolder()
+      .catch(() => {
+        folder = null;
+        if (folderStatus !== null) folderStatus.textContent = "Le dossier n'a pas pu être vérifié. Réessayez ou créez le projet sans dossier.";
+      })
+      .finally(() => setCheckingFolder(false));
+  });
   nameInput?.addEventListener("input", syncSlug);
   slugInput?.addEventListener("input", () => {
     slugManuallyEdited = slugInput.value.trim() !== projectSlugFromName(nameInput?.value ?? "");
@@ -478,6 +497,7 @@ function bindCreateDialog(root: HTMLElement, client: StudioClient, refresh: () =
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (checkingFolder) return;
     if (step < 3) {
       showStep(step + 1);
       return;

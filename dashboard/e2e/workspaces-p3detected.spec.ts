@@ -229,6 +229,14 @@ test.describe("workspaces P3-detected (Desktop)", () => {
     await login(page, "developer", 201);
     const alert = page.locator("#ignored-workspaces-alert");
     await expect(alert).toContainText("1 dossier non suivi");
+    // Fenêtre minimale de l'application : la barre d'onglets ne doit pas couvrir l'alerte.
+    for (const width of [900, 375]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto("/#/projets");
+      await alert.getByRole("link", { name: "Voir les dossiers" }).click({ timeout: 5_000 });
+      await expect(page).toHaveURL(/#\/reglages\/dossiers/);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     const section = page.getByTestId("ignored-workspaces");
     await expect(section).toContainText("former-game");
     expect(await new AxeBuilder({ page }).include('[data-testid="ignored-workspaces"]').withTags(["wcag2a", "wcag2aa"]).analyze().then((result) => result.violations)).toEqual([]);

@@ -182,3 +182,14 @@ def test_a_former_link_to_another_project_is_never_adopted(tmp_path: Path) -> No
         register_workspace(registry, PROFILE, PROJECT_ID, str(folder))
 
     assert len(_store(registry).ignored_workspaces(PROFILE)) == 1
+
+
+@pytest.mark.parametrize("content", ["[]", "null", '"x"'])
+def test_a_registry_file_that_is_not_an_object_is_skipped(tmp_path: Path, content: str) -> None:
+    registry, folder = tmp_path / "registry", _folder(tmp_path)
+    (registry / "workspaces").mkdir(parents=True)
+    (registry / "workspaces" / "broken.json").write_text(content, encoding="utf-8")
+
+    register_workspace(registry, PROFILE, PROJECT_ID, str(folder))
+
+    assert len(_store(registry).all_workspaces()) == 1

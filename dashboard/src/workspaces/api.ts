@@ -65,6 +65,9 @@ export interface DetectedLinkRequest {
   profile: LocalWorkspaceConfig["profile"];
 }
 
+/** Format `Identifier` du contrat local, plus strict que l'adresse courte d'un projet. */
+const LOCAL_SLUG = /^[a-z][a-z0-9_.-]{0,63}$/;
+
 export type DetectedLinkResult = { ok: true } | { ok: false; message: string };
 
 const linkFail = (message: string): DetectedLinkResult => ({ ok: false, message });
@@ -113,7 +116,8 @@ export async function linkDetectedRepository(
       workspace_id: newUuid(),
       profile: request.profile,
       project_id: request.projectId,
-      project_slug: request.projectSlug,
+      // Champ facultatif au format strict : « 3d-racer » ou un nom long s'en passent.
+      project_slug: LOCAL_SLUG.test(request.projectSlug) ? request.projectSlug : null,
       roots: { workspace_root: request.root, repo_roots: [] },
       features: { watchers: true, knowledge: false, code_graph: false, harness: false },
       secret_references: [],

@@ -269,19 +269,31 @@ export async function renderWorkspaces(root: HTMLElement, platform: Platform = g
     // Démon plus ancien sans list_detected : la page reste utilisable, liste vide.
     state.detected = detected.ok ? detected.value : [];
     const ignored = await listIgnoredWorkspaces(platform);
-    state.ignored = ignored.ok ? ignored.value : [];
-    paintIgnoredAlert(state.ignored.length);
+    // Un échec passager garde l'alerte et la liste déjà affichées.
+    if (ignored.ok) {
+      state.ignored = ignored.value;
+      paintIgnoredAlert(state.ignored.length);
+    }
   };
   const adopt = async (workspaceId: string): Promise<void> => {
     if (state.busy) return;
     state.busy = true; state.error = ""; state.notice = ""; paint();
     try {
       const result = await adoptWorkspace(platform, workspaceId);
-      if (!result.ok) throw new Error(workspaceErrorMessage(result.error));
+      if (!result.ok) {
+        await refresh();
+        throw new Error(result.error.code === "workspace_config_missing"
+          ? "Ce dossier n'est plus à reprendre : la liste vient d'être actualisée."
+          : workspaceErrorMessage(result.error));
+      }
       state.notice = "Suivi repris : les prochains commits de ce dossier remonteront.";
       await refresh();
     } catch (error) { state.error = describeError(error); }
     state.busy = false; paint();
+    // Le bouton utilisé a disparu : le focus reste dans la page.
+    const heading = root.querySelector<HTMLElement>("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus();
   };
   const linkDetected = async (entryIndex: number): Promise<void> => {
     if (state.busy || !canLinkDetected(state.role)) return;

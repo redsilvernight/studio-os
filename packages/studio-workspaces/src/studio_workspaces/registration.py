@@ -62,7 +62,8 @@ def register_workspace(
         raise WorkspaceStoreError(
             LocalErrorCode.WRONG_PROFILE,
             f"server origin {profile.server_origin} is not the one of the Studi'OS app "
-            f"({app_origin}): the folder would never be followed",
+            f"({app_origin}): the folder would never be followed. "
+            "Set api_base_url to the app's origin in config.toml, then retry",
         )
     verdict = check_readable(path)
     if not verdict.ok or verdict.normalized is None:

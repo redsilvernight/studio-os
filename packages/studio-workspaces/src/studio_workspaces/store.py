@@ -95,6 +95,10 @@ class WorkspaceStore:
         return self._registry_dir / workspace_config_relative_path(workspace_id)
 
     def _parse(self, data: dict[str, object]) -> LocalWorkspaceConfig:
+        if not isinstance(data, dict):
+            raise WorkspaceStoreError(
+                LocalErrorCode.WORKSPACE_CONFIG_INVALID, "workspace config is not an object"
+            )
         version = data.get("schema_version")
         if version != WORKSPACE_CONFIG_SCHEMA_VERSION:
             if isinstance(version, int) and version > WORKSPACE_CONFIG_SCHEMA_VERSION:
