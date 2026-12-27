@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "HookOs": {
+      "enum": [
+        "any",
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "title": "HookOs",
+      "type": "string"
+    },
+    "HookShell": {
+      "enum": [
+        "pwsh",
+        "bash",
+        "sh",
+        "python",
+        "node"
+      ],
+      "title": "HookShell",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The variant that runs on this operating system, in full.",
+  "properties": {
+    "body": {
+      "maxLength": 65536,
+      "title": "Body",
+      "type": "string"
+    },
+    "interpreter": {
+      "$ref": "#/$defs/HookShell"
+    },
+    "os": {
+      "$ref": "#/$defs/HookOs"
+    }
+  },
+  "required": [
+    "os",
+    "interpreter",
+    "body"
+  ],
+  "title": "LibraryHookScript",
+  "type": "object"
+}

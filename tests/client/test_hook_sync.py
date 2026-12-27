@@ -204,9 +204,11 @@ def test_new_version_requires_new_consent(tmp_path: Path) -> None:
     plan, result = _sync(tmp_path, provider)
 
     assert [entry.status for entry in plan.entries] == ["needs_consent"]
-    assert plan.removed == ("guard",)
-    assert _script(tmp_path) in result.deleted
-    assert _settings(tmp_path)["hooks"]["PreToolUse"] == [_UNMANAGED]
+    # The approved content keeps running until the new one is approved or refused.
+    assert plan.removed == () and result.deleted == ()
+    assert plan.retained == ("guard",)
+    assert _script(tmp_path).read_text(encoding="utf-8") != "echo guard v2\n"
+    assert len(_settings(tmp_path)["hooks"]["PreToolUse"]) == 2
 
     _sync(tmp_path, provider, consent=["guard"])
 

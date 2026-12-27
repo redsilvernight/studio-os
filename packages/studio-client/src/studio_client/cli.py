@@ -1688,8 +1688,14 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                 "claude_event": entry.claude_event,
                 "opencode_event": entry.opencode_event,
                 "reports": list(entry.reports),
+                "previous_version_running": entry.projection.stable_key in plan.retained,
             }
             for entry in plan.entries
+        ]
+        still_running = [
+            f"{key}: the previously approved version still runs until you consent "
+            f"(stop it with --disable {key})"
+            for key in plan.retained
         ]
         files = [
             {"role": target.role, "path": str(target.path), "state": target.state}
@@ -1712,6 +1718,8 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             else:
                 for row in rows:
                     print(f"{row['stable_key']} v{row['version']}: {row['status']}")
+                for line in still_running:
+                    print(line)
                 print(
                     f"wrote {len(result.written)} files; deleted {len(result.deleted)}; "
                     f"created {len(result.backups)} backups; "
@@ -1741,6 +1749,8 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             for item in files:
                 if item["state"] != "current":
                     print(f"{item['state']}: {item['path']}")
+            for line in still_running:
+                print(line)
             print(
                 f"checked {len(rows)} hooks, {pending_consent} pending consent, failures {failures}"
             )
@@ -2213,7 +2223,11 @@ def _build_parser() -> argparse.ArgumentParser:
     for command, help_text in (
         ("check", "Report hooks needing consent and pending harness changes."),
         ("diff", "Show the changes needed to synchronize local hooks."),
-        ("sync", "Install consented hooks, remove withdrawn ones, update the manifest."),
+        (
+            "sync",
+            "Install consented hooks, remove withdrawn ones, update the manifest. A hook "
+            "awaiting a new consent keeps running its previous version (--disable stops it).",
+        ),
     ):
         hooks_command = hooks_library_sub.add_parser(command, help=help_text)
         hooks_command.add_argument(

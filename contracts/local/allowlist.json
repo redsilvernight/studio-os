@@ -343,6 +343,50 @@
     },
     {
       "cancellable": false,
+      "capability": "hooks.manage",
+      "command": "library_hooks.disable",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": true,
+      "request": "LibraryHookDisableRequest",
+      "response": "LibraryHookChangeResult",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
+      "capability": "hooks.manage",
+      "command": "library_hooks.enable",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": true,
+      "request": "LibraryHookEnableRequest",
+      "response": "LibraryHookChangeResult",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
+      "capability": "hooks.manage",
+      "command": "library_hooks.get",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": false,
+      "request": "LibraryHookGetRequest",
+      "response": "LibraryHookDetail",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
+      "capability": "hooks.manage",
+      "command": "library_hooks.list",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": false,
+      "request": "LibraryHooksListRequest",
+      "response": "LibraryHooksListResult",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
       "capability": "daemon.health",
       "command": "outbox.legacy_status",
       "max_request_bytes": 65536,

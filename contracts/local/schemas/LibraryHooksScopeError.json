@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "One folder (or the account, `workspace_id` null) that could not be read.",
+  "properties": {
+    "message": {
+      "maxLength": 500,
+      "title": "Message",
+      "type": "string"
+    },
+    "workspace_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Id"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "LibraryHooksScopeError",
+  "type": "object"
+}
