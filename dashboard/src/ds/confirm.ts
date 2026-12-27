@@ -7,6 +7,8 @@ export interface ConfirmDsOptions {
   danger?: boolean;
   /** Titre du dialogue (défaut « Confirmer l'action »). */
   title?: string;
+  /** HTML déjà échappé, affiché sous le message (ex. script à approuver). */
+  bodyHtml?: string;
 }
 
 let confirmSeq = 0;
@@ -23,7 +25,7 @@ export function confirmDs(message: string, options: ConfirmDsOptions = {}): Prom
   host.innerHTML = dsModalHtml({
     id,
     title: options.title ?? "Confirmer l'action",
-    body: "<p data-ds-confirm-message></p>",
+    body: "<p data-ds-confirm-message></p>" + (options.bodyHtml ?? ""),
     actions: [
       { label: "Annuler", id: `${id}-cancel` },
       { label: options.confirmLabel ?? "Confirmer", id: `${id}-ok`, variant: options.danger === true ? "danger" : "primary" },

@@ -119,6 +119,7 @@ export function shellNavGroups(
         "configProject",
         "configApplication",
         "configIntegrations",
+        "configHooks",
         "workspaces",
       ),
     },
