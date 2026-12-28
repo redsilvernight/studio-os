@@ -1,3 +1,4 @@
+from studio_workspaces.app_origin import read_app_origin, write_app_origin
 from studio_workspaces.daemon_config import WatchPlan, daemon_watch_plan
 from studio_workspaces.detected import (
     DetectedRepository,
@@ -73,10 +74,12 @@ __all__ = [
     "list_detected_repositories",
     "main_repo_root",
     "parse_native_pick",
+    "read_app_origin",
     "record_detected_repository",
     "register_workspace",
     "registry_config_source",
     "registry_watch_source",
     "run_flow",
     "scan_studio_dir",
+    "write_app_origin",
 ]

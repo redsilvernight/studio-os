@@ -1262,6 +1262,23 @@ def _workspaces_register(args: argparse.Namespace, config: ClientConfig) -> None
         print(f"{summary['action']}	{summary['workspace_id']}	{summary['workspace_root']}")
 
 
+def _workspaces_check(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    from studio_client.follow_check import FollowStatus, check_followed
+
+    registry_dir = Path(args.registry_dir) if args.registry_dir else default_config_path().parent
+    result = check_followed(Path(args.path).resolve(), registry_dir)
+    summary = {
+        "status": result.status.value,
+        "project_id": str(result.project_id) if result.project_id else None,
+        "server_origin": result.server_origin,
+        "app_origin": result.app_origin,
+        "observed_commit": result.observed_commit,
+    }
+    print(json.dumps(summary) if args.json else f"{summary['status']}	{args.path}")
+    if result.status is not FollowStatus.FOLLOWED:
+        raise SystemExit(1)
+
+
 def _workspaces_auto_link(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_client.auto_link import AutoLinkStatus, auto_link
 
@@ -1281,6 +1298,8 @@ def _workspaces_auto_link(args: argparse.Namespace, config: ClientConfig | None)
 
 
 def _workspaces_auto_link_consent(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    from studio_workspaces import read_app_origin
+
     from studio_client import auto_link
 
     registry_dir = Path(args.registry_dir) if args.registry_dir else default_config_path().parent
@@ -1293,7 +1312,7 @@ def _workspaces_auto_link_consent(args: argparse.Namespace, config: ClientConfig
     origin = (
         origin_of(args.api_base_url)
         if args.api_base_url
-        else auto_link.mcp_origin(Path.cwd(), Path.home())
+        else read_app_origin(registry_dir) or auto_link.mcp_origin(Path.cwd(), Path.home())
     )
     if origin is None:
         print("error: no studio-os MCP url found; pass --api-base-url", file=sys.stderr)
@@ -1993,6 +2012,15 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_json_flag(workspaces_register)
     workspaces_register.set_defaults(func=_workspaces_register)
 
+    workspaces_check = workspaces_sub.add_parser(
+        "check",
+        help="Tell whether the Studi'OS app really follows a folder (exit code 0) or not (1).",
+    )
+    workspaces_check.add_argument("--path", required=True, help="Repository root.")
+    workspaces_check.add_argument("--registry-dir", help="Workspace registry directory.")
+    _add_json_flag(workspaces_check)
+    workspaces_check.set_defaults(func=_workspaces_check)
+
     workspaces_auto = workspaces_sub.add_parser(
         "auto-link",
         help="Link a folder to the project its AGENTS.md declares (needs consent; DEC-0285).",
@@ -2443,7 +2471,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if (
         getattr(args, "worktrees_command", None) in ("prune",)
-        or getattr(args, "workspaces_command", None) in ("auto-link", "auto-link-consent")
+        or getattr(args, "workspaces_command", None) in ("auto-link", "auto-link-consent", "check")
         or getattr(args, "bootstrap_command", None) in ("init", "rollback", "scan")
         or (getattr(args, "library_command", None) == "profile-preview" and args.validate_only)
         or getattr(args, "library_command", None) == "restore"

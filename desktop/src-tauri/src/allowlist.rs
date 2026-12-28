@@ -32,6 +32,8 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "identity.forget",
     "workspace.list",
     "workspace.list_detected",
+    "workspace.list_ignored",
+    "workspace.adopt",
     "workspace.validate",
     "workspace.get_config",
     "workspace.confirm_roots",
@@ -125,8 +127,8 @@ mod tests {
     fn allowlist_matches_p1_export() {
         assert_eq!(
             all_commands().len(),
-            56,
-            "studio.local/v1 exports 56 commands"
+            58,
+            "studio.local/v1 exports 58 commands"
         );
         assert!(lookup("runtime.handshake").is_some());
         assert!(lookup("daemon.status").is_some());

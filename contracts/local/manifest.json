@@ -265,6 +265,8 @@
     "IdentityForgetRequest",
     "IdentityForgetResult",
     "IdentityView",
+    "IgnoredWorkspaceListResult",
+    "IgnoredWorkspaceView",
     "IndexInfo",
     "IndexLocation",
     "KnowledgeConfig",
@@ -806,6 +808,10 @@
     {
       "model": "WorkspaceGitStatus",
       "name": "workspace.git.valid"
+    },
+    {
+      "model": "IgnoredWorkspaceListResult",
+      "name": "workspace.ignored.list"
     },
     {
       "model": "WorkspaceSaveConfigRequest",

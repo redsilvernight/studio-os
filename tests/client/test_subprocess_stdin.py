@@ -59,9 +59,9 @@ def test_git_watcher_reads_while_a_thread_blocks_on_stdin(tmp_path: Path) -> Non
         f"""
         import sys, threading
         from pathlib import Path
-        from studio_client.watchers.git_watcher import _read_sync
+        from studio_client.watchers.git_watcher import read_git_state
         threading.Thread(target=sys.stdin.readline, daemon=True).start()
-        state = _read_sync(Path({str(repo)!r}))
+        state = read_git_state(Path({str(repo)!r}))
         print("ok" if state is not None else "none", flush=True)
         """
     )

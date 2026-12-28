@@ -16,6 +16,7 @@ from studio_workspaces import (
     WorkspaceStoreError,
     daemon_watch_plan,
     register_workspace,
+    write_app_origin,
 )
 
 from tests.workspaces.factories import OTHER_PROJECT_ID, PROFILE, PROJECT_ID, make_config
@@ -142,3 +143,53 @@ def test_the_cli_reports_a_refusal(
 
     assert caught.value.code == 1
     assert "workspace_inaccessible" in capsys.readouterr().err
+
+
+FORMER = PROFILE.model_copy(update={"server_origin": "https://former.example.test"})
+
+
+def test_an_origin_the_app_does_not_use_is_refused(tmp_path: Path) -> None:
+    registry, folder = tmp_path / "registry", _folder(tmp_path)
+    registry.mkdir()
+    write_app_origin(registry, PROFILE.server_origin)
+
+    with pytest.raises(WorkspaceStoreError) as refused:
+        register_workspace(registry, FORMER, PROJECT_ID, str(folder))
+
+    assert refused.value.code is LocalErrorCode.WRONG_PROFILE
+    assert _store(registry).all_workspaces() == []
+
+
+def test_a_link_left_on_a_former_origin_is_adopted(tmp_path: Path) -> None:
+    registry, folder = tmp_path / "registry", _folder(tmp_path)
+    former = register_workspace(registry, FORMER, PROJECT_ID, str(folder)).config
+    write_app_origin(registry, PROFILE.server_origin)
+
+    result = register_workspace(registry, PROFILE, PROJECT_ID, str(folder))
+
+    assert result.action is RegistrationAction.ADOPTED
+    [stored] = _store(registry).list_workspaces(PROFILE)
+    assert stored.workspace_id == former.workspace_id
+    assert _store(registry).ignored_workspaces(PROFILE) == []
+
+
+def test_a_former_link_to_another_project_is_never_adopted(tmp_path: Path) -> None:
+    registry, folder = tmp_path / "registry", _folder(tmp_path)
+    register_workspace(registry, FORMER, OTHER_PROJECT_ID, str(folder))
+    write_app_origin(registry, PROFILE.server_origin)
+
+    with pytest.raises(WorkspaceStoreError):
+        register_workspace(registry, PROFILE, PROJECT_ID, str(folder))
+
+    assert len(_store(registry).ignored_workspaces(PROFILE)) == 1
+
+
+@pytest.mark.parametrize("content", ["[]", "null", '"x"'])
+def test_a_registry_file_that_is_not_an_object_is_skipped(tmp_path: Path, content: str) -> None:
+    registry, folder = tmp_path / "registry", _folder(tmp_path)
+    (registry / "workspaces").mkdir(parents=True)
+    (registry / "workspaces" / "broken.json").write_text(content, encoding="utf-8")
+
+    register_workspace(registry, PROFILE, PROJECT_ID, str(folder))
+
+    assert len(_store(registry).all_workspaces()) == 1

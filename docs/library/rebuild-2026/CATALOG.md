@@ -10,7 +10,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | EXCLUDED_DUPLICATE | 6 |
 | EXCLUDED_OBSOLETE | 6 |
 | NOT_PUBLISHABLE | 13 |
-| NOT_READY | 11 |
+| NOT_READY | 10 |
 | PERSONAL_PRIVATE | 16 |
 | PROJECT_SPECIFIC | 2 |
 

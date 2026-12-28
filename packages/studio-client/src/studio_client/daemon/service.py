@@ -122,6 +122,7 @@ from studio_contracts.local.workspace import (
     WorkspaceScope,
     WorkspaceValidateRequest,
 )
+from studio_workspaces.app_origin import write_app_origin
 from studio_workspaces.root_confirmation import RootConfirmationService
 from studio_workspaces.store import WorkspaceStoreError
 from studio_workspaces.watch_source import registry_watch_source
@@ -171,6 +172,8 @@ _WORKSPACE_COMMANDS = frozenset(
     {
         BridgeCommand.WORKSPACE_LIST,
         BridgeCommand.WORKSPACE_LIST_DETECTED,
+        BridgeCommand.WORKSPACE_LIST_IGNORED,
+        BridgeCommand.WORKSPACE_ADOPT,
         BridgeCommand.WORKSPACE_VALIDATE,
         BridgeCommand.WORKSPACE_GET_CONFIG,
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
@@ -211,6 +214,8 @@ SERVED = frozenset(
         BridgeCommand.IDENTITY_FORGET,
         BridgeCommand.WORKSPACE_LIST,
         BridgeCommand.WORKSPACE_LIST_DETECTED,
+        BridgeCommand.WORKSPACE_LIST_IGNORED,
+        BridgeCommand.WORKSPACE_ADOPT,
         BridgeCommand.WORKSPACE_VALIDATE,
         BridgeCommand.WORKSPACE_GET_CONFIG,
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
@@ -1123,6 +1128,8 @@ class BridgeService:
             return bridge.list(profile)
         if request.command is BridgeCommand.WORKSPACE_LIST_DETECTED:
             return bridge.list_detected(profile)
+        if request.command is BridgeCommand.WORKSPACE_LIST_IGNORED:
+            return bridge.list_ignored(profile)
         if request.command is BridgeCommand.WORKSPACE_VALIDATE:
             return bridge.validate(
                 WorkspaceValidateRequest.model_validate(payload).workspace_id, profile
@@ -1138,6 +1145,8 @@ class BridgeService:
         result: LocalContractModel
         if request.command is BridgeCommand.WORKSPACE_DETACH:
             result = bridge.detach(WorkspaceScope.model_validate(payload), profile)
+        elif request.command is BridgeCommand.WORKSPACE_ADOPT:
+            result = bridge.adopt(WorkspaceScope.model_validate(payload), profile)
         else:
             result = bridge.save(WorkspaceSaveConfigRequest.model_validate(payload), profile)
         features = self.controller.local_features
@@ -1384,6 +1393,13 @@ def main(
         _LOGGER.error("refusing to start: the desktop server origin is invalid")
         return 2
     config = desktop_config or ClientConfig()  # type: ignore[call-arg]
+    if desktop_config is not None:
+        from studio_client.daemon.runtime import server_origin
+
+        try:
+            write_app_origin(data_root, server_origin(desktop_config.api_base_url))
+        except OSError:
+            _LOGGER.warning("could not record the server origin of the app", exc_info=True)
     if workspace_bridge is None:
         workspace_bridge = WorkspaceBridge(data_root, RootConfirmationService())
     if workspace_source is None:
