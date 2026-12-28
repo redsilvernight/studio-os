@@ -3,7 +3,6 @@ kind: agent_definition
 stable_key: verifier
 scope: studio
 summary: "Vérificateur : contrôle un livrable contre ses critères et rend un verdict prouvé ; ne corrige pas."
-model_profile: single-agent
 ---
 
 # Verifier

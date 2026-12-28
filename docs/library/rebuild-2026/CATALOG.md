@@ -6,7 +6,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Décision | Nombre |
 |---|---:|
-| CORE_PUBLIC | 34 |
+| CORE_PUBLIC | 33 |
 | EXCLUDED_DUPLICATE | 6 |
 | EXCLUDED_OBSOLETE | 6 |
 | NOT_PUBLISHABLE | 13 |
@@ -16,7 +16,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Package | Entrées prêtes |
 |---|---:|
-| core | 34 |
+| core | 33 |
 | project | 2 |
 | personal | 16 |
 
@@ -40,7 +40,6 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio | hook | `git-guard` | 1 | CORE_PUBLIC | core | `library/studio/hooks/git-guard` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
 | studio | hook | `session-start` | 1 | CORE_PUBLIC | core | `library/studio/hooks/session-start` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
 | studio | hook | `stop-check` | 1 | CORE_PUBLIC | core | `library/studio/hooks/stop-check` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
-| studio | model_profile | `single-agent` | 1 | CORE_PUBLIC | core | `library/studio/profiles/single-agent.md` | Profil sans fournisseur ni modèle nommé. |
 | studio | rule | `code-minimal` | 1 | CORE_PUBLIC | core | `library/studio/rules/code-minimal.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `core` | 1 | CORE_PUBLIC | core | `library/studio/rules/core.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `git-flow` | 1 | CORE_PUBLIC | core | `library/studio/rules/git-flow.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |

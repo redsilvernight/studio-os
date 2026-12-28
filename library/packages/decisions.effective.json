@@ -2,19 +2,6 @@
  {
   "decision": "CORE_PUBLIC",
   "destination": "core",
-  "key": "single-agent",
-  "kind": "model_profile",
-  "new": false,
-  "rationale": "Profil sans fournisseur ni modèle nommé.",
-  "scope": "studio",
-  "source": "library/studio/profiles/single-agent.md",
-  "supersedes": null,
-  "tier": "base",
-  "version": 1
- },
- {
-  "decision": "CORE_PUBLIC",
-  "destination": "core",
   "key": "code-minimal",
   "kind": "rule",
   "new": false,
