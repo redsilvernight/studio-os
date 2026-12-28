@@ -4,6 +4,9 @@ import { newUuid } from "../ui";
 import type {
   DetectedRepositoryListResult,
   DetectedRepositoryView,
+  IdentityView,
+  IgnoredWorkspaceListResult,
+  IgnoredWorkspaceView,
   LocalWorkspaceConfig,
   WorkspaceDetachResult,
   WorkspaceListResult,
@@ -13,7 +16,7 @@ import { callWorkspace, type WorkspaceOutcome } from "../onboarding/workspaceApi
 
 export { confirmRoots, saveWorkspaceConfig, workspaceErrorMessage } from "../onboarding/workspaceApi";
 export type { WorkspaceOutcome } from "../onboarding/workspaceApi";
-export type { DetectedRepositoryView };
+export type { DetectedRepositoryView, IgnoredWorkspaceView };
 
 export async function listWorkspaces(platform: Platform): Promise<WorkspaceOutcome<WorkspaceStatus[]>> {
   const result = await callWorkspace<WorkspaceListResult>(platform, "workspace.list", {});
@@ -36,6 +39,17 @@ export async function listDetectedRepositories(
   return result.ok ? { ok: true, value: result.value.items ?? [] } : result;
 }
 
+/** Dossiers liés via une autre adresse de serveur : le démon ne les suit pas. */
+export async function listIgnoredWorkspaces(platform: Platform): Promise<WorkspaceOutcome<IgnoredWorkspaceView[]>> {
+  const result = await callWorkspace<IgnoredWorkspaceListResult>(platform, "workspace.list_ignored", {});
+  return result.ok ? { ok: true, value: result.value.items ?? [] } : result;
+}
+
+/** Rattache un dossier ignoré à l'adresse actuelle du serveur. */
+export function adoptWorkspace(platform: Platform, workspaceId: string): Promise<WorkspaceOutcome<LocalWorkspaceConfig>> {
+  return callWorkspace(platform, "workspace.adopt", { workspace_id: workspaceId });
+}
+
 /** Nom d'affichage d'un dépôt détecté : dernier segment, jamais le chemin brut. */
 export function detectedFolderName(root: string): string {
   const parts = root.split(/[\\/]+/).filter((part) => part !== "");
@@ -50,6 +64,9 @@ export interface DetectedLinkRequest {
   projectSlug: string;
   profile: LocalWorkspaceConfig["profile"];
 }
+
+/** Format `Identifier` du contrat local, plus strict que l'adresse courte d'un projet. */
+const LOCAL_SLUG = /^[a-z][a-z0-9_.-]{0,63}$/;
 
 export type DetectedLinkResult = { ok: true } | { ok: false; message: string };
 
@@ -99,7 +116,8 @@ export async function linkDetectedRepository(
       workspace_id: newUuid(),
       profile: request.profile,
       project_id: request.projectId,
-      project_slug: request.projectSlug,
+      // Champ facultatif au format strict : « 3d-racer » ou un nom long s'en passent.
+      project_slug: LOCAL_SLUG.test(request.projectSlug) ? request.projectSlug : null,
       roots: { workspace_root: request.root, repo_roots: [] },
       features: { watchers: true, knowledge: false, code_graph: false, harness: false },
       secret_references: [],
@@ -111,6 +129,26 @@ export async function linkDetectedRepository(
   });
   if (!saved.ok) return linkFail("Le dossier n'a pas pu être suivi. Aucun dépôt n'a été perdu.");
   return { ok: true };
+}
+
+/** Lie le dossier choisi à la création d'un projet : suivi Git actif aussitôt. */
+export async function linkProjectFolder(
+  client: StudioClient,
+  platform: Platform,
+  request: { root: string; projectId: string; projectSlug: string },
+): Promise<DetectedLinkResult> {
+  const identity = await callWorkspace<IdentityView>(platform, "identity.get_view", {});
+  if (!identity.ok) return linkFail("L'assistant local de Studi'OS Desktop n'est pas disponible.");
+  return linkDetectedRepository(client, platform, { ...request, remote: null, profile: identity.value.profile });
+}
+
+export function isFolderLinked(items: WorkspaceStatus[], root: string): boolean {
+  const wanted = folderKey(root);
+  return items.some((item) => item.config != null && folderKey(item.config.roots.workspace_root) === wanted);
+}
+
+export function sameFolder(left: string, right: string): boolean {
+  return folderKey(left) === folderKey(right);
 }
 
 function folderKey(path: string): string {

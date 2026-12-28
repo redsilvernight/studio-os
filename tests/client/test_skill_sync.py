@@ -689,3 +689,10 @@ async def test_revert_override_refuses_without_override_or_common(tmp_path: Path
     with pytest.raises(SkillSyncError, match="no common version"):
         await revert_override(only_mine, tmp_path, "skill", "studio-git-flow")
     assert not any(call[0] == "deprecate" for call in only_mine.calls + only_common.calls)
+
+
+def test_platform_projection_is_global(tmp_path: Path) -> None:
+    plan = plan_skill_sync(tmp_path, [_projection(scope="platform")])
+
+    assert apply_skill_sync(plan).written
+    assert "scope=platform" in _target(tmp_path, "claude").read_text(encoding="utf-8")

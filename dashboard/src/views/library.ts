@@ -555,6 +555,8 @@ function bindFamilyChoice(root: HTMLElement, onChoose: (slug: LibraryKindSlug) =
 /* ------------------------------------------------------------------ */
 
 const SCOPE_VALUES = ["studio", "project", "user"] as const;
+/** « platform » se filtre mais ne se crée pas depuis le dashboard. */
+const FILTER_SCOPE_VALUES = [...SCOPE_VALUES, "platform"] as const;
 
 export interface ProjectChoice {
   id: string;
@@ -725,7 +727,7 @@ function listToolbarHtml(state: LibraryListState, shown: number, total: number):
     `<input class="ds-input" type="search" id="library-filter" name="q" value="${esc(state.query)}" placeholder="Rechercher…" autocomplete="off" /></div>` +
     `<label class="library-filter"><span>Portée</span><select class="ds-select" id="library-scope">` +
     `<option value="all"${scopeSelected("all")}>Tout</option>` +
-    SCOPE_VALUES.map((scope) => `<option value="${scope}"${scopeSelected(scope)}>${esc(scopeLabel(scope))}</option>`).join("") +
+    FILTER_SCOPE_VALUES.map((scope) => `<option value="${scope}"${scopeSelected(scope)}>${esc(scopeLabel(scope))}</option>`).join("") +
     `</select></label>` +
     `<label class="library-filter"><span>État</span><select class="ds-select" id="library-status">` +
     `<option value="all"${statusSelected("all")}>Tous</option>` +
@@ -1028,7 +1030,8 @@ export function libraryDetailHtml(
   projects: ProjectChoice[] = [],
 ): string {
   const fr = kindFr(resource.kind);
-  const lifecycleLocked = resource.scope === "studio" && !isAdmin;
+  const platform = resource.scope === "platform";
+  const lifecycleLocked = platform || (resource.scope === "studio" && !isAdmin);
   const relevantLocks = locks.filter((lock) => lock.resource_id === resource.id);
   const sorted = [...versions].sort((a, b) => b.version - a.version);
   const activeVersion = versions.find((version) => version.version === resource.active_version) ?? null;
@@ -1069,7 +1072,7 @@ export function libraryDetailHtml(
     `<div class="library library-detail">${vaultModeNavHtml("library")}` +
     `<div class="library-head">${dsPageHeader(activeTitle, activeDescription)}${lifecycleLocked ? "" : headActionsHtml()}</div>` +
     (lifecycleLocked
-      ? `<div class="ds-notice ds-notice--info" role="note" data-library-studio-locked>Les ressources de portée Studio sont réservées aux administrateurs : mise en vigueur, retrait et nouvelles versions sont indisponibles.</div>`
+      ? `<div class="ds-notice ds-notice--info" role="note" data-library-studio-locked>${platform ? "Cette ressource est fournie par Studi'OS, en lecture seule" : "Les ressources de portée Studio sont réservées aux administrateurs"} : mise en vigueur, retrait et nouvelles versions sont indisponibles.</div>`
       : "") +
     `<p class="library-badges">${scopeBadge(resource.scope)}${statusBadge(resource.status)}` +
     (resource.active_version === 0

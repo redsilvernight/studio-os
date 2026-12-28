@@ -15,6 +15,7 @@ from studio_contracts.local.common import (
     LocalErrorCode,
     OpaqueId,
     RelativePath,
+    ServerOrigin,
     ShortText,
     UtcDatetime,
     WorkspaceRootPath,
@@ -257,6 +258,21 @@ class DetectedRepositoryListResult(LocalContractModel):
     most recently seen first."""
 
     items: list[DetectedRepositoryView] = Field(default_factory=list)
+
+
+class IgnoredWorkspaceView(LocalContractModel):
+    """A folder linked to a project through another server origin than the one
+    of the active profile: the daemon does not follow it."""
+
+    workspace_id: UUID
+    project_id: UUID
+    project_slug: Identifier | None = None
+    root: WorkspaceRootPath
+    server_origin: ServerOrigin
+
+
+class IgnoredWorkspaceListResult(LocalContractModel):
+    items: list[IgnoredWorkspaceView] = Field(default_factory=list)
 
 
 class WorkspaceValidateRequest(LocalContractModel):

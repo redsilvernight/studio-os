@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "HookEvent": {
+      "description": "Closed, harness-neutral hook trigger vocabulary. Each local adapter\nmaps it to its harness event (e.g. `PreToolUse`,\n`tool.execute.before`, ...); an event a harness cannot express is skipped\nfor that harness and reported, never approximated.",
+      "enum": [
+        "session_start",
+        "session_end",
+        "user_prompt",
+        "pre_tool",
+        "post_tool",
+        "stop",
+        "subagent_stop",
+        "notification",
+        "pre_compact"
+      ],
+      "title": "HookEvent",
+      "type": "string"
+    },
+    "HookMode": {
+      "description": "`blocking`: a non-zero exit may veto the action (only meaningful on\n`pre_tool` / `user_prompt` / `stop`); `advisory`: output is informative,\nfailures never block.",
+      "enum": [
+        "blocking",
+        "advisory"
+      ],
+      "title": "HookMode",
+      "type": "string"
+    },
+    "HookOs": {
+      "enum": [
+        "any",
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "title": "HookOs",
+      "type": "string"
+    },
+    "HookShell": {
+      "enum": [
+        "pwsh",
+        "bash",
+        "sh",
+        "python",
+        "node"
+      ],
+      "title": "HookShell",
+      "type": "string"
+    },
+    "LibraryHookScript": {
+      "additionalProperties": false,
+      "description": "The variant that runs on this operating system, in full.",
+      "properties": {
+        "body": {
+          "maxLength": 65536,
+          "title": "Body",
+          "type": "string"
+        },
+        "interpreter": {
+          "$ref": "#/$defs/HookShell"
+        },
+        "os": {
+          "$ref": "#/$defs/HookOs"
+        }
+      },
+      "required": [
+        "os",
+        "interpreter",
+        "body"
+      ],
+      "title": "LibraryHookScript",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The content the user last approved on this machine.",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "matcher": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Matcher"
+    },
+    "mode": {
+      "$ref": "#/$defs/HookMode"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryHookScript"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "timeout_seconds": {
+      "maximum": 600,
+      "minimum": 1,
+      "title": "Timeout Seconds",
+      "type": "integer"
+    },
+    "trigger": {
+      "$ref": "#/$defs/HookEvent"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "trigger",
+    "mode",
+    "timeout_seconds"
+  ],
+  "title": "LibraryHookApproved",
+  "type": "object"
+}

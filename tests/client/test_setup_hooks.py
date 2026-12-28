@@ -715,3 +715,43 @@ def test_opencode_hook_asks_ensure_for_the_harness_credential(
     fingerprint = hashlib.sha256(opencode_config.read_bytes()).hexdigest()[:8]
     store = json.loads((tmp_path / ".claude" / "studio-agent.json").read_text(encoding="utf-8"))
     assert store[f"opencode:http://example.invalid#{fingerprint}"] == agent_id
+
+
+@pytest.mark.skipif(os.name != "nt" or _PS is None, reason="PowerShell sous Windows uniquement")
+@pytest.mark.parametrize(
+    ("app_origin", "followed"),
+    [("https://new.example", False), ("https://old.example", True), (None, True)],
+)
+def test_hook_never_announces_an_ignored_link_as_followed(
+    tmp_path: Path, app_origin: str | None, followed: bool
+) -> None:
+    repo, home, data = tmp_path / "repo", tmp_path / "home", tmp_path / "appdata" / "StudioOS"
+    for folder in (repo, home, data / "workspaces"):
+        folder.mkdir(parents=True)
+    link = {
+        "project_id": "p",
+        "roots": {"workspace_root": str(repo), "repo_roots": []},
+        "profile": {"server_origin": "https://old.example"},
+    }
+    (data / "workspaces" / "a.json").write_text(json.dumps(link), encoding="utf-8")
+    if app_origin is not None:
+        (data / "app-origin.json").write_text(json.dumps({"server_origin": app_origin}))
+    script = tmp_path / "hook.ps1"
+    script.write_text(render_hook(_SPECS["opencode"]), encoding="utf-8")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("STUDIO_")}
+    env |= {"APPDATA": str(data.parent), "USERPROFILE": str(home), "HOME": str(home)}
+    env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
+
+    done = subprocess.run(
+        [str(_PS), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+        input=json.dumps({"cwd": str(repo)}),
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert ("Projet suivi par Studio OS" in done.stdout) is followed, done.stderr
+    assert ("NON SUIVI" in done.stdout) is not followed

@@ -59,8 +59,8 @@ def bundle_from_resolved(definitions: Iterable[ResolvedAgentDefinition]) -> Proj
 
 async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> ProjectionBundle:
     """Library-side bundle: every visible active agent definition resolved
-    over HTTP (project context applies locks and User > Project > Studio
-    precedence server-side), plus the project's own active skills."""
+    over HTTP (project context applies locks and User > Project > Studio >
+    Platform precedence server-side), plus the project's own active skills."""
     resources = await client.list_library_resources(
         kind=LibraryKind.AGENT_DEFINITION.value, project_id=project_id, limit=500
     )
@@ -125,16 +125,17 @@ async def _version(client: Any, resource_id: UUID, number: int) -> Any:
 
 
 async def _fetch_protocol(client: Any) -> str | None:
-    """Text of the active Studio-scope `studio-protocol` rule, which no agent
-    has to bind to be projected."""
-    for resource in await client.list_library_resources(
-        kind=LibraryKind.RULE.value, scope=LibraryScope.STUDIO.value, limit=500
-    ):
-        if resource.stable_key == PROTOCOL_RULE_KEY and resource.status is LibraryStatus.ACTIVE:
-            version = await _version(client, resource.id, resource.active_version)
-            if version is not None:
-                text = version.content.get("text")
-                return text if isinstance(text, str) else None
+    """Text of the active `studio-protocol` rule (Studio scope, else Platform),
+    which no agent has to bind to be projected."""
+    for scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM):
+        for resource in await client.list_library_resources(
+            kind=LibraryKind.RULE.value, scope=scope.value, limit=500
+        ):
+            if resource.stable_key == PROTOCOL_RULE_KEY and resource.status is LibraryStatus.ACTIVE:
+                version = await _version(client, resource.id, resource.active_version)
+                if version is not None:
+                    text = version.content.get("text")
+                    return text if isinstance(text, str) else None
     return None
 
 

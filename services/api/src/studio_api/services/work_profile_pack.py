@@ -25,7 +25,10 @@ async def preview_work_profile_pack(
             raise HTTPException(404, detail={"error_code": "pin_not_found"})
         if await library_service.get_version(session, row.id, ref.version) is None:
             raise HTTPException(404, detail={"error_code": "pin_version_not_found"})
-        if index == 0 and row.scope != LibraryScope.STUDIO.value:
+        if index == 0 and row.scope not in (
+            LibraryScope.STUDIO.value,
+            LibraryScope.PLATFORM.value,
+        ):
             raise HTTPException(422, detail={"error_code": "pack_base_must_be_studio"})
     definition = await resolution_service.resolve_full(
         session,

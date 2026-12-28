@@ -75,6 +75,15 @@ from studio_contracts.local.launch import (
     LaunchSettingsSaveRequest,
     LaunchSettingsView,
 )
+from studio_contracts.local.library_hooks import (
+    LibraryHookChangeResult,
+    LibraryHookDetail,
+    LibraryHookDisableRequest,
+    LibraryHookEnableRequest,
+    LibraryHookGetRequest,
+    LibraryHooksListRequest,
+    LibraryHooksListResult,
+)
 from studio_contracts.local.machine_setup import (
     SetupApplyRequest,
     SetupApplyResult,
@@ -107,6 +116,7 @@ from studio_contracts.local.skills import (
 )
 from studio_contracts.local.workspace import (
     DetectedRepositoryListResult,
+    IgnoredWorkspaceListResult,
     LocalWorkspaceConfig,
     WorkspaceConfirmRootsRequest,
     WorkspaceConfirmRootsResult,
@@ -163,6 +173,8 @@ class BridgeCommand(StrEnum):
     WORKSPACE_VALIDATE = "workspace.validate"
     WORKSPACE_LIST = "workspace.list"
     WORKSPACE_LIST_DETECTED = "workspace.list_detected"
+    WORKSPACE_LIST_IGNORED = "workspace.list_ignored"
+    WORKSPACE_ADOPT = "workspace.adopt"
     WORKSPACE_GET_CONFIG = "workspace.get_config"
     WORKSPACE_CONFIRM_ROOTS = "workspace.confirm_roots"
     WORKSPACE_GIT_STATUS = "workspace.git_status"
@@ -197,6 +209,10 @@ class BridgeCommand(StrEnum):
     SETUP_PLAN = "setup.plan"
     SETUP_APPLY = "setup.apply"
     SETUP_HOOKS_CHECK = "hooks.check"
+    LIBRARY_HOOKS_LIST = "library_hooks.list"
+    LIBRARY_HOOKS_GET = "library_hooks.get"
+    LIBRARY_HOOKS_ENABLE = "library_hooks.enable"
+    LIBRARY_HOOKS_DISABLE = "library_hooks.disable"
     LAUNCH_GET_SETTINGS = "launch.get_settings"
     LAUNCH_SAVE_SETTINGS = "launch.save_settings"
     OUTBOX_LEGACY_STATUS = "outbox.legacy_status"
@@ -300,6 +316,19 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             EmptyPayload,
             DetectedRepositoryListResult,
             "workspace.config",
+        ),
+        _spec(
+            BridgeCommand.WORKSPACE_LIST_IGNORED,
+            EmptyPayload,
+            IgnoredWorkspaceListResult,
+            "workspace.config",
+        ),
+        _spec(
+            BridgeCommand.WORKSPACE_ADOPT,
+            WorkspaceScope,
+            LocalWorkspaceConfig,
+            "workspace.config",
+            mutating=True,
         ),
         _spec(
             BridgeCommand.WORKSPACE_VALIDATE,
@@ -471,6 +500,32 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             SetupHooksCheckRequest,
             SetupHooksCheckResult,
             "setup.plan",
+        ),
+        _spec(
+            BridgeCommand.LIBRARY_HOOKS_LIST,
+            LibraryHooksListRequest,
+            LibraryHooksListResult,
+            "hooks.manage",
+        ),
+        _spec(
+            BridgeCommand.LIBRARY_HOOKS_GET,
+            LibraryHookGetRequest,
+            LibraryHookDetail,
+            "hooks.manage",
+        ),
+        _spec(
+            BridgeCommand.LIBRARY_HOOKS_ENABLE,
+            LibraryHookEnableRequest,
+            LibraryHookChangeResult,
+            "hooks.manage",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.LIBRARY_HOOKS_DISABLE,
+            LibraryHookDisableRequest,
+            LibraryHookChangeResult,
+            "hooks.manage",
+            mutating=True,
         ),
         _spec(
             BridgeCommand.LAUNCH_GET_SETTINGS,

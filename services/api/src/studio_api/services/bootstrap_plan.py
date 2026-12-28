@@ -187,6 +187,7 @@ async def _discover_agent_keys(
 ) -> list[str]:
     keys: set[str] = set()
     for scope, scoped_project in (
+        (LibraryScope.PLATFORM, None),
         (LibraryScope.STUDIO, None),
         (LibraryScope.USER, None),
         (LibraryScope.PROJECT, project_id),

@@ -10,7 +10,7 @@ const PLATFORMS = ["any", "windows", "linux", "macos"] as const;
 const SHELLS = ["pwsh", "bash", "sh", "python", "node"] as const;
 
 /** Libellés simples ; la valeur envoyée au serveur reste l'identifiant technique. */
-const OPTION_LABELS: Record<string, string> = {
+export const OPTION_LABELS: Record<string, string> = {
   session_start: "Au début d'une session", session_end: "À la fin d'une session", user_prompt: "Quand vous envoyez un message",
   pre_tool: "Avant l'usage d'un outil", post_tool: "Après l'usage d'un outil", stop: "Quand l'agent s'arrête",
   subagent_stop: "Quand un sous-agent s'arrête", notification: "À l'envoi d'une notification", pre_compact: "Avant la compaction du contexte",

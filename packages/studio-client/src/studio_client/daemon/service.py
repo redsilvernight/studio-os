@@ -85,6 +85,12 @@ from studio_contracts.local.launch import (
     LaunchSettingsSaveRequest,
     LaunchSettingsView,
 )
+from studio_contracts.local.library_hooks import (
+    LibraryHookDisableRequest,
+    LibraryHookEnableRequest,
+    LibraryHookGetRequest,
+    LibraryHooksListRequest,
+)
 from studio_contracts.local.machine_setup import (
     SetupApplyRequest,
     SetupApplyResult,
@@ -116,6 +122,7 @@ from studio_contracts.local.workspace import (
     WorkspaceScope,
     WorkspaceValidateRequest,
 )
+from studio_workspaces.app_origin import write_app_origin
 from studio_workspaces.root_confirmation import RootConfirmationService
 from studio_workspaces.store import WorkspaceStoreError
 from studio_workspaces.watch_source import registry_watch_source
@@ -124,6 +131,7 @@ from studio_workspaces.workspace_bridge import WorkspaceBridge
 from studio_client.config import ClientConfig, default_config_path, reload_git_watches
 from studio_client.daemon.desktop_origin import DesktopOriginError, desktop_client_config
 from studio_client.daemon.enrollment import EnrollmentError, enroll_machine
+from studio_client.daemon.hooks_bridge import LibraryHooksBridge
 from studio_client.daemon.hooks_check import check_hooks
 from studio_client.daemon.launch_settings_bridge import get_launch_settings, save_launch_settings
 from studio_client.daemon.local_features import (
@@ -158,12 +166,14 @@ from studio_client.harness.credentials import workstation_name
 from studio_client.outbox import OutboxIdentityError
 from studio_client.tokens import KeyringTokenStore, TokenStore
 
-DAEMON_VERSION = "0.19.1"
+DAEMON_VERSION = "0.20.0"
 WORKSPACE_CAPABILITIES: tuple[str, ...] = ("workspace.config",)
 _WORKSPACE_COMMANDS = frozenset(
     {
         BridgeCommand.WORKSPACE_LIST,
         BridgeCommand.WORKSPACE_LIST_DETECTED,
+        BridgeCommand.WORKSPACE_LIST_IGNORED,
+        BridgeCommand.WORKSPACE_ADOPT,
         BridgeCommand.WORKSPACE_VALIDATE,
         BridgeCommand.WORKSPACE_GET_CONFIG,
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
@@ -204,6 +214,8 @@ SERVED = frozenset(
         BridgeCommand.IDENTITY_FORGET,
         BridgeCommand.WORKSPACE_LIST,
         BridgeCommand.WORKSPACE_LIST_DETECTED,
+        BridgeCommand.WORKSPACE_LIST_IGNORED,
+        BridgeCommand.WORKSPACE_ADOPT,
         BridgeCommand.WORKSPACE_VALIDATE,
         BridgeCommand.WORKSPACE_GET_CONFIG,
         BridgeCommand.WORKSPACE_CONFIRM_ROOTS,
@@ -239,6 +251,10 @@ SERVED = frozenset(
         BridgeCommand.SETUP_PLAN,
         BridgeCommand.SETUP_APPLY,
         BridgeCommand.SETUP_HOOKS_CHECK,
+        BridgeCommand.LIBRARY_HOOKS_LIST,
+        BridgeCommand.LIBRARY_HOOKS_GET,
+        BridgeCommand.LIBRARY_HOOKS_ENABLE,
+        BridgeCommand.LIBRARY_HOOKS_DISABLE,
         BridgeCommand.LAUNCH_GET_SETTINGS,
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
         BridgeCommand.OUTBOX_LEGACY_STATUS,
@@ -323,6 +339,12 @@ class DaemonController:
             self._token_store,
             home=skills_home,
             roots=self._workspace_roots,
+            targets=self._project_repo_targets,
+        )
+        self.library_hooks = LibraryHooksBridge(
+            config,
+            self._token_store,
+            home=skills_home,
             targets=self._project_repo_targets,
         )
         self._runtime: DaemonRuntime | None = None
@@ -1002,6 +1024,7 @@ class BridgeService:
                             "skills.publish",
                             "setup.plan",
                             "setup.apply",
+                            "hooks.manage",
                             "launch.settings",
                             *(
                                 WORKSPACE_CAPABILITIES
@@ -1063,6 +1086,21 @@ class BridgeService:
             return self.controller.setup_plan()
         if request.command is BridgeCommand.SETUP_APPLY:
             return self.controller.setup_apply(SetupApplyRequest.model_validate(request.payload))
+        if request.command is BridgeCommand.LIBRARY_HOOKS_LIST:
+            LibraryHooksListRequest.model_validate(request.payload)
+            return self.controller.library_hooks.list()
+        if request.command is BridgeCommand.LIBRARY_HOOKS_GET:
+            return self.controller.library_hooks.get(
+                LibraryHookGetRequest.model_validate(request.payload)
+            )
+        if request.command is BridgeCommand.LIBRARY_HOOKS_ENABLE:
+            return self.controller.library_hooks.enable(
+                LibraryHookEnableRequest.model_validate(request.payload)
+            )
+        if request.command is BridgeCommand.LIBRARY_HOOKS_DISABLE:
+            return self.controller.library_hooks.disable(
+                LibraryHookDisableRequest.model_validate(request.payload)
+            )
         if request.command is BridgeCommand.LAUNCH_GET_SETTINGS:
             LaunchSettingsRequest.model_validate(request.payload)
             return self.controller.launch_settings()
@@ -1090,6 +1128,8 @@ class BridgeService:
             return bridge.list(profile)
         if request.command is BridgeCommand.WORKSPACE_LIST_DETECTED:
             return bridge.list_detected(profile)
+        if request.command is BridgeCommand.WORKSPACE_LIST_IGNORED:
+            return bridge.list_ignored(profile)
         if request.command is BridgeCommand.WORKSPACE_VALIDATE:
             return bridge.validate(
                 WorkspaceValidateRequest.model_validate(payload).workspace_id, profile
@@ -1105,6 +1145,8 @@ class BridgeService:
         result: LocalContractModel
         if request.command is BridgeCommand.WORKSPACE_DETACH:
             result = bridge.detach(WorkspaceScope.model_validate(payload), profile)
+        elif request.command is BridgeCommand.WORKSPACE_ADOPT:
+            result = bridge.adopt(WorkspaceScope.model_validate(payload), profile)
         else:
             result = bridge.save(WorkspaceSaveConfigRequest.model_validate(payload), profile)
         features = self.controller.local_features
@@ -1351,6 +1393,13 @@ def main(
         _LOGGER.error("refusing to start: the desktop server origin is invalid")
         return 2
     config = desktop_config or ClientConfig()  # type: ignore[call-arg]
+    if desktop_config is not None:
+        from studio_client.daemon.runtime import server_origin
+
+        try:
+            write_app_origin(data_root, server_origin(desktop_config.api_base_url))
+        except OSError:
+            _LOGGER.warning("could not record the server origin of the app", exc_info=True)
     if workspace_bridge is None:
         workspace_bridge = WorkspaceBridge(data_root, RootConfirmationService())
     if workspace_source is None:

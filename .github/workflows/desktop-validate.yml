@@ -103,15 +103,20 @@ jobs:
       - name: Sync workspace
         run: uv sync --all-packages
       - name: Install Node dependencies
-        run: |
-          npm ci
-          npm ci --prefix ../dashboard
+        run: npm ci
         working-directory: desktop
-      - name: Rust format, lint and tests
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Install dashboard dependencies
+        run: npm ci
+        working-directory: dashboard
+      # One command per step: a multi-line pwsh block only reports its last exit code.
+      - name: Rust format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+        working-directory: desktop
+      - name: Rust lint
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        working-directory: desktop
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
         working-directory: desktop
       - name: Build the unsigned installer
         run: npm run package

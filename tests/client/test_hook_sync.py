@@ -204,9 +204,11 @@ def test_new_version_requires_new_consent(tmp_path: Path) -> None:
     plan, result = _sync(tmp_path, provider)
 
     assert [entry.status for entry in plan.entries] == ["needs_consent"]
-    assert plan.removed == ("guard",)
-    assert _script(tmp_path) in result.deleted
-    assert _settings(tmp_path)["hooks"]["PreToolUse"] == [_UNMANAGED]
+    # The approved content keeps running until the new one is approved or refused.
+    assert plan.removed == () and result.deleted == ()
+    assert plan.retained == ("guard",)
+    assert _script(tmp_path).read_text(encoding="utf-8") != "echo guard v2\n"
+    assert len(_settings(tmp_path)["hooks"]["PreToolUse"]) == 2
 
     _sync(tmp_path, provider, consent=["guard"])
 
@@ -421,3 +423,20 @@ def test_project_mode_writes_machine_neutral_settings_and_ignored_consent(
 
     cli.main(["hooks-library", "check", "--project-id", project_id, "--project-dir", str(tmp_path)])
     assert "failures 0" in capsys.readouterr().out
+
+
+def test_platform_hook_needs_consent_and_is_shadowed_by_studio(tmp_path: Path) -> None:
+    provider = _Provider()
+    provider.publish("guard", 1, _content())
+    provider.resources["guard"].scope = "platform"
+
+    plan, result = _sync(tmp_path, provider)
+
+    assert [(e.projection.scope, e.status) for e in plan.entries] == [("platform", "needs_consent")]
+    assert result.written == ()
+    assert not _script(tmp_path).exists()
+
+    studio = _Resource(id=uuid4(), stable_key="guard")
+    provider.resources["studio-guard"] = studio
+    provider.versions.append(_Version(studio.id, 1, "Hook studio", _content("echo studio\n")))
+    assert [p.scope for p in provider.projections()] == ["studio"]

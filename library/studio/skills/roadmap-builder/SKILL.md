@@ -22,7 +22,7 @@ Transformer un brief en roadmap validable. Proposition uniquement : aucune modif
 - Ordonner par dépendances, marquer le parallélisable ; une attente de données est une dépendance explicite.
 
 ## 3. Chaque étape
-Objectif · fichiers probables · prérequis · actions · critères vérifiables · tests · métriques · risques · retour arrière · `depends_on` · effort · parallélisable · **au moins une tâche planifiée** (sans tâche, l'hydratation ne crée rien).
+Objectif · fichiers probables · prérequis · actions · critères vérifiables · tests · métriques · risques · retour arrière · `depends_on` · effort · parallélisable · **au moins une tâche planifiée** (sans elle, la validation ne crée rien).
 
 ## 4. Livrable dans le chat
 Résumé ; frontières ; phases ordonnées ; graphe de dépendances ; matrice gain/effort/risque ; trois actions immédiates ; décisions humaines (D1…) ; questions ouvertes (Q1…) ; définition de terminé ; hors périmètre. Tableaux et listes, pas de prose répétée.
@@ -32,7 +32,7 @@ Résumé ; frontières ; phases ordonnées ; graphe de dépendances ; matrice ga
 - `context` (≤ 4000 car.) : frontières, état mesuré, D/Q, terminé, hors périmètre ;
 - `phases[].steps[]` : `key` stable (`P01-xxx`), `objective`, `instructions` (≤ 8000), `acceptance_criteria` (≤ 20 × 500), `depends_on`, `metadata` {effort, parallel, risk, rollback}, `tasks: [{hydration_key: "t-<step-key>", title}]`.
 
-Statut `proposed` : approbation et activation humaines. Hydratation sur demande seulement : `studio_preview_roadmap_hydration` puis `studio_apply_roadmap_hydration(expected_version, idempotency_key)`. Révision : `studio_propose_roadmap` avec `roadmap_id` et `base_revision_no`, document complet.
+Statut `proposed` : approbation et activation humaines. Leur validation crée les tâches des étapes ; `studio_preview_roadmap_hydration` puis `studio_apply_roadmap_hydration(expected_version, idempotency_key)` servent au rattrapage seulement (`linked_task_ids` resté vide). Révision : `studio_propose_roadmap` avec `roadmap_id` et `base_revision_no`, document complet.
 
 **Projet non suivi** : `docs/ROADMAP-<slug>.md` dans le dépôt après accord, même structure.
 

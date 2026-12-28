@@ -700,7 +700,7 @@ async def _select_decisions(
     return picked, len(rows)
 
 
-_SCOPE_RANK = {"project": 0, "user": 1, "studio": 2}
+_SCOPE_RANK = {"project": 0, "user": 1, "studio": 2, "platform": 3}
 
 
 async def _rank_library(
@@ -734,7 +734,12 @@ async def _rank_library(
     the glob that matched."""
     keys: set[str] = set()
     capped = False
-    for scope, scope_project in (("project", project_id), ("studio", None), ("user", None)):
+    for scope, scope_project in (
+        ("project", project_id),
+        ("studio", None),
+        ("user", None),
+        ("platform", None),
+    ):
         rows = await library_service.list_resources(
             session,
             principal,

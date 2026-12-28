@@ -3,7 +3,7 @@ kind: workflow
 stable_key: phase
 scope: studio
 summary: "Étape de roadmap : tâches enchaînées, critères cochés avec preuve, étape close."
-applies_rules: [studio-workflow, git-flow, routing]
+applies_rules: [studio-protocol, git-flow, routing]
 uses_skills: [phase, next, delegate]
 inputs:
   - {name: step_key, description: "Étape de roadmap à livrer"}
