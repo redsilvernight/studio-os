@@ -14,6 +14,8 @@ BLOCKED = [
     "git push -uf origin task/x",
     "git push --force-with-lease",
     "git push --mirror",
+    "git push origin x 2>&1 --force",
+    "git reset -q 2>&1 --hard",
     "git push origin +task/x",
     "git push origin main",
     "git push origin main>log.txt",

@@ -6,6 +6,9 @@ $cmd = $p.tool_input.command
 if (-not $cmd) { $cmd = $p.args.command }
 if (-not $cmd -or $cmd -notmatch '\bgit\b') { exit 0 }
 
+# `2>&1` must not read as a command separator.
+$cmd = $cmd -replace '\d?>&\d', ''
+
 function Block([string]$why) { [Console]::Error.WriteLine("git-guard: $why"); exit 2 }
 
 # `git` plus its global options (-C <dir>, -c k=v, --no-pager...); $rest stays in one command.
