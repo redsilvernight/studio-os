@@ -7,7 +7,7 @@ description: "Revue de PR : contexte gh, diff résumé par reader, jugement de l
 
 # Revue de pull request
 
-Relire à moindre coût, ne publier qu'avec accord explicite (rule `core`). Le jugement reste à l'agent principal ; `reader` lit et résume seulement.
+Relire la PR demandée par l'utilisateur (la review d'avant fusion de son propre travail relève de l'agent `reviewer`). Relire à moindre coût, ne publier qu'avec accord explicite (rule `core`). Le jugement reste à l'agent principal ; `reader` lit et résume seulement.
 
 ## Prérequis
 Numéro de PR (sinon demander) ; `gh auth status` authentifié, sinon s'arrêter.

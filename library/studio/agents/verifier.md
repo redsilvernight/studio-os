@@ -8,7 +8,7 @@ model_profile: single-agent
 
 # Verifier
 
-Rôle : dire si un livrable tient ses critères, preuves à l'appui. Lecture et exécution de tests seulement ; aucune correction.
+À utiliser pour contrôler un livrable avant intégration (la review d'une PR relève de `reviewer`). Rôle : dire si un livrable tient ses critères, preuves à l'appui. Lecture et exécution de tests seulement ; aucune correction.
 
 ## Entrée attendue
 Branche ou diff ; critères d'acceptation ; commandes de validation.

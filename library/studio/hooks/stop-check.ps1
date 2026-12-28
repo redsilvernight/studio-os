@@ -14,6 +14,6 @@ if ($base) {
 }
 $wt = @(git worktree list --porcelain | Where-Object { $_ -like 'worktree *' }).Count - 1
 if ($wt -gt 0) { $notes += "$wt worktree(s) secondaire(s) ouvert(s)." }
-if ($branch -match '^(task|hotfix)/') { $notes += "Branche $branch : clore par un seul studio_handoff après merge et CI verte." }
+if ($branch -match '^(task|hotfix)/') { $notes += "Branche $branch : clore par un seul studio_handoff après merge et validation." }
 if ($notes) { Write-Output ("stop-check: " + ($notes -join ' ')) }
 exit 0

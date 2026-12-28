@@ -118,7 +118,7 @@ def test_opencode_credential_vars_do_not_imply_opencode(
     assert "agent_id=agent-test" in result.stdout
 
 
-def test_real_opencode_marker_selects_opencode(tmp_path: Path) -> None:
+def test_opencode_variables_do_not_change_the_harness(tmp_path: Path) -> None:
     calls, result = _run_hook(
         tmp_path,
         {
@@ -128,8 +128,8 @@ def test_real_opencode_marker_selects_opencode(tmp_path: Path) -> None:
         },
     )
     assert result.returncode == 0, result.stderr
-    assert "--harness opencode" in calls
-    assert "--harness claude-code" not in calls
+    assert "--harness claude-code" in calls
+    assert "--harness opencode" not in calls
 
 
 def test_codex_markers_still_win_and_tokens_are_ignored(tmp_path: Path) -> None:

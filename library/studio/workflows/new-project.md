@@ -3,7 +3,7 @@ kind: workflow
 stable_key: new-project
 scope: studio
 summary: "Nouveau projet : cadrage, roadmap proposée, initialisation et dépôt."
-applies_rules: [studio-workflow, git-flow, core]
+applies_rules: [studio-protocol, git-flow, core]
 uses_skills: [new-project, roadmap-builder]
 inputs:
   - {name: brief, description: "Idée et contraintes du projet"}
