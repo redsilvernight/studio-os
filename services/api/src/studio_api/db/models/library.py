@@ -50,9 +50,27 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
             unique=True,
             postgresql_where=sa.text("scope = 'user'"),
         ),
+        sa.Index(
+            "uq_library_resource_platform",
+            "kind",
+            "stable_key",
+            unique=True,
+            postgresql_where=sa.text("scope = 'platform'"),
+        ),
+        sa.CheckConstraint(
+            "(scope = 'platform') = (studio_id IS NULL)",
+            name="ck_library_resource_platform_studio",
+        ),
         sa.Index("ix_library_resources_visibility", "scope", "owner_user_id", "project_id"),
     )
 
+    # NULL only for the `platform` scope (DEC-0517); the shared mixin stays NOT NULL.
+    studio_id: Mapped[uuid.UUID | None] = mapped_column(  # type: ignore[assignment]
+        PGUUID(as_uuid=True),
+        ForeignKey("studios.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=True,
+    )
     kind: Mapped[str]
     stable_key: Mapped[str]
     scope: Mapped[str]

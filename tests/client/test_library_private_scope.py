@@ -177,3 +177,31 @@ async def test_admin_projects_and_publishes_only_their_own_version(
     listed = (await _call(app_transport, admin, "GET", "", params={"scope": "user"})).json()
     assert private["id"] in {row["id"] for row in listed}
     assert (await _call(app_transport, admin, "GET", f"/{private['id']}")).status_code == 200
+
+
+async def test_never_activated_draft_does_not_hide_the_platform_row() -> None:
+    platform, draft = _Row("platform"), _Row("studio", active_version=0)
+    assert await _effective(_Api([draft, platform]), "rule") == [platform.id]
+    draft.active_version = 1
+    assert await _effective(_Api([draft, platform]), "rule") == [draft.id]
+
+    draft.active_version = 0
+    assert LibraryContextProvider._apply_shadowing([draft, platform], {draft.id: 1}) == [draft]
+
+
+@pytest.mark.parametrize(("active", "expected"), [(0, "platform"), (1, "studio")])
+async def test_override_base_skips_a_never_activated_studio_draft(
+    monkeypatch: pytest.MonkeyPatch, active: int, expected: str
+) -> None:
+    api = _Api([_Row("studio", active_version=active), _Row("platform")])
+    used: list[Any] = []
+
+    async def base(client: Any, common: Any) -> None:
+        used.append(common)
+        raise StudioApiError(0, None, "stop")
+
+    monkeypatch.setattr(skills_bridge, "_base_version_content", base)
+    draft = skills_bridge.OverrideDraft("rule", "shared", "t", None, "body", SimpleNamespace())  # type: ignore[arg-type]
+    with pytest.raises(StudioApiError):
+        await skills_bridge._publish_override(api, draft)  # type: ignore[arg-type]
+    assert [row.scope for row in used] == [expected]

@@ -10,6 +10,10 @@ COPY services ./services
 # Alembic expects alembic.ini and the migrations folder in the working directory.
 COPY services/api/alembic.ini ./alembic.ini
 COPY services/api/alembic ./alembic
+# Operator command publishing the platform Library catalog (RELEASE.md).
+COPY scripts/library_import.py scripts/library_packages.py ./scripts/
+COPY library ./library
+COPY .studio/studio-protocol.md ./.studio/studio-protocol.md
 
 RUN uv sync --frozen --no-dev --all-packages
 

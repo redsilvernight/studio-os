@@ -45,12 +45,12 @@ cloned repo as an error to log every interval."""
 
 def default_git_reader(repo_path: Path) -> GitReader:
     async def _read() -> GitState | None:
-        return await asyncio.to_thread(_read_sync, repo_path)
+        return await asyncio.to_thread(read_git_state, repo_path)
 
     return _read
 
 
-def _read_sync(repo_path: Path) -> GitState | None:
+def read_git_state(repo_path: Path) -> GitState | None:
     try:
         commit_sha = _run_git(repo_path, "rev-parse", "HEAD")
         branch_name = _run_git(repo_path, "rev-parse", "--abbrev-ref", "HEAD")

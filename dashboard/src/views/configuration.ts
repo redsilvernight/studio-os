@@ -80,6 +80,7 @@ import { machineLabel, machineRef } from "../actorNames";
 import { describeError, esc, fmtTime, statusBlock } from "../ui";
 import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { projectChoices, projectLabel } from "../actorNames";
+import { getPlatform } from "../platform";
 import { confirmDs } from "../ds/confirm";
 import { dsBadge, dsEmptyState, dsNotify, dsPageHeader, dsSkeleton, focusDsErrorBox, type DsTone } from "../ds/ds";
 import { settingsTabsHtml } from "./settings";
@@ -92,12 +93,13 @@ export interface ConfigurationContext {
   authed: boolean;
 }
 
-export type ConfigTab = "runtimes" | "bindings" | "project" | "application" | "integrations";
+export type ConfigTab = "runtimes" | "bindings" | "project" | "application" | "integrations" | "hooks";
 
 const CONFIG_TABS: readonly { name: ConfigTab; label: string; href: string }[] = [
   { name: "bindings", label: "Affectations", href: "#/reglages/moteurs/affectations" },
   { name: "project", label: UI_LABEL.project, href: "#/reglages/avance/projet/resources" },
   { name: "integrations", label: "Connexions IA", href: "#/reglages/connexions-ia" },
+  { name: "hooks", label: "Automatismes", href: "#/reglages/automatismes" },
 ];
 
 const ENGINES_TITLE = "Moteurs IA";
@@ -108,7 +110,8 @@ const SETTINGS_DESCRIPTION =
 
 /** Navigation locale des domaines réellement configurables. */
 export function configTabsHtml(active: ConfigTab): string {
-  const links = CONFIG_TABS.map((tab) => {
+  // Les automatismes passent par l'assistant local : onglet réservé au Desktop.
+  const links = CONFIG_TABS.filter((tab) => tab.name !== "hooks" || getPlatform().mode === "desktop").map((tab) => {
     const current = active === tab.name;
     return `<a class="tab${current ? " active" : ""}" href="${tab.href}"${current ? ' aria-current="page"' : ""}>${esc(tab.label)}</a>`;
   }).join("");

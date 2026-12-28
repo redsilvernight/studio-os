@@ -33,7 +33,7 @@ def _mans() -> dict:
 def test_every_historical_definition_has_a_justified_decision() -> None:
     decisions = lp.load_decisions(ROOT)
     old = [d for d in decisions if not d["new"]]
-    assert len(old) == 70
+    assert len(old) == 59
     for d in decisions:
         assert d["decision"] in lp.DECISIONS
         assert d["rationale"].strip()

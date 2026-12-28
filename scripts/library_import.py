@@ -12,6 +12,12 @@ Core (studio scope) needs the admin role, Project a project writer, Personal its
 Not transactional across entries (the API has no batch): an entry that fails stops the
 run; entries already published stay, and a rerun skips them (`unchanged`). Recovery =
 fix the cause, rerun the same command.
+
+The platform catalog (read-only for every studio) has no public API route: the operator
+publishes the Core package straight into the server database (`STUDIO_DATABASE_URL`),
+idempotently:
+
+    uv run --all-packages python scripts/library_import.py platform
 """
 
 from __future__ import annotations
@@ -333,6 +339,31 @@ async def import_plan(
     return results
 
 
+async def publish_platform(session: Any, plan: LayerPlan) -> dict[str, int]:
+    """Create or update the platform catalog from a package, in dependency order.
+
+    Operator path (direct database session). Unchanged entries add no version.
+    Returns `kind:stable_key` -> active version."""
+    from studio_api.services.library import publish_platform_resource
+
+    published: dict[tuple[str, str], int] = {}
+    for item in plan.items:
+        _, version = await publish_platform_resource(
+            session,
+            kind=_LIBRARY_KIND[item.kind],
+            stable_key=item.stable_key,
+            title=item.title,
+            description=item.description,
+            content=item.content,
+            dependencies=[
+                DependencyPin(kind=_LIBRARY_KIND[k], stable_key=s, version=published[(k, s)])
+                for k, s in item.pins
+            ],
+        )
+        published[(item.kind, item.stable_key)] = version
+    return {f"{kind}:{key}": version for (kind, key), version in published.items()}
+
+
 def summarize(results: list[PublishResult]) -> dict[str, int]:
     counts: dict[str, int] = defaultdict(int)
     for r in results:
@@ -347,6 +378,7 @@ def _main() -> int:
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check")
+    sub.add_parser("platform", help="publish the Core package as the platform catalog")
     imp = sub.add_parser("import")
     imp.add_argument("--layer", choices=lp.LAYERS, required=True)
     imp.add_argument("--api-url", required=True)
@@ -365,6 +397,17 @@ def _main() -> int:
                 print(f"  warn: {w}")
         print(f"total {total}")
         return 0
+    if args.cmd == "platform":
+
+        async def seed() -> int:
+            from studio_api.db.session import get_session_factory
+
+            async with get_session_factory()() as session:
+                versions = await publish_platform(session, load_plan("core"))
+            print(json.dumps({"platform": versions, "n": len(versions)}))
+            return 0
+
+        return asyncio.run(seed())
 
     from studio_client.config import ClientConfig
 

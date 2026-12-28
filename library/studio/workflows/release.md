@@ -10,7 +10,7 @@ inputs:
 participants:
   - participant_id: checks
     agent_stable_key: verifier
-    description: "Lance les checks de RELEASE.md et lit la CI"
+    description: "Lance les checks de RELEASE.md et lit la CI si elle existe"
     inputs: [{name: version, source: {name: version}}]
     outputs: [{name: readiness}]
   - participant_id: changelog
@@ -23,4 +23,4 @@ outputs:
   - {name: notes, source: {participant_id: changelog, name: notes}}
 ---
 
-Publication et tag uniquement après confirmation explicite ; jeu itch.io : skill `itch-io-publish` (agent `devops`).
+Publication et tag uniquement après confirmation explicite .

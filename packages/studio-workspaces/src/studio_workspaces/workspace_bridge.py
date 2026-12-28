@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -11,6 +11,8 @@ from studio_contracts.local.workspace import (
     DetectedRepositoryListResult,
     DetectedRepositoryView,
     GitState,
+    IgnoredWorkspaceListResult,
+    IgnoredWorkspaceView,
     LocalWorkspaceConfig,
     WorkspaceConfirmRootsRequest,
     WorkspaceConfirmRootsResult,
@@ -111,6 +113,24 @@ class WorkspaceBridge:
             except (ValidationError, ValueError):
                 continue
         return DetectedRepositoryListResult(items=items)
+
+    def list_ignored(self, profile: ProfileRef) -> IgnoredWorkspaceListResult:
+        return IgnoredWorkspaceListResult(
+            items=[
+                IgnoredWorkspaceView(
+                    workspace_id=config.workspace_id,
+                    project_id=config.project_id,
+                    project_slug=config.project_slug,
+                    root=config.roots.workspace_root,
+                    server_origin=config.profile.server_origin,
+                )
+                for config in self._store.ignored_workspaces(profile)
+            ]
+        )
+
+    def adopt(self, scope: WorkspaceScope, profile: ProfileRef) -> LocalWorkspaceConfig:
+        now = datetime.now(UTC).replace(microsecond=0)
+        return self._store.adopt(scope.workspace_id, profile, now)
 
     def get_config(self, workspace_id: UUID, profile: ProfileRef) -> LocalWorkspaceConfig:
         return self._store.load(workspace_id, profile)

@@ -6887,7 +6887,7 @@ export interface components {
          * LibraryScope
          * @enum {string}
          */
-        LibraryScope: "studio" | "project" | "user";
+        LibraryScope: "platform" | "studio" | "project" | "user";
         /**
          * LibraryStatus
          * @enum {string}

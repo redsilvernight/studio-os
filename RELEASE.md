@@ -63,6 +63,31 @@ avant de promouvoir. La préparation de l'ouverture publique est centralisée da
 7. Vérification : `curl https://<api_domain>/healthz` depuis le VPS (ou logs du
    service `studio-deploy-poll`), puis consigner la release.
 
+## Catalogue Library `platform` (DEC-0517)
+
+Ordre obligatoire : **API et clients mis à jour, puis publication du catalogue**.
+La portée `platform` n'est pas purement additive : `LibraryScope` est strict, un
+`studio-client` antérieur rejette tout le listing Library dès qu'il contient une
+ligne `platform`. Ne publier qu'une fois les postes à jour.
+
+Tant qu'un poste reste antérieur, n'épingler aussi aucune ressource `platform`
+dans une définition d'agent active : `bootstrap check`, `bootstrap sync` et
+`adapters check` échoueraient sur ce poste.
+
+1. Déployer l'API (flux ci-dessus), puis vérifier que `studio-client` et
+   l'application Desktop sont à la version livrée sur les postes.
+2. Sur le VPS, depuis la racine du dépôt déployé :
+
+```
+docker compose -f docker/docker-compose.yml run --rm --no-deps api python scripts/library_import.py platform
+```
+
+La commande est idempotente (une reprise ne crée aucune version). Elle écrit dans
+la base désignée par `STUDIO_DATABASE_URL`, que le service `api` du compose
+fournit à partir de `docker/.env`
+(`postgresql+asyncpg://<user>:<password>@postgres:5432/<db>`). Hors compose,
+définir cette variable avant de lancer `python scripts/library_import.py platform`.
+
 ## Repli
 
 - Automatique : `deploy-poll.sh` remet la révision précédente si le build, la

@@ -49,7 +49,7 @@ SECRET_RE = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE"
     r"|xox[bp]-[0-9A-Za-z-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.|(?i:bearer)\s+[A-Za-z0-9._-]{24,}"
 )
-HOOK_COMPAT = {"claude-code": "supported", "opencode": "supported", "codex": "unverified"}
+HOOK_COMPAT = {"claude-code": "supported", "opencode": "unverified", "codex": "unverified"}
 FULL_COMPAT = {"claude-code": "supported", "opencode": "supported", "codex": "supported"}
 PERSONAL_COMPAT = {"claude-code": "supported", "opencode": "unverified", "codex": "unverified"}
 

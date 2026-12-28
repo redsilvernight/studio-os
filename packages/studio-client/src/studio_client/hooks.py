@@ -76,6 +76,17 @@ try {
         }
         $profileDir = if ($dev) { $devDir } else { $prodDir }
     }
+    # Le daemon ne suit que les liens de sa propre adresse de serveur : un lien
+    # vers une autre adresse est ignore et ne doit pas etre annonce comme suivi.
+    $appOrigin = $null
+    try {
+        $originFile = Join-Path $profileDir 'app-origin.json'
+        if (Test-Path -LiteralPath $originFile) {
+            $appOrigin = [string](
+                Get-Content -LiteralPath $originFile -Raw | ConvertFrom-Json
+            ).server_origin
+        }
+    } catch {}
     $wsDir = Join-Path $profileDir 'workspaces'
     if (Test-Path -LiteralPath $wsDir) {
         foreach ($f in Get-ChildItem -LiteralPath $wsDir -Filter *.json) {
@@ -111,7 +122,15 @@ try {
 
     $projText = 'project_id via studio_get_projects (slug du depot).'
     if ($projectInfo) { $projText = $projectInfo }
-    $base = 'Projet suivi par Studio OS ; ' + $projText + ' Branches : skill studio-git-flow.'
+    $lead = 'Projet suivi par Studio OS ; '
+    if ($appOrigin -and $wsServerOrigin -and $wsServerOrigin -ne $appOrigin) {
+        $lead = "Projet lie a Studio OS mais dossier NON SUIVI par l'application " +
+            "(autre adresse de serveur : $wsServerOrigin) ; reprendre le suivi avec " +
+            "``studio-client workspaces auto-link --path <depot>`` ou dans " +
+            "l'application : Reglages, Dossiers du projet ; "
+        $wsServerOrigin = $appOrigin
+    }
+    $base = $lead + $projText + ' Branches : skill studio-git-flow.'
     $agentPath = Join-Path $HOME '.claude\\studio-agent.json'
     # Le cache est scope par origine serveur : un id d'agent n'a de sens que sur
     # le serveur qui l'a emis. Sans cela, un lancement sur une autre origine

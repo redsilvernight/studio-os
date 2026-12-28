@@ -7,10 +7,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     TomlConfigSettingsSource,
 )
+from studio_workspaces.app_origin import read_app_origin
 
 _CONFIG_FILE_ENV_VAR = "STUDIO_CLIENT_CONFIG_FILE"
 CHANNEL_ENV_VAR = "STUDIO_CLIENT_CHANNEL"
@@ -199,6 +201,10 @@ class ClientConfig(BaseSettings):
         )
         if toml_path.is_file():
             sources.append(TomlConfigSettingsSource(settings_cls, toml_file=toml_path))
+        # Without any setting, talk to the server the Studi'OS app already uses.
+        app_origin = read_app_origin(toml_path.parent)
+        if app_origin is not None:
+            sources.append(InitSettingsSource(settings_cls, {"api_base_url": app_origin}))
         return tuple(sources)
 
 
