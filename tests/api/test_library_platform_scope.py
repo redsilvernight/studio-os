@@ -9,7 +9,9 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_api.db.models.library import LibraryResourceLinkModel, LibraryResourceVersionModel
 from studio_api.services import library as library_service
 from studio_api.services.authz import load_principal
 from studio_api.services.initialization import StudioServicesInitializationTarget
@@ -321,3 +323,43 @@ async def test_platform_idempotency_compares_the_relation(db_session: AsyncSessi
     with pytest.raises(HTTPException) as refused:
         await publish(BindingRelation.USES_SKILL)
     assert refused.value.status_code == 422
+
+
+@pytest.mark.parametrize("override", ["user", "project"])
+async def test_override_never_captures_a_shared_definition_pin(
+    client: AsyncClient, db_session: AsyncSession, override: str
+) -> None:
+    key = f"platform-{uuid.uuid4().hex[:8]}"
+    platform_id, version = await _publish(db_session, key)
+    actor = await _actor(db_session, "owner")
+    extra = {}
+    if override == "project":
+        extra["project_id"] = await _create_project(client, actor)
+    await _create(client, actor, key, override, **extra)
+
+    response = await client.post(
+        "/api/v1/library",
+        headers=actor.headers,
+        json={
+            "kind": "agent_definition",
+            "stable_key": f"{key}-agent",
+            "scope": "studio",
+            "title": "Shared agent",
+            "content": {
+                "content_schema": "studio.library.agent_definition/v1",
+                "summary": "Fictional helper.",
+                "intended_use": "Exercises.",
+            },
+            "dependencies": [{"kind": "rule", "stable_key": key, "version": version}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    bound = await db_session.scalars(
+        select(LibraryResourceLinkModel.to_resource_id)
+        .join(
+            LibraryResourceVersionModel,
+            LibraryResourceVersionModel.id == LibraryResourceLinkModel.from_version_id,
+        )
+        .where(LibraryResourceVersionModel.resource_id == uuid.UUID(response.json()["id"]))
+    )
+    assert list(bound) == [platform_id]
