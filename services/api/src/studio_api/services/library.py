@@ -331,6 +331,25 @@ async def _resolve_pin(
         )
     rows = (await session.execute(stmt)).scalars().all()
     candidates = [r for r in rows if principal is None or _can_read(principal, r)]
+    platform = LibraryScope.PLATFORM.value
+    if not isinstance(pin, ResourceDependencyPin) and any(r.scope == platform for r in candidates):
+        # Against a platform row of the same key, only a row the source may
+        # actually depend on can override it: never a private one of a shared
+        # source, never another project's.
+        candidates = [
+            r
+            for r in candidates
+            if r.scope == platform
+            or (
+                (r.scope != "project" or r.project_id == source.project_id)
+                and binding_scope_allows(
+                    LibraryScope(source.scope),
+                    source.owner_user_id,
+                    LibraryScope(r.scope),
+                    r.owner_user_id,
+                )
+            )
+        ]
     local = [r for r in candidates if r.scope != LibraryScope.PLATFORM.value]
     if local and len(local) < len(candidates):
         # A never-activated draft lacking the pinned version does not capture

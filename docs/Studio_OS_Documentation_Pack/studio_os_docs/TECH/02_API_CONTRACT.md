@@ -1177,6 +1177,9 @@ est permis pour un projet du studio : configuration du projet, catalogue intact.
   resolues a l'ecriture : pin inconnue = `404 pin_not_found`, version
   epinglee inexistante = `404 pin_version_not_found`, pin
   ambigue (meme cle dans plusieurs scopes visibles) = `409 pin_ambiguous`.
+  Face a une ligne `platform` de meme cle, seule peut la remplacer une ligne
+  que la source a le droit de lier (jamais une ligne `user` pour une source
+  partagee, jamais celle d'un autre projet) ; sinon `platform` est retenue.
 - Les entrees de dependance acceptent aussi `resource_id` (UUID explicite),
   en plus de `kind`, `stable_key`, `version` et `relation`. L'UUID, le type
   et la cle doivent correspondre a une ressource visible ; sinon
