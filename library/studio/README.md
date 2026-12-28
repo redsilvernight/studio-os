@@ -5,7 +5,7 @@ Définitions communes à tous les utilisateurs de Studio OS, pensées pour un po
 ## Contenu
 | Kind | Dossier | Clés |
 |---|---|---|
-| rule | `rules/` | `core`, `git-flow`, `studio-protocol`, `routing`, `memory`, `code-minimal` |
+| rule | `rules/` | `core`, `git-flow`, `studio-protocol` (source `.studio/studio-protocol.md`), `routing`, `memory`, `code-minimal` |
 | skill | `skills/<clé>/SKILL.md` | `next`, `phase`, `delegate`, `new-project`, `release`, `review-pr`, `roadmap-builder`, `workstation-setup` |
 | agent_definition | `agents/` | `reader`, `worker`, `verifier` |
 | workflow | `workflows/` | `task`, `hotfix`, `phase`, `new-project`, `release` |
