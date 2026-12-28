@@ -70,6 +70,10 @@ La portée `platform` n'est pas purement additive : `LibraryScope` est strict, u
 `studio-client` antérieur rejette tout le listing Library dès qu'il contient une
 ligne `platform`. Ne publier qu'une fois les postes à jour.
 
+Tant qu'un poste reste antérieur, n'épingler aussi aucune ressource `platform`
+dans une définition d'agent active : `bootstrap check`, `bootstrap sync` et
+`adapters check` échoueraient sur ce poste.
+
 1. Déployer l'API (flux ci-dessus), puis vérifier que `studio-client` et
    l'application Desktop sont à la version livrée sur les postes.
 2. Sur le VPS, depuis la racine du dépôt déployé :
