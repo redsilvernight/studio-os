@@ -37,9 +37,7 @@ ALLOWED = [
 
 
 @pytest.mark.skipif(PWSH is None, reason="pwsh absent")
-@pytest.mark.parametrize(
-    ("command", "code"), [(c, 2) for c in BLOCKED] + [(c, 0) for c in ALLOWED]
-)
+@pytest.mark.parametrize(("command", "code"), [(c, 2) for c in BLOCKED] + [(c, 0) for c in ALLOWED])
 def test_git_guard(command: str, code: int) -> None:
     result = subprocess.run(
         [PWSH, "-NoProfile", "-File", str(SCRIPT)],
