@@ -16,6 +16,7 @@ BLOCKED = [
     "git push --mirror",
     "git push origin +task/x",
     "git push origin main",
+    "git push origin main>log.txt",
     "git push -u origin main",
     "git push origin HEAD:refs/heads/main",
     "git -C repo push origin master",

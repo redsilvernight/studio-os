@@ -11,7 +11,7 @@ function Block([string]$why) { [Console]::Error.WriteLine("git-guard: $why"); ex
 # `git` plus its global options (-C <dir>, -c k=v, --no-pager...); $rest stays in one command.
 $git = 'git(?:\.exe)?(?:\s+-c\s+(?:"[^"]*"|''[^'']*''|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+'
 $rest = '[^;&|\r\n]*'
-$end = '(?=$|[\s;&|)"''])'
+$end = '(?=$|[\s;&|)<>"''])'
 
 if ($cmd -match "${git}reset\b$rest--hard") { Block 'reset --hard interdit (rule git-flow).' }
 if ($cmd -cmatch ($git.Replace('-c\s', '-[cC]\s') + "branch\b$rest\s(-D\b|--delete\s+--force|-d\s+-f\b)")) { Block 'branch -D interdit : git branch -d après fusion.' }

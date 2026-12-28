@@ -118,14 +118,14 @@
     },
     {
      "path": "library/studio/hooks/git-guard.ps1",
-     "sha256": "d6dfcc667f2538143f0f69c9138358d2ab8c26f4730534c79edc316a1da34022"
+     "sha256": "c425b0f8e85e59badb4d8765b34b2ea50701246281e6a95dae5651b0a70d702b"
     }
    ],
    "kind": "hook",
    "owner": "studio",
    "requires_consent": true,
    "scope": "studio",
-   "sha256": "036ac27c03d2ca87a9f38aa5a8713c250aa0d0f8199b2fbeb5fa15ccf5358c47",
+   "sha256": "0a4b970ffadef8d77a5e53babb25b26c7d7e40fc85d41792b8a23660d6445236",
    "source": "library/studio/hooks/git-guard",
    "stable_key": "git-guard",
    "status": "ready",
