@@ -9,6 +9,8 @@ description: "Clore un travail suivi avec des preuves, ou le laisser reprenable.
 
 1. Traiter et acquitter les signaux déjà reçus : le handoff ferme la session.
 2. Un seul `studio_handoff` :
+   - `project_id`, `session_id` (obligatoires) ; `agent_id`, sans lequel `summary` n'est pas journalisé ;
+   - `task_status`, avec alors `expected_version` (version de la tâche) ;
    - `summary` en `DONE / STATE / CHANGED / TESTS / NEXT / BLOCKERS` ;
    - `changed_files`, `tests_run` : commandes réellement lancées et résultat ;
    - `coordination_text` (≤ 280 caractères) si quelqu'un doit reprendre ;

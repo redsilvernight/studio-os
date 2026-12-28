@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 try { $p = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { exit 0 }
 $cmd = $p.tool_input.command
+if (-not $cmd) { $cmd = $p.args.command }
 if (-not $cmd -or $cmd -notmatch '\bgit\b') { exit 0 }
 
 function Block([string]$why) { [Console]::Error.WriteLine("git-guard: $why"); exit 2 }

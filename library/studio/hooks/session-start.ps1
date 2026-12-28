@@ -28,7 +28,7 @@ foreach ($f in Get-ChildItem (Join-Path $base 'workspaces') -Filter *.json -Erro
     }
 }
 
-# Unlinked repo declaring its project in AGENTS.md: link it (DEC-0285; the command needs the user's one-time consent)
+# Unlinked repo declaring its project in AGENTS.md: link it (the command needs the user's one-time consent)
 $hint = $null
 if (-not $project -and (Get-Command studio-client -ErrorAction SilentlyContinue)) {
     $common = git -C $cwd rev-parse --path-format=absolute --git-common-dir 2>$null

@@ -7,6 +7,8 @@ description: "Publier une version d'après RELEASE.md : checks, CI si elle exist
 
 # Publication de version
 
+Prérequis : dépôt Git ; `gh` (GitHub) ou l'équivalent de l'hébergeur.
+
 Publier d'après `RELEASE.md`. Toute publication = accord explicite (rule `core`).
 
 ## 1. Lire le contrat

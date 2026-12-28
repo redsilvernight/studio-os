@@ -14,7 +14,7 @@ Méthode par défaut : une convention écrite du dépôt la remplace. Les interd
 - `hotfix/<nom>` depuis `master` → PR vers `master` → report dans `dev` et les roadmaps ouvertes → merge de `master` dans `deploy/*`.
 - `deploy/<cible>` (si le projet en a) = `master` + sa couche de déploiement, mise à jour par merge de `master` seulement.
 - Un worktree par branche de travail ; jamais de changement de branche dans le checkout principal pendant une tâche.
-- Avant fusion : review par un relecteur distinct de l'auteur (agent `reviewer`), sauf changement trivial (texte, commentaire, mise en forme).
+- Avant fusion : review par un relecteur distinct de l'auteur (agent `reviewer`), sauf changement trivial (texte, commentaire, mise en forme) ; un hotfix est toujours relu.
 - Accord unique : la demande de push ou de PR liste les branches et worktrees à supprimer après fusion ; ce seul accord couvre fusion et nettoyage.
 - Après fusion : `git worktree remove`, `git branch -d` depuis la branche cible, `git push origin --delete`.
 - Travail abandonné avec commits : le signaler, ne jamais forcer sa suppression.
