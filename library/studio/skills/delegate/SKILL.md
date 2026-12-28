@@ -21,7 +21,8 @@ L'agent principal découpe, route et intègre ; les sous-agents exécutent. Mét
 | lecture, résumé, sortie longue | `reader` |
 | code, tests, refactor, design, docs, diagnostic | `worker` |
 | vérification d'un livrable | `verifier` |
-| métier (pixel art, son, vidéo, Godot, publication) | agent métier de la bibliothèque |
+| review d'une PR avant fusion | `reviewer` |
+| métier spécialisé | agent de la bibliothèque s'il existe |
 
 ## 3. Brief `reader`
 Consigne, périmètre exact (`chemin:a-b`), verdict attendu (≤ 200 mots + citations). Vérifier soi-même ce qui guide une décision.
@@ -32,4 +33,4 @@ Objectif en une phrase ; critères (≤ 3, vérifiables) ; fichiers visés ; con
 ## 5. Suivre et intégrer
 - Garder une part utile pendant que les `worker` tournent (contrat, glue, test d'intégration) ; répondre vite à une question ou un blocage ; jamais d'attente active.
 - Échec : renvoyer l'erreur précise une fois ; deux échecs → reprendre soi-même ou redécouper.
-- Fusionner les branches validées, suite complète une seule fois, puis CI ; supprimer branches et worktrees fusionnés, et ceux en lecture seule dès le verdict lu (rule `git-flow`).
+- Fusionner les branches validées, suite complète une seule fois, puis la CI si le projet en a une ; supprimer branches et worktrees fusionnés, et ceux en lecture seule dès le verdict lu (rule `git-flow`).

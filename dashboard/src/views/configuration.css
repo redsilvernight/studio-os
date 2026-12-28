@@ -15,6 +15,7 @@
 
 .settings-domain {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-space-4);
   margin: 0;
 }

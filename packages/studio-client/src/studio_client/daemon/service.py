@@ -85,6 +85,12 @@ from studio_contracts.local.launch import (
     LaunchSettingsSaveRequest,
     LaunchSettingsView,
 )
+from studio_contracts.local.library_hooks import (
+    LibraryHookDisableRequest,
+    LibraryHookEnableRequest,
+    LibraryHookGetRequest,
+    LibraryHooksListRequest,
+)
 from studio_contracts.local.machine_setup import (
     SetupApplyRequest,
     SetupApplyResult,
@@ -125,6 +131,7 @@ from studio_workspaces.workspace_bridge import WorkspaceBridge
 from studio_client.config import ClientConfig, default_config_path, reload_git_watches
 from studio_client.daemon.desktop_origin import DesktopOriginError, desktop_client_config
 from studio_client.daemon.enrollment import EnrollmentError, enroll_machine
+from studio_client.daemon.hooks_bridge import LibraryHooksBridge
 from studio_client.daemon.hooks_check import check_hooks
 from studio_client.daemon.launch_settings_bridge import get_launch_settings, save_launch_settings
 from studio_client.daemon.local_features import (
@@ -244,6 +251,10 @@ SERVED = frozenset(
         BridgeCommand.SETUP_PLAN,
         BridgeCommand.SETUP_APPLY,
         BridgeCommand.SETUP_HOOKS_CHECK,
+        BridgeCommand.LIBRARY_HOOKS_LIST,
+        BridgeCommand.LIBRARY_HOOKS_GET,
+        BridgeCommand.LIBRARY_HOOKS_ENABLE,
+        BridgeCommand.LIBRARY_HOOKS_DISABLE,
         BridgeCommand.LAUNCH_GET_SETTINGS,
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
         BridgeCommand.OUTBOX_LEGACY_STATUS,
@@ -328,6 +339,12 @@ class DaemonController:
             self._token_store,
             home=skills_home,
             roots=self._workspace_roots,
+            targets=self._project_repo_targets,
+        )
+        self.library_hooks = LibraryHooksBridge(
+            config,
+            self._token_store,
+            home=skills_home,
             targets=self._project_repo_targets,
         )
         self._runtime: DaemonRuntime | None = None
@@ -1007,6 +1024,7 @@ class BridgeService:
                             "skills.publish",
                             "setup.plan",
                             "setup.apply",
+                            "hooks.manage",
                             "launch.settings",
                             *(
                                 WORKSPACE_CAPABILITIES
@@ -1068,6 +1086,21 @@ class BridgeService:
             return self.controller.setup_plan()
         if request.command is BridgeCommand.SETUP_APPLY:
             return self.controller.setup_apply(SetupApplyRequest.model_validate(request.payload))
+        if request.command is BridgeCommand.LIBRARY_HOOKS_LIST:
+            LibraryHooksListRequest.model_validate(request.payload)
+            return self.controller.library_hooks.list()
+        if request.command is BridgeCommand.LIBRARY_HOOKS_GET:
+            return self.controller.library_hooks.get(
+                LibraryHookGetRequest.model_validate(request.payload)
+            )
+        if request.command is BridgeCommand.LIBRARY_HOOKS_ENABLE:
+            return self.controller.library_hooks.enable(
+                LibraryHookEnableRequest.model_validate(request.payload)
+            )
+        if request.command is BridgeCommand.LIBRARY_HOOKS_DISABLE:
+            return self.controller.library_hooks.disable(
+                LibraryHookDisableRequest.model_validate(request.payload)
+            )
         if request.command is BridgeCommand.LAUNCH_GET_SETTINGS:
             LaunchSettingsRequest.model_validate(request.payload)
             return self.controller.launch_settings()

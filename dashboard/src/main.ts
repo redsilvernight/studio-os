@@ -242,6 +242,9 @@ async function renderRoute(
     case "onboarding":
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());
       break;
+    case "configHooks":
+      await (await load(() => import("./views/hooks"))).renderHooks(staging);
+      break;
     case "configProject":
       await (await load(() => import("./views/configuration"))).renderProjectConfig(staging, { client, authed }, route.tab);
       break;

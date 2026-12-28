@@ -22,11 +22,11 @@ Rendre un poste opérationnel avec Studio OS et un seul agent IA. Toute modifica
 ## 2. Bibliothèque
 1. Lancer `studio-client-daemon` : il projette rules et agents actifs (`~/.agents/`, puis le dossier du harnais).
 2. Skills : `studio-client skills sync` (`skills check` pour vérifier).
-3. Hooks : `studio-client hooks-library check` liste ceux qui attendent un consentement ; relire événement et script de chacun, puis `studio-client hooks-library sync --consent <stable_key>` (répétable). Un hook non consenti ne s'exécute pas ; `--disable <stable_key>` le retire.
+3. Hooks : `studio-client hooks-library check` liste ceux qui attendent un consentement ; les hooks sont désactivés par défaut ; relire événement et script de chacun, puis `studio-client hooks-library sync --consent <stable_key>` (répétable). Un hook non consenti ne s'exécute pas ; `--disable <stable_key>` le retire.
 4. Vérifier : `git-guard` actif bloque `git push --force` dans un dépôt de test ; `session-start` affiche `project_id` dans un dépôt suivi.
 
 ## 3. Dépôts
-1. Lien automatique : demander l'accord de l'utilisateur, puis `studio-client workspaces auto-link-consent grant --yes` (une fois par poste ; origine d'API déduite de l'URL du serveur MCP `studio-os`, `config.toml` créé s'il manque ; `revoke` retire le consentement). Ensuite `session-start` lie seul tout dépôt dont `AGENTS.md` porte `Projet Studio OS : <id>` (DEC-0285).
+1. Lien automatique : demander l'accord de l'utilisateur, puis `studio-client workspaces auto-link-consent grant --yes` (une fois par poste ; origine d'API déduite de l'URL du serveur MCP `studio-os`, `config.toml` créé s'il manque ; `revoke` retire le consentement). Ensuite `session-start` lie seul tout dépôt dont `AGENTS.md` porte `Projet Studio OS : <id>`.
 2. Dépôt sans ce `AGENTS.md`, ou lien manuel : `studio-client workspaces register --path <dépôt> --project-id <id>`.
 3. Contrôler le suivi réel : `studio-client workspaces check --path <dépôt>` rend `followed`, Studi'OS Desktop ouvert (`not_observed` : réessayer après une minute).
 4. Projections de projet (`.claude/`, `.codex/`, `.opencode/`) : régénérées puis vérifiées par `studio-client adapters check` ; jamais éditées à la main.

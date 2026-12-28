@@ -56,6 +56,7 @@ pub const LOCAL_FEATURE_CAPABILITIES: &[&str] = &[
     "skills.publish",
     "setup.plan",
     "setup.apply",
+    "hooks.manage",
     "launch.settings",
 ];
 

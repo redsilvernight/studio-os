@@ -3,7 +3,7 @@ kind: workflow
 stable_key: task
 scope: studio
 summary: "Tâche normale : lecture ciblée, livrables isolés, vérification, intégration dans dev."
-applies_rules: [studio-workflow, git-flow, routing]
+applies_rules: [studio-protocol, git-flow, routing]
 uses_skills: [next, delegate]
 inputs:
   - {name: task_id, description: "Tâche Studio OS à livrer"}
@@ -20,13 +20,13 @@ participants:
     inputs: [{name: context_brief, source: {participant_id: scout, name: context_brief}}]
     outputs: [{name: branch}]
   - participant_id: check
-    agent_stable_key: verifier
+    agent_stable_key: reviewer
     depends_on: [build]
-    description: "Contrôle le livrable contre les critères"
+    description: "Relit le livrable avant fusion"
     inputs: [{name: branch, source: {participant_id: build, name: branch}}]
     outputs: [{name: verdict}]
 outputs:
   - {name: verdict, source: {participant_id: check, name: verdict}}
 ---
 
-L'agent principal intègre, ouvre la PR vers `dev` sur accord, lit la CI et clôt par un seul `studio_handoff`.
+L'agent principal intègre, ouvre la PR vers `dev` sur accord, lit la validation et clôt par un seul `studio_handoff`.

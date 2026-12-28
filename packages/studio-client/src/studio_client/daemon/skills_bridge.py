@@ -1141,6 +1141,12 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
     an admin can still read it but never projects nor publishes over it."""
     kind = _PUBLISH_KINDS[draft.kind]
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
+    if common is None or common.active_version <= 0:
+        # A never-activated studio draft is no base: the platform one applies.
+        common = (
+            await _find_library_resource(client, kind, draft.stable_key, LibraryScope.PLATFORM)
+            or common
+        )
     content = _override_content(draft, await _base_version_content(client, common))
     derived_from = (
         LibraryVersionRef(resource_id=common.id, version=common.active_version)

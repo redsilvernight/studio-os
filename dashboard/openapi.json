@@ -28786,6 +28786,7 @@
    "LibraryScope": {
     "type": "string",
     "enum": [
+     "platform",
      "studio",
      "project",
      "user"

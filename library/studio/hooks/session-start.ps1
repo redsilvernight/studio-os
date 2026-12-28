@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 try { $evt = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { $evt = $null }
-$cwd = if ($evt.cwd) { [string]$evt.cwd } elseif ($evt.input.cwd) { [string]$evt.input.cwd } else { (Get-Location).Path }
+$cwd = if ($evt.cwd) { [string]$evt.cwd } else { (Get-Location).Path }
 if (-not (git -C $cwd rev-parse --is-inside-work-tree 2>$null)) { exit 0 }
 
 $norm = { param($x) [IO.Path]::GetFullPath([string]$x).TrimEnd('\', '/') }
@@ -32,7 +32,7 @@ foreach ($f in Get-ChildItem (Join-Path $base 'workspaces') -Filter *.json -Erro
 
 $ignored = [bool]($project -and $appOrigin -and $origin -ne $appOrigin)
 
-# Unlinked repo, or link the daemon ignores, declaring its project in AGENTS.md: link it (DEC-0285; the command needs the user's one-time consent)
+# Unlinked repo, or link the daemon ignores, declaring its project in AGENTS.md: link it (the command needs the user's one-time consent)
 $hint = $null
 if ((-not $project -or $ignored) -and (Get-Command studio-client -ErrorAction SilentlyContinue)) {
     $common = git -C $cwd rev-parse --path-format=absolute --git-common-dir 2>$null
@@ -46,10 +46,7 @@ if ((-not $project -or $ignored) -and (Get-Command studio-client -ErrorAction Si
 
 if ($ignored) { $origin = $appOrigin }
 
-# Harness markers. Credentials and Studio-scoped variables never identify a
-# harness: Studio OS exports user-wide OPENCODE_STUDIO_OS_TOKEN /
-# OPENCODE_STUDIO_OS_DEV_TOKEN, present in every session (Claude Code included),
-# so a plain `OPENCODE*` match mislabelled the harness.
+# Harness markers. Credentials and Studio-scoped variables never identify a harness.
 $markers = {
     param($prefix)
     Get-ChildItem env: | Where-Object {
@@ -60,7 +57,6 @@ $markers = {
 }
 $harness = 'claude-code'
 if (& $markers 'CODEX_') { $harness = 'codex' }
-elseif (& $markers 'OPENCODE') { $harness = 'opencode' }
 $agent = $null
 if ($project -and (Get-Command studio-client -ErrorAction SilentlyContinue)) {
     if ($origin -and -not $env:STUDIO_CLIENT_API_BASE_URL) { $env:STUDIO_CLIENT_API_BASE_URL = $origin }

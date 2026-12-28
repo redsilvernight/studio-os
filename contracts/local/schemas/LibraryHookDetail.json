@@ -1,0 +1,387 @@
+{
+  "$defs": {
+    "HookEvent": {
+      "description": "Closed, harness-neutral hook trigger vocabulary. Each local adapter\nmaps it to its harness event (e.g. `PreToolUse`,\n`tool.execute.before`, ...); an event a harness cannot express is skipped\nfor that harness and reported, never approximated.",
+      "enum": [
+        "session_start",
+        "session_end",
+        "user_prompt",
+        "pre_tool",
+        "post_tool",
+        "stop",
+        "subagent_stop",
+        "notification",
+        "pre_compact"
+      ],
+      "title": "HookEvent",
+      "type": "string"
+    },
+    "HookMode": {
+      "description": "`blocking`: a non-zero exit may veto the action (only meaningful on\n`pre_tool` / `user_prompt` / `stop`); `advisory`: output is informative,\nfailures never block.",
+      "enum": [
+        "blocking",
+        "advisory"
+      ],
+      "title": "HookMode",
+      "type": "string"
+    },
+    "HookOs": {
+      "enum": [
+        "any",
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "title": "HookOs",
+      "type": "string"
+    },
+    "HookShell": {
+      "enum": [
+        "pwsh",
+        "bash",
+        "sh",
+        "python",
+        "node"
+      ],
+      "title": "HookShell",
+      "type": "string"
+    },
+    "LibraryHookApproved": {
+      "additionalProperties": false,
+      "description": "The content the user last approved on this machine.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "matcher": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matcher"
+        },
+        "mode": {
+          "$ref": "#/$defs/HookMode"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LibraryHookScript"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_seconds": {
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "trigger": {
+          "$ref": "#/$defs/HookEvent"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "trigger",
+        "mode",
+        "timeout_seconds"
+      ],
+      "title": "LibraryHookApproved",
+      "type": "object"
+    },
+    "LibraryHookChange": {
+      "enum": [
+        "trigger",
+        "matcher",
+        "mode",
+        "timeout",
+        "script",
+        "description",
+        "other_platforms"
+      ],
+      "title": "LibraryHookChange",
+      "type": "string"
+    },
+    "LibraryHookOrigin": {
+      "enum": [
+        "platform",
+        "studio",
+        "project",
+        "user"
+      ],
+      "title": "LibraryHookOrigin",
+      "type": "string"
+    },
+    "LibraryHookScript": {
+      "additionalProperties": false,
+      "description": "The variant that runs on this operating system, in full.",
+      "properties": {
+        "body": {
+          "maxLength": 65536,
+          "title": "Body",
+          "type": "string"
+        },
+        "interpreter": {
+          "$ref": "#/$defs/HookShell"
+        },
+        "os": {
+          "$ref": "#/$defs/HookOs"
+        }
+      },
+      "required": [
+        "os",
+        "interpreter",
+        "body"
+      ],
+      "title": "LibraryHookScript",
+      "type": "object"
+    },
+    "LibraryHookState": {
+      "enum": [
+        "enabled",
+        "disabled",
+        "needs_reconsent",
+        "unsupported",
+        "missing",
+        "unapproved",
+        "retired"
+      ],
+      "title": "LibraryHookState",
+      "type": "string"
+    },
+    "LibraryHookSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved Version"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        },
+        "installed": {
+          "title": "Installed",
+          "type": "boolean"
+        },
+        "locally_modified": {
+          "default": false,
+          "title": "Locally Modified",
+          "type": "boolean"
+        },
+        "matcher": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matcher"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HookMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "origin": {
+          "$ref": "#/$defs/LibraryHookOrigin"
+        },
+        "stable_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Stable Key",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/LibraryHookState"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "maximum": 600,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        },
+        "title": {
+          "maxLength": 1000,
+          "title": "Title",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/HookEvent"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace Id"
+        }
+      },
+      "required": [
+        "stable_key",
+        "origin",
+        "title",
+        "trigger",
+        "state",
+        "installed"
+      ],
+      "title": "LibraryHookSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "approved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryHookApproved"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "changes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LibraryHookChange"
+      },
+      "maxItems": 8,
+      "title": "Changes",
+      "type": "array"
+    },
+    "hook": {
+      "$ref": "#/$defs/LibraryHookSummary"
+    },
+    "installed_commands": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Installed Commands",
+      "type": "array"
+    },
+    "installed_source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryHookScript"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryHookScript"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "hook"
+  ],
+  "title": "LibraryHookDetail",
+  "type": "object"
+}
