@@ -6,136 +6,6 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/agents/chef-marketing.md",
-     "sha256": "dcc25b8a302afdcb0f95541ad46176047a321bf9351eafc741e7ebe8de99c33d"
-    }
-   ],
-   "kind": "agent_definition",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "265fa567f299c4ea0cf3c882fa193754d24068b31e9556f9e3eba3a12a75f0a6",
-   "source": "library/studio/agents/chef-marketing.md",
-   "stable_key": "chef-marketing",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/agents/devops.md",
-     "sha256": "b8f85356d0391e36e1cfcfd449c784cad6239071df72ccbf6cb5ee495d4d9b35"
-    }
-   ],
-   "kind": "agent_definition",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "c0fc700a197fd0384226a9fe42fee8361324d7921f9f916518bb85b1c660b27a",
-   "source": "library/studio/agents/devops.md",
-   "stable_key": "devops",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/agents/game-tester.md",
-     "sha256": "fc80b80f2c5b6a46ca65176e720ffa65f572a7056c70cfeea9fadd32aea67393"
-    }
-   ],
-   "kind": "agent_definition",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "0a67e070493b2ec4fe9d4554cd33da9f3359dde7c6106b54f59b79832190c95c",
-   "source": "library/studio/agents/game-tester.md",
-   "stable_key": "game-tester",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/agents/graphiste.md",
-     "sha256": "e0c7ec3b7fb0b0f39b3952c0149477211f7f551dba6c74eb139ed91294f2df72"
-    }
-   ],
-   "kind": "agent_definition",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "c13960140225e5d79673222007e14308319a99be867773fce85d317ca77a6a1f",
-   "source": "library/studio/agents/graphiste.md",
-   "stable_key": "graphiste",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 3,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/agents/monteur-video.md",
-     "sha256": "9d841893034ed24d91ca1c6e5abe373073c49aafea9cbff70ee676e163c72794"
-    }
-   ],
-   "kind": "agent_definition",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "fbe080766b2a51350fb469e3855b9d74d022a87c0c4b6ae6ec41afedefe3b655",
-   "source": "library/studio/agents/monteur-video.md",
-   "stable_key": "monteur-video",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
    "dependencies": [
     {
      "kind": "model_profile",
@@ -167,23 +37,28 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [],
+   "dependencies": [
+    {
+     "kind": "model_profile",
+     "stable_key": "single-agent"
+    }
+   ],
    "files": [
     {
-     "path": "library/studio/agents/sound-designer.md",
-     "sha256": "72b963e216bd064de01b562723df8e0325cdcf2e8c029bf03dd934f87f653a32"
+     "path": "library/studio/agents/reviewer.md",
+     "sha256": "159964b2759e4c5926fb148a4a92573ce21fefc7e1fce9e66f2007cf3b453ea2"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "fd33e8c2d64de3a66e9d710ba6cb1cfd578ba2fde24cf01903fad1235bbb537a",
-   "source": "library/studio/agents/sound-designer.md",
-   "stable_key": "sound-designer",
+   "sha256": "cfa71713057b47a876155b52144899a97e80d8f02bb6518b6f0a091d8107c345",
+   "source": "library/studio/agents/reviewer.md",
+   "stable_key": "reviewer",
    "status": "ready",
    "supersedes": null,
-   "tier": "specialized",
+   "tier": "base",
    "version": 1,
    "visibility": "public"
   },
@@ -253,24 +128,24 @@
    "compatibility": {
     "claude-code": "supported",
     "codex": "unverified",
-    "opencode": "supported"
+    "opencode": "unverified"
    },
    "dependencies": [],
    "files": [
     {
      "path": "library/studio/hooks/git-guard.md",
-     "sha256": "f066f69214221390a7e51ba97448043feb3786d68a4afcc76f8b7375a5ad2089"
+     "sha256": "0c95da55d44d9665d702630a236e9ab1b8d82c18f126d33bfbc7c3d85960cab9"
     },
     {
      "path": "library/studio/hooks/git-guard.ps1",
-     "sha256": "2866cc63cd53cbbc639b43c429e719c49891f59f9fcce64f4b5f04cce3698277"
+     "sha256": "a0776cceb93f19b6c295271e2be67da8cf029b4aba7a6885f98e56010ff83711"
     }
    ],
    "kind": "hook",
    "owner": "studio",
    "requires_consent": true,
    "scope": "studio",
-   "sha256": "dadd9a33739d0562ca538aba7b53d28a193d3dc931c47c53b5a76926cb94aee6",
+   "sha256": "5663a1b598ef951c618278dc1a5df588af2b179c8e8d5bd170e52cc36f5997c7",
    "source": "library/studio/hooks/git-guard",
    "stable_key": "git-guard",
    "status": "ready",
@@ -283,24 +158,24 @@
    "compatibility": {
     "claude-code": "supported",
     "codex": "unverified",
-    "opencode": "supported"
+    "opencode": "unverified"
    },
    "dependencies": [],
    "files": [
     {
      "path": "library/studio/hooks/session-start.md",
-     "sha256": "f32332336d25681b4c288032305627eb45a58d44608a01b89de04d7970f6e8c7"
+     "sha256": "be71f4da3a4e72f4445223f2f37acdec9b5bf6f8c652e819a7045f9755720d80"
     },
     {
      "path": "library/studio/hooks/session-start.ps1",
-     "sha256": "7c147857701976a1eab1b7f52baa0011c7e3b0b6e024f4d43e934fbc39729879"
+     "sha256": "9186a0bd180e291cce3dffece7ff278ff14d6a97c44175d85e861f62229d9fe7"
     }
    ],
    "kind": "hook",
    "owner": "studio",
    "requires_consent": true,
    "scope": "studio",
-   "sha256": "64ecce1e2a3e8de31e95bb77819ff77e3a15b8845f7ed535422d7d5fe0844dca",
+   "sha256": "dde561c31b2ce264a15f23aa50fc65859f98ab5c3b96d4934bffcc4e50df92a2",
    "source": "library/studio/hooks/session-start",
    "stable_key": "session-start",
    "status": "ready",
@@ -313,7 +188,7 @@
    "compatibility": {
     "claude-code": "supported",
     "codex": "unverified",
-    "opencode": "supported"
+    "opencode": "unverified"
    },
    "dependencies": [],
    "files": [
@@ -349,14 +224,14 @@
    "files": [
     {
      "path": "library/studio/profiles/single-agent.md",
-     "sha256": "38930921fb73994926a04310201dfd79c3f8293f24c14bf315eb8ed6b76a120f"
+     "sha256": "3e960d8a0765643ef2f63a9d3d0532c4817b34b8ea9a2ed54d545c8c21b1845b"
     }
    ],
    "kind": "model_profile",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "c6dbb29abaacd92dc82ba6863097278c783569d2f161d9f4cde7dc2a12cfb31a",
+   "sha256": "84dabaf5008ec6fa24ea072728000a8064775009cd83bebcf8bc5f13b83895fb",
    "source": "library/studio/profiles/single-agent.md",
    "stable_key": "single-agent",
    "status": "ready",
@@ -427,14 +302,14 @@
    "files": [
     {
      "path": "library/studio/rules/git-flow.md",
-     "sha256": "668ea0f6385d1111ada632fcb9ee102b37f4f7af361619283108e94dff1c9b8b"
+     "sha256": "2cc3b1e5568e1f72a1f015c9c57115f0ef41578ff67aa997ace270757a1a7440"
     }
    ],
    "kind": "rule",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "9b2cfbf72be327a94602f3f197b8a153ae7aabd7a6153fa2e3f9c438f660f11f",
+   "sha256": "d2ed78d5f756cdf7bba7b5edaa07c2e7fad4d68b810c2994aec9d5f9200788ee",
    "source": "library/studio/rules/git-flow.md",
    "stable_key": "git-flow",
    "status": "ready",
@@ -453,14 +328,14 @@
    "files": [
     {
      "path": "library/studio/rules/memory.md",
-     "sha256": "1c0a143d9ab5cb17d075bd9fd119bcc16cd4b07143b6915eb276d737b404cfff"
+     "sha256": "de787af2609e085b61c14579d7836ba15f84f5ee493cc18aeeb44e20cfa6be7a"
     }
    ],
    "kind": "rule",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "c69e73f328613e9d81c6de47b483a8d9d7c9f02ba322a822e39f353e47e0bddb",
+   "sha256": "5848f4704f6f4d7791d3bfcb5d136790a9e34f830ee40727660463c6bf289755",
    "source": "library/studio/rules/memory.md",
    "stable_key": "memory",
    "status": "ready",
@@ -479,14 +354,14 @@
    "files": [
     {
      "path": "library/studio/rules/routing.md",
-     "sha256": "becda71423995eee97bd3bfd42a1906db2db7a34623806312f148fc0cc51630b"
+     "sha256": "0c764caab67c5eb053ab93f9cdef230529c2652a1fc7011ae17ee1da29703dec"
     }
    ],
    "kind": "rule",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "a8ee2ae8d05990dfe433da73d18a7a5b20e9f9374bb4de0372d2d69f00bf8fcf",
+   "sha256": "0a68f94a638a3794c701b9f885842d5699b68a474eb55b145e64c911319287a8",
    "source": "library/studio/rules/routing.md",
    "stable_key": "routing",
    "status": "ready",
@@ -530,113 +405,15 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/rules/studio-workflow.md",
-     "sha256": "bc23386efe2dc2449f86d5fa362cecaef847a74cc830370310a0691d0a92e7a1"
-    }
-   ],
-   "kind": "rule",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "f1b39a883a19e436ce29ed5625b8307cd5890fa63fde5390fadf9d78e525df0d",
-   "source": "library/studio/rules/studio-workflow.md",
-   "stable_key": "studio-workflow",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "base",
-   "version": 2,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/skills/asset-2d/SKILL.md",
-     "sha256": "0071b7698b06ddbc0bc26410f629ae531c473bddfae59ec40bc40589338aebbd"
-    },
-    {
-     "path": "library/studio/skills/asset-2d/references/drawn.md",
-     "sha256": "0c1d03640317f0fa59df46b4819713513aa75cb6728a37ce5657d1c258f472fb"
-    },
-    {
-     "path": "library/studio/skills/asset-2d/references/pixel.md",
-     "sha256": "65526d09cfa500d651a3b328c673b6af73881b6f5f1f3721a46e0b09634e2203"
-    }
-   ],
-   "kind": "skill",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "aafd3b176558b0d845d8281f1041d2f8057dbe67554dba89bb8dedfa290d844c",
-   "source": "library/studio/skills/asset-2d",
-   "stable_key": "asset-2d",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 2,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/skills/asset-3d/SKILL.md",
-     "sha256": "813a76ef36dd6623753fcc0c82b089ffb338c01424f4d45102f00c7abcd6ec8f"
-    },
-    {
-     "path": "library/studio/skills/asset-3d/references/animation.md",
-     "sha256": "93c6d2ab9450575f0b98f6271eed329565a01ab587442640d6b0e65112f91a38"
-    },
-    {
-     "path": "library/studio/skills/asset-3d/references/characters.md",
-     "sha256": "c39ee932e57a837ed1a63eaad42e8c90f8ba0d61eb609a0ef7d3fbd5f0c77e2d"
-    },
-    {
-     "path": "library/studio/skills/asset-3d/references/props.md",
-     "sha256": "0f73dd290d61d96a4bf368824b55f504ef17c3de49aa3a7bff91774871aa2a3a"
-    }
-   ],
-   "kind": "skill",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "4d229b98fd95dd07a2f152516e218310985fc69b2c678531a8a4346835c22fd2",
-   "source": "library/studio/skills/asset-3d",
-   "stable_key": "asset-3d",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 2,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
      "path": "library/studio/skills/delegate/SKILL.md",
-     "sha256": "cc7a961bbe07747b71b9e06568f10810244f8f80b396e5124906da9cdddff7f9"
+     "sha256": "f667745612caf75ae9897b760b56708a64d5a032a0908ea9db429df693678d7c"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "6c4dd9920fafd43aac6dbb27b24b3b0ac19267cc38728adafad3ddf2b763653e",
+   "sha256": "f045121d7cf54e4bf29aaaa84098c37b022857d917eaa6c727e8b63a1e7baedc",
    "source": "library/studio/skills/delegate",
    "stable_key": "delegate",
    "status": "ready",
@@ -654,41 +431,15 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/skills/itch-io-publish/SKILL.md",
-     "sha256": "565ccf328eca4754f0907e48702eec545d9008426044dfd7ddad2490b46d0a00"
-    }
-   ],
-   "kind": "skill",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "5a0ccd60c613266e5234e6384a904b9a1339b4bcdf870cc45914b626ed86497f",
-   "source": "library/studio/skills/itch-io-publish",
-   "stable_key": "itch-io-publish",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "specialized",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
      "path": "library/studio/skills/new-project/SKILL.md",
-     "sha256": "6da655797c5ddfe3a7a429c6963b1b9bbf927fd08237f7246f42196d679388ca"
+     "sha256": "6c648481cba9501112a3f6f01ca048e06d38a9ef07062d55ff2d225e94c32a16"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "8aadf93849e994d8e8b01a0f2160e04a9f3c7a5ccc3347dc2eacca3261f9c5a0",
+   "sha256": "7e1bb4a054dd539164abd7de03a3c235d113a6e986c13ec19d5280633a2aa1d8",
    "source": "library/studio/skills/new-project",
    "stable_key": "new-project",
    "status": "ready",
@@ -707,14 +458,14 @@
    "files": [
     {
      "path": "library/studio/skills/next/SKILL.md",
-     "sha256": "680e57efce7bcb33d98a9ca7a294861a005812675a455307ede2a0e5b687626e"
+     "sha256": "fa3357a37e713b9aa50d251b15e262d2a9931396debfd53a83b5c040f11e834e"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "1b7c62b4678c0badb309bca9c0ee5047638ce21e2c52939ab781ac791bbc43c7",
+   "sha256": "6e3e075a7389500e65489343f263821a6e3db31ed06938b1267f362421e8f374",
    "source": "library/studio/skills/next",
    "stable_key": "next",
    "status": "ready",
@@ -733,14 +484,14 @@
    "files": [
     {
      "path": "library/studio/skills/phase/SKILL.md",
-     "sha256": "5f2e33840febc01bf058c71b2eeb4c27cbdecadf315ef345dc476845b7b59a1a"
+     "sha256": "a916ddb43293fb9f474c1f52b0d24d292382063408339826da07e25cec699e83"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "bfaf8206997372bf296052cfd60ccfbb2a5ca8728d8637152c9aa8fdbd03b7da",
+   "sha256": "ed80fbb6a2ae3f9fa6d9cef8e461835e508a0f18698e95e13aedad59af102dc7",
    "source": "library/studio/skills/phase",
    "stable_key": "phase",
    "status": "ready",
@@ -759,14 +510,14 @@
    "files": [
     {
      "path": "library/studio/skills/release/SKILL.md",
-     "sha256": "10b6e11484f607cebb924235efa680c5958d82bd661547d655760bb650bea1eb"
+     "sha256": "5eb342843984e03da4ac53218434a190226e462b0814543a97515578a2c7c9cb"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "8d11d0208b9aa38b26bc34671476dbc3c9da850406febab623777c11750b689c",
+   "sha256": "f9872e1e243c58f37656fded339e1278e0a1fb636b5d3447325bf693019932ec",
    "source": "library/studio/skills/release",
    "stable_key": "release",
    "status": "ready",
@@ -785,14 +536,14 @@
    "files": [
     {
      "path": "library/studio/skills/review-pr/SKILL.md",
-     "sha256": "85bde02ef4bf118d317b32674a378fd802fa20a3e3b3e89923120a962bf11d74"
+     "sha256": "74a4263d1cb146703f74ab5795c266ae2d03d345fd55cddc9236ba0abcd35679"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "d82b3e0b0bb215c2ef3501bc75d8c70a73dff48b8354fd11f4a808b002bbe563",
+   "sha256": "725171d79e335d863b805f6942128f1df49179a7065a4ef03c107daf4c883ede",
    "source": "library/studio/skills/review-pr",
    "stable_key": "review-pr",
    "status": "ready",
@@ -836,20 +587,20 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/skills/sound-design/SKILL.md",
-     "sha256": "b52c0f86c19288c36197e0c25062b735e39a5bc2f74da248c07785d31be7ef70"
+     "path": "library/studio/skills/studio-context/SKILL.md",
+     "sha256": "a477804e526744967d369ea2a6407a8b4929629b441f4e63b9600d866f160045"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "8dd28a19e1e3749c08bf4aac634a2e7801fd8e20cb88f9642b6acc86329bd416",
-   "source": "library/studio/skills/sound-design",
-   "stable_key": "sound-design",
+   "sha256": "72e240bb86fe2e77650af41b47ccb6f00cd6b4294eb583d0457c9e8242ed190b",
+   "source": "library/studio/skills/studio-context",
+   "stable_key": "studio-context",
    "status": "ready",
    "supersedes": null,
-   "tier": "specialized",
+   "tier": "base",
    "version": 1,
    "visibility": "public"
   },
@@ -862,20 +613,20 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/skills/tiktok-pipeline/SKILL.md",
-     "sha256": "78280201eeedbb213c703ea43c72cbe6c7094a8c114c97440abae6d895936cfb"
+     "path": "library/studio/skills/studio-decision/SKILL.md",
+     "sha256": "5360382194bfcc961f6a67165780f7570bd521b60bc607f3fa20321ad6c4da6e"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "e7813a2f65c55abf9792b4e7af9dc5c90a37f0711395ba63091032ee9f737d2a",
-   "source": "library/studio/skills/tiktok-pipeline",
-   "stable_key": "tiktok-pipeline",
+   "sha256": "fb488200bd2f24174e9eb0f1afb1e7b3466ea957dc6752a95cf47b08bfa8485d",
+   "source": "library/studio/skills/studio-decision",
+   "stable_key": "studio-decision",
    "status": "ready",
    "supersedes": null,
-   "tier": "specialized",
+   "tier": "base",
    "version": 1,
    "visibility": "public"
   },
@@ -888,17 +639,121 @@
    "dependencies": [],
    "files": [
     {
-     "path": "library/studio/skills/triage/SKILL.md",
-     "sha256": "dbc08506a9e6411a22f753d15a3e8cd864146b0121e6853785c21b801507b500"
+     "path": "library/studio/skills/studio-handoff/SKILL.md",
+     "sha256": "5ea9c7501f523432832894a653a612c3ae4212db299ec8799ca8d82af9b8dbd1"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "2db5392ef706254ef728d517d0c833f9fffa7644f741331f2c538115894942aa",
-   "source": "library/studio/skills/triage",
-   "stable_key": "triage",
+   "sha256": "97bfc24340bc2bfb8de0aff4317082f52054653e146f6ad5178cb8d823b5b245",
+   "source": "library/studio/skills/studio-handoff",
+   "stable_key": "studio-handoff",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "base",
+   "version": 1,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
+     "path": "library/studio/skills/studio-library/SKILL.md",
+     "sha256": "434260274240e6191f0c4d487acdb37e6037696b000e95bb9075f272d3126a0a"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "044c3397f6b2d8f224917e265bcaecfd7b299969b718e2fb7350f72d31bf889c",
+   "source": "library/studio/skills/studio-library",
+   "stable_key": "studio-library",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "base",
+   "version": 1,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
+     "path": "library/studio/skills/studio-task/SKILL.md",
+     "sha256": "44aeb6ef6cf98e62ec2e5e010762162a1ae9a4a1ddbbb6eb3f300384b52be0fa"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "9eb89b620b63b0f253104fdff4da04afc08b55930a3efded74de20565debfd70",
+   "source": "library/studio/skills/studio-task",
+   "stable_key": "studio-task",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "base",
+   "version": 1,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
+     "path": "library/studio/skills/studio-transfer/SKILL.md",
+     "sha256": "b47e2e28f4dd8ca850f0fc835c801f91db5058407d2779cc39c51916f80ccfb6"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "76cf0f12a3c70de47c3bd4fa978f6f67e676c00100c8959006f5da41250e6f3a",
+   "source": "library/studio/skills/studio-transfer",
+   "stable_key": "studio-transfer",
+   "status": "ready",
+   "supersedes": null,
+   "tier": "base",
+   "version": 1,
+   "visibility": "public"
+  },
+  {
+   "compatibility": {
+    "claude-code": "supported",
+    "codex": "supported",
+    "opencode": "supported"
+   },
+   "dependencies": [],
+   "files": [
+    {
+     "path": "library/studio/skills/studio-vault/SKILL.md",
+     "sha256": "d17aba6e7dedc98bf2f7dec013161aa8eeebb19e14146eef5c0f0d15ac7eaecd"
+    }
+   ],
+   "kind": "skill",
+   "owner": "studio",
+   "requires_consent": false,
+   "scope": "studio",
+   "sha256": "93981e9e5afae2a2e85930c2446b8bf42f6113d2f7d3deb92ef1f63c4a3417d7",
+   "source": "library/studio/skills/studio-vault",
+   "stable_key": "studio-vault",
    "status": "ready",
    "supersedes": null,
    "tier": "base",
@@ -915,14 +770,14 @@
    "files": [
     {
      "path": "library/studio/skills/workstation-setup/SKILL.md",
-     "sha256": "5461aebd7c09b1872f115709445eda0524aba29f40a7928d91727fdab1e5bedf"
+     "sha256": "c35cf22203a901c4d73c217064b22c487523a27dc09ca88e47711bae18569cab"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "b06b7f512963c0304503a0cbca9a5b34f7c20a5dabc921d35cf8396e84489e6c",
+   "sha256": "a64f05682419ffbc524c3310cecabf3d3b99d83e555cbfa6c91c922ee9941869",
    "source": "library/studio/skills/workstation-setup",
    "stable_key": "workstation-setup",
    "status": "ready",
@@ -940,7 +795,7 @@
    "dependencies": [
     {
      "kind": "agent_definition",
-     "stable_key": "verifier"
+     "stable_key": "reviewer"
     },
     {
      "kind": "agent_definition",
@@ -950,14 +805,14 @@
    "files": [
     {
      "path": "library/studio/workflows/hotfix.md",
-     "sha256": "49b2d3e92fd9109e651d9ae651250576317ac24760ef69e389f487c63f40d9ad"
+     "sha256": "98bd9d2301abb94d73da1acc86a3d300050a77e4d08b48aa9d4dab80bbebbc9f"
     }
    ],
    "kind": "workflow",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "84c6140d68eb36ad499074de74fc3ed5c5ee2ab3a30c1ad545b8424d2520c75b",
+   "sha256": "bdca7cce10ea62925a6f02bcd2352a44aa133f4db4c32f3d46b080449a1994fd",
    "source": "library/studio/workflows/hotfix.md",
    "stable_key": "hotfix",
    "status": "ready",
@@ -985,14 +840,14 @@
    "files": [
     {
      "path": "library/studio/workflows/new-project.md",
-     "sha256": "8c504b6626baab3d4d122aa9db6ff773f033859e6ad32b1547e1a3dfa3fc869e"
+     "sha256": "916965055d23ac065b22ae020c48610981c52283159216ce34372bbf47790ff5"
     }
    ],
    "kind": "workflow",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "111c00a2a1a33ca6bc4309271a7b947bd7cb07f3749593da0fb433ceccab0754",
+   "sha256": "a81e0c11e823b3475cbb5a3a17c69111c44721add0150d4c48cc93fb9acc57cf",
    "source": "library/studio/workflows/new-project.md",
    "stable_key": "new-project",
    "status": "ready",
@@ -1024,14 +879,14 @@
    "files": [
     {
      "path": "library/studio/workflows/phase.md",
-     "sha256": "cabb5957e7a5049fa9182490459a2dbf0601c865daa782f423779c4e02ead5ba"
+     "sha256": "c9efa00d03ab63c558406f03fdde4e5ae1b67c009fcaed292b0b0496bdfdce6a"
     }
    ],
    "kind": "workflow",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "c3b825f7f2732e288af59ea20e22b0acaee8dad3854f4ce95890de0422388869",
+   "sha256": "86f7633411ff54fd4ca9d37688b37d7c4c116f4a438132ecc40d1654c4da49ec",
    "source": "library/studio/workflows/phase.md",
    "stable_key": "phase",
    "status": "ready",
@@ -1059,14 +914,14 @@
    "files": [
     {
      "path": "library/studio/workflows/release.md",
-     "sha256": "491742880f505fbbaeb34084e52fc554afd302c198c22962bef570399cf45420"
+     "sha256": "c04d32880c45a6aa6cf25466a41f8a6135fa27ca31695608049d1c55457c1b98"
     }
    ],
    "kind": "workflow",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "bf32f9e0bee0459a1e9d83af414f471fed2c940a0280a9781e3a793bce2ae1b7",
+   "sha256": "9ce8eb744b4300dd7736235ab1024122d4ecc7a89b934a53fbae1a86c6a1fc39",
    "source": "library/studio/workflows/release.md",
    "stable_key": "release",
    "status": "ready",
@@ -1088,7 +943,7 @@
     },
     {
      "kind": "agent_definition",
-     "stable_key": "verifier"
+     "stable_key": "reviewer"
     },
     {
      "kind": "agent_definition",
@@ -1098,14 +953,14 @@
    "files": [
     {
      "path": "library/studio/workflows/task.md",
-     "sha256": "eb884a3eaf0d4be794785b037e57fae640fbdf194a34192084c3ab4c1eff8358"
+     "sha256": "31041fc73fdd6462eba92cfdf3e644e6cd74e6cbbe26f0e83b5c3dc272c715a8"
     }
    ],
    "kind": "workflow",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "935697ca0a61a956e8a1e6f35cd6c1742cf8dd79391c6a3b501c7159707467e5",
+   "sha256": "810d8b1c35966edbf7405bdb21c3430e5c5c0a3033faf76a377027de0d053f7e",
    "source": "library/studio/workflows/task.md",
    "stable_key": "task",
    "status": "ready",

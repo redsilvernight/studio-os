@@ -21,7 +21,8 @@ L'agent principal découpe, route et intègre ; les sous-agents exécutent. Mét
 | lecture, résumé, sortie longue | `reader` |
 | code, tests, refactor, design, docs, diagnostic | `worker` |
 | vérification d'un livrable | `verifier` |
-| métier (pixel art, son, vidéo, Godot, publication) | agent métier de la bibliothèque |
+| review d'une PR avant fusion | `reviewer` |
+| métier spécialisé | agent de la bibliothèque s'il existe |
 
 ## 3. Brief `reader`
 Consigne, périmètre exact (`chemin:a-b`), verdict attendu (≤ 200 mots + citations). Vérifier soi-même ce qui guide une décision.

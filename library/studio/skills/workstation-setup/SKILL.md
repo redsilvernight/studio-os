@@ -22,7 +22,7 @@ Rendre un poste opérationnel avec Studio OS et un seul agent IA. Toute modifica
 ## 2. Bibliothèque
 1. Lancer `studio-client-daemon` : il projette rules et agents actifs (`~/.agents/`, puis le dossier du harnais).
 2. Skills : `studio-client skills sync` (`skills check` pour vérifier).
-3. Hooks : `studio-client hooks-library check` liste ceux qui attendent un consentement ; relire événement et script de chacun, puis `studio-client hooks-library sync --consent <stable_key>` (répétable). Un hook non consenti ne s'exécute pas ; `--disable <stable_key>` le retire.
+3. Hooks : `studio-client hooks-library check` liste ceux qui attendent un consentement ; les hooks sont désactivés par défaut ; relire événement et script de chacun, puis `studio-client hooks-library sync --consent <stable_key>` (répétable). Un hook non consenti ne s'exécute pas ; `--disable <stable_key>` le retire.
 4. Vérifier : `git-guard` actif bloque `git push --force` dans un dépôt de test ; `session-start` affiche `project_id` dans un dépôt suivi.
 
 ## 3. Dépôts

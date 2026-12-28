@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 try { $evt = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { $evt = $null }
-$cwd = if ($evt.cwd) { [string]$evt.cwd } elseif ($evt.input.cwd) { [string]$evt.input.cwd } else { (Get-Location).Path }
+$cwd = if ($evt.cwd) { [string]$evt.cwd } else { (Get-Location).Path }
 if (-not (git -C $cwd rev-parse --is-inside-work-tree 2>$null)) { exit 0 }
 
 $norm = { param($x) [IO.Path]::GetFullPath([string]$x).TrimEnd('\', '/') }
@@ -40,10 +40,7 @@ if (-not $project -and (Get-Command studio-client -ErrorAction SilentlyContinue)
     }
 }
 
-# Harness markers. Credentials and Studio-scoped variables never identify a
-# harness: Studio OS exports user-wide OPENCODE_STUDIO_OS_TOKEN /
-# OPENCODE_STUDIO_OS_DEV_TOKEN, present in every session (Claude Code included),
-# so a plain `OPENCODE*` match mislabelled the harness.
+# Harness markers. Credentials and Studio-scoped variables never identify a harness.
 $markers = {
     param($prefix)
     Get-ChildItem env: | Where-Object {
@@ -54,7 +51,6 @@ $markers = {
 }
 $harness = 'claude-code'
 if (& $markers 'CODEX_') { $harness = 'codex' }
-elseif (& $markers 'OPENCODE') { $harness = 'opencode' }
 $agent = $null
 if ($project -and (Get-Command studio-client -ErrorAction SilentlyContinue)) {
     if ($origin -and -not $env:STUDIO_CLIENT_API_BASE_URL) { $env:STUDIO_CLIENT_API_BASE_URL = $origin }

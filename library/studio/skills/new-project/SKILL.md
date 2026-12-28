@@ -7,7 +7,7 @@ description: "De l'idée au dépôt suivi : alignement, roadmap validée, initia
 
 # Nouveau projet
 
-Amener un projet neuf (jeu, web, service, outil) de l'idée à un dépôt suivi. Action externe = accord explicite (rule `core`). Appels : rule `studio-workflow`. Branches : rule `git-flow`.
+Amener un projet neuf (jeu, web, service, outil) de l'idée à un dépôt suivi. Action externe = accord explicite (rule `core`). Appels : skill `studio-task`. Branches : rule `git-flow`.
 
 Prérequis : Studio OS connecté, rôle écrivain, projet pas encore suivi.
 

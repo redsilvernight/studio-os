@@ -11,4 +11,4 @@ requirements:
   local_compatible: false
 ---
 
-Remplace l'ancien profil mono-fournisseur. Un seul modèle tient tous les rôles (`reader`, `worker`, `verifier`) ; les surcouches utilisateur peuvent déclarer des profils plus légers pour la lecture.
+Un seul modèle tient tous les rôles (`reader`, `worker`, `verifier`, `reviewer`) ; les surcouches utilisateur peuvent déclarer des profils plus légers pour la lecture.

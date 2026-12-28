@@ -11,4 +11,4 @@ scripts:
 description: "Bloque les commandes Git destructrices (reset --hard, push --force, push vers master/main, branch -D, clean -fdx) et un commit contenant un secret évident dans l'index."
 ---
 
-Neutre : lit `tool_input.command` (Claude Code) ou `args.command` (OpenCode) ; bloque par code 2 et message sur stderr. Prérequis : `pwsh` 7.
+Harnais : lit `tool_input.command` (Claude Code, Codex) ; bloque par code 2 et message sur stderr. Prérequis : `pwsh` 7.
