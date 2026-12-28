@@ -11,7 +11,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 from studio_contracts.local.identity import ProfileRef
-from studio_workspaces import WorkspaceStoreError, register_workspace
+from studio_workspaces import WorkspaceStoreError, read_app_origin, register_workspace
 
 from studio_client.config import ClientConfig
 from studio_client.tokens import origin_of
@@ -143,6 +143,16 @@ def auto_link(
             project_id,
             detail="run `studio-client workspaces auto-link-consent grant`",
         )
+    app_origin = read_app_origin(registry_dir)
+    if app_origin is not None and app_origin != consent:
+        # Another address may be another server: only the user can tell.
+        return AutoLinkResult(
+            AutoLinkStatus.CONFIG_MISMATCH,
+            project_id,
+            app_origin,
+            f"the app uses {app_origin}, consent was given for {consent}; "
+            "run `studio-client workspaces auto-link-consent grant`",
+        )
     config = load_config()
     written = False
     if config is None:
@@ -172,7 +182,8 @@ def auto_link(
         config = load_config()
         if config is None:
             return AutoLinkResult(AutoLinkStatus.FAILED, project_id, detail="config unreadable")
-    origin = origin_of(config.api_base_url)
+    # The daemon follows the origin of the app, even when config.toml is outdated.
+    origin = app_origin or origin_of(config.api_base_url)
     try:
         profile = ProfileRef(profile_id=config.profile_id, server_origin=origin)
         result = register_workspace(registry_dir, profile, project_id, str(repo))

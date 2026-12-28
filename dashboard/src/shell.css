@@ -697,13 +697,21 @@ a.app-connection:hover .app-connection-label {
   overflow-y: auto;
   padding-right: var(--ds-space-2);
 }
-.skills-sync-alert-region {
+.alert-stack {
   /* À droite : à gauche, la barre latérale le recouvrirait. */
   position: fixed;
   right: var(--ds-space-4);
   bottom: var(--ds-space-4);
   z-index: 50;
   max-width: min(32rem, calc(100vw - 2 * var(--ds-space-4)));
+  display: grid;
+  gap: var(--ds-space-2);
+}
+@media (max-width: 900px) {
+  .alert-stack {
+    /* Au-dessus de la barre d'onglets, qui intercepterait les clics. */
+    bottom: calc(var(--app-tabbar-h, 64px) + var(--ds-space-4) + env(safe-area-inset-bottom, 0px));
+  }
 }
 .skills-sync-subtitle,
 .skills-sync-help {

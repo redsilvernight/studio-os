@@ -8,6 +8,7 @@ import pytest
 from studio_client import auto_link as al
 from studio_client import cli
 from studio_client.auto_link import AutoLinkStatus, auto_link
+from studio_workspaces import write_app_origin
 
 ORIGIN = "https://studio.example.test"
 
@@ -121,3 +122,32 @@ def test_consent_cli_refused_without_yes_when_not_interactive(
     assert al.read_consent(env["registry"]) is None
     cli.main([*argv, "--yes", "--registry-dir", str(env["registry"])])
     assert al.read_consent(env["registry"]) == ORIGIN
+
+
+NEW_ORIGIN = "https://new.example.test"
+
+
+def test_a_moved_server_needs_a_new_consent_then_adopts_the_link(env: dict[str, Path]) -> None:
+    _declare(env["repo"], uuid4())
+    (env["registry"] / "config.toml").write_text(f'api_base_url = "{ORIGIN}"\n')
+    al.grant_consent(env["registry"], ORIGIN)
+    assert _run(env).status is AutoLinkStatus.LINKED
+    write_app_origin(env["registry"], NEW_ORIGIN)
+
+    refused = _run(env)
+    assert (refused.status, refused.server_origin) == (AutoLinkStatus.CONFIG_MISMATCH, NEW_ORIGIN)
+
+    cli.main(
+        [
+            "workspaces",
+            "auto-link-consent",
+            "grant",
+            "--yes",
+            "--registry-dir",
+            str(env["registry"]),
+        ]
+    )
+    assert al.read_consent(env["registry"]) == NEW_ORIGIN
+    adopted = _run(env)
+    assert (adopted.status, adopted.server_origin) == (AutoLinkStatus.LINKED, NEW_ORIGIN)
+    assert _run(env).status is AutoLinkStatus.ALREADY_LINKED

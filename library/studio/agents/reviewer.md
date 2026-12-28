@@ -3,7 +3,6 @@ kind: agent_definition
 stable_key: reviewer
 scope: studio
 summary: "Relecteur indépendant d'une PR avant fusion (technique ou fonctionnelle), à contexte vierge ; ne modifie ni ne fusionne."
-model_profile: single-agent
 ---
 
 # Reviewer

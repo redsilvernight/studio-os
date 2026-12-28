@@ -16,6 +16,7 @@ from studio_contracts.local.workspace import (
     WorkspaceSaveConfigRequest,
 )
 
+from studio_workspaces.app_origin import read_app_origin
 from studio_workspaces.path_safety import check_readable, workspace_binding_key
 from studio_workspaces.root_confirmation import RootConfirmationService
 from studio_workspaces.store import WorkspaceStore, WorkspaceStoreError
@@ -25,6 +26,7 @@ class RegistrationAction(StrEnum):
     CREATED = "created"
     WATCHERS_ENABLED = "watchers_enabled"
     UNCHANGED = "unchanged"
+    ADOPTED = "adopted"
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,19 @@ def register_workspace(
     watching on, for a caller that already holds the user's explicit choice of
     folder (a project initialisation command line). Idempotent: an existing
     link of the same folder to the same project only gets its watchers turned
-    on; a link to another project is refused."""
+    on; a link to another project is refused.
+
+    Once the Studi'OS app has started on this machine, its server origin is the
+    only one accepted: the daemon ignores any other. A link of the same folder
+    to the same project left on a former origin is moved to the app's one."""
+    app_origin = read_app_origin(registry_dir)
+    if app_origin is not None and profile.server_origin != app_origin:
+        raise WorkspaceStoreError(
+            LocalErrorCode.WRONG_PROFILE,
+            f"server origin {profile.server_origin} is not the one of the Studi'OS app "
+            f"({app_origin}): the folder would never be followed. "
+            "Set api_base_url to the app's origin in config.toml, then retry",
+        )
     verdict = check_readable(path)
     if not verdict.ok or verdict.normalized is None:
         raise WorkspaceStoreError(LocalErrorCode.WORKSPACE_INACCESSIBLE, verdict.reason)
@@ -67,6 +81,15 @@ def register_workspace(
                 "this folder is already linked to another project",
             )
         return _enable_watchers(store, profile, existing, now)
+    if app_origin is not None:
+        for ignored in store.ignored_workspaces(profile):
+            if (
+                workspace_binding_key(ignored.roots.workspace_root) == wanted
+                and ignored.project_id == project_id
+            ):
+                adopted = store.adopt(ignored.workspace_id, profile, now())
+                config = _enable_watchers(store, profile, adopted, now).config
+                return WorkspaceRegistration(config, RegistrationAction.ADOPTED)
 
     roots = WorkspaceRoots(workspace_root=root)
     stamp = now()

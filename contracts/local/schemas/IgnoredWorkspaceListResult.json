@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "IgnoredWorkspaceView": {
+      "additionalProperties": false,
+      "description": "A folder linked to a project through another server origin than the one\nof the active profile: the daemon does not follow it.",
+      "properties": {
+        "project_id": {
+          "format": "uuid",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "project_slug": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Project Slug"
+        },
+        "root": {
+          "title": "Root",
+          "type": "string"
+        },
+        "server_origin": {
+          "title": "Server Origin",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "project_id",
+        "root",
+        "server_origin"
+      ],
+      "title": "IgnoredWorkspaceView",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/IgnoredWorkspaceView"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "title": "IgnoredWorkspaceListResult",
+  "type": "object"
+}

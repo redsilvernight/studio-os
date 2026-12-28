@@ -90,6 +90,27 @@ sans jamais en écraser un existant, si elle égale l'origine consentie. Statuts
 `already_linked`, `no_project_id`, `no_consent`, `conflict`, `config_unavailable`,
 `config_mismatch`, `failed` ; aucun n'écrit hors lien/config.
 
+### Adresse du serveur et dossiers ignorés
+
+Le daemon ne suit que les liens dont `profile.server_origin` est la sienne. Lancé par
+l'application, il écrit cette adresse dans `app-origin.json` (racine du profil).
+
+- `register_workspace` refuse (`wrong_profile`) un lien vers une autre adresse ; un lien du
+  même dossier et du même projet resté sur une ancienne adresse est repris (`adopted`).
+- `ClientConfig` utilise `app-origin.json` en dernier recours, sans `config.toml`.
+- Le daemon journalise les liens ignorés à chaque changement de leur liste ; l'application
+  les affiche (`workspace.list_ignored`) et propose la reprise (`workspace.adopt`), seulement
+  si le projet existe sur le serveur actuel. Un lien portant des `secret_references` est refusé.
+- `studio-client workspaces check --path` dit si le dossier est réellement suivi : `followed`
+  (code 0) exige le daemon de cette adresse en marche et, dans son outbox, un relevé
+  (`git_watcher:*`) égal au commit actuel de chaque dépôt ; sinon `daemon_stopped`,
+  `not_observed`, `watching_off`, `other_origin` ou `not_linked` (code 1).
+- `auto-link` suit l'adresse de l'application, même si `config.toml` est resté sur l'ancienne,
+  à condition que le consentement porte sur cette adresse ; sinon `config_mismatch`. Le client
+  ne peut pas distinguer une nouvelle adresse d'un autre serveur : ce nouvel accord
+  (`auto-link-consent grant`, qui propose l'adresse de l'application) le tranche.
+- L'assistant « Nouveau projet » (Desktop) propose de choisir le dossier, lié dès la création.
+
 ## Dette P6/P7
 
 - `KnowledgeConfig`/`CodeGraphConfig` : portés tels quels dans la config,

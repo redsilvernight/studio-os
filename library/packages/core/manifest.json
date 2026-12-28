@@ -6,23 +6,18 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [
-    {
-     "kind": "model_profile",
-     "stable_key": "single-agent"
-    }
-   ],
+   "dependencies": [],
    "files": [
     {
      "path": "library/studio/agents/reader.md",
-     "sha256": "a0f1639b76e177535937b8bd1e470c1fc920e50d244ec5fda5f10be1183a6738"
+     "sha256": "5d761d7970c64b8e233044c93b85f4c919bc3c91cb3effa53ac545ef115ed423"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "7ab695c5a93b317144ed5ddd9d1b7feaa46074e30de03b5ac072c37c8f13f280",
+   "sha256": "c017e7b07239bb8c4c4e05524a267e02d0505000b016c048a5a7989d0b326faf",
    "source": "library/studio/agents/reader.md",
    "stable_key": "reader",
    "status": "ready",
@@ -37,23 +32,18 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [
-    {
-     "kind": "model_profile",
-     "stable_key": "single-agent"
-    }
-   ],
+   "dependencies": [],
    "files": [
     {
      "path": "library/studio/agents/reviewer.md",
-     "sha256": "159964b2759e4c5926fb148a4a92573ce21fefc7e1fce9e66f2007cf3b453ea2"
+     "sha256": "450ba56c918b7b0f40b960e89e8f5d7f65c7873cf1d0d99004e613d74f6c99da"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "cfa71713057b47a876155b52144899a97e80d8f02bb6518b6f0a091d8107c345",
+   "sha256": "dc4035a4ed6a966702aafa26eb5af1bd4ba9ffb246f7ee161103031c08b92a02",
    "source": "library/studio/agents/reviewer.md",
    "stable_key": "reviewer",
    "status": "ready",
@@ -68,23 +58,18 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [
-    {
-     "kind": "model_profile",
-     "stable_key": "single-agent"
-    }
-   ],
+   "dependencies": [],
    "files": [
     {
      "path": "library/studio/agents/verifier.md",
-     "sha256": "d358949521dc1df65c8b6e502ab2e4b5420b1687ca4ffb76ac45250087f944ff"
+     "sha256": "4c71838b44a1e84282fa718eb50d472955344bd7309f7a035a6db269de159f79"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "200889ca507f0c8894439aec61b463c353eeedc7aadf1c02ccf98176ed089ca5",
+   "sha256": "f211f20ab967f77930093bef46f651066ddf91a9fe9ff681f012bb6a01640bec",
    "source": "library/studio/agents/verifier.md",
    "stable_key": "verifier",
    "status": "ready",
@@ -99,23 +84,18 @@
     "codex": "supported",
     "opencode": "supported"
    },
-   "dependencies": [
-    {
-     "kind": "model_profile",
-     "stable_key": "single-agent"
-    }
-   ],
+   "dependencies": [],
    "files": [
     {
      "path": "library/studio/agents/worker.md",
-     "sha256": "9a35b3afa9f0bec35514ebff206e9467a846a7ad0d2e676e67d1c32bf8e4ec97"
+     "sha256": "31cee91f1c3ab5890a4dbfc7d035d80b3c2dfdd3e7de66818f7e8ad9828fe9f2"
     }
    ],
    "kind": "agent_definition",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "457b4606e59ef68d3f2bee3140947ed7b61593be43bf2cee1091fabf96b2b88c",
+   "sha256": "00517535704e051080dbd5921988e725f32c454c411f74a3a30e5f6d0bc634ef",
    "source": "library/studio/agents/worker.md",
    "stable_key": "worker",
    "status": "ready",
@@ -168,14 +148,14 @@
     },
     {
      "path": "library/studio/hooks/session-start.ps1",
-     "sha256": "8bf326aa8b557c0c89db9315586a3a75d24edfa584fc3f7af5177b1c9bc0a997"
+     "sha256": "d41942ad5a56a21856bf02507891ece320b83611d648e244e742225a091c087b"
     }
    ],
    "kind": "hook",
    "owner": "studio",
    "requires_consent": true,
    "scope": "studio",
-   "sha256": "503d157e03dc75146a959e9b3297a1a2a4da5422a1bf9927de6779b42b0ee876",
+   "sha256": "39f7a9a309870b812f5c8e37b9b8da10a00507a26458f2ebc9c8306bdb23b66b",
    "source": "library/studio/hooks/session-start",
    "stable_key": "session-start",
    "status": "ready",
@@ -208,32 +188,6 @@
    "sha256": "47bc97bce1e9045735ed7e00002903758ccf8dcfffc05a989ab11f450b641b70",
    "source": "library/studio/hooks/stop-check",
    "stable_key": "stop-check",
-   "status": "ready",
-   "supersedes": null,
-   "tier": "base",
-   "version": 1,
-   "visibility": "public"
-  },
-  {
-   "compatibility": {
-    "claude-code": "supported",
-    "codex": "supported",
-    "opencode": "supported"
-   },
-   "dependencies": [],
-   "files": [
-    {
-     "path": "library/studio/profiles/single-agent.md",
-     "sha256": "3e960d8a0765643ef2f63a9d3d0532c4817b34b8ea9a2ed54d545c8c21b1845b"
-    }
-   ],
-   "kind": "model_profile",
-   "owner": "studio",
-   "requires_consent": false,
-   "scope": "studio",
-   "sha256": "84dabaf5008ec6fa24ea072728000a8064775009cd83bebcf8bc5f13b83895fb",
-   "source": "library/studio/profiles/single-agent.md",
-   "stable_key": "single-agent",
    "status": "ready",
    "supersedes": null,
    "tier": "base",
@@ -432,14 +386,14 @@
    "files": [
     {
      "path": "library/studio/skills/new-project/SKILL.md",
-     "sha256": "ea986cbbd90fcbfcd35b5c0fa868f32a2127b137a93b6d0cb9a85eb8a143d4a2"
+     "sha256": "7b852c4dfa3d0789f5a33e8b72461289066730c1ac7b8ade23d716f6497b8762"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "304cbe63207abf28260c25a19673afe1ff9d64a51aab443df7ac6626653cfa7a",
+   "sha256": "9ba617d45c1d5df0d5173749711f1a1b778a97f2f3b005b6a1e6588d7e11c005",
    "source": "library/studio/skills/new-project",
    "stable_key": "new-project",
    "status": "ready",
@@ -770,14 +724,14 @@
    "files": [
     {
      "path": "library/studio/skills/workstation-setup/SKILL.md",
-     "sha256": "15035a01760c4eb81dc0126c641a8d9593c8e6e8699a104174af5a9bc00176a5"
+     "sha256": "0fb53a5dfc14205741621c7f0bc1df602931ddd97869351904fe59821ae1173f"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "95748300bb9aeed2620456e57cd117258d3ba26b3c7587fba8b18dac865975f6",
+   "sha256": "d0225ef16059ceebf9b39f6bf5011b2e43198d44abd3abc1b7f717be0a013bc0",
    "source": "library/studio/skills/workstation-setup",
    "stable_key": "workstation-setup",
    "status": "ready",

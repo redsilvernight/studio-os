@@ -6,17 +6,17 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Décision | Nombre |
 |---|---:|
-| CORE_PUBLIC | 34 |
-| EXCLUDED_DUPLICATE | 6 |
-| EXCLUDED_OBSOLETE | 6 |
-| NOT_PUBLISHABLE | 13 |
-| NOT_READY | 11 |
+| CORE_PUBLIC | 33 |
+| EXCLUDED_DUPLICATE | 5 |
+| EXCLUDED_OBSOLETE | 3 |
+| NOT_PUBLISHABLE | 4 |
+| NOT_READY | 10 |
 | PERSONAL_PRIVATE | 16 |
 | PROJECT_SPECIFIC | 2 |
 
 | Package | Entrées prêtes |
 |---|---:|
-| core | 34 |
+| core | 33 |
 | project | 2 |
 | personal | 16 |
 
@@ -26,32 +26,21 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 |---|---|---|---:|---|---|---|---|
 | project | model_profile | `architecture-deep` | 1 | PROJECT_SPECIFIC | project | `library/project/profiles/architecture-deep.md` | Profil de modèle des agents de revue du projet ; contenu récupéré depuis la Library. |
 | project | model_profile | `coding-standard` | 1 | PROJECT_SPECIFIC | project | `library/project/profiles/coding-standard.md` | Profil de modèle des agents de revue du projet ; contenu récupéré depuis la Library. |
-| studio | agent_definition | `chef-marketing` | 1 | NOT_PUBLISHABLE | — | `library/studio/agents/chef-marketing.md` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio | agent_definition | `devops` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/agents/devops.md` | Hors catalogue public : à supprimer (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio (nouveau) | agent_definition | `game-tester` | 1 | NOT_PUBLISHABLE | — | `library/studio/agents/game-tester.md` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | agent_definition | `godot-tester` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/agents/godot-tester.md` | Déprécié dans la Library le 2026-12-24 ; remplacé par `game-tester`, tous moteurs. |
-| studio | agent_definition | `graphiste` | 3 | NOT_PUBLISHABLE | — | `library/studio/agents/graphiste.md` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio | agent_definition | `monteur-video` | 1 | NOT_PUBLISHABLE | — | `library/studio/agents/monteur-video.md` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | agent_definition | `reader` | 1 | CORE_PUBLIC | core | `library/studio/agents/reader.md` | Rôle stable et neutre ; outils métier déclarés dans « Prérequis » avec repli. |
 | studio (nouveau) | agent_definition | `reviewer` | 1 | CORE_PUBLIC | core | `library/studio/agents/reviewer.md` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio | agent_definition | `sound-designer` | 1 | NOT_PUBLISHABLE | — | `library/studio/agents/sound-designer.md` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | agent_definition | `verifier` | 1 | CORE_PUBLIC | core | `library/studio/agents/verifier.md` | Rôle stable et neutre ; outils métier déclarés dans « Prérequis » avec repli. |
 | studio | agent_definition | `worker` | 1 | CORE_PUBLIC | core | `library/studio/agents/worker.md` | Rôle stable et neutre ; outils métier déclarés dans « Prérequis » avec repli. |
 | studio | hook | `git-guard` | 1 | CORE_PUBLIC | core | `library/studio/hooks/git-guard` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
 | studio | hook | `session-start` | 1 | CORE_PUBLIC | core | `library/studio/hooks/session-start` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
 | studio | hook | `stop-check` | 1 | CORE_PUBLIC | core | `library/studio/hooks/stop-check` | Script pwsh 7 court, lit la commande dans tool_input/args ; compatibilité restreinte aux runtimes dont l'événement est connu. |
-| studio | model_profile | `single-agent` | 1 | CORE_PUBLIC | core | `library/studio/profiles/single-agent.md` | Profil sans fournisseur ni modèle nommé. |
 | studio | rule | `code-minimal` | 1 | CORE_PUBLIC | core | `library/studio/rules/code-minimal.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `core` | 1 | CORE_PUBLIC | core | `library/studio/rules/core.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `git-flow` | 1 | CORE_PUBLIC | core | `library/studio/rules/git-flow.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `memory` | 1 | CORE_PUBLIC | core | `library/studio/rules/memory.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `routing` | 1 | CORE_PUBLIC | core | `library/studio/rules/routing.md` | Règle neutre (sans chemin, outil privé ni fournisseur) ; analyse de contenu par le contrôle de confidentialité. |
 | studio | rule | `studio-protocol` | 3 | CORE_PUBLIC | core | `.studio/studio-protocol.md` | Remplacée par la rule canonique `.studio/studio-protocol.md` (8 points, entrées read-only/mutable) ; l'ancien texte v2 n'est plus la source. Remplace studio/rule/studio-protocol v2 (library/studio/rules/studio-protocol.md). |
-| studio | rule | `studio-workflow` | 2 | EXCLUDED_DUPLICATE | — | `library/studio/rules/studio-workflow.md` | Absorbée par studio-protocol et le skill studio-task (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio (nouveau) | skill | `asset-2d` | 2 | NOT_PUBLISHABLE | — | `library/studio/skills/asset-2d` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio (nouveau) | skill | `asset-3d` | 2 | NOT_PUBLISHABLE | — | `library/studio/skills/asset-3d` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | skill | `delegate` | 1 | CORE_PUBLIC | core | `library/studio/skills/delegate` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
-| studio | skill | `itch-io-publish` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/skills/itch-io-publish` | Hors catalogue public : à supprimer (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | skill | `new-project` | 1 | CORE_PUBLIC | core | `library/studio/skills/new-project` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `next` | 2 | CORE_PUBLIC | core | `library/studio/skills/next` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `phase` | 2 | CORE_PUBLIC | core | `library/studio/skills/phase` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
@@ -59,7 +48,6 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio | skill | `release` | 1 | CORE_PUBLIC | core | `library/studio/skills/release` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `review-pr` | 1 | CORE_PUBLIC | core | `library/studio/skills/review-pr` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `roadmap-builder` | 1 | CORE_PUBLIC | core | `library/studio/skills/roadmap-builder` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
-| studio | skill | `sound-design` | 1 | NOT_PUBLISHABLE | — | `library/studio/skills/sound-design` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-context` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-context` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-decision` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-decision` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-handoff` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-handoff` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
@@ -67,23 +55,21 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio (nouveau) | skill | `studio-task` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-task` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-transfer` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-transfer` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-vault` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-vault` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio | skill | `tiktok-pipeline` | 1 | NOT_PUBLISHABLE | — | `library/studio/skills/tiktok-pipeline` | Hors catalogue public : usage personnel (docs/audit-library.md, catalogue public validé le 2026-12-27). |
-| studio | skill | `triage` | 1 | EXCLUDED_OBSOLETE | — | `library/studio/skills/triage` | Hors catalogue public : à supprimer (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio | skill | `workstation-setup` | 1 | CORE_PUBLIC | core | `library/studio/skills/workstation-setup` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | workflow | `hotfix` | 1 | CORE_PUBLIC | core | `library/studio/workflows/hotfix.md` | Workflow documenté composé de rôles génériques. |
 | studio | workflow | `new-project` | 1 | CORE_PUBLIC | core | `library/studio/workflows/new-project.md` | Workflow documenté composé de rôles génériques. |
 | studio | workflow | `phase` | 1 | CORE_PUBLIC | core | `library/studio/workflows/phase.md` | Workflow documenté composé de rôles génériques. |
 | studio | workflow | `release` | 1 | CORE_PUBLIC | core | `library/studio/workflows/release.md` | Workflow documenté composé de rôles génériques. |
 | studio | workflow | `task` | 1 | CORE_PUBLIC | core | `library/studio/workflows/task.md` | Workflow documenté composé de rôles génériques. |
-| user | agent_definition | `chef-marketing` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `chef-marketing` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/chef-marketing. |
-| user | agent_definition | `devops` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `devops` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/devops. |
+| user | agent_definition | `chef-marketing` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition studio en base `chef-marketing` ; retirer cette copie user laisse la version studio en base s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/chef-marketing. |
+| user | agent_definition | `devops` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition studio en base `devops` ; retirer cette copie user laisse la version studio en base s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/devops. |
 | user | agent_definition | `godot-tester` | 1 | EXCLUDED_OBSOLETE | — | `home:…` | Copie user d'une définition dépréciée ; remplacée par la définition Core `game-tester`. |
-| user | agent_definition | `graphiste` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `graphiste` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/graphiste. |
+| user | agent_definition | `graphiste` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition studio en base `graphiste` ; retirer cette copie user laisse la version studio en base s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/graphiste. |
 | user | agent_definition | `haiku-reader-fallback` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
 | user | agent_definition | `haiku-worker-fallback` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
-| user | agent_definition | `monteur-video` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `monteur-video` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/monteur-video. |
+| user | agent_definition | `monteur-video` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition studio en base `monteur-video` ; retirer cette copie user laisse la version studio en base s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/monteur-video. |
 | user | agent_definition | `reader` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
-| user | agent_definition | `sound-designer` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition Core `sound-designer` ; retirer cette copie user laisse la version Core s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/sound-designer. |
+| user | agent_definition | `sound-designer` | 1 | EXCLUDED_DUPLICATE | — | `home:…` | Doublon de la définition studio en base `sound-designer` ; retirer cette copie user laisse la version studio en base s'appliquer (le scope user masque studio à clé égale). Remplace core/agent_definition/sound-designer. |
 | user | agent_definition | `verifier` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
 | user | agent_definition | `worker` | 1 | PERSONAL_PRIVATE | personal | `home:…` | Agent de repli ou de lecture/action câblé sur mon routage (Hub, Haiku) ; surcharge personnelle. |
 | user (nouveau) | data | `claude-global-instructions` | 0 | NOT_PUBLISHABLE | — | `-` | Instructions globales Claude Code (CLAUDE.md) : fichier de configuration du poste, pas une définition Library ; couvert par les rules Personal. |

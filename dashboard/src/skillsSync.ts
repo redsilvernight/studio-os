@@ -5,7 +5,7 @@
  * Les messages affichés sont fixes : jamais le texte brut du démon.
  */
 import { dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
-import { dsPersistentNotice } from "./ds/lot1";
+import { alertStack, dsPersistentNotice } from "./ds/lot1";
 import { esc } from "./ui";
 import { harnessErrorMessage } from "./harnessApi";
 import type { Platform } from "./platform";
@@ -251,7 +251,6 @@ function syncAlert(platform: Platform, status: SkillsSyncStatus): void {
   if (existing?.dataset["key"] === key) return;
   existing?.parentElement?.remove();
   const region = document.createElement("div");
-  region.className = "skills-sync-alert-region";
   region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, SYNC_STATE_MESSAGES[status.state]);
   const banner = region.firstElementChild as HTMLElement;
   banner.dataset["key"] = key;
@@ -262,7 +261,7 @@ function syncAlert(platform: Platform, status: SkillsSyncStatus): void {
   open.textContent = alert.action;
   open.addEventListener("click", () => openDetail(platform, open));
   banner.append(open);
-  document.body.append(region);
+  alertStack().append(region);
 }
 
 function notifyIfChanged(status: SkillsSyncStatus): void {

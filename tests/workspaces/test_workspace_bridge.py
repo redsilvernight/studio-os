@@ -385,3 +385,30 @@ def test_detach_refuses_another_profile_and_unknown_workspace(tmp_path) -> None:
     with pytest.raises(WorkspaceStoreError) as missing:
         bridge.detach(WorkspaceScope(workspace_id=UUID(int=7)), PROFILE)
     assert missing.value.code is LocalErrorCode.WORKSPACE_CONFIG_MISSING
+
+
+def test_ignored_folder_is_listed_then_adopted(tmp_path) -> None:
+    folder = tmp_path / "game"
+    folder.mkdir()
+    former = PROFILE.model_copy(update={"server_origin": "https://former.example.test"})
+    bridge = _bridge(tmp_path)
+    config = make_config(WS, str(folder), profile=former)
+    confirmed = bridge.confirm(WorkspaceConfirmRootsRequest(roots=config.roots))
+    bridge.save(
+        WorkspaceSaveConfigRequest(
+            config=config, current_roots=None, root_confirmation_id=confirmed.root_confirmation_id
+        ),
+        former,
+    )
+    [ignored] = bridge.list_ignored(PROFILE).items
+    assert (ignored.workspace_id, ignored.server_origin) == (WS, former.server_origin)
+    assert bridge.list_ignored(OTHER_PROFILE).items == []
+
+    adopted = bridge.adopt(WorkspaceScope(workspace_id=WS), PROFILE)
+
+    assert adopted.profile == PROFILE
+    assert bridge.list_ignored(PROFILE).items == []
+    assert [item.workspace_id for item in bridge.list(PROFILE).items] == [WS]
+    with pytest.raises(WorkspaceStoreError) as refused:
+        bridge.adopt(WorkspaceScope(workspace_id=WS), PROFILE)
+    assert refused.value.code is LocalErrorCode.WORKSPACE_CONFIG_MISSING

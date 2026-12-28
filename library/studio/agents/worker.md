@@ -3,7 +3,6 @@ kind: agent_definition
 stable_key: worker
 scope: studio
 summary: "Exécutant isolé : réalise un livrable vérifiable dans son propre worktree et rend la preuve de validation."
-model_profile: single-agent
 ---
 
 # Worker

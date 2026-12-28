@@ -3,7 +3,6 @@ kind: agent_definition
 stable_key: reader
 scope: studio
 summary: "Lecteur : lit, extrait, classe et résume un corpus borné ; ne modifie rien."
-model_profile: single-agent
 ---
 
 # Reader

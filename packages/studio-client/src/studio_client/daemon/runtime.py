@@ -140,6 +140,24 @@ class InstanceLock:
         self._file = handle
         return True
 
+    def is_held(self) -> bool:
+        """Whether a daemon holds the lock. On Windows a locked byte refuses to
+        be read, so a starting daemon is never disturbed; elsewhere a shared
+        lock is taken for an instant."""
+        try:
+            with self.path.open("rb") as handle:
+                if sys.platform == "win32":
+                    handle.read(1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+        return False
+
     def release(self) -> None:
         handle = self._file
         if handle is None:

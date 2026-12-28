@@ -826,6 +826,7 @@ function mountShell(): void {
   );
   paintShellStatus(document);
   if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken));
+  if (getPlatform().mode === "desktop") void import("./ignoredWorkspaces").then((module) => module.watchIgnoredWorkspaces(getPlatform()));
   paintUpdateBanner(document);
   wirePalette();
   const shellClient = createApiClient(resolveApiUrl(apiBaseUrl()));
