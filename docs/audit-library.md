@@ -311,7 +311,7 @@ Features : catalogue produit de `studio_discover_capabilities` (19). Couverture 
 | Configuration du poste | workstation-setup | couverte, à rendre générique | réécrire |
 | Revue | studio-decision (file de revue), review-pr, agent reviewer | couverte | — |
 | Activité | studio-context | partiel (chronologie non citée) | — |
-| Consommation | aucune | manque | aucune définition (usage humain, dashboard) |
+| Consommation | studio-analyse (renvoi dashboard et API) | couverte | aucun outil MCP (usage humain) |
 | Analyses de projet | studio-analyse | couverte | — |
 
 ## Catalogue public cible — validé le 2026-12-27 (34)
