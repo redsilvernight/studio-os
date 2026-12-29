@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import library_import as li
 import pytest
 
-from .conftest import World
+from .conftest import PROBE_AGENT, PROBE_SKILL, World
 from .install_helpers import RUNTIMES, install
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -98,7 +99,7 @@ async def test_core_plus_personal_authorized_owner(
 
 
 async def test_project_install_scoped_and_preserves_local(
-    world: World, rebuilt: object, tmp_path: Path
+    world: World, probe_project: uuid.UUID, tmp_path: Path
 ) -> None:
     local = tmp_path / ".claude" / "skills" / "my-local" / "SKILL.md"
     local.parent.mkdir(parents=True)
@@ -106,13 +107,11 @@ async def test_project_install_scoped_and_preserves_local(
     local_agent = tmp_path / ".claude" / "agents" / "my-agent.md"
     local_agent.parent.mkdir(parents=True)
     local_agent.write_text("mine", encoding="utf-8")
-    report = await install(world.installer, tmp_path, world.project_id)
-    project_only = _keys("project", "skill") - _keys("core", "skill")
-    assert project_only
+    report = await install(world.installer, tmp_path, probe_project)
+    project_only = {PROBE_SKILL}
     assert not (project_only & set(report.skills))
     assert not any((tmp_path / ".claude" / "skills" / k).exists() for k in project_only)
-    project_agents = _keys("project", "agent") - _keys("core", "agent")
-    assert project_agents
+    project_agents = {PROBE_AGENT}
     for runtime in RUNTIMES:
         assert project_agents <= set(report.agents[runtime])
     assert local.read_text(encoding="utf-8") == "mine"

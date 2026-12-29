@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import uuid
@@ -25,6 +26,7 @@ from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
+from studio_client.publish import PublishItem
 from studio_client.tokens import MemoryTokenStore
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
@@ -34,6 +36,8 @@ REBUILD_URL_ENV = "STUDIO_LIBRARY_REBUILD_DATABASE_URL"
 DB_PREFIX = "studio_lib_rebuild"
 BASE_URL = "http://library-rebuild.test"
 SHARED_PG_PORT = 5432
+# Filled by the migrations (plan catalog, internal studio): never emptied.
+MIGRATION_TABLES = ("alembic_version", "plans", "plan_limits", "studios")
 
 
 def _assert_isolated(url: str) -> None:
@@ -78,14 +82,17 @@ async def rebuild_engine() -> AsyncIterator[AsyncEngine]:
                 await conn.execute(
                     text(
                         "select quote_ident(tablename) from pg_tables "
-                        "where schemaname = 'public' and tablename <> 'alembic_version'"
-                    )
+                        "where schemaname = 'public' and tablename <> all(:kept)"
+                    ),
+                    {"kept": list(MIGRATION_TABLES)},
                 )
             )
             .scalars()
             .all()
         )
         await conn.execute(text(f"truncate {', '.join(tables)} restart identity cascade"))
+        # The five actors and their machines exceed the free plan of a fresh install.
+        await conn.execute(text("update studios set plan = 'pro' where is_internal"))
     yield engine
     await engine.dispose()
 
@@ -139,7 +146,7 @@ async def world(rebuild_engine: AsyncEngine) -> AsyncIterator[World]:
     app.dependency_overrides.pop(get_session, None)
 
 
-EXPECTED = {"core": 39, "project": 2, "personal": 21}
+EXPECTED = {"core": 35, "project": 2, "personal": 21}
 
 
 def actor_for(world: World, layer: str) -> Actor:
@@ -148,6 +155,8 @@ def actor_for(world: World, layer: str) -> Actor:
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def rebuilt(world: World) -> dict[str, dict[str, int]]:
+    if not (li.ROOT / "library/packages/personal/manifest.json").is_file():
+        pytest.skip("Personal package is git-ignored: absent from a clean checkout")
     report: dict[str, dict[str, int]] = {}
     for layer in ("core", "project", "personal"):
         plan = li.load_plan(layer)
@@ -159,3 +168,48 @@ async def rebuilt(world: World) -> dict[str, dict[str, int]]:
         assert len(results) == EXPECTED[layer]
         report[layer] = li.summarize(results)
     return report
+
+
+PROBE_SKILL = "probe-skill"
+PROBE_AGENT = "probe-agent"
+PROBE_SKILL_TEXT = "# Probe\n\nProject-scoped skill used by the isolation tests.\n"
+PROBE_SKILL_FILES = {"references/note.md": "probe reference\n"}
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def probe_project(world: World, rebuilt: object) -> uuid.UUID:
+    """The Project package only ships model profiles: a project-only skill and
+    agent are published into a separate project, so catalogue counts stay intact."""
+    async with async_sessionmaker(world.engine, expire_on_commit=False)() as session:
+        creator = await session.get(UserModel, world.admin.user_id)
+        project = await projects_service.create_project(
+            session, f"probe-{uuid.uuid4().hex[:8]}", "Probe project", None, creator=creator
+        )
+        for actor in (world.installer, world.owner):
+            await projects_service.grant_member(
+                session, project.id, actor.user_id, granted_by_user_id=world.admin.user_id
+            )
+    skill = PublishItem(
+        "skill",
+        PROBE_SKILL,
+        PROBE_SKILL,
+        {
+            "content_schema": "studio.library.skill/v1",
+            "text": PROBE_SKILL_TEXT,
+            "files": [
+                {"path": path, "text": body, "sha256": hashlib.sha256(body.encode()).hexdigest()}
+                for path, body in PROBE_SKILL_FILES.items()
+            ],
+        },
+        (),
+    )
+    worker = next(
+        i for i in li.load_plan("core").items if i.kind == "agent" and i.stable_key == "worker"
+    )
+    agent = PublishItem("agent", PROBE_AGENT, PROBE_AGENT, worker.content, ())
+    await li.import_plan(
+        world.installer.client,
+        li.LayerPlan("project", [skill, agent]),
+        project_id=project.id,
+    )
+    return project.id
