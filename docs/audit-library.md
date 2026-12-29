@@ -328,6 +328,8 @@ Features : catalogue produit de `studio_discover_capabilities` (19). Couverture 
 
 Hors catalogue : définitions du projet studio-os et définitions personnelles. `git-flow` et `routing` imposent une méthode de travail : à publier comme choix par défaut remplaçable, pas comme obligation. Hooks : désactivés par défaut, avec une interface de gestion à créer.
 
+Ajout proposé le 2026-12-29 pour la couverture des features : skills `studio-execution` (runtimes, lancements) et `studio-analyse` (analyses, consommation), packs métier dans `studio-library` (36 définitions au lieu de 34).
+
 ## Risques des hooks distribués au public
 
 Un hook est du code exécuté sur le poste de l'utilisateur.

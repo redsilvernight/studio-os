@@ -925,6 +925,32 @@
  {
   "decision": "CORE_PUBLIC",
   "destination": "core",
+  "key": "studio-execution",
+  "kind": "skill",
+  "new": true,
+  "rationale": "Couverture des features du catalogue produit (docs/audit-library.md).",
+  "scope": "studio",
+  "source": "library/studio/skills/studio-execution",
+  "supersedes": null,
+  "tier": "base",
+  "version": 1
+ },
+ {
+  "decision": "CORE_PUBLIC",
+  "destination": "core",
+  "key": "studio-analyse",
+  "kind": "skill",
+  "new": true,
+  "rationale": "Couverture des features du catalogue produit (docs/audit-library.md).",
+  "scope": "studio",
+  "source": "library/studio/skills/studio-analyse",
+  "supersedes": null,
+  "tier": "base",
+  "version": 1
+ },
+ {
+  "decision": "CORE_PUBLIC",
+  "destination": "core",
   "key": "studio-library",
   "kind": "skill",
   "new": true,
