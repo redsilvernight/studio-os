@@ -13,6 +13,7 @@ from studio_client import bootstrap, cli
 from studio_client.adapters_check import check_adapters
 from studio_client.bootstrap import PlannedFile, plan_files
 from studio_client.config import ClientConfig
+from studio_client.errors import NotFoundError
 from studio_client.projection_source import (
     bundle_from_resolved,
     fetch_projection_bundle,
@@ -157,16 +158,29 @@ class _FakeClient:
             ]
         assert kwargs["kind"] == "agent_definition"
         rows = [
-            SimpleNamespace(stable_key=key, status=LibraryStatus.ACTIVE, scope=LibraryScope.STUDIO)
+            SimpleNamespace(
+                id=uuid.UUID(int=99),
+                stable_key=key,
+                status=LibraryStatus.ACTIVE,
+                scope=LibraryScope.STUDIO,
+            )
             for key in self.by_key
         ]
         rows.append(
             SimpleNamespace(
-                stable_key="draft", status=LibraryStatus.DRAFT, scope=LibraryScope.STUDIO
+                id=uuid.UUID(int=98),
+                stable_key="draft",
+                status=LibraryStatus.DRAFT,
+                scope=LibraryScope.STUDIO,
             )
         )
         rows.append(
-            SimpleNamespace(stable_key="mine", status=LibraryStatus.ACTIVE, scope=LibraryScope.USER)
+            SimpleNamespace(
+                id=uuid.UUID(int=99),
+                stable_key="mine",
+                status=LibraryStatus.ACTIVE,
+                scope=LibraryScope.USER,
+            )
         )
         return rows
 
@@ -238,6 +252,57 @@ def test_fetch_projection_bundle_prefers_the_closest_unbound_rule() -> None:
         "rule 12",
     )
     assert asyncio.run(fetch_projection_bundle(client, None)).rules["unbound"] == ([], "rule 11")
+
+
+class _BrokenClient(_RuleClient):
+    async def resolve_agent(self, key: str, **kwargs: object) -> ResolvedAgentDefinition:
+        if key == min(self.by_key):
+            raise NotFoundError(
+                status_code=404, error_code="definition_not_found", message="not found"
+            )
+        return await super().resolve_agent(key, **kwargs)
+
+
+def test_fetch_projection_bundle_skips_an_unresolvable_agent() -> None:
+    client = _BrokenClient(sample_definitions())
+
+    bundle = asyncio.run(fetch_projection_bundle(client, uuid.uuid4()))
+
+    assert set(bundle.agents) == set(client.by_key) - {min(client.by_key)}
+
+
+class _DraftRuleClient(_RuleClient):
+    def __init__(self, definitions: list[ResolvedAgentDefinition], key: str = "unbound") -> None:
+        super().__init__(definitions)
+        self.key = key
+        self.locks: list[SimpleNamespace] = []
+
+    async def list_library_locks(self, **kwargs: object) -> list[SimpleNamespace]:
+        return self.locks
+
+    async def list_library_resources(self, **kwargs: object) -> list[SimpleNamespace]:
+        rows = await super().list_library_resources(**kwargs)
+        if kwargs["kind"] == "rule":
+            for row in rows:
+                row.stable_key = self.key
+                if row.id.int == 12:
+                    row.status = LibraryStatus.DRAFT
+        return rows
+
+
+def test_fetch_projection_bundle_uses_a_locked_draft_rule() -> None:
+    client = _DraftRuleClient(sample_definitions())
+    project_id = uuid.uuid4()
+
+    assert asyncio.run(fetch_projection_bundle(client, project_id)).rules["unbound"][1] == "rule 11"
+    client.locks = [SimpleNamespace(resource_id=uuid.UUID(int=12), locked_version=1)]
+    assert asyncio.run(fetch_projection_bundle(client, project_id)).rules["unbound"][1] == "rule 12"
+
+
+def test_fetch_projection_bundle_skips_a_rule_key_that_is_a_path() -> None:
+    client = _DraftRuleClient(sample_definitions(), "../escape")
+
+    assert "../escape" not in asyncio.run(fetch_projection_bundle(client, uuid.uuid4())).rules
 
 
 class _SkillClient(_FakeClient):
