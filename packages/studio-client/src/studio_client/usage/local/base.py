@@ -117,6 +117,7 @@ class LocalSession:
     location: str
     mtime: datetime
     since: datetime | None = None
+    movable: bool = False
 
 
 class LocalUsageReader(Protocol):
