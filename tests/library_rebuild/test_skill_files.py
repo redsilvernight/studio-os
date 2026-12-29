@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 from pathlib import Path
 
 import library_import as li
@@ -23,7 +24,7 @@ from studio_contracts.library import (
     SkillContent,
 )
 
-from .conftest import World
+from .conftest import PROBE_SKILL, PROBE_SKILL_FILES, World
 
 SCHEMA = "studio.library.skill/v1"
 
@@ -289,26 +290,28 @@ def _source_files(layer: str, key: str) -> dict[str, str]:
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_three_real_skills_published_and_installed_with_all_files(
-    world: World, rebuilt: object, tmp_path: Path
+    world: World, probe_project: uuid.UUID, tmp_path: Path
 ) -> None:
-    layers = {"studio-task": "core", "graphify": "project", "workstation-setup": "personal"}
+    layers = {"studio-task": "core", PROBE_SKILL: "project", "workstation-setup": "personal"}
     actor = {"core": world.admin, "project": world.installer, "personal": world.owner}
     plans = {layer: {i.stable_key: i for i in li.load_plan(layer).items} for layer in actor}
-    for key, layer in layers.items():
-        published = plans[layer][key].content["files"]
-        assert published, key
+    # Core skills ship a single SKILL.md: Personal and the probe carry the extra files.
+    assert plans["personal"]["workstation-setup"].content["files"]
     # Personal and Core/Project reach the same home through their own principal.
     for key, layer in layers.items():
         project_layer = layer == "project"
         fetched = await LibraryContextProvider(actor[layer].client).fetch(
-            world.project_id if project_layer else None, limit=100, kinds=("skill",)
+            probe_project if project_layer else None, limit=100, kinds=("skill",)
         )
         wanted = "project" if project_layer else ("user" if layer == "personal" else "studio")
         item = next(p for p in fetched.items if p.stable_key == key and p.scope == wanted)
-        source = _source_files(layer, key)
-        main = min((p for p in source if p.endswith("/SKILL.md")), key=lambda p: p.count("/"))
-        root = main.rsplit("/", 1)[0] + "/"
-        expected = {p.removeprefix(root): t for p, t in source.items() if p != main}
+        if project_layer:
+            expected = PROBE_SKILL_FILES
+        else:
+            source = _source_files(layer, key)
+            main = min((p for p in source if p.endswith("/SKILL.md")), key=lambda p: p.count("/"))
+            root = main.rsplit("/", 1)[0] + "/"
+            expected = {p.removeprefix(root): t for p, t in source.items() if p != main}
         assert dict(item.files) == expected
         apply_skill_sync(
             plan_skill_sync(tmp_path, [item], include_opencode=True, allow_project=True)
