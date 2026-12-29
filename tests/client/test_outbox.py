@@ -161,6 +161,20 @@ def test_move_to_dead_letter_removes_from_pending_and_records_it(tmp_path: Path)
     assert dead[0]["source_table"] == OutboxTable.EVENTS.value
 
 
+def test_move_to_dead_letter_keeps_both_refusals_of_the_same_key(tmp_path: Path) -> None:
+    store = _store(tmp_path / "outbox.sqlite3")
+    event = _event()
+    for reason in ("first", "second"):
+        with transaction(store.connection):
+            store.enqueue_event(event)
+        with transaction(store.connection):
+            store.move_to_dead_letter(OutboxTable.EVENTS, str(event.event_id), reason)
+
+    assert store.list_pending(OutboxTable.EVENTS, ready_only=False) == []
+    dead = store.connection.execute("SELECT error FROM dead_letter ORDER BY failed_at").fetchall()
+    assert [row["error"] for row in dead] == ["first", "second"]
+
+
 def test_mark_succeeded_deletes_row(tmp_path: Path) -> None:
     store = _store(tmp_path / "outbox.sqlite3")
     event = _event()

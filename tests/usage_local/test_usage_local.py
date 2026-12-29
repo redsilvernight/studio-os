@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
 from studio_client.outbox import OutboxStore, connect
 from studio_client.usage.local import (
     ClaudeCodeLocalReader,
@@ -366,6 +367,63 @@ async def test_scanner_enqueues_one_entry_per_bucket_then_a_correction(tmp_path:
     correction = json.loads(_rows(store)[1]["payload_json"])
     assert correction["expected_version"] == 1
     assert correction["source_event_id"] == payload["source_event_id"]
+
+
+@pytest.mark.parametrize("legacy_state", [False, True])
+async def test_scanner_follows_a_transcript_moved_to_another_directory(
+    tmp_path: Path, legacy_state: bool
+) -> None:
+    store = OutboxStore(connect(tmp_path / "outbox.sqlite3"))
+    source = FIXTURES / "claude" / "studio-os" / "sess-claude-1.jsonl"
+    first = tmp_path / "claude" / "first"
+    second = tmp_path / "claude" / "second"
+    first.mkdir(parents=True)
+    second.mkdir()
+    transcript = first / "sess-claude-1.jsonl"
+    transcript.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    scanner = _scanner(store, tmp_path / "claude")
+    assert (await scanner.scan()).entries == 1
+    if legacy_state:
+        store.connection.execute(
+            "UPDATE sync_state SET key = 'usage.session.claude-code.legacylocationhash' "
+            "WHERE key LIKE 'usage.session.%'"
+        )
+        store.connection.commit()
+
+    transcript.rename(second / transcript.name)
+
+    moved = await scanner.scan()
+    assert (moved.entries, moved.corrections) == (0, 0)
+    assert len(_rows(store)) == 1
+
+
+@pytest.mark.parametrize("versions", [(1, 3), (3, 1)])
+async def test_scanner_keeps_the_highest_version_across_legacy_states(
+    tmp_path: Path, versions: tuple[int, int]
+) -> None:
+    store = OutboxStore(connect(tmp_path / "outbox.sqlite3"))
+    source = FIXTURES / "claude" / "studio-os" / "sess-claude-1.jsonl"
+    root = tmp_path / "claude" / "studio-os"
+    root.mkdir(parents=True)
+    (root / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    scanner = _scanner(store, tmp_path / "claude")
+    await scanner.scan()
+    ((key, value),) = store.connection.execute(
+        "SELECT key, value_json FROM sync_state WHERE key LIKE 'usage.session.%'"
+    ).fetchall()
+    store.connection.execute("DELETE FROM sync_state WHERE key = ?", (key,))
+    for index, version in enumerate(versions):
+        state = json.loads(value)
+        for bucket in state["buckets"].values():
+            bucket["version"] = version
+        store.set_sync_state(f"usage.session.claude-code.legacy{index}", state)
+
+    report = await scanner.scan()
+
+    assert (report.entries, report.corrections) == (0, 0)
+    migrated = store.get_sync_state(key)
+    assert migrated is not None
+    assert [bucket["version"] for bucket in migrated["buckets"].values()] == [3]
 
 
 async def test_scanner_falls_back_to_the_workspace_project_without_claim(tmp_path: Path) -> None:
