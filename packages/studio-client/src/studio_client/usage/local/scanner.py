@@ -210,7 +210,7 @@ class LocalUsageScanner:
             ),
             "buckets": buckets,
         }
-        if new_state == state:
+        if new_state == state and self._store.get_sync_state(key) is not None:
             return 0, 0, unattributed
         with transaction(self._store.connection):
             entries, corrections = self._flush(item, buckets)
@@ -329,7 +329,14 @@ class LocalUsageScanner:
             for state in self._store.sync_states(f"{_STATE_PREFIX}.{reader.harness}.")
             if any(bucket.startswith(marker) for bucket in as_state(state.get("buckets")))
         ]
-        return max(known, key=_read_offset, default=None)
+        if not known:
+            return None
+        best = max(known, key=_read_offset)
+        for bucket_id, bucket in as_state(best.get("buckets")).items():
+            bucket["version"] = max(
+                _sent_version(as_state(state.get("buckets")).get(bucket_id)) for state in known
+            )
+        return best
 
 
 def _one_per_session(sessions: list[LocalSession]) -> list[LocalSession]:
@@ -342,6 +349,11 @@ def _one_per_session(sessions: list[LocalSession]) -> list[LocalSession]:
 def _read_offset(state: dict[str, object]) -> int:
     offset = as_state(state.get("reader")).get("offset")
     return offset if isinstance(offset, int) else 0
+
+
+def _sent_version(bucket: object) -> int:
+    version = as_state(bucket).get("version")
+    return version if isinstance(version, int) else 0
 
 
 def _native_slug(native_id: str) -> str:
