@@ -52,7 +52,9 @@ class CodexLocalReader:
             if mtime < since:
                 continue
             found.append(
-                LocalSession(native_id=path.stem, location=str(path), mtime=mtime, since=since)
+                LocalSession(
+                    native_id=path.stem, location=str(path), mtime=mtime, since=since, movable=True
+                )
             )
         return found
 
