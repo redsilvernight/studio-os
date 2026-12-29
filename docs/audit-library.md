@@ -240,6 +240,20 @@ Relevé du 2026-12-27, production en lecture seule. **Rien n'a été modifié ni
 - Re-projeter les postes, sinon les fichiers locaux supprimés restent actifs.
 - Sauvegarde de la base avant toute suppression.
 
+### Procédure (`scripts/library_reset.py`)
+
+Sur le serveur, à la racine du dépôt déployé. `<studio>` = identifiant du studio audité.
+
+1. Sauvegarde : `docker/backup.sh <dossier>`, puis restauration à blanc dans une base jetable (`pg_restore`).
+2. Répétition : lancer la simulation puis l'application sur cette copie.
+3. Simulation en production :
+   `docker compose -f docker/docker-compose.yml run --rm --no-deps -v "$PWD/docs/audit-library.md:/app/audit-library.md:ro" api python scripts/library_reset.py audit-library.md --studio-id <studio>`
+4. Accord explicite du propriétaire sur la sortie de la simulation.
+5. Même commande avec `--apply <total>` (le total affiché par la simulation).
+6. Re-projeter les postes (`studio-client bootstrap sync`), puis `studio-client adapters check`.
+
+Un `BLOQUANT` (version active conservée qui dépend d'une ressource listée) arrête tout : publier une nouvelle version sans cette dépendance, puis relancer.
+
 ## Couverture des features
 
 Features : catalogue produit de `studio_discover_capabilities` (19). Couverture : outils MCP cités dans les rules, skills et agents **projetés sur ce poste** (recherche par nom d'outil). Un outil cité ne prouve pas que le texte suffit.
