@@ -302,17 +302,17 @@ Features : catalogue produit de `studio_discover_capabilities` (19). Couverture 
 | Décisions | studio-decision | couverte, sauf « décisions fondatrices » (pas encore dans le produit) | compléter après s3 |
 | Coordination | studio-task, next | couverte | — |
 | Bibliothèque IA | studio-context (lecture) ; publication citée par la seule rule personnelle workstation | manque | **nouveau skill `studio-library`** (découvrir, personnaliser, publier) |
-| Packs métier | aucune | manque | plus tard (lecture seule aujourd'hui) |
+| Packs métier | studio-library | couverte (lecture seule) | — |
 | Identités d'agents | aucune | manque | aucune définition nécessaire (géré au démarrage) |
-| Runtimes et liaisons | aucune | manque | plus tard |
-| Lancements | aucune | manque | à couvrir avec le blocage des tâches incomplètes (étape s4) |
+| Runtimes et liaisons | studio-execution | couverte | — |
+| Lancements | studio-execution | couverte (lecture) | blocage des tâches incomplètes : étape s4 |
 | Transferts | aucune | manque | **nouveau skill `studio-transfer`** |
 | Builds et CI | release | partiel | — |
 | Configuration du poste | workstation-setup | couverte, à rendre générique | réécrire |
 | Revue | studio-decision (file de revue), review-pr, agent reviewer | couverte | — |
 | Activité | studio-context | partiel (chronologie non citée) | — |
 | Consommation | aucune | manque | aucune définition (usage humain, dashboard) |
-| Analyses de projet | aucune (le skill triage, à supprimer, ne l'appelle pas) | manque | plus tard |
+| Analyses de projet | studio-analyse | couverte | — |
 
 ## Catalogue public cible — validé le 2026-12-27 (34)
 

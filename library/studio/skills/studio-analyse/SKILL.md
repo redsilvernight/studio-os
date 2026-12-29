@@ -8,7 +8,7 @@ description: "Analyser les priorités, les blocages, le parallélisme ou le déc
 # Studio Analyse
 
 ## Analyses de projet
-`studio_request_producer_job(project_id, kind, task_id?, idempotency_key)`, rôle écrivain requis.
+`studio_request_producer_job(project_id, kind, task_id?, idempotency_key)`, rôle écrivain et profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`) requis.
 
 | `kind` | Question |
 |---|---|
@@ -21,4 +21,4 @@ description: "Analyser les priorités, les blocages, le parallélisme ou le déc
 - L'appel enregistre un travail d'analyse : ne pas l'utiliser pendant une demande en lecture seule.
 
 ## Consommation et budgets
-Les mesures d'utilisation et les budgets se consultent dans le dashboard ; aucun outil MCP ne les expose. Ne jamais estimer un chiffre à leur place.
+Les mesures d'utilisation se consultent dans le dashboard, les budgets par l'API (`/api/v1/projects/{project_id}/budget`) ; aucun outil MCP ne les expose. Ne jamais estimer un chiffre à leur place.

@@ -15,7 +15,7 @@ description: "Découvrir, personnaliser et publier les rules, skills, agents, ho
 Portées : plateforme (fournie, non modifiable), studio, projet, utilisateur. Pour adapter une définition fournie, en créer une de même `kind` et `stable_key` dans une portée plus proche : ne changer que le nécessaire.
 
 ## Packs métier (lecture seule)
-`studio_preview_work_profile_pack(pack, machine_policy, project_id?)` : vérifie les références d'un profil, de sa base et de ses adaptations, sans rien publier ni activer. Limite : 128 Kio.
+`studio_preview_work_profile_pack(pack, machine_policy, project_id?)` : vérifie les références d'un profil, de sa base et de ses adaptations, sans rien publier ni activer. Limite : 128 Kio. Demande le profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`).
 
 ## Publier (accord explicite)
 1. Montrer le contenu et la différence avec la version active.
