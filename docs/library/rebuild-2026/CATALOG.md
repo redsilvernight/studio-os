@@ -6,7 +6,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Décision | Nombre |
 |---|---:|
-| CORE_PUBLIC | 33 |
+| CORE_PUBLIC | 35 |
 | EXCLUDED_DUPLICATE | 5 |
 | EXCLUDED_OBSOLETE | 3 |
 | NOT_PUBLISHABLE | 4 |
@@ -16,7 +16,7 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 
 | Package | Entrées prêtes |
 |---|---:|
-| core | 33 |
+| core | 35 |
 | project | 2 |
 | personal | 16 |
 
@@ -48,8 +48,10 @@ Généré par `scripts/library_packages.py build` à partir de `library/packages
 | studio | skill | `release` | 1 | CORE_PUBLIC | core | `library/studio/skills/release` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `review-pr` | 1 | CORE_PUBLIC | core | `library/studio/skills/review-pr` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
 | studio | skill | `roadmap-builder` | 1 | CORE_PUBLIC | core | `library/studio/skills/roadmap-builder` | Procédure réutilisable sans dépendance personnelle ; prérequis déclarés dans le texte. |
+| studio (nouveau) | skill | `studio-analyse` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-analyse` | Couverture des features du catalogue produit (docs/audit-library.md). |
 | studio (nouveau) | skill | `studio-context` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-context` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-decision` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-decision` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
+| studio (nouveau) | skill | `studio-execution` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-execution` | Couverture des features du catalogue produit (docs/audit-library.md). |
 | studio (nouveau) | skill | `studio-handoff` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-handoff` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-library` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-library` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
 | studio (nouveau) | skill | `studio-task` | 1 | CORE_PUBLIC | core | `library/studio/skills/studio-task` | Catalogue générique (docs/audit-library.md, catalogue public validé le 2026-12-27). |
