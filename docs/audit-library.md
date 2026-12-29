@@ -244,15 +244,21 @@ Relevé du 2026-12-27, production en lecture seule. **Rien n'a été modifié ni
 
 Sur le serveur, à la racine du dépôt déployé. `<studio>` = identifiant du studio audité.
 
-1. Sauvegarde : `docker/backup.sh <dossier>`, puis restauration à blanc dans une base jetable (`pg_restore`).
-2. Répétition : lancer la simulation puis l'application sur cette copie.
+Prérequis : image `api` reconstruite avec ce script (déploiement, ou `docker compose -f docker/docker-compose.yml build api`).
+
+1. Sauvegarde : `docker/backup.sh <dossier>`, puis restauration à blanc dans une base jetable, depuis `docker/` avec `.env` chargé :
+   `docker compose exec -T postgres createdb -U "$POSTGRES_USER" reset_copy`
+   `docker compose exec -T postgres pg_restore -U "$POSTGRES_USER" -d reset_copy --no-owner < <dossier>/<horodatage>/postgres/studio.dump`
+2. Répétition sur la copie : commandes des étapes 3 et 5 avec `-e STUDIO_DATABASE_URL=<URL du compose, base reset_copy>` avant `api`. Sans cette option, elles visent la production. Supprimer ensuite la copie (`dropdb ... reset_copy`).
 3. Simulation en production :
    `docker compose -f docker/docker-compose.yml run --rm --no-deps -v "$PWD/docs/audit-library.md:/app/audit-library.md:ro" api python scripts/library_reset.py audit-library.md --studio-id <studio>`
 4. Accord explicite du propriétaire sur la sortie de la simulation.
 5. Même commande avec `--apply <total>` (le total affiché par la simulation).
 6. Re-projeter les postes (`studio-client bootstrap sync`), puis `studio-client adapters check`.
 
-Un `BLOQUANT` (version active conservée qui dépend d'une ressource listée) arrête tout : publier une nouvelle version sans cette dépendance, puis relancer.
+Un `BLOQUANT` arrête tout : version conservée, active ou verrouillée, qui dépend d'une ressource listée (publier une version sans cette dépendance, déplacer le verrou), ou liaison d'exécution dont l'auteur est membre d'un autre studio.
+
+Les liens des versions conservées non actives et non verrouillées sont supprimés : réactiver l'une d'elles ne rétablit pas la dépendance.
 
 ## Couverture des features
 

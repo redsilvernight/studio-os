@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.library import (
     LibraryResourceLinkModel,
     LibraryResourceModel,
     LibraryResourceVersionModel,
 )
-from studio_api.db.models.studio import INTERNAL_STUDIO_ID
+from studio_api.db.models.runtime import RuntimeBindingModel
+from studio_api.db.models.studio import (
+    INTERNAL_STUDIO_ID,
+    StudioMembershipModel,
+    StudioModel,
+)
+from studio_api.db.models.user import UserModel
 
+from scripts import library_reset
 from scripts.library_reset import apply_plan, build_plan, parse_entries
 
 
@@ -79,6 +88,56 @@ async def test_reset_blocks_on_active_dependency_and_mismatch(db_session: AsyncS
     assert len(blocked.blockers) == 1
     foreign = await build_plan(db_session, uuid.uuid4(), parse_entries(_row(doomed)))
     assert foreign.blockers and not foreign.resources
+
+
+async def _binding(session: AsyncSession, key: str, studio_id: uuid.UUID) -> uuid.UUID:
+    user = UserModel(email=f"{uuid.uuid4().hex}@example.test", display_name="reset", role="member")
+    session.add(user)
+    await session.flush()
+    # conftest joins every new user to the internal studio: keep only the asked one.
+    await session.execute(
+        delete(StudioMembershipModel).where(StudioMembershipModel.user_id == user.id)
+    )
+    session.add(StudioMembershipModel(studio_id=studio_id, user_id=user.id, role="member"))
+    binding = RuntimeBindingModel(
+        level="user",
+        owner_user_id=user.id,
+        target_kind="skill",
+        target_stable_key=key,
+        target={},
+    )
+    session.add(binding)
+    await session.flush()
+    return binding.id
+
+
+async def test_run_keeps_bindings_of_other_studios(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = StudioModel(name="reset-other", slug=f"reset-{uuid.uuid4().hex[:8]}")
+    db_session.add(other)
+    await db_session.flush()
+    key = f"reset-bound-{uuid.uuid4().hex[:8]}"
+    doomed, _ = await _resource(db_session, key)
+    mine = await _binding(db_session, key, INTERNAL_STUDIO_ID)
+    theirs = await _binding(db_session, key, other.id)
+    entries = parse_entries(_row(doomed))
+    monkeypatch.setattr(
+        library_reset, "get_session_factory", lambda: lambda: nullcontext(db_session)
+    )
+
+    async def bindings() -> set[uuid.UUID]:
+        return set(await db_session.scalars(select(RuntimeBindingModel.id)))
+
+    # resource + version + my binding
+    assert await library_reset._run(entries, INTERNAL_STUDIO_ID, None) == 0
+    assert await library_reset._run(entries, INTERNAL_STUDIO_ID, 99) == 4
+    assert {mine, theirs} <= await bindings()
+    assert await library_reset._run(entries, INTERNAL_STUDIO_ID, 3) == 0
+    left = await bindings()
+    assert mine not in left and theirs in left
+    assert await library_reset._run(entries, uuid.uuid4(), 0) == 3
 
 
 def test_validated_audit_list_is_parsed() -> None:

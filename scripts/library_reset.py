@@ -26,7 +26,9 @@ from studio_api.db.models.library import (
     LibraryResourceModel,
     LibraryResourceVersionModel,
 )
+from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.runtime import RuntimeBindingModel
+from studio_api.db.models.studio import StudioMembershipModel, StudioModel
 from studio_api.db.session import get_session_factory
 
 _ROW_RE = re.compile(
@@ -76,6 +78,9 @@ def parse_entries(text: str) -> list[Entry]:
 
 async def build_plan(session: AsyncSession, studio_id: uuid.UUID, entries: list[Entry]) -> Plan:
     plan = Plan()
+    if await session.get(StudioModel, studio_id) is None:
+        plan.blockers.append(f"studio inconnu : {studio_id}")
+        return plan
     resources = {r.id: r for r in (await session.execute(select(LibraryResourceModel))).scalars()}
     for entry in entries:
         found = resources.get(entry.resource_id)
@@ -111,36 +116,68 @@ async def build_plan(session: AsyncSession, studio_id: uuid.UUID, entries: list[
                 f" (dérivée de {name(v.derived_from_resource_id)})"
             )
 
+    locks = (await session.execute(select(LibraryProjectLockModel))).scalars().all()
+    pinned = {(lock.resource_id, lock.locked_version) for lock in locks}
     for link in (await session.execute(select(LibraryResourceLinkModel))).scalars():
         source = by_id[link.from_version_id]
         if source.resource_id not in doomed and link.to_resource_id not in doomed:
             continue
         edge = f"{name(source.resource_id)} v{source.version} -> {name(link.to_resource_id)}"
         active = resources[source.resource_id].active_version == source.version
-        if source.resource_id not in doomed and active:
-            plan.blockers.append(f"une version active conservée dépend d'une supprimée : {edge}")
+        used = active or (source.resource_id, source.version) in pinned
+        if source.resource_id not in doomed and used:
+            plan.blockers.append(
+                f"une version conservée, active ou verrouillée, dépend d'une supprimée : {edge}"
+            )
         plan.links.append(link.id)
         plan.lines.append(f"lien {edge}")
 
-    for lock in (await session.execute(select(LibraryProjectLockModel))).scalars():
+    for lock in locks:
         if lock.resource_id in doomed:
             plan.locks.append(lock.id)
             plan.lines.append(f"verrou {name(lock.resource_id)} projet {lock.project_id}")
 
     # A binding is keyed by (kind, stable_key): it goes only when no resource keeps that key.
-    kept = {(r.kind, r.stable_key) for r in resources.values() if r.id not in doomed}
+    kept = {
+        (r.kind, r.stable_key)
+        for r in resources.values()
+        if r.id not in doomed and r.studio_id in (studio_id, None)
+    }
     gone = {(resources[i].kind, resources[i].stable_key) for i in doomed} - kept
     if gone:
-        query = select(RuntimeBindingModel).where(
-            tuple_(RuntimeBindingModel.target_kind, RuntimeBindingModel.target_stable_key).in_(gone)
-        )
-        for binding in (await session.execute(query)).scalars():
-            plan.bindings.append(binding.id)
-            plan.lines.append(
-                f"liaison d'exécution {binding.level} "
-                f"{binding.target_kind}/{binding.target_stable_key} {binding.id}"
-            )
+        await _plan_bindings(session, studio_id, gone, plan)
     return plan
+
+
+async def _plan_bindings(
+    session: AsyncSession, studio_id: uuid.UUID, gone: set[tuple[str, str]], plan: Plan
+) -> None:
+    """`runtime_bindings` has no `studio_id`: a project binding follows its project,
+    the others follow their owner's membership (services/runtime_bindings.py)."""
+    query = select(RuntimeBindingModel).where(
+        tuple_(RuntimeBindingModel.target_kind, RuntimeBindingModel.target_stable_key).in_(gone)
+    )
+    for binding in (await session.execute(query)).scalars():
+        label = f"{binding.level} {binding.target_kind}/{binding.target_stable_key} {binding.id}"
+        if binding.project_id is not None:
+            project = await session.get(ProjectModel, binding.project_id)
+            if project is None or project.studio_id != studio_id:
+                continue
+        else:
+            studios = set(
+                await session.scalars(
+                    select(StudioMembershipModel.studio_id).where(
+                        StudioMembershipModel.user_id == binding.owner_user_id
+                    )
+                )
+            )
+            if studio_id not in studios:
+                continue
+            if len(studios) > 1:
+                plan.blockers.append(f"liaison partagée avec un autre studio : {label}")
+                continue
+        plan.bindings.append(binding.id)
+        plan.lines.append(f"liaison d'exécution {label}")
 
 
 async def apply_plan(session: AsyncSession, plan: Plan) -> None:
@@ -173,6 +210,9 @@ async def _run(entries: list[Entry], studio_id: uuid.UUID, expected: int | None)
         print(f"total : {plan.total} ligne(s), {len(plan.blockers)} blocage(s)")
         if plan.blockers:
             return 3
+        if not plan.total:
+            print("rien à supprimer")
+            return 0
         if expected is None:
             print("simulation : rien n'a été modifié")
             return 0
