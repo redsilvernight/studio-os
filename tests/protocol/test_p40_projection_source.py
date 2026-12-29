@@ -209,6 +209,37 @@ def test_fetch_projection_bundle_adds_unbound_project_skills() -> None:
     assert "project-only" not in asyncio.run(fetch_projection_bundle(client, None)).skills
 
 
+class _RuleClient(_FakeClient):
+    async def list_library_resources(self, **kwargs: object) -> list[SimpleNamespace]:
+        if kwargs["kind"] != "rule":
+            return await super().list_library_resources(**kwargs)
+        ids = {"platform": 10, "studio": 11, "project": 12}
+        scope = str(kwargs.get("scope"))
+        return [
+            SimpleNamespace(
+                id=uuid.UUID(int=ids[scope]),
+                stable_key="unbound",
+                status=LibraryStatus.ACTIVE,
+                active_version=1,
+            )
+        ]
+
+    async def list_library_versions(self, resource_id: uuid.UUID) -> list[SimpleNamespace]:
+        if resource_id.int < 10:
+            return await super().list_library_versions(resource_id)
+        return [SimpleNamespace(version=1, content={"text": f"rule {resource_id.int}"})]
+
+
+def test_fetch_projection_bundle_prefers_the_closest_unbound_rule() -> None:
+    client = _RuleClient(sample_definitions())
+
+    assert asyncio.run(fetch_projection_bundle(client, uuid.uuid4())).rules["unbound"] == (
+        [],
+        "rule 12",
+    )
+    assert asyncio.run(fetch_projection_bundle(client, None)).rules["unbound"] == ([], "rule 11")
+
+
 class _SkillClient(_FakeClient):
     def __init__(
         self, definitions: list[ResolvedAgentDefinition], key: str, status: LibraryStatus
