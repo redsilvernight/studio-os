@@ -1,6 +1,6 @@
 # Audit de la Library partagée (roadmap 5a49ff3e, étape s0a)
 
-Relevé du 2026-12-27, production en lecture seule. **Rien n'a été modifié ni supprimé.** Liste « À supprimer » (35) **validée et figée par le propriétaire le 2026-12-27** ; exécution à l'étape s0c, après sauvegarde.
+Relevé du 2026-12-27, production en lecture seule. Le relevé n'a rien modifié. La suppression a été faite le 2026-12-29 (section « À supprimer »). Les sections d'inventaire décrivent l'état du 2026-12-27.
 
 ## Résultat
 
@@ -190,29 +190,32 @@ Relevé du 2026-12-27, production en lecture seule. **Rien n'a été modifié ni
 | release | studio | 2 | aucune résolution tracée | réécrire | catalogue, aligné sur les skills |
 | task | studio | 2 | aucune résolution tracée | réécrire | catalogue, aligné sur les skills |
 
-## À supprimer — liste validée le 2026-12-27 (35)
+## À supprimer — liste finale, exécutée le 2026-12-29 (55)
 
-« fusionner » : suppression seulement après reprise du contenu (étape s0c).
+Liste triée par le propriétaire. Elle remplace la liste de 35 validée le 2026-12-27.
 
 | Verdict | Type | Portée | Clé | Identifiant |
 |---|---|---|---|---|
-| fusionner | agent_definition | user | reader | `d9df9c32-ddee-43d7-9b18-6f49065d8cee` |
-| fusionner | agent_definition | user | verifier | `6f563242-e5f0-4220-b55f-1a4c2543bf77` |
-| fusionner | agent_definition | user | worker | `410d4b39-ffed-437e-b347-b76a442f374b` |
-| fusionner | hook | user | git-guard | `5bd7a38b-c27c-4b44-a38e-62dc9390f3f3` |
-| fusionner | hook | user | session-start | `4b940b0c-c9d6-45ff-8e19-a48c2fd4e14f` |
-| fusionner | hook | user | stop-check | `622ffeca-f6b2-4330-a183-08006cddee7b` |
-| fusionner | rule | studio | studio-workflow | `6df54d97-e131-45f7-80c5-06b1399635c4` |
-| fusionner | skill | project | graphify | `f1e58af6-f50f-4883-b0bb-b1e44f58b257` |
-| fusionner | skill | user | delegate | `b6271ab9-98de-407c-8006-355b0eb6d583` |
+| supprimer | agent_definition | project | dashboard-a11y | `46f642f2-f530-4dcb-9e61-f0408577ba90` |
+| supprimer | agent_definition | project | studio-tester | `c79ed806-05e4-40d8-90b0-ed4a7fc0168e` |
 | supprimer | agent_definition | project | sync-debugger | `321c27ba-862e-4925-8e63-42fb775c95b1` |
+| supprimer | agent_definition | studio | chef-marketing | `eea538d7-7f01-4853-854e-35a9a67f0dfd` |
 | supprimer | agent_definition | studio | devops | `d12449f7-24b1-4d44-82ba-4d34caf4f889` |
 | supprimer | agent_definition | studio | godot-tester | `1851c54a-6b40-42ad-9704-b3eab5bc0a65` |
+| supprimer | agent_definition | studio | monteur-video | `66cb1d65-9f8e-40fd-a7a7-b40874a46a8b` |
 | supprimer | agent_definition | user | haiku-reader-fallback | `39e9406d-9d69-449b-ad9b-5a0ea9cef81f` |
 | supprimer | agent_definition | user | haiku-worker-fallback | `c4c6a72d-5e22-4cd6-bcbf-dc2f80d6b909` |
+| supprimer | agent_definition | user | reader | `d9df9c32-ddee-43d7-9b18-6f49065d8cee` |
+| supprimer | agent_definition | user | verifier | `6f563242-e5f0-4220-b55f-1a4c2543bf77` |
+| supprimer | agent_definition | user | worker | `410d4b39-ffed-437e-b347-b76a442f374b` |
+| supprimer | hook | studio | stop-check | `b1996845-7a9d-4ee1-8d69-ba0f4a4ea4bd` |
+| supprimer | hook | user | git-guard | `5bd7a38b-c27c-4b44-a38e-62dc9390f3f3` |
 | supprimer | hook | user | rtk-gate | `47d6ded5-5077-4097-96c5-b4db3bb0e321` |
+| supprimer | hook | user | session-start | `4b940b0c-c9d6-45ff-8e19-a48c2fd4e14f` |
+| supprimer | hook | user | stop-check | `622ffeca-f6b2-4330-a183-08006cddee7b` |
 | supprimer | model_profile | project | architecture-deep | `aba4924b-d620-4162-ba78-10c9de342b5e` |
 | supprimer | model_profile | project | coding-standard | `50fcf0b2-c135-4026-8116-0a4dd8c7476b` |
+| supprimer | model_profile | project | studio-tester-profile | `e88633cd-cb6c-4fd7-b598-fa0bf182cf21` |
 | supprimer | model_profile | project | sync-debugger-profile | `0cdbcbe4-c0ff-41cd-98d6-261985dd2650` |
 | supprimer | model_profile | user | light-reader | `c288f46f-3274-47c1-ac11-4f4e63c0289b` |
 | supprimer | model_profile | user | local-hub | `d52c34fe-75b0-488b-9699-2dfb42895acc` |
@@ -222,15 +225,40 @@ Relevé du 2026-12-27, production en lecture seule. **Rien n'a été modifié ni
 | supprimer | model_profile | user | opencode-docs | `89459758-9b3c-49a6-9f80-7b348702c9fd` |
 | supprimer | model_profile | user | opencode-refactor | `3953eacf-2bbf-4c9c-9a9e-154d1c792986` |
 | supprimer | model_profile | user | opencode-tests | `9dd6bb56-f8e0-47c1-b9eb-96a1537c63a2` |
+| supprimer | rule | project | offline-sync | `4a2ed425-07f1-45b7-afe5-6ece87891dba` |
+| supprimer | rule | project | storage-transfers | `d68b1a67-028d-49ff-9c19-be662d1746f1` |
+| supprimer | rule | studio | memory | `de67da2d-07a4-4d26-a091-5831a0be2c56` |
+| supprimer | rule | studio | routing | `59f6acd2-b2ab-419f-9f3a-ddad799fbcbc` |
+| supprimer | rule | studio | studio-workflow | `6df54d97-e131-45f7-80c5-06b1399635c4` |
+| supprimer | rule | user | routing | `ca5f62c1-ec46-47a5-9f85-d6f718c7dd15` |
+| supprimer | rule | user | workstation | `befe709b-98bd-4e9a-94bc-cd4b7e2eca1b` |
 | supprimer | skill | project | studio-context | `8ee7a565-b47d-4862-b853-0bf47af94929` |
 | supprimer | skill | project | studio-decision | `7f9a9b16-9979-4130-89c4-5e9aeb6b7e9c` |
 | supprimer | skill | project | studio-handoff | `a3ffd1a9-df35-411b-865d-fe3191dbc000` |
 | supprimer | skill | project | studio-task | `b841a35d-f7c6-487a-8052-a1604c8001ea` |
 | supprimer | skill | studio | itch-io-publish | `ecb40d86-7573-4fe4-9029-759baa395328` |
+| supprimer | skill | studio | new-project | `a79864cb-98f6-45a9-bf25-6bea70cbce30` |
 | supprimer | skill | studio | pixel-art-direction | `ececd58b-8bd5-426f-84da-41a05e24b84b` |
+| supprimer | skill | studio | review-pr | `3c17c243-0753-425d-bd45-0448731e6b41` |
+| supprimer | skill | studio | roadmap-builder | `b4224766-f5e4-4a9c-a056-169a402177c7` |
+| supprimer | skill | studio | tiktok-pipeline | `9c52e976-179e-4418-887b-7c89f54964a3` |
 | supprimer | skill | studio | triage | `5715cb6a-11d4-4349-980f-584723b17085` |
+| supprimer | skill | studio | workstation-setup | `5b1ae469-4a7a-4af5-ba60-acd55e9072ba` |
 | supprimer | skill | user | dispatch-team | `b1a4e50e-0a96-4f2e-aefe-5458c6421e42` |
+| supprimer | skill | user | graphify | `329a60fd-5834-4c9a-a955-fc4a1b580ece` |
+| supprimer | skill | user | graphify-workstation | `e79097a0-b368-4fc4-a182-661f4c8147b5` |
+| supprimer | skill | user | retour-sandbox | `c21a9a77-5c7d-4333-a6a5-07bcc4072079` |
+| supprimer | skill | user | workstation-setup | `36927bf4-e62e-4a82-ab63-a21784ac0532` |
 | supprimer | workflow | project | feature-validation | `5b06d2b8-6085-4a29-a6b6-eb988ee3447a` |
+| supprimer | skill | user | delegate | `b6271ab9-98de-407c-8006-355b0eb6d583` |
+
+### Exécution du 2026-12-29
+
+- Sauvegarde `20261229T152128Z` restaurée à blanc (156 ressources, 313 versions, 161 liens, 0 verrou, 4 liaisons, schéma 0069), puis répétition sur la copie : 0 référence orpheline.
+- Sauvegarde `20261229T164337Z` prise juste avant la purge.
+- `--apply 235` : 235 lignes, 0 blocage, 55 ressources ; liaisons `studio-tester` et `sync-debugger` retirées.
+- Après purge : 101 ressources, 195 versions, 101 liens, 0 verrou, services sains.
+- Depuis : `workstation`, `delegate`, `workstation-setup`, `git-guard`, `session-start` et `stop-check` republiés en portée user.
 
 ## Vigilances pour la suppression en base (s0c)
 
