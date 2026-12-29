@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from pathlib import Path
 
 import pytest
@@ -8,16 +9,14 @@ from sqlalchemy import text
 from studio_client.context.library import LibraryContextItem, LibraryContextProvider
 from studio_client.skill_sync import apply_skill_sync, plan_skill_sync, plan_skill_uninstall
 
-from .conftest import Actor, World
+from .conftest import PROBE_SKILL, Actor, World
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-MULTI = {"studio-task": "studio", "graphify": "project", "workstation-setup": "user"}
 
-
-async def _skills(actor: Actor, world: World, scope: str) -> dict[str, LibraryContextItem]:
+async def _skills(actor: Actor, project_id: uuid.UUID, scope: str) -> dict[str, LibraryContextItem]:
     fetched = await LibraryContextProvider(actor.client).fetch(
-        world.project_id, limit=100, kinds=("skill",)
+        project_id, limit=100, kinds=("skill",)
     )
     return {i.stable_key: i for i in fetched.items if i.scope == scope}
 
@@ -53,24 +52,24 @@ async def _db_state(world: World) -> tuple[object, ...]:
 
 
 async def test_core_project_personal_install_uninstall_reinstall(
-    world: World, rebuilt: object, tmp_path: Path
+    world: World, probe_project: uuid.UUID, tmp_path: Path
 ) -> None:
     home = tmp_path / "home"
-    core = await _skills(world.owner, world, "studio")
-    project = await _skills(world.owner, world, "project")
-    personal = await _skills(world.owner, world, "user")
+    core = await _skills(world.owner, probe_project, "studio")
+    project = await _skills(world.owner, probe_project, "project")
+    personal = await _skills(world.owner, probe_project, "user")
     assert {"studio-task"} <= core.keys()
-    assert "graphify" in project and "workstation-setup" in personal
+    assert PROBE_SKILL in project and "workstation-setup" in personal
     personal_only = set(personal) - set(core)
     core_only = set(core) - set(personal)
     state_before = await _db_state(world)
-    locks_before = await world.owner.client.list_library_locks(project_id=world.project_id)
+    locks_before = await world.owner.client.list_library_locks(project_id=probe_project)
 
     everything = {**core, **project, **personal}
     _sync(home, everything)
     for key, items in (
         ("studio-task", core),
-        ("graphify", project),
+        (PROBE_SKILL, project),
         ("workstation-setup", personal),
     ):
         for rel, body in items[key].files:
@@ -80,7 +79,7 @@ async def test_core_project_personal_install_uninstall_reinstall(
     unmanaged_skill = home / ".claude/skills/my-own/SKILL.md"
     unmanaged_skill.parent.mkdir(parents=True)
     unmanaged_skill.write_text("local", encoding="utf-8")
-    unmanaged_aux = home / ".claude/skills/graphify/local-notes.txt"
+    unmanaged_aux = home / f".claude/skills/{PROBE_SKILL}/local-notes.txt"
     unmanaged_aux.write_text("notes", encoding="utf-8")
 
     core_digest = _digest(home, core_only)
@@ -97,19 +96,19 @@ async def test_core_project_personal_install_uninstall_reinstall(
         assert (home / ".claude/skills/workstation-setup" / rel).read_text("utf-8") == body
 
     project_digest = {
-        k: v for k, v in _digest(home, {"graphify"}).items() if not k.endswith("local-notes.txt")
+        k: v for k, v in _digest(home, {PROBE_SKILL}).items() if not k.endswith("local-notes.txt")
     }
-    apply_skill_sync(plan_skill_uninstall(home, ["graphify"]))
-    assert not (home / ".claude/skills/graphify/SKILL.md").exists()
-    assert not (home / ".claude/skills/graphify/references").exists()
+    apply_skill_sync(plan_skill_uninstall(home, [PROBE_SKILL]))
+    assert not (home / f".claude/skills/{PROBE_SKILL}/SKILL.md").exists()
+    assert not (home / f".claude/skills/{PROBE_SKILL}/references").exists()
     assert unmanaged_aux.read_text("utf-8") == "notes"
     assert _digest(home, core_only) == core_digest
     assert project_digest and unmanaged_skill.read_text("utf-8") == "local"
 
     _sync(home, everything)
     unmanaged_aux.unlink()
-    assert _digest(home, {"graphify"}) == project_digest
+    assert _digest(home, {PROBE_SKILL}) == project_digest
 
     assert await _db_state(world) == state_before
-    locks = await world.owner.client.list_library_locks(project_id=world.project_id)
+    locks = await world.owner.client.list_library_locks(project_id=probe_project)
     assert [lock.id for lock in locks] == [lock.id for lock in locks_before]

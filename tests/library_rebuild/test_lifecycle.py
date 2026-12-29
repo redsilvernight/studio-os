@@ -140,7 +140,7 @@ async def test_tampered_package_refused(tmp_path: Path) -> None:
         ignore=shutil.ignore_patterns("personal", "project"),
     )
     shutil.copytree(li.ROOT / ".studio", root / ".studio")
-    assert len(li.load_plan("core", root).items) == 33
+    assert len(li.load_plan("core", root).items) == 35
     manifest = json.loads(
         (root / "library" / "packages" / "core" / "manifest.json").read_text("utf-8")
     )
