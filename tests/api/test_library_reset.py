@@ -168,5 +168,5 @@ async def test_run_keeps_bindings_of_other_studios(
 def test_validated_audit_list_is_parsed() -> None:
     audit = Path(__file__).resolve().parents[2] / "docs/audit-library.md"
     entries = parse_entries(audit.read_text(encoding="utf-8"))
-    assert len(entries) == 35
-    assert len({e.resource_id for e in entries}) == 35
+    assert len(entries) == 55
+    assert len({e.resource_id for e in entries}) == 55

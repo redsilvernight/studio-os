@@ -314,21 +314,20 @@ Features : catalogue produit de `studio_discover_capabilities` (19). Couverture 
 | Consommation | studio-analyse (renvoi dashboard et API) | couverte | aucun outil MCP (usage humain) |
 | Analyses de projet | studio-analyse | couverte | — |
 
-## Catalogue public cible — validé le 2026-12-27 (34)
+## Catalogue public cible — validé le 2026-12-29 (35)
 
 | Type | Définitions | Nombre |
 |---|---|---|
 | Rules | core, studio-protocol (reprend studio-workflow), git-flow, code-minimal, memory, routing | 6 |
 | Skills existants | studio-task, studio-context, studio-decision, studio-handoff, next, phase, release, roadmap-builder, new-project, review-pr, delegate, workstation-setup | 12 |
-| Skills nouveaux | studio-vault, studio-transfer, studio-library | 3 |
+| Skills nouveaux | studio-vault, studio-transfer, studio-library, studio-execution, studio-analyse | 5 |
 | Agents | reader, worker, verifier, reviewer | 4 |
 | Hooks | session-start, stop-check, git-guard | 3 |
-| Profil de modèle | single-agent | 1 |
 | Workflows | task, phase, release, hotfix, new-project | 5 |
 
 Hors catalogue : définitions du projet studio-os et définitions personnelles. `git-flow` et `routing` imposent une méthode de travail : à publier comme choix par défaut remplaçable, pas comme obligation. Hooks : désactivés par défaut, avec une interface de gestion à créer.
 
-Ajout proposé le 2026-12-29 pour la couverture des features : skills `studio-execution` (runtimes, lancements) et `studio-analyse` (analyses, consommation), packs métier dans `studio-library` (36 définitions au lieu de 34).
+Validation du 2026-12-29 : ajout des skills `studio-execution` (runtimes, lancements) et `studio-analyse` (analyses, consommation) et des packs métier dans `studio-library` ; le profil de modèle `single-agent`, prévu le 2026-12-27, n'est pas publié.
 
 ## Risques des hooks distribués au public
 
