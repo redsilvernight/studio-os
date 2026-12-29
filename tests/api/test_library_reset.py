@@ -90,6 +90,31 @@ async def test_reset_blocks_on_active_dependency_and_mismatch(db_session: AsyncS
     assert foreign.blockers and not foreign.resources
 
 
+def _link(source: LibraryResourceVersionModel, to: uuid.UUID) -> LibraryResourceLinkModel:
+    return LibraryResourceLinkModel(
+        from_version_id=source.id, to_resource_id=to, to_version=1, relation="requires"
+    )
+
+
+async def test_reset_blocks_on_pinned_transitive_dependency(db_session: AsyncSession) -> None:
+    doomed, _ = await _resource(db_session, f"reset-far-{uuid.uuid4().hex[:8]}")
+    mid, mid_v1 = await _resource(db_session, f"reset-mid-{uuid.uuid4().hex[:8]}")
+    _, top_version = await _resource(db_session, f"reset-top-{uuid.uuid4().hex[:8]}")
+    db_session.add(LibraryResourceVersionModel(resource_id=mid.id, version=2, title="v2"))
+    mid.active_version = 2
+    db_session.add(_link(mid_v1, doomed.id))
+    await db_session.flush()
+    entries = parse_entries(_row(doomed))
+
+    unused = await build_plan(db_session, INTERNAL_STUDIO_ID, entries)
+    assert not unused.blockers
+
+    db_session.add(_link(top_version, mid.id))
+    await db_session.flush()
+    pinned = await build_plan(db_session, INTERNAL_STUDIO_ID, entries)
+    assert len(pinned.blockers) == 1
+
+
 async def _binding(session: AsyncSession, key: str, studio_id: uuid.UUID) -> uuid.UUID:
     user = UserModel(email=f"{uuid.uuid4().hex}@example.test", display_name="reset", role="member")
     session.add(user)

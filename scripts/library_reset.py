@@ -117,17 +117,33 @@ async def build_plan(session: AsyncSession, studio_id: uuid.UUID, entries: list[
             )
 
     locks = (await session.execute(select(LibraryProjectLockModel))).scalars().all()
-    pinned = {(lock.resource_id, lock.locked_version) for lock in locks}
-    for link in (await session.execute(select(LibraryResourceLinkModel))).scalars():
+    links = (await session.execute(select(LibraryResourceLinkModel))).scalars().all()
+    # Resolution follows the pinned (resource, version) of each link: a kept version is
+    # used if it is active, locked, or reached from a used one.
+    used = {(r.id, r.active_version) for r in resources.values() if r.id not in doomed}
+    used |= {(lock.resource_id, lock.locked_version) for lock in locks}
+    used = {pin for pin in used if pin[0] not in doomed}
+    outgoing: dict[tuple[uuid.UUID, int], list[tuple[uuid.UUID, int]]] = {}
+    for link in links:
+        source = by_id[link.from_version_id]
+        outgoing.setdefault((source.resource_id, source.version), []).append(
+            (link.to_resource_id, link.to_version)
+        )
+    pending = list(used)
+    while pending:
+        for pin in outgoing.get(pending.pop(), []):
+            if pin[0] not in doomed and pin not in used:
+                used.add(pin)
+                pending.append(pin)
+
+    for link in links:
         source = by_id[link.from_version_id]
         if source.resource_id not in doomed and link.to_resource_id not in doomed:
             continue
         edge = f"{name(source.resource_id)} v{source.version} -> {name(link.to_resource_id)}"
-        active = resources[source.resource_id].active_version == source.version
-        used = active or (source.resource_id, source.version) in pinned
-        if source.resource_id not in doomed and used:
+        if (source.resource_id, source.version) in used:
             plan.blockers.append(
-                f"une version conservée, active ou verrouillée, dépend d'une supprimée : {edge}"
+                f"une version conservée et utilisée dépend d'une supprimée : {edge}"
             )
         plan.links.append(link.id)
         plan.lines.append(f"lien {edge}")

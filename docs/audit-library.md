@@ -256,9 +256,9 @@ Prérequis : image `api` reconstruite avec ce script (déploiement, ou `docker c
 5. Même commande avec `--apply <total>` (le total affiché par la simulation).
 6. Re-projeter les postes (`studio-client bootstrap sync`), puis `studio-client adapters check`.
 
-Un `BLOQUANT` arrête tout : version conservée, active ou verrouillée, qui dépend d'une ressource listée (publier une version sans cette dépendance, déplacer le verrou), ou liaison d'exécution dont l'auteur est membre d'un autre studio.
+Un `BLOQUANT` arrête tout : version conservée et utilisée (active, verrouillée, ou épinglée par une version utilisée) qui dépend d'une ressource listée (publier une version sans cette dépendance, déplacer le verrou), ou liaison d'exécution dont l'auteur est membre d'un autre studio.
 
-Les liens des versions conservées non actives et non verrouillées sont supprimés : réactiver l'une d'elles ne rétablit pas la dépendance.
+Les liens des versions conservées non utilisées sont supprimés : réactiver l'une d'elles ne rétablit pas la dépendance.
 
 ## Couverture des features
 
