@@ -164,7 +164,7 @@ class LocalUsageScanner:
     def _discover(self, since: datetime) -> list[_Collected]:
         collected: list[_Collected] = []
         for reader in self._readers:
-            for session in reader.sessions(since):
+            for session in _one_per_session(reader.sessions(since)):
                 state = self._row_state(reader, session)
                 collected.append(
                     _Collected(
@@ -179,7 +179,7 @@ class LocalUsageScanner:
         item.reader_state = item.reader.read(item.session, item.reader_state, item)
 
     def _apply(self, item: _Collected, roots: Sequence[WorkspaceRoot]) -> tuple[int, int, int]:
-        key = _state_key(item.reader.harness, item.session.location)
+        key = _state_key(item.reader.harness, item.session)
         state = self._row_state(item.reader, item.session)
         claim_state = as_state(state.get("claim"))
         current: TaskClaim | None = None
@@ -315,12 +315,44 @@ class LocalUsageScanner:
         return entries, corrections
 
     def _row_state(self, reader: LocalUsageReader, session: LocalSession) -> dict[str, Any]:
-        value = self._store.get_sync_state(_state_key(reader.harness, session.location))
+        value = self._store.get_sync_state(_state_key(reader.harness, session))
+        if value is None and session.movable:
+            value = self._state_from_other_location(reader, session)
         return as_state(value)
 
+    def _state_from_other_location(
+        self, reader: LocalUsageReader, session: LocalSession
+    ) -> dict[str, object] | None:
+        marker = f"session.{reader.collector_id}.{_native_slug(session.native_id)}."
+        known = [
+            state
+            for state in self._store.sync_states(f"{_STATE_PREFIX}.{reader.harness}.")
+            if any(bucket.startswith(marker) for bucket in as_state(state.get("buckets")))
+        ]
+        return max(known, key=_read_offset, default=None)
 
-def _state_key(harness: str, location: str) -> str:
-    digest = hashlib.sha256(location.encode("utf-8")).hexdigest()[:20]
+
+def _one_per_session(sessions: list[LocalSession]) -> list[LocalSession]:
+    latest: dict[str, LocalSession] = {}
+    for session in sorted(sessions, key=lambda found: found.mtime):
+        latest[session.native_id if session.movable else session.location] = session
+    return list(latest.values())
+
+
+def _read_offset(state: dict[str, object]) -> int:
+    offset = as_state(state.get("reader")).get("offset")
+    return offset if isinstance(offset, int) else 0
+
+
+def _native_slug(native_id: str) -> str:
+    return "".join(
+        character if character.isalnum() or character in "._-" else "-" for character in native_id
+    )[:48]
+
+
+def _state_key(harness: str, session: LocalSession) -> str:
+    identity = session.native_id if session.movable else session.location
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
     return f"{_STATE_PREFIX}.{harness}.{digest}"
 
 
@@ -333,10 +365,7 @@ def _bucket_id(
     scope = hashlib.sha256(
         f"{project_id}|{task_id or '-'}|{event.model or '-'}".encode()
     ).hexdigest()[:12]
-    native = "".join(
-        character if character.isalnum() or character in "._-" else "-"
-        for character in item.session.native_id
-    )[:48]
+    native = _native_slug(item.session.native_id)
     day = event.ts.strftime("%Y%m%d")
     return f"session.{item.reader.collector_id}.{native}.{scope}.{day}"
 
