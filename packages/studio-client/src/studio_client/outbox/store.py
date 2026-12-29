@@ -354,10 +354,15 @@ class OutboxStore:
         if row is None:
             return
         payload = json.dumps({key: row[key] for key in row.keys()})
+        failed_at = _utcnow_iso()
+        already_dead = self._conn.execute(
+            "SELECT 1 FROM dead_letter WHERE id = ?", (row_id,)
+        ).fetchone()
+        dead_id = f"{row_id}:{failed_at}" if already_dead else row_id
         self._conn.execute(
             "INSERT INTO dead_letter (id, source_table, payload_json, error, failed_at) "
             "VALUES (?, ?, ?, ?, ?)",
-            (row_id, table.value, payload, error, _utcnow_iso()),
+            (dead_id, table.value, payload, error, failed_at),
         )
         self._conn.execute(f"DELETE FROM {table.value} WHERE {pk} = ?", (row_id,))
 
@@ -366,6 +371,13 @@ class OutboxStore:
             "SELECT value_json FROM sync_state WHERE key = ?", (key,)
         ).fetchone()
         return json.loads(row["value_json"]) if row else None
+
+    def sync_states(self, prefix: str) -> list[dict[str, object]]:
+        rows = self._conn.execute(
+            "SELECT value_json FROM sync_state WHERE substr(key, 1, ?) = ?",
+            (len(prefix), prefix),
+        ).fetchall()
+        return [json.loads(row["value_json"]) for row in rows]
 
     def set_sync_state(self, key: str, value: dict[str, object]) -> None:
         self._conn.execute(
