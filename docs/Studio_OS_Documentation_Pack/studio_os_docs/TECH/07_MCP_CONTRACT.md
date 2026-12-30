@@ -90,6 +90,11 @@ par defaut (`task` : `id`, `readable_id`, `title`, `status`, `version`,
 `session` : `id`, `task_id`, `agent_id`, `status`, `expires_at`) ;
 `verbose=true` renvoie les objets complets, toujours dans `max_chars`, et
 ajoute `verbose=true` a l'empreinte d'idempotence.
+Decisions fondatrices (additif) : leurs resumes gardent un quart de `max_chars`
+jusqu'a ce qu'il ne reste rien d'autre a retirer ; au-dela de ce quart, ils
+partent avant les autres sections, entiers et du dernier au premier (`truncated:
+true`, `trimmed_for_budget.foundational`). Les entrees restent toujours ; la
+reponse minimale liste leurs `readable_id` dans `foundational` (texte).
 
 ### studio_handoff (L3, additif, DEC-0163)
 Cloture en un appel : met a jour le statut de la tache (`expected_version`,
@@ -184,6 +189,8 @@ a l'ancien (`decision_id` seul) : le changement de statut ne change pas, seule
 la trace du lien manque. La decision et ses transitions sont refletees dans une
 note vault `note_type=decision` de meme `readable_id`, lisible par
 `studio_vault_search`/`studio_vault_read`.
+Une fondatrice validee est refusee ici (`foundational_requires_user_session`) :
+MCP n'a que des jetons machine (`TECH/04_AUTH_SYNC_CONTRACT.md`).
 
 ## AI Library via MCP — inventaire (P8, DEC-0072)
 studio_resolve_agent
@@ -718,6 +725,18 @@ absolu de `files` est essayé par ses suites de segments finales (préférer un
 chemin relatif au dépôt : un glob ancré à la racine peut sinon correspondre à
 un dossier imbriqué ou parent).
 
+Décisions fondatrices (additif) — `foundational`, première clé de la réponse,
+absente s'il n'y en a pas : toutes les décisions `accepted` validées comme
+fondatrices de la portée studio puis du projet, quels que soient `objective`,
+`task_id`, `limit` et `known_ids`. Élément : `id`, `readable_id`, `scope`
+(`studio|project`), `title` (≤ 200), `summary`, `trust: instruction`. Elles ne
+sont pas répétées dans `decisions`. Elles passent avant toute autre section, mais
+2000 caractères de `max_chars` restent réservés aux autres (sous 4000, la moitié,
+au moins 1000). Un résumé qui n'y tient pas est omis entier, jamais coupé :
+l'élément reste, avec `truncated: true`, et `omitted_for_budget.foundational` le
+compte ; lire alors la décision. À 12000 (défaut), deux portées pleines (20 × 500)
+tiennent sans omission.
+
 Statut de confiance (additif) — `trust` : `instruction` ou `data`, sur
 `project`, `task`, `related_tasks`, `decisions`, `rules`, `skills`, `notes`,
 `ai_work` et `active_work.claims`. Un agent n'obéit qu'à un élément
@@ -728,6 +747,7 @@ l'élément, jamais de son texte :
 | Élément | `instruction` | `data` |
 |---|---|---|
 | Décision | `accepted` | `proposed` et tout autre statut |
+| Décision fondatrice | toujours (`accepted` et validée) | jamais : une proposition n'est pas injectée |
 | Rule, skill | version résolue = version active | version verrouillée ou épinglée qui n'est pas la version active |
 | Projet, tâche, note (même `validated`), AI Work, claim | jamais | toujours |
 
