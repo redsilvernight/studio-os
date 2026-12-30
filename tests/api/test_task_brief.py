@@ -187,7 +187,7 @@ async def test_hydration_takes_the_plan_then_the_step(
         {
             "objective": "Step goal",
             "context": "Step context",
-            "acceptance_criteria": ["Step criterion", " "],
+            "acceptance_criteria": ["Step\ncriterion", " "],
             "tasks": [
                 {"hydration_key": "a", "title": "Bare"},
                 {"hydration_key": "b", "title": "Full", "description": "Own text", **BRIEF},
@@ -251,5 +251,6 @@ async def test_a_proposal_that_only_changes_a_brief_shows_in_the_diff() -> None:
         )
 
     assert compute_diff(document(), document()) == []
+    assert compute_diff(document(), document(objective=" ", files=[])) == []
     (entry,) = compute_diff(document(), document(files=["src/app.py"]))
     assert (entry.scope, entry.fields) == ("task_plan", ["~a"])

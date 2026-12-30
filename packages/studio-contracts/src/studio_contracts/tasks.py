@@ -64,15 +64,20 @@ class TaskCreate(TaskBrief, IdempotentCreate):
     description: str | None = None
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class TaskUpdate(ContractModel):
     title: str | None = None
     description: str | None = None
     # Brief: omitted or `null` leaves the field unchanged, `""` / `[]` clears it.
-    objective: BriefObjective | None = None
-    acceptance_criteria: BriefCriteria | None = None
-    files: BriefFiles | None = None
-    source_references: BriefReferences | None = None
-    out_of_scope: BriefScope | None = None
+    # `null` never reaches the wire: a strict server without the brief refuses the key.
+    objective: BriefObjective | None = Field(default=None, exclude_if=_is_none)
+    acceptance_criteria: BriefCriteria | None = Field(default=None, exclude_if=_is_none)
+    files: BriefFiles | None = Field(default=None, exclude_if=_is_none)
+    source_references: BriefReferences | None = Field(default=None, exclude_if=_is_none)
+    out_of_scope: BriefScope | None = Field(default=None, exclude_if=_is_none)
     status: TaskStatus | None = None
     # Optional motive of the status change (e.g. why blocked); additive, 500 chars max.
     # Only valid together with `status`; replaces the previous reason.

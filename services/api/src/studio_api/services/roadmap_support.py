@@ -796,7 +796,7 @@ def compute_diff(base: RoadmapDocument | None, proposal: RoadmapDocument) -> lis
             + [
                 f"~{item}"
                 for item in sorted(set(old_plan) & set(new_plan))
-                if old_plan[item] != new_plan[item]
+                if old_plan[item].model_dump() != new_plan[item].model_dump()
             ]
         )
         if planned:

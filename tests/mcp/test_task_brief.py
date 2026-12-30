@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.project import ProjectModel
 from studio_mcp.response_budget import fit_start_work, rendered_chars
+from studio_mcp.tools.roadmaps import studio_get_roadmap
 from studio_mcp.tools.start_work import studio_start_work
 from studio_mcp.tools.tasks import (
     studio_create_task,
@@ -22,6 +23,7 @@ from tests.contracts.test_task_brief import BRIEF
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_context_foundational import _foundational
 from tests.mcp.test_prepare_context import Machine, _prepare, _principal, _project, _task
+from tests.mcp.test_prepare_context_roadmap import _doc, _import, _step
 
 FULL_BRIEF: dict[str, Any] = {
     "objective": "o" * 2_000,
@@ -170,3 +172,36 @@ def test_a_path_goes_before_a_foundational_summary() -> None:
     assert [item["summary"] for item in context["foundational"]] == ["s" * 300] * 3
     assert 0 < len(context["task"]["files"]) < 10
     assert context["task"]["truncated"]
+
+
+async def test_the_plan_names_the_filled_briefs_inside_the_budget(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine
+) -> None:
+    project = await _project(db_session)
+    principal = await _principal(db_session, machine)
+    steps = [
+        _step("a", tasks=[{"hydration_key": "bare", "title": "Bare"}]),
+        _step(
+            "b",
+            depends_on=["a"],
+            tasks=[
+                {"hydration_key": f"k{index}", "title": "T", "files": ["a"], "out_of_scope": "b"}
+                for index in range(20)
+            ],
+        ),
+    ]
+    await _import(db_session, principal, project, _doc(("P", steps)))
+
+    full = await studio_get_roadmap(str(project.id), auth_ctx, max_chars=20_000)
+    named = full["active"]["planned_briefs"]
+    assert len(named) == 20
+    assert named[0] == {
+        "step_key": "b",
+        "hydration_key": "k0",
+        "fields": ["files", "out_of_scope"],
+    }
+
+    tight = await studio_get_roadmap(str(project.id), auth_ctx, max_chars=1_500)
+    kept = tight["active"]["planned_briefs"]
+    assert rendered_chars(tight) <= 1_500
+    assert tight["trimmed_for_budget"]["planned_briefs"] == 20 - len(kept) > 0

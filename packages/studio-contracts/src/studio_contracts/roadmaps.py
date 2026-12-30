@@ -22,6 +22,7 @@ bumps `ROADMAP_FORMAT` (`studio.roadmap/v2`) and goes through reconciliation.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -282,10 +283,12 @@ def _strip_text(value: Any) -> Any:
 
 
 def _strip_items(value: Any) -> Any:
-    """Surrounding blanks stripped, blank entries dropped (a form sends one)."""
+    """One line per entry, as forms edit them: line breaks become a space,
+    surrounding blanks are stripped, blank entries dropped."""
     if not isinstance(value, list):
         return value
-    return [item for item in map(_strip_text, value) if item != ""]
+    lines = (re.sub(r"[\r\n]+", " ", item) if isinstance(item, str) else item for item in value)
+    return [item for item in map(_strip_text, lines) if item != ""]
 
 
 BriefPath = Annotated[str, Field(min_length=1, max_length=MAX_TASK_PATH_LENGTH)]
