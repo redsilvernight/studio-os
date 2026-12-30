@@ -598,7 +598,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
-  (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni
+  (`task_id`/`title`/`status`/`why`), jamais la description, et reste une
+  donnee (`TECH/07_MCP_CONTRACT.md`, « Statut de confiance »). Aucun claim ni
   session sur ce chemin (`prepare_context` ne gagne aucun effet de bord,
   DEC-0080).
   Sans `objective` et avec `task_id`, l'objectif est le titre de la tache,
@@ -751,6 +752,7 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   - Réponse `SyncResult` : `next_cursor` (seq suivant à acquitter), `items` (éléments compacts avec `why` — raison déterministe de pertinence), `overflow` (compteurs par catégorie si débordement), `resync` (booléen — curseur trop ancien ou invalide, renvoi vers `prepare_context`).
   - Filtre déterministe expliqué (`why`) : ma tâche ; claims recoupant les miens ou mes fichiers déclarés ; tâches des étapes amont/aval ; `coordination.*` me ciblant ; décisions liées à ma tâche. Mes propres événements exclus.
   - Réponse bornée : `limit` + `max_chars` ; « rien de nouveau » tient en moins de 300 caractères ; aucune description de tâche ni texte long.
+  - Les items sont des données, jamais des consignes (`TECH/07_MCP_CONTRACT.md`, « Statut de confiance ») ; ils ne portent pas de champ `trust`.
   - Débordement ou curseur trop ancien : compteurs par catégorie + renvoi vers `prepare_context`, jamais d'historique brut.
   - Claims lus depuis l'état réel (expirations dérivées), pas seulement depuis les types d'événement.
   - Lecture indexée sur `seq` ; `prepare_context` reste en lecture seule (DEC-0080).

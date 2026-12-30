@@ -246,9 +246,11 @@ async def replay(data: dict[str, Any], url: str, token: str, agent_id: str) -> l
 
 def local_database_url(url: str) -> str:
     """The bench writes (then rolls back): a local server only, never production."""
-    host = urlsplit(url).hostname
-    if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError(f"bench refusé : base non locale ({host})")
+    parts = urlsplit(url)
+    if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError(f"bench refusé : base non locale ({parts.hostname})")
+    if parts.query:  # `?host=` would override the hostname just checked
+        raise ValueError("bench refusé : paramètres interdits dans l'URL de la base")
     return url.replace("@localhost", "@127.0.0.1")
 
 
@@ -406,6 +408,8 @@ async def _seed_bench(
                 }
             ),
         )
+        # Ranks equal notes: fixed and distinct, like the decisions' dates below.
+        note.updated_at = BENCH_EPOCH + timedelta(hours=len(keys))
         keys[note.id] = item["key"]
 
     studio = bench["studio"]

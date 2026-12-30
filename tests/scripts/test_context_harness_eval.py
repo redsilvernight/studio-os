@@ -169,6 +169,12 @@ def test_bench_refuses_a_remote_database() -> None:
     assert "127.0.0.1" in local_database_url("postgresql+asyncpg://u:p@localhost/studio")
 
 
+@pytest.mark.parametrize("query", ["host=db.example.com", "ssl=disable", "port=6543"])
+def test_bench_refuses_a_database_url_with_parameters(query: str) -> None:
+    with pytest.raises(ValueError, match="paramètres interdits"):
+        local_database_url(f"postgresql+asyncpg://u:p@127.0.0.1:5432/studio?{query}")
+
+
 @pytest.mark.infra("postgres")
 def test_bench_replays_every_scenario_identically() -> None:
     data = load_dataset(ROOT / DATASET_RELATIVE_PATH)
