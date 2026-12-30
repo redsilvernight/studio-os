@@ -251,7 +251,7 @@ describe("cadre de la tâche", () => {
   it("les champs remplis sont proposés à la modification", () => {
     const html = taskEditFormHtml(framed, true);
     expect(html).toContain(">60 images par seconde</textarea>");
-    expect(html).toContain("Hors périmètre (facultatif)");
+    expect(html).toContain("À ne pas faire (facultatif)");
   });
 });
 

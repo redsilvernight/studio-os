@@ -1,4 +1,5 @@
 import {
+  clearDsFieldErrors,
   dsBadge,
   dsEmptyState,
   dsField,
@@ -6,6 +7,7 @@ import {
   dsProgress,
   dsSectionHeader,
   dsSkeleton,
+  showDsFieldError,
 } from "../ds/ds";
 import {
   findRoadmapCurrentStep,
@@ -41,7 +43,7 @@ import { FALLBACK_LABEL, UI_LABEL } from "../language";
 import { renderAdmissionPanelInto } from "./admissionPanel";
 import { pendingAdmissionBody } from "../admissionApi";
 import { confirmDs } from "../ds/confirm";
-import { filledBrief, readTaskBrief, taskBriefFieldsHtml, taskBriefHtml } from "../taskBrief";
+import { BRIEF_FIELDS, filledBrief, readTaskBrief, taskBriefError, taskBriefFieldsHtml, taskBriefHtml } from "../taskBrief";
 import { listTasks } from "../tasksApi";
 import { taskStatusLabel, taskStatusTone } from "../taskStatus";
 import { loadUiMode } from "../uiMode";
@@ -774,7 +776,7 @@ function documentEditorHtml(document: RoadmapDocument, assigneeField = ""): stri
       dsField(`step-${phaseIndex}-${stepIndex}-objective`, "Objectif", `<textarea class="ds-textarea" id="FIELD" name="step.${phaseIndex}.${stepIndex}.objective">${esc(step.objective ?? "")}</textarea>`) +
       dsField(`step-${phaseIndex}-${stepIndex}-depends`, "Dépend de", `<input class="ds-input" id="FIELD" name="step.${phaseIndex}.${stepIndex}.depends" value="${esc(step.depends_on.join(", "))}">`, "Clés séparées par des virgules.") +
       dsField(`step-${phaseIndex}-${stepIndex}-criteria`, "Critères d'acceptation", `<textarea class="ds-textarea" id="FIELD" name="step.${phaseIndex}.${stepIndex}.criteria">${esc(step.acceptance_criteria.join("\n"))}</textarea>`, "Un critère par ligne.") +
-      step.tasks.map((task, taskIndex) => `<details class="roadmap-editor-task"><summary>Tâche prévue : ${esc(task.title)}</summary><div>${taskBriefFieldsHtml(`task-${phaseIndex}-${stepIndex}-${taskIndex}`, task)}</div></details>`).join("") +
+      step.tasks.map((task, taskIndex) => `<details class="roadmap-editor-task"><summary>Tâche prévue : ${esc(task.title)}</summary><div role="group" aria-label="${esc(`Tâche prévue : ${task.title}`)}">${taskBriefFieldsHtml(`task-${phaseIndex}-${stepIndex}-${taskIndex}`, task)}</div></details>`).join("") +
       `<button class="ds-btn ds-btn--ghost" type="button" data-remove-step="${phaseIndex}:${stepIndex}">Retirer l'étape</button></fieldset>`).join("")}</div>` +
     `<div class="roadmap-editor-row"><button class="ds-btn" type="button" data-add-step="${phaseIndex}">Ajouter une étape</button><button class="ds-btn ds-btn--ghost" type="button" data-remove-phase="${phaseIndex}">Retirer la phase</button></div></fieldset>`).join("");
   return `<div class="roadmap-editor"><div class="ds-notice ds-notice--info" role="note"><strong>Vous écrivez un brouillon.</strong> Il est enregistré dans le studio. Rien ne démarre et aucune tâche n'est créée avant « Activer ce plan ».</div>` +
@@ -809,7 +811,7 @@ function readEditor(form: HTMLFormElement, baseline: RoadmapDocument): RoadmapDo
           hydration_key: task.hydration_key,
           title: task.title,
           description: task.description,
-          ...filledBrief(readTaskBrief(data, `task-${phaseIndex}-${stepIndex}-${taskIndex}`)),
+          ...filledBrief(readTaskBrief(data, `task-${phaseIndex}-${stepIndex}-${taskIndex}`, task)),
         })),
       };
     });
@@ -830,6 +832,42 @@ function readEditor(form: HTMLFormElement, baseline: RoadmapDocument): RoadmapDo
     exported_at: null,
     revision_no: baseline.revision_no,
   };
+}
+
+interface PlannedTaskError {
+  fieldId: string;
+  message: string;
+}
+
+function plannedTaskError(form: HTMLFormElement, document: RoadmapDocument): PlannedTaskError | null {
+  const data = new FormData(form);
+  for (const [phaseIndex, phase] of document.phases.entries()) {
+    for (const [stepIndex, step] of phase.steps.entries()) {
+      for (const [taskIndex, task] of step.tasks.entries()) {
+        const prefix = `task-${phaseIndex}-${stepIndex}-${taskIndex}`;
+        const error = taskBriefError(task, data, prefix);
+        if (error !== null) return { fieldId: `${prefix}-${error.key}`, message: `Tâche « ${task.title} », ${error.message}` };
+      }
+    }
+  }
+  return null;
+}
+
+/** Refus du plan situé dans le cadre d'une tâche prévue, par exemple un chemin privé. */
+function refusedTaskField(document: RoadmapDocument, error: unknown): PlannedTaskError | null {
+  if (!(error instanceof RoadmapDocumentError)) return null;
+  const [, phase, step, task, key] = /\.phases\[(\d+)\]\.steps\[(\d+)\]\.tasks\[(\d+)\]\.(\w+)/.exec(error.path) ?? [];
+  const field = BRIEF_FIELDS.find((candidate) => candidate.key === key);
+  const planned = document.phases[Number(phase)]?.steps[Number(step)]?.tasks[Number(task)];
+  if (field === undefined || planned === undefined) return null;
+  return { fieldId: `task-${phase}-${step}-${task}-${field.key}`, message: `Tâche « ${planned.title} », « ${field.label} » : ${error.userMessage}` };
+}
+
+function showPlannedTaskError(form: HTMLFormElement, { fieldId, message }: PlannedTaskError): void {
+  const field = form.querySelector<HTMLElement>(`#${fieldId}`);
+  if (field === null) return;
+  field.closest("details")?.setAttribute("open", "");
+  showDsFieldError(field, message);
 }
 
 /** File slug of a roadmap title: ASCII, lowercase, dash-separated, never empty. */
@@ -1153,6 +1191,7 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
     }));
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      clearDsFieldErrors(form);
       const errorBox = form.querySelector<HTMLElement>("[data-editor-error]");
       const titleField = form.querySelector<HTMLInputElement>('[name="title"]');
       if (titleField !== null && titleField.value.trim() === "") {
@@ -1162,10 +1201,17 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         return;
       }
       titleField?.removeAttribute("aria-invalid");
+      if (errorBox !== null) errorBox.innerHTML = "";
+      const edited = readEditor(form, draft);
+      const taskError = plannedTaskError(form, edited);
+      if (taskError !== null) {
+        showPlannedTaskError(form, taskError);
+        return;
+      }
       const assignee = form.querySelector<HTMLSelectElement>("[data-editor-assignee]")?.value ?? "";
       const previousAssignee = isNew ? "" : roadmap?.assignee_user_id ?? "";
       try {
-        const validated = parseRoadmapDocument(JSON.stringify(readEditor(form, draft)));
+        const validated = parseRoadmapDocument(JSON.stringify(edited));
         roadmap = await ctx.dataSource.replaceDocument(ctx.projectId, validated);
         let assignmentError: unknown = null;
         if (assignee !== previousAssignee && ctx.dataSource.assignRoadmap !== undefined) {
@@ -1183,7 +1229,9 @@ export async function renderRoadmapInto(root: HTMLElement, ctx: RoadmapViewConte
         if (assignmentError === null) dsNotify("Brouillon enregistré.", "success");
         else dsNotify(`Brouillon enregistré, attribution non appliquée. ${assignFailureMessage(assignmentError)}`, "danger", ASSIGN_ERROR_TOAST_MS);
       } catch (error) {
-        if (errorBox !== null) errorBox.innerHTML = roadmapErrorNotice("Plan invalide.", error);
+        const refused = refusedTaskField(edited, error);
+        if (refused !== null) showPlannedTaskError(form, refused);
+        else if (errorBox !== null) errorBox.innerHTML = roadmapErrorNotice("Plan invalide.", error);
       }
     });
     overlay.querySelector<HTMLInputElement>("input")?.focus();

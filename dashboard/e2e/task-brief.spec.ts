@@ -48,12 +48,12 @@ const ROADMAP = {
   }],
 };
 
-async function open(page: Page, hash: string): Promise<Record<string, unknown>[]> {
+async function open(page: Page, hash: string, task = TASK): Promise<Record<string, unknown>[]> {
   const patches: Record<string, unknown>[] = [];
   await login(page, "#/projets", newCaptured(), { role: "admin" });
   await page.route(new RegExp(`/api/v1/tasks/${T1}$`), async (route) => {
     if (route.request().method() === "PATCH") patches.push(route.request().postDataJSON() as Record<string, unknown>);
-    await route.fulfill({ json: { ...TASK, ...patches.at(-1), version: TASK.version + patches.length } });
+    await route.fulfill({ json: { ...task, ...patches.at(-1), version: task.version + patches.length } });
   });
   await page.route(new RegExp(`/api/v1/projects/${P1}/roadmaps`), (route) => route.fulfill({ json: [{ ...ROADMAP, phases: undefined }] }));
   await page.route(/\/api\/v1\/roadmaps\/r-brief$/, (route) => route.fulfill({ json: ROADMAP }));
@@ -94,18 +94,24 @@ for (const colorScheme of ["light", "dark"] as const) {
   }
 }
 
-test("seuls les champs changés partent, un texte trop long est refusé sur place", async ({ page }) => {
-  const patches = await open(page, `#/taches/${T1}`);
+test("seuls les champs changés partent, un texte trop long est refusé sur place", async ({ page }, info) => {
+  const patches = await open(page, `#/taches/${T1}`, { ...TASK, source_references: ["DEC-0078\net sa maquette"] });
   await page.locator("#task-head-edit").click();
-  const criteria = page.getByLabel("Critères d'acceptation (facultatif)");
-  await criteria.fill("x".repeat(501));
+  const criteria = page.getByLabel("Terminé quand (facultatif)");
+  await criteria.fill(`Un\n${"x".repeat(501)}`);
   await page.locator("#task-edit-submit").click();
-  await expect(page.locator("#task-edit-error")).toContainText("500 caractères au maximum par ligne");
+  const error = page.locator("#task-edit-acceptance_criteria-error");
+  await expect(error).toHaveText("« Terminé quand » : la ligne 2 est trop longue, 500 caractères au maximum.");
+  await expect(error).toBeInViewport({ ratio: 1 });
   await expect(criteria).toBeFocused();
+  await expect(criteria).toHaveAttribute("aria-invalid", "true");
+  await expect(criteria).toHaveAttribute("aria-describedby", /acceptance_criteria-error$/);
+  expect((await new AxeBuilder({ page }).include("#task-manage").analyze()).violations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("refus-fiche.png") });
   expect(patches).toHaveLength(0);
 
   await criteria.fill("Un\n\nDeux");
-  await page.getByLabel("Hors périmètre (facultatif)").fill("");
+  await page.getByLabel("À ne pas faire (facultatif)").fill("");
   await page.locator("#task-edit-title").focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => patches.length).toBe(1);
@@ -117,4 +123,23 @@ test("seuls les champs changés partent, un texte trop long est refusé sur plac
     out_of_scope: "",
   });
   await expect(page.getByRole("region", { name: "Cadre de la tâche" })).not.toContainText("Le mode photo.");
+  await expect(page.locator("#task-head-edit")).toBeFocused();
+});
+
+test("l'éditeur de plan montre la tâche prévue et le champ refusés", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, `#/projets/${P1}/plan/r-brief`);
+  await page.locator("[data-edit-roadmap]").click();
+  await page.getByText("Tâche prévue : Suivre le joueur").click();
+  const files = page.getByRole("group", { name: "Tâche prévue : Suivre le joueur" }).getByLabel("Fichiers concernés (facultatif)");
+  await files.fill("C:/Users/moi/plan.md");
+  await page.getByText("Tâche prévue : Suivre le joueur").click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  const error = page.locator("#task-0-0-0-files-error");
+  await expect(error).toHaveText("Tâche « Suivre le joueur », « Fichiers concernés » : Les chemins de fichiers locaux ne sont pas autorisés dans un plan.");
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(files).toBeFocused();
+  await expect(files).toHaveAttribute("aria-invalid", "true");
+  expect((await new AxeBuilder({ page }).include(".roadmap-editor").analyze()).violations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("refus-plan.png") });
 });

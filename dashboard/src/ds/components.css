@@ -375,6 +375,7 @@ summary:focus-visible,
 .ds-textarea[aria-invalid="true"] {
   border-color: var(--ds-danger);
 }
+.ds-field > .ds-field-error,
 .ds-field-error {
   color: var(--ds-danger);
   font-size: var(--ds-text-sm);

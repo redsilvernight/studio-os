@@ -42,7 +42,9 @@ import {
   dsEmptyState,
   dsField,
   dsModalHtml,
+  clearDsFieldErrors,
   focusDsErrorBox,
+  showDsFieldError,
   dsNotify,
   dsPageHeader,
   dsSectionHeader,
@@ -901,6 +903,7 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
   const form = root.querySelector<HTMLFormElement>("#task-edit-form");
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
+    clearDsFieldErrors(form);
     const formData = new FormData(form);
     const title = String(formData.get("title") ?? "").trim();
     if (title === "") {
@@ -908,11 +911,12 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
       root.querySelector<HTMLElement>("#task-edit-title")?.focus();
       return;
     }
-    const brief = readTaskBrief(formData, "task-edit");
-    const briefError = taskBriefError(brief);
+    const brief = readTaskBrief(formData, "task-edit", task);
+    const briefError = taskBriefError(brief, formData, "task-edit");
     if (briefError !== null) {
-      setEditError(root, briefError.message);
-      root.querySelector<HTMLElement>(`#task-edit-${briefError.key}`)?.focus();
+      setEditError(root, "");
+      const field = root.querySelector<HTMLElement>(`#task-edit-${briefError.key}`);
+      if (field !== null) showDsFieldError(field, briefError.message);
       return;
     }
     const next = filledBrief(brief);
@@ -939,7 +943,7 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
     )
       .then(() => {
         dsNotify("Tâche enregistrée.", "success");
-        void importSessionsWork(root, ctx, task.id);
+        void importSessionsWork(root, ctx, task.id).then(() => root.querySelector<HTMLElement>("#task-head-edit")?.focus());
       })
       .catch((error: unknown) => {
         if (submit !== null) {
