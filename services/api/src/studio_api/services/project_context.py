@@ -88,6 +88,7 @@ from studio_contracts.project_context import (
     ProjectRef,
     TaskItem,
     TaskLinkItem,
+    Trust,
 )
 from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.vault import (
@@ -111,7 +112,7 @@ from studio_api.services import projects as projects_service
 from studio_api.services import task_links as task_links_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services import vault as vault_service
-from studio_api.services.authz import Principal
+from studio_api.services.authz import Principal, studio_clause
 from studio_api.services.context_why import Reason, Why
 from studio_api.services.project_context_roadmap import (
     RoadmapItem,
@@ -664,6 +665,7 @@ async def _select_decisions(
         if len(picked) == limit:
             break
         content_hash = _content_hash(row.body)
+        trust: Trust = "instruction" if row.status == "accepted" else "data"
         if known_ids.get(row.id) == content_hash:
             picked.append(
                 DecisionItem(
@@ -675,6 +677,7 @@ async def _select_decisions(
                     body="",
                     content_hash=content_hash,
                     unchanged=True,
+                    trust=trust,
                     why=why,
                 )
             )
@@ -694,6 +697,7 @@ async def _select_decisions(
                 body=body,
                 content_hash=content_hash,
                 truncated=truncated,
+                trust=trust,
                 why=why,
             )
         )
@@ -733,6 +737,7 @@ async def _rank_library(
     and carries reason `applies_to`, its first `matched_terms` entry being
     the glob that matched."""
     keys: set[str] = set()
+    active_versions: dict[uuid.UUID, int] = {}
     capped = False
     for scope, scope_project in (
         ("project", project_id),
@@ -751,6 +756,7 @@ async def _rank_library(
         )
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)
+        active_versions.update((r.id, r.active_version) for r in rows)
 
     found: list[tuple[str, LibraryResolution, str, str, str, str | None]] = []
     for key in sorted(keys):
@@ -805,6 +811,11 @@ async def _rank_library(
             version=resolved.version,
             version_origin=resolved.version_origin.value,
             text=text,
+            # Any writing member can lock a project on any version, even one
+            # never activated: only the active version is an instruction.
+            trust="instruction"
+            if active_versions.get(resolved.resource_id) == resolved.version
+            else "data",
             why=_why(reason, matched),
             agent_applies=applies,
         )
@@ -1057,9 +1068,12 @@ def _note_item(
     )
 
 
-async def _decision_mirrors(session: AsyncSession, hits: list[VaultSearchHit]) -> set[str]:
+async def _decision_mirrors(
+    session: AsyncSession, principal: Principal, hits: list[VaultSearchHit]
+) -> set[str]:
     """Readable ids of the decision notes that mirror a server Decision
-    (DEC-0193): the `decisions` section already carries them."""
+    (DEC-0193): the `decisions` section already carries them. Bounded by the
+    active studio: another studio's Decision never hides a note."""
     ids = [
         hit.note.readable_id
         for hit in hits
@@ -1068,7 +1082,10 @@ async def _decision_mirrors(session: AsyncSession, hits: list[VaultSearchHit]) -
     if not ids:
         return set()
     result = await session.execute(
-        select(DecisionModel.readable_id).where(DecisionModel.readable_id.in_(ids))
+        select(DecisionModel.readable_id).where(
+            studio_clause(principal, DecisionModel.studio_id),
+            DecisionModel.readable_id.in_(ids),
+        )
     )
     return set(result.scalars().all())
 
@@ -1111,7 +1128,7 @@ async def _rank_notes(
                 limit=VAULT_SEARCH_LIMIT_MAX,
                 max_chars=VAULT_SEARCH_LIMIT_MAX * _VAULT_ITEM_MAX_CHARS,
             )
-            mirrored = await _decision_mirrors(session, found.items)
+            mirrored = await _decision_mirrors(session, principal, found.items)
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
         return [], 0, True
     required = min(NOTES_MIN_MATCHED_TERMS, len(terms))
