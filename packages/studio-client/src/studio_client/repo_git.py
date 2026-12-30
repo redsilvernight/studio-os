@@ -194,15 +194,20 @@ def _sibling(state: LocalState, root: Path) -> LocalState:
     return LocalState(state.shared, state.checkout.with_name(_key(str(root.resolve()))))
 
 
+def exclude_file(root: Path) -> Path | None:
+    located = git(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+    return None if located is None else Path(located.rstrip("\r\n"))
+
+
 def refresh_exclude(root: Path, home: Path, planned: Iterable[str] = ()) -> list[str]:
     """Ignore the generated files of every worktree; one shared block, rebuilt each time.
+    The lines of another project of the same repository stay.
 
     The caller holds the shared lock. Returns the handwritten files of `root` that a
     generated file of another worktree now hides from `git status`."""
-    located = git(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
-    if located is None:
+    exclude = exclude_file(root)
+    if exclude is None:
         return []
-    exclude = Path(located.rstrip("\r\n"))
     prefix = project_prefix(root)
     state = local_state(root, home)
     own = {*planned, *_generated(state)}
@@ -217,7 +222,7 @@ def refresh_exclude(root: Path, home: Path, planned: Iterable[str] = ()) -> list
         union.add(prefix + SETTINGS_PATH)
     if union or private:
         union.add(f"{prefix}.studio-os/")
-    _write_block(exclude, sorted(union))
+    _write_block(exclude, union, prefix)
     hidden = {path.removeprefix(prefix) for path in union} - own - {".studio-os/", SETTINGS_PATH}
     present = {path for path in hidden if (root / path).is_file()}
     if not present:
@@ -226,14 +231,24 @@ def refresh_exclude(root: Path, home: Path, planned: Iterable[str] = ()) -> list
     return sorted(path for path in present if path not in tracked)
 
 
-def _write_block(exclude: Path, paths: list[str]) -> None:
+def _line(path: str) -> str:
+    return "/" + re.sub(r"([\\*?\[ ])", r"\\\1", path)
+
+
+def _write_block(exclude: Path, paths: Iterable[str], prefix: str) -> None:
+    """shortcut: the lines of a project whose folder was deleted stay, and two projects
+    writing at the same instant may lose one update until the next pass; lock the common
+    Git directory if that shows."""
     before = (
         exclude.read_bytes().decode("utf-8", errors="surrogateescape") if exclude.is_file() else ""
     )
-    lines = ["/" + re.sub(r"([\\*?\[ ])", r"\\\1", path) for path in paths]
-    block = "\n".join([EXCLUDE_BEGIN, *lines, EXCLUDE_END]) + "\n" if lines else ""
     begin = before.rfind(EXCLUDE_BEGIN)
     end = before.find(EXCLUDE_END, begin) if begin != -1 else -1
+    listed = before[begin:end].splitlines()[1:] if end != -1 else []
+    ours = tuple(_line(f"{prefix}{folder}/") for folder in (*GENERATED_DIRS, ".studio-os"))
+    others = {line for line in listed if line.startswith("/") and not line.startswith(ours)}
+    lines = sorted({*map(_line, paths), *others})
+    block = "\n".join([EXCLUDE_BEGIN, *lines, EXCLUDE_END]) + "\n" if lines else ""
     if end != -1:
         tail = before[end + len(EXCLUDE_END) :].removeprefix("\r").removeprefix("\n")
         after = before[:begin] + block + tail

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import io
 import json
 import os
 import sys
@@ -1573,6 +1574,107 @@ def _library_restore(args: argparse.Namespace, config: ClientConfig | None) -> N
         raise SystemExit(1) from None
 
 
+def _library_migrate(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    """The exact list by default; `--confirm <fingerprint>` writes that list only."""
+    from studio_contracts.local.identity import ProfileRef
+
+    from studio_client.bootstrap import BootstrapError
+    from studio_client.daemon.skills_bridge import (
+        _SKILL_LIMIT,
+        _set_invalid_aside,
+        fetch_library_projections,
+    )
+    from studio_client.hook_sync import fetch_hook_projections
+    from studio_client.migration import (
+        Checkout,
+        MigrationError,
+        MigrationPlan,
+        apply_migration,
+        plan_migration,
+        registered_checkouts,
+    )
+    from studio_client.projection_source import fetch_projection_bundle
+    from studio_client.skill_sync import SkillSyncError
+
+    assert config is not None  # Library fetch needs the API configuration.
+    home = Path(args.home).expanduser().resolve()
+    registry_dir = Path(args.registry_dir) if args.registry_dir else default_config_path().parent
+    profile = ProfileRef(profile_id=config.profile_id, server_origin=origin_of(config.api_base_url))
+    targets, gone = registered_checkouts(registry_dir, profile)
+    skipped = {Path(path).resolve() for path in args.skip_repo}
+    if unknown := skipped - {target.repo_path for target in targets}:
+        print(f"library_migrate_failed: dépôt non enregistré : {min(unknown)}", file=sys.stderr)
+        raise SystemExit(1)
+    reports = [(path, "dossier enregistré introuvable : déplacé ou supprimé") for path in gone]
+    reports += [(path, "écarté par --skip-repo") for path in sorted(skipped)]
+    targets = [target for target in targets if target.repo_path not in skipped]
+
+    async def fetch(client: StudioApiClient) -> Any:
+        items, invalid = _set_invalid_aside(
+            await fetch_library_projections(client, None, limit=_SKILL_LIMIT)
+        )
+        hooks = await fetch_hook_projections(client, None, invalid=invalid)
+        bundles = {}
+        for project_id in dict.fromkeys(target.project_id for target in targets):
+            try:
+                bundles[project_id] = await fetch_projection_bundle(client, project_id)
+            except StudioApiError as exc:
+                unread[project_id] = exc.error_code or exc.message
+        return items, hooks, invalid, bundles
+
+    unread: dict[UUID, str] = {}
+    items, hooks, invalid, bundles = _run(config, fetch)
+    reports += [(home, f"version invalide dans la Library, laissée de côté : {k}") for k in invalid]
+    reports += [
+        (target.repo_path, f"projet non lu sur le serveur : {unread[target.project_id]}")
+        for target in targets
+        if target.project_id in unread
+    ]
+    checkouts = [
+        Checkout(target.repo_path, bundles[target.project_id])
+        for target in targets
+        if target.project_id in bundles
+    ]
+
+    def plan() -> MigrationPlan:
+        return plan_migration(home, items, checkouts, hooks=hooks, reports=reports)
+
+    try:
+        if args.confirm is None:
+            # Redirected to a file, Windows would write its own code page.
+            if isinstance(sys.stdout, io.TextIOWrapper):
+                sys.stdout.reconfigure(encoding="utf-8")
+            print("\n".join(plan().lines()))
+            return
+        result = apply_migration(plan, args.confirm)
+    except (MigrationError, BootstrapError, SkillSyncError, OSError) as exc:
+        print(f"library_migrate_failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"{len(result.done)} fichiers traités. Sauvegarde : {result.backup or 'inutile'}")
+    for line in [*result.notices, *(f"non traité : {step.target}" for step in result.left)]:
+        print(line)
+    if result.left or result.notices:
+        raise SystemExit(1)
+
+
+def _library_migrate_rollback(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    from studio_client.migration import MigrationError, rollback_migration
+
+    _ = config
+    try:
+        result = rollback_migration(Path(args.home).expanduser())
+    except (MigrationError, OSError, ValueError, KeyError) as exc:
+        print(f"library_migrate_rollback_failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"{len(result.restored)} fichiers remis. Sauvegarde : {result.backup}")
+    for path in result.kept:
+        print(f"conservé, modifié depuis : {path}")
+    for path in result.unreachable:
+        print(f"dossier introuvable, à relancer ensuite : {path}")
+    if result.kept or result.unreachable:
+        raise SystemExit(1)
+
+
 def _library_profile_preview(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_contracts.profiles import MachinePolicy
     from studio_contracts.work_profile_pack import WorkProfilePack, WorkProfilePackRequest
@@ -2417,6 +2519,25 @@ def _build_parser() -> argparse.ArgumentParser:
         "--list", action="store_true", help="List projection backups without restoring."
     )
     library_restore.set_defaults(func=_library_restore)
+    library_migrate = library_sub.add_parser(
+        "migrate", help="List what the layered projection changes on this machine; writes nothing."
+    )
+    library_migrate.add_argument("--home", default=str(Path.home()), help="Harness home directory.")
+    library_migrate.add_argument("--registry-dir", help="Workspace registry directory.")
+    library_migrate.add_argument(
+        "--skip-repo", action="append", default=[], help="Registered checkout to leave alone."
+    )
+    library_migrate.add_argument(
+        "--confirm", metavar="FINGERPRINT", help="Apply the list that has this fingerprint."
+    )
+    library_migrate.set_defaults(func=_library_migrate)
+    library_migrate_rollback = library_sub.add_parser(
+        "migrate-rollback", help="Put back the files of the latest migration."
+    )
+    library_migrate_rollback.add_argument(
+        "--home", default=str(Path.home()), help="Harness home directory."
+    )
+    library_migrate_rollback.set_defaults(func=_library_migrate_rollback)
     library_profile = library_sub.add_parser(
         "profile-preview", help="Validate a work-profile pack and preview it without publishing."
     )
@@ -2566,7 +2687,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         or getattr(args, "workspaces_command", None) in ("auto-link", "auto-link-consent", "check")
         or getattr(args, "bootstrap_command", None) in ("init", "rollback", "scan")
         or (getattr(args, "library_command", None) == "profile-preview" and args.validate_only)
-        or getattr(args, "library_command", None) == "restore"
+        or getattr(args, "library_command", None) in ("restore", "migrate-rollback")
         or getattr(args, "completion_command", None) == "check"
     ):
         # Offline canonical commands need no server configuration.

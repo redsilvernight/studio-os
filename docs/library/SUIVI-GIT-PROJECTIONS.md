@@ -67,6 +67,48 @@ ne reviennent pas dans le dépôt : la Library les fournit dans le dossier
 personnel. Leur version actuelle remplace l'ancienne copie du dépôt, y compris
 les deux références `completion.md` et `roles.md` de `studio-task`.
 
+## Migrer un poste depuis l'ancienne disposition
+
+L'ancienne disposition copiait dans chaque dépôt des éléments que le dossier
+personnel fournit déjà : ils sont chargés deux fois. La migration retire ces
+copies et relie `.claude/` à `.agents/`, pour le poste et tous ses dépôts
+enregistrés, worktrees compris.
+
+**Avant** : mettre à jour l'application **et** le client en ligne de commande,
+puis fermer l'application. Une ancienne version propose de recréer les copies
+retirées, et les recrée si on accepte ou si on lance son `bootstrap sync`.
+Écarter un dépôt dont Git suit encore les copies générées :
+`--skip-repo <chemin exact>` (chaque worktree est un chemin distinct).
+
+1. Afficher la liste ; rien n'est écrit :
+
+   ```powershell
+   studio-client library migrate > plan.txt
+   ```
+
+2. La relire : action, chemin, empreinte avant et après, raison. `conserver`,
+   `doublon` et `signaler` n'écrivent rien ; un `doublon` reste à régler à la main.
+3. Appliquer cette liste, avec l'empreinte de sa dernière ligne et les mêmes
+   options `--skip-repo` :
+
+   ```powershell
+   studio-client library migrate --confirm <empreinte>
+   ```
+
+Si un fichier a changé entre-temps, la commande refuse et n'écrit rien. Les
+fichiers modifiés, inconnus ou suivis par Git et les liens vers l'extérieur sont
+gardés. Un `.gitignore` n'est jamais modifié. Dans `CLAUDE.md`, seul l'import du
+protocole placé par Studi'OS est retiré quand le poste fournit déjà cette règle ;
+si Git suit le fichier, ou si l'import est écrit ailleurs, il est signalé. Un hook n'est jamais accepté à
+votre place. Après une interruption, relancer l'étape 1 ; une seconde migration
+complète n'a plus rien à écrire.
+
+Pour revenir en arrière, hors ligne : `studio-client library migrate-rollback`.
+Les fichiers modifiés depuis sont gardés, et la synchronisation automatique des
+dépôts reste suspendue jusqu'au prochain `bootstrap sync` ou à la prochaine
+migration. La sauvegarde, relue par SHA-256 avant toute écriture, est dans
+`~/.studio-os/backups/migration/<id>/`.
+
 ## Contribuer sans l'application
 
 Un clone neuf contient le code, les tests, `AGENTS.md`, `CLAUDE.md`, le protocole,
