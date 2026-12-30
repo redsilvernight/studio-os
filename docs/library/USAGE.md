@@ -88,7 +88,8 @@ par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
   `~/.agents/definitions/`, `~/.config/opencode/skills/`.
 - Manifestes de suivi : `~/.studio-os/library-*-manifest.json`.
 - Journaux de restauration : `~/.studio-os/backups/bootstrap/library-<id>/`.
-- Consentement des hooks : `~/.studio/hook-consent.json`.
+- Consentement des hooks : `~/.studio/hook-consent.json` ; pour les hooks d'un
+  projet, `.studio-os/` du dossier Git commun, partagé par ses worktrees.
 - État et réglage de la synchronisation : `skills-sync-status.json` et
   `skills-sync-settings.json` dans le dossier de données du client.
 

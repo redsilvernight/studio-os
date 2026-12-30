@@ -2,6 +2,7 @@
   "$defs": {
     "PendingProjectionFile": {
       "additionalProperties": false,
+      "description": "`modified`: edited by somebody, replaced only on confirmation. `tracked`: followed\nby Git, never written; it must leave the index first.",
       "properties": {
         "path": {
           "title": "Path",
@@ -11,7 +12,8 @@
           "enum": [
             "absent",
             "obsolete",
-            "modified"
+            "modified",
+            "tracked"
           ],
           "title": "State",
           "type": "string"
@@ -26,7 +28,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "A project-scope Library change waiting for confirmation in one workspace\nrepository. The repository is identified by its workspace, never by a path.",
+  "description": "What waits for its owner in the checkouts of one workspace, worktrees included.\nThey are identified by their workspace, never by a path.",
   "properties": {
     "checked_at": {
       "format": "date-time",
@@ -40,6 +42,16 @@
       },
       "maxItems": 500,
       "title": "Files",
+      "type": "array"
+    },
+    "notices": {
+      "default": [],
+      "items": {
+        "maxLength": 1000,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Notices",
       "type": "array"
     },
     "project_id": {

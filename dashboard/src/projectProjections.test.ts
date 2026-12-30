@@ -36,6 +36,22 @@ describe("project projections section", () => {
     expect(html.split('<details class="ds-tech">')[0]).not.toContain("AGENTS.md");
   });
 
+  it("offers no confirmation when nothing can be written", () => {
+    const pending = status();
+    pending.updates![0]!.files = [{ path: ".claude/rules/a.md", state: "tracked" }];
+    pending.updates![0]!.notices = ["Automatisme à approuver : <guard>"];
+    const html = projectProjectionsHtml(pending, false);
+    expect(html).not.toContain("data-project-projections-apply");
+    expect(html).toContain("1 fichier généré enregistré dans Git");
+    expect(html).toContain("&lt;guard&gt;");
+  });
+
+  it("warns that a locally modified file will be replaced", () => {
+    const pending = status();
+    pending.updates![0]!.files![0]!.state = "modified";
+    expect(projectProjectionsHtml(pending, false)).toContain("dont 1 modifié localement : votre version sera remplacée");
+  });
+
   it("disables the confirmation while an operation runs", () => {
     expect(projectProjectionsHtml(status(), true)).toContain(" disabled");
   });
