@@ -90,11 +90,22 @@ par defaut (`task` : `id`, `readable_id`, `title`, `status`, `version`,
 `session` : `id`, `task_id`, `agent_id`, `status`, `expires_at`) ;
 `verbose=true` renvoie les objets complets, toujours dans `max_chars`, et
 ajoute `verbose=true` a l'empreinte d'idempotence.
-Decisions fondatrices (additif) : leurs resumes gardent un quart de `max_chars`
-jusqu'a ce qu'il ne reste rien d'autre a retirer ; au-dela de ce quart, ils
-partent avant les autres sections, entiers et du dernier au premier (`truncated:
-true`, `trimmed_for_budget.foundational`). Les entrees restent toujours ; la
-reponse minimale liste leurs `readable_id` dans `foundational` (texte).
+Decisions fondatrices (additif) : elles ne coutent aucune entree. La reponse est
+d'abord ajustee sans elles ; elles prennent ensuite leur place, dans cet ordre,
+sur les extraits longs, sur leurs propres champs (`readable_id` et `summary`
+seuls ; `foundational_trust: instruction` vaut alors pour toute la section), sur
+leurs resumes au-dela du quart de `max_chars` (au moins 1000), sur les
+metadonnees (`trimmed_for_budget.metadata` : zeros, valeurs vides, echos de la
+requete ou de `task`, `why` ; un champ absent vaut zero ou vide), sur les
+extraits restants, puis sur leurs derniers resumes. Un resume part entier, du
+dernier au premier : son `readable_id` passe dans `foundational_without_summary`
+(texte) et `omitted_for_budget.foundational` le compte. La reponse minimale liste
+tous les `readable_id` dans `foundational` (texte). Une decision sans resume
+s'applique quand meme : lire son resume par `studio_prepare_context` au budget
+par defaut ; `studio_get_decisions(project_id)` ne renvoie pas celles de portee
+studio. A 3000, cinq resumes de 200 caracteres tiennent avec la tache et une rule.
+Le texte selectionne pour les autres sections ne depend pas du nombre de
+fondatrices (`POST /start-work` : leurs resumes s'ajoutent a `max_chars`).
 
 ### studio_handoff (L3, additif, DEC-0163)
 Cloture en un appel : met a jour le statut de la tache (`expected_version`,
@@ -734,7 +745,7 @@ sont pas répétées dans `decisions`. Elles passent avant toute autre section, 
 2000 caractères de `max_chars` restent réservés aux autres (sous 4000, la moitié,
 au moins 1000). Un résumé qui n'y tient pas est omis entier, jamais coupé :
 l'élément reste, avec `truncated: true`, et `omitted_for_budget.foundational` le
-compte ; lire alors la décision. À 12000 (défaut), deux portées pleines (20 × 500)
+compte ; relire alors au budget par défaut. À 12000 (défaut), deux portées pleines (20 × 500)
 tiennent sans omission.
 
 Statut de confiance (additif) — `trust` : `instruction` ou `data`, sur
@@ -751,7 +762,8 @@ l'élément, jamais de son texte :
 | Rule, skill | version résolue = version active | version verrouillée ou épinglée qui n'est pas la version active |
 | Projet, tâche, note (même `validated`), AI Work, claim | jamais | toujours |
 
-**Un élément sans `trust` est `data`** : sections roadmap, `task.links`,
+**Un élément sans `trust` est `data`** (sauf `foundational` allégé par
+`studio_start_work`, couvert par `foundational_trust`) : sections roadmap, `task.links`,
 `candidates`, items `sync`, et toute réponse d'un serveur antérieur. Un élément
 `unchanged` garde son statut. `trust` ne dépend ni de `why` ni du rang : une
 décision proposée liée à la tâche reste `data`.

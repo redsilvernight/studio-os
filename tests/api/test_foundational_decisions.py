@@ -102,6 +102,50 @@ async def test_a_machine_proposes_a_human_manager_validates_then_withdraws(
     assert _error(twice) == (409, "invalid_foundational_transition")
 
 
+async def test_the_foundational_filter_adds_the_studio_scope_and_leaks_nothing(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner, stranger = await _actor(db_session, "owner"), await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    project = await _create_project(client, owner)
+    sibling = await _create_project(client, owner)
+    foreign = await _create_project(client, stranger)
+
+    async def level(actor: Actor, scope: str | None, action: str) -> str:
+        decision = await _decision(db_session, actor, scope)
+        headers = await _human(db_session, actor)
+        assert (await _call(client, headers, decision, action)).status_code == 200
+        return str(decision.id)
+
+    async def ids(query: str, headers: dict[str, str] = human) -> set[str]:
+        response = await client.get(f"/api/v1/decisions{query}", headers=headers)
+        assert response.status_code == 200, response.text
+        return {row["id"] for row in response.json()}
+
+    studio = {await level(owner, None, action) for action in ("propose", "validate")}
+    own = {await level(owner, project, action) for action in ("propose", "validate")}
+    other = await level(owner, sibling, "validate")
+    hidden = {await level(stranger, scope, "validate") for scope in (None, foreign)}
+    plain = str((await _decision(db_session, owner, project)).id)
+    plain_studio = str((await _decision(db_session, owner, None)).id)
+
+    assert await ids(f"?project_id={project}&foundational=true") == studio | own
+    assert await ids("?foundational=true") == studio | own | {other}
+    # Without `true`, `project_id` keeps its meaning: that project only.
+    assert await ids(f"?project_id={project}") == own | {plain}
+    assert await ids(f"?project_id={project}&foundational=false") == {plain}
+    assert await ids("") == studio | own | {other, plain, plain_studio}
+
+    assert await ids("?foundational=true", stranger.headers) == hidden
+    refused = await client.get(
+        f"/api/v1/decisions?project_id={project}&foundational=true", headers=stranger.headers
+    )
+    unfiltered = await client.get(
+        f"/api/v1/decisions?project_id={project}", headers=stranger.headers
+    )
+    assert refused.status_code == unfiltered.status_code in (403, 404)
+
+
 @pytest.mark.parametrize("scope", ["project", "studio"])
 @pytest.mark.parametrize("action", ["validate", "withdraw"])
 async def test_a_machine_token_of_the_owner_cannot_decide(

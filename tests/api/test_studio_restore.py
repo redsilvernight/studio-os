@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import io
+import json
 import uuid
+import zipfile
 from datetime import UTC, datetime
 from typing import Any
 
@@ -23,6 +26,7 @@ from studio_api.services.studio_restore import (
     count_studio_rows,
     restore_studio_archive,
 )
+from studio_contracts.decisions import FOUNDATIONAL_SUMMARY_MAX_CHARS
 
 PAYLOAD = b"restore payload\n" * 8
 
@@ -176,6 +180,29 @@ async def test_an_archive_never_restores_a_validated_foundational_decision(
     )
     assert restored.foundational_validated_by is None
     assert restored.foundational_validated_at is None
+
+
+async def test_restore_refuses_a_foundational_summary_over_the_limit(
+    db_session: AsyncSession, machine: tuple[MachineModel, str]
+) -> None:
+    owner = await db_session.get(UserModel, machine[0].owner_user_id)
+    assert owner is not None
+    storage: Any = MemoryStorage()
+    source = await _seed(db_session, owner, storage)
+    archive = await build_export_archive(
+        db_session, storage, source, uuid.uuid4(), datetime.now(UTC)
+    )
+    with zipfile.ZipFile(io.BytesIO(archive.payload)) as original:
+        data = json.loads(original.read("studio-export.json"))
+    data["decisions"][0].update(
+        foundational_status="validated",
+        foundational_summary="p" * (FOUNDATIONAL_SUMMARY_MAX_CHARS + 1),
+    )
+    altered = io.BytesIO()
+    with zipfile.ZipFile(altered, "w") as rewritten:
+        rewritten.writestr("studio-export.json", json.dumps(data))
+    with pytest.raises(RestoreError, match="500"):
+        await restore_studio_archive(db_session, storage, altered.getvalue(), owner)
 
 
 async def test_restore_refuses_a_foreign_archive(

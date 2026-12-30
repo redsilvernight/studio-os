@@ -582,6 +582,8 @@ public de bootstrap, pas de secret d'environnement dedie.
 - POST /start-work (body `StartWorkRequest`, reponse `StartWorkResult`) +
   outil MCP `studio_start_work` (meme contrat, `idempotency_key` optionnel,
   DEC-0027/DEC-0046/DEC-0048 : pas de version dans le payload).
+  Les resumes des decisions fondatrices s'ajoutent a `max_chars`, qui reste
+  entier pour les autres sections.
   Composite en un appel (les services composes gardent leurs propres
   commits : ce n'est pas une transaction unique, un echec en cours converge
   au rejeu), sans nouvelle table ni nouvel evenement :
@@ -777,6 +779,10 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Decisions
 - GET /decisions
+  - Filtres : `project_id?`, `foundational?` (additif, booleen). `true` : seulement
+    les decisions proposees ou validees comme fondatrices ; avec `project_id`,
+    celles du projet **et** celles du studio (portee nulle), avec les memes droits
+    de lecture. `false` : seulement les autres. Absent : inchange.
 - POST /decisions
 - POST /decisions/{id}/accept (additif, DEC-0098) — `proposed -> accepted`,
   role admin uniquement. Transition d'etat, pas une creation : pas

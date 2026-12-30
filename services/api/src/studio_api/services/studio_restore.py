@@ -19,7 +19,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.decisions import FoundationalStatus
+from studio_contracts.decisions import FOUNDATIONAL_SUMMARY_MAX_CHARS, FoundationalStatus
 
 from studio_api.db.models.decision import DecisionModel
 from studio_api.db.models.project import ProjectModel
@@ -83,6 +83,12 @@ def _load(payload: bytes) -> tuple[dict[str, Any], zipfile.ZipFile]:
         raise RestoreError("archive illisible ou sans studio-export.json") from error
     if data.get("schema") != EXPORT_SCHEMA:
         raise RestoreError(f"schéma d'archive inconnu: {data.get('schema')!r}")
+    for row in data["decisions"]:
+        if len(row.get("foundational_summary") or "") > FOUNDATIONAL_SUMMARY_MAX_CHARS:
+            raise RestoreError(
+                f"décision {row.get('readable_id')}: résumé fondateur de plus de "
+                f"{FOUNDATIONAL_SUMMARY_MAX_CHARS} caractères"
+            )
     return data, archive
 
 

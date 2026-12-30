@@ -12,8 +12,8 @@ Mener une tâche suivie jusqu'à l'intégration. Appels : skills `studio-task` e
 Cible : 1 `studio_start_work`, 1 `studio_claim_resources`, ≤ 2 `studio_sync`, 1 `studio_update_roadmap_step` si la tâche est liée à une étape, 1 `studio_handoff`.
 
 ## 1. Démarrer
-1. Avec tâche : `studio_start_work(project_id, agent_id, task_id, files, max_chars=3000, idempotency_key)`.
-2. Sans tâche : `studio_start_work(project_id, agent_id, objective, limit=5, max_chars=3000)`, choisir une candidate (étape courante d'abord), puis second appel avec `task_id`.
+1. Avec tâche : `studio_start_work(project_id, agent_id, task_id, files, max_chars=6000, idempotency_key)`.
+2. Sans tâche : `studio_start_work(project_id, agent_id, objective, limit=5, max_chars=6000)`, choisir une candidate (étape courante d'abord), puis second appel avec `task_id`.
 3. Lire `omitted_for_budget` avant d'élargir. Annoncer périmètre et approche en deux lignes.
 4. Branche `task/<nom>` depuis `roadmap/<nom>` si la tâche suit une roadmap, sinon depuis `dev`, dans son propre worktree (rule `git-flow`).
 

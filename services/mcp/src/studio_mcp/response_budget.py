@@ -20,6 +20,9 @@ _TEXT_FLOOR = 80
 # First pass of start_work: long texts stay readable while entries are still there.
 _EXCERPT_FLOOR = 300
 _CANDIDATES_KEPT = 3
+# Foundational summaries keep a quarter of a start_work answer, at least this much
+# (five of 200 characters), before they give way to excerpts.
+_FOUNDATIONAL_SHARE_FLOOR = 1_000
 
 
 def rendered_chars(payload: Any) -> int:
@@ -154,23 +157,91 @@ def _shorten_longest(payload: dict[str, Any], context: dict[str, Any], floor: in
     return True
 
 
+def _drop_metadata(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """One group of envelope fields: zeros and empty values, echoes of the request
+    or of `payload["task"]`, selection reasons. Never a text, an entry or a count
+    of what was left out."""
+    task: dict[str, Any] = context.get("task") or {}
+    counters = [context.get("returned") or {}, context.get("additional_available") or {}]
+    entries = [
+        entry for name in ("rules", "skills", "decisions") for entry in context.get(name) or []
+    ]
+    envelope = payload.get("task") or {}
+    sync: dict[str, Any] = payload.get("sync") or {}
+    groups: list[list[tuple[dict[str, Any], str]]] = [
+        [(context, "limits"), *((c, key) for c in counters for key in c if not c[key])],
+        [
+            *(
+                (h, key)
+                for h in (context, context.get("project") or {}, task)
+                for key in h
+                if not h[key]
+            ),
+            *((sync, key) for key in sync if not sync[key] and key != "next_cursor"),
+            *(
+                []
+                if (context.get("active_work") or {}).get("claims")
+                else [(context, "active_work")]
+            ),
+        ],
+        [
+            *((task, key) for key in task if key in envelope and key != "description"),
+            *((payload.get("session") or {}, key) for key in ("task_id", "agent_id")),
+        ],
+        [(h, key) for h in (task, *entries) for key in ("why", "version_origin", "agent_applies")],
+        [(task, "content_hash"), (context, "project")],
+    ]
+    for group in groups:
+        present = [(holder, key) for holder, key in group if key in holder]
+        if present:
+            for holder, key in present:
+                holder.pop(key, None)
+            _count(payload, "metadata")
+            return True
+    return False
+
+
+def _slim_foundational(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """Entries reduced to `readable_id` and `summary`. An item without `trust` is
+    data, so their trust is said once, for the section."""
+    if "foundational" not in context or "foundational_trust" in context:
+        return False
+    items = context.pop("foundational")
+    rest = dict(context)
+    context.clear()
+    kept = [
+        {key: item[key] for key in ("readable_id", "summary")}
+        for item in items
+        if "summary" in item
+    ]
+    if kept:
+        context.update({"foundational": kept, "foundational_trust": "instruction"})
+    bare = [item["readable_id"] for item in items if "summary" not in item]
+    if bare:
+        context["foundational_without_summary"] = ", ".join(bare)
+    context.update(rest)
+    _count(payload, "foundational_detail")
+    return True
+
+
 def _drop_foundational_summary(
     payload: dict[str, Any], context: dict[str, Any], keep: int = 0
 ) -> bool:
-    """The last summary still there, whole: a cut instruction can say the
-    opposite. The entry stays, so the reader knows which decision to load.
-    Nothing is dropped while the summaries hold in `keep` characters."""
+    """The last summary of the slimmed section, whole: a cut instruction can say
+    the opposite. Its `readable_id` stays, so the reader knows which decision to
+    load. Nothing is dropped while the summaries hold in `keep` characters."""
     items = context.get("foundational") or []
-    if sum(len(item.get("summary") or "") for item in items) <= keep:
+    if sum(len(item["summary"]) for item in items) <= keep:
         return False
-    for item in reversed(items):
-        if item.pop("summary", None):
-            item["truncated"] = True
-            omitted = context.setdefault("omitted_for_budget", {})
-            omitted["foundational"] = omitted.get("foundational", 0) + 1
-            _count(payload, "foundational")
-            return True
-    return False
+    dropped = items.pop()["readable_id"]
+    bare = context.get("foundational_without_summary")
+    context["foundational_without_summary"] = f"{dropped}, {bare}" if bare else dropped
+    if not items:
+        del context["foundational"], context["foundational_trust"]
+    omitted = context.setdefault("omitted_for_budget", {})
+    omitted["foundational"] = omitted.get("foundational", 0) + 1
+    _count(payload, "foundational")
+    return True
 
 
 def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
@@ -189,10 +260,21 @@ def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
 def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
     """Peripheral sections go first, then long texts are excerpted, then the
     knowledge sections are thinned evenly. The last rule, skill, candidate and
-    the roadmap reference go only when nothing else can; foundational summaries
-    after them, and their entries never."""
+    the roadmap reference go only when nothing else can.
+
+    Foundational decisions never cost an entry: the answer is fitted without them,
+    then they take their room from excerpts, metadata and their own summaries.
+    Their `readable_id` is in every answer."""
     payload = dict(result)
     context: dict[str, Any] = payload.get("prepared_context") or {}
+    if rendered_chars(payload) <= max_chars:
+        return payload
+    foundational: list[dict[str, Any]] = context.pop("foundational", None) or []
+    counts = {
+        name: context[name].pop("foundational")
+        for name in ("returned", "omitted_for_budget")
+        if "foundational" in (context.get(name) or {})
+    }
 
     def ctx(section: str) -> Callable[[], bool]:
         return lambda: _evict_context(payload, context, section)
@@ -231,9 +313,6 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         extra_candidate,
         lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
         lambda: _evict_crowded(payload, context),
-        # A quarter of the answer is theirs until nothing else can go; beyond it they
-        # would leave neither the task's text nor one rule.
-        lambda: _drop_foundational_summary(payload, context, max_chars // 4),
         lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
         # Echoes of the request and of the description: they go before the
         # entries, and long before the whole context would be lost.
@@ -251,17 +330,36 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("rules"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         lambda: _evict_list(payload, payload, "candidates"),
-        lambda: _drop_foundational_summary(payload, context),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
         lambda: _shorten(payload.get("task"), "description"),
     ]
-    if _fit(payload, max_chars, steps):
+    fitted = _fit(payload, max_chars, steps)
+    if fitted and foundational:
+        rest = dict(context)
+        context.clear()
+        context.update({"foundational": foundational, **rest})
+        for name, count in counts.items():
+            context[name]["foundational"] = count
+        share = max(max_chars // 4, _FOUNDATIONAL_SHARE_FLOOR)
+        making_room: list[Callable[[], bool]] = [
+            lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
+            lambda: _slim_foundational(payload, context),
+            lambda: _drop_foundational_summary(payload, context, share),
+            lambda: _drop_metadata(payload, context),
+            lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
+            lambda: _shorten_longest(payload, context, 0),
+            lambda: _drop_foundational_summary(payload, context),
+        ]
+        fitted = _fit(payload, max_chars, [*making_room, *steps])
+    if fitted:
         return payload
-    return _minimal_start_work(payload)
+    return _minimal_start_work(payload, foundational)
 
 
-def _minimal_start_work(payload: dict[str, Any]) -> dict[str, Any]:
+def _minimal_start_work(
+    payload: dict[str, Any], foundational: list[dict[str, Any]]
+) -> dict[str, Any]:
     task = payload.get("task") or None
     session = payload.get("session") or None
     minimal: dict[str, Any] = {
@@ -279,7 +377,6 @@ def _minimal_start_work(payload: dict[str, Any]) -> dict[str, Any]:
             "prepared_context": 1,
         },
     }
-    foundational = (payload.get("prepared_context") or {}).get("foundational")
     if foundational:
         minimal["foundational"] = ", ".join(item["readable_id"] for item in foundational)
     return minimal

@@ -56,14 +56,21 @@ RESP_422_DECISION_SUPERSEDE: ErrorResponses = {
         "List recorded decisions of the caller's accessible projects, plus "
         "global (project-less) decisions for a caller with at least one "
         "project, optionally filtered by project. A `project_id` the caller "
-        "cannot access answers `403 forbidden`."
+        "cannot access answers `403 forbidden`. `foundational=true` keeps the "
+        "decisions proposed or validated as foundational; with `project_id`, "
+        "those of the project plus those of its studio. `false` keeps the others."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
 async def list_decisions(
-    session: DbSession, principal: CurrentPrincipal, project_id: UUID | None = Query(default=None)
+    session: DbSession,
+    principal: CurrentPrincipal,
+    project_id: UUID | None = Query(default=None),
+    foundational: bool | None = Query(default=None),
 ) -> list[Decision]:
-    decisions = await decisions_service.list_decisions(session, principal, project_id=project_id)
+    decisions = await decisions_service.list_decisions(
+        session, principal, project_id=project_id, foundational=foundational
+    )
     return [Decision.model_validate(d) for d in decisions]
 
 
