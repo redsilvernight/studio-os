@@ -239,6 +239,6 @@ L'essai ne prouve pas l'exécution d'un sous-agent ni l'application de ses instr
 
 - `bundle_from_resolved` et `fetch_projection_bundle` devront ne garder que project et les versions verrouillées différentes pour un dépôt.
 - `write_gitignore_block` et ses tests (`tests/protocol/test_p41_project_projections.py`) sont à remplacer par la gestion de `info/exclude`.
-- Les projections suivies par Git (`.claude/`, `.codex/`) devront être retirées de l'index selon une liste validée. Un clone neuf n'a plus de contexte projet avant sa première synchronisation, et la CI n'en a pas.
+- Les projections suivies par Git sont retirées de l'index à l'étape l4, sauf les exceptions listées dans [le suivi Git des projections](SUIVI-GIT-PROJECTIONS.md). Un clone neuf n'a plus de contexte projet avant sa première synchronisation, et la CI n'en a pas.
 - Les fichiers non gérés restent en place.
 - Aucune synchronisation n'est implémentée par cette décision.

@@ -44,8 +44,8 @@ rapport de chantier ne prouve pas la validation de la révision actuelle.
 
 Le protocole courant est [la règle canonique](../../../.studio/studio-protocol.md) :
 `studio_start_work` avant l'exploration, contexte borné, puis `studio_handoff`.
-Les définitions canoniques vivent dans `.agents/` ; les projections des harness
-sont générées. Charger seulement les ressources utiles à l'objectif.
+Les définitions canoniques vivent dans la Library ; leurs copies locales sont
+générées et [ne sont pas versionnées](../../library/SUIVI-GIT-PROJECTIONS.md). Charger seulement les ressources utiles à l'objectif.
 
 - [Référence opératoire](AI/01_AI_OPERATING_REFERENCE.md).
 - [Rôles et limites](AI/02_AGENT_RULES.md).

@@ -1,0 +1,78 @@
+# Projections de la Library : suivre ou ignorer dans Git
+
+Choix retenu : **tout ignorer**. La Library est la seule source ; les fichiers
+qu'elle génère dans un dépôt ne sont pas versionnés (étape l4, suite de DEC-0528).
+
+## Comparaison
+
+| Effet sur | Suivre | Ignorer (retenu) | Au choix de chaque dépôt |
+|---|---|---|---|
+| Clone neuf | Contexte présent, à la version du commit, même périmée | Aucune règle ni skill projet avant `bootstrap sync` | Dépend du dépôt : il faut le vérifier à chaque fois |
+| Nouveau worktree | Fichiers présents dès la création | Rien avant une synchronisation dans ce worktree | Deux procédures à connaître |
+| CI | Fichiers lisibles | Fichiers absents : aucun test ne doit les lire | Les tests doivent prévoir les deux cas |
+| PR | Copies à relire (79 fichiers, 14 817 lignes ici), dérive et conflits | Diffs limités au code et aux sources | Une option de plus, et ses tests |
+| Liens sous Windows | Git remplace les liens physiques par des copies ; l'application n'y écrit plus | Les liens restent ceux que l'application a créés | Les deux comportements à maintenir |
+| Contributeur sans l'application | Lit les règles, sans savoir si elles sont à jour | N'a pas les règles ni les skills projet | Dépend du dépôt |
+
+Ignorer évite les copies périmées. Le prix est réel : sans l'application, le
+contexte projet manque, et sa seule autre trace est l'historique Git.
+
+## Ce qui est ignoré, et par quoi
+
+- `.gitignore` (stable, identique pour tous) : `/.agents/`, `.studio-os/`,
+  `.claude/settings.local.json`.
+- `info/exclude` du dépôt local, tenu par `bootstrap sync` : chaque fichier généré
+  de `.claude/`, `.codex/` et `.opencode/`. Ces dossiers ne sont pas ignorés en
+  entier, car ils contiennent aussi des fichiers écrits à la main. Un nouveau
+  fichier écrit à la main y reste donc visible dans `git status`.
+
+## Ce qui reste versionné
+
+| Fichiers | Raison |
+|---|---|
+| `AGENTS.md`, `CLAUDE.md`, `opencode.json`, `.studio/studio-protocol.md`, `.claude/CLAUDE.md`, `.claude/launch.json`, `.codex/config.toml`, `.codex/hooks.json` | Point d'entrée du dépôt ou fichiers écrits à la main |
+| `.claude/settings.json`, `.claude/studio-hooks/*.ps1` | Hooks de protection. Leur version locale exige un accord sur chaque poste : les retirer avant laisserait un dépôt sans protection |
+| `contract-guardian` et `studio-architect` dans `.codex/agents/` et `.opencode/agents/` | L'application refuse de les générer pour ces outils (définition réservée à Claude Code) : retirés, ils ne reviendraient pas |
+
+`tests/protocol/test_agent_protocol.py` tient cette liste et échoue si un autre
+fichier de `.agents/`, `.claude/`, `.codex/` ou `.opencode/` est suivi.
+
+Pour retirer les hooks plus tard : synchroniser et accepter les hooks du projet
+dans chaque copie de travail, vérifier leur présence dans
+`.claude/settings.local.json`, puis retirer dans un même commit les entrées de
+`.claude/settings.json` et les scripts qu'elles appellent.
+
+## Récupérer ce changement sur un poste existant
+
+**Git supprime du disque, sans avertir, les fichiers retirés de l'index** lors du
+premier `pull`, `merge` ou changement de branche qui franchit ce commit.
+
+1. Un fichier généré que vous avez modifié bloque le `pull` : mettre la
+   modification de côté, ou la publier dans la Library.
+2. Après le `pull`, lancer dans chaque copie de travail :
+
+   ```powershell
+   studio-client bootstrap sync --project-id <id>
+   studio-client adapters check --project-id <id>
+   ```
+
+Les fichiers reviennent, ignorés par Git. Sans l'application, ils ne reviennent
+pas. Passer sur une ancienne branche qui les suit encore, puis revenir, les
+supprime de nouveau : relancer la synchronisation.
+
+Sept fichiers de `.claude/` ne reviennent pas tels quels, car leur définition projet
+a été supprimée de la Library : les règles `offline-sync` et `storage-transfers`,
+les agents `dashboard-a11y`, `studio-tester` et `sync-debugger` (sans
+remplaçant), et deux références de `studio-task`. Les skills `studio-context`, `studio-decision`,
+`studio-handoff` et `studio-task` viennent maintenant du dossier personnel.
+
+## Contribuer sans l'application
+
+Un clone neuf contient le code, les tests, `AGENTS.md`, `CLAUDE.md`, le protocole
+et les hooks. Il ne contient ni les règles par zone, ni les skills projet :
+un agent y travaille sans ces consignes et rien ne le signale.
+
+- Lire les spécifications de référence dans `docs/Studio_OS_Documentation_Pack/`.
+- Consulter la dernière copie versionnée, figée et peut-être périmée :
+  `git show 6ac84c99:.claude/rules/database.md`. Ne pas la recommiter.
+- Demander à un membre ayant l'application de publier une correction de règle.

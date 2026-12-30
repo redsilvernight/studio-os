@@ -136,7 +136,9 @@ def test_skills_exist_with_frontmatter() -> None:
     for name, path in SKILLS.items():
         text = _read(path)
         assert text.startswith("---\n"), f"{name}: missing frontmatter"
-        assert re.search(rf'^stable_key: "?{name}"?$', text, re.M), f"{name}: frontmatter key mismatch"
+        assert re.search(rf'^stable_key: "?{name}"?$', text, re.M), (
+            f"{name}: frontmatter key mismatch"
+        )
         assert "description:" in text, f"{name}: frontmatter description missing"
 
 
