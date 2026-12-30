@@ -120,4 +120,7 @@ de cette copie de travail jusqu'au prochain `bootstrap sync` ou à la confirmati
 de l'écriture dans l'application. Détails : [restauration des projections](../LIBRARY_PROJECTION_RESTORE.md)
 et [Library dans ce dépôt](P46-self-hosting.md).
 
+Poste encore dans l'ancienne disposition :
+[migrer un poste](SUIVI-GIT-PROJECTIONS.md#migrer-un-poste-depuis-lancienne-disposition).
+
 Preuve de bout en bout : `tests/client/test_p80_library_canonical_e2e.py`.

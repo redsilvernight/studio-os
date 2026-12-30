@@ -20,6 +20,7 @@ import re
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
@@ -150,6 +151,11 @@ def read_local_file(path: Path) -> tuple[str | None, bytes | None, str]:
     return text, None, hash_text(text)
 
 
+announce: ContextVar[Callable[[Path, bytes], None] | None] = ContextVar("announce", default=None)
+"""Told of each content just before `atomic_write` puts it in place: a migration records
+there what it writes, to tell it from an edit after an interruption."""
+
+
 def atomic_write(
     path: Path,
     content: str | bytes,
@@ -175,6 +181,8 @@ def atomic_write(
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        if (tell := announce.get()) is not None:
+            tell(path, data)
         return _replace(temporary, path, accepts)
     finally:
         if temporary is not None:
