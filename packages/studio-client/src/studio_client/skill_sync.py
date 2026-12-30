@@ -17,6 +17,7 @@ from studio_contracts.library import skill_file_path_error
 from studio_client.context.library import LibraryContextItem, LibraryContextProvider
 from studio_client.drift import SyncState, carries_library_provenance, classify_state, hash_text
 from studio_client.linked_files import (
+    Change,
     ManagedFile,
     apply_files,
     atomic_write,
@@ -502,11 +503,14 @@ def apply_skill_sync(
     overwrite: bool = False,
     selected_keys: set[str] | None = None,
     journal_sink: list[ProjectionBackup] | None = None,
+    changes: list[Change] | None = None,
 ) -> SkillSyncResult:
-    """Apply a plan atomically per file, backing up authorized overwrites."""
+    """Apply a plan atomically per file, backing up authorized overwrites.
+
+    ``changes`` receives what was really replaced, even when this call raises."""
 
     with projection_lock(plan.home, SkillSyncBusyError):
-        return _apply_skill_sync(plan, overwrite, selected_keys, journal_sink)
+        return _apply_skill_sync(plan, overwrite, selected_keys, journal_sink, changes)
 
 
 def _apply_skill_sync(
@@ -514,6 +518,7 @@ def _apply_skill_sync(
     overwrite: bool,
     selected_keys: set[str] | None,
     journal_sink: list[ProjectionBackup] | None,
+    changes: list[Change] | None,
 ) -> SkillSyncResult:
     if selected_keys is not None:
         known = {entry.projection.stable_key for entry in plan.entries}
@@ -595,6 +600,7 @@ def _apply_skill_sync(
         before=plan.manifest_before,
         empty={"schema_version": _MANIFEST_SCHEMA_VERSION, "skills": []},
         final=lambda unsettled: _final_manifest(plan, sources - unsettled),
+        changes=changes,
     )
     journal = settle_projection_backup(
         journal,

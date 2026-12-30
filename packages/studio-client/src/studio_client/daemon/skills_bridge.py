@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import threading
 import time
@@ -80,6 +79,7 @@ from studio_client.hook_sync import (
     refresh_approved_hooks,
 )
 from studio_client.linked_files import (
+    Change,
     ManagedFile,
     apply_files,
     atomic_write,
@@ -91,6 +91,7 @@ from studio_client.linked_files import (
     read_local_file,
     redirected,
     source_path,
+    undo_changes,
 )
 from studio_client.projection_backups import (
     ProjectionBackup,
@@ -628,6 +629,7 @@ def apply_definition_sync(
     overwrite: bool = False,
     selected: set[tuple[str, str]] | None = None,
     journal_sink: list[ProjectionBackup] | None = None,
+    changes: list[Change] | None = None,
 ) -> SkillSyncResult:
     if selected is not None:
         if not selected:
@@ -636,11 +638,14 @@ def apply_definition_sync(
             )
         plan = _select_definitions(plan, selected)
     with projection_lock(plan.home, SkillSyncBusyError):
-        return _apply_definition_sync(plan, overwrite, journal_sink)
+        return _apply_definition_sync(plan, overwrite, journal_sink, changes)
 
 
 def _apply_definition_sync(
-    plan: DefinitionSyncPlan, overwrite: bool, journal_sink: list[ProjectionBackup] | None
+    plan: DefinitionSyncPlan,
+    overwrite: bool,
+    journal_sink: list[ProjectionBackup] | None,
+    changes: list[Change] | None,
 ) -> SkillSyncResult:
     conflicts = tuple(plan.locally_modified)
     files = [
@@ -692,6 +697,7 @@ def _apply_definition_sync(
         before=plan.manifest_before,
         empty=json.loads(dump_manifest_v2([])),
         final=lambda unsettled: _final_definition_manifest(plan, sources - unsettled),
+        changes=changes,
     )
     journal = settle_projection_backup(
         journal,
@@ -1395,46 +1401,19 @@ def _written_labels(
     return added, updated
 
 
-def _sync_paths(
-    plans: tuple[SkillSyncPlan | DefinitionSyncPlan, ...],
-) -> dict[Path, bytes | None]:
-    snapshot: dict[Path, bytes | None] = {}
-    for plan in plans:
-        snapshot[plan.manifest_path] = (
-            plan.manifest_path.read_bytes() if plan.manifest_path.is_file() else None
-        )
-        targets = [
-            target
-            for entry in plan.entries
-            for target in (
-                entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets
-            )
-        ]
-        targets.extend(plan.retired)
-        for target in targets:
-            snapshot[target.path] = target.path.read_bytes() if target.path.is_file() else None
-    return snapshot
+def _keep_finished(journals: Sequence[ProjectionBackup]) -> None:
+    """Another writer won: what this pass finished stays, with its way back."""
+    for journal in journals:
+        commit_projection_backup(journal)
 
 
-def _restore_paths(snapshot: dict[Path, bytes | None]) -> None:
-    for path, data in snapshot.items():
-        if (path.read_bytes() if path.is_file() else None) == data:
-            continue  # rewriting it would break its hard link for nothing
-        if data is None:
-            if path.is_file():
-                path.unlink()
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.rollback")
-        temporary.write_bytes(data)
-        os.replace(temporary, path)
-
-
-def _restore_after_failure(snapshot: dict[Path, bytes | None]) -> None:
+def _undo_after_failure(home: Path, changes: Sequence[Change]) -> None:
+    """Undo only what this pass wrote and nobody touched since."""
     try:
-        _restore_paths(snapshot)
-    except OSError:
-        _LOGGER.exception("skills.apply: rollback failed")
+        with projection_lock(home, SkillSyncBusyError):
+            undo_changes(changes)
+    except (SkillSyncBusyError, OSError):
+        _LOGGER.exception("skills.apply: rollback incomplete")
 
 
 def preview_skills(
@@ -1593,15 +1572,23 @@ def apply_skills(
         conflict_keys = []
     enabled = auto_sync_enabled(config, data_root)
 
-    snapshot = _sync_paths((plan,) if definitions is None else (plan, definitions))
     journals: list[ProjectionBackup] = []
+    changes: list[Change] = []
     try:
         result = apply_skill_sync(
-            plan, overwrite=overwrite, selected_keys=selected_keys, journal_sink=journals
+            plan,
+            overwrite=overwrite,
+            selected_keys=selected_keys,
+            journal_sink=journals,
+            changes=changes,
         )
         if definitions is not None:
             definition_result = apply_definition_sync(
-                definitions, overwrite=True, selected=selected_definitions, journal_sink=journals
+                definitions,
+                overwrite=True,
+                selected=selected_definitions,
+                journal_sink=journals,
+                changes=changes,
             )
             result = replace(
                 result,
@@ -1617,7 +1604,7 @@ def apply_skills(
         for journal in journals:
             commit_projection_backup(journal)
     except SkillSyncConflictError as exc:
-        _restore_after_failure(snapshot)
+        _keep_finished(journals)
         _LOGGER.warning("skills.apply: conflicts prevented overwrite (%s)", exc)
         status = SkillsSyncStatus(
             state=SkillSyncStatusState.CONFLICTS,
@@ -1635,7 +1622,7 @@ def apply_skills(
         ) from exc
 
     except SkillSyncBusyError as exc:
-        _restore_after_failure(snapshot)
+        _keep_finished(journals)
         raise _error(
             LocalErrorCode.INTERNAL_ERROR,
             "Another synchronization is running; try again in a moment.",
@@ -1644,7 +1631,7 @@ def apply_skills(
         ) from exc
 
     except (SkillSyncError, OSError, ValueError) as exc:
-        _restore_after_failure(snapshot)
+        _undo_after_failure(root, changes)
         raise _error(
             LocalErrorCode.INVALID_REQUEST,
             "The skill plan could not be applied safely; compare the versions again.",
@@ -1872,7 +1859,8 @@ class _AutoSyncRunner:
                 save(SkillSyncStatusState.NOT_SYNCED, exc.error.message)
             return exc.error.retryable
         except (SkillSyncBusyError, SkillSyncConflictError, PermissionError) as exc:
-            # Another writer or a file in use: nothing was overwritten.
+            # Another writer, or a file changed since the plan: what that kind was about to
+            # write is left for the next pass; a kind already finished stays in place.
             _LOGGER.warning("Auto-sync postponed (%s)", type(exc).__name__)
             save(SkillSyncStatusState.UPDATE_PENDING, _FILES_IN_USE)
             return True
@@ -1894,18 +1882,27 @@ class _AutoSyncRunner:
         written: list[Path] = []
         retry: list[Path] = []
         if any(plan.needs_apply for plan in plans):
-            snapshot = _sync_paths(plans)
             journals: list[ProjectionBackup] = []
+            changes: list[Change] = []
             try:
                 results: list[SkillSyncResult] = []
                 if skill_plan.needs_apply:
-                    results.append(apply_skill_sync(skill_plan, journal_sink=journals))
+                    results.append(
+                        apply_skill_sync(skill_plan, journal_sink=journals, changes=changes)
+                    )
                 if definition_plan.needs_apply:
-                    results.append(apply_definition_sync(definition_plan, journal_sink=journals))
+                    results.append(
+                        apply_definition_sync(
+                            definition_plan, journal_sink=journals, changes=changes
+                        )
+                    )
                 for journal in journals:
                     commit_projection_backup(journal)
+            except (SkillSyncBusyError, SkillSyncConflictError):
+                _keep_finished(journals)
+                raise
             except Exception:
-                _restore_after_failure(snapshot)
+                _undo_after_failure(self.home, changes)
                 raise
             for result in results:
                 written.extend(result.written)

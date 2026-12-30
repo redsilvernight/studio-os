@@ -162,6 +162,28 @@ def test_a_local_edit_of_either_name_is_never_replaced(tmp_path: Path, edited: i
     assert rows == {"a.md": hash_text("v1\n")}
 
 
+@pytest.mark.parametrize("edited", [0, 1])
+def test_an_edit_saved_just_before_the_replacement_survives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edited: int
+) -> None:
+    sync(tmp_path, "v1\n")
+    path = paths(tmp_path)[edited]
+    # The user saves once the new content is ready on disk, before it takes the name.
+    name = "fsync" if edited == 0 else "link"
+    real = getattr(os, name)
+
+    def save(*args: Any) -> None:
+        real(*args)
+        staged = list(paths(tmp_path)[0].parent.glob("*.tmp"))
+        if edited == 1 or staged:
+            path.write_text("mine\n", encoding="utf-8")
+
+    monkeypatch.setattr(linked_files.os, name, save)
+    outcome = sync(tmp_path, "v2\n")
+    assert path.read_text(encoding="utf-8") == "mine\n"
+    assert outcome.refused == [paths(tmp_path)[0]]
+
+
 def test_same_content_with_a_broken_link_is_linked_again(tmp_path: Path) -> None:
     sync(tmp_path, "v1\n")
     source, link, _ = paths(tmp_path)
