@@ -20,7 +20,9 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
+from operator import eq
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
@@ -197,9 +199,7 @@ def undo_changes(changes: Iterable[Change]) -> None:
     for change in reversed(list(changes)):
         try:
             if change.before is not None:
-                atomic_write(
-                    change.path, change.before, accepts=lambda now, c=change: now == c.after
-                )
+                atomic_write(change.path, change.before, accepts=partial(eq, change.after))
             elif _bytes(change.path) == change.after:
                 change.path.unlink()
             elif change.manifest:

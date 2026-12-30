@@ -244,6 +244,12 @@ async def fetch_skill_projections(
     )
 
 
+def check_skill(projection: LibraryContextItem) -> None:
+    """Raise ``SkillSyncError`` when this skill cannot be written safely."""
+    _validate_projection(projection)
+    _validate_files(projection.files)
+
+
 def render_skill(projection: LibraryContextItem, *, allow_project: bool = False) -> str:
     """Render a Library skill as a harness-compatible ``SKILL.md``."""
 

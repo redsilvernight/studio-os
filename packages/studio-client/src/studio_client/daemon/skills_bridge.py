@@ -111,6 +111,7 @@ from studio_client.skill_sync import (
     SkillSyncResult,
     SkillTargetPlan,
     apply_skill_sync,
+    check_skill,
     diff_skill_plan,
     fetch_skill_projections,
     file_diff,
@@ -134,7 +135,12 @@ _HARNESS = {
 # sends no event for platform and user resources, so those wait for the periodic pass.
 _AUTO_SYNC_SECONDS = 300.0
 _RETRY_SECONDS = 60.0
+# Fixed texts: the Desktop recognizes them (`dashboard/src/skillsApi.ts`) to word its own.
 _FILES_IN_USE = "Some files are in use; the synchronization will finish later"
+_POSTPONED = "Another synchronization was running or a file just changed; trying again soon"
+_RETRIED = (_FILES_IN_USE, _POSTPONED)
+_INVALID_ITEMS = "Some Library items are invalid and were left out"
+_ABSENT_HOOKS = "Some approved hooks are missing from the Library answer and were left as they are"
 
 _STATUS_FILE_NAME = "skills-sync-status.json"
 _SETTINGS_FILE_NAME = "skills-sync-settings.json"
@@ -270,7 +276,8 @@ def _save_status(data_root: Path, status: SkillsSyncStatus) -> None:
     content = status.model_dump_json(indent=2)
     for _ in range(20):
         try:
-            return atomic_write(_status_path(data_root), content)
+            atomic_write(_status_path(data_root), content)
+            return
         except PermissionError:  # Windows: the screen is reading it right now.
             time.sleep(0.02)
     atomic_write(_status_path(data_root), content)
@@ -775,7 +782,7 @@ async def revert_override(
         LibraryDeprecate(expected_resource_version=override.version),
         idempotency_key=f"revert-override-{override.id}-{override.version}",
     )
-    projections = await fetch_library_projections(api, None, limit=limit)
+    projections, _ = _set_invalid_aside(await fetch_library_projections(api, None, limit=limit))
     journals: list[ProjectionBackup] = []
     if library_kind == "skill":
         skills = [i for i in projections if i.library_kind == "skill"]
@@ -796,6 +803,27 @@ async def revert_override(
     for journal in journals:
         commit_projection_backup(journal)
     return result
+
+
+def _set_invalid_aside(
+    projections: Sequence[LibraryContextItem],
+) -> tuple[list[LibraryContextItem], list[str]]:
+    """The items that can be written, and the keys of the others: one faulty item (unsafe
+    name, bad file path) never holds back the rest."""
+    valid: list[LibraryContextItem] = []
+    invalid: list[str] = []
+    for item in projections:
+        try:
+            if item.scope in _GLOBAL_SCOPES and item.library_kind == "skill":
+                check_skill(item)
+            elif item.scope in _GLOBAL_SCOPES and item.library_kind in _DEFINITION_KINDS:
+                _validate_definition_projection(item)
+        except SkillSyncError as exc:
+            _LOGGER.warning("library item left out: %s", exc)
+            invalid.append(item.stable_key)
+        else:
+            valid.append(item)
+    return valid, invalid
 
 
 def plan_library_sync(
@@ -885,7 +913,7 @@ def _fetch_and_plan(
     token_store: TokenStore,
     home: Path,
 ) -> SkillSyncPlan:
-    projections = _fetch_skill_projections(config, token_store)
+    projections, _ = _set_invalid_aside(_fetch_skill_projections(config, token_store))
     return plan_skill_sync(home, projections)
 
 
@@ -895,7 +923,8 @@ def _fetch_and_plan_library(
     home: Path,
     selection: dict[str, set[str]] | None = None,
 ) -> tuple[SkillSyncPlan, DefinitionSyncPlan]:
-    return plan_library_sync(home, _fetch_projections(config, token_store, selection))
+    projections, _ = _set_invalid_aside(_fetch_projections(config, token_store, selection))
+    return plan_library_sync(home, projections)
 
 
 async def _fetch(
@@ -909,9 +938,11 @@ async def _fetch(
         )
 
 
-async def _fetch_hooks(config: ClientConfig, token_store: TokenStore) -> tuple[HookProjection, ...]:
+async def _fetch_hooks(
+    config: ClientConfig, token_store: TokenStore, invalid: list[str]
+) -> tuple[HookProjection, ...]:
     async with StudioApiClient(config, token_store) as client:
-        return await fetch_hook_projections(client, None, limit=_SKILL_LIMIT)
+        return await fetch_hook_projections(client, None, limit=_SKILL_LIMIT, invalid=invalid)
 
 
 async def _fetch_skills_only(config: ClientConfig, token_store: TokenStore) -> Any:
@@ -1885,21 +1916,21 @@ class _AutoSyncRunner:
             # Another writer, or a file changed since the plan: what that kind was about to
             # write is left for the next pass; a kind already finished stays in place.
             _LOGGER.warning("Auto-sync postponed (%s)", type(exc).__name__)
-            save(SkillSyncStatusState.UPDATE_PENDING, _FILES_IN_USE)
+            in_use = isinstance(exc, PermissionError)
+            save(SkillSyncStatusState.UPDATE_PENDING, _FILES_IN_USE if in_use else _POSTPONED)
             return True
         except Exception as exc:  # noqa: BLE001
             _LOGGER.exception("Auto-sync failed unexpectedly")
             save(SkillSyncStatusState.NOT_SYNCED, "Unexpected error during auto-sync")
             return isinstance(exc, OSError)
         _save_status(self.data_root, status)
-        return status.error_message == _FILES_IN_USE
+        return status.error_message in _RETRIED
 
     def _synchronize(self, last_success: datetime | None) -> SkillsSyncStatus:
         # Always the global answer (no project): a project version of a key never
         # hides the one that belongs in the home.
-        skill_plan, definition_plan = plan_library_sync(
-            self.home, _fetch_projections(self.config, self.token_store)
-        )
+        projections, invalid = _set_invalid_aside(_fetch_projections(self.config, self.token_store))
+        skill_plan, definition_plan = plan_library_sync(self.home, projections)
         plans = (skill_plan, definition_plan)
         conflicts = [target.path for plan in plans for target in plan.locally_modified]
         written: list[Path] = []
@@ -1931,8 +1962,11 @@ class _AutoSyncRunner:
                 written.extend(result.written)
                 retry.extend(result.retry)
                 conflicts.extend(path for path in result.conflicts if path not in conflicts)
-        hook_retry, message = self._refresh_hooks()
+        hook_retry, hook_conflicts, message = self._refresh_hooks(invalid)
         retry.extend(hook_retry)
+        conflicts.extend(hook_conflicts)
+        if invalid and message not in _RETRIED:
+            message = f"{_INVALID_ITEMS}; {message}" if message else _INVALID_ITEMS
 
         added, updated = _written_labels(skill_plan.home, plans, written)
         if retry:
@@ -1963,22 +1997,31 @@ class _AutoSyncRunner:
             auto_sync_enabled=True,
         )
 
-    def _refresh_hooks(self) -> tuple[tuple[Path, ...], str | None]:
-        """Hooks approved on this machine only; their conflicts and pending consents are
-        shown by the hooks screen. A failure here never blocks the other kinds."""
+    def _refresh_hooks(
+        self, invalid: list[str]
+    ) -> tuple[tuple[Path, ...], tuple[Path, ...], str | None]:
+        """Files to retry, conflicts and message, for hooks approved on this machine only.
+        The hooks screen shows the pending consents and the conflicts of current hooks; a
+        retired one is no longer there, so its edited script is returned. A failure here
+        never blocks the other kinds."""
         try:
             if not manages_hooks(self.home):
-                return (), None
-            result = refresh_approved_hooks(
-                self.home, _run_fetch(self.config, self.token_store, _fetch_hooks)
+                return (), (), None
+            hooks = _run_fetch(
+                self.config, self.token_store, lambda c, t: _fetch_hooks(c, t, invalid)
             )
+            result = refresh_approved_hooks(self.home, hooks)
         except (HookSyncConflictError, OSError) as exc:
             _LOGGER.warning("Auto-sync: hooks postponed (%s)", type(exc).__name__)
-            return (), _FILES_IN_USE
+            return (), (), _FILES_IN_USE if isinstance(exc, OSError) else _POSTPONED
         except (HookSyncError, LocalFeatureError) as exc:
             _LOGGER.warning("Auto-sync: hooks left as they are (%s)", type(exc).__name__)
-            return (), "Hooks could not be checked; they were left as they are"
-        return (result.retry if result is not None else ()), None
+            return (), (), "Hooks could not be checked; they were left as they are"
+        if result is None:
+            return (), (), None
+        gone = {hook.stable_key for hook in hooks if hook.deprecated}
+        edited = tuple(path for path in result.conflicts if path.stem in gone)
+        return result.retry, edited, _ABSENT_HOOKS if result.absent else None
 
 
 _RUNNERS: dict[tuple[Path, Path], _AutoSyncRunner] = {}
@@ -2007,7 +2050,7 @@ def mark_update_pending(
 ) -> bool:
     """Plan the library sync without writing any projection and record an
     `update_pending` status when the library differs from this machine."""
-    plans = plan_library_sync(home, _fetch_projections(config, token_store))
+    plans = _fetch_and_plan_library(config, token_store, home)
     added = [_target_label(plan, target) for plan in plans for target in plan.missing]
     updated = [_target_label(plan, target) for plan in plans for target in plan.outdated]
     if not added and not updated and not any(plan.removals() for plan in plans):

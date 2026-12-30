@@ -105,6 +105,31 @@ describe("skills sync indicator", () => {
     expect(detail).toContain("Elle se terminera toute seule");
     expect(detail).not.toContain("confirmation");
     expect(detail).not.toContain("raw");
+    expect(detail).not.toContain("utilisés par un autre programme");
+    const inUse = status({ state: "update_pending", error_message: "Some files are in use; the synchronization will finish later" });
+    expect(skillsDetailHtml(inUse, false)).toContain("utilisés par un autre programme");
+  });
+
+  it("explains faulty items and a missing approved hook without the daemon text", () => {
+    const html = skillsDetailHtml(status({
+      state: "updated",
+      error_message: "Some Library items are invalid and were left out; Some approved hooks are missing from the Library answer and were left as they are",
+    }), false);
+    expect(html).toContain("mal formés");
+    expect(html).toContain("reste actif sur cet appareil");
+    expect(html).not.toContain("Some ");
+  });
+
+  it("names a file edited here then withdrawn by the studio, which has no version to choose", async () => {
+    const conflicts = [".claude/rules/<gone>.md", ".agents/skills/delegate/SKILL.md"];
+    mountSkillsSync(platformWith(() => status({ state: "conflicts", conflicts })));
+    await flush();
+    document.querySelector<HTMLElement>("#skills-sync-alert button, [data-skills-open]")?.click();
+    await flush();
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Le studio a retiré ces éléments");
+    expect(text).toContain("~/.claude/rules/<gone>.md");
+    expect(text).not.toContain("~/.agents/skills/delegate/SKILL.md");
   });
 
   it("exposes the full pill label in the tooltip (no truncated « Skil… »)", () => {

@@ -234,6 +234,8 @@ class HookSyncResult:
     """Locally modified targets left untouched (only when ``overwrite`` is False)."""
     retry: tuple[Path, ...] = ()
     """Files in use: the next synchronization finishes them."""
+    absent: tuple[str, ...] = ()
+    """Installed hooks the Library answer does not mention, left as they are."""
 
 
 @dataclass(frozen=True)
@@ -777,14 +779,20 @@ def refresh_approved_hooks(
     home: Path | str, projections: Sequence[HookProjection]
 ) -> HookSyncResult | None:
     """The unattended pass over the home: repairs, updates and retires what this machine
-    already approved. It takes no consent, so it can never grant one."""
+    already approved. It takes no consent, so it can never grant one.
+
+    ``None`` when there is nothing to do nor to report."""
     root = Path(home).expanduser().resolve()
     if not manages_hooks(root):
         return None
     plan = plan_hook_sync(root, projections)
     if plan.absent:
         _LOGGER.warning("hooks absent from the Library answer, left as is: %s", plan.absent)
-    return None if plan.is_current else apply_hook_sync(plan)
+    if not plan.is_current:
+        return replace(apply_hook_sync(plan), absent=plan.absent)
+    if plan.absent:
+        return HookSyncResult((), (), (), plan.manifest_path, absent=plan.absent)
+    return None
 
 
 def _write_plan(plan: HookSyncPlan, forced: Collection[Path]) -> HookSyncResult:

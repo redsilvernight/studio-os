@@ -134,8 +134,20 @@ export function awaitsFiles(status: SkillsSyncStatus): boolean {
   return status.state === "update_pending" && status.auto_sync_enabled;
 }
 
+/** Textes fixes du démon (`skills_bridge.py`), reconnus pour en choisir la formulation, jamais affichés. */
+const FILES_IN_USE = "Some files are in use";
+const DAEMON_NOTICES: [string, string][] = [
+  ["Some Library items are invalid", "Certains éléments du studio sont mal formés : ils n'ont pas été installés. Les autres ont suivi normalement."],
+  ["Some approved hooks are missing", "Un hook approuvé n'apparaît plus dans la réponse du studio : il reste actif sur cet appareil."],
+];
+
 export function syncStateMessage(status: SkillsSyncStatus): string {
-  return awaitsFiles(status)
+  if (!awaitsFiles(status)) return SYNC_STATE_MESSAGES[status.state];
+  return status.error_message?.startsWith(FILES_IN_USE)
     ? "Une mise à jour du savoir-faire attend que des fichiers utilisés par un autre programme se libèrent. Elle se terminera toute seule."
-    : SYNC_STATE_MESSAGES[status.state];
+    : "Une mise à jour du savoir-faire va reprendre : une autre synchronisation était en cours ou un fichier venait de changer. Elle se terminera toute seule.";
+}
+
+export function syncNotices(status: SkillsSyncStatus): string[] {
+  return DAEMON_NOTICES.filter(([text]) => status.error_message?.includes(text)).map(([, notice]) => notice);
 }
