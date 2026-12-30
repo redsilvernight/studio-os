@@ -3,6 +3,9 @@
 .claude/settings.local.backup.json
 .claude/scheduled_tasks.lock
 .claude/worktrees/
+# Projections de la Library : la seule source est la Library (DEC-0528). Celles de
+# .claude/ sont ignorées une à une par `bootstrap sync`, dans info/exclude.
+/.agents/
 *.graphify-bak
 *.backup-*
 

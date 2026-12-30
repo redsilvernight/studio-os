@@ -75,11 +75,16 @@ l'override. Une ressource `user` d'autrui répond 404, jamais 403.
 ## Fichiers locaux et suivi Git
 
 **Suivi dans Git (dépôt du projet).** `.studio/studio-protocol.md`,
-`AGENTS.md`, `CLAUDE.md`, `opencode.json` et les projections projet
-`.claude/`, `.codex/`, `.opencode/`. Ces projections sont générées : les
-régénérer par `studio-client bootstrap sync --project-id <id>`, puis vérifier
-par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
-`.agents/` n'est plus suivi (P45).
+`AGENTS.md`, `CLAUDE.md`, `opencode.json`, les fichiers écrits à la main et ceux
+dont la définition n'existe pas dans la Library.
+
+**Jamais suivi (dépôt du projet).** Les fichiers que la Library génère dans `.agents/`,
+`.claude/`, `.codex/` et `.opencode/`. Un clone neuf, un nouveau worktree ou un
+`pull` qui les retire n'en a aucun : les écrire par
+`studio-client bootstrap sync --project-id <id>`, puis vérifier par
+`studio-client adapters check --project-id <id>`, au lieu de les éditer. Avant
+cette synchronisation, le contrôle les signale en dérive. Raisons, exceptions
+et travail sans l'application : [suivi Git des projections](SUIVI-GIT-PROJECTIONS.md).
 
 **Jamais suivi (dossier personnel du poste).**
 
@@ -97,7 +102,9 @@ par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
 - État et réglage de la synchronisation : `skills-sync-status.json` et
   `skills-sync-settings.json` dans le dossier de données du client.
 
-Dans le dépôt, `.studio-os/` et `.claude/settings.local.json` sont ignorés.
+Dans ce dépôt, `.gitignore` couvre `/.agents/`, `.studio-os/` et
+`.claude/settings.local.json` ; la synchronisation ajoute les autres fichiers
+générés à `info/exclude`, sans toucher à `.gitignore`.
 
 ## Restaurer
 
