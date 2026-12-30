@@ -4,7 +4,7 @@
  * quelque chose ou échoué, détail et actions (différences, réessayer).
  * Les messages affichés sont fixes : jamais le texte brut du démon.
  */
-import { dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
+import { closeDsDialog, dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
 import { alertStack, dsPersistentNotice } from "./ds/lot1";
 import { esc } from "./ui";
 import { harnessErrorMessage } from "./harnessApi";
@@ -55,7 +55,7 @@ let previewGeneration = 0;
 const choices = new Map<string, "local" | "library" | "publish">();
 
 type PreviewEntry = NonNullable<SkillsPreviewResult["skills"]>[number];
-type EntryKind = NonNullable<PreviewEntry["kind"]>;
+export type EntryKind = NonNullable<PreviewEntry["kind"]>;
 
 const KIND_LABELS: Record<EntryKind, string> = { skill: "Compétence", rule: "Règle", agent: "Profil d'agent" };
 
@@ -146,9 +146,24 @@ function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "jamais" : date.toLocaleString("fr-FR");
 }
 
+const PROJECTION_PATHS: readonly [EntryKind, RegExp][] = [
+  ["skill", /\/skills\/([^/]+)\/SKILL\.md$/],
+  ["rule", /\/rules\/([^/]+)\.md$/],
+  ["agent", /\/(?:agents|definitions)\/([^/]+)\.md$/],
+];
+
+/** Un élément par ligne : les copies `.agents` et `.claude` sont le même savoir-faire. */
 function nameList(items: readonly string[] | undefined): string {
-  const list = items ?? [];
-  return list.length === 0 ? "" : `<ul>${list.map((name) => `<li>${esc(name)}</li>`).join("")}</ul>`;
+  const rows = new Map<string, string>();
+  for (const path of items ?? []) {
+    const match = PROJECTION_PATHS.map(([kind, pattern]) => ({ kind, key: pattern.exec(path)?.[1] })).find((found) => found.key);
+    if (!match?.key) rows.set(path, `<li>${esc(path)}</li>`);
+    else rows.set(`${match.kind}:${match.key}`,
+      `<li>${KIND_LABELS[match.kind]} <strong>${esc(match.key)}</strong> ` +
+      `<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-skills-view="${match.kind}" data-skills-key="${esc(match.key)}" ` +
+      `aria-label="Voir le contenu de ${esc(match.key)}">Voir le contenu</button></li>`);
+  }
+  return rows.size === 0 ? "" : `<ul>${[...rows.values()].join("")}</ul>`;
 }
 
 export function skillsIndicatorHtml(status: SkillsSyncStatus | null, failed = false): string {
@@ -441,6 +456,20 @@ function bindActions(platform: Platform): void {
       }
     })();
   }));
+  root.querySelectorAll<HTMLButtonElement>("[data-skills-view]").forEach((button) => button.addEventListener("click", () => {
+    const kind = button.dataset["skillsView"] as EntryKind;
+    const key = button.dataset["skillsKey"] ?? "";
+    button.disabled = true;
+    void resolveContentHref(kind, key).catch(() => null).then((href) => {
+      button.disabled = false;
+      if (href === null) {
+        dsNotify(`Impossible d'ouvrir ${key} dans la bibliothèque.`, "warning");
+        return;
+      }
+      closeDsDialog(document, DIALOG_ID);
+      location.hash = href;
+    });
+  }));
   root.querySelector('[data-skills-action="toggle"]')?.addEventListener("click", () => {
     if (busy) return;
     busy = true;
@@ -458,6 +487,9 @@ function bindActions(platform: Platform): void {
 
 /** Faux sans compte : ni indicateur ni alerte (rien ne peut se synchroniser). */
 let signedIn: () => boolean = () => true;
+
+export type ContentHrefResolver = (kind: EntryKind, stableKey: string) => Promise<string | null>;
+let resolveContentHref: ContentHrefResolver = async () => null;
 
 async function refresh(platform: Platform, notify = true): Promise<void> {
   if (!signedIn()) {
@@ -496,7 +528,12 @@ async function folderNames(platform: Platform): Promise<Map<string, string>> {
 }
 
 /** Monte l'indicateur sous la pastille de connexion (Desktop uniquement). */
-export function mountSkillsSync(platform: Platform, isSignedIn: () => boolean = () => true): void {
+export function mountSkillsSync(
+  platform: Platform,
+  isSignedIn: () => boolean = () => true,
+  contentHref?: ContentHrefResolver,
+): void {
+  if (contentHref) resolveContentHref = contentHref;
   if (platform.mode !== "desktop") return;
   signedIn = isSignedIn;
   if (!signedIn()) {

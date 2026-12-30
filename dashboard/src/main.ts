@@ -825,7 +825,13 @@ function mountShell(): void {
     studioPlan(),
   );
   paintShellStatus(document);
-  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken));
+  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken, async (kind, stableKey) => {
+    const [{ listAllLibraryResources }, { libraryKindHref }] = await Promise.all([import("./libraryApi"), import("./libraryFormat")]);
+    const libraryKind = kind === "agent" ? "agent_definition" : kind;
+    const rows = await listAllLibraryResources(createApiClient(resolveApiUrl(apiBaseUrl())), { kind: libraryKind });
+    const match = ["user", "studio", "platform"].flatMap((scope) => rows.filter((row) => row.stable_key === stableKey && row.scope === scope))[0];
+    return match ? libraryKindHref(libraryKind, match.id) : null;
+  }));
   if (getPlatform().mode === "desktop") void import("./ignoredWorkspaces").then((module) => module.watchIgnoredWorkspaces(getPlatform()));
   paintUpdateBanner(document);
   wirePalette();

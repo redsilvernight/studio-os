@@ -123,6 +123,22 @@ describe("skills sync indicator", () => {
     expect(document.getElementById("skills-sync")).toBeNull();
   });
 
+  it("lists each added item once and opens its library page", async () => {
+    const resolve = vi.fn(async () => "#/connaissances/savoir-faire/skills/r1");
+    const added = [".agents/skills/itch/SKILL.md", ".claude/skills/itch/SKILL.md"];
+    mountSkillsSync(platformWith(() => status({ state: "updated", added })), () => true, resolve);
+    await flush();
+    document.getElementById("skills-sync")?.click();
+    await flush();
+    const buttons = document.querySelectorAll<HTMLButtonElement>("[data-skills-view]");
+    expect(buttons).toHaveLength(1);
+    buttons[0]!.click();
+    await flush();
+    expect(resolve).toHaveBeenCalledWith("skill", "itch");
+    expect(location.hash).toBe("#/connaissances/savoir-faire/skills/r1");
+    expect(document.getElementById("skills-sync-dialog")?.hasAttribute("hidden")).toBe(true);
+  });
+
   it("shows the state, notifies once for an update and opens the detail", async () => {
     const platform = platformWith(() => status({ state: "updated", added: ["x"], updated: ["y"] }));
     mountSkillsSync(platform);
