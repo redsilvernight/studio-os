@@ -1,0 +1,2350 @@
+{
+  "format": "studio.eval.context-bench/v1",
+  "scenario_count": 24,
+  "global": {
+    "tp": 34,
+    "returned": 80,
+    "expected": 75,
+    "forbidden_returned": 4,
+    "forbidden": 77,
+    "chars": 30763,
+    "precision": 0.425,
+    "recall": 0.4533333333333333,
+    "avg_chars": 1282,
+    "avg_response_chars": 2266,
+    "avg_budget_chars": 339
+  },
+  "by_section": {
+    "rules": {
+      "tp": 9,
+      "returned": 40,
+      "expected": 15,
+      "forbidden_returned": 0,
+      "forbidden": 5,
+      "chars": 12574,
+      "precision": 0.225,
+      "recall": 0.6,
+      "avg_chars": 524
+    },
+    "skills": {
+      "tp": 4,
+      "returned": 8,
+      "expected": 9,
+      "forbidden_returned": 0,
+      "forbidden": 15,
+      "chars": 2384,
+      "precision": 0.5,
+      "recall": 0.4444444444444444,
+      "avg_chars": 99
+    },
+    "decisions": {
+      "tp": 7,
+      "returned": 9,
+      "expected": 20,
+      "forbidden_returned": 2,
+      "forbidden": 36,
+      "chars": 3672,
+      "precision": 0.7777777777777778,
+      "recall": 0.35,
+      "avg_chars": 153
+    },
+    "notes": {
+      "tp": 5,
+      "returned": 8,
+      "expected": 10,
+      "forbidden_returned": 0,
+      "forbidden": 9,
+      "chars": 4238,
+      "precision": 0.625,
+      "recall": 0.5,
+      "avg_chars": 177
+    },
+    "related_tasks": {
+      "tp": 4,
+      "returned": 9,
+      "expected": 12,
+      "forbidden_returned": 2,
+      "forbidden": 6,
+      "chars": 3814,
+      "precision": 0.4444444444444444,
+      "recall": 0.3333333333333333,
+      "avg_chars": 159
+    },
+    "ai_work": {
+      "tp": 3,
+      "returned": 3,
+      "expected": 5,
+      "forbidden_returned": 0,
+      "forbidden": 4,
+      "chars": 1253,
+      "precision": 1.0,
+      "recall": 0.6,
+      "avg_chars": 52
+    },
+    "roadmap": {
+      "tp": 2,
+      "returned": 3,
+      "expected": 4,
+      "forbidden_returned": 0,
+      "forbidden": 2,
+      "chars": 2828,
+      "precision": 0.6666666666666666,
+      "recall": 0.5,
+      "avg_chars": 118
+    }
+  },
+  "scenarios": [
+    {
+      "id": "b01",
+      "project": "cantine",
+      "tags": [
+        "direct",
+        "autre-projet"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 631
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 290
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 451
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 510
+        },
+        "ai_work": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 435
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {},
+      "extra": {
+        "rules": [
+          "godot-scenes"
+        ],
+        "skills": [
+          "integration-audio"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 3230,
+      "budget_chars": 590,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 4,
+        "returned": 6,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 4,
+        "chars": 2317,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    {
+      "id": "b02",
+      "project": "cantine",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "d-patience"
+        ],
+        "related_tasks": [
+          "t-patience"
+        ]
+      },
+      "extra": {},
+      "forbidden_hits": {},
+      "response_chars": 1246,
+      "budget_chars": 128,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 321,
+        "precision": 1.0,
+        "recall": 0.3333333333333333
+      }
+    },
+    {
+      "id": "b03",
+      "project": "cantine",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 2,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 631
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "skills": [
+          "inspection-sauvegardes"
+        ],
+        "decisions": [
+          "d-sauvegarde"
+        ],
+        "notes": [
+          "n-ecriture-android"
+        ],
+        "related_tasks": [
+          "t-emplacements"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "cantine-equilibrage",
+          "godot-scenes"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1576,
+      "budget_chars": 209,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 631,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b04",
+      "project": "cantine",
+      "tags": [
+        "accents",
+        "decision-proposee",
+        "ancre"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 633
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 404
+        },
+        "notes": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 531
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 425
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {},
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ],
+        "related_tasks": [
+          "t-musique"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2934,
+      "budget_chars": 495,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 3,
+        "returned": 5,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1993,
+        "precision": 0.6,
+        "recall": 1.0
+      }
+    },
+    {
+      "id": "b05",
+      "project": "cantine",
+      "tags": [
+        "mot-courant"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 3,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 954
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 293
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 390
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 797
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "textes-traduits"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "accessibilite",
+          "cantine-equilibrage",
+          "godot-scenes"
+        ],
+        "skills": [
+          "revue-accessibilite"
+        ],
+        "related_tasks": [
+          "t-pourboires"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 3353,
+      "budget_chars": 468,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 2,
+        "returned": 7,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 2,
+        "chars": 2434,
+        "precision": 0.2857142857142857,
+        "recall": 0.6666666666666666
+      }
+    },
+    {
+      "id": "b06",
+      "project": "cantine",
+      "tags": [
+        "mot-courant",
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 1,
+          "forbidden": 1,
+          "chars": 383
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 1,
+          "forbidden": 1,
+          "chars": 412
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "skills": [
+          "profilage"
+        ],
+        "decisions": [
+          "d-rendu"
+        ],
+        "notes": [
+          "n-vrai-telephone"
+        ],
+        "related_tasks": [
+          "t-saccades"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ],
+        "decisions": [
+          "d-menu-jour"
+        ],
+        "related_tasks": [
+          "t-menu"
+        ]
+      },
+      "forbidden_hits": {
+        "decisions": [
+          "d-menu-jour"
+        ],
+        "related_tasks": [
+          "t-menu"
+        ]
+      },
+      "response_chars": 2055,
+      "budget_chars": 244,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 3,
+        "expected": 4,
+        "forbidden_returned": 2,
+        "forbidden": 2,
+        "chars": 1116,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b07",
+      "project": "cantine",
+      "tags": [
+        "sans-description"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 3,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 954
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 293
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 1,
+          "forbidden": 1,
+          "chars": 412
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "textes-traduits"
+        ],
+        "decisions": [
+          "d-pieces"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "accessibilite",
+          "cantine-equilibrage",
+          "godot-scenes"
+        ],
+        "skills": [
+          "revue-accessibilite"
+        ],
+        "related_tasks": [
+          "t-menu"
+        ]
+      },
+      "forbidden_hits": {
+        "related_tasks": [
+          "t-menu"
+        ]
+      },
+      "response_chars": 2909,
+      "budget_chars": 399,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 5,
+        "expected": 2,
+        "forbidden_returned": 1,
+        "forbidden": 4,
+        "chars": 1659,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b08",
+      "project": "cantine",
+      "tags": [
+        "direct",
+        "autre-projet"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 4,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 1274
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 312
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 526
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 944
+        }
+      },
+      "missing": {
+        "skills": [
+          "integration-audio"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "accessibilite",
+          "cantine-equilibrage",
+          "godot-scenes",
+          "secrets"
+        ],
+        "skills": [
+          "export-web"
+        ],
+        "roadmap": [
+          "r-demo"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 3787,
+      "budget_chars": 702,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 7,
+        "expected": 2,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 3056,
+        "precision": 0.14285714285714285,
+        "recall": 0.5
+      }
+    },
+    {
+      "id": "b09",
+      "project": "cantine",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "skills": [
+          "integration-audio"
+        ],
+        "decisions": [
+          "d-musique"
+        ],
+        "related_tasks": [
+          "t-musique"
+        ],
+        "ai_work": [
+          "w-musique"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1254,
+      "budget_chars": 128,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 321,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b10",
+      "project": "cantine",
+      "tags": [
+        "roadmap"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 2,
+          "returned": 2,
+          "expected": 2,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 600
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 397
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 961
+        }
+      },
+      "missing": {
+        "notes": [
+          "n-textures-web"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2984,
+      "budget_chars": 436,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 4,
+        "returned": 5,
+        "expected": 5,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 2279,
+        "precision": 0.8,
+        "recall": 0.8
+      }
+    },
+    {
+      "id": "b11",
+      "project": "cantine",
+      "tags": [
+        "tache-demandee",
+        "ancienne-decision"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 304
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 453
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 402
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {},
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2820,
+      "budget_chars": 439,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 3,
+        "returned": 4,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1480,
+        "precision": 0.75,
+        "recall": 1.0
+      }
+    },
+    {
+      "id": "b12",
+      "project": "cantine",
+      "tags": [
+        "autre-projet"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 641
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 573
+        },
+        "related_tasks": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 426
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "d-tactile"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ],
+        "notes": [
+          "n-son-navigateur"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2595,
+      "budget_chars": 458,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 2,
+        "returned": 4,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1640,
+        "precision": 0.5,
+        "recall": 0.6666666666666666
+      }
+    },
+    {
+      "id": "b13",
+      "project": "cantine",
+      "tags": [
+        "direct"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 631
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 524
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {},
+      "extra": {
+        "rules": [
+          "cantine-equilibrage"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2101,
+      "budget_chars": 358,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 2,
+        "returned": 3,
+        "expected": 2,
+        "forbidden_returned": 0,
+        "forbidden": 4,
+        "chars": 1155,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    {
+      "id": "b14",
+      "project": "atelier",
+      "tags": [
+        "direct",
+        "autre-projet"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 401
+        },
+        "notes": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 519
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 397
+        },
+        "ai_work": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 416
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "roadmap": [
+          "r-horsligne"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ],
+        "related_tasks": [
+          "t-appareils"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 3504,
+      "budget_chars": 608,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 3,
+        "returned": 5,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 4,
+        "chars": 2044,
+        "precision": 0.6,
+        "recall": 0.75
+      }
+    },
+    {
+      "id": "b15",
+      "project": "atelier",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 511
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 923
+        }
+      },
+      "missing": {
+        "decisions": [
+          "d-idempotence"
+        ],
+        "related_tasks": [
+          "t-doublons"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ],
+        "notes": [
+          "n-signaux"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2517,
+      "budget_chars": 365,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 3,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1745,
+        "precision": 0.3333333333333333,
+        "recall": 0.3333333333333333
+      }
+    },
+    {
+      "id": "b16",
+      "project": "atelier",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 2,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 618
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "d-roles"
+        ],
+        "related_tasks": [
+          "t-boutons"
+        ],
+        "ai_work": [
+          "w-droits"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats",
+          "sql-migrations"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1570,
+      "budget_chars": 212,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 618,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b17",
+      "project": "atelier",
+      "tags": [
+        "decision-proposee"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 406
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 435
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "textes-traduits"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2098,
+      "budget_chars": 265,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 2,
+        "returned": 3,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1152,
+        "precision": 0.6666666666666666,
+        "recall": 0.6666666666666666
+      }
+    },
+    {
+      "id": "b18",
+      "project": "atelier",
+      "tags": [
+        "accents",
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "secrets"
+        ],
+        "decisions": [
+          "d-jetons"
+        ],
+        "related_tasks": [
+          "t-appareils"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1255,
+      "budget_chars": 150,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 311,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b19",
+      "project": "atelier",
+      "tags": [
+        "applies-to"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 2,
+          "returned": 3,
+          "expected": 2,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 894
+        },
+        "skills": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 292
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "notes": [
+          "n-index"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2130,
+      "budget_chars": 308,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 3,
+        "returned": 4,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 1186,
+        "precision": 0.75,
+        "recall": 0.75
+      }
+    },
+    {
+      "id": "b20",
+      "project": "atelier",
+      "tags": [
+        "direct",
+        "mot-courant"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 511
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "accessibilite"
+        ],
+        "skills": [
+          "revue-accessibilite"
+        ],
+        "decisions": [
+          "d-modales"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ],
+        "notes": [
+          "n-port"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1814,
+      "budget_chars": 301,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 822,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b21",
+      "project": "atelier",
+      "tags": [
+        "sans-description"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "rules": [
+          "tests-cibles"
+        ],
+        "decisions": [
+          "d-idempotence"
+        ],
+        "roadmap": [
+          "r-horsligne"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 1602,
+      "budget_chars": 150,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 1,
+        "expected": 3,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 311,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b22",
+      "project": "atelier",
+      "tags": [
+        "direct",
+        "mot-courant"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 2,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 610
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 2,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 543
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {},
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ]
+      },
+      "forbidden_hits": {},
+      "response_chars": 2142,
+      "budget_chars": 382,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 2,
+        "returned": 3,
+        "expected": 2,
+        "forbidden_returned": 0,
+        "forbidden": 4,
+        "chars": 1153,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    {
+      "id": "b23",
+      "project": "atelier",
+      "tags": [
+        "mot-courant",
+        "note-studio"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 311
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 1,
+          "expected": 0,
+          "forbidden_returned": 1,
+          "forbidden": 3,
+          "chars": 387
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "notes": [
+          "n-utc"
+        ]
+      },
+      "extra": {
+        "rules": [
+          "atelier-contrats"
+        ],
+        "decisions": [
+          "d-courriels"
+        ]
+      },
+      "forbidden_hits": {
+        "decisions": [
+          "d-courriels"
+        ]
+      },
+      "response_chars": 1651,
+      "budget_chars": 213,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 0,
+        "returned": 2,
+        "expected": 1,
+        "forbidden_returned": 1,
+        "forbidden": 5,
+        "chars": 698,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "id": "b24",
+      "project": "cantine",
+      "tags": [
+        "synonymes"
+      ],
+      "counts": {
+        "rules": {
+          "tp": 1,
+          "returned": 1,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 321
+        },
+        "skills": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "decisions": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 2,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "notes": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 1,
+          "chars": 0
+        },
+        "related_tasks": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 1,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "ai_work": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        },
+        "roadmap": {
+          "tp": 0,
+          "returned": 0,
+          "expected": 0,
+          "forbidden_returned": 0,
+          "forbidden": 0,
+          "chars": 0
+        }
+      },
+      "missing": {
+        "decisions": [
+          "d-pieces",
+          "d-recettes"
+        ],
+        "related_tasks": [
+          "t-pourboires"
+        ]
+      },
+      "extra": {},
+      "forbidden_hits": {},
+      "response_chars": 1245,
+      "budget_chars": 128,
+      "omitted_for_budget": {},
+      "total": {
+        "tp": 1,
+        "returned": 1,
+        "expected": 4,
+        "forbidden_returned": 0,
+        "forbidden": 3,
+        "chars": 321,
+        "precision": 1.0,
+        "recall": 0.25
+      }
+    }
+  ]
+}

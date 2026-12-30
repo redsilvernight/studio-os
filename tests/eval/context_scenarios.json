@@ -569,5 +569,171 @@
         ]
       }
     }
-  ]
+  ],
+  "bench": {
+    "description": "Corpus et scénarios synthétiques (aucun contenu réel), rejoués sur une base PostgreSQL locale par `--bench`. expected = éléments utiles ; forbidden = éléments dont la présence est une erreur franche.",
+    "selection": {"limit": 5, "max_chars": 3000},
+    "studio": {
+      "rules": [
+        {"key": "tests-cibles", "title": "Tests ciblés", "text": "Lancer les tests liés au code touché avant de livrer, et citer le résultat."},
+        {"key": "secrets", "title": "Aucun secret versionné", "text": "Jamais de jeton, de mot de passe ou de clé dans le code, les journaux ou les rapports."},
+        {"key": "godot-scenes", "title": "Scènes Godot", "text": "Une scène par écran ; communiquer par signaux plutôt que par références directes.", "applies_to": ["**/*.gd", "**/*.tscn"]},
+        {"key": "sql-migrations", "title": "Migrations réversibles", "text": "Chaque migration de base doit pouvoir être annulée sans perte.", "applies_to": ["**/alembic/**"]},
+        {"key": "accessibilite", "title": "Accessibilité des écrans", "text": "Contraste suffisant, navigation au clavier, aucune information portée par la couleur seule."},
+        {"key": "messages-commit", "title": "Messages de commit", "text": "Un message court à l'impératif qui dit pourquoi le changement existe."},
+        {"key": "textes-traduits", "title": "Textes traduisibles", "text": "Tout texte affiché au joueur ou à l'utilisateur passe par les fichiers de traduction."},
+        {"key": "style-python", "title": "Style Python", "text": "Types explicites et fonctions courtes.", "applies_to": ["**/*.py"]}
+      ],
+      "skills": [
+        {"key": "profilage", "title": "Profiler les performances", "text": "Mesurer les images par seconde et isoler les pics de calcul."},
+        {"key": "export-web", "title": "Construire la version navigateur", "text": "Préparer un export web du jeu et le vérifier dans un navigateur."},
+        {"key": "migration-base", "title": "Écrire une migration", "text": "Créer, relire et annuler une migration de base de données."},
+        {"key": "revue-accessibilite", "title": "Revue d'accessibilité", "text": "Contrôler clavier, contraste et annonces d'un écran."},
+        {"key": "integration-audio", "title": "Brancher le son", "text": "Intégrer musique et bruitages et régler les transitions."},
+        {"key": "traduction", "title": "Gérer les traductions", "text": "Extraire, traduire et réimporter les chaînes affichées."},
+        {"key": "publication", "title": "Publier une version", "text": "Rédiger le journal des changements et créer la version."},
+        {"key": "inspection-sauvegardes", "title": "Inspecter une sauvegarde", "text": "Ouvrir un fichier de partie et vérifier son format."}
+      ],
+      "notes": [
+        {"key": "n-signaux", "title": "Signaux Godot connectés deux fois", "summary": "Vérifier is_connected avant connect pour éviter une double réaction.", "anchors": []},
+        {"key": "n-vrai-telephone", "title": "Mesurer sur un vrai téléphone", "summary": "L'éditeur masque les chutes d'images : profiler sur l'appareil.", "anchors": []},
+        {"key": "n-utc", "title": "Dates en temps universel", "summary": "Stocker toute date en UTC et convertir à l'affichage.", "anchors": []}
+      ]
+    },
+    "projects": [
+      {
+        "key": "cantine",
+        "name": "Cantine Express",
+        "description": "Jeu de gestion d'un restaurant en 2D sous Godot.",
+        "rules": [
+          {"key": "cantine-equilibrage", "title": "Équilibrage en fichier", "text": "Les valeurs d'équilibrage vivent dans data/balance.csv, jamais dans les scripts."}
+        ],
+        "skills": [
+
+        ],
+        "decisions": [
+          {"key": "d-patience", "title": "Patience des convives : jauge à trois paliers", "body": "Un client attend au plus 45 secondes ; la jauge passe au vert, à l'orange puis au rouge avant qu'il quitte la salle.", "status": "accepted"},
+          {"key": "d-sauvegarde", "title": "Sauvegarde en JSON versionné", "body": "Chaque partie est écrite dans un fichier unique avec un numéro de format ; une ancienne sauvegarde est convertie au chargement.", "status": "accepted"},
+          {"key": "d-sauvegarde-binaire", "title": "Sauvegarde binaire", "body": "La partie est enregistrée dans un fichier binaire.", "status": "superseded"},
+          {"key": "d-recettes", "title": "Les recettes sont des ressources", "body": "Une recette liste ses ingrédients, son temps de cuisson et son prix ; aucune valeur codée en dur.", "status": "accepted"},
+          {"key": "d-decor", "title": "Décor de la salle en tuiles de 32 pixels", "body": "La salle, la cuisine et la terrasse partagent le même jeu de tuiles.", "status": "proposed"},
+          {"key": "d-pieces", "title": "Monnaie unique : les pièces", "body": "Pas de monnaie payante ; les pourboires dépendent de la rapidité du service.", "status": "accepted"},
+          {"key": "d-musique", "title": "Musique adaptative selon l'affluence", "body": "Deux couches musicales se mélangent quand la file dépasse quatre personnes.", "status": "accepted"},
+          {"key": "d-tactile", "title": "Jouable au doigt et à la souris", "body": "Toute action se fait par un toucher simple ; ni double clic ni raccourci obligatoire.", "status": "accepted"},
+          {"key": "d-rendu", "title": "Rendu en mode compatibilité", "body": "Le jeu vise les vieux téléphones : aucun effet exigeant une carte graphique récente.", "status": "accepted"},
+          {"key": "d-menu-jour", "title": "La carte du menu change chaque jour", "body": "Trois plats sont proposés chaque matin parmi les recettes débloquées.", "status": "accepted"}
+        ],
+        "notes": [
+          {"key": "n-tuiles", "title": "Tuiles qui clignotent au zoom", "summary": "Activer le filtrage au plus proche et une marge dans le jeu de tuiles du décor.", "anchors": ["path:scenes/salle.tscn"]},
+          {"key": "n-ecriture-android", "title": "Sauvegarde corrompue sur Android", "summary": "Écrire la partie dans un fichier temporaire puis renommer : le téléphone peut couper l'application.", "anchors": []},
+          {"key": "n-son-navigateur", "title": "Aucun son dans le navigateur", "summary": "L'audio reste bloqué avant la première interaction du joueur : lancer la musique après un toucher.", "anchors": []},
+          {"key": "n-textures-web", "title": "Export web à court de mémoire", "summary": "Compresser les textures avant de construire la version navigateur.", "anchors": []},
+          {"key": "n-file", "title": "Clients qui se chevauchent dans la file", "summary": "Recalculer la position de chaque personne en attente quand un client part.", "anchors": []}
+        ],
+        "tasks": [
+          {"key": "t-patience", "title": "Rendre la jauge de patience lisible", "description": "La couleur seule ne suffit pas : ajouter une icône à chaque palier.\nSource : scripts/client.gd"},
+          {"key": "t-tutoriel", "title": "Tutoriel du premier service", "description": "Guider la première commande du joueur pas à pas."},
+          {"key": "t-emplacements", "title": "Plusieurs emplacements de sauvegarde", "description": "Proposer trois parties distinctes au lancement."},
+          {"key": "t-musique", "title": "Musique de la salle pleine", "description": "Ajouter la seconde couche musicale quand l'affluence monte."},
+          {"key": "t-pourboires", "title": "Écran des pourboires", "description": null},
+          {"key": "t-menu", "title": "Écran de la carte du jour", "description": "Afficher les trois plats proposés et leur prix."},
+          {"key": "t-saccades", "title": "Chutes d'images en cuisine", "description": "Le jeu saccade quand beaucoup de plats cuisent en même temps."}
+        ],
+        "ai_work": [
+          {"key": "w-emplacements", "summary": "Sauvegarde : format JSON versionné en place, conversion au chargement encore à écrire.", "age_days": 3, "task": "t-emplacements"},
+          {"key": "w-patience", "summary": "Jauge de patience : icônes ajoutées sur la jauge, reste l'alerte sonore quand le client va partir.", "age_days": 5, "task": "t-patience"},
+          {"key": "w-musique", "summary": "Musique adaptative : première couche branchée, transition entre les couches à régler.", "age_days": 8, "task": null},
+          {"key": "w-ancien", "summary": "Essai de jauge de patience circulaire abandonné : illisible sur petit écran.", "age_days": 220, "task": null}
+        ],
+        "roadmap": {"key": "r-demo", "title": "Démo jouable", "objective": "Un service complet jouable au doigt dans le navigateur", "steps": ["Servir un premier client", "Sauvegarder la partie", "Publier la version navigateur"]}
+      },
+      {
+        "key": "atelier",
+        "name": "Atelier Suivi",
+        "description": "Outil web de suivi d'équipe : API, tableau de bord et file hors ligne.",
+        "rules": [
+          {"key": "atelier-contrats", "title": "Routes décrites", "text": "Toute route de l'API est décrite dans le schéma versionné avant d'être utilisée."}
+        ],
+        "skills": [
+
+        ],
+        "decisions": [
+          {"key": "d-idempotence", "title": "File hors ligne rejouée avec une clé d'idempotence", "body": "Chaque écriture mise en attente porte une clé ; le serveur ignore un doublon.", "status": "accepted"},
+          {"key": "d-roles", "title": "Trois rôles : administrateur, développeur, lecture seule", "body": "Les droits sont vérifiés côté serveur pour chaque route.", "status": "accepted"},
+          {"key": "d-modales", "title": "Modales maison, aucune boîte native", "body": "Toute confirmation passe par une fenêtre accessible propre au site.", "status": "accepted"},
+          {"key": "d-morceaux", "title": "Envoi des gros fichiers par morceaux", "body": "Le fichier est découpé ; seuls les morceaux manquants sont renvoyés après une coupure.", "status": "accepted"},
+          {"key": "d-courriels", "title": "Courriels de notification regroupés par heure", "body": "Un seul message récapitulatif au lieu d'un envoi par événement.", "status": "proposed"},
+          {"key": "d-jetons", "title": "Jetons d'appareil révocables", "body": "Chaque machine a son jeton ; le retirer coupe son accès.", "status": "accepted"}
+        ],
+        "notes": [
+          {"key": "n-port", "title": "Port de test déjà occupé", "summary": "Les tests du tableau de bord échouent si un serveur tourne déjà sur le port.", "anchors": []},
+          {"key": "n-index", "title": "Migration lente sur une grande table", "summary": "Créer l'index sans bloquer les écritures.", "anchors": []},
+          {"key": "n-reseau", "title": "Coupure réseau pendant un envoi", "summary": "Redemander les adresses signées expirées avant de reprendre les morceaux.", "anchors": []}
+        ],
+        "tasks": [
+          {"key": "t-reprise", "title": "Reprendre un envoi après rechargement de la page", "description": "Conserver la liste des morceaux déjà reçus.\nSource : web/src/envoi.ts"},
+          {"key": "t-boutons", "title": "Masquer les actions interdites en lecture seule", "description": "Le tableau de bord ne doit proposer que les actions permises au rôle."},
+          {"key": "t-resume", "title": "Résumé horaire par courriel", "description": "Regrouper les événements de l'heure dans un message."},
+          {"key": "t-appareils", "title": "Page des appareils", "description": "Permettre de retirer une machine perdue."},
+          {"key": "t-doublons", "title": "Doublons après reconnexion", "description": null}
+        ],
+        "ai_work": [
+          {"key": "w-envoi", "summary": "Envoi par morceaux : reprise après coupure réseau validée, pas encore après rechargement de la page.", "age_days": 4, "task": "t-reprise"},
+          {"key": "w-droits", "summary": "Droits en lecture seule vérifiés côté serveur sur toutes les routes d'écriture.", "age_days": 9, "task": null}
+        ],
+        "roadmap": {"key": "r-horsligne", "title": "Travail hors ligne fiable", "objective": "Aucune écriture perdue après une coupure", "steps": ["File locale durable", "Rejeu sans doublon", "Reprise des envois"]}
+      },
+      {
+        "key": "marmite",
+        "name": "Marmite Royale",
+        "description": "Jeu de cuisine coopératif en réseau.",
+        "rules": [
+          {"key": "marmite-reseau", "title": "Autorité serveur", "text": "En partie coopérative, le serveur décide de l'état du jeu."}
+        ],
+        "skills": [
+
+        ],
+        "decisions": [
+          {"key": "d-m-patience", "title": "Patience des clients partagée en coopération", "body": "La jauge de patience est commune aux deux cuisiniers.", "status": "accepted"},
+          {"key": "d-m-sauvegarde", "title": "Sauvegarde de la partie dans le nuage", "body": "La partie est envoyée au serveur à la fin de chaque service.", "status": "accepted"},
+          {"key": "d-m-envoi", "title": "Envoi des rediffusions par morceaux", "body": "Les rediffusions de partie sont envoyées en morceaux.", "status": "accepted"}
+        ],
+        "notes": [
+          {"key": "n-m-son", "title": "Son en retard en coopération", "summary": "Synchroniser les bruitages sur le serveur.", "anchors": ["path:scripts/audio.gd"]}
+        ],
+        "tasks": [
+          {"key": "t-m-tutoriel", "title": "Tutoriel coopératif du premier service", "description": "Guider les deux joueurs."}
+        ],
+        "ai_work": [
+          {"key": "w-m-patience", "summary": "Jauge de patience partagée en coopération : synchronisation des icônes terminée.", "age_days": 2, "task": null}
+        ]
+      }
+    ],
+    "scenarios": [
+      {"id": "b01", "project": "cantine", "tags": ["direct", "autre-projet"], "objective": "Régler la jauge de patience des clients", "task": null, "files": ["scripts/client.gd"], "expected": {"decisions": ["d-patience"], "related_tasks": ["t-patience"], "ai_work": ["w-patience"], "rules": ["cantine-equilibrage"]}, "forbidden": {"decisions": ["d-m-patience"], "ai_work": ["w-m-patience", "w-ancien"], "skills": ["migration-base"]}},
+      {"id": "b02", "project": "cantine", "tags": ["synonymes"], "objective": "Les commandes expirent trop vite et les gens s'en vont", "task": null, "files": [], "expected": {"decisions": ["d-patience"], "related_tasks": ["t-patience"], "rules": ["cantine-equilibrage"]}, "forbidden": {"decisions": ["d-menu-jour", "d-m-patience"], "skills": ["publication"]}},
+      {"id": "b03", "project": "cantine", "tags": ["synonymes"], "objective": "Enregistrer la progression sans la perdre quand le mobile ferme l'appli", "task": null, "files": ["scripts/sauvegarde.gd"], "expected": {"decisions": ["d-sauvegarde"], "notes": ["n-ecriture-android"], "related_tasks": ["t-emplacements"], "skills": ["inspection-sauvegardes"]}, "forbidden": {"decisions": ["d-sauvegarde-binaire", "d-m-sauvegarde"], "skills": ["export-web"]}},
+      {"id": "b04", "project": "cantine", "tags": ["accents", "decision-proposee", "ancre"], "objective": "Refaire le decor de la salle avec des tuiles", "task": null, "files": ["scenes/salle.tscn"], "expected": {"decisions": ["d-decor"], "notes": ["n-tuiles"], "rules": ["godot-scenes"]}, "forbidden": {"rules": ["sql-migrations"], "notes": ["n-file"], "decisions": ["d-rendu"]}},
+      {"id": "b05", "project": "cantine", "tags": ["mot-courant"], "objective": "Écran de la carte : proposer les plats du jour", "task": null, "files": [], "expected": {"decisions": ["d-menu-jour"], "related_tasks": ["t-menu"], "rules": ["textes-traduits"]}, "forbidden": {"decisions": ["d-rendu"], "skills": ["migration-base"]}},
+      {"id": "b06", "project": "cantine", "tags": ["mot-courant", "synonymes"], "objective": "Ça rame sur les vieux portables quand la carte graphique chauffe", "task": null, "files": [], "expected": {"decisions": ["d-rendu"], "notes": ["n-vrai-telephone"], "skills": ["profilage"], "related_tasks": ["t-saccades"]}, "forbidden": {"decisions": ["d-menu-jour"], "related_tasks": ["t-menu"]}},
+      {"id": "b07", "project": "cantine", "tags": ["sans-description"], "objective": null, "task": "t-pourboires", "files": [], "expected": {"decisions": ["d-pieces"], "rules": ["textes-traduits"]}, "forbidden": {"decisions": ["d-sauvegarde", "d-decor"], "notes": ["n-tuiles"], "related_tasks": ["t-menu"]}},
+      {"id": "b08", "project": "cantine", "tags": ["direct", "autre-projet"], "objective": "Aucun son au démarrage dans le navigateur", "task": null, "files": ["scripts/audio.gd"], "expected": {"notes": ["n-son-navigateur"], "skills": ["integration-audio"]}, "forbidden": {"notes": ["n-m-son"], "decisions": ["d-m-envoi"], "skills": ["migration-base"]}},
+      {"id": "b09", "project": "cantine", "tags": ["synonymes"], "objective": "Ambiance sonore plus intense quand le restaurant est bondé", "task": null, "files": [], "expected": {"decisions": ["d-musique"], "related_tasks": ["t-musique"], "ai_work": ["w-musique"], "skills": ["integration-audio"]}, "forbidden": {"decisions": ["d-patience", "d-m-patience"], "skills": ["inspection-sauvegardes"]}},
+      {"id": "b10", "project": "cantine", "tags": ["roadmap"], "objective": "Publier la démo jouable dans un navigateur", "task": null, "files": [], "expected": {"roadmap": ["r-demo"], "skills": ["export-web", "publication"], "notes": ["n-textures-web"], "decisions": ["d-tactile"]}, "forbidden": {"roadmap": ["r-horsligne"], "skills": ["migration-base"], "rules": ["sql-migrations"]}},
+      {"id": "b11", "project": "cantine", "tags": ["tache-demandee", "ancienne-decision"], "objective": "Conversion des anciennes sauvegardes au chargement", "task": "t-emplacements", "files": [], "expected": {"decisions": ["d-sauvegarde"], "ai_work": ["w-emplacements"], "skills": ["inspection-sauvegardes"]}, "forbidden": {"decisions": ["d-sauvegarde-binaire", "d-m-sauvegarde"], "ai_work": ["w-m-patience"]}},
+      {"id": "b12", "project": "cantine", "tags": ["autre-projet"], "objective": "Apprendre au joueur à servir son premier client", "task": null, "files": [], "expected": {"related_tasks": ["t-tutoriel"], "rules": ["textes-traduits"], "decisions": ["d-tactile"]}, "forbidden": {"related_tasks": ["t-m-tutoriel"], "decisions": ["d-m-patience"], "skills": ["migration-base"]}},
+      {"id": "b13", "project": "cantine", "tags": ["direct"], "objective": "Corriger la file d'attente qui se superpose", "task": null, "files": ["scripts/file_attente.gd"], "expected": {"notes": ["n-file"], "rules": ["godot-scenes"]}, "forbidden": {"notes": ["n-index", "n-port"], "decisions": ["d-idempotence"], "rules": ["sql-migrations"]}},
+      {"id": "b14", "project": "atelier", "tags": ["direct", "autre-projet"], "objective": "Reprendre un envoi interrompu après rechargement de la page", "task": "t-reprise", "files": ["web/src/envoi.ts"], "expected": {"decisions": ["d-morceaux"], "notes": ["n-reseau"], "ai_work": ["w-envoi"], "roadmap": ["r-horsligne"]}, "forbidden": {"decisions": ["d-m-envoi", "d-courriels"], "roadmap": ["r-demo"], "skills": ["export-web"]}},
+      {"id": "b15", "project": "atelier", "tags": ["synonymes"], "objective": "Éviter les écritures en double quand le réseau revient", "task": null, "files": [], "expected": {"decisions": ["d-idempotence"], "related_tasks": ["t-doublons"], "roadmap": ["r-horsligne"]}, "forbidden": {"decisions": ["d-courriels", "d-jetons"], "skills": ["traduction"]}},
+      {"id": "b16", "project": "atelier", "tags": ["synonymes"], "objective": "Un invité ne doit rien pouvoir modifier", "task": null, "files": [], "expected": {"decisions": ["d-roles"], "related_tasks": ["t-boutons"], "ai_work": ["w-droits"]}, "forbidden": {"decisions": ["d-morceaux"], "notes": ["n-index"], "skills": ["integration-audio"]}},
+      {"id": "b17", "project": "atelier", "tags": ["decision-proposee"], "objective": "Regrouper les courriels de notification", "task": null, "files": [], "expected": {"decisions": ["d-courriels"], "related_tasks": ["t-resume"], "rules": ["textes-traduits"]}, "forbidden": {"decisions": ["d-morceaux", "d-m-envoi"], "related_tasks": ["t-appareils"]}},
+      {"id": "b18", "project": "atelier", "tags": ["accents", "synonymes"], "objective": "Couper l'acces d'un ordinateur vole", "task": null, "files": [], "expected": {"decisions": ["d-jetons"], "related_tasks": ["t-appareils"], "rules": ["secrets"]}, "forbidden": {"decisions": ["d-idempotence", "d-courriels"], "notes": ["n-port"]}},
+      {"id": "b19", "project": "atelier", "tags": ["applies-to"], "objective": "Ajouter une colonne et son index dans la base", "task": null, "files": ["services/api/alembic/versions/0001_colonne.py"], "expected": {"notes": ["n-index"], "skills": ["migration-base"], "rules": ["sql-migrations", "style-python"]}, "forbidden": {"rules": ["godot-scenes"], "skills": ["export-web"], "decisions": ["d-modales"]}},
+      {"id": "b20", "project": "atelier", "tags": ["direct", "mot-courant"], "objective": "Remplacer la fenêtre de confirmation du tableau de bord", "task": null, "files": ["web/src/modale.ts"], "expected": {"decisions": ["d-modales"], "rules": ["accessibilite"], "skills": ["revue-accessibilite"]}, "forbidden": {"decisions": ["d-morceaux"], "rules": ["godot-scenes"], "notes": ["n-index"]}},
+      {"id": "b21", "project": "atelier", "tags": ["sans-description"], "objective": null, "task": "t-doublons", "files": [], "expected": {"decisions": ["d-idempotence"], "roadmap": ["r-horsligne"], "rules": ["tests-cibles"]}, "forbidden": {"decisions": ["d-roles", "d-courriels"], "related_tasks": ["t-resume"]}},
+      {"id": "b22", "project": "atelier", "tags": ["direct", "mot-courant"], "objective": "Les tests du tableau de bord échouent : port déjà pris", "task": null, "files": ["web/e2e"], "expected": {"notes": ["n-port"], "rules": ["tests-cibles"]}, "forbidden": {"decisions": ["d-jetons", "d-roles"], "ai_work": ["w-droits"], "skills": ["publication"]}},
+      {"id": "b23", "project": "atelier", "tags": ["mot-courant", "note-studio"], "objective": "Afficher la bonne heure sur la carte d'activité", "task": null, "files": [], "expected": {"notes": ["n-utc"]}, "forbidden": {"decisions": ["d-menu-jour", "d-rendu", "d-courriels"], "related_tasks": ["t-menu"], "skills": ["profilage"]}},
+      {"id": "b24", "project": "cantine", "tags": ["synonymes"], "objective": "Prix des plats et rémunération laissée par les clients", "task": null, "files": [], "expected": {"decisions": ["d-pieces", "d-recettes"], "related_tasks": ["t-pourboires"], "rules": ["cantine-equilibrage"]}, "forbidden": {"decisions": ["d-m-patience"], "notes": ["n-tuiles"], "skills": ["publication"]}}
+    ]
+  }
 }
