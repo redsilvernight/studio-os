@@ -249,6 +249,36 @@ def test_fit_roadmap_bounds_per_field_texts() -> None:
     assert fitted["trimmed_for_budget"]
 
 
+def test_fit_roadmap_flags_cut_notes_and_keeps_the_write_preconditions() -> None:
+    def step(key: str) -> dict[str, object]:
+        return {
+            "key": key,
+            "version": 4,
+            "criteria_checked": [0, 2],
+            "acceptance_criteria": ["a", "b", "c"],
+            "notes": "n" * 4000,
+            "notes_truncated": False,
+            "truncated": False,
+        }
+
+    def fitted(max_chars: int) -> dict[str, object]:
+        active = {"current_step": step("s1"), "upcoming_steps": [step("s2")]}
+        payload = fit_roadmap({"project_id": "p", "roadmaps": [], "active": active}, max_chars)
+        assert rendered_chars(payload) <= max_chars
+        return payload["active"]
+
+    # The next steps give up their notes before the current step loses anything.
+    roomy = fitted(6_000)
+    assert roomy["current_step"] == step("s1")
+    assert roomy["upcoming_steps"][0]["notes_truncated"] is True
+
+    tight = fitted(700)["current_step"]
+    assert tight["notes_truncated"] is True
+    assert len(tight.get("notes", "")) < 4000
+    assert (tight["version"], tight["criteria_checked"]) == (4, [0, 2])
+    assert tight["acceptance_criteria"] == ["a", "b", "c"]
+
+
 def test_handoff_ack_reports_sync_warnings() -> None:
     ack = handoff_ack(
         {

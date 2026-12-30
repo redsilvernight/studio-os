@@ -23,9 +23,10 @@ Les outils du profil `admin` restent appelables, mais n'apparaissent pas dans la
 | Transferts | `studio_*_transfer*` | skill `studio-transfer` | admin |
 | Historique, builds | `studio_get_timeline`, `studio_get_builds` | skills `studio-context`, `release` | admin |
 | Bibliothèque : lire | `studio_discover_definitions`, `studio_resolve_agent` | skill `studio-library` | session |
-| Bibliothèque : publier | `studio_publish_definition`, `studio_preview_dependency_updates` | skill `studio-library` | admin |
-| Runtimes, lancements | `studio_configure_runtime`, `studio_list_task_launches` | skill `studio-execution` | admin |
+| Bibliothèque : publier | `studio_publish_definition`, `studio_preview_dependency_updates`, `studio_preview_work_profile_pack` | skill `studio-library` | admin |
+| Runtimes, lancements | `studio_register_runtime`, `studio_configure_runtime`, `studio_list_task_launches`, `studio_pull_pending_launches` | skill `studio-execution` | admin |
 | Priorités, blocages, découpage, usage | lecture des tâches et de l'activité | skill `studio-analyse` | session |
+| Analyse demandée au producteur du studio | `studio_request_producer_job` | skill `studio-analyse` | admin |
 | Poste : client, skills, hooks, projections | `studio-client`, `studio-client-daemon` | skill `workstation-setup`, hooks | sans outil |
 
 ## Sans définition, volontairement

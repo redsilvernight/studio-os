@@ -37,6 +37,9 @@ Exige `agent_id` et `summary`. Exemple pour du code fusionné :
 Autres `kind` : `audit`, `diagnostic`, `operation` (avec `effect_verified`). Décision prise : `outcome` `new` ou `existing`, avec `decision_ids`. `completion_incomplete` : la réponse liste ce qui manque dans `issues` ; le faire, ou clore en `in_progress`. Ne jamais retirer `completion` pour passer.
 
 ## Relecture humaine
-Demandée par le projet ou la personne : `ai_work_status="review_requested"` dans le handoff, tâche laissée `in_progress`. Le travail entre dans la file de revue ; seul un responsable du studio l'approuve. Réponse à lire au retour : `studio_get_ai_work(task_id)` ; `changes_requested` → reprendre la tâche.
+Demandée par le projet ou la personne : `ai_work_status="review_requested"` dans le handoff, tâche laissée `in_progress`.
+- `agent_id` et `summary` sont obligatoires ici : sans eux, `ai_work_status` est ignoré sans erreur et rien n'entre dans la file de revue. Vérifier que `ai_work_id` est rendu.
+- Le handoff libère la tâche et ses réservations : n'importe qui peut la prendre. L'écrire dans `coordination_text` (« en relecture humaine, ne pas reprendre avant réponse »).
+- Seul un responsable du studio approuve. Réponse à lire au retour : `studio_get_ai_work(task_id)`. `changes_requested` : le motif n'y figure pas, le demander au responsable, puis reprendre la tâche.
 
 Après le handoff, ne plus appeler `studio_sync` avec cette session. Réponse perdue ou contenu restant : `studio_sync(agent_id, task_id)` depuis `handoff_cursor_seq`.
