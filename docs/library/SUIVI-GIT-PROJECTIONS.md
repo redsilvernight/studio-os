@@ -1,7 +1,8 @@
 # Projections de la Library : suivre ou ignorer dans Git
 
-Choix retenu : **tout ignorer**. La Library est la seule source ; les fichiers
-qu'elle génère dans un dépôt ne sont pas versionnés (étape l4, suite de DEC-0528).
+Choix retenu : **ignorer tout ce que la Library génère**. Un fichier dont la
+définition n'existe pas dans la Library reste versionné, car Git en est la seule
+source (étape l4, suite de DEC-0528).
 
 ## Comparaison
 
@@ -10,9 +11,9 @@ qu'elle génère dans un dépôt ne sont pas versionnés (étape l4, suite de DE
 | Clone neuf | Contexte présent, à la version du commit, même périmée | Aucune règle ni skill projet avant `bootstrap sync` | Dépend du dépôt : il faut le vérifier à chaque fois |
 | Nouveau worktree | Fichiers présents dès la création | Rien avant une synchronisation dans ce worktree | Deux procédures à connaître |
 | CI | Fichiers lisibles | Fichiers absents : aucun test ne doit les lire | Les tests doivent prévoir les deux cas |
-| PR | Copies à relire (79 fichiers, 14 817 lignes ici), dérive et conflits | Diffs limités au code et aux sources | Une option de plus, et ses tests |
+| PR | Copies à relire (68 fichiers ici), dérive et conflits | Diffs limités au code et aux sources | Une option de plus, et ses tests |
 | Liens sous Windows | Git remplace les liens physiques par des copies ; l'application n'y écrit plus | Les liens restent ceux que l'application a créés | Les deux comportements à maintenir |
-| Contributeur sans l'application | Lit les règles, sans savoir si elles sont à jour | N'a pas les règles ni les skills projet | Dépend du dépôt |
+| Contributeur sans l'application | Lit les règles, sans savoir si elles sont à jour | N'a ni les règles ni les skills générés | Dépend du dépôt |
 
 Ignorer évite les copies périmées. Le prix est réel : sans l'application, le
 contexte projet manque, et sa seule autre trace est l'historique Git.
@@ -32,6 +33,7 @@ contexte projet manque, et sa seule autre trace est l'historique Git.
 |---|---|
 | `AGENTS.md`, `CLAUDE.md`, `opencode.json`, `.studio/studio-protocol.md`, `.claude/CLAUDE.md`, `.claude/launch.json`, `.codex/config.toml`, `.codex/hooks.json` | Point d'entrée du dépôt ou fichiers écrits à la main |
 | `.claude/settings.json`, `.claude/studio-hooks/*.ps1` | Hooks de protection. Leur version locale exige un accord sur chaque poste : les retirer avant laisserait un dépôt sans protection |
+| Règles `offline-sync` et `storage-transfers` (`.claude/rules/`), agents `dashboard-a11y`, `studio-tester` et `sync-debugger` (`.claude/`, `.codex/` et `.opencode/`) | Absents de la Library : retirés, ils seraient perdus. La synchronisation ne les écrit pas, ne les signale pas et ne les supprime pas |
 | `contract-guardian` et `studio-architect` dans `.codex/agents/` et `.opencode/agents/` | L'application refuse de les générer pour ces outils (définition réservée à Claude Code) : retirés, ils ne reviendraient pas |
 
 `tests/protocol/test_agent_protocol.py` tient cette liste et échoue si un autre
@@ -60,17 +62,17 @@ Les fichiers reviennent, ignorés par Git. Sans l'application, ils ne reviennent
 pas. Passer sur une ancienne branche qui les suit encore, puis revenir, les
 supprime de nouveau : relancer la synchronisation.
 
-Sept fichiers de `.claude/` ne reviennent pas tels quels, car leur définition projet
-a été supprimée de la Library : les règles `offline-sync` et `storage-transfers`,
-les agents `dashboard-a11y`, `studio-tester` et `sync-debugger` (sans
-remplaçant), et deux références de `studio-task`. Les skills `studio-context`, `studio-decision`,
-`studio-handoff` et `studio-task` viennent maintenant du dossier personnel.
+Les skills `studio-context`, `studio-decision`, `studio-handoff` et `studio-task`
+ne reviennent pas dans le dépôt : la Library les fournit dans le dossier
+personnel. Leur version actuelle remplace l'ancienne copie du dépôt, y compris
+les deux références `completion.md` et `roles.md` de `studio-task`.
 
 ## Contribuer sans l'application
 
 Un clone neuf contient le code, les tests, `AGENTS.md`, `CLAUDE.md`, le protocole
-et les hooks. Il ne contient ni les règles par zone, ni les skills projet :
-un agent y travaille sans ces consignes et rien ne le signale.
+les hooks et les fichiers gardés ci-dessus. Il ne contient ni les autres règles par
+zone, ni les skills projet : un agent y travaille sans ces consignes et rien ne le
+signale.
 
 - Lire les spécifications de référence dans `docs/Studio_OS_Documentation_Pack/`.
 - Consulter la dernière copie versionnée, figée et peut-être périmée :

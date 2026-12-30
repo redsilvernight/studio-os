@@ -75,9 +75,10 @@ l'override. Une ressource `user` d'autrui répond 404, jamais 403.
 ## Fichiers locaux et suivi Git
 
 **Suivi dans Git (dépôt du projet).** `.studio/studio-protocol.md`,
-`AGENTS.md`, `CLAUDE.md`, `opencode.json` et les fichiers écrits à la main.
+`AGENTS.md`, `CLAUDE.md`, `opencode.json`, les fichiers écrits à la main et ceux
+dont la définition n'existe pas dans la Library.
 
-**Jamais suivi (dépôt du projet).** Les fichiers générés dans `.agents/`,
+**Jamais suivi (dépôt du projet).** Les fichiers que la Library génère dans `.agents/`,
 `.claude/`, `.codex/` et `.opencode/`. Un clone neuf, un nouveau worktree ou un
 `pull` qui les retire n'en a aucun : les écrire par
 `studio-client bootstrap sync --project-id <id>`, puis vérifier par
