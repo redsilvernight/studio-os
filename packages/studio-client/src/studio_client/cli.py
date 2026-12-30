@@ -1683,14 +1683,19 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
     project_id = _parse_uuid(args.project_id, field="project_id") if args.project_id else None
 
     async def action(client: StudioApiClient) -> Any:
-        return await fetch_hook_projections(client, project_id, limit=args.library_limit)
+        return await fetch_hook_projections(
+            client, project_id, limit=args.library_limit, invalid=invalid
+        )
 
+    invalid: list[str] = []
     try:
         projections = _run(config, action)
         if project_id is not None:
             # Studio and user hooks are installed once in the home; the project
             # checkout only carries its own project-scope hooks.
             projections = tuple(p for p in projections if p.scope == "project")
+        for key in invalid:
+            print(f"warning: invalid library hook left out: {key!r}", file=sys.stderr)
         plan = plan_hook_sync(
             Path(args.project_dir if project_id is not None else args.home),
             projections,
@@ -1717,6 +1722,9 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             f"{key}: the previously approved version still runs until you consent "
             f"(stop it with --disable {key})"
             for key in plan.retained
+        ] + [
+            f"{key}: not in the Library answer; left as it is (stop it with --disable {key})"
+            for key in plan.absent
         ]
         files = [
             {"role": target.role, "path": str(target.path), "state": target.state}
@@ -1727,6 +1735,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             payload: dict[str, Any] = {
                 "hooks": rows,
                 "removed": list(plan.removed),
+                "absent": list(plan.absent),
                 "written": [str(path) for path in result.written],
                 "deleted": [str(path) for path in result.deleted],
                 "backups": [str(path) for path in result.backups],
@@ -1759,6 +1768,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                         "hooks": rows,
                         "files": files,
                         "removed": list(plan.removed),
+                        "absent": list(plan.absent),
                         "pending_consent": pending_consent,
                         "failures": failures,
                     },

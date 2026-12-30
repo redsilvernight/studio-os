@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -223,6 +224,10 @@ def hook(body: str = "echo one\n", *, version: int = 1, key: str = "guard") -> H
     return HookProjection(key, version, "active", "studio", "Guard", content)
 
 
+def retired(key: str = "guard") -> HookProjection:
+    return replace(hook(key=key), deprecated=True)
+
+
 def approve(home: Path, *hooks: HookProjection) -> None:
     apply_hook_sync(plan_hook_sync(home, hooks, consent=[h.stable_key for h in hooks]))
 
@@ -260,12 +265,14 @@ def test_a_new_or_changed_hook_waits_for_its_exact_approval(tmp_path: Path) -> N
 def test_an_edited_hook_script_is_reported_and_never_removed(tmp_path: Path, name: str) -> None:
     approve(tmp_path, hook())
     (tmp_path / name).write_text("echo mine\n", encoding="utf-8")
-    for library in ([hook()], [hook("echo two\n", version=2)], []):
+    for library in ([hook()], [hook("echo two\n", version=2)], [retired()], [retired()]):
+        gone = library == [retired()]
         result = refresh_approved_hooks(tmp_path, library)
         assert result is not None and tmp_path / name in result.conflicts
-        assert not result.written or library == []
+        assert not result.written or gone
+        assert rows(tmp_path, "library-hooks-manifest.json", "hooks").keys() == {"guard"}
         assert (tmp_path / SCRIPT).read_text(encoding="utf-8") == "echo mine\n"
-        assert command_count(tmp_path) == (1 if library else 0)
+        assert command_count(tmp_path) == (0 if gone else 1)
     # The explicit agreement puts the approved content back, after a backup.
     (tmp_path / ".claude/settings.json").unlink()
     result = refresh_approved_hooks(tmp_path, [hook()])
@@ -285,10 +292,26 @@ def test_a_command_edited_by_hand_is_not_doubled(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == text
 
 
+def test_a_hook_missing_from_the_answer_keeps_running_and_is_reported(tmp_path: Path) -> None:
+    approve(tmp_path, hook(), hook(key="other"))
+    for library in ([hook(key="other")], []):
+        refresh_approved_hooks(tmp_path, library)
+        assert os.path.samefile(tmp_path / SCRIPT, tmp_path / SOURCE)
+        assert command_count(tmp_path) == 1
+        plan = plan_hook_sync(tmp_path, library)
+        assert "guard" in plan.absent and plan.removed == () and plan.is_current
+    # It can still be stopped, and comes back under the same approval.
+    assert refresh_approved_hooks(tmp_path, [hook(), hook(key="other")]) is None
+    apply_hook_sync(plan_hook_sync(tmp_path, [], disable=["guard"]))
+    assert command_count(tmp_path) == 0 and not (tmp_path / SOURCE).exists()
+    assert command_count(tmp_path, "other") == 1
+
+
 def test_a_retired_hook_goes_away_with_its_two_names(tmp_path: Path) -> None:
     approve(tmp_path, hook(), hook(key="other"))
-    result = refresh_approved_hooks(tmp_path, [hook(key="other")])
+    result = refresh_approved_hooks(tmp_path, [retired(), hook(key="other")])
     assert result is not None and not result.conflicts and len(result.deleted) == 2
+    assert plan_hook_sync(tmp_path, [retired(), hook(key="other")]).is_current
     assert not (tmp_path / SOURCE).exists() and not (tmp_path / SCRIPT).exists()
     assert command_count(tmp_path) == 0 and command_count(tmp_path, "other") == 1
 
@@ -320,7 +343,7 @@ def test_hooks_interrupted_at_any_step_are_finished_by_the_next_pass(
             approve(home, hook())
         calls = 0
 
-        def replace(source: Any, target: Any, stop: int = stop) -> None:
+        def interrupted(source: Any, target: Any, stop: int = stop) -> None:
             nonlocal calls
             calls += 1
             if calls == stop:
@@ -328,11 +351,11 @@ def test_hooks_interrupted_at_any_step_are_finished_by_the_next_pass(
             real(source, target)
 
         wanted = hook("echo two\n", version=2)
-        library = [] if action == "retire" else [wanted]
-        monkeypatch.setattr(linked_files.os, "replace", replace)
+        library = [retired()] if action == "retire" else [wanted]
+        monkeypatch.setattr(linked_files.os, "replace", interrupted)
         try:
             if action == "retire":
-                refresh_approved_hooks(home, [])
+                refresh_approved_hooks(home, library)
             else:
                 approve(home, wanted)
         except Killed:
@@ -372,9 +395,9 @@ def test_a_script_stays_while_settings_still_call_it(
         real(source, target)
 
     monkeypatch.setattr(linked_files.os, "replace", locked)
-    result = refresh_approved_hooks(tmp_path, [])
+    result = refresh_approved_hooks(tmp_path, [retired()])
     assert result is not None and result.retry and not result.deleted and not result.backups
     assert (tmp_path / SCRIPT).is_file()
     monkeypatch.setattr(linked_files.os, "replace", real)
-    refresh_approved_hooks(tmp_path, [])
+    refresh_approved_hooks(tmp_path, [retired()])
     assert command_count(tmp_path) == 0 and not (tmp_path / SCRIPT).exists()

@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -72,7 +73,9 @@ _PROJECT_IGNORED = (
     "hook-disabled.json",
     "hooks.lock",
     "library-hooks-manifest.json",
+    "projections.lock",
 )
+_LOGGER = logging.getLogger("studio_client.hook_sync")
 _LOCK_NAME = "hooks.lock"
 # Versioned project settings must not embed a machine path.
 _CLAUDE_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
@@ -137,6 +140,8 @@ class HookProjection:
     scope: str
     title: str
     content: HookContent
+    deprecated: bool = False
+    """The Library says so explicitly: the only thing that retires an installed hook."""
 
     @property
     def fingerprint(self) -> str:
@@ -184,6 +189,8 @@ class HookSyncPlan:
     manifest_previous: str | None = None
     retained: tuple[str, ...] = ()
     """Keys awaiting a new consent whose previously installed version still runs."""
+    absent: tuple[str, ...] = ()
+    """Installed keys the Library answer does not mention: left as they are, reported."""
 
     @property
     def pending(self) -> tuple[HookFileTarget, ...]:
@@ -424,33 +431,47 @@ async def fetch_hook_projections(
     api: Any,
     project_id: UUID | None,
     limit: int = 500,
+    *,
+    invalid: list[str] | None = None,
 ) -> tuple[HookProjection, ...]:
-    """Fetch effective active hooks; deprecated or draft rows are absent."""
+    """Fetch effective active hooks, and the deprecated ones marked as such.
+
+    A faulty hook raises, unless ``invalid`` is given: its key goes there and the others
+    are returned."""
 
     rows = await LibraryContextProvider(api).fetch_effective_versions(
         project_id, kind="hook", limit=limit
     )
     projections: list[HookProjection] = []
     for row in rows:
-        if str(getattr(row.resource, "status", "active")) != "active":
+        status = str(getattr(row.resource, "status", "active"))
+        if status not in ("active", "deprecated"):
             continue
         try:
-            content = HookContent.model_validate(dict(row.version_row.content))
-        except ValidationError as exc:
-            raise HookSyncError(
-                f"library hook/{row.resource.stable_key} v{row.version} "
-                "violates studio.library.hook/v1"
-            ) from exc
-        projections.append(
-            HookProjection(
+            try:
+                content = HookContent.model_validate(dict(row.version_row.content))
+            except ValidationError as exc:
+                raise HookSyncError(
+                    f"library hook/{row.resource.stable_key} v{row.version} "
+                    "violates studio.library.hook/v1"
+                ) from exc
+            projection = HookProjection(
                 stable_key=row.resource.stable_key,
                 version=row.version,
                 version_origin=row.version_origin,
                 scope=str(row.resource.scope),
                 title=row.version_row.title,
                 content=content,
+                deprecated=status == "deprecated",
             )
-        )
+            _validate_projection(projection)
+        except HookSyncError as exc:
+            if invalid is None:
+                raise
+            _LOGGER.warning("hook left out: %s", exc)
+            invalid.append(row.resource.stable_key)
+        else:
+            projections.append(projection)
     return tuple(sorted(projections, key=lambda item: item.stable_key))
 
 
@@ -487,16 +508,23 @@ def plan_hook_sync(
     commands go through ``$CLAUDE_PROJECT_DIR`` so the versioned
     ``.claude/settings.json`` stays machine-neutral, consent lives under the
     Git-ignored ``.studio-os/``, and OpenCode is reported as not supported.
+
+    An installed hook goes away when its projection is ``deprecated`` or its key is in
+    ``disable``. One that is merely absent (unreadable version, partial answer) stays.
     """
 
     root = Path(home).expanduser().resolve()
     target_os = os_name or current_hook_os()
     by_key: dict[str, HookProjection] = {}
+    deprecated: set[str] = set()
     for projection in sorted(projections, key=lambda item: item.stable_key):
         _validate_projection(projection)
-        if projection.stable_key in by_key:
+        if projection.stable_key in by_key or projection.stable_key in deprecated:
             raise HookSyncError(f"duplicate hook stable_key: {projection.stable_key!r}")
-        by_key[projection.stable_key] = projection
+        if projection.deprecated:
+            deprecated.add(projection.stable_key)
+        else:
+            by_key[projection.stable_key] = projection
 
     consent_path = root.joinpath(*(_PROJECT_CONSENT_RELATIVE if project else _CONSENT_RELATIVE))
     disabled_path = root.joinpath(*(_PROJECT_DISABLED_RELATIVE if project else _DISABLED_RELATIVE))
@@ -552,6 +580,9 @@ def plan_hook_sync(
             continue
         retained_keys.add(key)
     installed.sort(key=lambda entry: entry.projection.stable_key)
+    absent = previous_rows.keys() - by_key.keys() - deprecated - disabled
+    retained.extend(previous_rows[key] for key in sorted(absent))
+    retained_keys |= absent
     removed = tuple(
         sorted(previous_rows.keys() - {e.projection.stable_key for e in installed} - retained_keys)
     )
@@ -678,7 +709,8 @@ def plan_hook_sync(
         manifest_path=manifest_path,
         manifest=manifest_payload,
         manifest_previous=manifest_previous,
-        retained=tuple(sorted(retained_keys)),
+        retained=tuple(sorted(retained_keys - absent)),
+        absent=tuple(sorted(absent)),
         # The ignore rules are written first, before any consent reaches the disk.
         state_files=ignore
         + tuple(
@@ -750,6 +782,8 @@ def refresh_approved_hooks(
     if not manages_hooks(root):
         return None
     plan = plan_hook_sync(root, projections)
+    if plan.absent:
+        _LOGGER.warning("hooks absent from the Library answer, left as is: %s", plan.absent)
     return None if plan.is_current else apply_hook_sync(plan)
 
 
@@ -850,7 +884,8 @@ def _settled_manifest(
             if settings_failed:
                 row = row | {"command": old.get("command")}
         rows.append(row)
-    rows += [row for row in before.values() if settings_failed or stays(row, unsettled)]
+    # A retired hook no longer runs, but its edited script stays known: a visible conflict.
+    rows += [row for row in before.values() if settings_failed or stays(row, {*unsettled, *edited})]
     plugin = home.joinpath(*_OPENCODE_PLUGIN_RELATIVE)
     kept = previous if plugin in {*unsettled, *edited} else plan.manifest
     return {
