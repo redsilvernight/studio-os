@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from studio_client.projection_source import ProjectionBundle
-from studio_client.repo_git import generated_paths, local_state, shared_root
+from studio_client.repo_git import generated_paths, local_state, shared_root, worktrees
 from studio_client.repo_projection import (
     RepoProjectionBusy,
     RepoResult,
@@ -253,6 +253,18 @@ def test_worktrees_share_one_exclusion_block(repo: Path, home: Path, tmp_path: P
 
 
 @pytest.mark.skipif(os.name != "nt", reason="NTFS junctions")
+def test_a_listed_checkout_of_another_repository_is_ignored(repo: Path, tmp_path: Path) -> None:
+    mine, foreign = tmp_path / "mine", tmp_path / "foreign"
+    _git(repo, "worktree", "add", "-q", str(mine), "-b", "mine")
+    foreign.mkdir()
+    _git(foreign, "init", "-q")
+    (repo / ".git" / "worktrees" / "mine" / "gitdir").write_text(
+        f"{(foreign / '.git').as_posix()}\n", encoding="utf-8"
+    )
+
+    assert [path.resolve() for path in worktrees(repo)] == [repo.resolve()]
+
+
 def test_a_junction_is_never_followed(repo: Path, home: Path, tmp_path: Path) -> None:
     import _winapi
 

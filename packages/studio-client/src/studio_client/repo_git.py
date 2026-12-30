@@ -30,8 +30,9 @@ SAFE_GIT = (
     *("-c", "core.fsmonitor=false"),
     *("-c", "log.showSignature=false"),
 )
-"""How a repository we did not write is read: its configuration starts no program, and a
-folder shaped like a Git directory among its files is not one. Reading rewrites no index,
+"""How a repository we did not write is read: no monitor nor signature program starts, and
+a folder shaped like a Git directory among its files is not one. The content filters it
+names still run on what compares contents, `status` first. Reading rewrites no index,
 so it runs no hook."""
 SAFE_GIT_ENV = {"GIT_NO_LAZY_FETCH": "1"}
 """Reading fetches nothing, so it starts no transport the repository names."""
@@ -136,8 +137,17 @@ def tracked_files(root: Path, paths: Iterable[str] = GENERATED_DIRS) -> TrackedF
     return TrackedFiles(filter(None, (listed.lower() if _ONE_CASE else listed).split("\0")))
 
 
+def _shares(path: Path, shared: Path) -> bool:
+    try:
+        return shared_root(path) == shared
+    except RepoGitError:
+        return True  # Git refuses it: its own pass reports that, the others go on.
+
+
 def worktrees(root: Path) -> list[Path]:
-    """Every checkout of the repository still on disk, `root` alone without Git."""
+    """Every checkout of the repository still on disk, `root` alone without Git.
+
+    An archive may ship a list naming another repository: only what shares ours is kept."""
     listed = git(root, "worktree", "list", "--porcelain", "-z")
     if listed is None:
         return [root]
@@ -146,7 +156,8 @@ def worktrees(root: Path) -> list[Path]:
         for field in listed.split("\0")
         if field.startswith("worktree ")
     ]
-    return [path for path in found if (path / ".git").exists()]
+    shared = shared_root(root)
+    return [path for path in found if (path / ".git").exists() and _shares(path, shared)]
 
 
 def generated_paths(root: Path, home: Path) -> set[str]:
