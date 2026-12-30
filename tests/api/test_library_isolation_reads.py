@@ -186,8 +186,8 @@ async def test_batch_get_masks_another_studios_versions(client: AsyncClient, wor
 async def test_projection_inputs_never_cross_studios(
     client: AsyncClient, db_session: AsyncSession, world: World
 ) -> None:
-    """`fetch_projection_bundle` = agent-definition list (+ project context),
-    one resolve per key, versions of the Studio `studio-protocol` rule."""
+    """What the projections read: agent-definition lists (+ project context), one resolve
+    per key, versions of the Studio rules."""
     cases: list[dict[str, str | int]] = [
         {"kind": "agent_definition", "limit": 500},
         {"kind": "agent_definition", "project_id": world.project_b, "limit": 500},

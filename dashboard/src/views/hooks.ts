@@ -283,7 +283,7 @@ export async function renderHooks(root: HTMLElement, platform: Platform = getPla
     errors
       .map((error) => {
         const where = error.workspace_id ? `le dossier « ${folders.get(error.workspace_id) ?? "Dossier associé"} »` : "votre compte sur cet ordinateur";
-        return `<p class="ds-field-error" role="alert" data-testid="hooks-scope-error">${esc(`Impossible de lire les automatismes pour ${where} : un fichier de configuration est illisible ou le consentement est versionné dans Git.`)}</p>`;
+        return `<p class="ds-field-error" role="alert" data-testid="hooks-scope-error">${esc(`Impossible de lire les automatismes pour ${where} : un fichier de configuration est illisible.`)}</p>`;
       })
       .join("") +
     hookListHtml(hooks, folders) +

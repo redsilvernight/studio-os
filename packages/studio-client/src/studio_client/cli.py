@@ -1089,6 +1089,8 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
         observe,
         plan_files,
     )
+    from studio_client.repo_git import RepoGitError
+    from studio_client.repo_projection import RepoProjectionError, sync_repo
 
     try:
         bundle = _projection_bundle(args, config)
@@ -1103,9 +1105,11 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             confirm=args.yes,
             overwrite=args.overwrite,
         )
-    except BootstrapError as exc:
+        layer = sync_repo(Path(args.repo_root), bundle, overwrite=args.overwrite)
+    except (BootstrapError, RepoGitError, RepoProjectionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
+    written += [path for path in layer.written if path not in written]
     wirings = _wire_mcp(args, config, manifest) if args.wire_mcp else []
     skipped = [f for f in report.files if f.state is BootstrapFileState.INCOMPATIBLE]
     if args.json:
@@ -1113,13 +1117,33 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             {"adapter_id": w.adapter_id, "applied": w.applied, "changes": len(w.plan.changes)}
             for w in wirings
         ]
-        print(json.dumps({"written": written, "skipped": [f.path for f in skipped], "mcp": mcp}))
+        print(
+            json.dumps(
+                {
+                    "written": written,
+                    "removed": layer.removed,
+                    "modified": layer.modified,
+                    "tracked": layer.tracked,
+                    "notices": layer.notices,
+                    "skipped": [f.path for f in skipped],
+                    "mcp": mcp,
+                }
+            )
+        )
         return
     for path in written:
         print(f"Wrote {path}.")
     for observed in skipped:
         print(f"Skipped incompatible {observed.path}  ({observed.message})")
-    if not written:
+    for path in layer.removed:
+        print(f"Removed {path}.")
+    for path in layer.modified:
+        print(f"Kept {path}: edited locally (--overwrite {path} replaces it).")
+    for path in layer.tracked:
+        print(f"Kept {path}: followed by Git.")
+    for notice in layer.notices:
+        print(notice)
+    if not written and not layer.removed:
         print("Already up to date.")
     for wiring in wirings:
         if wiring.applied:
@@ -1132,6 +1156,7 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
 
 def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_client.bootstrap import BootstrapError, list_backups, rollback
+    from studio_client.repo_git import RepoGitError, local_state
 
     _ = config
     if args.list:
@@ -1156,8 +1181,13 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
                 print(f"{backup.directory.name} {backup.status} {len(backup.entries)} files")
         return
     try:
-        undone = rollback(args.repo_root, backup_id=args.backup_id, force=args.force)
-    except BootstrapError as exc:
+        undone = rollback(
+            args.repo_root,
+            backup_id=args.backup_id,
+            force=args.force,
+            paused=local_state(Path(args.repo_root), Path.home()).paused,
+        )
+    except (BootstrapError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
     if args.json:
@@ -1165,6 +1195,7 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
     elif undone:
         for path in undone:
             print(f"Rolled back {path}.")
+        print("Automatic updates are paused here until the next `bootstrap sync`.")
     else:
         print("Nothing to roll back.")
 
@@ -1680,34 +1711,41 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
         diff_hook_plan,
         fetch_hook_projections,
         plan_hook_sync,
+        plan_project_hooks,
     )
+    from studio_client.projection_source import fetch_project_hooks
+    from studio_client.repo_git import RepoGitError
 
     project_id = _parse_uuid(args.project_id, field="project_id") if args.project_id else None
 
     async def action(client: StudioApiClient) -> Any:
-        return await fetch_hook_projections(
-            client, project_id, limit=args.library_limit, invalid=invalid
-        )
+        if project_id is not None:
+            return await fetch_project_hooks(client, project_id)
+        return await fetch_hook_projections(client, None, limit=args.library_limit, invalid=invalid)
 
     invalid: list[str] = []
+    notices: tuple[str, ...] = ()
     try:
-        projections = _run(config, action)
-        if project_id is not None:
-            # Studio and user hooks are installed once in the home; the project
-            # checkout only carries its own project-scope hooks.
-            projections = tuple(p for p in projections if p.scope == "project")
+        found = _run(config, action)
         for key in invalid:
             print(f"warning: invalid library hook left out: {key!r}", file=sys.stderr)
-        plan = plan_hook_sync(
-            Path(args.project_dir if project_id is not None else args.home),
-            projections,
-            consent=args.consent or (),
-            disable=args.disable or (),
-            project=project_id is not None,
-        )
+        if project_id is not None:
+            plan, notices = plan_project_hooks(
+                Path(args.project_dir),
+                found,
+                home=Path(args.home),
+                consent=args.consent or (),
+                disable=args.disable or (),
+            )
+        else:
+            plan = plan_hook_sync(
+                Path(args.home), found, consent=args.consent or (), disable=args.disable or ()
+            )
         if args.hooks_command == "diff":
             print(diff_hook_plan(plan), end="")
             return
+        for notice in notices:
+            print(notice, file=sys.stderr)
         rows: list[dict[str, Any]] = [
             {
                 "stable_key": entry.projection.stable_key,
@@ -1745,6 +1783,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                 "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
                 "pending_consent": len(plan.needs_consent),
+                "notices": list(notices),
             }
             if args.json:
                 print(json.dumps(payload, indent=2))
@@ -1773,6 +1812,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                         "absent": list(plan.absent),
                         "pending_consent": pending_consent,
                         "failures": failures,
+                        "notices": list(notices),
                     },
                     indent=2,
                 )
@@ -1791,7 +1831,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             )
         if args.hooks_command == "check" and failures:
             raise SystemExit(1)
-    except HookSyncError as exc:
+    except (HookSyncError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
 

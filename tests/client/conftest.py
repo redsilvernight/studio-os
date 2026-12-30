@@ -56,6 +56,9 @@ def _clean_client_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("STUDIO_CLIENT_KNOWLEDGE_SOURCE_ROOT", raising=False)
     monkeypatch.delenv("STUDIO_CLIENT_KNOWLEDGE_SCOPE_ALLOW", raising=False)
     monkeypatch.setenv("STUDIO_CLIENT_CONFIG_FILE", str(tmp_path / "unused-config.toml"))
+    # What the machine keeps about a repository goes to the home: never the real one.
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path / "unused-home"))
     # A running daemon keeps its home up to date: never the developer's real one.
     defaults = DaemonRuntime.__init__.__kwdefaults__
     monkeypatch.setitem(defaults, "skills_home", lambda: tmp_path / "unused-home")

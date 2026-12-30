@@ -1,16 +1,22 @@
+"""The project layer of every checkout this machine follows, kept up to date (DEC-0528).
+
+A repository receives only its project elements, and its hooks only once they were
+approved. What somebody edited, and what Git follows, waits for its owner."""
+
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import threading
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from studio_contracts.bootstrap import BootstrapFileState, BootstrapManifest
 from studio_contracts.local.project_projections import (
     PendingProjectionFile,
     PendingProjectionUpdate,
@@ -18,45 +24,161 @@ from studio_contracts.local.project_projections import (
     ProjectProjectionsStatus,
 )
 
-from studio_client import bootstrap
-from studio_client.adapters import list_adapters
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
+from studio_client.errors import AuthenticationError, StudioApiError
+from studio_client.hook_sync import apply_hook_sync, plan_project_hooks
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
+from studio_client.repo_git import (
+    RepoGitError,
+    generated_paths,
+    git,
+    tracked_files,
+    worktrees,
+)
+from studio_client.repo_projection import apply_repo, plan_repo
 from studio_client.tokens import TokenStore
 
+_LOGGER = logging.getLogger("studio_client.daemon.project_projections")
+
 PENDING_FILE_NAME = "project-projections-pending.json"
-GITIGNORE_NAME = ".gitignore"
-GITIGNORE_BEGIN = "# BEGIN studio-os generated projections"
-GITIGNORE_END = "# END studio-os generated projections"
-_PENDING_STATES: dict[BootstrapFileState, Literal["absent", "obsolete", "modified"]] = {
-    BootstrapFileState.ABSENT: "absent",
-    BootstrapFileState.OBSOLETE: "obsolete",
-    BootstrapFileState.MODIFIED: "modified",
+_MAX_FILES, _MAX_NOTICES, _MAX_NOTICE = 500, 50, 1000
+_FileState = Literal["absent", "obsolete", "modified", "tracked"]
+_STATES: dict[str, _FileState] = {
+    "missing": "absent",
+    "outdated": "obsolete",
+    "obsolete": "obsolete",
+    "locally_modified": "modified",
+    "tracked": "tracked",
 }
+# One pass at a time: Library events, checkouts and confirmations come from three threads.
+_PASS = threading.Lock()
 
 
 @dataclass(frozen=True)
 class RepoTarget:
+    """One checkout of a workspace: a repository, or one of its worktrees."""
+
     workspace_id: UUID
     project_id: UUID
     repo_path: Path
 
 
+@dataclass
+class CheckoutReport:
+    files: dict[str, _FileState] = field(default_factory=dict)
+    notices: list[str] = field(default_factory=list)
+    written: list[str] = field(default_factory=list)
+    settled: bool = True
+    """False when a file was in use, the checkout unreadable, or a shared copy kept until
+    the home has it: another pass is due."""
+
+
 def repo_targets(workspaces: Iterable[object]) -> list[RepoTarget]:
-    """First repository of each workspace; workspaces without one are skipped."""
+    """Every checkout of each workspace, its first repository first."""
     targets: list[RepoTarget] = []
     for watch in workspaces:
-        paths = watch.plan.repo_paths  # type: ignore[attr-defined]
-        if paths:
-            targets.append(
-                RepoTarget(
-                    workspace_id=watch.workspace_id,  # type: ignore[attr-defined]
-                    project_id=watch.project_id,  # type: ignore[attr-defined]
-                    repo_path=Path(paths[0]),
-                )
-            )
+        found: dict[Path, None] = {}
+        for repo in map(Path, watch.plan.repo_paths):  # type: ignore[attr-defined]
+            if not repo.is_dir():
+                continue
+            found.setdefault(repo.resolve())
+            try:
+                # The project may be a folder of its Git repository.
+                prefix = (git(repo, "rev-parse", "--show-prefix") or "").strip()
+                for other in worktrees(repo):
+                    if (other / prefix).is_dir():
+                        found.setdefault((other / prefix).resolve())
+            except (RepoGitError, OSError):
+                _LOGGER.warning("worktrees not listed", exc_info=True)
+        targets.extend(
+            RepoTarget(watch.workspace_id, watch.project_id, path)  # type: ignore[attr-defined]
+            for path in found
+        )
     return targets
+
+
+def main_targets(targets: Iterable[RepoTarget]) -> list[RepoTarget]:
+    """The first checkout of each workspace."""
+    first: dict[UUID, RepoTarget] = {}
+    for target in targets:
+        first.setdefault(target.workspace_id, target)
+    return list(first.values())
+
+
+def checkout_heads(workspaces: Iterable[object]) -> dict[Path, str | None]:
+    """What changes with a new worktree, a checkout, a merge or a pull: the commit of every
+    checkout, one Git call per repository."""
+    heads: dict[Path, str | None] = {}
+    for watch in workspaces:
+        for repo in map(Path, watch.plan.repo_paths):  # type: ignore[attr-defined]
+            try:
+                heads[repo] = git(repo, "worktree", "list", "--porcelain")
+            except (RepoGitError, OSError):
+                heads[repo] = None
+    return heads
+
+
+def sync_checkout(
+    root: Path,
+    bundle: ProjectionBundle,
+    *,
+    home: Path,
+    write: bool = True,
+    overwrite: Iterable[str] = (),
+    resume: bool = False,
+) -> CheckoutReport:
+    """Bring one checkout to its project layer. `overwrite` names the edited files whose
+    owner agreed to lose the edit, `resume` ends the pause a rollback left. It never
+    approves a hook."""
+    root = root.resolve()
+    chosen = set(overwrite)
+    report = CheckoutReport()
+    plan = plan_repo(root, bundle, home=home)
+    paused = plan.state.paused
+    if resume:
+        paused.unlink(missing_ok=True)
+    if paused.is_file():
+        if plan.paths("missing", "outdated", "obsolete", "locally_modified"):
+            write = False
+            report.notices.append(
+                f"« {root.name} » : mise à jour automatique en pause depuis votre retour en "
+                "arrière. Elle reprend dès que vous confirmez l'écriture dans ce dépôt."
+            )
+        elif write:  # Nothing left that could undo the rollback, nor to confirm.
+            paused.unlink(missing_ok=True)
+    if write:
+        result = apply_repo(plan, overwrite=chosen)
+        report.written += [*result.written, *result.removed]
+        report.files |= dict.fromkeys(result.modified, "modified")
+        report.files |= dict.fromkeys(result.tracked, "tracked")
+        report.notices += result.notices
+        report.settled = not result.retry and not plan.paths("waiting")
+    else:
+        for item in plan.files:
+            if item.state in _STATES:
+                report.files[item.path.relative_to(root).as_posix()] = _STATES[item.state]
+        report.notices += plan.notices
+
+    # Read after the files above: both share the settings of the checkout.
+    hooks, notices = plan_project_hooks(root, bundle.hooks, home=home)
+    report.notices += notices
+    left = {target.path: target.state for target in hooks.pending}
+    if write and not hooks.is_current:
+        followed = tracked_files(root)
+        agreed = [
+            path
+            for path in left
+            if (name := path.relative_to(root).as_posix()) in chosen and name not in followed
+        ]
+        applied = apply_hook_sync(hooks, overwrite_paths=agreed)
+        report.written += [
+            path.relative_to(root).as_posix() for path in (*applied.written, *applied.deleted)
+        ]
+        report.settled = report.settled and not applied.retry
+        left = dict.fromkeys(applied.conflicts, "locally_modified")
+    report.files |= {path.relative_to(root).as_posix(): _STATES[s] for path, s in left.items()}
+    return report
 
 
 def project_projections_status(data_root: Path) -> ProjectProjectionsStatus:
@@ -67,32 +189,49 @@ def project_projections_status(data_root: Path) -> ProjectProjectionsStatus:
         return ProjectProjectionsStatus()
 
 
-def mark_project_updates_pending(
+def sync_projects(
     config: ClientConfig,
     token_store: TokenStore,
     targets: Sequence[RepoTarget],
     data_root: Path,
+    *,
+    home: Path,
+    write: bool,
 ) -> bool:
-    """Plan every followed repository against the Library without writing
-    anything and persist the repositories that differ. Returns whether any
-    update is pending."""
-    bundles: dict[UUID, ProjectionBundle] = {}
-    updates: list[PendingProjectionUpdate] = []
-    for target in targets:
-        if target.project_id not in bundles:
-            bundles[target.project_id] = _fetch_bundle(config, token_store, target.project_id)
-        _, _, files = _plan(target, bundles[target.project_id])
-        if files:
-            updates.append(
-                PendingProjectionUpdate(
-                    workspace_id=target.workspace_id,
-                    project_id=target.project_id,
-                    files=files,
-                    checked_at=datetime.now(UTC),
-                )
-            )
-    _save(data_root, ProjectProjectionsStatus(updates=updates))
-    return bool(updates)
+    """Bring every checkout to its project layer, or only announce what differs.
+
+    One unreadable checkout or project never stops the others. Returns False when another
+    pass is due; an unreachable Library is raised once the others are done."""
+    failure: Exception | None = None
+    settled = True
+    with _PASS:
+        updates = {
+            item.workspace_id: item for item in project_projections_status(data_root).updates
+        }
+        kept: list[PendingProjectionUpdate] = []
+        bundles: dict[UUID, ProjectionBundle | None] = {}
+        for main in main_targets(targets):
+            project_id, workspace_id = main.project_id, main.workspace_id
+            if project_id not in bundles:
+                try:
+                    bundles[project_id] = _fetch_bundle(config, token_store, project_id)
+                except (StudioApiError, AuthenticationError, OSError, ValueError) as exc:
+                    _LOGGER.warning("project layer not read (%s)", type(exc).__name__)
+                    bundles[project_id], failure = None, exc
+            bundle = bundles[project_id]
+            if bundle is None:
+                if workspace_id in updates:
+                    kept.append(updates[workspace_id])
+                continue
+            checkouts = [item for item in targets if item.workspace_id == workspace_id]
+            report = _sync_workspace(checkouts, bundle, home=home, write=write)
+            settled = settled and report.settled
+            if report.files or report.notices:
+                kept.append(_update(main, report))
+        _save(data_root, ProjectProjectionsStatus(updates=kept[:32]))
+    if failure is not None:
+        raise failure
+    return settled
 
 
 def apply_project_update(
@@ -101,81 +240,98 @@ def apply_project_update(
     targets: Sequence[RepoTarget],
     data_root: Path,
     workspace_id: UUID,
+    *,
+    home: Path,
 ) -> ProjectProjectionsApplyResult:
-    """Write the pending projections of one repository, after the caller's
-    confirmation, then ignore exactly the generated files in git."""
-    target = next((item for item in targets if item.workspace_id == workspace_id), None)
-    if target is None:
+    """Write the pending files of one workspace after its owner's confirmation. Only the
+    edited files that were shown are replaced, after a backup."""
+    checkouts = [item for item in targets if item.workspace_id == workspace_id]
+    if not checkouts:
         raise ValueError("unknown workspace repository")
-    bundle = _fetch_bundle(config, token_store, target.project_id)
-    manifest, planned, _ = _plan(target, bundle)
-    report = bootstrap.observe(target.repo_path, manifest, planned=planned)
-    written = bootstrap.apply_files(
-        target.repo_path, manifest, report, planned=planned, confirm=True
-    )
-    ignored = write_gitignore_block(target.repo_path, planned)
-    remaining = [
-        update
-        for update in project_projections_status(data_root).updates
-        if update.workspace_id != workspace_id
-    ]
-    _save(data_root, ProjectProjectionsStatus(updates=remaining))
+    bundle = _fetch_bundle(config, token_store, checkouts[0].project_id)
+    with _PASS:
+        updates = project_projections_status(data_root).updates
+        shown = [
+            item.path
+            for update in updates
+            if update.workspace_id == workspace_id
+            for item in update.files
+            if item.state == "modified"
+        ]
+        report = _sync_workspace(
+            checkouts, bundle, home=home, write=True, overwrite=shown, resume=True
+        )
+        remaining = [item for item in updates if item.workspace_id != workspace_id]
+        if report.files or report.notices:
+            remaining.append(_update(checkouts[0], report))
+        _save(data_root, ProjectProjectionsStatus(updates=remaining))
+    try:
+        ignored = generated_paths(checkouts[0].repo_path, home)
+    except (RepoGitError, OSError):  # Already told by the notice of that checkout.
+        ignored = set()
     return ProjectProjectionsApplyResult(
-        workspace_id=workspace_id, written=written, ignored=ignored
+        workspace_id=workspace_id,
+        written=sorted(set(report.written))[:_MAX_FILES],
+        ignored=sorted(ignored)[:_MAX_FILES],
     )
 
 
-def write_gitignore_block(repo_root: Path, planned: Sequence[bootstrap.PlannedFile]) -> list[str]:
-    """Maintain one managed block of `.gitignore` listing the generated
-    whole-file projections. `AGENTS.md`, `CLAUDE.md` and every other file are
-    never listed, and text outside the markers is preserved byte for byte. An
-    incompatible target stays listed only while an earlier generated file is
-    still on disk."""
-    target = repo_root / GITIGNORE_NAME
-    existing = target.read_bytes().decode("utf-8") if target.is_file() else ""
-    listed = set(existing.splitlines())
-    paths = sorted(
-        item.path
-        for item in planned
-        if not item.block
-        and (
-            not item.incompatible
-            or (f"/{item.path}" in listed and (repo_root / item.path).is_file())
-        )
+def _sync_workspace(
+    checkouts: Sequence[RepoTarget],
+    bundle: ProjectionBundle,
+    *,
+    home: Path,
+    write: bool,
+    overwrite: Sequence[str] = (),
+    resume: bool = False,
+) -> CheckoutReport:
+    total = CheckoutReport()
+    for checkout in checkouts:
+        name = checkout.repo_path.name
+        try:
+            report = sync_checkout(
+                checkout.repo_path,
+                bundle,
+                home=home,
+                write=write,
+                overwrite=overwrite,
+                resume=resume,
+            )
+        except Exception as exc:  # noqa: BLE001 - what one repository holds stops only itself.
+            _LOGGER.warning("%s not synchronized (%s)", name, type(exc).__name__, exc_info=True)
+            total.notices.append(
+                f"« {name} » n'a pas pu être vérifié : ses règles et ses protections ne sont "
+                "peut-être pas à jour."
+            )
+            total.settled = False
+            continue
+        for path, state in report.files.items():
+            # An edit in one checkout is the thing to show, whatever the others hold.
+            if total.files.get(path) != "modified":
+                total.files[path] = state
+        total.written += report.written
+        total.settled = total.settled and report.settled
+        for notice in report.notices:
+            # The same for every checkout of the project: said once.
+            if notice not in total.notices:
+                total.notices.append(notice)
+    return total
+
+
+def _update(target: RepoTarget, report: CheckoutReport) -> PendingProjectionUpdate:
+    notices = [notice[:_MAX_NOTICE] for notice in report.notices[:_MAX_NOTICES]]
+    if len(report.files) > _MAX_FILES:
+        notices[_MAX_NOTICES - 1 :] = [f"{len(report.files)} fichiers au total."]
+    # What needs an answer first: a long list of followed files never hides it.
+    order = {"modified": 0, "absent": 1, "obsolete": 1, "tracked": 2}
+    files = sorted(report.files.items(), key=lambda item: (order[item[1]], item[0]))
+    return PendingProjectionUpdate(
+        workspace_id=target.workspace_id,
+        project_id=target.project_id,
+        files=[PendingProjectionFile(path=path, state=state) for path, state in files[:_MAX_FILES]],
+        notices=notices,
+        checked_at=datetime.now(UTC),
     )
-    block = "\n".join([GITIGNORE_BEGIN, *(f"/{path}" for path in paths), GITIGNORE_END]) + "\n"
-    begin = existing.find(GITIGNORE_BEGIN)
-    end = existing.find(GITIGNORE_END, begin) if begin != -1 else -1
-    if begin != -1 and end != -1:
-        tail = existing[end + len(GITIGNORE_END) :].removeprefix("\n")
-        updated = existing[:begin] + block + tail
-    else:
-        separator = "" if not existing or existing.endswith("\n") else "\n"
-        updated = existing + separator + block
-    if updated != existing:
-        with target.open("w", encoding="utf-8", newline="") as handle:
-            handle.write(updated)
-    return paths
-
-
-def _plan(
-    target: RepoTarget, bundle: ProjectionBundle
-) -> tuple[BootstrapManifest, list[bootstrap.PlannedFile], list[PendingProjectionFile]]:
-    repo = target.repo_path
-    if (repo / bootstrap.MANIFEST_RELATIVE_PATH).is_file():
-        manifest = bootstrap.load_manifest(repo)
-    else:
-        manifest = bootstrap.make_manifest(
-            "library-projection", "Library projection", list(list_adapters())
-        )
-    planned = bootstrap.plan_files(repo, manifest, bundle)
-    report = bootstrap.observe(repo, manifest, planned=planned)
-    files = [
-        PendingProjectionFile(path=item.path, state=_PENDING_STATES[item.state])
-        for item in report.files
-        if item.state in _PENDING_STATES
-    ]
-    return manifest, planned, files
 
 
 def _fetch_bundle(
@@ -200,8 +356,10 @@ def _save(data_root: Path, status: ProjectProjectionsStatus) -> None:
 __all__ = [
     "RepoTarget",
     "apply_project_update",
-    "mark_project_updates_pending",
+    "checkout_heads",
+    "main_targets",
     "project_projections_status",
     "repo_targets",
-    "write_gitignore_block",
+    "sync_checkout",
+    "sync_projects",
 ]

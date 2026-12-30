@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import sys
 import time
@@ -56,8 +57,9 @@ from studio_client.daemon.presence import ReviewQueueWatcher, snapshot_path
 from studio_client.daemon.project_projections import (
     RepoTarget,
     _fetch_bundle,
-    mark_project_updates_pending,
+    checkout_heads,
     repo_targets,
+    sync_projects,
 )
 from studio_client.daemon.skills_bridge import (
     auto_sync_enabled,
@@ -110,6 +112,7 @@ WorkspaceSource = Callable[[ProfileRef], Sequence[WorkspaceWatchLike]]
 WorkspaceRefreshListener = Callable[[], Awaitable[None]]
 GitWatchSource = Callable[[], Sequence[GitWatchConfig]]
 DEFAULT_WORKSPACE_SYNC_SECONDS = 15.0
+_PROJECT_RETRY_SECONDS = 300.0
 
 
 class AlreadyRunningError(RuntimeError):
@@ -367,6 +370,8 @@ class DaemonRuntime:
         self._stop_event: asyncio.Event | None = None
         self._stop_requested = False
         self._auto_sync_runner: Any = None
+        self._checkout_heads: dict[Path, str | None] | None = None
+        self._project_retry_at = 0.0
 
     def request_stop(
         self,
@@ -470,15 +475,34 @@ class DaemonRuntime:
         return repo_targets(self._workspace_inputs)
 
     def _on_library_change(self) -> None:
-        """The home is updated without asking; without automatic synchronization, and for
-        projects, the update is only announced."""
+        """The home and the project checkouts are updated without asking; without automatic
+        synchronization, the update is only announced."""
         if auto_sync_enabled(self.config, self.data_root) and self._auto_sync_runner is not None:
             self._auto_sync_runner.start()
         else:
             mark_update_pending(self.config, self._token_store, self._skills_home(), self.data_root)
-        mark_project_updates_pending(
-            self.config, self._token_store, self.project_repo_targets(), self.data_root
+        self._checkout_heads = None
+        self._sync_project_checkouts()
+
+    def _sync_project_checkouts(self) -> None:
+        """Bring the followed checkouts to their project layer when one of them is new or
+        moved (checkout, merge, pull) since the last pass. An incomplete pass runs again
+        after `_PROJECT_RETRY_SECONDS`."""
+        heads = checkout_heads(self._workspace_inputs)
+        now = time.monotonic()
+        if heads == self._checkout_heads and now < self._project_retry_at:
+            return
+        self._checkout_heads, self._project_retry_at = heads, now + _PROJECT_RETRY_SECONDS
+        settled = sync_projects(
+            self.config,
+            self._token_store,
+            self.project_repo_targets(),
+            self.data_root,
+            home=self._skills_home(),
+            write=auto_sync_enabled(self.config, self.data_root),
         )
+        if settled:
+            self._project_retry_at = math.inf
 
     def _workspace_project_ids(self) -> tuple[UUID, ...]:
         """Project IDs registered as Desktop workspaces. A workspace is a local
@@ -545,6 +569,10 @@ class DaemonRuntime:
                 await asyncio.wait_for(stop.wait(), timeout=self._workspace_sync_seconds)
             except TimeoutError:
                 await self.refresh_workspace_watchers()
+                try:
+                    await asyncio.to_thread(self._sync_project_checkouts)
+                except Exception:  # noqa: BLE001
+                    _LOGGER.warning("project checkouts not synchronized", exc_info=True)
 
     async def run(self) -> None:
         if not self._lock.acquire():
@@ -573,7 +601,8 @@ class DaemonRuntime:
                     preparer=LaunchPreparer(
                         bundle_fetcher=lambda project_id: _fetch_bundle(
                             self.config, self._token_store, project_id
-                        )
+                        ),
+                        home=self._skills_home(),
                     ),
                     runner=LaunchRunner(),
                     resolve=build_launch_resolver(

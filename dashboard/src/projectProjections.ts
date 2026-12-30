@@ -1,7 +1,7 @@
 /**
- * Mises à jour de projections de projet en attente (`project_projections.*`).
- * Le démon calcule le plan et n'écrit dans le dépôt qu'après la confirmation
- * explicite de l'utilisateur ; le tableau de bord ne voit ni chemin ni contenu.
+ * Ce qui attend une décision dans les dépôts du projet (`project_projections.*`).
+ * Le démon tient les fichiers générés à jour ; il ne remplace un fichier modifié,
+ * ou n'écrit sans synchronisation automatique, qu'après une confirmation explicite.
  */
 import { esc } from "./ui";
 import { call, type HarnessOutcome } from "./harnessApi";
@@ -25,7 +25,7 @@ export function applyProjectProjections(
   return call(platform, "project_projections.apply", { workspace_id: workspaceId, confirmed: true });
 }
 
-const FILE_STATE_LABELS = { absent: "à créer", obsolete: "à mettre à jour", modified: "modifié localement" } as const;
+const FILE_STATE_LABELS = { absent: "à créer", obsolete: "à mettre à jour", modified: "modifié localement", tracked: "suivi par Git, jamais modifié ici" } as const;
 
 /** `folders` : nom du dossier de chaque espace (workspace_id → nom), pour nommer le dépôt visé. */
 export function projectProjectionsHtml(
@@ -36,14 +36,25 @@ export function projectProjectionsHtml(
   const updates = status?.updates ?? [];
   if (updates.length === 0) return "";
   const items = updates.map((update) => {
-    const files = (update.files ?? []).map((file) => `<li>${esc(file.path)} — ${FILE_STATE_LABELS[file.state]}</li>`).join("");
+    const all = update.files ?? [];
+    const files = all.map((file) => `<li>${esc(file.path)} — ${FILE_STATE_LABELS[file.state]}</li>`).join("");
+    const writable = all.filter((file) => file.state !== "tracked").length;
+    const modified = all.filter((file) => file.state === "modified").length;
+    const tracked = all.length - writable;
+    const notices = (update.notices ?? []).map((notice) => `<li>${esc(notice)}</li>`).join("");
     const folder = folders.get(update.workspace_id);
     const target = folder ? `« ${esc(folder)} »` : "le dépôt";
-    return `<li class="project-projections-item"><p>${(update.files ?? []).length} fichier${sfx((update.files ?? []).length)} à écrire dans ${target}.</p>` +
-      `<details class="ds-tech"><summary>Fichiers concernés</summary><ul>${files}</ul></details>` +
-      `<button class="ds-btn ds-btn--primary" type="button" data-project-projections-apply="${esc(update.workspace_id)}"${busy ? " disabled" : ""}>Confirmer l'écriture dans ${target}</button></li>`;
+    return `<li class="project-projections-item">` +
+      (writable
+        ? `<p>${writable} fichier${sfx(writable)} à écrire dans ${target}${modified ? `, dont ${modified} modifié${sfx(modified)} localement : votre version sera remplacée` : ""}.</p>`
+        : `<p>À vérifier dans ${target} :</p>`) +
+      (tracked ? `<p>${tracked} fichier${sfx(tracked)} généré${sfx(tracked)} enregistré${sfx(tracked)} dans Git : Studio OS n'y touche pas.</p>` : "") +
+      (notices ? `<ul>${notices}</ul>` : "") +
+      (files ? `<details class="ds-tech"><summary>Fichiers concernés</summary><ul>${files}</ul></details>` : "") +
+      (writable ? `<button class="ds-btn ds-btn--primary" type="button" data-project-projections-apply="${esc(update.workspace_id)}"${busy ? " disabled" : ""}>Confirmer l'écriture dans ${target}</button>` : "") +
+      `</li>`;
   }).join("");
-  return `<h3 class="skills-sync-section-title">Dépôts du projet à mettre à jour</h3>` +
-    `<p class="skills-sync-help">Rien n'est écrit dans un dépôt avant votre confirmation. Les fichiers générés sont ignorés par git ; vos autres fichiers de réglage ne sont jamais modifiés.</p>` +
+  return `<h3 class="skills-sync-section-title">Dépôts du projet à vérifier</h3>` +
+    `<p class="skills-sync-help">La synchronisation automatique tient à jour les fichiers générés dans chaque copie de travail du dépôt. Un fichier que vous avez modifié n'est remplacé qu'après votre confirmation.</p>` +
     `<ul class="skills-sync-list" data-project-projections>${items}</ul>`;
 }
