@@ -11,7 +11,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from studio_client.config import ClientConfig
 from studio_client.daemon import project_projections as pp
+from studio_client.daemon import runtime
 from studio_client.hook_sync import (
     HookProjection,
     ProjectHooks,
@@ -19,6 +21,7 @@ from studio_client.hook_sync import (
     plan_project_hooks,
 )
 from studio_client.projection_source import ProjectionBundle
+from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import HookContent
 from studio_contracts.local.project_projections import ProjectProjectionsStatus
 
@@ -337,3 +340,38 @@ def test_apply_rejects_an_unknown_workspace(machine: Machine) -> None:
             uuid.uuid4(),
             home=machine.home,
         )
+
+
+def test_the_daemon_syncs_moved_checkouts_and_retries_incomplete_passes(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passes: list[bool] = []
+    outcome = [False]
+    clock = [0.0]
+
+    def sync(*_: object, **__: object) -> bool:
+        passes.append(outcome[0])
+        return outcome[0]
+
+    monkeypatch.setattr(runtime, "sync_projects", sync)
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
+    daemon = runtime.DaemonRuntime(
+        ClientConfig(profile_id="main", machine_id=uuid.uuid4()),
+        data_root=machine.data,
+        token_store=MemoryTokenStore(),
+        skills_home=lambda: machine.home,
+    )
+    daemon._workspace_inputs = _watch(machine)  # type: ignore[assignment]
+    monkeypatch.setattr(daemon, "project_repo_targets", machine.targets)
+
+    daemon._sync_project_checkouts()
+    daemon._sync_project_checkouts()
+    assert len(passes) == 1
+    outcome[0], clock[0] = True, 301.0
+    daemon._sync_project_checkouts()
+    clock[0] = 1e6
+    daemon._sync_project_checkouts()
+    assert len(passes) == 2
+    _git(machine.repo, "commit", "-qm", "moved", "--allow-empty")
+    daemon._sync_project_checkouts()
+    assert len(passes) == 3
