@@ -18,6 +18,7 @@ Portées : plateforme (fournie, non modifiable), studio, projet, utilisateur. Po
 `studio_preview_work_profile_pack(pack, machine_policy, project_id?)` : vérifie les références d'un profil, de sa base et de ses adaptations, sans rien publier ni activer. Limite : 128 Kio. Demande le profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`).
 
 ## Publier (accord explicite)
+Demande le même profil `admin`. Portée studio : elle change le travail de toute l'équipe, prévenir avant d'activer.
 1. Montrer le contenu et la différence avec la version active.
 2. `studio_publish_definition(action="create")` pour une nouvelle, sinon `"create_version"`.
 3. Vérifier les dépendances de la version créée : `studio_preview_dependency_updates(resource_id, version)`.
