@@ -4,7 +4,7 @@
  * quelque chose ou échoué, détail et actions (différences, réessayer).
  * Les messages affichés sont fixes : jamais le texte brut du démon.
  */
-import { dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
+import { closeDsDialog, dsModalHtml, dsNotify, dsTechDetails, openDsDialog } from "./ds/ds";
 import { alertStack, dsPersistentNotice } from "./ds/lot1";
 import { esc } from "./ui";
 import { harnessErrorMessage } from "./harnessApi";
@@ -52,10 +52,11 @@ let operationNote = "";
 let operationIssue = "";
 let confirming = false;
 let previewGeneration = 0;
+let contentRequest = 0;
 const choices = new Map<string, "local" | "library" | "publish">();
 
 type PreviewEntry = NonNullable<SkillsPreviewResult["skills"]>[number];
-type EntryKind = NonNullable<PreviewEntry["kind"]>;
+export type EntryKind = NonNullable<PreviewEntry["kind"]>;
 
 const KIND_LABELS: Record<EntryKind, string> = { skill: "Compétence", rule: "Règle", agent: "Profil d'agent" };
 
@@ -146,9 +147,34 @@ function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "jamais" : date.toLocaleString("fr-FR");
 }
 
-function nameList(items: readonly string[] | undefined): string {
-  const list = items ?? [];
-  return list.length === 0 ? "" : `<ul>${list.map((name) => `<li>${esc(name)}</li>`).join("")}</ul>`;
+const PROJECTION_PATHS: readonly [EntryKind, RegExp][] = [
+  ["skill", /\/skills\/([^/]+)\//],
+  ["rule", /\/rules\/([^/]+)\.md$/],
+  ["agent", /\/(?:agents|definitions)\/([^/]+)\.md$/],
+];
+
+/** Un élément par ligne : les copies `.agents`/`.claude` et les fichiers d'un même skill sont un seul savoir-faire. */
+function nameList(items: readonly string[] | undefined, seen: Set<string>): string {
+  const rows: string[] = [];
+  for (const path of items ?? []) {
+    const match = PROJECTION_PATHS.map(([kind, pattern]) => ({ kind, key: pattern.exec(path)?.[1] })).find((found) => found.key);
+    const id = match?.key ? `${match.kind}:${match.key}` : path;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    rows.push(match?.key
+      ? `<li>${KIND_LABELS[match.kind]} <strong>${esc(match.key)}</strong> ` +
+        `<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-skills-view="${match.kind}" data-skills-key="${esc(match.key)}" ` +
+        `aria-label="Voir le contenu : ${KIND_LABELS[match.kind]} ${esc(match.key)}"${busy ? " disabled" : ""}>Voir le contenu</button></li>`
+      : `<li>${esc(path)}</li>`);
+  }
+  return rows.length === 0 ? "" : `<ul>${rows.join("")}</ul>`;
+}
+
+function syncedListsHtml(status: SkillsSyncStatus | null): string {
+  const seen = new Set<string>();
+  const added = nameList(status?.added, seen);
+  const updated = nameList(status?.updated, seen);
+  return (added ? `<h3>Ajoutés</h3>${added}` : "") + (updated ? `<h3>Mis à jour</h3>${updated}` : "");
 }
 
 export function skillsIndicatorHtml(status: SkillsSyncStatus | null, failed = false): string {
@@ -208,8 +234,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
     projectProjectionsHtml(projectUpdates, busy, projectFolders) +
     `<details class="skills-sync-technical"><summary>Détails de synchronisation</summary>` +
     `<p>Dernière vérification : ${esc(formatDate(status?.last_check))}<br>Dernière synchronisation réussie : ${esc(formatDate(status?.last_successful_sync))}</p>` +
-    (status?.added?.length ? `<h3>Ajoutés</h3>${nameList(status.added)}` : "") +
-    (status?.updated?.length ? `<h3>Mis à jour</h3>${nameList(status.updated)}` : "") +
+    syncedListsHtml(status) +
     (status ? `<button class="ds-btn ds-btn--ghost" type="button" data-skills-action="toggle"${busy ? " disabled" : ""}>${status.auto_sync_enabled ? "Désactiver" : "Activer"} la synchronisation automatique</button>` : "") +
     (unreadable ? "" : recheck) + `</details></div>` +
     `<footer class="skills-sync-footer"><span class="skills-sync-progress" aria-live="polite">${count ? `${count} choix prêt${sfx(count)} · ${pending.length - count} en attente` : "Les éléments sans choix restent en attente."}</span>` +
@@ -282,6 +307,7 @@ function notifyIfChanged(status: SkillsSyncStatus): void {
 function openDetail(platform: Platform, trigger: HTMLElement | null): void {
   if (busy) return;
   document.querySelectorAll("[data-skills-notice]").forEach((notice) => notice.remove());
+  contentRequest += 1;
   choices.clear();
   preview = null;
   confirming = false;
@@ -441,6 +467,29 @@ function bindActions(platform: Platform): void {
       }
     })();
   }));
+  root.querySelectorAll<HTMLButtonElement>("[data-skills-view]").forEach((button) => button.addEventListener("click", () => {
+    const kind = button.dataset["skillsView"] as EntryKind;
+    const key = button.dataset["skillsKey"] ?? "";
+    if (button.ariaDisabled === "true") return;
+    const request = ++contentRequest;
+    const label = button.ariaLabel;
+    // `aria-disabled` et non `disabled` : le bouton garde le focus, donc Échap ferme toujours la fenêtre.
+    button.ariaDisabled = "true";
+    button.ariaLabel = `Ouverture de ${key}…`;
+    button.textContent = "Ouverture…";
+    void withDeadline(resolveContentHref(kind, key)).catch(() => null).then((href) => {
+      button.ariaDisabled = null;
+      button.ariaLabel = label;
+      button.textContent = "Voir le contenu";
+      if (request !== contentRequest || document.getElementById(DIALOG_ID)?.hidden) return;
+      if (href === null || href === TIMEOUT) {
+        dsNotify(`Impossible d'ouvrir ${key} dans la bibliothèque. Vérifiez votre connexion, puis réessayez.`, "warning");
+        return;
+      }
+      closeDsDialog(document, DIALOG_ID);
+      location.hash = href;
+    });
+  }));
   root.querySelector('[data-skills-action="toggle"]')?.addEventListener("click", () => {
     if (busy) return;
     busy = true;
@@ -458,6 +507,9 @@ function bindActions(platform: Platform): void {
 
 /** Faux sans compte : ni indicateur ni alerte (rien ne peut se synchroniser). */
 let signedIn: () => boolean = () => true;
+
+export type ContentHrefResolver = (kind: EntryKind, stableKey: string) => Promise<string | null>;
+let resolveContentHref: ContentHrefResolver = async () => null;
 
 async function refresh(platform: Platform, notify = true): Promise<void> {
   if (!signedIn()) {
@@ -496,7 +548,12 @@ async function folderNames(platform: Platform): Promise<Map<string, string>> {
 }
 
 /** Monte l'indicateur sous la pastille de connexion (Desktop uniquement). */
-export function mountSkillsSync(platform: Platform, isSignedIn: () => boolean = () => true): void {
+export function mountSkillsSync(
+  platform: Platform,
+  isSignedIn: () => boolean = () => true,
+  contentHref?: ContentHrefResolver,
+): void {
+  if (contentHref) resolveContentHref = contentHref;
   if (platform.mode !== "desktop") return;
   signedIn = isSignedIn;
   if (!signedIn()) {
