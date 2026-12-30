@@ -25,6 +25,14 @@ def _compact_decision(decision: DecisionModel) -> dict[str, Any]:
         "body": decision.body,
         "status": decision.status,
         "created_at": decision.created_at.isoformat(),
+        **(
+            {
+                "foundational_status": decision.foundational_status,
+                "foundational_summary": decision.foundational_summary,
+            }
+            if decision.foundational_status
+            else {}
+        ),
     }
 
 

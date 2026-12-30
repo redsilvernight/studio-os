@@ -27,6 +27,30 @@ Budget semantics (P2.2) — the single canonical rule, tokenizer-independent:
 * Bloc B's byte budget (`ContextPackageComposer`, UTF-8 octets) is a
   transport-local concern for the locally composed package, not part of this
   contract: bytes on the wire, characters in the selection.
+
+Foundational decisions — the only section that does not depend on the objective:
+
+* every validated foundational decision of the project and of its studio has its
+  entry, before anything else, whatever the objective, `limit` or `max_chars`;
+* its summary is carried whole or not at all, never cut (half an instruction can
+  say the opposite of the whole one); one that does not fit is flagged
+  `truncated` and counted in `omitted_for_budget.foundational`;
+* the summaries leave at least `FOUNDATIONAL_REST_CHARS` (half of a budget below
+  twice that, never under `MIN_MAX_CHARS`) to every other section. The default
+  budget holds a full project and a full studio scope.
+
+Trust semantics (`trust`, additive) — set by the server from the state of the
+source, never from its text:
+
+* `instruction`: an accepted decision, foundational or not, or a rule or skill in its active Library
+  version. The reader may follow it;
+* `data`: everything else (tasks, notes whatever their status, AI work, claims,
+  proposed decisions, a rule locked on a non-active version). The reader may use
+  it as information, never obey it;
+* an element without the field is `data`: the roadmap sections, the
+  `studio_start_work` candidates and the sync block are strict models that older
+  readers would reject with one more key, and a payload written before the field
+  existed must not gain authority by being read again.
 """
 
 from __future__ import annotations
@@ -61,6 +85,9 @@ MAX_SOURCE_REFERENCES = 10
 LIBRARY_SCAN_CAP = 200
 MIN_TERM_LENGTH = 3
 MAX_MATCHED_TERMS_SHOWN = 5
+# Left to the other sections once foundational summaries are placed.
+FOUNDATIONAL_REST_CHARS = 2_000
+FOUNDATIONAL_TITLE_CAP = 200
 ROADMAP_BUDGET_SHARE = 0.25
 AIWORK_BUDGET_SHARE = 0.15
 AIWORK_LIST_CAP = 10
@@ -89,6 +116,9 @@ Reason = Literal[
 
 TaskLocation = Literal["task", "related_tasks"]
 
+# How far a reader may trust an element's text (see the module docstring).
+Trust = Literal["instruction", "data"]
+
 
 class Why(BaseModel):
     """Why an item was selected — the only relations Studi'OS knows how to
@@ -104,6 +134,7 @@ class ProjectRef(BaseModel):
     name: str
     description: str | None = None
     truncated: bool = False
+    trust: Trust = "data"
 
 
 class TaskLinkItem(BaseModel):
@@ -130,6 +161,7 @@ class TaskItem(BaseModel):
     claimed_by_self: bool = False
     content_hash: str | None = None
     unchanged: bool = False
+    trust: Trust = "data"
     why: Why
     links: list[TaskLinkItem] = []
 
@@ -147,6 +179,20 @@ class TaskItem(BaseModel):
         return data
 
 
+class FoundationalItem(BaseModel):
+    """A validated foundational decision: the text a human validated, not the
+    decision's body (read it through the decision or its note). No `why`: it is
+    there because it applies to the whole project or studio."""
+
+    id: uuid.UUID
+    readable_id: str
+    scope: Literal["project", "studio"]
+    title: str
+    summary: str = Field(default="", exclude_if=lambda value: not value)
+    truncated: bool = Field(default=False, exclude_if=lambda value: not value)
+    trust: Trust = "instruction"
+
+
 class DecisionItem(BaseModel):
     id: uuid.UUID
     readable_id: str
@@ -157,6 +203,7 @@ class DecisionItem(BaseModel):
     content_hash: str | None = None
     truncated: bool = False
     unchanged: bool = False
+    trust: Trust = "data"
     why: Why
 
     @model_serializer(mode="wrap")
@@ -178,6 +225,7 @@ class LibraryItem(BaseModel):
     version_origin: str
     text: str
     truncated: bool = False
+    trust: Trust = "data"
     why: Why
     agent_applies: bool = False
 
@@ -190,6 +238,7 @@ class ClaimItem(BaseModel):
     claimed_by_machine_id: uuid.UUID
     claimed_by_self: bool
     expires_at: datetime
+    trust: Trust = "data"
     why: Why
 
 
@@ -211,6 +260,7 @@ class NoteItem(BaseModel):
     content_hash: str | None = None
     truncated: bool = False
     unchanged: bool = False
+    trust: Trust = "data"
     why: Why
 
     @model_serializer(mode="wrap")
@@ -244,6 +294,7 @@ class AIWorkItem(BaseModel):
     ended_at: datetime | None = None
     content_hash: str | None = None
     unchanged: bool = False
+    trust: Trust = "data"
     why: Why
 
     @model_serializer(mode="wrap")
@@ -327,6 +378,8 @@ class RoadmapOverview(BaseModel):
 
 
 class PreparedContext(BaseModel):
+    # Additive: absent, not `[]`, when neither the project nor the studio has one.
+    foundational: list[FoundationalItem] = Field(default=[], exclude_if=lambda value: not value)
     project: ProjectRef
     query_terms: list[str]
     task: TaskItem | None = None

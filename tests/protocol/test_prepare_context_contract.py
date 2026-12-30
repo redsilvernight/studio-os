@@ -74,6 +74,32 @@ def test_why_reasons_unchanged():
     }
 
 
+def test_trust_defaults_to_data_and_is_a_closed_list():
+    # An older server sends no `trust`: its items parse, and are data.
+    for model in (
+        ctx.ProjectRef,
+        ctx.TaskItem,
+        ctx.DecisionItem,
+        ctx.LibraryItem,
+        ctx.ClaimItem,
+        ctx.NoteItem,
+        ctx.AIWorkItem,
+    ):
+        assert model.model_fields["trust"].default == "data", model.__name__
+    assert set(ctx.Trust.__args__) == {"instruction", "data"}
+
+
+def test_strict_models_carry_no_trust_field():
+    # `extra="forbid"`: a client pinned to the previous contract would refuse
+    # the whole answer. Their items are data by the documented rule instead.
+    from studio_contracts.start_work import StartWorkCandidate
+    from studio_contracts.sync import SyncItem
+
+    for model in (StartWorkCandidate, SyncItem, ctx.RoadmapItem, ctx.RoadmapStepItem):
+        assert model.model_config["extra"] == "forbid"
+        assert "trust" not in model.model_fields
+
+
 def test_prepared_context_additive_and_minimal():
     import uuid
 

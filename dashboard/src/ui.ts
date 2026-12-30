@@ -88,6 +88,9 @@ const CODE_MESSAGES: Record<string, string> = {
   repository_already_linked: "Ce dépôt est déjà lié à un autre projet. Retirez-le de cet autre projet, ou saisissez un autre dépôt.",
   invalid_repository_url: "L'adresse du dépôt n'est pas valide. Utilisez une adresse https, ssh ou git@hôte:chemin/vers/dépôt.",
   forbidden: "Vous n'avez pas les droits nécessaires pour cette action.",
+  secret_detected: "Le texte semble contenir un mot de passe ou une clé d'accès. Retirez-le, puis réessayez.",
+  foundational_requires_user_session: "Cette action concerne une décision fondatrice : connectez-vous avec votre compte, pas avec un code d'accès.",
+  invalid_foundational_transition: "Cette décision a changé entre-temps et ne permet plus cette action. Rechargez la page pour voir son état.",
 };
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -105,6 +108,10 @@ const PROJECT_ACCESS_DENIED_MESSAGE =
   "Vous n'avez pas accès à ce projet, ou il n'existe pas. Demandez l'accès à un administrateur.";
 
 function humanMessage(error: ApiError): string {
+  if (error.errorCode === "foundational_limit_reached") {
+    const { limit = 10, scope } = (error.details ?? {}) as { limit?: number; scope?: string };
+    return `${scope === "project" ? "Ce projet" : "Le studio"} a déjà ${limit} décisions fondatrices, le maximum. Retirez-en une, puis réessayez.`;
+  }
   if (error.isProjectAccessDenied) return PROJECT_ACCESS_DENIED_MESSAGE;
   if (error.errorCode !== null && CODE_MESSAGES[error.errorCode] !== undefined) return CODE_MESSAGES[error.errorCode] ?? "";
   if (STATUS_MESSAGES[error.status] !== undefined) return STATUS_MESSAGES[error.status] ?? "";

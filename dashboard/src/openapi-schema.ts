@@ -1281,7 +1281,7 @@ export interface paths {
         };
         /**
          * List Decisions
-         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`.
+         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`. `foundational=true` keeps the decisions proposed or validated as foundational; with `project_id`, those of the project plus those of its studio. `false` keeps the others.
          */
         get: operations["list_decisions_api_v1_decisions_get"];
         put?: never;
@@ -1350,6 +1350,66 @@ export interface paths {
          * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.
          */
         post: operations["supersede_decision_api_v1_decisions__decision_id__supersede_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Foundational
+         * @description Propose a `proposed` or `accepted` Decision as foundational, with the short summary (500 chars max) agents would receive. Any writer of the Decision's scope, machine tokens included. Without effect on any context until validated; proposing again replaces the summary. No `Idempotency-Key`: repeating the call is harmless.
+         */
+        post: operations["propose_foundational_api_v1_decisions__decision_id__foundational_propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Foundational
+         * @description Make an `accepted` Decision foundational: `summary` is then carried first by every prepared context of its scope (its project, or every project of the studio when it has none). Studio `owner`/`admin` in a dashboard session only; a machine token gets `403 foundational_requires_user_session`. 10 per scope at most (`409 foundational_limit_reached`). A prior proposal is not required; on an already foundational Decision the call replaces the summary.
+         */
+        post: operations["validate_foundational_api_v1_decisions__decision_id__foundational_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Foundational
+         * @description Take the foundational level away, proposed or validated: the Decision keeps its status and leaves every context's foundational section. Same rights as the validation.
+         */
+        post: operations["withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5028,6 +5088,12 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
         };
         /**
@@ -5512,6 +5578,13 @@ export interface components {
             created_at: string;
             /** Status Reason */
             status_reason?: string | null;
+            foundational_status?: components["schemas"]["FoundationalStatus"] | null;
+            /** Foundational Summary */
+            foundational_summary?: string | null;
+            /** Foundational Validated By */
+            foundational_validated_by?: string | null;
+            /** Foundational Validated At */
+            foundational_validated_at?: string | null;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -5530,6 +5603,16 @@ export interface components {
              * Format: uuid
              */
             proposed_by_id: string;
+        };
+        /**
+         * DecisionFoundational
+         * @description Body of the propose and validate transitions of the foundational level:
+         *     the text every prepared context of the scope will carry. Validation names it
+         *     again so that a human only ever validates the text he read.
+         */
+        DecisionFoundational: {
+            /** Summary */
+            summary: string;
         };
         DecisionItem: {
             [key: string]: unknown;
@@ -5954,6 +6037,52 @@ export interface components {
             /** Capture Errors */
             capture_errors?: components["schemas"]["SnapshotCaptureError"][];
         };
+        /**
+         * FoundationalItem
+         * @description A validated foundational decision: the text a human validated, not the
+         *     decision's body (read it through the decision or its note). No `why`: it is
+         *     there because it applies to the whole project or studio.
+         */
+        FoundationalItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Readable Id */
+            readable_id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "studio";
+            /** Title */
+            title: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+            /**
+             * Trust
+             * @default instruction
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
+        };
+        /**
+         * FoundationalStatus
+         * @description Level of a Decision injected in every prepared context of its scope.
+         *     `proposed` is a request waiting for a human and changes nothing;
+         *     `validated` only exists on an `accepted` Decision.
+         * @enum {string}
+         */
+        FoundationalStatus: "proposed" | "validated";
         /**
          * GitHubIntegration
          * @description Per-project GitHub wiring. At most one row per project in
@@ -6684,6 +6813,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
             /**
              * Agent Applies
@@ -8050,6 +8185,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
         };
         /**
          * ProjectRepository
@@ -17671,6 +17812,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: string | null;
+                foundational?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -18110,6 +18252,299 @@ export interface operations {
                      *     }
                      */
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    propose_foundational_api_v1_decisions__decision_id__foundational_propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionFoundational"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_foundational_api_v1_decisions__decision_id__foundational_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionFoundational"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

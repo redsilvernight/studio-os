@@ -2,17 +2,17 @@
   "format": "studio.eval.context-bench/v1",
   "scenario_count": 24,
   "global": {
-    "tp": 34,
-    "returned": 80,
+    "tp": 36,
+    "returned": 82,
     "expected": 75,
     "forbidden_returned": 4,
     "forbidden": 77,
-    "chars": 30763,
-    "precision": 0.425,
-    "recall": 0.4533333333333333,
-    "avg_chars": 1282,
-    "avg_response_chars": 2266,
-    "avg_budget_chars": 339
+    "chars": 33178,
+    "precision": 0.43902439024390244,
+    "recall": 0.48,
+    "avg_chars": 1382,
+    "avg_response_chars": 2384,
+    "avg_budget_chars": 345
   },
   "by_section": {
     "rules": {
@@ -21,10 +21,10 @@
       "expected": 15,
       "forbidden_returned": 0,
       "forbidden": 5,
-      "chars": 12574,
+      "chars": 13454,
       "precision": 0.225,
       "recall": 0.6,
-      "avg_chars": 524
+      "avg_chars": 561
     },
     "skills": {
       "tp": 4,
@@ -32,21 +32,21 @@
       "expected": 9,
       "forbidden_returned": 0,
       "forbidden": 15,
-      "chars": 2384,
+      "chars": 2560,
       "precision": 0.5,
       "recall": 0.4444444444444444,
-      "avg_chars": 99
+      "avg_chars": 107
     },
     "decisions": {
-      "tp": 7,
-      "returned": 9,
+      "tp": 9,
+      "returned": 11,
       "expected": 20,
       "forbidden_returned": 2,
       "forbidden": 36,
-      "chars": 3672,
-      "precision": 0.7777777777777778,
-      "recall": 0.35,
-      "avg_chars": 153
+      "chars": 4731,
+      "precision": 0.8181818181818182,
+      "recall": 0.45,
+      "avg_chars": 197
     },
     "notes": {
       "tp": 5,
@@ -54,10 +54,10 @@
       "expected": 10,
       "forbidden_returned": 0,
       "forbidden": 9,
-      "chars": 4238,
+      "chars": 4358,
       "precision": 0.625,
       "recall": 0.5,
-      "avg_chars": 177
+      "avg_chars": 182
     },
     "related_tasks": {
       "tp": 4,
@@ -65,10 +65,10 @@
       "expected": 12,
       "forbidden_returned": 2,
       "forbidden": 6,
-      "chars": 3814,
+      "chars": 3949,
       "precision": 0.4444444444444444,
       "recall": 0.3333333333333333,
-      "avg_chars": 159
+      "avg_chars": 165
     },
     "ai_work": {
       "tp": 3,
@@ -76,10 +76,10 @@
       "expected": 5,
       "forbidden_returned": 0,
       "forbidden": 4,
-      "chars": 1253,
+      "chars": 1298,
       "precision": 1.0,
       "recall": 0.6,
-      "avg_chars": 52
+      "avg_chars": 54
     },
     "roadmap": {
       "tp": 2,
@@ -108,7 +108,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 631
+          "chars": 675
         },
         "skills": {
           "tp": 0,
@@ -116,7 +116,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 290
+          "chars": 312
         },
         "decisions": {
           "tp": 1,
@@ -124,7 +124,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 451
+          "chars": 483
         },
         "notes": {
           "tp": 0,
@@ -140,7 +140,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 510
+          "chars": 525
         },
         "ai_work": {
           "tp": 1,
@@ -148,7 +148,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 435
+          "chars": 450
         },
         "roadmap": {
           "tp": 0,
@@ -169,7 +169,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3230,
+      "response_chars": 3373,
       "budget_chars": 590,
       "omitted_for_budget": {},
       "total": {
@@ -178,7 +178,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 4,
-        "chars": 2317,
+        "chars": 2445,
         "precision": 0.6666666666666666,
         "recall": 1.0
       }
@@ -196,7 +196,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 0,
@@ -257,7 +257,7 @@
       },
       "extra": {},
       "forbidden_hits": {},
-      "response_chars": 1246,
+      "response_chars": 1283,
       "budget_chars": 128,
       "omitted_for_budget": {},
       "total": {
@@ -266,7 +266,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 321,
+        "chars": 343,
         "precision": 1.0,
         "recall": 0.3333333333333333
       }
@@ -284,7 +284,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 631
+          "chars": 675
         },
         "skills": {
           "tp": 0,
@@ -356,7 +356,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1576,
+      "response_chars": 1635,
       "budget_chars": 209,
       "omitted_for_budget": {},
       "total": {
@@ -365,7 +365,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 631,
+        "chars": 675,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -385,7 +385,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 633
+          "chars": 677
         },
         "skills": {
           "tp": 0,
@@ -401,7 +401,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 404
+          "chars": 419
         },
         "notes": {
           "tp": 1,
@@ -409,7 +409,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 531
+          "chars": 546
         },
         "related_tasks": {
           "tp": 0,
@@ -417,7 +417,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 425
+          "chars": 440
         },
         "ai_work": {
           "tp": 0,
@@ -446,7 +446,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2934,
+      "response_chars": 3038,
       "budget_chars": 495,
       "omitted_for_budget": {},
       "total": {
@@ -455,7 +455,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1993,
+        "chars": 2082,
         "precision": 0.6,
         "recall": 1.0
       }
@@ -473,7 +473,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 954
+          "chars": 1020
         },
         "skills": {
           "tp": 0,
@@ -481,7 +481,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 293
+          "chars": 315
         },
         "decisions": {
           "tp": 1,
@@ -489,7 +489,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 390
+          "chars": 420
         },
         "notes": {
           "tp": 0,
@@ -505,7 +505,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 797
+          "chars": 827
         },
         "ai_work": {
           "tp": 0,
@@ -543,7 +543,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3353,
+      "response_chars": 3516,
       "budget_chars": 468,
       "omitted_for_budget": {},
       "total": {
@@ -552,7 +552,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 2,
-        "chars": 2434,
+        "chars": 2582,
         "precision": 0.2857142857142857,
         "recall": 0.6666666666666666
       }
@@ -571,7 +571,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 0,
@@ -582,12 +582,12 @@
           "chars": 0
         },
         "decisions": {
-          "tp": 0,
-          "returned": 1,
+          "tp": 1,
+          "returned": 2,
           "expected": 1,
           "forbidden_returned": 1,
           "forbidden": 1,
-          "chars": 383
+          "chars": 837
         },
         "notes": {
           "tp": 0,
@@ -603,7 +603,7 @@
           "expected": 1,
           "forbidden_returned": 1,
           "forbidden": 1,
-          "chars": 412
+          "chars": 427
         },
         "ai_work": {
           "tp": 0,
@@ -625,9 +625,6 @@
       "missing": {
         "skills": [
           "profilage"
-        ],
-        "decisions": [
-          "d-rendu"
         ],
         "notes": [
           "n-vrai-telephone"
@@ -655,18 +652,18 @@
           "t-menu"
         ]
       },
-      "response_chars": 2055,
-      "budget_chars": 244,
+      "response_chars": 2562,
+      "budget_chars": 328,
       "omitted_for_budget": {},
       "total": {
-        "tp": 0,
-        "returned": 3,
+        "tp": 1,
+        "returned": 4,
         "expected": 4,
         "forbidden_returned": 2,
         "forbidden": 2,
-        "chars": 1116,
-        "precision": 0.0,
-        "recall": 0.0
+        "chars": 1607,
+        "precision": 0.25,
+        "recall": 0.25
       }
     },
     {
@@ -682,7 +679,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 954
+          "chars": 1020
         },
         "skills": {
           "tp": 0,
@@ -690,7 +687,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 293
+          "chars": 315
         },
         "decisions": {
           "tp": 0,
@@ -714,7 +711,7 @@
           "expected": 0,
           "forbidden_returned": 1,
           "forbidden": 1,
-          "chars": 412
+          "chars": 427
         },
         "ai_work": {
           "tp": 0,
@@ -759,7 +756,7 @@
           "t-menu"
         ]
       },
-      "response_chars": 2909,
+      "response_chars": 3042,
       "budget_chars": 399,
       "omitted_for_budget": {},
       "total": {
@@ -768,7 +765,7 @@
         "expected": 2,
         "forbidden_returned": 1,
         "forbidden": 4,
-        "chars": 1659,
+        "chars": 1762,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -787,7 +784,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 1274
+          "chars": 1362
         },
         "skills": {
           "tp": 0,
@@ -795,7 +792,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 312
+          "chars": 334
         },
         "decisions": {
           "tp": 0,
@@ -811,7 +808,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 526
+          "chars": 541
         },
         "related_tasks": {
           "tp": 0,
@@ -858,7 +855,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3787,
+      "response_chars": 3927,
       "budget_chars": 702,
       "omitted_for_budget": {},
       "total": {
@@ -867,7 +864,7 @@
         "expected": 2,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 3056,
+        "chars": 3181,
         "precision": 0.14285714285714285,
         "recall": 0.5
       }
@@ -885,7 +882,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 0,
@@ -956,7 +953,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1254,
+      "response_chars": 1291,
       "budget_chars": 128,
       "omitted_for_budget": {},
       "total": {
@@ -965,7 +962,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 321,
+        "chars": 343,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -983,7 +980,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 2,
@@ -991,7 +988,7 @@
           "expected": 2,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 600
+          "chars": 644
         },
         "decisions": {
           "tp": 1,
@@ -999,7 +996,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 397
+          "chars": 419
         },
         "notes": {
           "tp": 0,
@@ -1045,7 +1042,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2984,
+      "response_chars": 3087,
       "budget_chars": 436,
       "omitted_for_budget": {},
       "total": {
@@ -1054,7 +1051,7 @@
         "expected": 5,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 2279,
+        "chars": 2367,
         "precision": 0.8,
         "recall": 0.8
       }
@@ -1073,7 +1070,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 1,
@@ -1081,7 +1078,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 304
+          "chars": 326
         },
         "decisions": {
           "tp": 1,
@@ -1089,7 +1086,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 453
+          "chars": 487
         },
         "notes": {
           "tp": 0,
@@ -1113,7 +1110,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 402
+          "chars": 417
         },
         "roadmap": {
           "tp": 0,
@@ -1131,7 +1128,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2820,
+      "response_chars": 2943,
       "budget_chars": 439,
       "omitted_for_budget": {},
       "total": {
@@ -1140,7 +1137,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1480,
+        "chars": 1573,
         "precision": 0.75,
         "recall": 1.0
       }
@@ -1158,7 +1155,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 641
+          "chars": 685
         },
         "skills": {
           "tp": 0,
@@ -1182,7 +1179,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 573
+          "chars": 588
         },
         "related_tasks": {
           "tp": 1,
@@ -1190,7 +1187,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 426
+          "chars": 441
         },
         "ai_work": {
           "tp": 0,
@@ -1223,7 +1220,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2595,
+      "response_chars": 2684,
       "budget_chars": 458,
       "omitted_for_budget": {},
       "total": {
@@ -1232,7 +1229,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1640,
+        "chars": 1714,
         "precision": 0.5,
         "recall": 0.6666666666666666
       }
@@ -1250,7 +1247,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 631
+          "chars": 675
         },
         "skills": {
           "tp": 0,
@@ -1274,7 +1271,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 524
+          "chars": 539
         },
         "related_tasks": {
           "tp": 0,
@@ -1308,7 +1305,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2101,
+      "response_chars": 2175,
       "budget_chars": 358,
       "omitted_for_budget": {},
       "total": {
@@ -1317,7 +1314,7 @@
         "expected": 2,
         "forbidden_returned": 0,
         "forbidden": 4,
-        "chars": 1155,
+        "chars": 1214,
         "precision": 0.6666666666666666,
         "recall": 1.0
       }
@@ -1336,7 +1333,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -1352,7 +1349,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 401
+          "chars": 423
         },
         "notes": {
           "tp": 1,
@@ -1360,7 +1357,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 519
+          "chars": 534
         },
         "related_tasks": {
           "tp": 0,
@@ -1368,7 +1365,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 397
+          "chars": 412
         },
         "ai_work": {
           "tp": 1,
@@ -1376,7 +1373,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 416
+          "chars": 431
         },
         "roadmap": {
           "tp": 0,
@@ -1401,7 +1398,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3504,
+      "response_chars": 3623,
       "budget_chars": 608,
       "omitted_for_budget": {},
       "total": {
@@ -1410,7 +1407,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 4,
-        "chars": 2044,
+        "chars": 2133,
         "precision": 0.6,
         "recall": 0.75
       }
@@ -1428,7 +1425,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -1452,7 +1449,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 511
+          "chars": 526
         },
         "related_tasks": {
           "tp": 0,
@@ -1496,7 +1493,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2517,
+      "response_chars": 2569,
       "budget_chars": 365,
       "omitted_for_budget": {},
       "total": {
@@ -1505,7 +1502,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1745,
+        "chars": 1782,
         "precision": 0.3333333333333333,
         "recall": 0.3333333333333333
       }
@@ -1523,7 +1520,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 618
+          "chars": 662
         },
         "skills": {
           "tp": 0,
@@ -1592,7 +1589,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1570,
+      "response_chars": 1629,
       "budget_chars": 212,
       "omitted_for_budget": {},
       "total": {
@@ -1601,7 +1598,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 618,
+        "chars": 662,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -1619,7 +1616,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -1635,7 +1632,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 406
+          "chars": 421
         },
         "notes": {
           "tp": 0,
@@ -1651,7 +1648,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 435
+          "chars": 450
         },
         "ai_work": {
           "tp": 0,
@@ -1681,7 +1678,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2098,
+      "response_chars": 2165,
       "budget_chars": 265,
       "omitted_for_budget": {},
       "total": {
@@ -1690,7 +1687,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1152,
+        "chars": 1204,
         "precision": 0.6666666666666666,
         "recall": 0.6666666666666666
       }
@@ -1709,7 +1706,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -1777,7 +1774,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1255,
+      "response_chars": 1292,
       "budget_chars": 150,
       "omitted_for_budget": {},
       "total": {
@@ -1786,7 +1783,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 311,
+        "chars": 333,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -1804,7 +1801,7 @@
           "expected": 2,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 894
+          "chars": 960
         },
         "skills": {
           "tp": 1,
@@ -1812,7 +1809,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 292
+          "chars": 314
         },
         "decisions": {
           "tp": 0,
@@ -1866,7 +1863,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2130,
+      "response_chars": 2233,
       "budget_chars": 308,
       "omitted_for_budget": {},
       "total": {
@@ -1875,7 +1872,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1186,
+        "chars": 1274,
         "precision": 0.75,
         "recall": 0.75
       }
@@ -1894,7 +1891,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -1905,12 +1902,12 @@
           "chars": 0
         },
         "decisions": {
-          "tp": 0,
-          "returned": 0,
+          "tp": 1,
+          "returned": 1,
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 0
+          "chars": 420
         },
         "notes": {
           "tp": 0,
@@ -1918,7 +1915,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 511
+          "chars": 526
         },
         "related_tasks": {
           "tp": 0,
@@ -1951,9 +1948,6 @@
         ],
         "skills": [
           "revue-accessibilite"
-        ],
-        "decisions": [
-          "d-modales"
         ]
       },
       "extra": {
@@ -1965,18 +1959,18 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1814,
-      "budget_chars": 301,
+      "response_chars": 2286,
+      "budget_chars": 368,
       "omitted_for_budget": {},
       "total": {
-        "tp": 0,
-        "returned": 2,
+        "tp": 1,
+        "returned": 3,
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 822,
-        "precision": 0.0,
-        "recall": 0.0
+        "chars": 1279,
+        "precision": 0.3333333333333333,
+        "recall": 0.3333333333333333
       }
     },
     {
@@ -1992,7 +1986,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -2060,7 +2054,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1602,
+      "response_chars": 1654,
       "budget_chars": 150,
       "omitted_for_budget": {},
       "total": {
@@ -2069,7 +2063,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 311,
+        "chars": 333,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -2088,7 +2082,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 610
+          "chars": 654
         },
         "skills": {
           "tp": 0,
@@ -2112,7 +2106,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 543
+          "chars": 558
         },
         "related_tasks": {
           "tp": 0,
@@ -2146,7 +2140,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2142,
+      "response_chars": 2216,
       "budget_chars": 382,
       "omitted_for_budget": {},
       "total": {
@@ -2155,7 +2149,7 @@
         "expected": 2,
         "forbidden_returned": 0,
         "forbidden": 4,
-        "chars": 1153,
+        "chars": 1212,
         "precision": 0.6666666666666666,
         "recall": 1.0
       }
@@ -2174,7 +2168,7 @@
           "expected": 0,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 311
+          "chars": 333
         },
         "skills": {
           "tp": 0,
@@ -2190,7 +2184,7 @@
           "expected": 0,
           "forbidden_returned": 1,
           "forbidden": 3,
-          "chars": 387
+          "chars": 402
         },
         "notes": {
           "tp": 0,
@@ -2243,7 +2237,7 @@
           "d-courriels"
         ]
       },
-      "response_chars": 1651,
+      "response_chars": 1703,
       "budget_chars": 213,
       "omitted_for_budget": {},
       "total": {
@@ -2252,7 +2246,7 @@
         "expected": 1,
         "forbidden_returned": 1,
         "forbidden": 5,
-        "chars": 698,
+        "chars": 735,
         "precision": 0.0,
         "recall": 0.0
       }
@@ -2270,7 +2264,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 0,
-          "chars": 321
+          "chars": 343
         },
         "skills": {
           "tp": 0,
@@ -2332,7 +2326,7 @@
       },
       "extra": {},
       "forbidden_hits": {},
-      "response_chars": 1245,
+      "response_chars": 1282,
       "budget_chars": 128,
       "omitted_for_budget": {},
       "total": {
@@ -2341,7 +2335,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 321,
+        "chars": 343,
         "precision": 1.0,
         "recall": 0.25
       }

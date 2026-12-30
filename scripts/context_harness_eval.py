@@ -87,7 +87,11 @@ def returned_sets(context: dict[str, Any], candidates: list[dict[str, Any]]) -> 
     return {
         "rules": {r["stable_key"] for r in context.get("rules", [])} - ALWAYS_INJECTED,
         "skills": {s["stable_key"] for s in context.get("skills", [])},
-        "decisions": {d["readable_id"] for d in context.get("decisions", [])},
+        "decisions": {
+            d["readable_id"]
+            for section in ("foundational", "decisions")
+            for d in context.get(section, [])
+        },
         "notes": {_note_key(n["slug"]) for n in context.get("notes", [])},
         "roadmap": {roadmap["roadmap_id"]} if roadmap else set(),
         "candidates": {c["task_id"] for c in candidates},
@@ -246,9 +250,11 @@ async def replay(data: dict[str, Any], url: str, token: str, agent_id: str) -> l
 
 def local_database_url(url: str) -> str:
     """The bench writes (then rolls back): a local server only, never production."""
-    host = urlsplit(url).hostname
-    if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError(f"bench refusé : base non locale ({host})")
+    parts = urlsplit(url)
+    if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError(f"bench refusé : base non locale ({parts.hostname})")
+    if parts.query:  # `?host=` would override the hostname just checked
+        raise ValueError("bench refusé : paramètres interdits dans l'URL de la base")
     return url.replace("@localhost", "@127.0.0.1")
 
 
@@ -406,6 +412,8 @@ async def _seed_bench(
                 }
             ),
         )
+        # Ranks equal notes: fixed and distinct, like the decisions' dates below.
+        note.updated_at = BENCH_EPOCH + timedelta(hours=len(keys))
         keys[note.id] = item["key"]
 
     studio = bench["studio"]
@@ -508,7 +516,7 @@ def _bench_sections(
     sections: dict[str, list[tuple[str, Any]]] = {
         "rules": [(r.stable_key, r) for r in context.rules],
         "skills": [(s.stable_key, s) for s in context.skills],
-        "decisions": [(keys[d.id], d) for d in context.decisions],
+        "decisions": [(keys[d.id], d) for d in (*context.foundational, *context.decisions)],
         "notes": [(keys[n.id], n) for n in context.notes],
         "related_tasks": [(keys[t.id], t) for t in context.related_tasks],
         "ai_work": [(keys[w.id], w) for w in context.ai_work],

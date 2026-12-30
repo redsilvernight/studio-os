@@ -13,6 +13,7 @@ payload stays compatible.
 
 Relevance is only what Studi'OS can establish and explain:
 
+* foundational decisions — always, whatever the objective, before anything else;
 * structural links — the requested task, decisions and recent AI work
   attached to it, claims on it or overlapping the given `files`,
   project-scope Library definitions, vault notes anchored to the task or to
@@ -26,7 +27,7 @@ A lexical match must also reach `CONTEXT_MIN_SCORE` (related tasks, AI work,
 notes), and AI work fades with age (P03-notes-seuil): nothing rather than noise.
 Structural links never pay that bar.
 
-Every returned item says which of the two selected it (`why`).
+Every item selected by one of the last two says which (`why`).
 """
 
 from __future__ import annotations
@@ -56,6 +57,8 @@ from studio_contracts.project_context import (
     AIWORK_LIST_CAP,
     DEFAULT_LIMIT,
     DEFAULT_MAX_CHARS,
+    FOUNDATIONAL_REST_CHARS,
+    FOUNDATIONAL_TITLE_CAP,
     ITEM_TEXT_CAP,
     LIBRARY_BUDGET_SHARE,
     LIBRARY_SCAN_CAP,
@@ -82,12 +85,14 @@ from studio_contracts.project_context import (
     ClaimItem,
     ContextLimits,
     DecisionItem,
+    FoundationalItem,
     LibraryItem,
     NoteItem,
     PreparedContext,
     ProjectRef,
     TaskItem,
     TaskLinkItem,
+    Trust,
 )
 from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.vault import (
@@ -111,7 +116,7 @@ from studio_api.services import projects as projects_service
 from studio_api.services import task_links as task_links_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services import vault as vault_service
-from studio_api.services.authz import Principal
+from studio_api.services.authz import Principal, studio_clause
 from studio_api.services.context_why import Reason, Why
 from studio_api.services.project_context_roadmap import (
     RoadmapItem,
@@ -150,6 +155,7 @@ __all__ = [
     "ClaimItem",
     "ContextLimits",
     "DecisionItem",
+    "FoundationalItem",
     "LibraryItem",
     "NoteItem",
     "PreparedContext",
@@ -563,7 +569,7 @@ async def _attach_task_links(
 # objective terms, or one of them in its title, which is its topic — and reaches
 # `DECISION_MIN_RELATIVE_SCORE` of the best candidate's score. Both knobs are
 # dimensionless: the weights scale with the vault, the ratio with the query.
-DECISION_TITLE_WEIGHT = 3.0
+DECISION_TITLE_WEIGHT = 4.0
 DECISION_MIN_MATCHED_TERMS = 2
 DECISION_MIN_RELATIVE_SCORE = 0.25
 
@@ -599,10 +605,41 @@ def _decision_score(
             total += weight * DECISION_TITLE_WEIGHT
             matched.append(term)
             in_title += 1
-        elif term in body_tokens:
+        elif key in body_tokens:
             total += weight
             matched.append(term)
     return total, matched, in_title
+
+
+async def _foundational(
+    session: AsyncSession,
+    principal: Principal,
+    project_id: uuid.UUID,
+    budget: _Budget,
+    omitted: dict[str, int],
+) -> list[FoundationalItem]:
+    """Every foundational decision of the project and its studio. An entry is
+    never left out; only a summary beyond the ceiling is, flagged and counted."""
+    total = budget.remaining
+    rest = min(FOUNDATIONAL_REST_CHARS, max(MIN_MAX_CHARS, total // 2))
+    ceiling = budget.slice(total - rest)
+    items: list[FoundationalItem] = []
+    for row in await decisions_service.list_foundational(session, principal, project_id):
+        summary = row.foundational_summary or ""
+        carried = ceiling.take_whole(summary)
+        if not carried:
+            omitted["foundational"] = omitted.get("foundational", 0) + 1
+        items.append(
+            FoundationalItem(
+                id=row.id,
+                readable_id=row.readable_id,
+                scope="project" if row.project_id else "studio",
+                title=row.title[:FOUNDATIONAL_TITLE_CAP],
+                summary=summary if carried else "",
+                truncated=not carried,
+            )
+        )
+    return items
 
 
 async def _select_decisions(
@@ -615,15 +652,17 @@ async def _select_decisions(
     budget: _Budget,
     omitted: dict[str, int],
     known_ids: Mapping[uuid.UUID, str],
+    foundational_ids: set[uuid.UUID],
 ) -> tuple[list[DecisionItem], int]:
     """Decisions relevant to `objective`: those linked to the requested task
     first, then the lexical ones whose weighted overlap reaches a fraction of
-    the best candidate's. Superseded decisions are never context. Nothing is
-    silently dropped: the ones left out stay counted in `additional_available`."""
+    the best candidate's. Superseded decisions are never context, foundational
+    ones already have their section. Nothing is silently dropped: the ones left
+    out stay counted in `additional_available`."""
     rows = [
         d
         for d in await decisions_service.list_decisions(session, principal, project_id=project_id)
-        if d.status not in ("superseded", "refused")
+        if d.status not in ("superseded", "refused") and d.id not in foundational_ids
     ]
     terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
     weights = _decision_term_weights(rows)
@@ -664,6 +703,7 @@ async def _select_decisions(
         if len(picked) == limit:
             break
         content_hash = _content_hash(row.body)
+        trust: Trust = "instruction" if row.status == "accepted" else "data"
         if known_ids.get(row.id) == content_hash:
             picked.append(
                 DecisionItem(
@@ -675,6 +715,7 @@ async def _select_decisions(
                     body="",
                     content_hash=content_hash,
                     unchanged=True,
+                    trust=trust,
                     why=why,
                 )
             )
@@ -694,6 +735,7 @@ async def _select_decisions(
                 body=body,
                 content_hash=content_hash,
                 truncated=truncated,
+                trust=trust,
                 why=why,
             )
         )
@@ -733,6 +775,7 @@ async def _rank_library(
     and carries reason `applies_to`, its first `matched_terms` entry being
     the glob that matched."""
     keys: set[str] = set()
+    active_versions: dict[uuid.UUID, int] = {}
     capped = False
     for scope, scope_project in (
         ("project", project_id),
@@ -751,6 +794,7 @@ async def _rank_library(
         )
         capped = capped or len(rows) == LIBRARY_SCAN_CAP
         keys.update(r.stable_key for r in rows)
+        active_versions.update((r.id, r.active_version) for r in rows)
 
     found: list[tuple[str, LibraryResolution, str, str, str, str | None]] = []
     for key in sorted(keys):
@@ -805,6 +849,11 @@ async def _rank_library(
             version=resolved.version,
             version_origin=resolved.version_origin.value,
             text=text,
+            # Any writing member can lock a project on any version, even one
+            # never activated: only the active version is an instruction.
+            trust="instruction"
+            if active_versions.get(resolved.resource_id) == resolved.version
+            else "data",
             why=_why(reason, matched),
             agent_applies=applies,
         )
@@ -1057,9 +1106,12 @@ def _note_item(
     )
 
 
-async def _decision_mirrors(session: AsyncSession, hits: list[VaultSearchHit]) -> set[str]:
+async def _decision_mirrors(
+    session: AsyncSession, principal: Principal, hits: list[VaultSearchHit]
+) -> set[str]:
     """Readable ids of the decision notes that mirror a server Decision
-    (DEC-0193): the `decisions` section already carries them."""
+    (DEC-0193): the `decisions` section already carries them. Bounded by the
+    active studio: another studio's Decision never hides a note."""
     ids = [
         hit.note.readable_id
         for hit in hits
@@ -1068,7 +1120,10 @@ async def _decision_mirrors(session: AsyncSession, hits: list[VaultSearchHit]) -
     if not ids:
         return set()
     result = await session.execute(
-        select(DecisionModel.readable_id).where(DecisionModel.readable_id.in_(ids))
+        select(DecisionModel.readable_id).where(
+            studio_clause(principal, DecisionModel.studio_id),
+            DecisionModel.readable_id.in_(ids),
+        )
     )
     return set(result.scalars().all())
 
@@ -1111,7 +1166,7 @@ async def _rank_notes(
                 limit=VAULT_SEARCH_LIMIT_MAX,
                 max_chars=VAULT_SEARCH_LIMIT_MAX * _VAULT_ITEM_MAX_CHARS,
             )
-            mirrored = await _decision_mirrors(session, found.items)
+            mirrored = await _decision_mirrors(session, principal, found.items)
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
         return [], 0, True
     required = min(NOTES_MIN_MATCHED_TERMS, len(terms))
@@ -1193,6 +1248,7 @@ async def prepare_project_context(
     max_chars: int = DEFAULT_MAX_CHARS,
     agent_stable_key: str | None = None,
     known_ids: Mapping[uuid.UUID, str] | None = None,
+    foundational_apart: bool = False,
 ) -> PreparedContext:
     """Select the shared context relevant to `objective` on one project.
 
@@ -1204,7 +1260,10 @@ async def prepare_project_context(
     `agent_stable_key` names the agent working (P3.3): its resolved
     rules/skills sort first and are flagged `agent_applies`, still bounded
     by `limit` and budget — resolution says what applies, disclosure
-    decides what ships."""
+    decides what ships.
+
+    `foundational_apart` leaves `max_chars` whole for the other sections, as if
+    the project had no foundational decision: their summaries come on top."""
     known_ids = known_ids or {}
     if not 1 <= limit <= MAX_LIMIT:
         raise _invalid(f"limit must be within 1..{MAX_LIMIT}")
@@ -1235,6 +1294,15 @@ async def prepare_project_context(
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
+    foundational = await _foundational(
+        session,
+        principal,
+        project_id,
+        _Budget(max_chars) if foundational_apart else budget,
+        omitted,
+    )
+    # The shares below apply to what the foundational decisions leave.
+    available = budget.remaining
     # The anchor of the request is never refused (see the library reserve below).
     described = budget.take(project.description or "", PROJECT_DESCRIPTION_CAP)
     assert described is not None
@@ -1257,7 +1325,7 @@ async def prepare_project_context(
         session, principal, project_id, LibraryKind.SKILL, terms, applicable
     )
     library_reserve = (
-        min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+        min(int(available * LIBRARY_BUDGET_SHARE), budget.remaining)
         if rule_ranked or skill_ranked
         else 0
     )
@@ -1275,7 +1343,7 @@ async def prepare_project_context(
             task_need = len((wanted.description or "")[:ITEM_TEXT_CAP]) + sum(
                 map(len, source_references(wanted.description))
             )
-    notes_reserve = max(0, min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining - task_need))
+    notes_reserve = max(0, min(int(available * NOTES_BUDGET_SHARE), budget.remaining - task_need))
     if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:
         notes_reserve = 0
     budget.remaining -= notes_reserve
@@ -1290,7 +1358,7 @@ async def prepare_project_context(
         session,
         project_id,
         linkable,
-        budget.slice(int(max_chars * TASK_LINKS_BUDGET_SHARE)),
+        budget.slice(int(available * TASK_LINKS_BUDGET_SHARE)),
         omitted,
     )
     claims, claims_total = await _select_claims(
@@ -1303,7 +1371,7 @@ async def prepare_project_context(
         task_id,
         terms,
         limit,
-        budget.slice(int(max_chars * AIWORK_BUDGET_SHARE)),
+        budget.slice(int(available * AIWORK_BUDGET_SHARE)),
         omitted,
         known_ids,
     )
@@ -1319,20 +1387,29 @@ async def prepare_project_context(
         task_id,
         known_tasks,
         limit,
-        budget.slice(int(max_chars * ROADMAP_BUDGET_SHARE)),
+        budget.slice(int(available * ROADMAP_BUDGET_SHARE)),
         terms,
     )
     for name, count in roadmap.omitted.items():
         omitted[name] = omitted.get(name, 0) + count
     decisions, decisions_total = await _select_decisions(
-        session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
+        session,
+        principal,
+        project_id,
+        task_id,
+        terms,
+        limit,
+        budget,
+        omitted,
+        known_ids,
+        {f.id for f in foundational},
     )
     budget.remaining += notes_reserve
     notes = _pick_notes(
         note_hits,
         terms,
         limit,
-        budget.slice(int(max_chars * NOTES_BUDGET_SHARE)),
+        budget.slice(int(available * NOTES_BUDGET_SHARE)),
         omitted,
         known_ids,
     )
@@ -1365,6 +1442,8 @@ async def prepare_project_context(
         "ai_work": ai_work_total - len(ai_work),
         "claims": claims_total - len(claims),
     }
+    if foundational:
+        returned["foundational"] = len(foundational)
     if roadmap.item is not None:
         returned["roadmap"] = 1
     if roadmap.others:
@@ -1384,6 +1463,7 @@ async def prepare_project_context(
     if notes_unavailable:
         unavailable_sections.append("vault")
     return PreparedContext(
+        foundational=foundational,
         project=project_ref,
         query_terms=terms,
         task=task,

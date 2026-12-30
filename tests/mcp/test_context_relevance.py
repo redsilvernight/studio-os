@@ -43,6 +43,13 @@ def test_term_variants_meet_through_stem() -> None:
     assert context_service.query_terms("roadmap roadmaps Roadmap") == ["roadmap"]
 
 
+def test_a_decision_body_matches_through_stem_like_its_title() -> None:
+    weights = {"roadmap": 1.0, "context": 1.0}
+    assert context_service._decision_score(
+        ["roadmaps", "contexte"], weights, "Budget", "une roadmap, un context"
+    ) == (2.0, ["roadmaps", "contexte"], 0)
+
+
 def test_accented_stop_words_are_dropped() -> None:
     assert context_service.query_terms("être très déjà été rapide après") == ["rapide"]
     assert context_service.query_terms("Être Très lent") == ["lent"]
