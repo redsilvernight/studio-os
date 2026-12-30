@@ -1281,7 +1281,7 @@ export interface paths {
         };
         /**
          * List Decisions
-         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`.
+         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`. `foundational=true` keeps the decisions proposed or validated as foundational; with `project_id`, those of the project plus those of its studio. `false` keeps the others.
          */
         get: operations["list_decisions_api_v1_decisions_get"];
         put?: never;
@@ -17812,6 +17812,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: string | null;
+                foundational?: boolean | null;
             };
             header?: never;
             path?: never;
