@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -9,17 +9,21 @@ from studio_contracts.local.common import LocalContractModel, RelativePath, UtcD
 
 
 class PendingProjectionFile(LocalContractModel):
+    """`modified`: edited by somebody, replaced only on confirmation. `tracked`: followed
+    by Git, never written; it must leave the index first."""
+
     path: RelativePath
-    state: Literal["absent", "obsolete", "modified"]
+    state: Literal["absent", "obsolete", "modified", "tracked"]
 
 
 class PendingProjectionUpdate(LocalContractModel):
-    """A project-scope Library change waiting for confirmation in one workspace
-    repository. The repository is identified by its workspace, never by a path."""
+    """What waits for its owner in the checkouts of one workspace, worktrees included.
+    They are identified by their workspace, never by a path."""
 
     workspace_id: UUID
     project_id: UUID
     files: list[PendingProjectionFile] = Field(default=[], max_length=500)
+    notices: list[Annotated[str, Field(max_length=1000)]] = Field(default=[], max_length=50)
     checked_at: UtcDatetime
 
 

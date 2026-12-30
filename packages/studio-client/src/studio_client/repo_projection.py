@@ -262,8 +262,6 @@ def _apply_files(plan: RepoPlan, overwrite: set[str]) -> Outcome:
             relative = _rel(root, item.path)
             if item.state == "waiting" and item.current_sha256 is not None:
                 rows[relative] = item.current_sha256
-            elif item.state == "tracked":
-                rows.pop(relative, None)
         payload = _payload(manifest_path)
         return {**_EMPTY, "files": rows, "settings": payload.get("settings") or {}}
 

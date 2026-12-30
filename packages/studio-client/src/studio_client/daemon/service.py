@@ -144,6 +144,7 @@ from studio_client.daemon.machine_identity import MachineResolver, resolve_machi
 from studio_client.daemon.project_projections import (
     RepoTarget,
     apply_project_update,
+    main_targets,
     project_projections_status,
 )
 from studio_client.daemon.runtime import (
@@ -339,7 +340,7 @@ class DaemonController:
             self._token_store,
             home=skills_home,
             roots=self._workspace_roots,
-            targets=self._project_repo_targets,
+            targets=lambda: main_targets(self._project_repo_targets()),
         )
         self.library_hooks = LibraryHooksBridge(
             config,
@@ -546,6 +547,7 @@ class DaemonController:
             runtime.project_repo_targets(),
             self.data_root,
             request.workspace_id,
+            home=self._skills_home(),
         )
 
     def _project_repo_targets(self) -> list[RepoTarget]:

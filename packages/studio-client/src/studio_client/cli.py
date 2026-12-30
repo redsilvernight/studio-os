@@ -1702,29 +1702,38 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
         diff_hook_plan,
         fetch_hook_projections,
         plan_hook_sync,
+        plan_project_hooks,
     )
+    from studio_client.projection_source import fetch_project_hooks
+    from studio_client.repo_git import RepoGitError
 
     project_id = _parse_uuid(args.project_id, field="project_id") if args.project_id else None
 
     async def action(client: StudioApiClient) -> Any:
-        return await fetch_hook_projections(client, project_id, limit=args.library_limit)
-
-    try:
-        projections = _run(config, action)
         if project_id is not None:
-            # Studio and user hooks are installed once in the home; the project
-            # checkout only carries its own project-scope hooks.
-            projections = tuple(p for p in projections if p.scope == "project")
-        plan = plan_hook_sync(
-            Path(args.project_dir if project_id is not None else args.home),
-            projections,
-            consent=args.consent or (),
-            disable=args.disable or (),
-            project=project_id is not None,
-        )
+            return await fetch_project_hooks(client, project_id)
+        return await fetch_hook_projections(client, None, limit=args.library_limit)
+
+    notices: tuple[str, ...] = ()
+    try:
+        found = _run(config, action)
+        if project_id is not None:
+            plan, notices = plan_project_hooks(
+                Path(args.project_dir),
+                found,
+                home=Path(args.home),
+                consent=args.consent or (),
+                disable=args.disable or (),
+            )
+        else:
+            plan = plan_hook_sync(
+                Path(args.home), found, consent=args.consent or (), disable=args.disable or ()
+            )
         if args.hooks_command == "diff":
             print(diff_hook_plan(plan), end="")
             return
+        for notice in notices:
+            print(notice, file=sys.stderr)
         rows: list[dict[str, Any]] = [
             {
                 "stable_key": entry.projection.stable_key,
@@ -1758,6 +1767,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                 "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
                 "pending_consent": len(plan.needs_consent),
+                "notices": list(notices),
             }
             if args.json:
                 print(json.dumps(payload, indent=2))
@@ -1785,6 +1795,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                         "removed": list(plan.removed),
                         "pending_consent": pending_consent,
                         "failures": failures,
+                        "notices": list(notices),
                     },
                     indent=2,
                 )
@@ -1803,7 +1814,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             )
         if args.hooks_command == "check" and failures:
             raise SystemExit(1)
-    except HookSyncError as exc:
+    except (HookSyncError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
 

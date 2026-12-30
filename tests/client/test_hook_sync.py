@@ -13,6 +13,7 @@ from studio_client import cli
 from studio_client.hook_sync import (
     HookProjection,
     HookSyncError,
+    ProjectHooks,
     apply_hook_sync,
     diff_hook_plan,
     fetch_hook_projections,
@@ -398,30 +399,29 @@ def test_project_mode_writes_machine_neutral_settings_and_ignored_consent(
 ) -> None:
     provider = _Provider()
     provider.publish("guard", 1, _content())
-    provider.publish("home-only", 1, _content("echo home\n"))
-    projections = tuple(
-        replace(p, scope="project") if p.stable_key == "guard" else p
-        for p in provider.projections()
-    )
+    hooks = ProjectHooks(tuple(replace(p, scope="project") for p in provider.projections()))
     monkeypatch.setattr(cli, "_load_config", lambda: object())
-    monkeypatch.setattr(cli, "_run", lambda _config, _action: projections)
+    monkeypatch.setattr(cli, "_run", lambda _config, _action: hooks)
     project_id = str(uuid4())
-    argv = ["hooks-library", "sync", "--project-id", project_id, "--project-dir", str(tmp_path)]
+    where = ["--project-id", project_id, "--project-dir", str(tmp_path)]
+    where += ["--home", str(tmp_path / "home")]
 
-    cli.main([*argv, "--consent", "guard", "--json"])
+    cli.main(["hooks-library", "sync", *where, "--consent", "guard", "--json"])
     payload = json.loads(capsys.readouterr().out)
 
     assert [row["stable_key"] for row in payload["hooks"]] == ["guard"]
     assert "opencode:project_not_supported" in payload["hooks"][0]["reports"]
-    command = _settings(tmp_path)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    written = (tmp_path / ".claude" / "settings.local.json").read_text("utf-8")
+    command = json.loads(written)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     assert command == 'bash "$CLAUDE_PROJECT_DIR/.claude/studio-hooks/guard.sh"'
-    assert str(tmp_path) not in (tmp_path / ".claude" / "settings.json").read_text("utf-8")
+    assert str(tmp_path) not in written
+    assert not (tmp_path / ".claude" / "settings.json").exists()
     assert _script(tmp_path).read_text(encoding="utf-8") == "echo guard\n"
     assert (tmp_path / ".studio-os" / "hook-consent.json").is_file()
     assert not (tmp_path / ".studio").exists()
     assert not (tmp_path / ".config").exists()
 
-    cli.main(["hooks-library", "check", "--project-id", project_id, "--project-dir", str(tmp_path)])
+    cli.main(["hooks-library", "check", *where])
     assert "failures 0" in capsys.readouterr().out
 
 

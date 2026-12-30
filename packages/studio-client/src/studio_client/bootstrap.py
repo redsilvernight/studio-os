@@ -26,6 +26,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from studio_contracts.bootstrap import (
     BootstrapConflict,
@@ -74,7 +75,9 @@ from studio_client.drift import (
     classify_state,
     divergence_state,
 )
-from studio_client.projection_source import ProjectionBundle
+
+if TYPE_CHECKING:  # It reads the project hooks, which use the backups of this module.
+    from studio_client.projection_source import ProjectionBundle
 
 MANIFEST_RELATIVE_PATH = ".studio/bootstrap.json"
 LEGACY_MANIFEST_RELATIVE_PATH = ".agents/bootstrap.json"

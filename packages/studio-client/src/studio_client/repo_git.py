@@ -88,13 +88,11 @@ def generated_paths(root: Path) -> set[str]:
             continue
         listed = payload.get("files")
         paths |= set(listed) if isinstance(listed, dict) else set()
-        rows = payload.get("targets")
+        rows = payload.get("hooks")
         for row in rows if isinstance(rows, list) else ():
-            target = row.get("target_path") if isinstance(row, dict) else None
-            if isinstance(target, str):
-                paths.add(target)
-                if target.startswith(".claude/studio-hooks/"):
-                    paths.add(".agents/hooks/" + target.rsplit("/", 1)[1])
+            script = row.get("script") if isinstance(row, dict) else None
+            if isinstance(script, str):
+                paths |= {script, ".agents/hooks/" + script.rsplit("/", 1)[1]}
     return {path for path in paths if path.startswith(tuple(f"{d}/" for d in GENERATED_DIRS))}
 
 
@@ -110,12 +108,16 @@ def refresh_exclude(root: Path, planned: Iterable[str] = ()) -> list[str]:
     prefix = (git(root, "rev-parse", "--show-prefix") or "").rstrip("\r\n")
     own = {*planned, *generated_paths(root)}
     union = {prefix + path for path in own}
+    private = (root / ".studio-os").is_dir()
     for other in worktrees(root):
         base = other / prefix if prefix else other
         if base.is_dir():
             union |= {prefix + path for path in generated_paths(base)}
+            private = private or (base / ".studio-os").is_dir()
     if union:
-        union |= {f"{prefix}.studio-os/", prefix + SETTINGS_PATH}
+        union.add(prefix + SETTINGS_PATH)
+    if union or private:
+        union.add(f"{prefix}.studio-os/")
     _write_block(exclude, sorted(union))
     hidden = {path.removeprefix(prefix) for path in union} - own - {".studio-os/", SETTINGS_PATH}
     present = {path for path in hidden if (root / path).is_file()}

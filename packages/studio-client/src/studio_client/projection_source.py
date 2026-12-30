@@ -16,11 +16,13 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from studio_contracts.library import LibraryKind, LibraryScope, LibraryStatus
+from pydantic import ValidationError
+from studio_contracts.library import HookContent, LibraryKind, LibraryScope, LibraryStatus
 from studio_contracts.resolution import ResolvedAgentDefinition, ResolvedRule, ResolvedSkill
 
 from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
 from studio_client.errors import NotFoundError
+from studio_client.hook_sync import HookProjection, HookSyncError, ProjectHooks, validate_projection
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,7 @@ class ProjectionBundle:
     """`(kind, stable_key)` of everything the home provides."""
     notices: tuple[str, ...] = ()
     """What the project cannot apply here, in plain words."""
+    hooks: ProjectHooks = field(default_factory=ProjectHooks)
 
 
 @dataclass
@@ -55,6 +58,7 @@ class _Layer:
 
     project: list[LibraryEffectiveVersion]
     home: dict[str, LibraryEffectiveVersion]
+    deprecated: frozenset[str] = frozenset()
 
 
 async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> ProjectionBundle:
@@ -119,7 +123,33 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
         skill_overrides=tuple(skill_overrides),
         shared=frozenset((kind.value, key) for kind, layer in layers.items() for key in layer.home),
         notices=tuple(notices),
+        hooks=await fetch_project_hooks(client, project_id),
     )
+
+
+async def fetch_project_hooks(client: Any, project_id: UUID) -> ProjectHooks:
+    """The hooks `project_id` adds; an unusable one is reported and skipped, never fatal."""
+    notices: list[str] = []
+    layer = await _layer(LibraryContextProvider(client), project_id, LibraryKind.HOOK, notices)
+    projections: list[HookProjection] = []
+    for row in layer.project:
+        key = row.resource.stable_key
+        try:
+            projection = HookProjection(
+                stable_key=key,
+                version=row.version,
+                version_origin=row.version_origin,
+                scope=str(row.resource.scope),
+                title=row.version_row.title,
+                content=HookContent.model_validate(dict(row.version_row.content)),
+            )
+            validate_projection(projection)
+        except (ValidationError, HookSyncError):
+            logger.warning("hook %r not projected: invalid definition", key)
+            notices.append(f"La protection « {key} » du projet est invalide : elle est ignorée.")
+            continue
+        projections.append(projection)
+    return ProjectHooks(tuple(projections), layer.deprecated, tuple(notices))
 
 
 async def _layer(
@@ -131,6 +161,7 @@ async def _layer(
         if row.resource.status is not LibraryStatus.DRAFT
     }
     project: list[LibraryEffectiveVersion] = []
+    deprecated: set[str] = set()
     for row in await provider.fetch_effective_versions(
         project_id, kind=kind.value, limit=500, include_user=False
     ):
@@ -138,13 +169,17 @@ async def _layer(
         locked = row.version_origin == "lock"
         # A project lock keeps its version usable whatever the status (DEC-0065 §4).
         if not locked and row.resource.status is not LibraryStatus.ACTIVE:
+            if row.resource.status is LibraryStatus.DEPRECATED:
+                deprecated.add(key)
             continue
         own = home.get(key)
         if row.resource.scope is not LibraryScope.PROJECT and (
             not locked or (own and (own.resource.id, own.version) == (row.resource.id, row.version))
         ):
             continue
-        if own is not None and own.resource.scope is LibraryScope.USER:
+        # A personal hook never switches a project hook off: both run.
+        yields = locked or kind is not LibraryKind.HOOK
+        if own is not None and own.resource.scope is LibraryScope.USER and yields:
             notices.append(
                 f"« {key} » : votre version personnelle remplace "
                 f"{'la version verrouillée par le' if locked else 'celle du'} projet."
@@ -152,9 +187,10 @@ async def _layer(
             continue
         if not _FILE_NAME_RE.fullmatch(key):
             logger.warning("%s %r not projected: its key is not a file name", kind.value, key)
+            notices.append(f"« {key} » du projet a un nom inutilisable : il est ignoré.")
             continue
         project.append(row)
-    return _Layer(project, home)
+    return _Layer(project, home, frozenset(deprecated))
 
 
 def _renamed_skill_notice(key: str, name: str, layers: dict[LibraryKind, _Layer]) -> str:

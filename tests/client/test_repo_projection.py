@@ -101,7 +101,9 @@ def test_removed_elements_leave_and_clean_the_exclusions(repo: Path, home: Path)
 
     assert ".claude/rules/canon.md" in result.removed
     assert not (repo / ".agents/skills/play").exists()
-    assert exclude.read_bytes() == b"mine\r\n"
+    left = exclude.read_text(encoding="utf-8")
+    assert left.startswith("mine\n# BEGIN") and "/.studio-os/" in left and "canon" not in left
+    assert _status(repo) == ""
 
 
 def test_tracked_files_are_reported_never_written(repo: Path, home: Path) -> None:

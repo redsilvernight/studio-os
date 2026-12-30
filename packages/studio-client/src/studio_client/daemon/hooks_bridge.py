@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -51,15 +51,19 @@ from studio_client.hook_sync import (
     HookSyncError,
     HookSyncPlan,
     HookSyncResult,
+    ProjectHooks,
     apply_hook_sync,
     current_hook_os,
     fetch_hook_projections,
     hook_fingerprint,
     match_approved,
     plan_hook_sync,
+    plan_project_hooks,
     read_hook_state,
     select_script,
 )
+from studio_client.projection_source import fetch_project_hooks
+from studio_client.repo_git import RepoGitError
 from studio_client.tokens import TokenStore, origin_of
 
 _LOGGER = logging.getLogger("studio_client.daemon.hooks_bridge")
@@ -73,10 +77,10 @@ def _error(code: LocalErrorCode, message: str, *, retryable: bool = False) -> Lo
 
 @dataclass(frozen=True)
 class _Scope:
-    """One installation root: the user home, or a registered project checkout."""
+    """One installation root: the user home, or one checkout of a registered project."""
 
     root: Path
-    projections: tuple[HookProjection, ...]
+    hooks: ProjectHooks
     workspace_id: UUID | None = None
 
     @property
@@ -214,9 +218,11 @@ def _summary(scope: _Scope, entry: HookPlanEntry, state: HookLocalState) -> Libr
     )
 
 
-def _retired(scope: _Scope, state: HookLocalState) -> dict[str, LibraryHookSummary]:
+def _retired(
+    scope: _Scope, plan: HookSyncPlan, state: HookLocalState
+) -> dict[str, LibraryHookSummary]:
     """Hooks still run although the Library no longer offers them."""
-    known = {projection.stable_key for projection in scope.projections}
+    known = {entry.projection.stable_key for entry in plan.entries}
     events = {name: event for event, name in CLAUDE_EVENTS.items()}
     found: dict[str, LibraryHookSummary] = {}
     for key, active in sorted(state.active.items()):
@@ -249,6 +255,15 @@ def _retired(scope: _Scope, state: HookLocalState) -> dict[str, LibraryHookSumma
     return found
 
 
+@dataclass(frozen=True)
+class _Shown:
+    """What the interface says of one hook, and the checkout it is read from."""
+
+    hook: LibraryHookSummary
+    entry: HookPlanEntry | None
+    state: HookLocalState
+
+
 def _changes(old: HookContent, new: HookContent) -> list[LibraryHookChange]:
     checks = (
         (LibraryHookChange.TRIGGER, old.event != new.event),
@@ -265,7 +280,9 @@ def _changes(old: HookContent, new: HookContent) -> list[LibraryHookChange]:
 
 
 class LibraryHooksBridge:
-    """``home``, ``targets`` and ``load`` are resolved by the daemon, never the Desktop."""
+    """``home``, ``targets`` and the loaders are resolved by the daemon, never the Desktop.
+
+    A decision holds for every checkout of the project, worktrees included."""
 
     def __init__(
         self,
@@ -274,49 +291,47 @@ class LibraryHooksBridge:
         *,
         home: Callable[[], Path] = Path.home,
         targets: Callable[[], Sequence[RepoTarget]] = lambda: (),
-        load: Callable[[UUID | None], Sequence[HookProjection]] | None = None,
+        load: Callable[[], Sequence[HookProjection]] | None = None,
+        load_project: Callable[[UUID], ProjectHooks] | None = None,
     ) -> None:
         self._config = config
         self._token_store = token_store
         self._home = home
         self._targets = targets
         self._load = load or self._fetch
+        self._load_project = load_project or self._fetch_project
         self._lock = threading.Lock()
 
     def list(self) -> LibraryHooksListResult:
-        workspaces = [t.workspace_id for t in self._targets() if t.repo_path.is_dir()]
+        targets = [t for t in self._targets() if t.repo_path.is_dir()]
+        workspaces = dict.fromkeys(target.workspace_id for target in targets)
         hooks: list[LibraryHookSummary] = []
         errors: list[LibraryHooksScopeError] = []
         with self._lock:
             for workspace_id in (None, *workspaces):
                 # An unreachable Library fails the whole list; one unreadable
                 # folder only fails its own.
-                scope = self._scope(workspace_id)
+                scopes = self._scopes(workspace_id)
                 try:
-                    plan = self._plan(scope)
-                    state = self._state(scope)
+                    shown = self._shown(scopes)
                 except LocalFeatureError as exc:
                     errors.append(
                         LibraryHooksScopeError(workspace_id=workspace_id, message=exc.error.message)
                     )
                     continue
-                hooks.extend(_summary(scope, entry, state) for entry in plan.entries)
-                hooks.extend(_retired(scope, state).values())
+                hooks.extend(item.hook for item in shown.values())
         return LibraryHooksListResult(hooks=hooks, errors=errors, checked_at=datetime.now(UTC))
 
     def get(self, request: LibraryHookGetRequest) -> LibraryHookDetail:
         key = request.stable_key
         with self._lock:
-            scope = self._scope(request.workspace_id)
-            plan = self._plan(scope)
-            state = self._state(scope)
+            shown = self._find(self._shown(self._scopes(request.workspace_id)), key)
+        hook, entry, state = shown.hook, shown.entry, shown.state
         disk = _on_disk(state.active.get(key))
-        retired = _retired(scope, state).get(key)
-        if retired is not None:
+        if entry is None:
             return LibraryHookDetail(
-                hook=retired, installed_source=disk, installed_commands=_commands(state, key)
+                hook=hook, installed_source=disk, installed_commands=_commands(state, key)
             )
-        entry = self._entry(plan, key)
         source = _script(entry.projection.content)
         previous = _approved(state, key)
         approved = None
@@ -333,7 +348,6 @@ class LibraryHooksBridge:
                 source=_script(content),
             )
             changes = _changes(content, entry.projection.content)
-        hook = _summary(scope, entry, state)
         unapproved = hook.state is LibraryHookState.UNAPPROVED
         return LibraryHookDetail(
             hook=hook,
@@ -347,8 +361,8 @@ class LibraryHooksBridge:
     def enable(self, request: LibraryHookEnableRequest) -> LibraryHookChangeResult:
         key = request.stable_key
         with self._lock:
-            scope = self._scope(request.workspace_id)
-            shown = self._entry(self._plan(scope), key).projection
+            scopes = self._scopes(request.workspace_id)
+            shown = self._entry(self._plan(scopes[0]), key).projection
             if shown.fingerprint != request.fingerprint:
                 raise _error(
                     LocalErrorCode.PLAN_EXPIRED,
@@ -358,28 +372,72 @@ class LibraryHooksBridge:
                 raise _error(
                     LocalErrorCode.NOT_SUPPORTED, "This hook has no script for this system."
                 )
-            plan = self._plan(scope, consent=(key,))
-            result = self._apply(plan, key)
-            hook = _summary(scope, self._entry(plan, key), self._state(scope))
-        return self._result(hook, result)
+            results = self._apply_all(scopes, key, consent=(key,))
+            hook = self._find(self._shown(scopes), key).hook
+        return self._result(hook, results)
 
     def disable(self, request: LibraryHookDisableRequest) -> LibraryHookChangeResult:
         key = request.stable_key
         with self._lock:
-            scope = self._scope(request.workspace_id)
-            current = self._plan(scope)
-            retired = _retired(scope, self._state(scope)).get(key)
-            if retired is None:
-                self._entry(current, key)
-            plan = self._plan(scope, disable=(key,))
-            result = self._apply(plan, key)
-            if retired is None:
-                hook = _summary(scope, self._entry(plan, key), self._state(scope))
+            scopes = self._scopes(request.workspace_id)
+            before = self._find(self._shown(scopes), key)
+            results = self._apply_all(scopes, key, disable=(key,))
+            if before.entry is not None:
+                hook = self._find(self._shown(scopes), key).hook
             else:
-                hook = retired.model_copy(
+                hook = before.hook.model_copy(
                     update={"state": LibraryHookState.DISABLED, "installed": False}
                 )
-        return self._result(hook, result)
+        return self._result(hook, results)
+
+    def _apply_all(
+        self,
+        scopes: Sequence[_Scope],
+        key: str,
+        *,
+        consent: Sequence[str] = (),
+        disable: Sequence[str] = (),
+    ) -> Sequence[HookSyncResult]:
+        """Every checkout is tried: a refused hook must not stay in the reachable ones."""
+        results: list[HookSyncResult] = []
+        failure: LocalFeatureError | None = None
+        for scope in scopes:
+            try:
+                results.append(
+                    self._apply(self._plan(scope, consent=consent, disable=disable), key)
+                )
+            except LocalFeatureError as exc:
+                failure = failure or exc
+        if failure is not None:
+            raise failure
+        return results
+
+    def _shown(self, scopes: Sequence[_Scope]) -> dict[str, _Shown]:
+        """Each hook as the first checkout has it, unless another one holds something else."""
+        found: dict[str, _Shown] = {}
+        for scope in scopes:
+            try:
+                plan = self._plan(scope)
+                state = self._state(scope)
+            except LocalFeatureError:
+                if scope is scopes[0]:
+                    raise
+                continue  # Reported by the project synchronization.
+            rows = [_Shown(_summary(scope, entry, state), entry, state) for entry in plan.entries]
+            rows += [_Shown(hook, None, state) for hook in _retired(scope, plan, state).values()]
+            for row in rows:
+                key = row.hook.stable_key
+                first = found.setdefault(key, row)
+                expected = (LibraryHookState.ENABLED, LibraryHookState.DISABLED)
+                if first.hook.state in expected and row.hook.state is not first.hook.state:
+                    found[key] = row
+        return found
+
+    @staticmethod
+    def _find(shown: dict[str, _Shown], key: str) -> _Shown:
+        if key not in shown:
+            raise _error(LocalErrorCode.INVALID_REQUEST, "Unknown or inactive hook.")
+        return shown[key]
 
     def _apply(self, plan: HookSyncPlan, key: str) -> HookSyncResult:
         # What runs must be what was approved (or nothing): the hook's own script
@@ -392,7 +450,7 @@ class LibraryHooksBridge:
         }
         try:
             return apply_hook_sync(plan, overwrite_paths=forced)
-        except (HookSyncError, OSError) as exc:
+        except (HookSyncError, RepoGitError, OSError) as exc:
             _LOGGER.warning("library_hooks: apply failed (%s)", type(exc).__name__)
             raise _error(
                 LocalErrorCode.INTERNAL_ERROR,
@@ -401,32 +459,38 @@ class LibraryHooksBridge:
             ) from exc
 
     @staticmethod
-    def _result(hook: LibraryHookSummary, result: HookSyncResult) -> LibraryHookChangeResult:
+    def _result(
+        hook: LibraryHookSummary, results: Sequence[HookSyncResult]
+    ) -> LibraryHookChangeResult:
         return LibraryHookChangeResult(
             hook=hook,
-            left_modified=len(result.conflicts),
-            backups_created=bool(result.backups),
+            left_modified=sum(len(result.conflicts) for result in results),
+            backups_created=any(result.backups for result in results),
         )
 
     def _state(self, scope: _Scope) -> HookLocalState:
         try:
             return read_hook_state(scope.root, project=scope.project)
-        except (HookSyncError, OSError) as exc:
+        except (HookSyncError, RepoGitError, OSError) as exc:
             _LOGGER.warning("library_hooks: state unreadable (%s)", type(exc).__name__)
             raise _error(
                 LocalErrorCode.INTERNAL_ERROR, "A local hook file could not be read safely."
             ) from exc
 
-    def _scope(self, workspace_id: UUID | None) -> _Scope:
+    def _scopes(self, workspace_id: UUID | None) -> Sequence[_Scope]:
         if workspace_id is None:
-            return _Scope(self._home(), tuple(self._load(None)))
-        for target in self._targets():
-            if target.workspace_id == workspace_id and target.repo_path.is_dir():
-                projections = tuple(
-                    p for p in self._load(target.project_id) if p.scope == "project"
-                )
-                return _Scope(target.repo_path, projections, workspace_id)
-        raise _error(LocalErrorCode.WORKSPACE_CONFIG_MISSING, "Unknown workspace on this machine.")
+            return [_Scope(self._home(), ProjectHooks(tuple(self._load())))]
+        targets = [
+            target
+            for target in self._targets()
+            if target.workspace_id == workspace_id and target.repo_path.is_dir()
+        ]
+        if not targets:
+            raise _error(
+                LocalErrorCode.WORKSPACE_CONFIG_MISSING, "Unknown workspace on this machine."
+            )
+        hooks = self._load_project(targets[0].project_id)
+        return [_Scope(target.repo_path, hooks, workspace_id) for target in targets]
 
     def _plan(
         self,
@@ -436,14 +500,14 @@ class LibraryHooksBridge:
         disable: Sequence[str] = (),
     ) -> HookSyncPlan:
         try:
+            if scope.project:
+                return plan_project_hooks(
+                    scope.root, scope.hooks, home=self._home(), consent=consent, disable=disable
+                )[0]
             return plan_hook_sync(
-                scope.root,
-                scope.projections,
-                consent=consent,
-                disable=disable,
-                project=scope.project,
+                scope.root, scope.hooks.projections, consent=consent, disable=disable
             )
-        except (HookSyncError, OSError) as exc:
+        except (HookSyncError, RepoGitError, OSError) as exc:
             _LOGGER.warning("library_hooks: plan failed (%s)", type(exc).__name__)
             raise _error(
                 LocalErrorCode.INTERNAL_ERROR, "A local hook file could not be read safely."
@@ -456,13 +520,19 @@ class LibraryHooksBridge:
                 return entry
         raise _error(LocalErrorCode.INVALID_REQUEST, "Unknown or inactive hook.")
 
-    def _fetch(self, project_id: UUID | None) -> Sequence[HookProjection]:
+    def _fetch(self) -> Sequence[HookProjection]:
+        return self._read(lambda client: fetch_hook_projections(client, None))
+
+    def _fetch_project(self, project_id: UUID) -> ProjectHooks:
+        return self._read(lambda client: fetch_project_hooks(client, project_id))
+
+    def _read[T](self, read: Callable[[StudioApiClient], Awaitable[T]]) -> T:
         if not self._token_store.get_token(origin_of(self._config.api_base_url)):
             raise _error(LocalErrorCode.SECRET_ABSENT, "No machine credential is stored.")
 
-        async def fetch() -> tuple[HookProjection, ...]:
+        async def fetch() -> T:
             async with StudioApiClient(self._config, self._token_store) as client:
-                return await fetch_hook_projections(client, project_id)
+                return await read(client)
 
         try:
             with ThreadPoolExecutor(max_workers=1) as pool:
