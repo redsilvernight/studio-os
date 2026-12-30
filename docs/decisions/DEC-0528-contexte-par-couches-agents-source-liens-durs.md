@@ -46,8 +46,8 @@ L'élément le plus proche remplace les autres. Claude Code n'applique pas cet o
 | agent | le projet gagne | ne pas projeter la clé dans le dépôt | rien à faire |
 | hook | les deux s'exécutent | **les deux s'exécutent** | garder celui qui est installé, ne pas installer le second, signaler le conflit |
 
-- **Skill surchargé** : il s'appelle `/<clé>-projet`, et `/<clé>` ne répond plus dans ce dépôt. Nom accepté ; l'interface l'annonce, et les agents du projet citent ce nom.
-- **Hooks, exception assumée à l'ordre** : un hook personnel ne désactive jamais un hook de protection du projet. Entre project et studio, aucun remplacement n'est automatique.
+- **Skill surchargé** : il s'appelle `/<clé>-projet`, et `/<clé>` ne répond plus dans ce dépôt. Nom accepté ; l'interface l'annonce, et les agents du projet citent ce nom. Une rule ou un agent studio qui cite `/<clé>` ne le trouve plus dans ce dépôt : l'état le signale.
+- **Hooks, exception assumée à l'ordre** : un hook personnel ne désactive jamais un hook de protection du projet. Entre project et studio, aucun remplacement n'est automatique ; si un hook studio installé empêche celui du projet, l'état dit que la protection du projet est inactive.
 - **Limite acceptée** : l'ordre n'est garanti que pour une session ouverte à la racine du dépôt ou du worktree. Depuis un sous-dossier, Claude Code sous Windows ne lit ni `settings.json` ni `settings.local.json` de la racine (E12, E13). Les deux rules sont alors chargées, les deux skills sont listés et les hooks du projet ne s'exécutent pas. Le contrôle des projections doit le signaler.
 - `settings.local.json` est propre au poste et peut contenir des réglages de l'utilisateur. La synchronisation n'y gère que ses entrées, tracées au manifeste, et les retire quand la surcharge disparaît.
 
@@ -73,7 +73,7 @@ Un remplacement atomique casse un lien dur : l'autre chemin garde l'ancien conte
 4. créer un lien dur temporaire vers la nouvelle source, à côté de la destination, puis `os.replace` sur la destination ;
 5. vérifier `os.path.samefile`, puis remplacer au manifeste l'ancienne empreinte par la visée.
 
-- Après une interruption, à n'importe quelle étape, les deux chemins portent l'ancienne empreinte ou la visée : le passage suivant reprend au point 2 et termine.
+- Après une interruption, à n'importe quelle étape, les deux chemins portent l'ancienne empreinte ou la visée : le passage suivant reprend au point 2 et termine. Si une troisième version est publiée entre-temps, le manifeste garde toutes les empreintes visées non soldées, pour ne pas créer un faux conflit.
 - Même contenu mais lien cassé : refaire le lien, sans conflit.
 - `PermissionError` au remplacement (WinError 5, fichier ouvert par un autre programme) : état « à réessayer ». Ce n'est jamais un conflit ni un motif de copie.
 
@@ -96,17 +96,18 @@ Un remplacement atomique casse un lien dur : l'autre chemin garde l'ancien conte
 - L'application automatique inscrit chaque fichier généré dans `info/exclude` du dépôt commun (`git rev-parse --git-path info/exclude`). Ce fichier n'est pas versionné et vaut pour tous les worktrees. Elle n'y gère que son bloc, qui est l'union des besoins des worktrees : une entrée reste tant qu'un worktree l'utilise.
 - L'application automatique n'écrit plus dans `.gitignore`. Un bloc modifié salit le worktree, fait échouer `git worktree remove` (code 128, E14) et change selon les personnes.
 - Le `.gitignore` commité reçoit une seule fois, à l'étape l4, des motifs stables et identiques pour tous : `/.studio-os/`, `/.claude/settings.local.json`, et `/.agents/` là où aucun fichier écrit à la main n'y vit. `.claude/rules/`, `.claude/skills/` et `.claude/agents/` n'y sont pas mis en entier, car ils peuvent contenir des fichiers écrits à la main.
-- **Changement de branche** : aller sur une branche où une projection est encore suivie écrase sans avertir le fichier ignoré ; en revenir le supprime (E14). La synchronisation repasse donc après un changement de branche, et le contrôle signale l'écart. Un fichier suivi par Git n'est pas écrit : il est signalé jusqu'à la fin de la migration de cette branche.
+- **Changement de branche** : aller sur une branche où une projection est encore suivie écrase sans avertir le fichier ignoré ; en revenir le supprime (E14). Un merge ou un pull qui sort un fichier de Git le supprime de même, sans avertir. La synchronisation repasse donc après un changement de branche, un merge ou un pull, et le contrôle signale l'écart. Un fichier suivi par Git n'est pas écrit : il est signalé jusqu'à la fin de la migration de cette branche.
+- Un fichier écrit à la main dans un worktree au même chemin qu'une projection d'un autre serait masqué par l'union : le contrôle le signale.
 - **Worktrees** : une projection ignorée n'existe pas dans un nouveau worktree. Claude Code y reprend les skills et agents du checkout principal, mais ni ses rules (E11) ni ses hooks (E12). La synchronisation projette donc dans chaque worktree. `repo_targets` ne traite aujourd'hui que le premier dépôt d'un workspace.
 
 ### 9. Hooks et réglages
 
 - `.claude/settings.json` du dépôt : le contenu écrit à la main est conservé et reste versionné. Studio OS n'y écrit plus. Celui du home reste un vrai fichier fusionné.
 - Les hooks project générés vont dans `.claude/settings.local.json`. Mesuré : ce fichier et `settings.json` se chargent dans les mêmes cas, à la racine et pas depuis un sous-dossier (E12). Le déplacement ne retire donc aucun cas de protection.
-- **Migration sans trou** : installer d'abord dans `settings.local.json`, vérifier, puis seulement retirer de `settings.json` les entrées générées et sortir de Git les scripts. Pendant la transition, la même commande présente dans les deux fichiers ne s'exécute qu'une fois (E12).
-- **Nouveau worktree** : aujourd'hui, les hooks versionnés y arrivent avec le checkout. Demain, ils n'y sont qu'après synchronisation. Un hook ajouté pendant `SessionStart` n'agit pas dans cette session, seulement dans la suivante (E12). Le worktree doit donc être synchronisé à sa création, avant toute session, et le contrôle signale un worktree sans ses hooks. Les entrées versionnées ne sont pas retirées tant que cette synchronisation n'existe pas.
-- **Consentement** : il est lu aujourd'hui sous `.studio-os/` de chaque racine, donc absent d'un nouveau worktree. Il doit être rattaché au dépôt commun et à l'empreinte exacte, pour valoir dans tous ses worktrees sur ce poste. Une autre empreinte redemande un accord.
-- **Script déjà consenti modifié en place** : avec un lien dur, écrire dans `.agents/hooks` change aussitôt le script exécuté, sans passer par le consentement. L'empreinte du contenu réel, source et destination, est donc revérifiée à chaque passage et à chaque contrôle. Un écart suspend la validité du consentement et est signalé ; il n'est pas réparé en silence. `protect-files` doit protéger `.agents/hooks/` comme `.claude/studio-hooks/`. Entre deux contrôles, une modification peut s'exécuter : limite connue.
+- **Migration sans trou** : installer d'abord dans `settings.local.json`, vérifier, puis seulement retirer de `settings.json` les entrées générées et sortir de Git les scripts. Pendant la transition, la même commande présente dans les deux fichiers ne s'exécute qu'une fois (E12). Le commit qui sort les scripts de Git les supprime aussi dans chaque worktree qui le reçoit, alors que le réglage reste : `pwsh -File` sur un script absent rend 64, et la documentation de Claude Code ne donne d'effet bloquant qu'au code 2. Chaque worktree qui reçoit ce commit est donc resynchronisé et vérifié, script et réglage, avant d'être déclaré migré ; jusque-là, l'état le montre sans protection.
+- **Nouveau worktree** : aujourd'hui, les hooks versionnés y arrivent avec le checkout. Demain, ils n'y sont qu'après synchronisation. Un hook ajouté pendant `SessionStart` n'agit pas dans cette session, seulement dans la suivante (E12). Le worktree doit donc être synchronisé à sa création, avant toute session, et le contrôle signale un worktree sans ses hooks. Les entrées versionnées ne sont pas retirées tant que cette synchronisation n'est pas prouvée pour `git worktree add`, Claude Code et Desktop.
+- **Consentement** : il est lu aujourd'hui sous `.studio-os/` de chaque racine, donc absent d'un nouveau worktree. Il doit être rattaché au dépôt commun et à l'empreinte exacte, pour valoir dans tous ses worktrees sur ce poste. Une autre empreinte redemande un accord. Le dernier contenu approuvé et les refus sont partagés avec le consentement. **Tant qu'une nouvelle empreinte attend un accord, la synchronisation installe dans tout worktree, neuf compris, le dernier contenu approuvé.** Ces fichiers sont sous le dossier Git commun, donc jamais versionnables, et protégés par un verrou commun à tous les worktrees.
+- **Script déjà consenti modifié en place** : avec un lien dur, écrire dans `.agents/hooks` change aussitôt le script exécuté, sans passer par le consentement. L'empreinte du contenu réel, source et destination, est donc revérifiée à chaque passage et à chaque contrôle. **Un écart ne retire jamais un hook** : l'entrée de réglage reste, l'écart est affiché comme une alerte, et le dernier contenu approuvé est rétabli sur accord explicite, jamais en silence. Le contenu modifié n'est pas considéré comme approuvé. `protect-files` doit protéger `.agents/hooks/` comme `.claude/studio-hooks/`. Entre deux contrôles, une modification peut s'exécuter : limite connue.
 
 ### 10. Protocole et blocs CLAUDE.md et AGENTS.md
 
@@ -226,6 +227,9 @@ La documentation concorde : [skills](https://code.claude.com/docs/en/skills) (pe
 - Codex et OpenCode n'ont pas été essayés, ni macOS et Linux. Leurs projections de dépôt suivent la règle « project seul », mais leur montage et leur priorité restent à mesurer.
 - L'échec entre `C:` et `D:` (WinError 17) a été constaté par le relecteur, pas rejoué ici. FAT, exFAT et partage réseau n'ont pas été essayés.
 - La lecture de `~/.agents/rules/studio-protocol.md` par Codex n'a pas été essayée : à prouver avant de changer le bloc `AGENTS.md`.
+- L'effet de `skillOverrides: off` sur un skill préchargé par le champ `skills:` d'un agent n'a pas été mesuré.
+- Hors Windows, la documentation dit que le `settings.local.json` d'un worktree est celui du checkout principal : non essayé.
+- L'absence de blocage par un code de sortie 64 vient de la documentation, pas d'un essai.
 - L'application Claude Desktop et la prise en compte d'une rule, d'un skill ou d'un agent modifié pendant une session ouverte n'ont pas été essayées.
 - Ces comportements dépendent de la version de Claude Code : refaire la mesure de priorité lors d'une montée de version importante.
 
