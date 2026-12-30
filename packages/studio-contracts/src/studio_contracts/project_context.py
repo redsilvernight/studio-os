@@ -156,6 +156,10 @@ class TaskItem(BaseModel):
     status: str
     description: str | None = None
     source_references: list[str] = []
+    objective: str | None = Field(default=None, exclude_if=lambda value: not value)
+    acceptance_criteria: list[str] = Field(default=[], exclude_if=lambda value: not value)
+    files: list[str] = Field(default=[], exclude_if=lambda value: not value)
+    out_of_scope: str | None = Field(default=None, exclude_if=lambda value: not value)
     truncated: bool = False
     claimed_by_machine_id: uuid.UUID | None = None
     claimed_by_self: bool = False

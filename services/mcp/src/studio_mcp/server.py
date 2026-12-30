@@ -160,7 +160,8 @@ def create_server() -> MCPServer:
         studio_create_task,
         name="studio_create_task",
         description=(
-            "Create a task on a project (project_id UUID string, title, optional description). "
+            "Create a task on a project (project_id UUID string, title, optional description and "
+            "brief: objective, acceptance_criteria, files, source_references, out_of_scope). "
             "Requires a writer role (read-only callers fail with forbidden). "
             "Pass idempotency_key when retrying a call that may have already succeeded — "
             "replaying the same key+arguments returns the original task instead of a duplicate; "
@@ -171,7 +172,8 @@ def create_server() -> MCPServer:
         studio_update_task,
         name="studio_update_task",
         description=(
-            "Update a task's title/description/status. Requires a writer role. "
+            "Update a task's title/description/status or brief (objective, acceptance_criteria, "
+            "files, source_references, out_of_scope). Requires a writer role. "
             "expected_version must match the task's current version (read it first): "
             "a stale version fails with version_conflict carrying the live server version — "
             "re-read, merge, retry. Updates never overwrite silently."

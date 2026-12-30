@@ -11,6 +11,14 @@ from studio_contracts.common import (
     VersionedModel,
     normalize_reason,
 )
+from studio_contracts.roadmaps import (
+    BriefCriteria,
+    BriefFiles,
+    BriefObjective,
+    BriefReferences,
+    BriefScope,
+    TaskBrief,
+)
 
 
 class TaskStatus(StrEnum):
@@ -35,7 +43,7 @@ class TaskRoadmapRef(ContractModel):
     roadmap_status: str
 
 
-class Task(VersionedModel):
+class Task(TaskBrief, VersionedModel):
     id: UUID
     readable_id: str | None = None
     project_id: UUID
@@ -50,7 +58,7 @@ class Task(VersionedModel):
     a task linked to no roadmap step."""
 
 
-class TaskCreate(IdempotentCreate):
+class TaskCreate(TaskBrief, IdempotentCreate):
     project_id: UUID
     title: str
     description: str | None = None
@@ -59,6 +67,12 @@ class TaskCreate(IdempotentCreate):
 class TaskUpdate(ContractModel):
     title: str | None = None
     description: str | None = None
+    # Brief: omitted or `null` leaves the field unchanged, `""` / `[]` clears it.
+    objective: BriefObjective | None = None
+    acceptance_criteria: BriefCriteria | None = None
+    files: BriefFiles | None = None
+    source_references: BriefReferences | None = None
+    out_of_scope: BriefScope | None = None
     status: TaskStatus | None = None
     # Optional motive of the status change (e.g. why blocked); additive, 500 chars max.
     # Only valid together with `status`; replaces the previous reason.

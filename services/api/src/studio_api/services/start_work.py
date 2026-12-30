@@ -68,8 +68,8 @@ async def authorize_start_work(
 
 
 async def _task_files(session: AsyncSession, principal: Principal, task: TaskModel) -> list[str]:
-    """Files a task points at, used when the caller names none: its source
-    references, then what its latest AI work with changed files touched.
+    """Files a task points at, used when the caller names none: its files
+    and source references, then what its latest AI work with changed files touched.
     Deduplicated and cut to the `files` bounds."""
     works = await ai_work_service.list_ai_work(
         session, principal, project_id=task.project_id, task_id=task.id
@@ -79,7 +79,7 @@ async def _task_files(session: AsyncSession, principal: Principal, task: TaskMod
         key=lambda work: (work.started_at, str(work.id)),
         default=None,
     )
-    paths = context_service.source_references(task.description)
+    paths = [*(task.files or []), *context_service.task_references(task)]
     if latest is not None:
         paths += latest.changed_files
     usable = [path.strip() for path in paths if 0 < len(path.strip()) <= MAX_PATH_CHARS]

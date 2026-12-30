@@ -18,6 +18,7 @@ from studio_contracts.auth import AgentCreate
 from studio_contracts.bootstrap import BootstrapFileState, OnModified
 from studio_contracts.builds import BuildStatus, ProducerJobKind, ProducerJobRequest
 from studio_contracts.claims import ResourceClaimCreate, ResourceType
+from studio_contracts.roadmaps import TaskBrief
 from studio_contracts.sessions import SessionStatus, WorkSessionCreate
 from studio_contracts.tasks import TaskCreate, TaskStatus, TaskUpdate
 
@@ -50,6 +51,22 @@ _JSON_FLAG = "--json"
 
 def _add_json_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(_JSON_FLAG, action="store_true", help="Print machine-readable JSON.")
+
+
+def _add_task_brief_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--objective", help="Result expected from the task.")
+    for option, name, text in (
+        ("--criterion", "acceptance_criteria", "Acceptance criterion"),
+        ("--file", "files", "File or folder concerned"),
+        ("--reference", "source_references", "Document, decision or link to read"),
+    ):
+        parser.add_argument(
+            option,
+            dest=name,
+            action="append",
+            help=f"{text}; repeat for several. Replaces the whole list.",
+        )
+    parser.add_argument("--out-of-scope", help="What the task must not touch.")
 
 
 def _idempotency_key() -> str:
@@ -289,9 +306,25 @@ def _tasks_show(args: argparse.Namespace, config: ClientConfig) -> None:
     _print_model(task, as_json=args.json)
 
 
+def _task_brief(args: argparse.Namespace) -> dict[str, Any]:
+    """Only the options given: an empty value (`--objective ""`) clears the field."""
+    brief = {
+        name: value for name in TaskBrief.model_fields if (value := getattr(args, name)) is not None
+    }
+    try:
+        TaskBrief.model_validate(brief)
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        print(f"error: invalid {error['loc'][0]}: {error['msg']}", file=sys.stderr)
+        raise SystemExit(1) from None
+    return brief
+
+
 def _tasks_create(args: argparse.Namespace, config: ClientConfig) -> None:
     project_id = _parse_uuid(args.project_id, field="project_id")
-    task_in = TaskCreate(project_id=project_id, title=args.title, description=args.description)
+    task_in = TaskCreate(
+        project_id=project_id, title=args.title, description=args.description, **_task_brief(args)
+    )
     key = _idempotency_key()
     task = _run(config, lambda client: client.create_task(task_in, idempotency_key=key))
     _print_model(task, as_json=args.json)
@@ -304,6 +337,7 @@ def _tasks_update(args: argparse.Namespace, config: ClientConfig) -> None:
         fields["title"] = args.title
     if args.description is not None:
         fields["description"] = args.description
+    fields.update(_task_brief(args))
     if args.status is not None:
         fields["status"] = TaskStatus(args.status)
     task_update = TaskUpdate(**fields)
@@ -1862,6 +1896,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tasks_create.add_argument("--project-id", required=True)
     tasks_create.add_argument("--title", required=True)
     tasks_create.add_argument("--description")
+    _add_task_brief_options(tasks_create)
     _add_json_flag(tasks_create)
     tasks_create.set_defaults(func=_tasks_create)
 
@@ -1870,6 +1905,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tasks_update.add_argument("--if-match-version", type=int, required=True)
     tasks_update.add_argument("--title")
     tasks_update.add_argument("--description")
+    _add_task_brief_options(tasks_update)
     tasks_update.add_argument("--status", choices=[status.value for status in TaskStatus])
     _add_json_flag(tasks_update)
     tasks_update.set_defaults(func=_tasks_update)
