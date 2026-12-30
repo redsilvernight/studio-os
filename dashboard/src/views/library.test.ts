@@ -580,11 +580,11 @@ describe("Savoir-faire : création en deux temps, titres lisibles, sans UUID", (
     expect(html).toContain('data-create-family="hooks"');
   });
 
-  it("affiche le titre lisible, la clé stable en second plan, et le retrouve par la recherche", () => {
+  it("affiche la clé stable en titre, la description dessous, et le retrouve par la recherche", () => {
     const contents = new Map([["11111111-1111-4111-8111-111111111111", { title: "Style de code", summary: null }]]);
     const html = resourcesTableHtml([resource({})], contents);
     expect(html).toContain("Style de code");
-    expect(html).toContain("Identifiant : <code");
+    expect(html).toContain('<p class="ds-list-sub">Style de code</p>');
     const state: LibraryListState = { query: "style de", scope: "all", status: "all" };
     expect(filterLibraryResources([resource({})], state, contents)).toHaveLength(1);
     expect(filterLibraryResources([resource({})], state)).toHaveLength(0);
