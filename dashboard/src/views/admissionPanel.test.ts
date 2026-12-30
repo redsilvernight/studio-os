@@ -166,6 +166,7 @@ describe("admissionPanel", () => {
     const item = root.querySelector("[data-admission-excluded] li[data-task-id=t4]");
     expect(item?.textContent).toContain("Il manque «\u00a0Objectif\u00a0» et «\u00a0Terminé quand\u00a0».");
     expect(item?.querySelector("a")?.getAttribute("href")).toBe("#/taches/t4");
+    expect(item?.querySelector("a")?.textContent).toBe("Ouvrir la tâche");
   });
 
   it("n'envoie rien sans une confirmation explicite, puis envoie le corps attendu", async () => {

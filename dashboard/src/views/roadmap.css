@@ -1073,6 +1073,10 @@
   min-width: 0;
 }
 
+.admission-panel a {
+  color: var(--ds-action);
+}
+
 .admission-toolbar,
 .admission-actions {
   display: flex;

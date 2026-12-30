@@ -16,7 +16,7 @@ from tests.api import test_admission_batch as batch
 from tests.api.test_execution_snapshot_routes import _body
 from tests.api.test_handoff import _task_version
 from tests.api.test_task_launch_recovery import _failed_launch, _retry
-from tests.api.test_task_launch_replay import _launch_count, _preview, _snapshot
+from tests.api.test_task_launch_replay import _launch_count, _preview, _replay, _snapshot
 from tests.api.test_task_launches import _events, _launch, _ready_target
 from tests.ready_task import READY_BRIEF
 
@@ -92,6 +92,7 @@ async def test_a_retry_and_its_preview_refuse_an_emptied_task(
 ) -> None:
     _, launch = await _failed_launch(client, auth_headers, machine)
     await _snapshot(client, auth_headers, launch["id"], _body())
+    accepted = (await _preview(client, auth_headers, launch["id"])).json()
     await _edit(client, auth_headers, launch["task_id"], EMPTY)
 
     preview = (await _preview(client, auth_headers, launch["id"])).json()
@@ -104,6 +105,13 @@ async def test_a_retry_and_its_preview_refuse_an_emptied_task(
     refused = await _retry(client, auth_headers, launch["id"])
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == {"error_code": "task_incomplete", "missing_fields": BOTH}
+    replayed = await _replay(client, auth_headers, launch["id"], accepted)
+    assert replayed.status_code == 409, replayed.text
+    assert replayed.json()["detail"]["error_code"] == "replay_refused"
+    assert "target_not_admissible" in replayed.json()["detail"]["codes"]
+    await _edit(client, auth_headers, launch["task_id"], READY_BRIEF)
+    stale = await _replay(client, auth_headers, launch["id"], preview)
+    assert stale.json()["detail"]["error_code"] == "replay_preview_stale"
     assert await _launch_count(db_session) == 1
 
 

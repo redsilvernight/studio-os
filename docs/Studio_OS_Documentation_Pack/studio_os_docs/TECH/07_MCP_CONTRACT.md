@@ -300,7 +300,8 @@ est omis. Il accepte un mode borne explicite (`limit` de 1 a 100), trie par
 titre puis UUID, `title_prefix` (insensible a la casse) et une allowlist
 `fields`; `id` est toujours renvoye. `missing_launch_fields` (additif, calcule par le
 serveur, voir `TECH/02`) y est disponible sur demande ; `studio_get_task`,
-`studio_create_task` et `studio_update_task` le rendent toujours : `[]` = prete pour un
+`studio_create_task` et `studio_update_task` le rendent (sauf `studio_update_task` avec
+`verbose=false`, reponse compacte) : `[]` = prete pour un
 lancement autonome, sinon les champs a remplir. La reponse indique `returned` et
 `additional_available`.
 

@@ -304,6 +304,9 @@ describe("launchPanelHtml", () => {
     expect(html).toContain("Il manque «\u00a0Terminé quand\u00a0».");
     expect(html).toContain('data-action="launch-complete"');
     expect(html.match(submit)?.[1]).toBe(" disabled");
+    const noDevices = launchPanelHtml(state({ data: null, missingFields: ["acceptance_criteria"] }));
+    expect(noDevices).toContain("Appareils éligibles indisponibles");
+    expect(noDevices).toContain('data-action="launch-complete" aria-describedby="launch-missing"');
   });
 
   it("appareil inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {

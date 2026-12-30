@@ -1264,8 +1264,22 @@ function bindLaunchPanel(
     } catch (error) {
       if (error instanceof ApiError && error.errorCode === "task_incomplete") {
         // Vidée ailleurs depuis l'affichage : la fiche relue montre ce qui manque.
-        await importSessionsWork(root, ctx, task.id);
-        root.querySelector<HTMLElement>("[data-action=launch-complete]")?.focus();
+        let message = "Rien n'est parti : il manque des informations à la tâche, et sa relecture a échoué. Réessayez.";
+        try {
+          const data = await readComplements(root, ctx, task.id);
+          if ((data.task.missing_launch_fields ?? []).length > 0) {
+            paint(root, ctx, { ...data, notice: "", authed: ctx.authed });
+            root.querySelector<HTMLElement>("[data-action=launch-complete]")?.focus();
+            return;
+          }
+          message = "Rien n'est parti : la tâche était incomplète, elle vient d'être complétée. Confiez-la à nouveau.";
+        } catch {
+          setMsg(root, ""); // Le message du panneau suffit : une seule annonce.
+        }
+        // Les choix sont gardés : le bouton reste actif pour réessayer.
+        state.error = message;
+        render();
+        container.querySelector<HTMLElement>("[data-action=launch-submit]")?.focus();
         return;
       }
       state.error = describeError(error);

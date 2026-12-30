@@ -453,6 +453,8 @@ export function showDsFieldError(control: HTMLElement, message: string): void {
   error.className = "ds-field-error";
   error.id = `${control.id}-error`;
   error.textContent = message;
+  // Le focus lit la description ; déjà sur le champ, il ne bouge pas : l'alerte seule annonce.
+  if (document.activeElement === control) error.setAttribute("role", "alert");
   control.closest(".ds-field")?.append(error);
   control.setAttribute("aria-describedby", `${control.getAttribute("aria-describedby") ?? ""} ${error.id}`.trim());
   control.setAttribute("aria-invalid", "true");

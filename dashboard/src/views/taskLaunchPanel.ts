@@ -813,20 +813,21 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
       `<p class="ds-list-sub">Connectez-vous pour confier cette tâche à un agent sur un appareil.</p></section>`;
   }
 
+  const missing = state.missingFields ?? [];
+  const incomplete = missing.length === 0
+    ? ""
+    : `<div class="ds-notice ds-notice--warning task-launch-missing">` +
+      `<p id="launch-missing"><strong>Tâche à compléter avant de la confier</strong>Un agent travaille seul : il doit savoir ce que vous attendez. Il manque ${esc(briefFieldNames(missing))}.</p>` +
+      `<button class="ds-btn ds-btn--sm" type="button" data-action="launch-complete" aria-describedby="launch-missing">Compléter la tâche</button></div>`;
+
   if (state.data === null) {
-    return `<section class="task-detail-section" aria-label="Confier à un agent">${header}${intro}` +
+    return `<section class="task-detail-section" aria-label="Confier à un agent">${header}${intro}${incomplete}` +
       `<div class="ds-notice ds-notice--warning" role="status">Appareils éligibles indisponibles pour le moment.</div></section>`;
   }
 
   const data = state.data;
   const machine = selectedMachine(state);
   const canPreview = state.agentStableKey !== "" && !state.previewLoading;
-  const missing = state.missingFields ?? [];
-  const incomplete = missing.length === 0
-    ? ""
-    : `<div class="ds-notice ds-notice--warning task-launch-missing" id="launch-missing">` +
-      `<p><strong>Tâche à compléter avant de la confier</strong>Un agent travaille seul : il doit savoir ce que vous attendez. Il manque ${esc(briefFieldNames(missing))}.</p>` +
-      `<button class="ds-btn ds-btn--sm" type="button" data-action="launch-complete">Compléter la tâche</button></div>`;
   const canLaunch = missing.length === 0 && machine !== null && machine.eligible && state.selectedHarnessId !== "" && validLaunchProfile(state);
   const notice = state.notice === "" ? "" : `<p class="ds-notice ds-notice--info" role="status">${esc(state.notice)}</p>`;
   const error = state.error === "" ? "" : `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>`;

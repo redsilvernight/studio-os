@@ -225,7 +225,7 @@ function excludedItemHtml(exclusion: AdmissionExclusion): string {
   const missing = exclusion.missing_fields ?? [];
   const incomplete = missing.length === 0
     ? ""
-    : `<p class="ds-list-sub">Il manque ${esc(briefFieldNames(missing))}. <a href="#/taches/${esc(exclusion.task_id)}">Compléter la tâche</a></p>`;
+    : `<p class="ds-list-sub">Il manque ${esc(briefFieldNames(missing))}. <a href="#/taches/${esc(exclusion.task_id)}">Ouvrir la tâche</a></p>`;
   return `<li data-task-id="${esc(exclusion.task_id)}"><div><strong>${esc(title)}</strong> <code class="mono">${esc(exclusion.step_key)}</code></div>` +
     `<ul class="admission-reasons">${reasons}</ul>${blocking}${incomplete}</li>`;
 }
