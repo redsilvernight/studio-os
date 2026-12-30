@@ -15,7 +15,7 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | S3 Protections | Réglages › Synchronisation › Protections | Hooks : ce qui est actif, ce qui attend un accord |
 | S4 Un projet | Réglages › Synchronisation › Projets | Ses dossiers, ses remplacements, ses versions fixées |
 | S5 Nouveau rangement | étape unique, ouverte depuis S4 | Migration : aperçu, application, vérification, retour arrière |
-| S6 Envois en attente | Réglages › Synchronisation › Envois | File hors ligne, refus et échecs |
+| S6 Envois | Réglages › Synchronisation › Envois | File hors ligne, refus et échecs |
 
 « Inchangé » : la fonction garde son écran actuel. « Écartée » : aucun écran dans la synchronisation, avec le motif.
 
