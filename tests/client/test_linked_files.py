@@ -13,6 +13,7 @@ import pytest
 from studio_client import linked_files
 from studio_client.drift import hash_text
 from studio_client.linked_files import (
+    Change,
     ManagedFile,
     Outcome,
     apply_files,
@@ -20,6 +21,7 @@ from studio_client.linked_files import (
     load_pending,
     observe_state,
     projection_lock,
+    undo_changes,
 )
 
 EMPTY = {"schema_version": 1, "rows": {}}
@@ -257,6 +259,56 @@ def test_a_really_open_file_does_not_stop_the_others(tmp_path: Path) -> None:
     assert other.link is not None and other.link.read_text(encoding="utf-8") == "b\n"
     sync(tmp_path, "v2\n")
     assert source.read_text(encoding="utf-8") == link.read_text(encoding="utf-8") == "v2\n"
+
+
+@pytest.mark.parametrize("name", [0, 1])
+def test_a_file_unreadable_at_first_does_not_stop_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: int
+) -> None:
+    """An editor saving by rename denies access for an instant."""
+    sync(tmp_path, "v1\n")
+    source, link, manifest = paths(tmp_path)
+    busy, real, denied = (source, link)[name], Path.read_bytes, []
+
+    def read(path: Path) -> bytes:
+        if path == busy and not denied:
+            denied.append(path)
+            raise PermissionError(13, "in use")
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    other = ManagedFile(tmp_path / ".agents/rules/b.md", "b\n", tmp_path / ".claude/rules/b.md")
+    outcome = apply_files(
+        tmp_path,
+        manifest,
+        [ManagedFile(source, "v2\n", link, frozenset({hash_text("v1\n")})), other],
+        before=manifest.read_text(encoding="utf-8"),
+        empty=EMPTY,
+        final=lambda _: {"schema_version": 1, "rows": {"a.md": hash_text("v1\n")}},
+    )
+    assert denied and outcome.retry == [source] and outcome.refused == []
+    assert outcome.written == list(other.paths)
+    assert source.read_text(encoding="utf-8") == link.read_text(encoding="utf-8") == "v1\n"
+    assert sync(tmp_path, "v2\n").retry == []
+    assert source.read_text(encoding="utf-8") == link.read_text(encoding="utf-8") == "v2\n"
+
+
+def test_undo_keeps_a_new_file_edited_since(tmp_path: Path) -> None:
+    edited, untouched = tmp_path / "edited.md", tmp_path / "untouched.md"
+    edited.write_bytes(b"mine")
+    untouched.write_bytes(b"new")
+    undo_changes([Change(edited, None, b"new"), Change(untouched, None, b"new")])
+    assert edited.read_bytes() == b"mine"
+    assert not untouched.exists()
+
+
+@pytest.mark.parametrize("before", [None, b"old manifest"])
+def test_undo_stops_at_the_manifest_of_another_pass(tmp_path: Path, before: bytes | None) -> None:
+    rule, manifest = tmp_path / "a.md", tmp_path / "manifest.json"
+    rule.write_bytes(b"new")
+    manifest.write_bytes(b"theirs")
+    undo_changes([Change(rule, b"old", b"new"), Change(manifest, before, b"ours", manifest=True)])
+    assert (rule.read_bytes(), manifest.read_bytes()) == (b"new", b"theirs")
 
 
 def redirect(link: Path, target: Path) -> None:

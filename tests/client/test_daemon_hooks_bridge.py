@@ -6,6 +6,7 @@ import inspect
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -230,10 +231,13 @@ def test_unreadable_project_settings_fail_only_that_folder(tmp_path: Path) -> No
     assert [e.workspace_id for e in listed.errors] == [env.workspace_id]
 
 
-def test_retired_hook_stays_listed_and_can_be_disabled(tmp_path: Path) -> None:
+@pytest.mark.parametrize("library", [[], [replace(_hook(), deprecated=True)]])
+def test_retired_hook_stays_listed_and_can_be_disabled(
+    tmp_path: Path, library: list[HookProjection]
+) -> None:
     env = _Env(tmp_path)
     env.enable()
-    env.library = []
+    env.library = library
 
     [hook] = [h for h in env.bridge.list().hooks if h.workspace_id is None]
     assert (hook.stable_key, hook.state, hook.installed) == (
