@@ -39,7 +39,7 @@ async def _decision(
 ) -> DecisionModel:
     row = DecisionModel(
         studio_id=actor.studio.id,
-        readable_id=f"DEC-{uuid.uuid4().hex[:8]}",
+        readable_id=f"DEC-T{uuid.uuid4().hex[:8]}",
         project_id=uuid.UUID(project_id) if project_id else None,
         title="Inputs",
         body="long body",
