@@ -59,7 +59,11 @@ from studio_client.daemon.project_projections import (
     mark_project_updates_pending,
     repo_targets,
 )
-from studio_client.daemon.skills_bridge import mark_update_pending, start_auto_sync
+from studio_client.daemon.skills_bridge import (
+    auto_sync_enabled,
+    mark_update_pending,
+    start_auto_sync,
+)
 from studio_client.daemon.usage_scan import UsageScanLoop
 from studio_client.daemon.workspace_watch import (
     RepoObservation,
@@ -399,6 +403,8 @@ class DaemonRuntime:
             self._stop_event.set()
         if self._heartbeat is not None:
             self._heartbeat.request_stop()
+        if self._auto_sync_runner is not None:
+            self._auto_sync_runner.stop()
         if self._library_watcher is not None:
             self._library_watcher.request_stop()
         if self._presence_watcher is not None:
@@ -463,8 +469,13 @@ class DaemonRuntime:
     def project_repo_targets(self) -> list[RepoTarget]:
         return repo_targets(self._workspace_inputs)
 
-    def _mark_library_updates_pending(self) -> None:
-        mark_update_pending(self.config, self._token_store, self._skills_home(), self.data_root)
+    def _on_library_change(self) -> None:
+        """The home is updated without asking; without automatic synchronization, and for
+        projects, the update is only announced."""
+        if auto_sync_enabled(self.config, self.data_root) and self._auto_sync_runner is not None:
+            self._auto_sync_runner.start()
+        else:
+            mark_update_pending(self.config, self._token_store, self._skills_home(), self.data_root)
         mark_project_updates_pending(
             self.config, self._token_store, self.project_repo_targets(), self.data_root
         )
@@ -626,12 +637,14 @@ class DaemonRuntime:
                     self._skills_home(),
                     self.data_root,
                 )
+                if self._stop_requested:
+                    self._auto_sync_runner.stop()
 
                 library_watcher = LibraryEventWatcher(
                     client,
                     project_ids=self._workspace_project_ids,
                     cursor_path=self.data_root / CURSOR_FILE_NAME,
-                    on_library_change=self._mark_library_updates_pending,
+                    on_library_change=self._on_library_change,
                 )
                 self._library_watcher = library_watcher
                 if self._stop_requested:

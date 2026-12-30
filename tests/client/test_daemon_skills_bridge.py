@@ -1160,5 +1160,6 @@ def test_configure_disables_and_persists_the_setting(tmp_path: Path, monkeypatch
     assert status.state.value == "in_progress"
     assert skills_bridge.auto_sync_enabled(controller.config, tmp_path)
     assert runner._thread is not None
+    runner.stop()
     runner._thread.join(timeout=5)
     assert not runner._thread.is_alive()

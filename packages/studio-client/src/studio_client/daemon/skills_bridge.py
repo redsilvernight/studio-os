@@ -2,7 +2,7 @@
 
 Provides ``skills.check`` (read-only), ``skills.preview`` (diff), ``skills.apply``
 (apply with confirmation), and ``skills.status`` (persisted sync status).
-Auto-sync at daemon startup is orchestrated from ``daemon.runtime``.
+The automatic synchronization runs while the daemon does (``daemon.runtime``).
 """
 
 from __future__ import annotations
@@ -70,6 +70,14 @@ from studio_client.drift import (
     load_managed_hashes,
 )
 from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.hook_sync import (
+    HookProjection,
+    HookSyncConflictError,
+    HookSyncError,
+    fetch_hook_projections,
+    manages_hooks,
+    refresh_approved_hooks,
+)
 from studio_client.linked_files import (
     ManagedFile,
     apply_files,
@@ -119,6 +127,12 @@ _HARNESS = {
     "codex": SkillHarnessTarget.AGENTS,
     "claude": SkillHarnessTarget.ASSISTANT,
 }
+
+# While the application runs: a Studio publication triggers a pass at once; the Library
+# sends no event for platform and user resources, so those wait for the periodic pass.
+_AUTO_SYNC_SECONDS = 300.0
+_RETRY_SECONDS = 60.0
+_FILES_IN_USE = "Some files are in use; the synchronization will finish later"
 
 _STATUS_FILE_NAME = "skills-sync-status.json"
 _SETTINGS_FILE_NAME = "skills-sync-settings.json"
@@ -777,7 +791,7 @@ def _run_fetch(
     config: ClientConfig,
     token_store: TokenStore,
     fetcher: Callable[[ClientConfig, TokenStore], Any],
-) -> tuple[LibraryContextItem, ...]:
+) -> tuple[Any, ...]:
     if not token_store.get_token(origin_of(config.api_base_url)):
         raise _error(
             LocalErrorCode.SECRET_ABSENT,
@@ -865,6 +879,11 @@ async def _fetch(
         return await fetch_library_projections(
             client, None, limit=_SKILL_LIMIT, selection=selection
         )
+
+
+async def _fetch_hooks(config: ClientConfig, token_store: TokenStore) -> tuple[HookProjection, ...]:
+    async with StudioApiClient(config, token_store) as client:
+        return await fetch_hook_projections(client, None, limit=_SKILL_LIMIT)
 
 
 async def _fetch_skills_only(config: ClientConfig, token_store: TokenStore) -> Any:
@@ -1367,6 +1386,16 @@ def _target_label(
     return target.path.relative_to(plan.home).as_posix()
 
 
+def _written_labels(
+    home: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPlan], written: Sequence[Path]
+) -> tuple[list[str], list[str]]:
+    """What was really written, split into new files and updated ones."""
+    missing = {target.path for plan in plans for target in plan.missing}
+    added = [path.relative_to(home).as_posix() for path in written if path in missing]
+    updated = [path.relative_to(home).as_posix() for path in written if path not in missing]
+    return added, updated
+
+
 def _sync_paths(
     plans: tuple[SkillSyncPlan | DefinitionSyncPlan, ...],
 ) -> dict[Path, bytes | None]:
@@ -1531,17 +1560,6 @@ def apply_skills(
             for r in library_choices
             if r.kind is not SkillLibraryKind.SKILL
         }
-    selected_plan = (
-        plan
-        if selected_keys is None
-        else replace(
-            plan,
-            entries=tuple(
-                entry for entry in plan.entries if entry.projection.stable_key in selected_keys
-            ),
-            retired=(),
-        )
-    )
     overwrite = request.overwrite or selected_keys is not None
     remaining = (
         plan
@@ -1558,15 +1576,6 @@ def apply_skills(
         identity = (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key)
         return identity in selected_definitions
 
-    selected_definition_plan = (
-        None
-        if definitions is None
-        else replace(
-            definitions,
-            entries=tuple(e for e in definitions.entries if is_selected_definition(e)),
-            retired=(),
-        )
-    )
     remaining_definitions = (
         None
         if definitions is None
@@ -1581,28 +1590,8 @@ def apply_skills(
             _target_label(remaining_definitions, target)
             for target in remaining_definitions.locally_modified
         )
-    added: list[str] = []
-    updated: list[str] = []
-
-    for target in selected_plan.missing:
-        added.append(_target_label(plan, target))
-    for target in selected_plan.outdated:
-        updated.append(_target_label(plan, target))
-    if overwrite:
-        updated.extend(_target_label(plan, target) for target in selected_plan.locally_modified)
-        if selected_keys is None:
-            conflict_keys = []
-    if selected_definition_plan is not None:
-        added.extend(
-            _target_label(selected_definition_plan, t) for t in selected_definition_plan.missing
-        )
-        updated.extend(
-            _target_label(selected_definition_plan, t)
-            for t in (
-                *selected_definition_plan.outdated,
-                *selected_definition_plan.locally_modified,
-            )
-        )
+    if overwrite and selected_keys is None:
+        conflict_keys = []
     enabled = auto_sync_enabled(config, data_root)
 
     snapshot = _sync_paths((plan,) if definitions is None else (plan, definitions))
@@ -1620,6 +1609,7 @@ def apply_skills(
                 written=(*result.written, *definition_result.written),
                 backups=(*result.backups, *definition_result.backups),
                 conflicts=(*result.conflicts, *definition_result.conflicts),
+                retry=(*result.retry, *definition_result.retry),
             )
         for extra in result.conflicts:
             label = (extra.relative_to(root) if extra.is_absolute() else extra).as_posix()
@@ -1645,6 +1635,15 @@ def apply_skills(
             retryable=False,
         ) from exc
 
+    except SkillSyncBusyError as exc:
+        _restore_after_failure(snapshot)
+        raise _error(
+            LocalErrorCode.INTERNAL_ERROR,
+            "Another synchronization is running; try again in a moment.",
+            ComponentId.DAEMON,
+            retryable=True,
+        ) from exc
+
     except (SkillSyncError, OSError, ValueError) as exc:
         _restore_after_failure(snapshot)
         raise _error(
@@ -1654,9 +1653,13 @@ def apply_skills(
             retryable=False,
         ) from exc
 
+    plans = (plan,) if definitions is None else (plan, definitions)
+    added, updated = _written_labels(plan.home, plans, result.written)
     state = SkillSyncStatusState.UPDATED if (added or updated) else SkillSyncStatusState.UP_TO_DATE
     if conflict_keys:
         state = SkillSyncStatusState.CONFLICTS
+    elif result.retry:
+        state = SkillSyncStatusState.UPDATE_PENDING
     elif selected_keys is not None and (
         remaining.missing
         or remaining.outdated
@@ -1681,7 +1684,7 @@ def apply_skills(
         added=added,
         updated=updated,
         conflicts=conflict_keys,
-        error_message=None,
+        error_message=_FILES_IN_USE if result.retry else None,
         auto_sync_enabled=enabled,
     )
     if data_root is not None:
@@ -1774,9 +1777,8 @@ def configure_skills(
 
 
 class _AutoSyncRunner:
-    """Runs the automatic skill synchronization in a background thread after
-    the daemon is fully started. Ensures no startup delay and no blocking
-    errors."""
+    """Keeps the home up to date from one background thread while the daemon runs:
+    at startup, when asked by ``start`` and periodically. Never delays the daemon."""
 
     def __init__(
         self,
@@ -1790,169 +1792,173 @@ class _AutoSyncRunner:
         self.home = home
         self.data_root = data_root
         self._thread: threading.Thread | None = None
-        self._started = False
         self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._stopped = False
 
     def start(self) -> None:
+        """Ask for a pass now; the first call also starts the thread."""
         with self._lock:
-            if self._started:
+            if self._stopped:
                 return
             if not auto_sync_enabled(self.config, self.data_root):
-                _save_status(
-                    self.data_root,
-                    SkillsSyncStatus(
-                        state=SkillSyncStatusState.DISABLED,
-                        last_check=datetime.now(UTC),
-                        auto_sync_enabled=False,
-                    ),
-                )
+                self._save_disabled()
                 return
-            self._started = True
-            self._thread = threading.Thread(
-                target=self._run, name="studio-skills-auto-sync", daemon=True
-            )
-            self._thread.start()
+            self._wake.set()
+            if self._thread is None:
+                self._thread = threading.Thread(
+                    target=self._loop, name="studio-skills-auto-sync", daemon=True
+                )
+                self._thread.start()
 
-    def _run(self) -> None:
-        _LOGGER.info("Starting automatic skill synchronization")
+    def stop(self) -> None:
+        """No new pass starts after this; one already writing finishes on its own."""
+        with self._lock:
+            self._stopped = True
+            self._wake.set()
+
+    def _loop(self) -> None:
+        delay: float | None = None
+        while True:
+            asked = self._wake.wait(delay)
+            self._wake.clear()
+            if self._stopped:
+                return
+            delay = _AUTO_SYNC_SECONDS
+            if auto_sync_enabled(self.config, self.data_root):
+                if self._run(announce=asked):
+                    delay = _RETRY_SECONDS
+                if not auto_sync_enabled(self.config, self.data_root):
+                    self._save_disabled()
+
+    def _save_disabled(self) -> None:
         _save_status(
             self.data_root,
             SkillsSyncStatus(
-                state=SkillSyncStatusState.IN_PROGRESS,
+                state=SkillSyncStatusState.DISABLED,
                 last_check=datetime.now(UTC),
-                auto_sync_enabled=True,
+                auto_sync_enabled=False,
             ),
         )
-        try:
-            projections = _fetch_projections(self.config, self.token_store)
-            skill_plan, definition_plan = plan_library_sync(self.home, projections)
-            plans: tuple[SkillSyncPlan | DefinitionSyncPlan, ...] = (
-                skill_plan,
-                definition_plan,
+
+    def _run(self, *, announce: bool = True) -> bool:
+        """One pass. True when it must be tried again soon."""
+        previous = _load_status(self.data_root)
+        last_success = previous.last_successful_sync if previous is not None else None
+
+        def save(state: SkillSyncStatusState, message: str | None = None) -> None:
+            _save_status(
+                self.data_root,
+                SkillsSyncStatus(
+                    state=state,
+                    last_successful_sync=last_success,
+                    last_check=datetime.now(UTC),
+                    error_message=message,
+                    auto_sync_enabled=True,
+                ),
             )
-            conflict_keys = [
-                _target_label(plan, target) for plan in plans for target in plan.locally_modified
-            ]
-            added: list[str] = []
-            updated: list[str] = []
-            retired = False
 
-            for plan in plans:
-                for target in plan.missing:
-                    added.append(_target_label(plan, target))
-                for target in plan.outdated:
-                    updated.append(_target_label(plan, target))
-                retired = retired or bool(plan.retired)
+        if announce:
+            save(SkillSyncStatusState.IN_PROGRESS)
+        try:
+            status = self._synchronize(last_success)
+        except LocalFeatureError as exc:
+            _LOGGER.warning("Auto-sync: %s", exc.error.message)
+            # A periodic pass while offline changes nothing to what is known.
+            if announce or not exc.error.retryable:
+                save(SkillSyncStatusState.NOT_SYNCED, exc.error.message)
+            return exc.error.retryable
+        except (SkillSyncBusyError, SkillSyncConflictError, PermissionError) as exc:
+            # Another writer or a file in use: nothing was overwritten.
+            _LOGGER.warning("Auto-sync postponed (%s)", type(exc).__name__)
+            save(SkillSyncStatusState.UPDATE_PENDING, _FILES_IN_USE)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.exception("Auto-sync failed unexpectedly")
+            save(SkillSyncStatusState.NOT_SYNCED, "Unexpected error during auto-sync")
+            return isinstance(exc, OSError)
+        _save_status(self.data_root, status)
+        return status.error_message == _FILES_IN_USE
 
-            if not added and not updated and not retired:
-                if conflict_keys:
-                    _LOGGER.info(
-                        "Auto-sync found %d locally modified file(s), skipping",
-                        len(conflict_keys),
-                    )
-                    status = SkillsSyncStatus(
-                        state=SkillSyncStatusState.CONFLICTS,
-                        last_check=datetime.now(UTC),
-                        conflicts=conflict_keys,
-                        auto_sync_enabled=True,
-                    )
-                else:
-                    _LOGGER.info("Auto-sync: library already up to date")
-                    status = SkillsSyncStatus(
-                        state=SkillSyncStatusState.UP_TO_DATE,
-                        last_successful_sync=datetime.now(UTC),
-                        last_check=datetime.now(UTC),
-                        auto_sync_enabled=True,
-                    )
-                _save_status(self.data_root, status)
-                return
-
-            backups = 0
+    def _synchronize(self, last_success: datetime | None) -> SkillsSyncStatus:
+        # Always the global answer (no project): a project version of a key never
+        # hides the one that belongs in the home.
+        skill_plan, definition_plan = plan_library_sync(
+            self.home, _fetch_projections(self.config, self.token_store)
+        )
+        plans = (skill_plan, definition_plan)
+        conflicts = [target.path for plan in plans for target in plan.locally_modified]
+        written: list[Path] = []
+        retry: list[Path] = []
+        if any(plan.needs_apply for plan in plans):
             snapshot = _sync_paths(plans)
             journals: list[ProjectionBackup] = []
             try:
-                if skill_plan.missing or skill_plan.outdated or skill_plan.retired:
-                    backups += len(
-                        apply_skill_sync(skill_plan, overwrite=False, journal_sink=journals).backups
-                    )
-                if definition_plan.missing or definition_plan.outdated or definition_plan.retired:
-                    backups += len(
-                        apply_definition_sync(
-                            definition_plan, overwrite=False, journal_sink=journals
-                        ).backups
-                    )
+                results: list[SkillSyncResult] = []
+                if skill_plan.needs_apply:
+                    results.append(apply_skill_sync(skill_plan, journal_sink=journals))
+                if definition_plan.needs_apply:
+                    results.append(apply_definition_sync(definition_plan, journal_sink=journals))
                 for journal in journals:
                     commit_projection_backup(journal)
             except Exception:
-                try:
-                    _restore_paths(snapshot)
-                except Exception:  # noqa: BLE001
-                    _LOGGER.exception("Auto-sync rollback failed")
+                _restore_after_failure(snapshot)
                 raise
-            _LOGGER.info(
-                "Auto-sync completed: added %d, updated %d, backups %d",
-                len(added),
-                len(updated),
-                backups,
+            for result in results:
+                written.extend(result.written)
+                retry.extend(result.retry)
+                conflicts.extend(path for path in result.conflicts if path not in conflicts)
+        hook_retry, message = self._refresh_hooks()
+        retry.extend(hook_retry)
+
+        added, updated = _written_labels(skill_plan.home, plans, written)
+        if retry:
+            message = _FILES_IN_USE
+        if conflicts:
+            state = SkillSyncStatusState.CONFLICTS
+        elif retry:
+            state = SkillSyncStatusState.UPDATE_PENDING
+            added, updated = [], [path.relative_to(skill_plan.home).as_posix() for path in retry]
+        else:
+            state = SkillSyncStatusState.UPDATED if written else SkillSyncStatusState.UP_TO_DATE
+            last_success = datetime.now(UTC)
+        _LOGGER.info(
+            "Auto-sync: %s, %d written, %d conflicts, %d to retry",
+            state.value,
+            len(written),
+            len(conflicts),
+            len(retry),
+        )
+        return SkillsSyncStatus(
+            state=state,
+            last_successful_sync=last_success,
+            last_check=datetime.now(UTC),
+            added=added,
+            updated=updated,
+            conflicts=[path.relative_to(skill_plan.home).as_posix() for path in conflicts],
+            error_message=message,
+            auto_sync_enabled=True,
+        )
+
+    def _refresh_hooks(self) -> tuple[tuple[Path, ...], str | None]:
+        """Hooks approved on this machine only; their conflicts and pending consents are
+        shown by the hooks screen. A failure here never blocks the other kinds."""
+        try:
+            if not manages_hooks(self.home):
+                return (), None
+            result = refresh_approved_hooks(
+                self.home, _run_fetch(self.config, self.token_store, _fetch_hooks)
             )
-            if conflict_keys:
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.CONFLICTS,
-                    last_check=datetime.now(UTC),
-                    added=added,
-                    updated=updated,
-                    conflicts=conflict_keys,
-                    error_message=None,
-                    auto_sync_enabled=True,
-                )
-            else:
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.UPDATED,
-                    last_successful_sync=datetime.now(UTC),
-                    last_check=datetime.now(UTC),
-                    added=added,
-                    updated=updated,
-                    conflicts=[],
-                    error_message=None,
-                    auto_sync_enabled=True,
-                )
-            _save_status(self.data_root, status)
-        except LocalFeatureError as exc:
-            if exc.error.retryable:
-                _LOGGER.warning("Auto-sync: library unreachable, will retry on next start")
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.NOT_SYNCED,
-                    last_check=datetime.now(UTC),
-                    error_message="Library unreachable; will retry on next start",
-                    auto_sync_enabled=True,
-                )
-            else:
-                _LOGGER.warning("Auto-sync: non-retryable error: %s", exc.error.message)
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.NOT_SYNCED,
-                    last_check=datetime.now(UTC),
-                    error_message=exc.error.message,
-                    auto_sync_enabled=True,
-                )
-            _save_status(self.data_root, status)
-        except SkillSyncConflictError as exc:
-            _LOGGER.warning("Auto-sync: conflicts during apply: %s", exc)
-            status = SkillsSyncStatus(
-                state=SkillSyncStatusState.CONFLICTS,
-                last_check=datetime.now(UTC),
-                error_message="Locally modified files prevent auto-sync",
-                auto_sync_enabled=True,
-            )
-            _save_status(self.data_root, status)
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("Auto-sync failed unexpectedly")
-            status = SkillsSyncStatus(
-                state=SkillSyncStatusState.NOT_SYNCED,
-                last_check=datetime.now(UTC),
-                error_message="Unexpected error during auto-sync",
-                auto_sync_enabled=True,
-            )
-            _save_status(self.data_root, status)
+        except (HookSyncConflictError, OSError) as exc:
+            _LOGGER.warning("Auto-sync: hooks postponed (%s)", type(exc).__name__)
+            return (), _FILES_IN_USE
+        except (HookSyncError, LocalFeatureError) as exc:
+            _LOGGER.warning("Auto-sync: hooks left as they are (%s)", type(exc).__name__)
+            return (), "Hooks could not be checked; they were left as they are"
+        return (result.retry if result is not None else ()), None
+
+
+_RUNNERS: dict[tuple[Path, Path], _AutoSyncRunner] = {}
 
 
 def start_auto_sync(
@@ -1961,8 +1967,11 @@ def start_auto_sync(
     home: Path,
     data_root: Path,
 ) -> _AutoSyncRunner:
-    """Start the automatic skill synchronization background task."""
-    runner = _AutoSyncRunner(config, token_store, home, data_root)
+    """Ask for a synchronization now, from the one runner of this home."""
+    runner = _RUNNERS.get((home, data_root))
+    if runner is None or runner._stopped:
+        runner = _AutoSyncRunner(config, token_store, home, data_root)
+        _RUNNERS[(home, data_root)] = runner
     runner.start()
     return runner
 

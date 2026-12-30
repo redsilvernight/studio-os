@@ -735,14 +735,19 @@ def apply_hook_sync(
         return _write_plan(plan, forced)
 
 
+def manages_hooks(home: Path) -> bool:
+    """This machine approved or installed at least one hook in this root."""
+    known = (_CONSENT_RELATIVE, _MANIFEST_RELATIVE)
+    return any(home.joinpath(*parts).is_file() for parts in known)
+
+
 def refresh_approved_hooks(
     home: Path | str, projections: Sequence[HookProjection]
 ) -> HookSyncResult | None:
     """The unattended pass over the home: repairs, updates and retires what this machine
     already approved. It takes no consent, so it can never grant one."""
     root = Path(home).expanduser().resolve()
-    known = (_CONSENT_RELATIVE, _MANIFEST_RELATIVE)
-    if not any(root.joinpath(*parts).is_file() for parts in known):
+    if not manages_hooks(root):
         return None
     plan = plan_hook_sync(root, projections)
     return None if plan.is_current else apply_hook_sync(plan)

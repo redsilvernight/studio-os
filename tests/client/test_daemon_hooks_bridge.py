@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import shutil
 import subprocess
@@ -22,6 +23,7 @@ from studio_client.hook_sync import (
     HookSyncConflictError,
     apply_hook_sync,
     plan_hook_sync,
+    refresh_approved_hooks,
 )
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import HookContent
@@ -373,8 +375,9 @@ def test_bridge_refuses_activation_without_the_negotiated_capability(tmp_path: P
 
 
 def test_no_remote_path_can_reach_hook_consent() -> None:
-    """Consent is reachable from the CLI and the local bridge only: launches,
-    Library events and sync loops never import the hook engine or its bridge."""
+    """Consent is reachable from the CLI and the local bridge only: launches and Library
+    events never import the hook engine or its bridge, and the automatic synchronization
+    only takes the functions that have no consent parameter."""
     root = Path(studio_client.__file__).parent
     sources = {p.relative_to(root).as_posix(): p.read_text("utf-8") for p in root.rglob("*.py")}
 
@@ -384,6 +387,18 @@ def test_no_remote_path_can_reach_hook_consent() -> None:
     assert users("studio_client.hook_sync import", "import hook_sync") == {
         "cli.py",
         "daemon/hooks_bridge.py",
+        "daemon/skills_bridge.py",
     }
+    unattended = sources["daemon/skills_bridge.py"]
+    imported = unattended.split("from studio_client.hook_sync import (", 1)[1].split(")", 1)[0]
+    assert {name.strip() for name in imported.split(",") if name.strip()} == {
+        "HookProjection",
+        "HookSyncConflictError",
+        "HookSyncError",
+        "fetch_hook_projections",
+        "manages_hooks",
+        "refresh_approved_hooks",
+    }
+    assert "consent" not in inspect.signature(refresh_approved_hooks).parameters
     assert users("daemon.hooks_bridge import", "import hooks_bridge") == {"daemon/service.py"}
     assert users("library_hooks.enable(") == {"daemon/service.py"}
