@@ -91,6 +91,22 @@ describe("skills sync indicator", () => {
     expect(skillsIndicatorHtml(status({ state: "update_pending", updated: ["a"] }))).toContain("(1 mise à jour)");
   });
 
+  it("asks for a confirmation only when the automatic sync is off", async () => {
+    let auto = false;
+    mountSkillsSync(platformWith(() => status({ state: "update_pending", updated: ["a"], auto_sync_enabled: auto })));
+    await flush();
+    expect(document.getElementById("skills-sync-alert")?.textContent).toContain("à confirmer");
+    auto = true;
+    resetSkillsSyncForTests();
+    mountSkillsSync(platformWith(() => status({ state: "update_pending", updated: ["a"], auto_sync_enabled: auto })));
+    await flush();
+    expect(document.getElementById("skills-sync-alert")).toBeNull();
+    const detail = skillsDetailHtml(status({ state: "update_pending", error_message: "raw" }), false);
+    expect(detail).toContain("Elle se terminera toute seule");
+    expect(detail).not.toContain("confirmation");
+    expect(detail).not.toContain("raw");
+  });
+
   it("exposes the full pill label in the tooltip (no truncated « Skil… »)", () => {
     for (const html of [
       skillsIndicatorHtml(status({ state: "up_to_date" })),

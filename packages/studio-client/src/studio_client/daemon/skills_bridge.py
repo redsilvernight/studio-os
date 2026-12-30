@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import threading
+import time
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -254,15 +255,13 @@ def _load_status(data_root: Path) -> SkillsSyncStatus | None:
 
 
 def _save_status(data_root: Path, status: SkillsSyncStatus) -> None:
-    path = _status_path(data_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(status.model_dump_json(indent=2), encoding="utf-8")
-    try:
-        temporary.chmod(0o600)
-    except OSError:
-        pass
-    temporary.replace(path)
+    content = status.model_dump_json(indent=2)
+    for _ in range(20):
+        try:
+            return atomic_write(_status_path(data_root), content)
+        except PermissionError:  # Windows: the screen is reading it right now.
+            time.sleep(0.02)
+    atomic_write(_status_path(data_root), content)
 
 
 def _manifest_kind(library_kind: str) -> str:
@@ -1825,11 +1824,15 @@ class _AutoSyncRunner:
             if self._stopped:
                 return
             delay = _AUTO_SYNC_SECONDS
-            if auto_sync_enabled(self.config, self.data_root):
-                if self._run(announce=asked):
-                    delay = _RETRY_SECONDS
-                if not auto_sync_enabled(self.config, self.data_root):
-                    self._save_disabled()
+            try:
+                if auto_sync_enabled(self.config, self.data_root):
+                    if self._run(announce=asked):
+                        delay = _RETRY_SECONDS
+                    if not auto_sync_enabled(self.config, self.data_root):
+                        self._save_disabled()
+            except OSError:  # The status could not be saved: the thread must survive it.
+                _LOGGER.exception("Auto-sync status not saved")
+                delay = _RETRY_SECONDS
 
     def _save_disabled(self) -> None:
         _save_status(

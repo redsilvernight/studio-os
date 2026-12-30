@@ -1617,6 +1617,7 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                 "backups": [str(path) for path in result.backups],
                 "removed": [str(path) for path in result.removed],
                 "conflicts": [str(path) for path in result.conflicts],
+                "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
             }
             if args.json:
@@ -1627,7 +1628,8 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                     f"wrote {len(result.written)} files; "
                     f"created {len(result.backups)} backups; "
                     f"removed {len(result.removed)} deprecated copies; "
-                    f"skipped {len(result.conflicts)} conflicting files"
+                    f"skipped {len(result.conflicts)} conflicting files; "
+                    f"{len(result.retry)} files in use, to retry"
                 )
                 print(f"manifest: {result.manifest_path}")
             return
@@ -1729,6 +1731,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                 "deleted": [str(path) for path in result.deleted],
                 "backups": [str(path) for path in result.backups],
                 "conflicts": [str(path) for path in result.conflicts],
+                "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
                 "pending_consent": len(plan.needs_consent),
             }
@@ -1743,6 +1746,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                     f"wrote {len(result.written)} files; deleted {len(result.deleted)}; "
                     f"created {len(result.backups)} backups; "
                     f"skipped {len(result.conflicts)} conflicting files; "
+                    f"{len(result.retry)} files in use, to retry; "
                     f"{len(plan.needs_consent)} pending consent"
                 )
             return

@@ -17,6 +17,7 @@ import {
 } from "./projectProjections";
 import {
   applySkills,
+  awaitsFiles,
   configureSkillsSync,
   getSkillsSyncStatus,
   previewSkills,
@@ -25,6 +26,7 @@ import {
   SYNC_STATE_LABELS,
   SYNC_STATE_LEVELS,
   SYNC_STATE_MESSAGES,
+  syncStateMessage,
   type SkillsSyncStatus,
   type SkillsPreviewResult,
   type SkillResolution,
@@ -210,7 +212,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
   const replaced = pending.filter((skill) => choices.get(entryId(skill)) === "library");
   const published = pending.filter((skill) => choices.get(entryId(skill)) === "publish");
   const compatible = pending.every((skill) => Boolean(skill.preview_hash));
-  const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : SYNC_STATE_MESSAGES[status.state];
+  const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : syncStateMessage(status);
   const unreadable = !confirming && pending.some((skill) => unreadablePaths(skill).length > 0);
   const recheck = `<button class="ds-btn${unreadable ? "" : " ds-btn--ghost"}" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Vérifier de nouveau</button>`;
   const subtitle = pending.length ? `${pending.length} élément${sfx(pending.length)} à vérifier avant la mise à jour` : message;
@@ -269,14 +271,14 @@ const ALERTS: Partial<Record<SkillsSyncStatus["state"], { tone: "info" | "warnin
  * l'état change (choix appliqués, synchro réussie), jamais un toast éphémère.
  */
 function syncAlert(platform: Platform, status: SkillsSyncStatus): void {
-  const alert = ALERTS[status.state];
+  const alert = awaitsFiles(status) ? undefined : ALERTS[status.state];
   const existing = document.getElementById(ALERT_ID);
   if (alert === undefined) { existing?.parentElement?.remove(); return; }
   const key = notificationKey(status);
   if (existing?.dataset["key"] === key) return;
   existing?.parentElement?.remove();
   const region = document.createElement("div");
-  region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, SYNC_STATE_MESSAGES[status.state]);
+  region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, syncStateMessage(status));
   const banner = region.firstElementChild as HTMLElement;
   banner.dataset["key"] = key;
   const open = document.createElement("button");

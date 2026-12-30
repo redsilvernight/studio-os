@@ -58,9 +58,6 @@ _.minimum_supported  # studio_client/errors.py
 # remaining_bytes — PC0 à vérifier : tests seulement
 _.remaining_bytes  # studio_client/errors.py
 
-# is_current — PC0 à vérifier : tests seulement
-_.is_current  # studio_client/hook_sync.py
-
 # AGENT_STORE_REL — PC0 à vérifier : tests seulement (tests/client/test_setup_hooks.py)
 _.AGENT_STORE_REL  # studio_client/hooks.py
 

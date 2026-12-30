@@ -125,6 +125,17 @@ export const SYNC_STATE_MESSAGES: Record<SkillSyncStatusState, string> = {
   conflicts:
     "Vous avez modifié certaines compétences, règles ou profils d'agent : rien n'a été écrasé. Choisissez la version à garder pour chacun.",
   not_synced:
-    "La synchronisation n'a pas abouti (hors ligne, non connecté ou erreur). Elle sera retentée au prochain démarrage.",
+    "La synchronisation n'a pas abouti (hors ligne, non connecté ou erreur). Elle sera retentée tant que l'application est ouverte.",
   disabled: "La synchronisation automatique est désactivée sur cet appareil.",
 };
+
+/** Synchro automatique active : rien à confirmer, la mise à jour attend seulement des fichiers occupés. */
+export function awaitsFiles(status: SkillsSyncStatus): boolean {
+  return status.state === "update_pending" && status.auto_sync_enabled;
+}
+
+export function syncStateMessage(status: SkillsSyncStatus): string {
+  return awaitsFiles(status)
+    ? "Une mise à jour du savoir-faire attend que des fichiers utilisés par un autre programme se libèrent. Elle se terminera toute seule."
+    : SYNC_STATE_MESSAGES[status.state];
+}
