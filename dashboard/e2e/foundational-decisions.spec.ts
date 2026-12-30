@@ -15,6 +15,7 @@ const reviewItem = (kind: "ai_work_review" | "roadmap_proposal", id: string) => 
 
 type Row = Record<string, unknown> & { id: string; status: string; foundational_status?: string };
 type Reply = { status: number; detail: unknown };
+type State = { refuse: Reply | null; reloadFails: boolean; foundational: "ok" | "ignored" | "fails"; ordinary: (row: Row) => boolean; hold: Promise<void> | null; review: { id: string }[] };
 
 function rows(): Row[] {
   const base = { task_id: null, proposed_by_type: "user", proposed_by_id: "user", created_at: "2026-10-20T09:00:00Z", status: "accepted" };
@@ -28,10 +29,11 @@ function rows(): Row[] {
   ];
 }
 
-async function open(page: Page, hash: string, role: "owner" | "member" = "owner", review: { id: string }[] = []) {
+async function open(page: Page, hash: string, role: "owner" | "member" = "owner", review: { id: string }[] = [], setup: (server: { decisions: Row[]; state: State }) => void = () => {}) {
   const decisions = rows();
   const writes: { path: string; body: unknown }[] = [];
-  const state: { refuse: Reply | null; reloadFails: boolean; hold: Promise<void> | null; review: { id: string }[] } = { refuse: null, reloadFails: false, hold: null, review };
+  const state: State = { refuse: null, reloadFails: false, foundational: "ok", ordinary: () => true, hold: null, review };
+  setup({ decisions, state });
   await page.route("**/healthz", (route) => route.fulfill({ contentType: "application/json", body: '{"status":"ok"}' }));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -57,7 +59,14 @@ async function open(page: Page, hash: string, role: "owner" | "member" = "owner"
     }
     if (path.endsWith("/roadmaps")) return json([roadmap]);
     if (path.endsWith(`/roadmaps/${R1}`)) return json(roadmap);
-    if (path.endsWith("/decisions")) return state.reloadFails ? json({ detail: "indisponible" }, 503) : json(decisions);
+    if (path.endsWith("/decisions")) {
+      const query = new URL(request.url()).searchParams;
+      const filtered = query.get("foundational") === "true";
+      if (state.reloadFails || (filtered && state.foundational === "fails")) return json({ detail: "indisponible" }, 503);
+      const scoped = query.get("project_id");
+      if (!filtered || state.foundational === "ignored") return json(decisions.filter((row) => state.ordinary(row) && (scoped === null || row["project_id"] === scoped)));
+      return json(decisions.filter((row) => row.foundational_status && (scoped === null || row["project_id"] === scoped || row["project_id"] === null)));
+    }
     if (/\/decisions\/[^/]+\/(accept|refuse|supersede)$/.test(path)) {
       writes.push({ path, body: null });
       if (state.hold !== null) await state.hold;
@@ -91,7 +100,7 @@ async function open(page: Page, hash: string, role: "owner" | "member" = "owner"
   await page.locator("#login-password").fill("e2e-secret");
   await page.locator("#login-form button[type=submit]").click();
   await expect(page.locator(".app-sidebar")).toBeVisible();
-  return { writes, state };
+  return { writes, state, decisions };
 }
 
 const scope = (page: Page, name: string) => page.locator(`.foundational-scope[aria-label="${name}"]`);
@@ -131,6 +140,63 @@ test("voir, valider avec le résumé proposé, retirer : compteur et focus suive
   expect(writes.at(-1)).toEqual({ path: "/api/v1/decisions/d-studio/foundational/withdraw", body: null });
   await expect(foundationalTab(page)).toBeFocused();
 });
+
+for (const [name, hash, projectScope] of [["projet", `#/projets/${P1}/decisions`, "Ce projet"], ["studio", "#/a-valider", "Projet Atelier"]] as const) {
+  test(`${name} : fondatrices absentes de l'historique affichées, compteurs justes, rien de tronqué`, async ({ page }) => {
+    await open(page, hash, "owner", [], ({ decisions, state }) => {
+      // 9 validées de plus dans le studio (10 en tout), 8 dans le projet (9), et 30 propositions.
+      const add = (id: string, from: number, over: Record<string, unknown>) =>
+        decisions.push({ ...decisions[from]!, id, readable_id: id.toUpperCase(), title: `Titre ${id}`, created_at: "2020-01-01T09:00:00Z", ...over });
+      for (let i = 0; i < 9; i += 1) add(`old-studio-${i}`, 0, {});
+      for (let i = 0; i < 8; i += 1) add(`old-project-${i}`, 1, {});
+      for (let i = 0; i < 30; i += 1) add(`old-pending-${i}`, 2, {});
+      state.ordinary = (row) => !row.id.startsWith("old-") && row.id !== "d-studio";
+    });
+    await foundationalTab(page).click();
+    await expect(scope(page, "Tout le studio")).toContainText("10 sur 10");
+    await expect(scope(page, "Tout le studio")).toContainText("La limite est atteinte");
+    await expect(scope(page, "Tout le studio").locator("li.foundational-item")).toHaveCount(10);
+    await expect(scope(page, projectScope)).toContainText("9 sur 10");
+    // 9 validées, d-pending, d-open et les 30 propositions anciennes.
+    await expect(scope(page, projectScope).locator("li.foundational-item")).toHaveCount(41);
+    await expect(page.locator("#foundational-panel")).not.toContainText("Décision ordinaire");
+    await expect(page.locator('#decisions-panel [data-id^="old-"], #decisions-panel [data-id="d-studio"]')).toHaveCount(0);
+    // Une fondatrice absente de l'historique reste actionnable.
+    await page.locator('#foundational-panel [data-foundational="withdraw"][data-foundational-id="old-studio-3"]').click();
+    await page.locator("#foundational-modal").getByRole("button", { name: "Confirmer le retrait" }).click();
+    await expect(scope(page, "Tout le studio")).toContainText("9 sur 10");
+  });
+}
+
+for (const [name, mode, message] of [
+  ["serveur qui ignore le filtre", "ignored", "Ce serveur ne sait pas encore lister les décisions fondatrices."],
+  ["lecture des fondatrices en échec", "fails", "HTTP 503"],
+] as const) {
+  test(`${name} : erreur dans l'onglet seul, aucune décision ordinaire présentée`, async ({ page }) => {
+    const { state } = await open(page, `#/projets/${P1}/decisions`, "owner", [reviewItem("ai_work_review", "w1")], (server) => { server.state.foundational = mode; });
+    const panel = page.locator("#foundational-panel");
+    await expect(page.locator("#review-panel [data-review-approve]")).toBeVisible();
+    await foundationalTab(page).click();
+    await expect(panel).toContainText("Décisions fondatrices indisponibles");
+    await expect(panel).toContainText(message);
+    await expect(panel.locator("li, .ds-progress")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Historique des décisions" }).click();
+    await expect(page.locator('#decisions-panel [data-id="d-plain"]')).toBeVisible();
+
+    // Une action depuis l'historique réussit et recharge le reste, puis l'onglet revient avec le serveur.
+    const withdraw = async (id: string): Promise<void> => {
+      await page.locator(`#decisions-panel [data-foundational="withdraw"][data-foundational-id="${id}"]`).click();
+      await page.locator("#foundational-modal").getByRole("button", { name: "Confirmer le retrait" }).click();
+      await expect(page.locator(`#decisions-panel [data-foundational="withdraw"][data-foundational-id="${id}"]`)).toHaveCount(0);
+    };
+    await withdraw("d-pending");
+    await expect(panel).toContainText(message);
+    state.foundational = "ok";
+    await withdraw("d-project");
+    await expect(scope(page, "Tout le studio")).toContainText("1 sur 10");
+    await expect(scope(page, "Ce projet")).toContainText("0 sur 10");
+  });
+}
 
 test("membre : proposer depuis l'historique, sans valider ni retirer", async ({ page }) => {
   const { writes } = await open(page, `#/projets/${P1}/decisions`, "member");

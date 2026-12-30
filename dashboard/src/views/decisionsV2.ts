@@ -70,6 +70,7 @@ import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SO
 import type { components } from "../openapi-schema";
 import {
   changeFoundational,
+  fetchFoundational,
   foundationalActionsHtml,
   foundationalBadgeHtml,
   foundationalDialog,
@@ -542,6 +543,20 @@ async function fetchDecisions(client: StudioClient): Promise<Decision[]> {
   const result = await client.GET("/api/v1/decisions");
   if (result.response.ok && result.data !== undefined) return result.data;
   throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
+/** Fondatrices lues à part : leur échec ne touche que leur onglet. */
+interface FoundationalList {
+  decisions: Decision[];
+  error?: string;
+}
+
+async function loadFoundational(ctx: DecisionsContext): Promise<FoundationalList> {
+  try {
+    return { decisions: await fetchFoundational(ctx.client, ctx.projectId) };
+  } catch (error) {
+    return { decisions: [], error: describeError(error) };
+  }
 }
 
 /** Crée une décision avec Idempotency-Key. */
@@ -1026,7 +1041,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   const projectId = ctx.projectId;
   root.innerHTML = decisionsPageHeader(projectId) + dsSkeleton(4);
 
-  const [reviewResult, decisionsResult, formLists] = await Promise.all([
+  const [reviewResult, decisionsResult, foundational, formLists] = await Promise.all([
     fetchReviewQueue(ctx.client, projectId).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
@@ -1035,6 +1050,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
+    loadFoundational(ctx),
     fetchDecisionFormLists(ctx.client),
   ]);
 
@@ -1069,7 +1085,7 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
 
   // Rendu Decisions
   if (decisionsPanel !== null) {
-    paintAllDecisions(root, ctx, decisions, isAdmin, decisionsError);
+    paintAllDecisions(root, ctx, decisions, foundational, isAdmin, decisionsError);
   }
 
   mountDecisionForm(root, ctx, formLists, isAdmin);
@@ -1426,10 +1442,12 @@ async function refreshDecisionsAndReview(
 ): Promise<void> {
   let reviewQueue: ReviewQueue;
   let decisions: Decision[];
+  let foundational: FoundationalList;
   try {
-    [reviewQueue, decisions] = await Promise.all([
+    [reviewQueue, decisions, foundational] = await Promise.all([
       fetchReviewQueue(ctx.client, ctx.projectId),
       fetchDecisions(ctx.client),
+      loadFoundational(ctx),
     ]);
   } catch {
     dsNotify("Action enregistrée, liste non actualisée : rechargez la page.", "warning", 12000);
@@ -1443,7 +1461,7 @@ async function refreshDecisionsAndReview(
   // Le sous-titre suit la file ; l'en-tête reste en place (son bouton est déjà branché).
   const subtitle = root.querySelector<HTMLElement>(".ds-page-header p");
   if (subtitle !== null && ctx.projectId === undefined) subtitle.textContent = pendingDescription(buildReviewCards(reviewQueue).length);
-  paintAllDecisions(root, ctx, decisions, isAdmin);
+  paintAllDecisions(root, ctx, decisions, foundational, isAdmin);
   restoreFocus(root, focus);
 }
 
@@ -1456,7 +1474,7 @@ function restoreFocus(root: HTMLElement, preferred?: string): void {
 }
 
 /** Peint l'historique (limité au projet ouvert) et l'onglet des fondatrices, qui montre aussi le studio. */
-function paintAllDecisions(root: HTMLElement, ctx: DecisionsContext, decisions: Decision[], isAdmin: boolean, error?: string): void {
+function paintAllDecisions(root: HTMLElement, ctx: DecisionsContext, decisions: Decision[], foundational: FoundationalList, isAdmin: boolean, error?: string): void {
   const history = root.querySelector<HTMLElement>("#decisions-panel");
   if (history !== null) {
     const scoped = ctx.projectId === undefined ? decisions : decisions.filter((decision) => decision.project_id === ctx.projectId);
@@ -1464,8 +1482,8 @@ function paintAllDecisions(root: HTMLElement, ctx: DecisionsContext, decisions: 
   }
   const panel = root.querySelector<HTMLElement>("#foundational-panel");
   if (panel === null) return;
-  panel.innerHTML = foundationalPanelHtml(decisions, ctx.foundational ?? NO_FOUNDATIONAL_RIGHTS, ctx.projectId, error);
-  bindFoundationalButtons(root, panel, ctx, isAdmin, decisions);
+  panel.innerHTML = foundationalPanelHtml(foundational.decisions, ctx.foundational ?? NO_FOUNDATIONAL_RIGHTS, ctx.projectId, foundational.error);
+  bindFoundationalButtons(root, panel, ctx, isAdmin, foundational.decisions);
   panel.querySelector("[data-foundational-pick]")?.addEventListener("click", () => {
     const tab = root.querySelector<HTMLElement>("#decisions-main-tab-decisions");
     tab?.click();

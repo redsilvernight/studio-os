@@ -9,7 +9,7 @@
  */
 import { ApiError, parseErrorBody, type StudioClient } from "../api";
 import { projectLabel } from "../actorNames";
-import { dsBadge, dsEmptyState, dsProgress, dsSectionHeader, dsTechDetails } from "../ds/ds";
+import { dsBadge, dsErrorState, dsProgress, dsSectionHeader, dsTechDetails } from "../ds/ds";
 import type { components } from "../openapi-schema";
 import { esc, fmtTimeShort } from "../ui";
 
@@ -29,6 +29,23 @@ export interface FoundationalRights {
 }
 
 export type FoundationalAction = "propose" | "validate" | "withdraw";
+
+/**
+ * Fondatrices proposées et validées : celles du projet et du studio, ou toutes
+ * celles que la session peut lire hors d'un projet. Un serveur qui ignore le
+ * filtre renvoie aussi des décisions ordinaires : mieux vaut une erreur qu'une
+ * liste et un compteur faux.
+ */
+export async function fetchFoundational(client: StudioClient, projectId?: string): Promise<Decision[]> {
+  const result = await client.GET("/api/v1/decisions", {
+    params: { query: { foundational: true, ...(projectId === undefined ? {} : { project_id: projectId }) } },
+  });
+  if (!result.response.ok || result.data === undefined) throw new ApiError(parseErrorBody(result.response.status, result.error));
+  if (result.data.some((decision) => !decision.foundational_status)) {
+    throw new Error("Ce serveur ne sait pas encore lister les décisions fondatrices. Il doit être mis à jour.");
+  }
+  return result.data;
+}
 
 export async function changeFoundational(
   client: StudioClient,
@@ -161,7 +178,7 @@ function foundationalCardHtml(decision: Decision, rights: FoundationalRights): s
 }
 
 function foundationalScopeHtml(scope: string | null, decisions: readonly Decision[], rights: FoundationalRights, projectId: string | undefined): string {
-  const items = decisions.filter((decision) => (decision.project_id ?? null) === scope && decision.foundational_status);
+  const items = decisions.filter((decision) => (decision.project_id ?? null) === scope);
   const validated = items.filter((decision) => decision.foundational_status === "validated");
   const pending = items.filter((decision) => decision.foundational_status !== "validated");
   const title = scope === null ? "Tout le studio" : projectId === undefined ? projectLabel(scope) : "Ce projet";
@@ -181,16 +198,17 @@ function foundationalScopeHtml(scope: string | null, decisions: readonly Decisio
 
 /**
  * Onglet « Fondatrices ». Le studio d'abord, puis le projet ouvert ; hors
- * d'un projet, seulement les projets qui en ont.
+ * d'un projet, seulement les projets qui en ont. `decisions` : le résultat de
+ * `fetchFoundational`, sans décision ordinaire.
  */
 export function foundationalPanelHtml(decisions: readonly Decision[], rights: FoundationalRights, projectId?: string, error?: string): string {
   const open = `<section class="decisions-section foundational" aria-label="Décisions fondatrices">`;
   if (error !== undefined) {
-    return `${open}${dsEmptyState("Décisions fondatrices indisponibles", error)}</section>`;
+    return `${open}${dsErrorState("Décisions fondatrices indisponibles", error)}</section>`;
   }
   const projects = projectId !== undefined
     ? [projectId]
-    : [...new Set(decisions.flatMap((decision) => (decision.project_id && decision.foundational_status ? [decision.project_id] : [])))]
+    : [...new Set(decisions.flatMap((decision) => (decision.project_id ? [decision.project_id] : [])))]
         .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b), "fr"));
   return open +
     `<div class="foundational-intro"><p>Une décision fondatrice est rappelée à chaque agent au début de chaque tâche.</p>` +

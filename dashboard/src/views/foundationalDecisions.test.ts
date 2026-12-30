@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, parseErrorBody } from "../api";
+import { ApiError, parseErrorBody, type StudioClient } from "../api";
 import { describeError } from "../ui";
 import { decisionHtml, type Decision } from "./decisionsV2";
-import { foundationalActionsHtml, foundationalDialog, foundationalLossNotice, foundationalPanelHtml } from "./foundationalDecisions";
+import { fetchFoundational, foundationalActionsHtml, foundationalDialog, foundationalLossNotice, foundationalPanelHtml } from "./foundationalDecisions";
 
 const P1 = "11111111-2222-4333-8444-555555555555";
 const P2 = "22222222-2222-4333-8444-555555555555";
@@ -50,13 +50,37 @@ describe("actions sur une décision fondatrice", () => {
   });
 });
 
+describe("lecture des fondatrices", () => {
+  const client = (status: number, data: unknown, calls: unknown[] = []): StudioClient => ({
+    GET: async (path: string, options: unknown) => {
+      calls.push([path, options]);
+      return status === 200 ? { response: { ok: true, status }, data } : { response: { ok: false, status }, error: data };
+    },
+  }) as unknown as StudioClient;
+
+  it("demande le filtre au serveur, avec le projet ouvert s'il y en a un", async () => {
+    const calls: unknown[] = [];
+    const list = [validated(), proposed({ id: "d2", project_id: null })];
+    expect(await fetchFoundational(client(200, list, calls), P1)).toEqual(list);
+    await fetchFoundational(client(200, [], calls));
+    expect(calls).toEqual([
+      ["/api/v1/decisions", { params: { query: { foundational: true, project_id: P1 } } }],
+      ["/api/v1/decisions", { params: { query: { foundational: true } } }],
+    ]);
+  });
+
+  it("filtre ignoré par le serveur, ou lecture refusée : une erreur, jamais une liste", async () => {
+    await expect(fetchFoundational(client(200, [validated(), decision({ id: "d2" })]))).rejects.toThrow("doit être mis à jour");
+    await expect(fetchFoundational(client(503, { detail: "indisponible" }))).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
 describe("onglet Fondatrices", () => {
   it("compte les seules validées, par portée, le studio d'abord", () => {
-    const html = foundationalPanelHtml([validated(), validated({ id: "d2" }), proposed({ id: "d3" }), validated({ id: "d4", project_id: null }), decision({ id: "d5", project_id: P2 })], ADMIN);
+    const html = foundationalPanelHtml([validated(), validated({ id: "d2" }), proposed({ id: "d3" }), validated({ id: "d4", project_id: null })], ADMIN);
     expect([...html.matchAll(/class="ds-progress-label">([^<]+)</g)].map((match) => match[1])).toEqual(["1 sur 10 décisions validées", "2 sur 10 décisions validées"]);
     expect(html).toContain('aria-label="Décisions fondatrices : Tout le studio"');
     expect(html.indexOf("Tout le studio")).toBeLessThan(html.indexOf("2 sur 10"));
-    expect(html).not.toContain('data-id="d5"');
     expect(html).toContain("rappelée à chaque agent au début de chaque tâche");
   });
 
