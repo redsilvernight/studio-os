@@ -52,6 +52,7 @@ let operationNote = "";
 let operationIssue = "";
 let confirming = false;
 let previewGeneration = 0;
+let contentRequest = 0;
 const choices = new Map<string, "local" | "library" | "publish">();
 
 type PreviewEntry = NonNullable<SkillsPreviewResult["skills"]>[number];
@@ -163,7 +164,7 @@ function nameList(items: readonly string[] | undefined, seen: Set<string>): stri
     rows.push(match?.key
       ? `<li>${KIND_LABELS[match.kind]} <strong>${esc(match.key)}</strong> ` +
         `<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-skills-view="${match.kind}" data-skills-key="${esc(match.key)}" ` +
-        `aria-label="Voir le contenu de ${esc(match.key)}">Voir le contenu</button></li>`
+        `aria-label="Voir le contenu : ${KIND_LABELS[match.kind]} ${esc(match.key)}"${busy ? " disabled" : ""}>Voir le contenu</button></li>`
       : `<li>${esc(path)}</li>`);
   }
   return rows.length === 0 ? "" : `<ul>${rows.join("")}</ul>`;
@@ -306,6 +307,7 @@ function notifyIfChanged(status: SkillsSyncStatus): void {
 function openDetail(platform: Platform, trigger: HTMLElement | null): void {
   if (busy) return;
   document.querySelectorAll("[data-skills-notice]").forEach((notice) => notice.remove());
+  contentRequest += 1;
   choices.clear();
   preview = null;
   confirming = false;
@@ -468,12 +470,20 @@ function bindActions(platform: Platform): void {
   root.querySelectorAll<HTMLButtonElement>("[data-skills-view]").forEach((button) => button.addEventListener("click", () => {
     const kind = button.dataset["skillsView"] as EntryKind;
     const key = button.dataset["skillsKey"] ?? "";
-    button.disabled = true;
-    void resolveContentHref(kind, key).catch(() => null).then((href) => {
-      button.disabled = false;
-      if (href === null) {
-        dsNotify(`Impossible d'ouvrir ${key} dans la bibliothèque.`, "warning");
-        button.focus();
+    if (button.ariaDisabled === "true") return;
+    const request = ++contentRequest;
+    const label = button.ariaLabel;
+    // `aria-disabled` et non `disabled` : le bouton garde le focus, donc Échap ferme toujours la fenêtre.
+    button.ariaDisabled = "true";
+    button.ariaLabel = `Ouverture de ${key}…`;
+    button.textContent = "Ouverture…";
+    void withDeadline(resolveContentHref(kind, key)).catch(() => null).then((href) => {
+      button.ariaDisabled = null;
+      button.ariaLabel = label;
+      button.textContent = "Voir le contenu";
+      if (request !== contentRequest || document.getElementById(DIALOG_ID)?.hidden) return;
+      if (href === null || href === TIMEOUT) {
+        dsNotify(`Impossible d'ouvrir ${key} dans la bibliothèque. Vérifiez votre connexion, puis réessayez.`, "warning");
         return;
       }
       closeDsDialog(document, DIALOG_ID);

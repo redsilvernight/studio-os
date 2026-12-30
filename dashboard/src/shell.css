@@ -796,6 +796,7 @@ a.app-connection:hover .app-connection-label {
   color: var(--ds-danger);
 }
 .skills-sync-technical {
+  overflow-wrap: anywhere;
   margin: var(--ds-space-4) 0;
   border-top: 1px solid var(--ds-border);
   padding-top: var(--ds-space-3);

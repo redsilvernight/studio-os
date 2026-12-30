@@ -139,6 +139,49 @@ describe("skills sync indicator", () => {
     expect(document.getElementById("skills-sync-dialog")?.hasAttribute("hidden")).toBe(true);
   });
 
+  it("ignores a late answer once the dialog was closed, even if reopened", async () => {
+    let settle: (href: string) => void = () => undefined;
+    const resolve = vi.fn(() => new Promise<string>((done) => { settle = done; }));
+    location.hash = "#/reglages";
+    mountSkillsSync(platformWith(() => status({ state: "updated", added: [".agents/skills/itch/SKILL.md"] })), () => true, resolve);
+    await flush();
+    const open = async (): Promise<void> => { document.getElementById("skills-sync")?.click(); await flush(); };
+    const view = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>("[data-skills-view]")!;
+    await open();
+    view().focus();
+    view().click();
+    view().click();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(view().textContent).toBe("Ouverture…");
+    expect(document.activeElement).toBe(view());
+    document.querySelector<HTMLElement>("#skills-sync-dialog [data-ds-close]")?.click();
+    settle("#/ailleurs");
+    await flush();
+    expect(location.hash).toBe("#/reglages");
+    await open();
+    view().click();
+    document.querySelector<HTMLElement>("#skills-sync-dialog [data-ds-close]")?.click();
+    await open();
+    settle("#/ailleurs");
+    await flush();
+    expect(location.hash).toBe("#/reglages");
+    expect(document.getElementById("skills-sync-dialog")?.hidden).toBe(false);
+  });
+
+  it("explains a failed opening and restores the button", async () => {
+    mountSkillsSync(platformWith(() => status({ state: "updated", added: [".claude/agents/worker.md"] })), () => true, async () => null);
+    await flush();
+    document.getElementById("skills-sync")?.click();
+    await flush();
+    const button = document.querySelector<HTMLButtonElement>("[data-skills-view]")!;
+    expect(button.dataset["skillsView"]).toBe("agent");
+    button.click();
+    await flush();
+    expect(document.getElementById("ds-toast-region")?.textContent).toContain("puis réessayez");
+    expect(button.textContent).toBe("Voir le contenu");
+    expect(button.getAttribute("aria-disabled")).toBeNull();
+  });
+
   it("shows the state, notifies once for an update and opens the detail", async () => {
     const platform = platformWith(() => status({ state: "updated", added: ["x"], updated: ["y"] }));
     mountSkillsSync(platform);
