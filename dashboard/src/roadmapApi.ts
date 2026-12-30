@@ -13,6 +13,7 @@ import { newIdempotencyKey } from "./claimsApi";
 import type { components } from "./openapi-schema";
 import { validateRoadmapDocument } from "./roadmapFormat";
 import { resolveActiveStudioId } from "./studioContext";
+import { filledBrief } from "./taskBrief";
 import type {
   Roadmap,
   RoadmapDataSource,
@@ -67,6 +68,7 @@ export function toViewStep(step: ApiStep): RoadmapStep {
       hydration_key: task.hydration_key,
       title: task.title,
       description: task.description ?? null,
+      ...filledBrief(task),
     })),
     criteria_checked: [...(step.criteria_checked ?? [])],
     linked_tasks: (step.linked_tasks ?? []).map((link) => ({
@@ -212,6 +214,7 @@ export function toApiDocument(document: RoadmapDocument): ApiDocument {
           hydration_key: task.hydration_key,
           title: task.title,
           description: task.description,
+          ...filledBrief(task),
         })),
       })),
     })),

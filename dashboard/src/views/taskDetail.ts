@@ -8,7 +8,7 @@
  * - Tête sans défilement : carte héros (ds-hero) à UNE action primaire,
  *   point de statut DS, responsable, Objectif et Prochaine action dérivée de
  *   l'état réel — aucune checklist inventée (Task n'a ni priorité, ni
- *   échéance, ni critères d'acceptation).
+ *   échéance). Le cadre rempli de la tâche suit le héros.
  * - Juste après, dans cet ordre : Blocages, Validation puis Coordination
  *   (signaux `coordination.*` écrits par d'autres sessions, DEC-0157),
  *   toujours ouverts. Ensuite seulement la mécanique : Modifier la tâche,
@@ -73,6 +73,7 @@ import { resolveReview } from "../reviewApi";
 import { listLibraryResources } from "../libraryApi";
 import { postResolution } from "../resolutionApi";
 import { fetchUsageSummary, type UsageSummary } from "../usageApi";
+import { BRIEF_FIELDS, filledBrief, readTaskBrief, taskBriefError, taskBriefFieldsHtml, taskBriefHtml } from "../taskBrief";
 import { taskUsageSectionHtml } from "./usage";
 import { mountTaskLinks } from "./taskLinks";
 // Styles colocalisés : même fichier que la page Travail (P04-work),
@@ -311,7 +312,7 @@ export function taskDetailStatusState(status: string): DsStatusState {
 /**
  * Prochaine action dérivée de l'état réel uniquement (statut, prise,
  * relecture en attente) — aucune checklist inventée : le modèle ne porte ni
- * priorité, ni échéance, ni critères d'acceptation. Le blocage passe avant
+ * priorité, ni échéance. Le blocage passe avant
  * la relecture : une tâche bloquée ne peut pas progresser.
  */
 export function nextActionText(task: Task, pendingReview: number): string {
@@ -643,6 +644,7 @@ export function taskEditFormHtml(task: Task, authed: boolean): string {
       UI_LABEL.descriptionOptional,
       `<textarea class="ds-textarea" id="FIELD" name="description" rows="4"${authed ? "" : " disabled"}>${esc(task.description ?? "")}</textarea>`,
     ) +
+    taskBriefFieldsHtml("task-edit", task, !authed) +
     dsField("task-edit-status", UI_LABEL.status, `<select class="ds-select" id="FIELD" name="status"${authed ? "" : " disabled"}>${statusOptions}</select>`) +
     `<p class="ds-list-sub">Modification protégée par la version ${task.version} : si la tâche change ailleurs, vos changements ne sont pas écrasés — rechargez puis réappliquez.</p>` +
     `<div class="ds-field-error" id="task-edit-error" role="alert" hidden></div>` +
@@ -686,6 +688,7 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
       ? `<button class="ds-btn ds-btn--primary" type="button" id="task-head-take">Prendre cette tâche</button>`
       : "";
   const description = (task.description ?? "").trim();
+  const descriptionHtml = description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description);
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
   return `<section class="ds-hero task-detail-hero" aria-label="${UI_LABEL.task}">` +
     `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
@@ -695,11 +698,21 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
     `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTimeShort(task.updated_at))}</span></p>` +
     `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2></div>` +
-    (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description)) +
+    (task.objective ? `<p class="task-detail-objective">${esc(task.objective)}</p>` : descriptionHtml) +
     `</div>` +
+    (task.objective && description !== ""
+      ? `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Description</h2></div>${descriptionHtml}</div>`
+      : "") +
     `<div class="task-detail-block task-detail-next"><div class="task-detail-block-head"><h2>Prochaine action</h2><div class="ds-hero-actions">${nextAction}</div></div>` +
     `<p>${esc(nextActionText(task, pendingReview))}</p></div>` +
     `</section>`;
+}
+
+function briefSectionHtml(task: Task): string {
+  const body = taskBriefHtml(task, ["objective"]);
+  return body === ""
+    ? ""
+    : `<section class="task-detail-section" aria-label="Cadre de la tâche">${dsSectionHeader("Cadre de la tâche")}${body}</section>`;
 }
 
 export function taskDetailHtml(data: TaskDetailData): string {
@@ -726,7 +739,7 @@ export function taskDetailHtml(data: TaskDetailData): string {
   // consulte à droite.
   return `<div class="tasks task-detail">` +
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
-    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    `${briefSectionHtml(task)}${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
     `<div id="task-links"></div>` +
     launchSectionHtml(data) +
     // Fiche 26 : modification, prise en charge et abandon restent fermés
@@ -895,6 +908,15 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
       root.querySelector<HTMLElement>("#task-edit-title")?.focus();
       return;
     }
+    const brief = readTaskBrief(formData, "task-edit");
+    const briefError = taskBriefError(brief);
+    if (briefError !== null) {
+      setEditError(root, briefError.message);
+      root.querySelector<HTMLElement>(`#task-edit-${briefError.key}`)?.focus();
+      return;
+    }
+    const next = filledBrief(brief);
+    const current = filledBrief(task);
     const submit = root.querySelector<HTMLButtonElement>("#task-edit-submit");
     if (submit !== null) {
       submit.disabled = true;
@@ -908,6 +930,9 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
       {
         title,
         description: description === "" ? null : description,
+        ...Object.fromEntries(
+          BRIEF_FIELDS.filter(({ key }) => JSON.stringify(next[key]) !== JSON.stringify(current[key])).map(({ key }) => [key, brief[key]]),
+        ),
         status: String(formData.get("status") ?? task.status) as Task["status"],
       },
       task.version,

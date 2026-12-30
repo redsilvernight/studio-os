@@ -495,6 +495,14 @@ public de bootstrap, pas de secret d'environnement dedie.
   `claimed` (booleen optionnel ; `true` = reclamee par une machine ou un
   agent quelconque, `false` = non reclamee ; absent = tous), additif.
 - POST /tasks
+  Additif : cadre de tache, cinq champs optionnels, aussi portes par `Task` et par
+  `TaskPlanItem` : `objective` (<= 2000 caracteres), `acceptance_criteria` (<= 20 x 500),
+  `files` (<= 20 x 500), `source_references` (<= 10 x 500), `out_of_scope` (<= 2000).
+  Au-dela -> `422`. Blancs de bord retires, entrees vides ignorees. Un champ vide est
+  absent de la reponse. En `PATCH`, absent ou `null` = inchange, `""` ou `[]` = efface.
+  Compatibilite : un `daemon` (`X-Studio-Client`) qui n'annonce pas `task-brief` dans
+  `X-Studio-Client-Features` recoit la tache sans ces champs (ses modeles sont
+  `extra="forbid"`) ; tout autre lecteur les recoit.
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
   livraison depuis `created|in_progress|blocked` et libere son claim ; depuis
@@ -1575,7 +1583,9 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   -> `HydrationResult` (`create`/`reuse`/`skip` ; preview d'une roadmap non active :
   `applicable=false` + `not_applicable_reason`) ; rejeu avec une autre cle retrouve les liens
   via `hydration_key`, jamais de doublon ; une Task existante n'est jamais modifiee ni
-  supprimee, un item de plan retire laisse son lien en place
+  supprimee, un item de plan retire laisse son lien en place. Additif : la Task creee
+  reprend le cadre de son item ; `objective`, `acceptance_criteria` et `source_references`
+  absents viennent de l'etape, dont le `context` est ajoute a la description
 - Lecture : toute machine authentifiee ayant acces au projet (y compris
   `readonly` ; membership ou `admin`, DEC-0103) ; ecriture : `readonly` -> `403 forbidden`.
 - Erreurs (`{"detail": {"error_code": ...}}`, vocabulaire ferme

@@ -787,7 +787,7 @@ export interface paths {
         head?: never;
         /**
          * Update Task
-         * @description Update a task's title, description or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.
+         * @description Update a task's title, description, brief or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.
          */
         patch: operations["update_task_api_v1_tasks__task_id__patch"];
         trace?: never;
@@ -7712,6 +7712,16 @@ export interface components {
          * @description A planned Task as read: `task_id` stays `None` until hydration links it.
          */
         PlannedTask: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /** Hydration Key */
             hydration_key: string;
             /** Title */
@@ -9938,8 +9948,8 @@ export interface components {
          *     `objective` defaults server-side (task title, description and source
          *     references; without a task, the titles of the best candidates) when
          *     omitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);
-         *     with a task and no `files`, they are deduced from its source references
-         *     and its latest AI work; `limit`/`max_chars` are passed
+         *     with a task and no `files`, they are deduced from its files, its source
+         *     references and its latest AI work; `limit`/`max_chars` are passed
          *     through to `prepare_context` unchanged.
          */
         StartWorkRequest: {
@@ -10427,6 +10437,16 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /**
              * Id
              * Format: uuid
@@ -10459,6 +10479,16 @@ export interface components {
         };
         /** TaskCreate */
         TaskCreate: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -10948,6 +10978,16 @@ export interface components {
          *     duplicated, even under a fresh `Idempotency-Key`.
          */
         TaskPlanItem: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /** Hydration Key */
             hydration_key: string;
             /** Title */
@@ -10991,6 +11031,16 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             status?: components["schemas"]["TaskStatus"] | null;
             /** Reason */
             reason?: string | null;

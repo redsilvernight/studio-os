@@ -64,7 +64,7 @@ claim (sans `task_id`, AIB-G). Meme contrat que `POST /start-work`
 (`TECH/02_API_CONTRACT.md` § Start work), `idempotency_key` optionnel.
 Avec `task_id` : sans `objective`, l'objectif vient du titre, des noms de
 fichier des `source_references` et de la description ; `files` absent est
-deduit des `source_references` et du dernier `ai_work` de la tache,
+deduit des `files` et `source_references` de la tache et de son dernier `ai_work`,
 `files=[]` desactive cette deduction.
 Version API 4 (DEC-0240 proposee) : un autre agent sur la meme machine
 recoit `already_claimed` comme une autre machine ; liberer explicitement le
@@ -285,6 +285,14 @@ l'item reste present, mais son texte long n'est pas renvoye ni debite du
 budget. Un hash absent ou obsolete renvoie le contenu courant. Une Task peut
 exposer `source_references`, liste deterministe des lignes `Source:` / `Sources:`
 de sa description, elle aussi plafonnee et debitee de `max_chars`.
+
+Cadre de tache (additif) : `studio_create_task` et `studio_update_task` acceptent
+`objective`, `acceptance_criteria`, `files`, `source_references` et `out_of_scope`
+(bornes et effacement : `TECH/02_API_CONTRACT.md` § Tasks). `prepared_context.task` et
+`related_tasks` les portent quand ils sont remplis, en `trust: data` ;
+`source_references` y reunit celles de la tache puis celles de sa description (10 au
+plus). Ils prennent au plus 40 % du budget restant au moment ou la tache est choisie ;
+un critere ou un chemin n'est jamais coupe, `truncated: true` signale un manque.
 
 `studio_get_active_tasks` preserve la liste historique complete quand `limit`
 est omis. Il accepte un mode borne explicite (`limit` de 1 a 100), trie par

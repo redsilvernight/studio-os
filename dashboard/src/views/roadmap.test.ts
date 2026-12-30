@@ -5,7 +5,7 @@ import { roadmapFixtureProjectIds } from "../roadmapFixtures";
 import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
 import { roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, planListHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
-import type { Roadmap, RoadmapDataSource, RoadmapListItem, RoadmapPendingProposal } from "../roadmapTypes";
+import type { Roadmap, RoadmapDataSource, RoadmapDocument, RoadmapListItem, RoadmapPendingProposal } from "../roadmapTypes";
 import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
 describe("Roadmap workspace", () => {
@@ -155,6 +155,29 @@ describe("Roadmap workspace", () => {
     title.value = "Plan manuel";
     (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(root.textContent).toContain("Plan manuel"));
+  });
+
+  it("montre et modifie le cadre d'une tâche prévue sans toucher au reste du plan", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const current = (await source.load(roadmapFixtureProjectIds.proposed))!;
+    const step = current.phases![0]!.steps![0]!;
+    step.tasks = [{ hydration_key: "h1", title: "Dessiner", description: "Au trait", objective: "Avant", files: ["art/a.png"] }];
+    const before = roadmapToDocument(current);
+    const replaceDocument = vi.fn(async (_projectId: string, _document: RoadmapDocument) => current);
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: { ...source, load: async () => current, replaceDocument }, projectId: roadmapFixtureProjectIds.proposed, projectName: "P" });
+    expect(root.querySelector(".roadmap-planned .task-brief")?.textContent).toContain("Avant");
+    (root.querySelector("[data-edit-roadmap]") as HTMLButtonElement).click();
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-objective"]')!.value = "Après";
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-acceptance_criteria"]')!.value = "Un\n\n Deux ";
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-files"]')!.value = "";
+    (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    const saved = replaceDocument.mock.calls[0]![1];
+    expect(saved.phases[0]!.steps[0]!.tasks).toEqual([
+      { hydration_key: "h1", title: "Dessiner", description: "Au trait", objective: "Après", acceptance_criteria: ["Un", "Deux"] },
+    ]);
+    expect(saved.phases.slice(1)).toEqual(before.phases.slice(1));
   });
 
   it("déclenche l'export PDF via la vue d'impression", async () => {
