@@ -86,9 +86,9 @@ async function detail(page: Page) {
   await page.getByRole("button", { name: /^Automatismes/ }).click();
   await expect(page.locator(".library-item")).toContainText("pre_tool");
   await expect(page.locator(".library-item")).toContainText("advisory");
-  // La liste titre l'automatisme par sa version active ; l'identifiant reste en secondaire.
-  await expect(page.locator(".library-item")).toContainText("before-tool");
-  await page.locator(".library-item").getByRole("link", { name: "Hook outils v1" }).click();
+  // La liste titre l'automatisme par son nom ; le titre de version active reste en secondaire.
+  await expect(page.locator(".library-item")).toContainText("Hook outils v1");
+  await page.locator(".library-item").getByRole("link", { name: "before-tool" }).click();
   await expect(page).toHaveURL(new RegExp(`#/connaissances/savoir-faire/hooks/${HOOK_ID}$`));
   await expect(page.getByRole("heading", { name: "Hook outils v1", exact: true })).toBeVisible();
 }
