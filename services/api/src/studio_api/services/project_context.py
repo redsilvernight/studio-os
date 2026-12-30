@@ -600,7 +600,7 @@ def _decision_score(
             total += weight * DECISION_TITLE_WEIGHT
             matched.append(term)
             in_title += 1
-        elif term in body_tokens:
+        elif key in body_tokens:
             total += weight
             matched.append(term)
     return total, matched, in_title
