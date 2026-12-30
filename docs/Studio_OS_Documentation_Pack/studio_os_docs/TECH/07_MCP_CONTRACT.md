@@ -97,7 +97,8 @@ seuls ; `foundational_trust: instruction` vaut alors pour toute la section), sur
 leurs resumes au-dela du quart de `max_chars` (au moins 1000), sur les
 metadonnees (`trimmed_for_budget.metadata` : zeros, valeurs vides, echos de la
 requete ou de `task`, `why` ; un champ absent vaut zero ou vide), sur les
-extraits restants, puis sur leurs derniers resumes. Un resume part entier, du
+extraits restants jusqu'a 80 caracteres, sur le cadre de la tache (references,
+fichiers, criteres), sur leurs derniers resumes, puis sur les extraits sous 80. Un resume part entier, du
 dernier au premier : son `readable_id` passe dans `foundational_without_summary`
 (texte) et `omitted_for_budget.foundational` le compte. La reponse minimale liste
 tous les `readable_id` dans `foundational` (texte). Une decision sans resume

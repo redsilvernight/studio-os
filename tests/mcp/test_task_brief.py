@@ -149,3 +149,24 @@ def test_a_summary_goes_before_an_excerpt_falls_under_its_floor() -> None:
     context = fit_start_work(payload, 1_500)["prepared_context"]
     assert len(context.get("foundational") or []) < 3
     assert [len(rule["text"]) for rule in context["rules"]] == [80] * len(context["rules"])
+
+
+def test_a_path_goes_before_a_foundational_summary() -> None:
+    files = [f"src/{i}/{'f' * 90}" for i in range(10)]
+    payload = {
+        "task": {"id": "t", "status": "claimed", "version": 1},
+        "session": {"id": "s"},
+        "prepared_context": {
+            "foundational": [
+                {"readable_id": f"DEC-{i}", "summary": "s" * 300, "trust": "instruction"}
+                for i in range(3)
+            ],
+            "task": {"id": "t", "title": "T", "files": files, "trust": "data"},
+        },
+        "candidates": [],
+        "sync": None,
+    }
+    context = fit_start_work(payload, 2_200)["prepared_context"]
+    assert [item["summary"] for item in context["foundational"]] == ["s" * 300] * 3
+    assert 0 < len(context["task"]["files"]) < 10
+    assert context["task"]["truncated"]

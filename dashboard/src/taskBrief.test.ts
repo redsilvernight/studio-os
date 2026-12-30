@@ -3,9 +3,9 @@ import { filledBrief, taskBriefError, taskBriefFieldsHtml, taskBriefHtml } from 
 
 describe("cadre d'une tâche", () => {
   it("ne montre que les champs remplis, texte échappé", () => {
-    const html = taskBriefHtml({ objective: "Livrer <b>vite</b>", files: ["src/a.ts"], acceptance_criteria: [] });
+    const html = taskBriefHtml({ objective: "Livrer <b>vite</b>", files: ["src/<i>.ts"], acceptance_criteria: [] });
     expect(html).toContain("<dt>Objectif</dt><dd><p>Livrer &lt;b&gt;vite&lt;/b&gt;</p>");
-    expect(html).toContain("<li>src/a.ts</li>");
+    expect(html).toContain("<li>src/&lt;i&gt;.ts</li>");
     expect(html).not.toContain("Critères d'acceptation");
     expect(taskBriefHtml({ objective: null })).toBe("");
     expect(filledBrief({ objective: "", files: [] })).toEqual({});
