@@ -569,7 +569,7 @@ async def _attach_task_links(
 # objective terms, or one of them in its title, which is its topic — and reaches
 # `DECISION_MIN_RELATIVE_SCORE` of the best candidate's score. Both knobs are
 # dimensionless: the weights scale with the vault, the ratio with the query.
-DECISION_TITLE_WEIGHT = 3.0
+DECISION_TITLE_WEIGHT = 4.0
 DECISION_MIN_MATCHED_TERMS = 2
 DECISION_MIN_RELATIVE_SCORE = 0.25
 

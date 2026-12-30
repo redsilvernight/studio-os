@@ -154,6 +154,7 @@ async def _select_for_query(
         budget,
         {},
         {},
+        set(),
     )
     return picked
 
