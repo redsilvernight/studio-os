@@ -69,7 +69,7 @@ les deux références `completion.md` et `roles.md` de `studio-task`.
 
 ## Contribuer sans l'application
 
-Un clone neuf contient le code, les tests, `AGENTS.md`, `CLAUDE.md`, le protocole
+Un clone neuf contient le code, les tests, `AGENTS.md`, `CLAUDE.md`, le protocole,
 les hooks et les fichiers gardés ci-dessus. Il ne contient ni les autres règles par
 zone, ni les skills projet : un agent y travaille sans ces consignes et rien ne le
 signale.
