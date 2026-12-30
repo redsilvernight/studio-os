@@ -470,7 +470,7 @@ class LibraryHooksBridge:
 
     def _state(self, scope: _Scope) -> HookLocalState:
         try:
-            return read_hook_state(scope.root, project=scope.project)
+            return read_hook_state(scope.root, user_home=self._home() if scope.project else None)
         except (HookSyncError, RepoGitError, OSError) as exc:
             _LOGGER.warning("library_hooks: state unreadable (%s)", type(exc).__name__)
             raise _error(

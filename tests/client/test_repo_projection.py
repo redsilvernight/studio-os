@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from studio_client.projection_source import ProjectionBundle
-from studio_client.repo_git import PROJECT_MANIFEST, generated_paths, shared_root
+from studio_client.repo_git import generated_paths, local_state, shared_root
 from studio_client.repo_projection import (
     RepoProjectionBusy,
     RepoResult,
@@ -102,7 +102,7 @@ def test_removed_elements_leave_and_clean_the_exclusions(repo: Path, home: Path)
     assert ".claude/rules/canon.md" in result.removed
     assert not (repo / ".agents/skills/play").exists()
     left = exclude.read_text(encoding="utf-8")
-    assert left.startswith("mine\n# BEGIN") and "/.studio-os/" in left and "canon" not in left
+    assert left == "mine\n"
     assert _status(repo) == ""
 
 
@@ -131,7 +131,7 @@ def test_an_edit_is_kept_until_the_user_agrees(repo: Path, home: Path) -> None:
 
     assert not _sync(repo, home, overwrite=[".agents/rules/canon.md"]).modified
     assert "à moi" not in edited.read_text(encoding="utf-8")
-    saved = list((repo / ".studio-os/backups").rglob("canon.md"))
+    saved = list(local_state(repo, home).checkout.rglob("canon.md"))
     assert saved and all("à moi" in path.read_text(encoding="utf-8") for path in saved)
 
 
@@ -272,14 +272,14 @@ def test_the_lock_is_shared_and_a_damaged_manifest_erases_nothing(repo: Path, ho
     from studio_client.linked_files import projection_lock
 
     with (
-        projection_lock(shared_root(repo), RuntimeError),
+        projection_lock(local_state(repo, home).shared, RuntimeError),
         pytest.raises(RepoProjectionBusy),
     ):
         _sync(repo, home)
 
     _sync(repo, home)
-    (repo / PROJECT_MANIFEST).write_text("[]", encoding="utf-8")
-    assert not generated_paths(repo)
+    local_state(repo, home).manifest.write_text("[]", encoding="utf-8")
+    assert not generated_paths(repo, home)
     result = _sync(repo, home, ProjectionBundle())
     assert not result.removed and (repo / ".claude/rules/canon.md").is_file()
 

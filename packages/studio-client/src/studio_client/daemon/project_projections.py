@@ -27,17 +27,16 @@ from studio_contracts.local.project_projections import (
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.errors import AuthenticationError, StudioApiError
-from studio_client.hook_sync import HookSyncError, apply_hook_sync, plan_project_hooks
+from studio_client.hook_sync import apply_hook_sync, plan_project_hooks
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
 from studio_client.repo_git import (
-    AUTO_SYNC_PAUSED,
     RepoGitError,
     generated_paths,
     git,
     tracked_files,
     worktrees,
 )
-from studio_client.repo_projection import RepoProjectionError, apply_repo, plan_repo
+from studio_client.repo_projection import apply_repo, plan_repo
 from studio_client.tokens import TokenStore
 
 _LOGGER = logging.getLogger("studio_client.daemon.project_projections")
@@ -127,19 +126,27 @@ def sync_checkout(
     home: Path,
     write: bool = True,
     overwrite: Iterable[str] = (),
+    resume: bool = False,
 ) -> CheckoutReport:
     """Bring one checkout to its project layer. `overwrite` names the edited files whose
-    owner agreed to lose the edit. It never approves a hook."""
+    owner agreed to lose the edit, `resume` ends the pause a rollback left. It never
+    approves a hook."""
     root = root.resolve()
     chosen = set(overwrite)
     report = CheckoutReport()
-    if (root / AUTO_SYNC_PAUSED).is_file():
-        write = False
-        report.notices.append(
-            f"« {root.name} » : mise à jour automatique en pause depuis votre retour en arrière. "
-            "Elle reprend dès que vous confirmez l'écriture dans ce dépôt."
-        )
     plan = plan_repo(root, bundle, home=home)
+    paused = plan.state.paused
+    if resume:
+        paused.unlink(missing_ok=True)
+    if paused.is_file():
+        if plan.paths("missing", "outdated", "obsolete", "locally_modified"):
+            write = False
+            report.notices.append(
+                f"« {root.name} » : mise à jour automatique en pause depuis votre retour en "
+                "arrière. Elle reprend dès que vous confirmez l'écriture dans ce dépôt."
+            )
+        elif write:  # Nothing left that could undo the rollback, nor to confirm.
+            paused.unlink(missing_ok=True)
     if write:
         result = apply_repo(plan, overwrite=chosen)
         report.written += [*result.written, *result.removed]
@@ -251,17 +258,21 @@ def apply_project_update(
             for item in update.files
             if item.state == "modified"
         ]
-        for item in checkouts:
-            (item.repo_path / AUTO_SYNC_PAUSED).unlink(missing_ok=True)
-        report = _sync_workspace(checkouts, bundle, home=home, write=True, overwrite=shown)
+        report = _sync_workspace(
+            checkouts, bundle, home=home, write=True, overwrite=shown, resume=True
+        )
         remaining = [item for item in updates if item.workspace_id != workspace_id]
         if report.files or report.notices:
             remaining.append(_update(checkouts[0], report))
         _save(data_root, ProjectProjectionsStatus(updates=remaining))
+    try:
+        ignored = generated_paths(checkouts[0].repo_path, home)
+    except (RepoGitError, OSError):  # Already told by the notice of that checkout.
+        ignored = set()
     return ProjectProjectionsApplyResult(
         workspace_id=workspace_id,
         written=sorted(set(report.written))[:_MAX_FILES],
-        ignored=sorted(generated_paths(checkouts[0].repo_path))[:_MAX_FILES],
+        ignored=sorted(ignored)[:_MAX_FILES],
     )
 
 
@@ -272,15 +283,21 @@ def _sync_workspace(
     home: Path,
     write: bool,
     overwrite: Sequence[str] = (),
+    resume: bool = False,
 ) -> CheckoutReport:
     total = CheckoutReport()
     for checkout in checkouts:
         name = checkout.repo_path.name
         try:
             report = sync_checkout(
-                checkout.repo_path, bundle, home=home, write=write, overwrite=overwrite
+                checkout.repo_path,
+                bundle,
+                home=home,
+                write=write,
+                overwrite=overwrite,
+                resume=resume,
             )
-        except (RepoProjectionError, RepoGitError, HookSyncError, OSError, ValueError) as exc:
+        except Exception as exc:  # noqa: BLE001 - what one repository holds stops only itself.
             _LOGGER.warning("%s not synchronized (%s)", name, type(exc).__name__, exc_info=True)
             total.notices.append(
                 f"« {name} » n'a pas pu être vérifié : ses règles et ses protections ne sont "

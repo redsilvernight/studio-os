@@ -1156,6 +1156,7 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
 
 def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_client.bootstrap import BootstrapError, list_backups, rollback
+    from studio_client.repo_git import RepoGitError, local_state
 
     _ = config
     if args.list:
@@ -1180,8 +1181,13 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
                 print(f"{backup.directory.name} {backup.status} {len(backup.entries)} files")
         return
     try:
-        undone = rollback(args.repo_root, backup_id=args.backup_id, force=args.force)
-    except BootstrapError as exc:
+        undone = rollback(
+            args.repo_root,
+            backup_id=args.backup_id,
+            force=args.force,
+            paused=local_state(Path(args.repo_root), Path.home()).paused,
+        )
+    except (BootstrapError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
     if args.json:

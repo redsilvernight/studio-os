@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from studio_client.repo_git import SAFE_GIT, SAFE_GIT_ENV
 
 
 @dataclass(frozen=True)
@@ -31,14 +34,14 @@ async def read_git_snapshot(
 
 async def _run_git_snapshot(repo_path: Path, *, commits_limit: int) -> GitSnapshot | None:
     cwd = str(repo_path)
-    branch = await _git_stdout(["git", "branch", "--show-current"], cwd)
+    branch = await _git_stdout([*SAFE_GIT, "branch", "--show-current"], cwd)
     if branch is None:
         return None
-    head = await _git_stdout(["git", "rev-parse", "HEAD"], cwd) or ""
-    status = await _git_stdout(["git", "status", "--porcelain"], cwd)
+    head = await _git_stdout([*SAFE_GIT, "rev-parse", "HEAD"], cwd) or ""
+    status = await _git_stdout([*SAFE_GIT, "status", "--porcelain"], cwd)
     dirty = bool(status and status.strip())
     log = await _git_stdout(
-        ["git", "log", f"-{commits_limit}", "--oneline", "--no-decorate"],
+        [*SAFE_GIT, "log", f"-{commits_limit}", "--oneline", "--no-decorate"],
         cwd,
     )
     recent_commits = [line.strip() for line in (log or "").splitlines() if line.strip()]
@@ -55,6 +58,7 @@ async def _git_stdout(cmd: list[str], cwd: str) -> str | None:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=cwd,
+            env={**os.environ, **SAFE_GIT_ENV},
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

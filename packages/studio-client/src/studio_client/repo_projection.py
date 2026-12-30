@@ -30,15 +30,15 @@ from studio_client.linked_files import (
     read_local_file,
     redirected,
     source_path,
+    sweep_temporaries,
 )
 from studio_client.projection_source import PROJECT_SKILL_SUFFIX, ProjectionBundle
 from studio_client.repo_git import (
-    AUTO_SYNC_PAUSED,
     GENERATED_DIRS,
-    PROJECT_MANIFEST,
     SETTINGS_PATH,
+    LocalState,
+    local_state,
     refresh_exclude,
-    shared_root,
     tracked_files,
 )
 
@@ -70,6 +70,7 @@ class RepoFile:
 class RepoPlan:
     root: Path
     home: Path
+    state: LocalState
     files: tuple[RepoFile, ...]
     excludes: tuple[str, ...]
     skills_off: tuple[str, ...]
@@ -101,18 +102,29 @@ def repo_manifest(root: Path) -> BootstrapManifest:
     return bootstrap.make_manifest("library-projection", "Library projection", list_adapters())
 
 
-def plan_repo(root: Path, bundle: ProjectionBundle, *, home: Path | None = None) -> RepoPlan:
-    """Compare the repository with its project layer; writes nothing."""
+def plan_repo(
+    root: Path, bundle: ProjectionBundle, *, home: Path | None = None, adopt: bool = False
+) -> RepoPlan:
+    """Compare the repository with its project layer; writes nothing.
+
+    `adopt` takes the journals of former synchronizations as proof of what we wrote. They
+    are in the repository, so somebody else may have written them: only an explicit
+    synchronization reads them, and never when Git follows them."""
     root = root.resolve()
     home = (home or Path.home()).resolve()
-    manifest_path = root / PROJECT_MANIFEST
-    if (link := redirected(root, manifest_path)) is not None:
-        raise RepoProjectionError(f"{link} is a link: the repository is left alone")
+    state = local_state(root, home)
+    manifest_path = state.manifest
+    journals = bootstrap.BACKUP_RELATIVE_DIR
+    adopt = (
+        adopt
+        and redirected(root, root / journals) is None
+        and not tracked_files(root, [journals.split("/")[0]])
+    )
     recorded: dict[str, str] = _rows(_payload(manifest_path), "files")
     adopted = {
         path: digest
-        for path, digest in bootstrap.managed_markers(root).items()
-        if path.startswith(tuple(f"{folder}/" for folder in GENERATED_DIRS))
+        for path, digest in (bootstrap.managed_markers(root) if adopt else {}).items()
+        if _is_generated_path(path)
     }
     known = {**adopted, **recorded}
     pending = load_pending(manifest_path)
@@ -158,6 +170,7 @@ def plan_repo(root: Path, bundle: ProjectionBundle, *, home: Path | None = None)
     return RepoPlan(
         root,
         home,
+        state,
         tuple(files),
         tuple(
             (home / ".claude" / "rules" / f"{key}.md").as_posix() for key in bundle.rule_overrides
@@ -169,22 +182,23 @@ def plan_repo(root: Path, bundle: ProjectionBundle, *, home: Path | None = None)
 
 def apply_repo(plan: RepoPlan, *, overwrite: Iterable[str] = ()) -> RepoResult:
     """Write the plan. `overwrite` names the edited files the user agreed to replace; they
-    are saved under `.studio-os/backups/` first."""
+    are saved in the home of the user first (`LocalState.new_backup`)."""
     root = plan.root
     chosen = {_source(root, path) for path in overwrite}
     ours = plan.paths("missing", "outdated", "current", "obsolete", "waiting")
     agreed = chosen & {_source(root, path) for path in plan.paths("locally_modified")}
-    if not (root / PROJECT_MANIFEST).is_file() and not ours and not agreed:
+    if not plan.state.manifest.is_file() and not ours and not agreed:
         # Nothing of ours here: the repository gets no manifest, no folder, no exclusion.
         return RepoResult(
             modified=_edited(plan), tracked=plan.paths("tracked"), notices=list(plan.notices)
         )
-    with projection_lock(shared_root(root), RepoProjectionBusy):
+    with projection_lock(plan.state.shared, RepoProjectionBusy):
+        sweep_temporaries(root, [root / SETTINGS_PATH, *(item.path for item in plan.files)])
         # Ignored before they exist: `git status` never shows them.
-        refresh_exclude(root, plan.paths("missing", "outdated", "current"))
+        refresh_exclude(root, plan.home, plan.paths("missing", "outdated", "current"))
         outcome = _apply_files(plan, chosen)
         notices = [*plan.notices, *_apply_settings(plan, outcome)]
-        hidden = refresh_exclude(root)
+        hidden = refresh_exclude(root, plan.home)
     if hidden:
         notices.append(
             f"Git ne montre plus ces fichiers écrits à la main : {', '.join(hidden)}. "
@@ -219,8 +233,9 @@ def sync_repo(
     overwrite: Iterable[str] = (),
 ) -> RepoResult:
     """The explicit synchronization: it also ends the pause a rollback left."""
-    result = apply_repo(plan_repo(root, bundle, home=home), overwrite=overwrite)
-    (root / AUTO_SYNC_PAUSED).unlink(missing_ok=True)
+    plan = plan_repo(root, bundle, home=home, adopt=True)
+    result = apply_repo(plan, overwrite=overwrite)
+    plan.state.paused.unlink(missing_ok=True)
     return result
 
 
@@ -231,24 +246,24 @@ def is_current(plan: RepoPlan) -> bool:
     if any(item.state in {"missing", "outdated", "obsolete"} for item in writable):
         return False
     pairs = pair_files(root, writable, lambda item: item.text)
-    if not is_settled(pairs, load_pending(root / PROJECT_MANIFEST), root):
+    if not is_settled(pairs, load_pending(plan.state.manifest), root):
         return False
-    old = _managed_settings(_payload(root / PROJECT_MANIFEST))
+    old = _managed_settings(_payload(plan.state.manifest))
     change = _plan_settings(plan, old)
     return change.after == change.before and change.managed == old
 
 
 def _apply_files(plan: RepoPlan, overwrite: set[str]) -> Outcome:
     root = plan.root
-    manifest_path = root / PROJECT_MANIFEST
+    manifest_path = plan.state.manifest
     targets: list[RepoFile] = []
-    backup_root = bootstrap.backup_root_for(root)
+    backup_root = plan.state.new_backup()
     for item in plan.files:
         relative = _rel(root, item.path)
         if item.state in {"tracked", "waiting"}:
             continue
         if item.state == "locally_modified" and _source(root, relative) in overwrite:
-            bootstrap.backup_file(root, relative, backup_root)
+            atomic_write(backup_root / relative, item.path.read_bytes())
             item = replace(item, state="obsolete" if item.text is None else "outdated")
         targets.append(item)
     before = manifest_path.read_text(encoding="utf-8") if manifest_path.is_file() else None
@@ -287,7 +302,11 @@ def _managed_settings(payload: Mapping[str, Any]) -> dict[str, list[str]]:
     rows = payload.get("settings")
     if not isinstance(rows, dict):
         return {}
-    return {name: value for name, value in rows.items() if isinstance(value, list) and value}
+    return {
+        name: value
+        for name, value in rows.items()
+        if isinstance(value, list) and value and all(isinstance(item, str) for item in value)
+    }
 
 
 def _plan_settings(plan: RepoPlan, old: dict[str, list[str]]) -> _SettingsChange:
@@ -354,7 +373,7 @@ def _read_settings(path: Path) -> Any:
 
 
 def _apply_settings(plan: RepoPlan, outcome: Outcome) -> tuple[str, ...]:
-    manifest_path = plan.root / PROJECT_MANIFEST
+    manifest_path = plan.state.manifest
     payload = json.loads(outcome.manifest_text)
     old = _managed_settings(payload)
     change = _plan_settings(plan, old)

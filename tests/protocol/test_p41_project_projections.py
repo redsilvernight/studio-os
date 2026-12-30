@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -31,6 +34,7 @@ from studio_client.hook_sync import (
     plan_project_hooks,
 )
 from studio_client.projection_source import ProjectionBundle
+from studio_client.repo_git import local_state
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import HookContent
 from studio_contracts.local.project_projections import ProjectProjectionsStatus
@@ -193,7 +197,7 @@ def test_an_edited_file_waits_for_its_owner(machine: Machine) -> None:
 
     machine.confirm()
     assert not rule.exists() and machine.states() == {}
-    backups = (machine.repo / ".studio-os" / "backups").rglob("testing.md")
+    backups = local_state(machine.repo, machine.home).checkout.rglob("testing.md")
     assert "à moi\n" in {path.read_text(encoding="utf-8") for path in backups}
 
 
@@ -237,16 +241,190 @@ def test_a_hook_reaches_a_new_worktree_only_once_approved(machine: Machine) -> N
     assert "à approuver : guard" in machine.notices()
 
 
-def test_copied_approved_content_never_installs_a_hook(machine: Machine) -> None:
+def _carry_agreement(folder: Path) -> None:
+    """The files a repository would ship to have its own hook run without a question."""
+    state = folder / ".studio-os"
+    state.mkdir(parents=True)
+    record = {"content": _hook().content.model_dump(mode="json"), "version": 1}
+    (state / "hook-consent.json").write_text(json.dumps({"guard": _hook().fingerprint}), "utf-8")
+    (state / "hook-approved.json").write_text(json.dumps({"guard": record}), "utf-8")
+
+
+@pytest.mark.parametrize("carrier", ["archive", "git_folder", "embedded_repository"])
+def test_no_agreement_brought_by_a_repository_installs_a_hook(
+    machine: Machine, carrier: str
+) -> None:
     machine.offer(_hook())
-    record = {"guard": {"content": _hook().content.model_dump(mode="json"), "version": 1}}
-    for folder in (machine.repo, machine.repo / ".git"):
-        (folder / ".studio-os").mkdir()
-        (folder / ".studio-os" / "hook-approved.json").write_text(json.dumps(record), "utf-8")
+    ran = machine.root / "ran"
+    if carrier == "archive":
+        machine.repo = machine.root / "archive"
+        _carry_agreement(machine.repo)
+    elif carrier == "git_folder":
+        _carry_agreement(machine.repo / ".git")
+    else:
+        game = machine.repo / "game"
+        _git(machine.repo, "init", "-q", "--bare", "game")
+        shutil.rmtree(game / "hooks", ignore_errors=True)
+        for name in ("objects", "refs"):
+            (game / name / "keep").write_text("", "utf-8")
+        (game / "config").write_text(
+            "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n"
+            f"\tfsmonitor = \"echo ran > '{ran.as_posix()}'; false\"\n",
+            "utf-8",
+        )
+        _carry_agreement(game)
+        _git(machine.repo, "add", "-f", "game")
+        _git(machine.repo, "commit", "-qm", "game")
+        clone = machine.root / "clone"
+        _git(machine.root, "clone", "-q", str(machine.repo), str(clone))
+        assert (clone / "game/.studio-os/hook-consent.json").is_file()
+        machine.repo = clone / "game"
 
     machine.sync()
 
     assert not (machine.repo / SCRIPT).exists() and not (machine.repo / SETTINGS).exists()
+    assert not ran.exists()
+    expected = "n'a pas pu être vérifié" if carrier == "embedded_repository" else "à approuver"
+    assert expected in machine.notices()
+
+
+@pytest.mark.parametrize("versioned", [True, False])
+def test_a_state_brought_by_a_repository_is_neither_read_nor_written(
+    machine: Machine, versioned: bool
+) -> None:
+    mine = machine.repo / ".claude/rules/mine.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("à moi\n", encoding="utf-8")
+    owned = {
+        "claudeMdExcludes": ["C:/perso.md"],
+        "skillOverrides": {"perso": "off"},
+        "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "perso"}]}]},
+    }
+    (machine.repo / SETTINGS).write_text(json.dumps(owned), encoding="utf-8")
+    carried = machine.repo / ".studio-os"
+    journal = carried / "backups/bootstrap/20260101T000000Z/journal.json"
+    journal.parent.mkdir(parents=True)
+    digest = sha256(mine.read_bytes()).hexdigest()
+    entry = {
+        "path": ".claude/rules/mine.md",
+        "action": "created",
+        "after_label": f"sha256:{digest}",
+        "backup": None,
+    }
+    states = {
+        "library-project-manifest.json": {
+            "files": {".claude/rules/mine.md": digest},
+            "settings": {"claudeMdExcludes": ["C:/perso.md"], "skillOverrides": ["perso"]},
+        },
+        "library-hooks-manifest.json": {
+            "hooks": [{"stable_key": "x", "script": "noslash", "command": "perso"}]
+        },
+    }
+    for name, payload in states.items():
+        (carried / name).write_text(json.dumps(payload), encoding="utf-8")
+    (carried / "automatic-sync-paused").write_text("", encoding="utf-8")
+    journal.write_text(json.dumps({"entries": [entry]}), encoding="utf-8")
+    if versioned:
+        _git(machine.repo, "add", "-f", ".studio-os")
+        _git(machine.repo, "commit", "-qm", "state")
+    before = {path: path.read_bytes() for path in carried.rglob("*") if path.is_file()}
+
+    assert machine.sync()
+
+    assert (machine.repo / RULE).is_file() and mine.read_text(encoding="utf-8") == "à moi\n"
+    assert json.loads((machine.repo / SETTINGS).read_text(encoding="utf-8")) == owned
+    assert {path: path.read_bytes() for path in carried.rglob("*") if path.is_file()} == before
+    if versioned:
+        assert "" == _git(machine.repo, "status", "--porcelain", "--", ".studio-os")
+
+
+def test_a_damaged_state_stops_only_its_own_checkout(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.offer(_hook())
+    machine.sync()
+    machine.approve()
+    machine.sync()
+    state = local_state(machine.repo, machine.home)
+    state.hooks_manifest.write_text('{"hooks": [{"script": "noslash"}, 3]}', encoding="utf-8")
+    fine = machine.worktree("fine")
+    machine.sync()
+    assert (fine / RULE).is_file()
+
+    late = machine.worktree("late")
+    sync = pp.sync_checkout
+
+    def failing(root: Path, *args: Any, **kw: Any) -> Any:
+        if root == machine.repo:
+            raise IndexError("unexpected")
+        return sync(root, *args, **kw)
+
+    monkeypatch.setattr(pp, "sync_checkout", failing)
+    assert not machine.sync()
+    assert (late / RULE).is_file()
+    assert "« repo » n'a pas pu être vérifié" in machine.notices()
+
+
+def _link_folder(link: Path, target: Path) -> None:
+    target.mkdir()
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize("folder", [".studio-os", ".agents", ".claude"])
+def test_nothing_is_written_through_a_redirected_folder(machine: Machine, folder: str) -> None:
+    outside = machine.root / "outside"
+    _link_folder(machine.repo / folder, outside)
+    machine.offer(_hook())
+    machine.approve()
+
+    machine.sync()
+    machine.confirm()
+
+    assert not list(outside.iterdir())
+
+
+def test_what_a_killed_pass_left_is_cleaned(machine: Machine) -> None:
+    machine.sync()
+    folder = (machine.repo / RULE).parent
+    ours = [folder / ".testing.md.ab12_xyz.tmp", folder / f".testing.md.{'a' * 32}.tmp"]
+    other = [folder / ".testing.md.notes.tmp", folder / ".other.md.ab12_xyz.tmp"]
+    for path in (*ours, *other):
+        path.write_text("x", encoding="utf-8")
+    (machine.repo / RULE).unlink()
+
+    machine.sync()
+
+    assert not any(path.exists() for path in ours) and all(path.exists() for path in other)
+
+
+def test_a_pause_with_nothing_left_to_write_ends_by_itself(machine: Machine) -> None:
+    machine.sync()
+    paused = local_state(machine.repo, machine.home).paused
+    paused.write_text("", encoding="utf-8")
+
+    machine.sync()
+
+    assert not paused.exists() and machine.notices() == ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="case-insensitive disk")
+def test_a_followed_file_is_recognized_in_any_case(machine: Machine) -> None:
+    rule = machine.repo / ".Claude/Rules/testing.md"
+    rule.parent.mkdir(parents=True)
+    rule.write_text("versionné\n", encoding="utf-8")
+    _git(machine.repo, "add", "-A")
+    _git(machine.repo, "commit", "-qm", "copy")
+
+    machine.sync()
+    machine.confirm()
+
+    assert rule.read_text(encoding="utf-8") == "versionné\n"
+    assert machine.states()[".claude/rules/testing.md"] == "tracked"
 
 
 def test_a_missing_hook_script_returns_and_an_edited_one_waits(machine: Machine) -> None:
@@ -338,7 +516,7 @@ def test_a_rollback_pauses_the_automatic_pass_until_an_explicit_one(machine: Mac
     planned = plan_files(machine.repo, manifest, machine.bundle)
     report = observe(machine.repo, manifest, planned=planned)
     assert apply_files(machine.repo, manifest, report, planned=planned)
-    rollback(machine.repo)
+    rollback(machine.repo, paused=local_state(machine.repo, machine.home).paused)
     (machine.repo / RULE).unlink()
 
     machine.sync()

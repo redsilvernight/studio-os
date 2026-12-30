@@ -389,7 +389,7 @@ class LaunchExecutor:
         observed = projections = None
         if worktree is not None:
             observed = await asyncio.to_thread(self._preparer.observe, worktree)
-            projections = await asyncio.to_thread(projection_digests, worktree.path)
+            projections = await asyncio.to_thread(projection_digests, worktree.path, Path.home())
         profile = resolved.profile
         try:
             policy: MachinePolicy | None = self._policy()

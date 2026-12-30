@@ -16,6 +16,7 @@ import errno
 import io
 import json
 import os
+import re
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -188,6 +189,19 @@ def _replace(
         raise _Refused(path)
     os.replace(temporary, path)
     return before
+
+
+def sweep_temporaries(root: Path, paths: Iterable[Path]) -> None:
+    """Remove what a killed pass left next to `paths`; the caller holds the lock."""
+    for path in paths:
+        if redirected(root, path.parent) is not None:
+            continue
+        ours = re.compile(rf"\.{re.escape(path.name)}\.(?:[a-z0-9_]{{8}}|[0-9a-f]{{32}})\.tmp")
+        try:
+            for left in [item for item in path.parent.iterdir() if ours.fullmatch(item.name)]:
+                left.unlink()
+        except OSError:
+            continue  # No folder yet, or a file in use: the next pass.
 
 
 def undo_changes(changes: Iterable[Change]) -> None:

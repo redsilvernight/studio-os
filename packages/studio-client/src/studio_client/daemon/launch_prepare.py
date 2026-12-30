@@ -27,7 +27,7 @@ from uuid import UUID
 from studio_client.daemon.project_projections import sync_checkout
 from studio_client.errors import AuthenticationError, StudioApiError
 from studio_client.projection_source import ProjectionBundle
-from studio_client.repo_git import generated_paths
+from studio_client.repo_git import SAFE_GIT, generated_paths
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ GitRunner = Callable[[Sequence[str], Path], GitResult]
 def run_git(args: Sequence[str], cwd: Path) -> GitResult:
     try:
         completed = subprocess.run(
-            ["git", *args],
+            [*SAFE_GIT, *args],
             cwd=cwd,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -239,7 +239,11 @@ def make_bootstrap_configurator(
         except (StudioApiError, AuthenticationError, OSError):
             logger.warning("launch prepare: Library unreachable, bootstrap skipped")
             return ()
-        report = sync_checkout(root, bundle, home=home or Path.home())
+        try:
+            report = sync_checkout(root, bundle, home=home or Path.home())
+        except Exception:  # noqa: BLE001 - the task starts without its project layer.
+            logger.warning("launch prepare: project layer not written", exc_info=True)
+            return ()
         logger.info("launch prepare: project layer wrote %d file(s)", len(report.written))
         for notice in report.notices:
             logger.warning("launch prepare: %s", notice)
@@ -301,14 +305,14 @@ def file_digest(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def projection_digests(root: Path) -> list[tuple[str, str]] | None:
+def projection_digests(root: Path, home: Path) -> list[tuple[str, str]] | None:
     """Digest of every file generated in the worktree, read after preparation (the
     applied bytes, not the planned ones). Targets stay repository-relative. A project
     without elements gives `[]`; `None` means the digests could not be computed."""
     try:
         return [
             (target, file_digest(root / target))
-            for target in sorted(generated_paths(root))
+            for target in sorted(generated_paths(root, home))
             if (root / target).is_file()
         ]
     except Exception:  # noqa: BLE001

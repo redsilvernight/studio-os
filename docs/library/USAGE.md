@@ -89,8 +89,11 @@ par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
 - Manifestes de suivi : `~/.studio-os/library-*-manifest.json`.
 - Journaux de restauration : `~/.studio-os/backups/bootstrap/library-<id>/`.
 - Consentement des hooks : `~/.studio/hook-consent.json` ; pour les hooks d'un
-  projet, `.studio-os/` du dossier Git commun, partagé par ses worktrees ; un
+  projet, `~/.studio-os/projects/<dépôt>/`, partagé par ses worktrees ; un
   projet rangé dans un sous-dossier du dépôt a ses propres accords.
+- Manifestes, pause et sauvegardes de chaque copie de travail d'un projet :
+  `~/.studio-os/projects/<dépôt>/checkouts/<copie>/`. Rien de tel n'est lu dans
+  le dépôt : un clone ou une archive ne peut pas apporter d'accord.
 - État et réglage de la synchronisation : `skills-sync-status.json` et
   `skills-sync-settings.json` dans le dossier de données du client.
 

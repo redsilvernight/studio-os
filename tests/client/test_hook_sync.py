@@ -19,6 +19,7 @@ from studio_client.hook_sync import (
     fetch_hook_projections,
     plan_hook_sync,
 )
+from studio_client.repo_git import local_state
 from studio_contracts.library import HookContent, HookOs
 
 
@@ -417,7 +418,8 @@ def test_project_mode_writes_machine_neutral_settings_and_ignored_consent(
     assert str(tmp_path) not in written
     assert not (tmp_path / ".claude" / "settings.json").exists()
     assert _script(tmp_path).read_text(encoding="utf-8") == "echo guard\n"
-    assert (tmp_path / ".studio-os" / "hook-consent.json").is_file()
+    assert (local_state(tmp_path, tmp_path / "home").shared / "hook-consent.json").is_file()
+    assert not (tmp_path / ".studio-os").exists()
     assert not (tmp_path / ".studio").exists()
     assert not (tmp_path / ".config").exists()
 

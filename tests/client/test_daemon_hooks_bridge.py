@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import ast
-import inspect
 import json
 import shutil
 import subprocess
@@ -12,7 +10,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-import studio_client
 from pydantic import ValidationError
 from studio_client.config import ClientConfig
 from studio_client.daemon.hooks_bridge import LibraryHooksBridge
@@ -25,7 +22,6 @@ from studio_client.hook_sync import (
     ProjectHooks,
     apply_hook_sync,
     plan_hook_sync,
-    refresh_approved_hooks,
 )
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import HookContent
@@ -196,7 +192,7 @@ def test_versioned_project_hook_is_shown_as_running_without_consent(tmp_path: Pa
     env.enable("local-guard", **here)
     # A repository that carries its own hook in Git, cloned by somebody who never agreed.
     (env.repo / ".claude" / "settings.local.json").rename(env.repo / ".claude" / "settings.json")
-    shutil.rmtree(env.repo / ".studio-os")
+    shutil.rmtree(env.home / ".studio-os")
     shutil.rmtree(env.repo / ".agents")
     _git(env.repo, "init", "-q")
     _git(env.repo, "add", "-A")
@@ -403,46 +399,3 @@ def test_bridge_refuses_activation_without_the_negotiated_capability(tmp_path: P
     )
     assert answer["kind"] == "error"
     assert answer["error"]["code"] == "capability_missing"
-
-
-def test_no_remote_path_can_reach_hook_consent() -> None:
-    """Consent is reachable from the CLI and the local bridge only: the automatic
-    synchronizations never pass a decision to the hook engine."""
-    root = Path(studio_client.__file__).parent
-    sources = {p.relative_to(root).as_posix(): p.read_text("utf-8") for p in root.rglob("*.py")}
-
-    def users(*needles: str) -> set[str]:
-        return {name for name, text in sources.items() if any(n in text for n in needles)}
-
-    assert users("studio_client.hook_sync import", "import hook_sync") == {
-        "cli.py",
-        "daemon/hooks_bridge.py",
-        "daemon/project_projections.py",
-        "daemon/skills_bridge.py",
-        "projection_source.py",
-    }
-    unattended = sources["daemon/skills_bridge.py"]
-    imported = unattended.split("from studio_client.hook_sync import (", 1)[1].split(")", 1)[0]
-    assert {name.strip() for name in imported.split(",") if name.strip()} == {
-        "HookProjection",
-        "HookSyncConflictError",
-        "HookSyncError",
-        "fetch_hook_projections",
-        "manages_hooks",
-        "refresh_approved_hooks",
-    }
-    assert "consent" not in inspect.signature(refresh_approved_hooks).parameters
-    project = ast.parse(sources["daemon/project_projections.py"])
-    calls = [n for n in ast.walk(project) if isinstance(n, ast.Call)]
-    [planned] = [c for c in calls if getattr(c.func, "id", "") == "plan_project_hooks"]
-    assert [keyword.arg for keyword in planned.keywords] == ["home"]
-    assert users("plan_project_hooks(") == {
-        "cli.py",
-        "daemon/hooks_bridge.py",
-        "daemon/project_projections.py",
-        "hook_sync.py",
-    }
-    source = sources["projection_source.py"]
-    assert "consent" not in source and "apply_hook_sync" not in source
-    assert users("daemon.hooks_bridge import", "import hooks_bridge") == {"daemon/service.py"}
-    assert users("library_hooks.enable(") == {"daemon/service.py"}

@@ -233,7 +233,7 @@ def test_bootstrap_configurator_projects_the_library_bundle(tmp_path: Path) -> N
     assert fetched == [request.project_id]
     assert (repo / ".claude" / "rules" / "testing.md").is_file()
     assert not (repo / "AGENTS.md").exists()
-    digests = projection_digests(repo)
+    digests = projection_digests(repo, tmp_path / "home")
     assert digests is not None and ".agents/rules/testing.md" in dict(digests)
 
 
