@@ -620,6 +620,17 @@
 }
 
 /* « Confier à un agent » : réglages avancés et expertise repliés. */
+.task-launch-missing {
+  display: grid;
+  justify-items: start;
+  gap: var(--ds-space-2);
+  margin-bottom: var(--ds-space-3);
+}
+
+.task-launch-missing > p {
+  margin: 0;
+}
+
 .task-launch-form {
   display: grid;
   gap: var(--ds-space-3);

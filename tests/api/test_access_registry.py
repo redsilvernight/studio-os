@@ -28,6 +28,7 @@ from studio_api.main import app
 from studio_api.middleware import RateLimitMiddleware
 
 from tests.e2e.test_roadmaps_p10_e2e import _plan
+from tests.ready_task import READY_BRIEF
 
 pytestmark = pytest.mark.isolation
 
@@ -695,7 +696,11 @@ async def _build_world(
         client, outsider, "/api/v1/projects", {"slug": f"else-{slug}", "name": "E"}
     )
     me = (await client.get("/api/v1/machines/me", headers=member)).json()
-    task = (await _post(client, member, "/api/v1/tasks", {"project_id": pid, "title": "t"}))["id"]
+    task = (
+        await _post(
+            client, member, "/api/v1/tasks", {"project_id": pid, "title": "t", **READY_BRIEF}
+        )
+    )["id"]
     beat = await client.post(
         "/api/v1/heartbeats",
         json={

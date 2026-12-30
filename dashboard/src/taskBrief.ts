@@ -26,6 +26,12 @@ export const BRIEF_FIELDS: readonly BriefField[] = [
   { key: "out_of_scope", label: "À ne pas faire", hint: "Ce que cette tâche ne doit pas traiter (2000 caractères au maximum).", max: 2_000 },
 ];
 
+/** Noms des champs que le serveur dit manquants : « Objectif » et « Terminé quand ». */
+export function briefFieldNames(keys: readonly string[]): string {
+  const names = keys.map((key) => `«\u00a0${BRIEF_FIELDS.find((field) => field.key === key)?.label ?? key}\u00a0»`);
+  return new Intl.ListFormat("fr").format(names);
+}
+
 /** Seuls les champs remplis : un champ vide est absent, comme dans l'API. */
 export function filledBrief(source: TaskBrief): TaskBrief {
   return Object.fromEntries(
@@ -54,12 +60,15 @@ function fieldValue(text: string, items: number | undefined): string | string[] 
   return items === undefined ? clean : clean.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-/** Champs de saisie ; `prefix` sert aux identifiants et aux noms du formulaire. */
-export function taskBriefFieldsHtml(prefix: string, brief: TaskBrief, disabled = false): string {
+/**
+ * Champs de saisie ; `prefix` sert aux identifiants et aux noms du formulaire.
+ * `missing` : champs que le serveur attend avant de confier la tâche à un agent.
+ */
+export function taskBriefFieldsHtml(prefix: string, brief: TaskBrief, disabled = false, missing: readonly string[] = []): string {
   return BRIEF_FIELDS.map(({ key, label, hint, max, items }) => {
     return dsField(
       `${prefix}-${key}`,
-      `${label} (facultatif)`,
+      `${label} (${missing.includes(key) ? "à remplir pour un agent" : "facultatif"})`,
       `<textarea class="ds-textarea" id="FIELD" name="${esc(prefix)}-${key}" rows="3"${items === undefined ? ` maxlength="${max}"` : ""}${disabled ? " disabled" : ""}>${esc(fieldText(brief[key]))}</textarea>`,
       hint,
     );

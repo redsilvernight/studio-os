@@ -148,7 +148,10 @@ def _current_position(roadmap: Roadmap, max_chars: int) -> dict[str, Any]:
     upcoming = [step for step in steps if step.available and step.key != current_key]
     briefs = [
         {"step_key": step.key, "hydration_key": item.hydration_key, "fields": fields}
-        for step in steps
+        # Unfinished steps first: truncation evicts from the tail.
+        for step in sorted(
+            steps, key=lambda step: step.state in (StepState.DONE, StepState.SKIPPED)
+        )
         for item in step.tasks
         if (fields := [name for name in TaskBrief.model_fields if getattr(item, name)])
     ]

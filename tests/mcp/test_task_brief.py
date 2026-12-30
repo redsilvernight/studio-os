@@ -23,7 +23,7 @@ from tests.contracts.test_task_brief import BRIEF
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_context_foundational import _foundational
 from tests.mcp.test_prepare_context import Machine, _prepare, _principal, _project, _task
-from tests.mcp.test_prepare_context_roadmap import _doc, _import, _step
+from tests.mcp.test_prepare_context_roadmap import _doc, _done, _import, _step
 
 FULL_BRIEF: dict[str, Any] = {
     "objective": "o" * 2_000,
@@ -48,6 +48,7 @@ async def test_an_agent_writes_and_reads_a_brief(
         task["id"], task["version"], auth_ctx, objective="", files=["b"]
     )
     assert "objective" not in updated
+    assert updated["missing_launch_fields"] == ["objective"]
     read = await studio_get_task(task["id"], auth_ctx)
     assert (read["files"], read["out_of_scope"]) == (["b"], BRIEF["out_of_scope"])
 
@@ -56,8 +57,12 @@ async def test_an_agent_writes_and_reads_a_brief(
 
     listed = (await studio_get_active_tasks(str(project.id), auth_ctx))["tasks"][0]
     assert not set(BRIEF) & set(listed)
-    chosen = await studio_get_active_tasks(str(project.id), auth_ctx, fields=["files"])
-    assert chosen["tasks"] == [{"id": task["id"], "files": ["b"]}]
+    chosen = await studio_get_active_tasks(
+        str(project.id), auth_ctx, fields=["files", "missing_launch_fields"]
+    )
+    assert chosen["tasks"] == [
+        {"id": task["id"], "files": ["b"], "missing_launch_fields": ["objective"]}
+    ]
 
 
 async def test_the_brief_reaches_the_context_as_data(
@@ -205,6 +210,30 @@ async def test_the_plan_names_the_filled_briefs_inside_the_budget(
     kept = tight["active"]["planned_briefs"]
     assert rendered_chars(tight) <= 1_500
     assert tight["trimmed_for_budget"]["planned_briefs"] == 20 - len(kept) > 0
+
+
+async def test_the_briefs_of_finished_steps_are_dropped_first(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine
+) -> None:
+    project = await _project(db_session)
+    principal = await _principal(db_session, machine)
+
+    def planned(key: str, count: int) -> dict[str, Any]:
+        tasks = [
+            {"hydration_key": f"{key}{index}", "title": "T", "files": ["a"]}
+            for index in range(count)
+        ]
+        return _step(key, tasks=tasks)
+
+    roadmap = await _import(
+        db_session, principal, project, _doc(("P", [planned("old", 20), planned("next", 3)]))
+    )
+    await _done(db_session, principal, roadmap.id, "old")
+
+    tight = await studio_get_roadmap(str(project.id), auth_ctx, max_chars=2_000)
+    assert tight["trimmed_for_budget"]["planned_briefs"] > 0
+    kept = [item["hydration_key"] for item in tight["active"]["planned_briefs"]]
+    assert kept[:3] == ["next0", "next1", "next2"]
 
 
 def test_the_other_active_roadmaps_shrink_before_the_planned_briefs() -> None:

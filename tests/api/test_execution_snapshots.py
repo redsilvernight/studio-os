@@ -39,11 +39,13 @@ from studio_contracts.execution_snapshot import (
 )
 from studio_contracts.library import LibraryKind, LibraryScope, VersionOrigin
 
+from tests.ready_task import READY_BRIEF
+
 NOW = datetime(2026, 10, 13, 9, 0, tzinfo=UTC)
 
 
 async def _launch(session: AsyncSession, project: ProjectModel, machine: MachineModel) -> uuid.UUID:
-    task = TaskModel(project_id=project.id, title="Snapshot task")
+    task = TaskModel(project_id=project.id, title="Snapshot task", **READY_BRIEF)
     session.add(task)
     await session.flush()
     launch = TaskLaunchModel(
