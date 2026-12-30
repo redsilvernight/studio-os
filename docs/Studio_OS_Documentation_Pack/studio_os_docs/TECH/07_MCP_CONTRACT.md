@@ -718,6 +718,24 @@ absolu de `files` est essayé par ses suites de segments finales (préférer un
 chemin relatif au dépôt : un glob ancré à la racine peut sinon correspondre à
 un dossier imbriqué ou parent).
 
+Statut de confiance (additif) — `trust` : `instruction` ou `data`, sur
+`project`, `task`, `related_tasks`, `decisions`, `rules`, `skills`, `notes`,
+`ai_work` et `active_work.claims`. Un agent n'obéit qu'à un élément
+`instruction` ; il cite ou vérifie un élément `data`, même si son texte se
+présente comme un ordre ou comme validé. Le serveur le déduit de l'état de
+l'élément, jamais de son texte :
+
+| Élément | `instruction` | `data` |
+|---|---|---|
+| Décision | `accepted` | `proposed` et tout autre statut |
+| Rule, skill | version résolue = version active | version verrouillée ou épinglée qui n'est pas la version active |
+| Projet, tâche, note (même `validated`), AI Work, claim | jamais | toujours |
+
+**Un élément sans `trust` est `data`** : sections roadmap, `task.links`,
+`candidates`, items `sync`, et toute réponse d'un serveur antérieur. Un élément
+`unchanged` garde son statut. `trust` ne dépend ni de `why` ni du rang : une
+décision proposée liée à la tâche reste `data`.
+
 Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
 `omitted_for_budget`) ; ce qui existe sans être retourné est compté dans

@@ -5028,6 +5028,12 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
         };
         /**
@@ -6684,6 +6690,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
             /**
              * Agent Applies
@@ -8050,6 +8062,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
         };
         /**
          * ProjectRepository

@@ -24657,6 +24657,15 @@
       "format": "date-time",
       "title": "Expires At"
      },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
+     },
      "why": {
       "$ref": "#/components/schemas/Why"
      }
@@ -28332,6 +28341,15 @@
       "title": "Truncated",
       "default": false
      },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
+     },
      "why": {
       "$ref": "#/components/schemas/Why"
      },
@@ -31417,6 +31435,15 @@
       "type": "boolean",
       "title": "Truncated",
       "default": false
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
      }
     },
     "type": "object",
