@@ -287,9 +287,9 @@ function resourceItemHtml(resource: LibraryResource, hookContent?: HookListConte
       : `<span class="ds-list-sub">Version active : v${resource.active_version}</span>`;
   return (
     `<li class="ds-card library-item"><div class="library-item-top">` +
-    `<h3 class="library-item-title"><a href="${esc(libraryKindHref(resource.kind, resource.id))}">${hookContent?.title != null ? esc(hookContent.title) : `<code class="mono">${esc(resource.stable_key)}</code>`}</a></h3>` +
+    `<h3 class="library-item-title"><a href="${esc(libraryKindHref(resource.kind, resource.id))}">${esc(resource.stable_key)}</a></h3>` +
     `<span class="library-item-badges">${dsBadge(kindFr(resource.kind).singular, "neutral")}${scopeBadge(resource.scope)}${statusBadge(resource.status)}${resource.base_update_available === true ? dsBadge("Base commune mise à jour", "warning") : ""}</span></div>` +
-    `${hookContent?.title != null ? `<span class="ds-list-sub">Identifiant : <code class="mono">${esc(resource.stable_key)}</code> · </span>` : ""}${active}${resource.kind === "hook" ? hookListMetadataHtml(hookContent, resource.active_version) : ""}` +
+    `${hookContent?.title != null && hookContent.title !== resource.stable_key ? `<p class="ds-list-sub">${esc(hookContent.title)}</p>` : ""}${active}${resource.kind === "hook" ? hookListMetadataHtml(hookContent, resource.active_version) : ""}` +
     `${baseUpdateNoticeHtml(resource, true)}<p class="ds-list-sub">Mis à jour le ${fmtTime(resource.updated_at)}</p></li>`
   );
 }
