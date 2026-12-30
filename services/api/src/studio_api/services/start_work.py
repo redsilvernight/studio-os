@@ -135,6 +135,7 @@ async def start_work(
             limit=request.limit,
             max_chars=request.max_chars,
             agent_stable_key=request.agent_stable_key,
+            foundational_apart=True,
         )
         # C4: initial bounded sync block from the session's inherited cursor.
         # No ack of `next_cursor` (a lost response redelivers, at-least-once); the
@@ -176,6 +177,7 @@ async def start_work(
         limit=request.limit,
         max_chars=request.max_chars,
         agent_stable_key=request.agent_stable_key,
+        foundational_apart=True,
     )
     return StartWorkResult(
         prepared_context=context,

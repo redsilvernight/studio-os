@@ -396,6 +396,15 @@ Acces projet — regles (DEC-0103 §7-12) :
 - **Donnees sans projet** (`project_id` nul : decisions globales, Library et
   bindings Studio, transferts sans projet) : lisibles seulement par `admin`
   ou par un User ayant au moins une membership.
+- **Decisions fondatrices** : proposer = droit d'ecriture sur la portee.
+  Valider, retirer, ou remplacer une fondatrice validee = `owner`/`admin` du
+  studio **en session humaine** (JWT du dashboard). Un jeton machine est refuse
+  (`403 foundational_requires_user_session`), meme quand la machine appartient
+  au proprietaire du studio ; un agent ne peut donc pas s'imposer une instruction.
+  Deploiement : mettre a jour le client de chaque poste **avant** la premiere
+  proposition ou validation. Un client anterieur refuse les champs
+  `foundational_*`, et `StudioApiClient.list_decisions` rejette alors toute la
+  liste, pas seulement la decision concernee.
 - **Ressources propres** (profil, machines, agents, runtimes, Library User,
   transferts dont il est emetteur/destinataire) : toujours visibles de leur
   proprietaire, avec ou sans membership. Un compte actif a 0 membership est

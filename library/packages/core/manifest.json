@@ -412,14 +412,14 @@
    "files": [
     {
      "path": "library/studio/skills/next/SKILL.md",
-     "sha256": "9a5b6789835d22512b975ea106fd550b979173e37d5d9faec14ba0c5ac5b9ce7"
+     "sha256": "334e3630a96fba0a5f7c4d2d42980e066eb7bc9af9b8bf5022a0d4eaa5a9c007"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "c3f1f89fe169c597c399d49636b4fb4b0376a3a2b12a4752fef984724c4f0eb0",
+   "sha256": "b4ce0f23289ba95a991f4cd90a40d6d3efce71a41dd422b6c3681d6e3ed4f562",
    "source": "library/studio/skills/next",
    "stable_key": "next",
    "status": "ready",

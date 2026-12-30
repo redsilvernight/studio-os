@@ -6247,7 +6247,7 @@
      "decisions"
     ],
     "summary": "List Decisions",
-    "description": "List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`.",
+    "description": "List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`. `foundational=true` keeps the decisions proposed or validated as foundational; with `project_id`, those of the project plus those of its studio. `false` keeps the others.",
     "operationId": "list_decisions_api_v1_decisions_get",
     "security": [
      {
@@ -6270,6 +6270,22 @@
         }
        ],
        "title": "Project Id"
+      }
+     },
+     {
+      "name": "foundational",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Foundational"
       }
      }
     ],
@@ -6746,6 +6762,317 @@
            "msg": "Input should be a valid UUID"
           }
          ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/propose": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Propose Foundational",
+    "description": "Propose a `proposed` or `accepted` Decision as foundational, with the short summary (500 chars max) agents would receive. Any writer of the Decision's scope, machine tokens included. Without effect on any context until validated; proposing again replaces the summary. No `Idempotency-Key`: repeating the call is harmless.",
+    "operationId": "propose_foundational_api_v1_decisions__decision_id__foundational_propose_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionFoundational"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/validate": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Validate Foundational",
+    "description": "Make an `accepted` Decision foundational: `summary` is then carried first by every prepared context of its scope (its project, or every project of the studio when it has none). Studio `owner`/`admin` in a dashboard session only; a machine token gets `403 foundational_requires_user_session`. 10 per scope at most (`409 foundational_limit_reached`). A prior proposal is not required; on an already foundational Decision the call replaces the summary.",
+    "operationId": "validate_foundational_api_v1_decisions__decision_id__foundational_validate_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionFoundational"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/withdraw": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Withdraw Foundational",
+    "description": "Take the foundational level away, proposed or validated: the Decision keeps its status and leaves every context's foundational section. Same rights as the validation.",
+    "operationId": "withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -25689,6 +26016,51 @@
        }
       ],
       "title": "Status Reason"
+     },
+     "foundational_status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FoundationalStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "foundational_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Summary"
+     },
+     "foundational_validated_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Validated By"
+     },
+     "foundational_validated_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Validated At"
      }
     },
     "additionalProperties": false,
@@ -25758,6 +26130,22 @@
      "proposed_by_id"
     ],
     "title": "DecisionCreate"
+   },
+   "DecisionFoundational": {
+    "properties": {
+     "summary": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Summary"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "summary"
+    ],
+    "title": "DecisionFoundational",
+    "description": "Body of the propose and validate transitions of the foundational level:\nthe text every prepared context of the scope will carry. Validation names it\nagain so that a human only ever validates the text he read."
    },
    "DecisionItem": {
     "additionalProperties": true,
@@ -26656,6 +27044,68 @@
     ],
     "title": "ExecutionSnapshotPayload",
     "description": "The hashed, immutable body of a snapshot."
+   },
+   "FoundationalItem": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "readable_id": {
+      "type": "string",
+      "title": "Readable Id"
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "project",
+       "studio"
+      ],
+      "title": "Scope"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary",
+      "default": ""
+     },
+     "truncated": {
+      "type": "boolean",
+      "title": "Truncated",
+      "default": false
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "instruction"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "readable_id",
+     "scope",
+     "title"
+    ],
+    "title": "FoundationalItem",
+    "description": "A validated foundational decision: the text a human validated, not the\ndecision's body (read it through the decision or its note). No `why`: it is\nthere because it applies to the whole project or studio."
+   },
+   "FoundationalStatus": {
+    "type": "string",
+    "enum": [
+     "proposed",
+     "validated"
+    ],
+    "title": "FoundationalStatus",
+    "description": "Level of a Decision injected in every prepared context of its scope.\n`proposed` is a request waiting for a human and changes nothing;\n`validated` only exists on an `accepted` Decision."
    },
    "GitHubIntegration": {
     "properties": {

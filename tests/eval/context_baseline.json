@@ -2,17 +2,17 @@
   "format": "studio.eval.context-bench/v1",
   "scenario_count": 24,
   "global": {
-    "tp": 34,
-    "returned": 80,
+    "tp": 36,
+    "returned": 82,
     "expected": 75,
     "forbidden_returned": 4,
     "forbidden": 77,
-    "chars": 32296,
-    "precision": 0.425,
-    "recall": 0.4533333333333333,
-    "avg_chars": 1346,
-    "avg_response_chars": 2347,
-    "avg_budget_chars": 339
+    "chars": 33178,
+    "precision": 0.43902439024390244,
+    "recall": 0.48,
+    "avg_chars": 1382,
+    "avg_response_chars": 2384,
+    "avg_budget_chars": 345
   },
   "by_section": {
     "rules": {
@@ -38,15 +38,15 @@
       "avg_chars": 107
     },
     "decisions": {
-      "tp": 7,
-      "returned": 9,
+      "tp": 9,
+      "returned": 11,
       "expected": 20,
       "forbidden_returned": 2,
       "forbidden": 36,
-      "chars": 3849,
-      "precision": 0.7777777777777778,
-      "recall": 0.35,
-      "avg_chars": 160
+      "chars": 4731,
+      "precision": 0.8181818181818182,
+      "recall": 0.45,
+      "avg_chars": 197
     },
     "notes": {
       "tp": 5,
@@ -124,7 +124,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 473
+          "chars": 483
         },
         "notes": {
           "tp": 0,
@@ -169,7 +169,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3363,
+      "response_chars": 3373,
       "budget_chars": 590,
       "omitted_for_budget": {},
       "total": {
@@ -178,7 +178,7 @@
         "expected": 4,
         "forbidden_returned": 0,
         "forbidden": 4,
-        "chars": 2435,
+        "chars": 2445,
         "precision": 0.6666666666666666,
         "recall": 1.0
       }
@@ -489,7 +489,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 412
+          "chars": 420
         },
         "notes": {
           "tp": 0,
@@ -543,7 +543,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 3508,
+      "response_chars": 3516,
       "budget_chars": 468,
       "omitted_for_budget": {},
       "total": {
@@ -552,7 +552,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 2,
-        "chars": 2574,
+        "chars": 2582,
         "precision": 0.2857142857142857,
         "recall": 0.6666666666666666
       }
@@ -582,12 +582,12 @@
           "chars": 0
         },
         "decisions": {
-          "tp": 0,
-          "returned": 1,
+          "tp": 1,
+          "returned": 2,
           "expected": 1,
           "forbidden_returned": 1,
           "forbidden": 1,
-          "chars": 405
+          "chars": 837
         },
         "notes": {
           "tp": 0,
@@ -626,9 +626,6 @@
         "skills": [
           "profilage"
         ],
-        "decisions": [
-          "d-rendu"
-        ],
         "notes": [
           "n-vrai-telephone"
         ],
@@ -655,18 +652,18 @@
           "t-menu"
         ]
       },
-      "response_chars": 2129,
-      "budget_chars": 244,
+      "response_chars": 2562,
+      "budget_chars": 328,
       "omitted_for_budget": {},
       "total": {
-        "tp": 0,
-        "returned": 3,
+        "tp": 1,
+        "returned": 4,
         "expected": 4,
         "forbidden_returned": 2,
         "forbidden": 2,
-        "chars": 1175,
-        "precision": 0.0,
-        "recall": 0.0
+        "chars": 1607,
+        "precision": 0.25,
+        "recall": 0.25
       }
     },
     {
@@ -1089,7 +1086,7 @@
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 2,
-          "chars": 475
+          "chars": 487
         },
         "notes": {
           "tp": 0,
@@ -1131,7 +1128,7 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 2931,
+      "response_chars": 2943,
       "budget_chars": 439,
       "omitted_for_budget": {},
       "total": {
@@ -1140,7 +1137,7 @@
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 1561,
+        "chars": 1573,
         "precision": 0.75,
         "recall": 1.0
       }
@@ -1905,12 +1902,12 @@
           "chars": 0
         },
         "decisions": {
-          "tp": 0,
-          "returned": 0,
+          "tp": 1,
+          "returned": 1,
           "expected": 1,
           "forbidden_returned": 0,
           "forbidden": 1,
-          "chars": 0
+          "chars": 420
         },
         "notes": {
           "tp": 0,
@@ -1951,9 +1948,6 @@
         ],
         "skills": [
           "revue-accessibilite"
-        ],
-        "decisions": [
-          "d-modales"
         ]
       },
       "extra": {
@@ -1965,18 +1959,18 @@
         ]
       },
       "forbidden_hits": {},
-      "response_chars": 1866,
-      "budget_chars": 301,
+      "response_chars": 2286,
+      "budget_chars": 368,
       "omitted_for_budget": {},
       "total": {
-        "tp": 0,
-        "returned": 2,
+        "tp": 1,
+        "returned": 3,
         "expected": 3,
         "forbidden_returned": 0,
         "forbidden": 3,
-        "chars": 859,
-        "precision": 0.0,
-        "recall": 0.0
+        "chars": 1279,
+        "precision": 0.3333333333333333,
+        "recall": 0.3333333333333333
       }
     },
     {

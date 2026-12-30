@@ -582,6 +582,8 @@ public de bootstrap, pas de secret d'environnement dedie.
 - POST /start-work (body `StartWorkRequest`, reponse `StartWorkResult`) +
   outil MCP `studio_start_work` (meme contrat, `idempotency_key` optionnel,
   DEC-0027/DEC-0046/DEC-0048 : pas de version dans le payload).
+  Les resumes des decisions fondatrices s'ajoutent a `max_chars`, qui reste
+  entier pour les autres sections.
   Composite en un appel (les services composes gardent leurs propres
   commits : ce n'est pas une transaction unique, un echec en cours converge
   au rejeu), sans nouvelle table ni nouvel evenement :
@@ -777,6 +779,10 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Decisions
 - GET /decisions
+  - Filtres : `project_id?`, `foundational?` (additif, booleen). `true` : seulement
+    les decisions proposees ou validees comme fondatrices ; avec `project_id`,
+    celles du projet **et** celles du studio (portee nulle), avec les memes droits
+    de lecture. `false` : seulement les autres. Absent : inchange.
 - POST /decisions
 - POST /decisions/{id}/accept (additif, DEC-0098) — `proposed -> accepted`,
   role admin uniquement. Transition d'etat, pas une creation : pas
@@ -804,6 +810,30 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   transition ; un `superseded_by` mal forme est le `422` natif du framework
   et rien n'est ecrit. La decision et ses transitions sont refletees dans une
   note vault `note_type=decision` de meme `readable_id` (DEC-0193).
+- **Decisions fondatrices** (additif) : une decision `accepted` peut devenir
+  fondatrice pour sa portee (projet, ou studio si `project_id` est nul). Elle
+  est alors injectee en tete de chaque contexte
+  (`TECH/07_MCP_CONTRACT.md`). `Decision` porte `foundational_status`
+  (`proposed|validated`), `foundational_summary`, `foundational_validated_by`,
+  `foundational_validated_at`, absents tant qu'ils sont nuls. Trois transitions,
+  non idempotentes, sans outil MCP, qui repondent `200 Decision` :
+  - `POST /decisions/{id}/foundational/propose` — corps `{summary}` ; tout
+    membre qui peut ecrire dans la portee ; decision `proposed` ou `accepted`.
+    Remplace une proposition precedente. Une proposition n'est jamais injectee.
+  - `POST /decisions/{id}/foundational/validate` — corps `{summary}`, le texte
+    exact que le valideur a sous les yeux ; decision `accepted`, proposee ou non.
+    Sur une fondatrice, remplace le resume.
+  - `POST /decisions/{id}/foundational/withdraw` — sans corps ; retire le
+    niveau (propose ou valide), la decision reste `accepted`.
+  `summary` : 1 a 500 caracteres, blancs de bord retires, sans octet NUL ;
+  sinon `422`. `validate` et `withdraw` : droits dans
+  `TECH/04_AUTH_SYNC_CONTRACT.md`, sinon `403 forbidden` ou
+  `403 foundational_requires_user_session`. Au plus 10 fondatrices validees par
+  portee : `409 foundational_limit_reached` (`limit`, `scope`). Statut
+  incompatible : `409 invalid_foundational_transition`. `refuse` et `supersede`
+  effacent le niveau ; remplacer une fondatrice validee exige les droits de
+  `withdraw`. Une archive restauree rend une fondatrice validee a l'etat
+  `proposed`.
 
 ### Vault (roadmap vault serveur P03, additif, DEC-0187)
 Notes a deux portees (`studio`, `project`) ; schemas `studio_contracts.vault`.

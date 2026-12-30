@@ -415,7 +415,11 @@ depuis les appels authentifies rattaches (pas de heartbeat) ; `status` et
 nullable — une decision peut etre globale), `task_id` (FK Task, nullable),
 `title`, `body`, `status` (`proposed|accepted|superseded|refused`),
 `proposed_by_type` (`user|agent|system`), `proposed_by_id`, `created_at`.
-Append-only.
+Append-only. Niveau fondateur (migration 0070, additif, colonnes nullables) :
+`foundational_status` (`proposed|validated`, NULL = ordinaire),
+`foundational_summary` (<=500), `foundational_validated_by` (User),
+`foundational_validated_at`. Plafond de 10 `validated` par
+`(studio, project_id)`, tenu par le service sous verrou consultatif.
 
 ## VaultNote
 Vault serveur a deux portees (contrat `studio_contracts.vault`, additif : le
