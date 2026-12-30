@@ -188,7 +188,11 @@ def apply_repo(plan: RepoPlan, *, overwrite: Iterable[str] = ()) -> RepoResult:
     ours = plan.paths("missing", "outdated", "current", "obsolete", "waiting")
     agreed = chosen & {_source(root, path) for path in plan.paths("locally_modified")}
     if not plan.state.manifest.is_file() and not ours and not agreed:
-        # Nothing of ours here: the repository gets no manifest, no folder, no exclusion.
+        # Nothing of ours here: the repository gets no manifest and no folder. Only the
+        # backups `bootstrap sync` may have just written there are ignored.
+        if (root / ".studio-os").is_dir():
+            with projection_lock(plan.state.shared, RepoProjectionBusy):
+                refresh_exclude(root, plan.home)
         return RepoResult(
             modified=_edited(plan), tracked=plan.paths("tracked"), notices=list(plan.notices)
         )

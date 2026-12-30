@@ -68,20 +68,31 @@ SKILL_TOOLS = {
     },
 }
 
-# Written by hand, or generated files that nothing could write again: see
+# Written by hand, or files the Library could not write again: see
 # docs/library/SUIVI-GIT-PROJECTIONS.md before adding a line.
 VERSIONED_HARNESS_FILES = {
     ".claude/CLAUDE.md",
+    ".claude/agents/dashboard-a11y.md",
+    ".claude/agents/studio-tester.md",
+    ".claude/agents/sync-debugger.md",
     ".claude/launch.json",
+    ".claude/rules/offline-sync.md",
+    ".claude/rules/storage-transfers.md",
     ".claude/settings.json",
     ".claude/studio-hooks/protect-files.ps1",
     ".claude/studio-hooks/ruff-on-edit.ps1",
     ".codex/agents/contract-guardian.toml",
+    ".codex/agents/dashboard-a11y.toml",
     ".codex/agents/studio-architect.toml",
+    ".codex/agents/studio-tester.toml",
+    ".codex/agents/sync-debugger.toml",
     ".codex/config.toml",
     ".codex/hooks.json",
     ".opencode/agents/contract-guardian.md",
+    ".opencode/agents/dashboard-a11y.md",
     ".opencode/agents/studio-architect.md",
+    ".opencode/agents/studio-tester.md",
+    ".opencode/agents/sync-debugger.md",
 }
 
 FORBIDDEN_IDENTITY = (

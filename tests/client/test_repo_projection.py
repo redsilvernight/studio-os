@@ -92,6 +92,17 @@ def test_a_repository_without_project_element_stays_untouched(repo: Path, home: 
     assert (repo / ".git/info/exclude").read_bytes() == before
 
 
+def test_local_backups_are_ignored_without_any_project_element(repo: Path, home: Path) -> None:
+    journal = repo / ".studio-os/backups/bootstrap/1/journal.json"
+    journal.parent.mkdir(parents=True)
+    journal.write_text("{}", encoding="utf-8")
+    assert _status(repo)
+
+    for _ in range(2):
+        assert _sync(repo, home, ProjectionBundle()) == RepoResult()
+        assert _status(repo) == ""
+
+
 def test_removed_elements_leave_and_clean_the_exclusions(repo: Path, home: Path) -> None:
     exclude = repo / ".git/info/exclude"
     exclude.write_bytes(b"mine\r\n")
