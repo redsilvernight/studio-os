@@ -384,6 +384,7 @@ _.not_applicable_reason  # studio_contracts/roadmaps.py
 _.current_phase_key  # studio_contracts/roadmaps.py
 _.upcoming_steps  # studio_api/services/project_context_roadmap.py (+1)
 _.prepared_context  # studio_contracts/start_work.py
+_.foundational_validated_by  # studio_contracts/decisions.py (+2)
 _.resync  # studio_contracts/sync.py
 _.stale_since  # studio_contracts/task_launch.py
 _.recovery  # studio_contracts/task_launch.py
