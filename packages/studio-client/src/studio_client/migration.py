@@ -11,7 +11,7 @@ import json
 import os
 from collections import Counter
 from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -624,7 +624,7 @@ def _recorded_writes(plan: MigrationPlan, backup: Path) -> Iterator[None]:
         digest = sha256(data).hexdigest()
         digests.add(digest)
         with (backup / _WRITTEN).open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps([str(path), digest]) + "\n")
+            stream.write("\n" + json.dumps([str(path), digest]) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
 
@@ -638,8 +638,14 @@ def _recorded_writes(plan: MigrationPlan, backup: Path) -> Iterator[None]:
 def _written(backup: Path) -> set[tuple[str, str]]:
     path = backup / _WRITTEN
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    # A last line cut short announces a content that never reached its file.
-    return {(name, digest) for name, digest in map(json.loads, text.split("\n")[:-1])}
+    found = set()
+    for line in text.splitlines():
+        # A line cut short announces a content that never reached its file.
+        with suppress(ValueError):
+            if line:
+                name, digest = json.loads(line)
+                found.add((name, digest))
+    return found
 
 
 def _apply_checkout(

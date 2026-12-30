@@ -114,7 +114,8 @@ relancer termine le même retour. Les fichiers modifiés depuis, même après un
 interruption, sont gardés et nommés (code de sortie 1), et la synchronisation
 automatique des dépôts reste suspendue jusqu'au prochain `bootstrap sync` ou à la prochaine
 migration. La sauvegarde, relue par SHA-256 avant toute écriture, est dans
-`~/.studio-os/backups/migration/<id>/`.
+`~/.studio-os/backups/migration/<id>/`. Un fichier de réglages supprimé après une
+interruption est recréé depuis cette sauvegarde.
 
 ## Contribuer sans l'application
 

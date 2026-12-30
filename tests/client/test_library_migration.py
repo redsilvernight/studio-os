@@ -345,6 +345,13 @@ def test_an_edit_after_an_interruption_survives_the_undo_and_the_resume(
     assert not plan().writes
 
 
+def test_a_record_cut_short_does_not_hide_the_others(tmp_path: Path) -> None:
+    (tmp_path / "written.jsonl").write_text(
+        '\n["a", "1"]\n\n["b", "2\n["c", "3"]\n\n["d"', encoding="utf-8"
+    )
+    assert migration._written(tmp_path) == {("a", "1"), ("c", "3")}
+
+
 def test_every_file_edited_after_an_interruption_is_kept(
     home: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
