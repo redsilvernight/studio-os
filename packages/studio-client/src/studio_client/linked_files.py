@@ -1,0 +1,346 @@
+"""One real file per Library element, seen by each harness through a hard link (DEC-0528).
+
+``~/.agents`` holds the content, ``~/.claude`` one hard link per file. This module is the
+only writer of these pairs. A replacement breaks a hard link, so every pass writes the
+source, links it again and checks both names reach the same file.
+
+The manifest is the journal: it records under ``pending`` every hash about to be written
+*before* any write, and under ``placement`` whether each destination is a ``link`` or a
+``copy``. After an interruption both contents are therefore known, never mistaken for a
+local edit. Readers of older manifests ignore these two keys.
+"""
+
+from __future__ import annotations
+
+import errno
+import json
+import os
+import tempfile
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from studio_client.drift import SyncState, classify_state, hash_text
+
+# ERROR_INVALID_FUNCTION, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_TOO_MANY_LINKS
+_UNLINKABLE_WINERRORS = frozenset({1, 17, 50, 1142})
+_UNLINKABLE_ERRNOS = frozenset(
+    {errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK}
+)
+
+
+class LinkedFilesBusyError(RuntimeError):
+    """Another process is writing the same projections; try again later."""
+
+
+class _Refused(Exception):
+    """The file is not ours to touch: local content, or a redirected folder."""
+
+
+@dataclass(frozen=True)
+class ManagedFile:
+    """One file to write (``text``) or to remove (``text=None``).
+
+    ``seen`` lists the content hashes the caller accepts to replace or remove, besides the
+    wanted one; anything else found on disk is somebody's work and is left alone."""
+
+    source: Path
+    text: str | None
+    link: Path | None = None
+    seen: frozenset[str] = frozenset()
+
+    @property
+    def paths(self) -> tuple[Path, ...]:
+        return (self.source,) if self.link is None else (self.source, self.link)
+
+
+@dataclass
+class Outcome:
+    """What really happened, file by file."""
+
+    written: list[Path] = field(default_factory=list)
+    removed: list[Path] = field(default_factory=list)
+    refused: list[Path] = field(default_factory=list)
+    """Sources left alone because the content or a parent folder is not ours."""
+    retry: list[Path] = field(default_factory=list)
+    """Sources whose files are in use; the next pass finishes them."""
+    manifest_text: str = ""
+
+    @property
+    def unsettled(self) -> frozenset[Path]:
+        return frozenset((*self.refused, *self.retry))
+
+
+def read_local_file(path: Path) -> tuple[str | None, bytes | None, str]:
+    """`(text, raw, sha256)` of an existing file; `raw` is set only when it is not UTF-8."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raw = path.read_bytes()
+        return None, raw, sha256(raw).hexdigest()
+    return text, None, hash_text(text)
+
+
+def atomic_write(path: Path, content: str | bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def redirected(home: Path, path: Path) -> Path | None:
+    """The first symlink or junction between ``home`` and ``path``, if any."""
+    current = path
+    while current != home and current != current.parent:
+        if current.is_symlink() or os.path.isjunction(current):
+            return current
+        current = current.parent
+    return None
+
+
+def is_linked(source: Path, link: Path) -> bool:
+    try:
+        return os.path.samefile(source, link)
+    except OSError:
+        return False
+
+
+def load_pending(manifest_path: Path) -> dict[str, frozenset[str]]:
+    """Hashes written, or about to be, by a pass that did not finish; keyed by source."""
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return _pending(payload)
+
+
+def _pending(payload: Any) -> dict[str, frozenset[str]]:
+    rows = payload.get("pending") if isinstance(payload, dict) else None
+    if not isinstance(rows, dict):
+        return {}
+    return {
+        path: frozenset(item for item in hashes if isinstance(item, str))
+        for path, hashes in rows.items()
+        if isinstance(hashes, list)
+    }
+
+
+def observe_state(
+    current: str | None,
+    current_sha256: str,
+    desired: str,
+    managed_hash: str | None,
+    pending: Iterable[str] = (),
+) -> SyncState:
+    """State of an existing file, an interrupted write counting as ours."""
+    if current is None:
+        return "locally_modified"
+    state = classify_state(current, desired, managed_hash)
+    return "outdated" if state == "locally_modified" and current_sha256 in pending else state
+
+
+@contextmanager
+def projection_lock(home: Path, name: str = "projections.lock") -> Iterator[None]:
+    """One writer at a time in this home, across threads and processes."""
+    from studio_client.daemon.runtime import InstanceLock
+
+    lock = InstanceLock(home / ".studio-os" / name)
+    if not lock.acquire():
+        raise LinkedFilesBusyError("another synchronization is writing the same files")
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def apply_files(
+    home: Path,
+    manifest_path: Path,
+    files: Iterable[ManagedFile],
+    *,
+    before: str | None,
+    empty: Mapping[str, Any],
+    final: Callable[[frozenset[Path]], Mapping[str, Any]],
+) -> Outcome:
+    """Write, link and remove ``files``, then settle the manifest.
+
+    ``before`` is the current manifest text, ``empty`` the payload of a manifest that does
+    not exist yet, ``final`` builds the rows once the unsettled sources are known. An
+    ``OSError`` on one file never stops the others; only the manifest itself may raise."""
+
+    ordered = list(files)
+    outcome = Outcome()
+    payload = _payload(before) or dict(empty)
+    pending = {path: set(hashes) for path, hashes in _pending(payload).items()}
+    placement = _placement(payload)
+
+    def rel(path: Path) -> str:
+        return path.relative_to(home).as_posix()
+
+    journaled = False
+    for item in ordered:
+        if item.text is None:
+            continue
+        target = hash_text(item.text)
+        known = pending.get(rel(item.source), set())
+        if target not in known and any(_hash(path) != target for path in item.paths):
+            pending[rel(item.source)] = known | {target}
+            journaled = True
+    if journaled:
+        atomic_write(manifest_path, _dump(payload, pending, placement))
+
+    for item in ordered:
+        try:
+            for path in item.paths:
+                if (redirect := redirected(home, path)) is not None:
+                    raise _Refused(redirect)
+            if item.text is None:
+                _remove(home, item, outcome)
+                for path in item.paths:
+                    placement.pop(rel(path), None)
+            else:
+                placed = _write(item, item.text, outcome)
+                if item.link is not None and placed is not None:
+                    placement[rel(item.link)] = placed
+        except _Refused:
+            outcome.refused.append(item.source)
+        except OSError:
+            outcome.retry.append(item.source)
+        else:
+            pending.pop(rel(item.source), None)
+
+    outcome.manifest_text = _dump(final(outcome.unsettled), pending, placement)
+    on_disk = manifest_path.read_text(encoding="utf-8") if manifest_path.is_file() else None
+    if on_disk != outcome.manifest_text:
+        atomic_write(manifest_path, outcome.manifest_text)
+    return outcome
+
+
+def is_settled(files: Iterable[ManagedFile], pending: Mapping[str, Any], home: Path) -> bool:
+    """False when a pass is still needed although no content looks missing or stale."""
+    return not any(
+        item.source.relative_to(home).as_posix() in pending
+        or (item.link is not None and not is_linked(item.source, item.link))
+        for item in files
+        if item.text is not None
+    )
+
+
+def _hash(path: Path) -> str | None:
+    return read_local_file(path)[2] if path.is_file() else None
+
+
+def _write(item: ManagedFile, text: str, outcome: Outcome) -> str | None:
+    target = hash_text(text)
+    accepted = {None, target, *item.seen}
+    before = {path: _hash(path) for path in item.paths}
+    if any(digest not in accepted for digest in before.values()):
+        raise _Refused(item.source)
+    if before[item.source] != target:
+        atomic_write(item.source, text)
+        outcome.written.append(item.source)
+    if item.link is None:
+        return None
+    placed = _place(item.source, item.link, text)
+    if before[item.link] != target:
+        outcome.written.append(item.link)
+    return placed
+
+
+def _place(source: Path, link: Path, text: str) -> str:
+    """Make ``link`` another name of ``source``, or a copy where links are impossible."""
+    if is_linked(source, link):
+        return "link"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    temporary = link.with_name(f".{link.name}.{uuid4().hex}.tmp")
+    try:
+        os.link(source, temporary)
+        if os.path.samefile(source, temporary):
+            os.replace(temporary, link)
+            if is_linked(source, link):
+                return "link"
+    except OSError as exc:
+        # A file in use (access denied) is retried, never a reason to copy.
+        if not _links_impossible(exc):
+            raise
+    finally:
+        temporary.unlink(missing_ok=True)
+    if _hash(link) != hash_text(text):
+        atomic_write(link, text)
+    return "copy"
+
+
+def _links_impossible(exc: OSError) -> bool:
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        return winerror in _UNLINKABLE_WINERRORS
+    return exc.errno in _UNLINKABLE_ERRNOS or (os.name != "nt" and exc.errno == errno.EPERM)
+
+
+def _remove(home: Path, item: ManagedFile, outcome: Outcome) -> None:
+    # The harness name first, then the content; folders only once empty.
+    for path in reversed(item.paths):
+        digest = _hash(path)
+        if digest is None:
+            continue
+        if digest not in item.seen:
+            raise _Refused(path)
+        path.unlink()
+        outcome.removed.append(path)
+        _prune(home, path.parent)
+
+
+def _prune(home: Path, directory: Path) -> None:
+    """Remove the folders left empty, never the ones that hold every element of a kind."""
+    floor = 3 if directory.relative_to(home).parts[0] == ".config" else 2
+    while len(directory.relative_to(home).parts) > floor:
+        try:
+            directory.rmdir()
+        except OSError:
+            return
+        directory = directory.parent
+
+
+def _payload(text: str | None) -> dict[str, Any] | None:
+    try:
+        payload = json.loads(text) if text is not None else None
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _placement(payload: Mapping[str, Any]) -> dict[str, str]:
+    rows = payload.get("placement")
+    if not isinstance(rows, dict):
+        return {}
+    return {k: v for k, v in rows.items() if isinstance(v, str)}
+
+
+def _dump(
+    payload: Mapping[str, Any],
+    pending: Mapping[str, Iterable[str]],
+    placement: Mapping[str, str],
+) -> str:
+    body = {k: v for k, v in payload.items() if k not in {"pending", "placement"}}
+    if pending:
+        body["pending"] = {path: sorted(hashes) for path, hashes in pending.items()}
+    if placement:
+        body["placement"] = dict(placement)
+    return json.dumps(body, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
