@@ -1,19 +1,6 @@
----
-id: DEC-0528
-title: Contexte par couches — portées globales sur le poste, dépôt réservé au projet, .agents source et .claude en liens durs
-status: proposed
-date: '2026-12-30'
-supersedes:
-- DEC-0325
-- DEC-0346
-- DEC-0365
-superseded_by: []
-source: local-draft
----
-
 # DEC-0528 — Contexte par couches : portées globales sur le poste, dépôt réservé au projet, .agents source et .claude en liens durs
 
-> **Numéro à confirmer.** 0528 suit DEC-0527, le plus grand numéro lu sur le serveur le 2026-12-30. Le serveur attribue le numéro définitif. Ce dossier est généré par `scripts/dec_export.py` : tant que la décision n'est pas enregistrée et l'export régénéré, l'étape CI « DEC export check » signale ce fichier comme orphelin, et `render --apply` le supprimerait.
+> Document de référence de la décision DEC-0528, acceptée sur le serveur le 2026-12-30. Le serveur fait foi pour son statut.
 
 ## Contexte
 
