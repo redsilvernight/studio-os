@@ -1089,6 +1089,8 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
         observe,
         plan_files,
     )
+    from studio_client.repo_git import RepoGitError
+    from studio_client.repo_projection import RepoProjectionError, sync_repo
 
     try:
         bundle = _projection_bundle(args, config)
@@ -1103,9 +1105,11 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             confirm=args.yes,
             overwrite=args.overwrite,
         )
-    except BootstrapError as exc:
+        layer = sync_repo(Path(args.repo_root), bundle, overwrite=args.overwrite)
+    except (BootstrapError, RepoGitError, RepoProjectionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
+    written += [path for path in layer.written if path not in written]
     wirings = _wire_mcp(args, config, manifest) if args.wire_mcp else []
     skipped = [f for f in report.files if f.state is BootstrapFileState.INCOMPATIBLE]
     if args.json:
@@ -1113,13 +1117,33 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             {"adapter_id": w.adapter_id, "applied": w.applied, "changes": len(w.plan.changes)}
             for w in wirings
         ]
-        print(json.dumps({"written": written, "skipped": [f.path for f in skipped], "mcp": mcp}))
+        print(
+            json.dumps(
+                {
+                    "written": written,
+                    "removed": layer.removed,
+                    "modified": layer.modified,
+                    "tracked": layer.tracked,
+                    "notices": layer.notices,
+                    "skipped": [f.path for f in skipped],
+                    "mcp": mcp,
+                }
+            )
+        )
         return
     for path in written:
         print(f"Wrote {path}.")
     for observed in skipped:
         print(f"Skipped incompatible {observed.path}  ({observed.message})")
-    if not written:
+    for path in layer.removed:
+        print(f"Removed {path}.")
+    for path in layer.modified:
+        print(f"Kept {path}: edited locally (--overwrite {path} replaces it).")
+    for path in layer.tracked:
+        print(f"Kept {path}: followed by Git.")
+    for notice in layer.notices:
+        print(notice)
+    if not written and not layer.removed:
         print("Already up to date.")
     for wiring in wirings:
         if wiring.applied:

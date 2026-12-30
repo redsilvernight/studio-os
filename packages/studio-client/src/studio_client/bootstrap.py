@@ -57,8 +57,9 @@ from studio_client.canonical import (
     AGENTS_END_MARKER,
     CLAUDE_BEGIN_MARKER,
     CLAUDE_END_MARKER,
-    PROTOCOL_PATH,
+    agents_md_cites_protocol,
     agents_rules_current_with,
+    claude_md_imports_protocol,
     legacy_rules_text,
     merge_agents_rules_with,
     render_agents_rules_block_from,
@@ -85,7 +86,7 @@ JOURNAL_SCHEMA_VERSION = 1
 _RULE_DIR = ".claude/rules"
 _SKILL_DIRS = {
     "claude-code": ".claude/skills",
-    "codex": ".codex/skills",
+    "codex": ".agents/skills",
     "opencode": ".opencode/skills",
 }
 HASH_PREFIX = "sha256:"
@@ -279,12 +280,11 @@ def plan_files(
         for relative, content in sorted(projected_skills.items()):
             if relative.startswith(prefix):
                 files.append(PlannedFile(path=relative, content=content, kind="skill"))
-    if bundle.protocol is not None:
-        files.append(PlannedFile(path=PROTOCOL_PATH, content=bundle.protocol, kind="rule"))
+    root = Path(repo_root)
     files.append(
         PlannedFile(
             path=AGENTS_MD_PATH,
-            content=render_agents_rules_block_from(bundle.protocol is not None),
+            content=render_agents_rules_block_from(agents_md_cites_protocol(root)),
             kind="block",
             block=True,
             legacy=legacy_rules_text(bundle.rules),
@@ -293,7 +293,7 @@ def plan_files(
     files.append(
         PlannedFile(
             path=CLAUDE_MD_PATH,
-            content=render_claude_md_block_from(bundle.protocol is not None),
+            content=render_claude_md_block_from(claude_md_imports_protocol(root, Path.home())),
             kind="block",
             block=True,
         )

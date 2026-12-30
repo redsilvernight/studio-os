@@ -24,6 +24,7 @@ from studio_workspaces.registration import WorkspaceRegistration
 
 from studio_client.bootstrap import BootstrapError, load_manifest, sync
 from studio_client.projection_source import ProjectionBundle
+from studio_client.repo_projection import sync_repo
 
 _SCANNED_PREFIXES = (".agents/", ".claude/", ".codex/", ".opencode/", ".studio/")
 _SCANNED_FILES = frozenset({"AGENTS.md", "CLAUDE.md", ".mcp.json", "opencode.json"})
@@ -114,4 +115,5 @@ def rebuild(
         project_slug=manifest.project.slug,
     )
     report, written = sync(root, manifest, bundle, confirm=confirm)
+    written += [path for path in sync_repo(root, bundle).written if path not in written]
     return RebuildResult(registration, report, written, issues)

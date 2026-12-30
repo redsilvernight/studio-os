@@ -48,7 +48,7 @@ class Server:
         self, kind: str, key: str, body: str, *, scope: str = "studio", project: str | None = None
     ) -> None:
         row = self.resources.setdefault(
-            (scope, kind, key),
+            (project or scope, kind, key),
             {
                 "id": str(uuid4()),
                 "kind": kind,

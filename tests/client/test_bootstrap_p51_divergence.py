@@ -83,7 +83,6 @@ def test_file_still_matching_its_managed_hash_is_outdated_not_divergent(tmp_path
         rules=changed.rules,
         skills=changed.skills,
         skill_files=changed.skill_files,
-        protocol=changed.protocol,
     )
 
     plan = plan_divergences(

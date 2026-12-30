@@ -1,30 +1,35 @@
-"""Projection source: what bootstrap and adapters project from (P40).
+"""Projection source: what a repository receives from the Library (P40, DEC-0528).
 
 A `ProjectionBundle` is the harness-neutral input of `bootstrap.plan_files`:
-resolved agent definitions, rule bodies with their `applies_to`, skill
-sources and the optional protocol text. `bundle_from_resolved` derives it
-from Library resolutions and never carries a `user`-scope resource into a
-repository.
+resolved agent definitions, rule bodies with their `applies_to` and skill
+sources. `fetch_projection_bundle` keeps the elements of one project only: the
+platform, studio and user elements live in the home. One exception: a version
+the project locks, when it differs from the one this machine has.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+import re
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from studio_contracts.library import LibraryKind, LibraryScope, LibraryStatus
 from studio_contracts.resolution import ResolvedAgentDefinition, ResolvedRule, ResolvedSkill
 
+from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
 from studio_client.errors import NotFoundError
 
 logger = logging.getLogger(__name__)
 
 PROTOCOL_RULE_KEY = "studio-protocol"
+PROJECT_SKILL_SUFFIX = "-projet"
 _FRONTMATTER_START = "---\n"
+_FILE_NAME_RE = re.compile(
+    r"(?!(?i:aux|con|nul|prn|com\d|lpt\d)(?:\.|$))[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?"
+)
 
 
 @dataclass(frozen=True)
@@ -32,188 +37,153 @@ class ProjectionBundle:
     agents: dict[str, ResolvedAgentDefinition] = field(default_factory=dict)
     rules: dict[str, tuple[list[str], str]] = field(default_factory=dict)
     skills: dict[str, str] = field(default_factory=dict)
+    """By folder name: `<key>-projet` when the project overrides a shared skill."""
     skill_files: dict[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
-    protocol: str | None = None
+    rule_overrides: tuple[str, ...] = ()
+    """Rules the home provides too: the session must exclude the home one."""
+    skill_overrides: tuple[str, ...] = ()
+    """Skills the home provides too: the session must switch the home one off."""
+    shared: frozenset[tuple[str, str]] = frozenset()
+    """`(kind, stable_key)` of everything the home provides."""
+    notices: tuple[str, ...] = ()
+    """What the project cannot apply here, in plain words."""
 
 
-def bundle_from_resolved(definitions: Iterable[ResolvedAgentDefinition]) -> ProjectionBundle:
-    agents: dict[str, ResolvedAgentDefinition] = {}
-    rules: dict[str, tuple[list[str], str]] = {}
-    skills: dict[str, str] = {}
-    skill_files: dict[str, tuple[tuple[str, str], ...]] = {}
-    protocol: str | None = None
-    for definition in sorted(definitions, key=lambda item: item.agent.stable_key):
-        if definition.agent.scope is LibraryScope.USER:
-            continue
-        agents[definition.agent.stable_key] = definition
-        for rule in definition.rules:
-            if rule.scope is LibraryScope.USER:
-                continue
-            if rule.stable_key == PROTOCOL_RULE_KEY:
-                protocol = _rule_text(rule)
-            else:
-                rules[rule.stable_key] = (_applies_to(rule), _rule_text(rule))
-        for skill in definition.skills:
-            if skill.scope is not LibraryScope.USER:
-                skills[skill.stable_key] = _skill_source(skill)
-                skill_files[skill.stable_key] = _resolved_skill_files(skill)
-    return ProjectionBundle(
-        agents=agents, rules=rules, skills=skills, skill_files=skill_files, protocol=protocol
-    )
+@dataclass
+class _Layer:
+    """One kind of element: what this project adds to what the home provides."""
+
+    project: list[LibraryEffectiveVersion]
+    home: dict[str, LibraryEffectiveVersion]
 
 
 async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> ProjectionBundle:
-    """Library-side bundle: every visible active agent definition resolved
-    over HTTP (project context applies locks and User > Project > Studio >
-    Platform precedence server-side), the shared and project rules no agent
-    binds, plus the project's own active skills."""
-    locks = await _locks(client, project_id)
-    resources = await _projectable_resources(client, LibraryKind.AGENT_DEFINITION, project_id)
-    keys = sorted(
-        {
-            resource.stable_key
-            for resource in resources
-            if resource.scope is not LibraryScope.USER and _usable(resource, locks)
-        }
+    """The elements `project_id` adds to the home of this machine's owner."""
+    if project_id is None:
+        return ProjectionBundle()
+    provider = LibraryContextProvider(client)
+    notices: list[str] = []
+    layers = {
+        kind: await _layer(provider, project_id, kind, notices)
+        for kind in (LibraryKind.AGENT_DEFINITION, LibraryKind.RULE, LibraryKind.SKILL)
+    }
+    rules: dict[str, tuple[list[str], str]] = {}
+    skills: dict[str, str] = {}
+    skill_files: dict[str, tuple[tuple[str, str], ...]] = {}
+    rule_overrides: list[str] = []
+    skill_overrides: list[str] = []
+    for row in layers[LibraryKind.RULE].project:
+        key = row.resource.stable_key
+        if key == PROTOCOL_RULE_KEY:
+            notices.append("Le protocole Studio OS vient du poste : sa version projet est ignorée.")
+            continue
+        rule = ResolvedRule.model_construct(stable_key=key, content=row.version_row.content)
+        rules[key] = (_applies_to(rule), _rule_text(rule))
+        if key in layers[LibraryKind.RULE].home:
+            rule_overrides.append(key)
+    skill_layer = layers[LibraryKind.SKILL]
+    taken = {row.resource.stable_key for row in skill_layer.project} | set(skill_layer.home)
+    for row in skill_layer.project:
+        key = name = row.resource.stable_key
+        if key in skill_layer.home:
+            name = f"{key}{PROJECT_SKILL_SUFFIX}"
+            if name in taken:
+                notices.append(
+                    f"Le skill « {key} » du projet n'est pas installé : "
+                    f"le nom « {name} » est déjà pris."
+                )
+                continue
+            skill_overrides.append(key)
+            notices.append(_renamed_skill_notice(key, name, layers))
+        skill = ResolvedSkill.model_construct(
+            stable_key=name, title=row.version_row.title, content=row.version_row.content
+        )
+        skills[name] = _skill_source(skill)
+        skill_files[name] = _resolved_skill_files(skill)
+    agents = await _resolve_agents(
+        client,
+        [row.resource.stable_key for row in layers[LibraryKind.AGENT_DEFINITION].project],
+        project_id,
     )
-    bundle = bundle_from_resolved(await _resolve_agents(client, keys, project_id))
-    bundle = await _with_unbound_rules(client, project_id, bundle, locks)
-    if project_id is not None:
-        bundle = await _with_project_skills(client, project_id, bundle, locks)
-    if bundle.protocol is None:
-        bundle = replace(bundle, protocol=await _fetch_protocol(client))
-    return bundle
+    if rule_overrides or skill_overrides:
+        notices.append(
+            "Les remplacements du projet ne valent que pour une session "
+            "ouverte à la racine du dépôt."
+        )
+    return ProjectionBundle(
+        agents=agents,
+        rules=rules,
+        skills=skills,
+        skill_files=skill_files,
+        rule_overrides=tuple(rule_overrides),
+        skill_overrides=tuple(skill_overrides),
+        shared=frozenset((kind.value, key) for kind, layer in layers.items() for key in layer.home),
+        notices=tuple(notices),
+    )
+
+
+async def _layer(
+    provider: LibraryContextProvider, project_id: UUID, kind: LibraryKind, notices: list[str]
+) -> _Layer:
+    home = {
+        row.resource.stable_key: row
+        for row in await provider.fetch_effective_versions(None, kind=kind.value, limit=500)
+        if row.resource.status is not LibraryStatus.DRAFT
+    }
+    project: list[LibraryEffectiveVersion] = []
+    for row in await provider.fetch_effective_versions(
+        project_id, kind=kind.value, limit=500, include_user=False
+    ):
+        key = row.resource.stable_key
+        locked = row.version_origin == "lock"
+        # A project lock keeps its version usable whatever the status (DEC-0065 §4).
+        if not locked and row.resource.status is not LibraryStatus.ACTIVE:
+            continue
+        own = home.get(key)
+        if row.resource.scope is not LibraryScope.PROJECT and (
+            not locked or (own and (own.resource.id, own.version) == (row.resource.id, row.version))
+        ):
+            continue
+        if own is not None and own.resource.scope is LibraryScope.USER:
+            notices.append(
+                f"« {key} » : votre version personnelle remplace "
+                f"{'la version verrouillée par le' if locked else 'celle du'} projet."
+            )
+            continue
+        if not _FILE_NAME_RE.fullmatch(key):
+            logger.warning("%s %r not projected: its key is not a file name", kind.value, key)
+            continue
+        project.append(row)
+    return _Layer(project, home)
+
+
+def _renamed_skill_notice(key: str, name: str, layers: dict[LibraryKind, _Layer]) -> str:
+    """Shared rules and agents that call `/key` no longer find it in this repository."""
+    call = re.compile(rf"(?<![\w/.-])/{re.escape(key)}(?![\w/-])")
+    citing = sorted(
+        other
+        for kind in (LibraryKind.RULE, LibraryKind.AGENT_DEFINITION)
+        for other, row in layers[kind].home.items()
+        if call.search(json.dumps(row.version_row.content, ensure_ascii=False))
+    )
+    notice = f"Dans ce dépôt, le skill « {key} » s'appelle /{name} ; /{key} n'y répond plus."
+    return f"{notice} Le citent encore : {', '.join(citing)}." if citing else notice
 
 
 async def _resolve_agents(
-    client: Any, keys: list[str], project_id: UUID | None
-) -> list[ResolvedAgentDefinition]:
-    """A key the server cannot resolve (draft override, broken dependency)
-    or that a `user` override wins is skipped, never fatal to the sync."""
-    definitions: list[ResolvedAgentDefinition] = []
+    client: Any, keys: list[str], project_id: UUID
+) -> dict[str, ResolvedAgentDefinition]:
+    """A key the server cannot resolve (draft override, broken dependency) is
+    skipped, never fatal to the sync."""
+    definitions: dict[str, ResolvedAgentDefinition] = {}
     for key in keys:
         try:
-            definition = await client.resolve_agent(key, project_id=project_id)
+            definitions[key] = await client.resolve_agent(key, project_id=project_id)
         except NotFoundError as exc:
             if exc.error_code != "definition_not_found":
                 raise
             logger.warning("agent %r not projected: it does not resolve", key)
-            continue
-        if definition.agent.scope is LibraryScope.USER:
-            logger.warning("agent %r not projected: overridden by a user definition", key)
-        definitions.append(definition)
     return definitions
-
-
-async def _projectable_resources(
-    client: Any, kind: LibraryKind, project_id: UUID | None
-) -> list[Any]:
-    """Platform, Studio then project rows: the API's `project_id` filter keeps
-    only rows of that project, so shared scopes are listed on their own."""
-    scopes: list[tuple[LibraryScope, UUID | None]] = [
-        (LibraryScope.PLATFORM, None),
-        (LibraryScope.STUDIO, None),
-    ]
-    if project_id is not None:
-        scopes.append((LibraryScope.PROJECT, project_id))
-    rows: list[Any] = []
-    for scope, scoped_project in scopes:
-        rows += await client.list_library_resources(
-            kind=kind.value, scope=scope.value, project_id=scoped_project, limit=500
-        )
-    return rows
-
-
-async def _locks(client: Any, project_id: UUID | None) -> dict[UUID, int]:
-    if project_id is None:
-        return {}
-    return {
-        lock.resource_id: lock.locked_version
-        for lock in await client.list_library_locks(project_id=project_id)
-    }
-
-
-def _usable(resource: Any, locks: dict[UUID, int]) -> bool:
-    """A project lock keeps its version usable whatever the status (DEC-0065 §4)."""
-    return resource.status is LibraryStatus.ACTIVE or resource.id in locks
-
-
-async def _with_unbound_rules(
-    client: Any, project_id: UUID | None, bundle: ProjectionBundle, locks: dict[UUID, int]
-) -> ProjectionBundle:
-    """Add the rules no agent binds; Project wins over Studio over Platform.
-    An agent-resolved rule of the same key wins."""
-    effective = {
-        resource.stable_key: resource
-        for resource in await _projectable_resources(client, LibraryKind.RULE, project_id)
-        if _usable(resource, locks)
-    }
-    rules = dict(bundle.rules)
-    for key, resource in effective.items():
-        if key == PROTOCOL_RULE_KEY or key in rules:
-            continue
-        if "/" in key or "\\" in key or ".." in key:
-            logger.warning("rule %r not projected: its key is not a file name", key)
-            continue
-        version = await _version(
-            client, resource.id, locks.get(resource.id, resource.active_version)
-        )
-        if version is None:
-            continue
-        rule = ResolvedRule.model_construct(stable_key=key, content=version.content)
-        rules[key] = (_applies_to(rule), _rule_text(rule))
-    return replace(bundle, rules=rules)
-
-
-async def _with_project_skills(
-    client: Any, project_id: UUID, bundle: ProjectionBundle, locks: dict[UUID, int]
-) -> ProjectionBundle:
-    """Add the skills scoped to this project that no agent binds
-    (entry-point skills such as `studio-task`). An agent-resolved skill of
-    the same key wins. A project lock pins the version and keeps a
-    deprecated skill resolvable (DEC-0065 §4)."""
-    skills = dict(bundle.skills)
-    skill_files = dict(bundle.skill_files)
-    for resource in await client.list_library_resources(
-        kind=LibraryKind.SKILL.value,
-        scope=LibraryScope.PROJECT.value,
-        project_id=project_id,
-        limit=500,
-    ):
-        if resource.stable_key in skills or not _usable(resource, locks):
-            continue
-        number = locks.get(resource.id, resource.active_version)
-        version = await _version(client, resource.id, number)
-        if version is None:
-            continue
-        skill = ResolvedSkill.model_construct(
-            stable_key=resource.stable_key, title=version.title, content=version.content
-        )
-        skills[resource.stable_key] = _skill_source(skill)
-        skill_files[resource.stable_key] = _resolved_skill_files(skill)
-    return replace(bundle, skills=skills, skill_files=skill_files)
-
-
-async def _version(client: Any, resource_id: UUID, number: int) -> Any:
-    for version in await client.list_library_versions(resource_id):
-        if version.version == number:
-            return version
-    return None
-
-
-async def _fetch_protocol(client: Any) -> str | None:
-    """Text of the active `studio-protocol` rule (Studio scope, else Platform),
-    which no agent has to bind to be projected."""
-    for scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM):
-        for resource in await client.list_library_resources(
-            kind=LibraryKind.RULE.value, scope=scope.value, limit=500
-        ):
-            if resource.stable_key == PROTOCOL_RULE_KEY and resource.status is LibraryStatus.ACTIVE:
-                version = await _version(client, resource.id, resource.active_version)
-                if version is not None:
-                    text = version.content.get("text")
-                    return text if isinstance(text, str) else None
-    return None
 
 
 def _rule_text(rule: ResolvedRule) -> str:

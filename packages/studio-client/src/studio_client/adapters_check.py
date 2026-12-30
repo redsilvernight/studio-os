@@ -26,6 +26,7 @@ def check_adapters(
 ) -> AdaptersCheck:
     from studio_client.adapters import AdapterError, get_adapter, list_adapters
     from studio_client.canonical import (
+        agents_md_cites_protocol,
         agents_rules_current_with,
         legacy_rules_text,
         render_agents_rules_block_from,
@@ -85,7 +86,7 @@ def check_adapters(
         checked += 1
         agents_path = root / "AGENTS.md"
         agents_text = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else ""
-        block = render_agents_rules_block_from(bundle.protocol is not None)
+        block = render_agents_rules_block_from(agents_md_cites_protocol(root))
         if not agents_rules_current_with(block, legacy_rules_text(bundle.rules), agents_text):
             failures.append(
                 {
