@@ -983,7 +983,7 @@ export function createDecisionFormHtml(
     `<button class="ds-btn ds-btn--primary" type="submit" ${authed ? "" : "disabled"}>Créer la décision</button>` +
     `<button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
     `</div>` +
-    `<div data-create-msg class="ds-list-sub" role="alert"></div>` +
+    `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
     `</form>`;
 }
 
@@ -1061,7 +1061,6 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
 
   const reviewPanel = root.querySelector<HTMLElement>("#review-panel");
   const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");
-  const decisionModalHost = root.querySelector<HTMLElement>("#decision-modal-host");
 
   // Rendu de la boîte de réception « À valider »
   if (reviewPanel !== null) {
@@ -1070,21 +1069,10 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
 
   // Rendu Decisions
   if (decisionsPanel !== null) {
-    const proposer = decodeJwtSubject(getToken()) ?? "";
     paintAllDecisions(root, ctx, decisions, isAdmin, decisionsError);
-    bindDecisionForm(root, ctx, proposer, isAdmin);
   }
 
-  // Créer la modale de création décision (cachée, injectée dans decisionModalHost)
-  if (decisionModalHost !== null && ctx.authed) {
-    const proposer = decodeJwtSubject(getToken()) ?? "";
-    decisionModalHost.innerHTML = dsModalHtml({
-      id: "create-decision-modal",
-      title: "Nouvelle décision",
-      body: createDecisionFormHtml(ctx.authed, projectId, proposer, formLists),
-      actions: [],
-    });
-  }
+  mountDecisionForm(root, ctx, formLists, isAdmin);
   const newDecision = root.querySelector<HTMLButtonElement>("#new-decision-btn");
   newDecision?.addEventListener("click", () => openDsDialog(root, "create-decision-modal", newDecision));
 }
@@ -1426,11 +1414,15 @@ function openReplacementDialog(root: HTMLElement, ctx: DecisionsContext, isAdmin
   });
 }
 
-/** Recharge après une écriture réussie : un échec ici n'est pas celui de l'action. */
+/**
+ * Recharge après une écriture réussie : un échec ici n'est pas celui de l'action.
+ * `focus` : élément à refocaliser si la liste repeinte portait le focus.
+ */
 async function refreshDecisionsAndReview(
   root: HTMLElement,
   ctx: DecisionsContext,
   isAdmin: boolean,
+  focus?: string,
 ): Promise<void> {
   let reviewQueue: ReviewQueue;
   let decisions: Decision[];
@@ -1441,6 +1433,7 @@ async function refreshDecisionsAndReview(
     ]);
   } catch {
     dsNotify("Action enregistrée, liste non actualisée : rechargez la page.", "warning", 12000);
+    restoreFocus(root, focus);
     return;
   }
   const reviewPanel = root.querySelector<HTMLElement>("#review-panel");
@@ -1451,6 +1444,15 @@ async function refreshDecisionsAndReview(
   const subtitle = root.querySelector<HTMLElement>(".ds-page-header p");
   if (subtitle !== null && ctx.projectId === undefined) subtitle.textContent = pendingDescription(buildReviewCards(reviewQueue).length);
   paintAllDecisions(root, ctx, decisions, isAdmin);
+  restoreFocus(root, focus);
+}
+
+/** Focus perdu : `preferred` s'il est visible, sinon l'onglet actif. Ne le prend jamais à un autre élément. */
+function restoreFocus(root: HTMLElement, preferred?: string): void {
+  if (document.activeElement !== document.body) return;
+  if (preferred !== undefined) root.querySelector<HTMLElement>(preferred)?.focus();
+  if (document.activeElement !== document.body) return;
+  root.querySelector<HTMLElement>('[data-ds-tabs="decisions-main"] [role="tab"][aria-selected="true"]')?.focus();
 }
 
 /** Peint l'historique (limité au projet ouvert) et l'onglet des fondatrices, qui montre aussi le studio. */
@@ -1492,12 +1494,7 @@ function bindFoundationalButtons(root: HTMLElement, panel: HTMLElement, ctx: Dec
         await changeFoundational(ctx.client, action, decision.id, summary);
       }, async () => {
         dsNotify(dialog.done, "success");
-        await refreshDecisionsAndReview(root, ctx, isAdmin);
-        // Le bouton d'origine a été repeint : le focus revient à la même décision, sinon à l'onglet.
-        // Jamais si l'utilisateur est déjà ailleurs, par exemple dans une autre modale.
-        if (document.activeElement !== document.body) return;
-        (panel.querySelector<HTMLElement>(`[data-foundational-id="${CSS.escape(decision.id)}"]`) ??
-          root.querySelector<HTMLElement>('[data-ds-tabs="decisions-main"] [role="tab"][aria-selected="true"]'))?.focus();
+        await refreshDecisionsAndReview(root, ctx, isAdmin, `#${panel.id} [data-foundational-id="${CSS.escape(decision.id)}"]`);
       });
     });
   });
@@ -1576,16 +1573,20 @@ function wireDecisionSelectSearch(form: HTMLFormElement, searchId: string, selec
   });
 }
 
-function bindDecisionForm(
-  root: HTMLElement,
-  ctx: DecisionsContext,
-  proposerId: string,
-  isAdmin: boolean,
-): void {
-  // Soumission du formulaire dans la modale
-  const modalHost = root.querySelector<HTMLElement>("#decision-modal-host");
-  const form = modalHost?.querySelector<HTMLFormElement>("[data-create-decision]");
-  if (form === null || form === undefined) return;
+/** (Re)pose la modale de création, vierge et avec une clé d'idempotence neuve, puis la branche. */
+function mountDecisionForm(root: HTMLElement, ctx: DecisionsContext, lists: DecisionFormLists, isAdmin: boolean): void {
+  const host = root.querySelector<HTMLElement>("#decision-modal-host");
+  if (host === null) return;
+  const proposerId = decodeJwtSubject(getToken()) ?? "";
+  host.querySelector("#create-decision-modal")?.remove();
+  host.insertAdjacentHTML("beforeend", dsModalHtml({
+    id: "create-decision-modal",
+    title: "Nouvelle décision",
+    body: createDecisionFormHtml(ctx.authed, ctx.projectId, proposerId, lists),
+  }));
+  const form = host.querySelector<HTMLFormElement>("[data-create-decision]");
+  // Session sans compte : la modale explique pourquoi, sans formulaire.
+  if (form === null) return;
   wireDecisionSelectSearch(form, "decision-project-search", "project_id");
   wireDecisionSelectSearch(form, "decision-task-search", "task_id");
   // La liste des tâches suit le projet choisi (aucun filtre en global).
@@ -1606,58 +1607,32 @@ function bindDecisionForm(
   };
   projectSelect?.addEventListener("change", applyTaskScope);
   applyTaskScope();
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(form);
-    const msg = form.querySelector("[data-create-msg]");
-    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-
-    if (!isUuid(proposerId)) {
-      if (msg !== null) {
-        msg.textContent = "Création impossible : cette connexion n'est pas liée à un compte utilisateur.";
-        if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-      }
-      return;
-    }
-
-    if (submitBtn !== null) submitBtn.disabled = true;
-
     const project = ctx.projectId ?? String(data.get("project_id") ?? "").trim();
     const taskId = String(data.get("task_id") ?? "").trim();
-    const title = String(data.get("title") ?? "").trim();
-    const body = String(data.get("body") ?? "").trim();
-
-    try {
-      await createDecision(ctx.client, {
-        project_id: project === "" ? null : project,
-        task_id: taskId === "" ? null : taskId,
-        title,
-        body,
-        proposed_by_type: "user",
-        proposed_by_id: proposerId,
-      }, String(data.get("idempotency_key") ?? ""));
-
+    void submitDialog(root, "create-decision-modal", form, async () => {
+      try {
+        await createDecision(ctx.client, {
+          project_id: project === "" ? null : project,
+          task_id: taskId === "" ? null : taskId,
+          title: String(data.get("title") ?? "").trim(),
+          body: String(data.get("body") ?? "").trim(),
+          proposed_by_type: "user",
+          proposed_by_id: proposerId,
+        }, String(data.get("idempotency_key") ?? ""));
+      } catch (error) {
+        // Nouvelle tentative indépendante après un échec définitif : clé neuve,
+        // jamais réutilisée pour un corps potentiellement modifié.
+        const keyInput = form.querySelector<HTMLInputElement>('input[name="idempotency_key"]');
+        if (keyInput !== null) keyInput.value = generateIdempotencyKey();
+        throw error;
+      }
+    }, async () => {
       dsNotify("Décision créée.", "success");
-      closeDsDialog(root, "create-decision-modal");
-
-      // Recharger les décisions
-      const decisions = await fetchDecisions(ctx.client);
-      const newPanel = root.querySelector<HTMLElement>("#decisions-panel");
-      if (newPanel !== null) {
-        paintAllDecisions(root, ctx, decisions, isAdmin);
-        // Le panneau est repeint : refocaliser l'action de création.
-        newPanel.querySelector<HTMLElement>("#create-decision-btn")?.focus();
-      }
-    } catch (error) {
-      // Nouvelle tentative indépendante après un échec définitif : clé neuve,
-      // jamais réutilisée pour un corps potentiellement modifié.
-      const keyInput = form.querySelector<HTMLInputElement>('input[name="idempotency_key"]');
-      if (keyInput !== null) keyInput.value = generateIdempotencyKey();
-      if (msg !== null) {
-        msg.textContent = describeError(error);
-        if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-      }
-      if (submitBtn !== null) submitBtn.disabled = false;
-    }
+      mountDecisionForm(root, ctx, lists, isAdmin);
+      await refreshDecisionsAndReview(root, ctx, isAdmin, "#create-decision-btn");
+    });
   });
 }

@@ -3,8 +3,15 @@ import { expect, test, type Page } from "@playwright/test";
 
 const P1 = "11111111-2222-4333-8444-555555555555";
 const project = { id: P1, slug: "atelier", name: "Projet Atelier", description: "Objectif", archived: false, version: 1, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z" };
-// Jeton factice au format d'une session humaine : { "sub": "user" }.
-const SESSION = `e30.${Buffer.from('{"sub":"user"}').toString("base64url")}.e2e`;
+const ME = "22222222-3333-4444-8555-666666666666";
+const R1 = "99999999-8888-4777-8666-555555555555";
+// Jeton factice au format d'une session humaine : le sujet est le compte.
+const SESSION = `e30.${Buffer.from(JSON.stringify({ sub: ME })).toString("base64url")}.e2e`;
+const roadmap = { id: R1, project_id: P1, title: "Plan", goal: "", summary: "", status: "active", priority: "medium", target_date: null, version: 7, revision_no: 1, latest_revision_no: 2, approved_revision_no: 1, created_by_type: "human", created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z", phases: [], proposals: [] };
+const reviewItem = (kind: "ai_work_review" | "roadmap_proposal", id: string) => ({
+  id, kind, project_id: P1, task_id: null, title: `Élément ${id}`, requested_at: "2026-10-20T09:00:00Z",
+  ...(kind === "ai_work_review" ? { agent_id: ME } : { roadmap_id: R1, scope: "revision", status: "proposed", revision_no: 2, base_revision_no: 1, actor_type: "human" }),
+});
 
 type Row = Record<string, unknown> & { id: string; status: string; foundational_status?: string };
 type Reply = { status: number; detail: unknown };
@@ -21,10 +28,10 @@ function rows(): Row[] {
   ];
 }
 
-async function open(page: Page, hash: string, role: "owner" | "member" = "owner") {
+async function open(page: Page, hash: string, role: "owner" | "member" = "owner", review: { id: string }[] = []) {
   const decisions = rows();
   const writes: { path: string; body: unknown }[] = [];
-  const state: { refuse: Reply | null; reloadFails: boolean; hold: Promise<void> | null } = { refuse: null, reloadFails: false, hold: null };
+  const state: { refuse: Reply | null; reloadFails: boolean; hold: Promise<void> | null; review: { id: string }[] } = { refuse: null, reloadFails: false, hold: null, review };
   await page.route("**/healthz", (route) => route.fulfill({ contentType: "application/json", body: '{"status":"ok"}' }));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -32,11 +39,28 @@ async function open(page: Page, hash: string, role: "owner" | "member" = "owner"
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (path.endsWith("/auth/token")) return json({ access_token: SESSION, token_type: "bearer" });
     if (path === "/api/v1/studios") return json([{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role }]);
-    if (path.endsWith("/auth/me")) return json({ user_id: "user", display_name: "E2E", email: "e2e@example.test", role: role === "owner" ? "admin" : "developer", machine_id: "machine", machine_name: "Poste test", active: true });
-    if (path.endsWith("/review-queue")) return json({ generated_at: "2026-10-20T10:00:00Z", items: [] });
+    if (path.endsWith("/auth/me")) return json({ user_id: ME, display_name: "E2E", email: "e2e@example.test", role: role === "owner" ? "admin" : "developer", machine_id: "machine", machine_name: "Poste test", active: true });
+    if (path.endsWith("/review-queue")) return json({ generated_at: "2026-10-20T10:00:00Z", items: state.review });
+    if (path.endsWith("/decisions") && request.method() === "POST") {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      writes.push({ path, body });
+      if (state.hold !== null) await state.hold;
+      if (state.refuse !== null) return json({ detail: state.refuse.detail }, state.refuse.status);
+      const row = { ...rows()[3]!, ...body, id: `d-new-${writes.length}`, readable_id: "DEC-0006", status: "proposed" };
+      decisions.push(row);
+      return json(row, 201);
+    }
+    if (path.includes("/ai-work/") || path.endsWith("/review")) {
+      writes.push({ path, body: null });
+      state.review = [];
+      return json(roadmap);
+    }
+    if (path.endsWith("/roadmaps")) return json([roadmap]);
+    if (path.endsWith(`/roadmaps/${R1}`)) return json(roadmap);
     if (path.endsWith("/decisions")) return state.reloadFails ? json({ detail: "indisponible" }, 503) : json(decisions);
     if (/\/decisions\/[^/]+\/(accept|refuse|supersede)$/.test(path)) {
       writes.push({ path, body: null });
+      if (state.hold !== null) await state.hold;
       return json(decisions[0]);
     }
     const change = /\/decisions\/([^/]+)\/foundational\/(propose|validate|withdraw)$/.exec(path);
@@ -154,6 +178,7 @@ for (const [name, selector, modalId, confirm] of [
   ["refuser", '[data-decision-refuse="d-open"]', "decision-refuse-modal", "Confirmer le refus"],
   ["remplacer", '[data-decision-supersede="d-plain"]', "replace-decision-modal", "Confirmer le remplacement"],
   ["accepter", '[data-decision-accept="d-open"]', null, null],
+  ["créer", "#create-decision-btn", "create-decision-modal", "Créer la décision"],
 ] as const) {
   test(`${name} : enregistré mais liste non rechargée, signalé à part`, async ({ page }) => {
     const { writes, state } = await open(page, `#/projets/${P1}/decisions`);
@@ -163,6 +188,10 @@ for (const [name, selector, modalId, confirm] of [
     if (modalId !== null) {
       const modal = page.locator(`#${modalId}`);
       if (name === "remplacer") await modal.locator("select").selectOption("d-project");
+      if (name === "créer") {
+        await modal.locator("[name=title]").fill("Titre");
+        await modal.locator("[name=body]").fill("Contenu");
+      }
       await modal.getByRole("button", { name: confirm }).click();
       await expect(modal).toBeHidden();
     }
@@ -183,7 +212,10 @@ test("Échap pendant l'envoi : la fin du premier envoi ne ferme pas la modale su
     state.refuse = refused ? { status: 409, detail: { error_code: "invalid_foundational_transition" } } : null;
     await start(refused ? "d-studio" : "d-project");
     await modal.getByRole("button", { name: "Confirmer le retrait" }).click();
+    // Réponse lente : le navigateur a eu le temps de retirer le focus du bouton désactivé.
+    await page.waitForTimeout(150);
     await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
     await start("d-pending");
     await expect(modal).toContainText("Une tâche, une branche");
     release();
@@ -193,7 +225,93 @@ test("Échap pendant l'envoi : la fin du premier envoi ne ferme pas la modale su
     await expect(modal.getByRole("alert")).toBeHidden();
     await expect(modal.getByRole("heading")).toBeFocused();
     await page.keyboard.press("Escape");
+    // La liste a pu être repeinte sous la modale : le focus ne se perd pas.
+    await expect(page.locator(":focus")).toHaveCount(1);
+    if (!refused) await expect(foundationalTab(page)).toBeFocused();
   }
+});
+
+for (const [name, selector, modalId, confirm] of [
+  ["retirer", '[data-foundational="withdraw"][data-foundational-id="d-project"]', "foundational-modal", "Confirmer le retrait"],
+  ["refuser", '[data-decision-refuse="d-open"]', "decision-refuse-modal", "Confirmer le refus"],
+  ["remplacer", '[data-decision-supersede="d-plain"]', "replace-decision-modal", "Confirmer le remplacement"],
+  ["créer", "#create-decision-btn", "create-decision-modal", "Créer la décision"],
+] as const) {
+  test(`${name} : pendant l'envoi, le clavier reste dans la modale et Échap la ferme`, async ({ page }) => {
+    const { state } = await open(page, `#/projets/${P1}/decisions`);
+    await page.getByRole("tab", { name: "Historique des décisions" }).click();
+    state.hold = new Promise(() => {});
+    await page.locator(`#decisions-panel ${selector}`).click();
+    const modal = page.locator(`#${modalId}`);
+    if (name === "remplacer") await modal.locator("select").selectOption("d-project");
+    if (name === "créer") {
+      await modal.locator("[name=title]").fill("Titre");
+      await modal.locator("[name=body]").fill("Contenu");
+    }
+    await modal.getByRole("button", { name: confirm }).click();
+    await page.waitForTimeout(150);
+    for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key);
+      await expect(modal.locator(":focus")).toHaveCount(1);
+    }
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+    await expect(page.locator(`#decisions-panel ${selector}`)).toBeFocused();
+  });
+}
+
+for (const [name, item, selector, confirm] of [
+  ["approuver un travail IA", reviewItem("ai_work_review", "w1"), "[data-review-approve]", null],
+  ["demander une retouche", reviewItem("ai_work_review", "w1"), "[data-review-changes]", "Envoyer la retouche"],
+  ["valider un plan", reviewItem("roadmap_proposal", "p1"), '[data-plan-review="approve"]', null],
+  ["rejeter un plan", reviewItem("roadmap_proposal", "p1"), '[data-plan-review="reject"]', "Confirmer le rejet"],
+] as const) {
+  test(`${name} : la liste repeinte rend le focus à l'onglet`, async ({ page }) => {
+    const { writes } = await open(page, "#/a-valider", "owner", [item]);
+    await page.locator(`#review-panel ${selector}`).first().click();
+    if (confirm !== null) {
+      const field = page.locator("[data-confirm-reason]");
+      if (await field.count()) await field.fill("Un motif.");
+      await page.getByRole("button", { name: confirm }).click();
+    }
+    await expect(page.locator(`#review-panel ${selector}`)).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "À traiter" })).toBeFocused();
+    expect(writes).toHaveLength(1);
+  });
+}
+
+test("« Nouvelle décision » : envoi, erreur du serveur, puis deux créations de suite", async ({ page }) => {
+  const { writes, state } = await open(page, "#/a-valider");
+  const opener = page.getByRole("button", { name: "Nouvelle décision" });
+  const modal = page.locator("#create-decision-modal");
+  const keys: (string | undefined)[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/decisions")) keys.push(request.headers()["idempotency-key"]);
+  });
+  const send = async (title: string): Promise<void> => {
+    await modal.locator("[name=title]").fill(title);
+    await modal.locator("[name=body]").fill("Le contexte.");
+    await modal.getByRole("button", { name: "Créer la décision" }).click();
+  };
+  await opener.click();
+  state.refuse = { status: 422, detail: { error_code: "invalid_content" } };
+  await send("Première");
+  await expect(modal.getByRole("alert")).toContainText("n'est pas valide");
+  await expect(modal.locator("[name=title]")).toHaveValue("Première");
+  state.refuse = null;
+  for (const title of ["Première", "Deuxième"]) {
+    if (title === "Deuxième") {
+      await opener.click();
+      await expect(modal.locator("[name=title]")).toHaveValue("");
+    }
+    await send(title);
+    await expect(modal).toBeHidden();
+    await expect(opener).toBeFocused();
+    expect(writes.at(-1)).toEqual({ path: "/api/v1/decisions", body: { project_id: null, task_id: null, title, body: "Le contexte.", proposed_by_type: "user", proposed_by_id: ME } });
+    await expect(page.locator("#decisions-panel")).toContainText(title);
+  }
+  expect(writes).toHaveLength(3);
+  expect(new Set(keys).size).toBe(3);
 });
 
 test("« Voir les décisions du studio » ouvre l'historique", async ({ page }) => {

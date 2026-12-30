@@ -77,6 +77,30 @@ describe("openDsDialog / closeDsDialog", () => {
     expect(document.activeElement).toBe(stay);
   });
 
+  it("garde le focus quand le bouton utilisé est désactivé pendant l'envoi", async () => {
+    openDsDialog(document, "dlg", document.getElementById("trigger"));
+    const stay = document.getElementById("stay") as HTMLButtonElement;
+    stay.focus();
+    stay.disabled = true;
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.getElementById("dlg-title")));
+    // Un autre champ en cours de saisie ne perd pas le focus.
+    const field = document.getElementById("field") as HTMLInputElement;
+    field.focus();
+    stay.disabled = false;
+    stay.disabled = true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("déclencheur repeint dans un onglet : le focus revient à l'onglet", () => {
+    document.body.insertAdjacentHTML("afterbegin", dsTabsHtml("t", [{ id: "a", label: "A", panel: `<button id="in-tab" type="button">Agir</button>` }]));
+    const trigger = document.getElementById("in-tab") as HTMLButtonElement;
+    openDsDialog(document, "dlg", trigger);
+    trigger.remove();
+    closeDsDialog(document, "dlg");
+    expect(document.activeElement).toBe(document.getElementById("t-tab-a"));
+  });
+
   it("Échap ferme sur chaque ouverture, sans recâblage", () => {
     const trigger = document.getElementById("trigger") as HTMLButtonElement;
     for (let i = 0; i < 3; i += 1) {
