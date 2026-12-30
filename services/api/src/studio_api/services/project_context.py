@@ -1248,6 +1248,7 @@ async def prepare_project_context(
     max_chars: int = DEFAULT_MAX_CHARS,
     agent_stable_key: str | None = None,
     known_ids: Mapping[uuid.UUID, str] | None = None,
+    foundational_apart: bool = False,
 ) -> PreparedContext:
     """Select the shared context relevant to `objective` on one project.
 
@@ -1259,7 +1260,10 @@ async def prepare_project_context(
     `agent_stable_key` names the agent working (P3.3): its resolved
     rules/skills sort first and are flagged `agent_applies`, still bounded
     by `limit` and budget — resolution says what applies, disclosure
-    decides what ships."""
+    decides what ships.
+
+    `foundational_apart` leaves `max_chars` whole for the other sections, as if
+    the project had no foundational decision: their summaries come on top."""
     known_ids = known_ids or {}
     if not 1 <= limit <= MAX_LIMIT:
         raise _invalid(f"limit must be within 1..{MAX_LIMIT}")
@@ -1290,7 +1294,13 @@ async def prepare_project_context(
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
-    foundational = await _foundational(session, principal, project_id, budget, omitted)
+    foundational = await _foundational(
+        session,
+        principal,
+        project_id,
+        _Budget(max_chars) if foundational_apart else budget,
+        omitted,
+    )
     # The shares below apply to what the foundational decisions leave.
     available = budget.remaining
     # The anchor of the request is never refused (see the library reserve below).

@@ -20,6 +20,7 @@ from studio_mcp.tools.start_work import studio_start_work
 from tests.mcp.conftest import FakeContext
 from tests.mcp.test_prepare_context import (
     RULE,
+    SKILL,
     Machine,
     _decision,
     _library,
@@ -194,52 +195,100 @@ async def test_foundational_beyond_the_budget_is_flagged_and_leaves_room(
     assert [rule["stable_key"] for rule in answer["rules"]] == ["zephyr"]
 
 
-@pytest.mark.parametrize("max_chars", [1_000, 3_000, 12_000])
-async def test_start_work_never_hides_a_foundational_decision(
+SECTIONS = ("rules", "skills", "decisions", "notes", "related_tasks")
+
+
+@pytest.mark.parametrize(
+    ("count", "length", "max_chars", "kept"),
+    [
+        (3, 200, 3_000, 3),
+        (5, 200, 3_000, 5),
+        (20, 200, 3_000, 3),
+        (10, 100, 4_000, 10),
+        (20, 200, 6_000, 7),
+        (20, 500, 12_000, 6),
+    ],
+)
+async def test_foundational_never_cost_a_start_work_entry(
     auth_ctx: FakeContext,
     db_session: AsyncSession,
     machine: Machine,
     agent: AgentModel,
+    count: int,
+    length: int,
     max_chars: int,
+    kept: int,
 ) -> None:
     principal = await _principal(db_session, machine)
     project = await _project(db_session)
     task = await _task(db_session, principal, project, OBJECTIVE, "d" * 3_000)
-    await _library(db_session, principal, RULE, "zephyr", f"{OBJECTIVE} rule")
+    for index in range(3):
+        await _library(db_session, principal, RULE, f"zephyr{index}", f"{OBJECTIVE} {'r' * 900}")
+        await _decision(
+            db_session, principal, project, f"{OBJECTIVE} {index}", "b" * 900, status="accepted"
+        )
+    await _library(db_session, principal, SKILL, "zephyr-skill", f"{OBJECTIVE} {'s' * 900}")
+
+    async def start() -> dict[str, Any]:
+        answer = await studio_start_work(
+            str(project.id), str(agent.id), auth_ctx, task_id=str(task.id), max_chars=max_chars
+        )
+        assert rendered_chars(answer) <= max_chars
+        return answer["prepared_context"]  # type: ignore[no-any-return]
+
+    before = await start()
+    names = [
+        (
+            await _foundational(
+                db_session, machine, None if index < 10 else project, f"P{index}", "p" * length
+            )
+        ).readable_id
+        for index in range(count)
+    ]
+    after = await start()
+
+    assert {s: len(after.get(s) or []) for s in SECTIONS} == {
+        s: len(before.get(s) or []) for s in SECTIONS
+    }
+    assert after["rules"]
+    assert len(after["task"]["description"]) >= 80
+    items = after["foundational"]
+    assert next(iter(after)) == "foundational"
+    # Said once when the entries are slimmed: without it they would be data.
+    assert all(
+        (item.get("trust") or after["foundational_trust"]) == "instruction" for item in items
+    )
+    assert all(item["summary"] == "p" * length for item in items)
+    assert len(items) >= kept
+    bare = after.get("foundational_without_summary")
+    assert [item["readable_id"] for item in items] + (bare.split(", ") if bare else []) == names
+    assert after["omitted_for_budget"].get("foundational", 0) == count - len(items)
+
+
+async def test_the_minimal_start_work_answer_names_every_foundational(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine, agent: AgentModel
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    task = await _task(db_session, principal, project, OBJECTIVE, "d" * 3_000)
     await _both_scopes_full(db_session, machine, project)
     names = {d["readable_id"] for d in (await studio_get_decisions(auth_ctx))["decisions"]}
-
     answer = await studio_start_work(
-        str(project.id), str(agent.id), auth_ctx, task_id=str(task.id), max_chars=max_chars
+        str(project.id), str(agent.id), auth_ctx, task_id=str(task.id), max_chars=1_000
     )
-
-    assert rendered_chars(answer) <= max_chars
-    if answer["prepared_context"] is None:
-        assert max_chars < 12_000
-        assert set(answer["foundational"].split(", ")) == names
-    else:
-        items = answer["prepared_context"]["foundational"]
-        assert {item["readable_id"] for item in items} == names
-        assert all(("summary" in item) != item.get("truncated", False) for item in items)
-        counted = answer["prepared_context"]["omitted_for_budget"].get("foundational", 0)
-        assert counted == sum(1 for item in items if item.get("truncated"))
-        # Two full scopes still leave the task's text and one rule.
-        assert sum(1 for item in items if "summary" in item) == 6
-        assert len(answer["prepared_context"]["task"]["description"]) >= 300
-        assert answer["prepared_context"]["rules"]
+    # 1000 characters do not hold the envelope, foundational decisions or not.
+    assert answer["prepared_context"] is None
+    assert rendered_chars(answer) <= 1_000
+    assert set(answer["foundational"].split(", ")) == names
 
 
 @pytest.mark.parametrize(
-    ("length", "max_chars", "kept", "rules_left"),
-    [
-        # Within their quarter of the answer they outlast every rule and decision.
-        (80, 1_200, 3, False),
-        # Beyond it they give way first, whole, from the last one.
-        (400, 2_400, 1, True),
-    ],
+    ("length", "max_chars", "kept"),
+    # The last goes first, whole; beyond their share they do not shrink the excerpts.
+    [(80, 1_200, 2), (400, 2_400, 2), (400, 1_200, 0)],
 )
 def test_foundational_summaries_share_of_a_start_work_answer(
-    length: int, max_chars: int, kept: int, rules_left: bool
+    length: int, max_chars: int, kept: int
 ) -> None:
     payload = {
         "task": {"id": "t", "status": "claimed", "version": 1},
@@ -258,7 +307,9 @@ def test_foundational_summaries_share_of_a_start_work_answer(
     fitted = fit_start_work(payload, max_chars)
     context = fitted["prepared_context"]
     assert rendered_chars(fitted) <= max_chars
-    assert bool(context["rules"]) is rules_left
-    lengths = [len(item.get("summary", "")) for item in context["foundational"]]
-    assert lengths == [length] * kept + [0] * (4 - kept)
+    assert context["rules"]
+    items = context.get("foundational") or []
+    assert [len(item["summary"]) for item in items] == [length] * kept
+    bare = [f"DEC-{i}" for i in range(kept, 4)]
+    assert context.get("foundational_without_summary", "") == ", ".join(bare)
     assert context.get("omitted_for_budget", {}).get("foundational", 0) == 4 - kept

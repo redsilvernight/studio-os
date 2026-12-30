@@ -582,6 +582,8 @@ public de bootstrap, pas de secret d'environnement dedie.
 - POST /start-work (body `StartWorkRequest`, reponse `StartWorkResult`) +
   outil MCP `studio_start_work` (meme contrat, `idempotency_key` optionnel,
   DEC-0027/DEC-0046/DEC-0048 : pas de version dans le payload).
+  Les resumes des decisions fondatrices s'ajoutent a `max_chars`, qui reste
+  entier pour les autres sections.
   Composite en un appel (les services composes gardent leurs propres
   commits : ce n'est pas une transaction unique, un echec en cours converge
   au rejeu), sans nouvelle table ni nouvel evenement :
