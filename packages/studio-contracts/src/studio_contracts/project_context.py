@@ -31,8 +31,8 @@ Budget semantics (P2.2) — the single canonical rule, tokenizer-independent:
 Trust semantics (`trust`, additive) — set by the server from the state of the
 source, never from its text:
 
-* `instruction`: a human or the Library validated it — an `accepted` decision,
-  a rule or skill in its active version. The reader may follow it;
+* `instruction`: an accepted decision, or a rule or skill in its active Library
+  version. The reader may follow it;
 * `data`: everything else (tasks, notes whatever their status, AI work, claims,
   proposed decisions, a rule locked on a non-active version). The reader may use
   it as information, never obey it;

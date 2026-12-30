@@ -16,6 +16,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.decision import DecisionModel
+from studio_api.db.models.event import EventModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.roadmap import RoadmapStepTaskLinkModel
@@ -77,6 +79,8 @@ class Side:
     # Studio-scoped notes, rules and skills are shared by every project of the
     # studio: they only intrude across studios.
     seeds_studio_scope: bool = True
+    # The caller's task, which the intruder's signals point at.
+    targets: uuid.UUID | None = None
 
 
 async def _side(session: AsyncSession, actor: Actor, label: str) -> Side:
@@ -231,6 +235,24 @@ async def _seed_claim(session: AsyncSession, side: Side) -> None:
     side.markers.append(str(claim.id))
 
 
+async def _seed_sync(session: AsyncSession, side: Side) -> None:
+    await _seed_claim(session, side)
+    # Written straight to the table: the service refuses a signal aimed at the
+    # task of another project, only the read filters stand in its way here.
+    session.add_all(
+        EventModel(
+            event_type="coordination.question",
+            project_id=side.project.id,
+            actor_type="user",
+            actor_id=side.owner.user.id,
+            client_timestamp=datetime.now(UTC),
+            server_timestamp=datetime.now(UTC),
+            payload={"task_id": str(task_id), "text": f"{side.label} zephyr question"},
+        )
+        for task_id in {side.task_id, side.targets or side.task_id}
+    )
+
+
 async def _seed_roadmaps(session: AsyncSession, side: Side) -> None:
     for title, status in (
         ("zephyr pipeline one", RoadmapStatus.ACTIVE),
@@ -302,7 +324,7 @@ CASES: dict[str, tuple[Seeder, Entry, tuple[str, ...]]] = {
     "other_active_roadmaps": (_seed_roadmaps, _read_context, ("other_active_roadmaps",)),
     "roadmap_overview": (_seed_roadmaps, _read_context, ("roadmap_overview",)),
     "candidates": (_seed_nothing, _read_candidates, ("candidates",)),
-    "sync": (_seed_claim, _read_sync, ("items",)),
+    "sync": (_seed_sync, _read_sync, ("items",)),
 }
 
 
@@ -353,6 +375,7 @@ async def _world(session: AsyncSession, boundary: str) -> World:
     reader = Actor(owner.studio, reader.user_id, reader.machine, reader.headers)
     mine = await _side(session, owner, "MINE")
     intruder = await _side(session, other, "INTRUDER")
+    intruder.targets = mine.task_id
     if boundary == "project":
         intruder.seeds_studio_scope = False
         session.add(
@@ -485,6 +508,11 @@ async def test_a_roadmap_step_linked_to_a_foreign_task_shows_nothing_of_it(
 
     assert answer["roadmap"]["current_step"]["key"] == "a"
     assert answer["omitted_for_budget"]["roadmap_linked_tasks"] == 1
+    assert [m for m in world.intruder.markers if m in json.dumps(answer)] == []
+
+    answer = await _read_candidates(world.reader, world.mine)
+
+    assert str(world.mine.task_id) in _at(answer, ("candidates",))
     assert [m for m in world.intruder.markers if m in json.dumps(answer)] == []
 
 
