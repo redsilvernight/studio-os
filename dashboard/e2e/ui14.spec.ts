@@ -585,7 +585,7 @@ test.describe("UI-14 modales, drawers, onglets", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(review).toBeFocused();
     await page.keyboard.press("End");
-    await expect(decisions).toBeFocused();
+    await expect(view.locator("#decisions-main-tab-foundational")).toBeFocused();
     await page.keyboard.press("Home");
     await expect(review).toBeFocused();
     expect(csp).toEqual([]);
