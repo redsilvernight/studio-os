@@ -98,7 +98,7 @@ def test_skill_sync_plan_target_keeps_outdated_distinction(tmp_path: Path) -> No
     target_dir = home / ".agents" / "skills" / "studio-x"
     target_dir.mkdir(parents=True)
     (target_dir / "SKILL.md").write_text("old", encoding="utf-8")
-    outdated = _plan_target(home, "studio-x", "agents", "new", hash_text("old"))
+    outdated = _plan_target(home, "studio-x", "agents", "new", hash_text("old"), {})
     assert outdated.state == "outdated"
-    edited = _plan_target(home, "studio-x", "agents", "new", hash_text("other"))
+    edited = _plan_target(home, "studio-x", "agents", "new", hash_text("other"), {})
     assert edited.state == "locally_modified"

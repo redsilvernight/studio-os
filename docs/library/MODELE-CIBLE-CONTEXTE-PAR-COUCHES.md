@@ -207,13 +207,28 @@ La documentation concorde : [skills](https://code.claude.com/docs/en/skills) (pe
 | E14 | `os.replace` sur un chemin ouvert par un autre programme | `PermissionError`, WinError 5 |
 | E11 | worktree sans projection, checkout principal projeté | skills et agents du principal chargés, rules absentes |
 
+### Lecture par Codex au niveau global
+
+Essai réel sous Windows avec `codex-cli 0.167.0-alpha.3.2` : `codex debug prompt-input hi`, `CODEX_HOME` jetable, sans clé ni identifiants, code 0. La commande affiche ce que le modèle recevrait, sans appeler de modèle. Chaque fichier jetable portait une marque, cherchée ensuite dans la sortie. Codex cherche `~/.agents` dans le profil Windows réel, même quand `HOME` et `USERPROFILE` sont changés : pour ce dossier, l'essai a comparé la sortie au contenu réel, en lecture seule.
+
+| Chemin | Résultat |
+|---|---|
+| `$CODEX_HOME/AGENTS.md` | lu |
+| `$CODEX_HOME/skills/<clé>/SKILL.md` | listé (nom et description) |
+| `$CODEX_HOME/agents/<clé>.toml` | nom et description proposés comme rôle de sous-agent |
+| `~/.agents/skills/<clé>/SKILL.md` | listé |
+| `~/.agents/rules/*.md` | **non lu** : aucune ligne des 10 rules présentes dans la sortie |
+| `~/.agents/definitions/*.md` | **non lu** : aucune ligne des 13 définitions présentes dans la sortie |
+
+L'essai ne prouve pas l'exécution d'un sous-agent ni l'application de ses instructions (`developer_instructions`) : non vérifiées. `~/.agents/AGENTS.md` : non vérifié, le fichier n'existait pas dans le profil réel.
+
 ## Non prouvé
 
 - L'algorithme d'écriture (point 5), la gestion de `info/exclude` et le consentement par dépôt commun sont décrits, pas implémentés ni essayés en l'état.
 - Le niveau global a été essayé par `CLAUDE_CONFIG_DIR` avec un faux serveur, pas dans le vrai `~/.claude` ni avec un vrai modèle.
-- Codex et OpenCode n'ont pas été essayés, ni macOS et Linux. Leurs projections de dépôt suivent la règle « project seul », mais leur montage et leur priorité restent à mesurer.
+- OpenCode : non vérifié, seulement déclaré. Codex n'a été essayé qu'au niveau global, sous Windows (voir « Lecture par Codex »). macOS et Linux n'ont pas été essayés. Les projections de dépôt de Codex et d'OpenCode suivent la règle « project seul », mais leur montage et leur priorité restent à mesurer.
 - L'échec entre `C:` et `D:` (WinError 17) a été constaté par le relecteur, pas rejoué ici. FAT, exFAT et partage réseau n'ont pas été essayés.
-- La lecture de `~/.agents/rules/studio-protocol.md` par Codex n'a pas été essayée : à prouver avant de changer le bloc `AGENTS.md`.
+- Codex ne charge pas de lui-même `~/.agents/rules/studio-protocol.md` (essai ci-dessus) : le bloc `AGENTS.md` reste nécessaire. Qu'il ouvre ce fichier quand `AGENTS.md` le lui demande n'a pas été essayé.
 - L'effet de `skillOverrides: off` sur un skill préchargé par le champ `skills:` d'un agent n'a pas été mesuré.
 - Hors Windows, la documentation dit que le `settings.local.json` d'un worktree est celui du checkout principal : non essayé.
 - L'absence de blocage par un code de sortie 64 vient de la documentation, pas d'un essai.

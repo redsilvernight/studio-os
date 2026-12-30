@@ -6,6 +6,7 @@ removed. See docs/library/roadmap-p0/P00-repro.md."""
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -139,10 +140,9 @@ def test_requests_per_sync_for_n_resources(
     assert len(seen) == sum(expected.values())  # preview refetches everything
 
 
-# --- Gap 1: no resync after the first run -----------------------------------
+# --- Gap 1 (closed): a new request reruns the synchronization ----------------
 
 
-@pytest.mark.xfail(strict=True, reason="gap 1: runner never reruns after its first sync (_started)")
 def test_runner_resyncs_when_a_new_version_is_activated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -151,14 +151,24 @@ def test_runner_resyncs_when_a_new_version_is_activated(
     config, store = _config(home, tmp_path / "data")
     runner = skills_bridge._AutoSyncRunner(config, store, home, tmp_path / "data")
     _patch_fetch(monkeypatch, [_projection("coding", "rule", "Version one")])
+    rule = home / ".claude/rules/coding.md"
+
+    def reaches(text: str) -> bool:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if rule.is_file() and text in rule.read_text(encoding="utf-8"):
+                return True
+            time.sleep(0.02)
+        return False
+
     runner.start()
-    assert runner._thread is not None
-    runner._thread.join(5)
-    _patch_fetch(monkeypatch, [_projection("coding", "rule", "Version two", version=2)])
-    runner.start()  # only public entry point; stands for "library.version.activated"
-    if runner._thread is not None:
-        runner._thread.join(5)
-    assert "Version two" in (home / ".agents/rules/coding.md").read_text(encoding="utf-8")
+    try:
+        assert reaches("Version one")
+        _patch_fetch(monkeypatch, [_projection("coding", "rule", "Version two", version=2)])
+        runner.start()  # what the daemon does on "library.version.activated"
+        assert reaches("Version two")
+    finally:
+        runner.stop()
 
 
 # --- Gap 2: listing is capped at 100 rows, no pagination --------------------

@@ -17,6 +17,7 @@ import {
 } from "./projectProjections";
 import {
   applySkills,
+  awaitsFiles,
   configureSkillsSync,
   getSkillsSyncStatus,
   previewSkills,
@@ -25,6 +26,8 @@ import {
   SYNC_STATE_LABELS,
   SYNC_STATE_LEVELS,
   SYNC_STATE_MESSAGES,
+  syncNotices,
+  syncStateMessage,
   type SkillsSyncStatus,
   type SkillsPreviewResult,
   type SkillResolution,
@@ -170,6 +173,17 @@ function nameList(items: readonly string[] | undefined, seen: Set<string>): stri
   return rows.length === 0 ? "" : `<ul>${rows.join("")}</ul>`;
 }
 
+/** Conflits sans version à choisir : le studio a retiré l'élément, le fichier modifié ici reste. */
+function retiredConflictsHtml(status: SkillsSyncStatus | null, pending: PreviewEntry[]): string {
+  if (!preview || status?.state !== "conflicts") return "";
+  const paths = (status.conflicts ?? []).filter((path) =>
+    !pending.some(({ stable_key: key }) => path.includes(`/${key}/`) || path.includes(`/${key}.`)));
+  return paths.length
+    ? `<p class="skills-sync-notice">Le studio a retiré ces éléments, mais vous les aviez modifiés : vos fichiers restent sur cet appareil. Supprimez-les si vous n'en avez plus besoin.</p>` +
+      `<ul class="skills-sync-list">${paths.map((path) => `<li><code>~/${esc(path)}</code></li>`).join("")}</ul>`
+    : "";
+}
+
 function syncedListsHtml(status: SkillsSyncStatus | null): string {
   const seen = new Set<string>();
   const added = nameList(status?.added, seen);
@@ -210,7 +224,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
   const replaced = pending.filter((skill) => choices.get(entryId(skill)) === "library");
   const published = pending.filter((skill) => choices.get(entryId(skill)) === "publish");
   const compatible = pending.every((skill) => Boolean(skill.preview_hash));
-  const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : SYNC_STATE_MESSAGES[status.state];
+  const message = status === null || failed ? SYNC_STATE_MESSAGES.not_synced : syncStateMessage(status);
   const unreadable = !confirming && pending.some((skill) => unreadablePaths(skill).length > 0);
   const recheck = `<button class="ds-btn${unreadable ? "" : " ds-btn--ghost"}" type="button" data-skills-action="refresh"${busy || previewLoading ? " disabled" : ""}>Vérifier de nouveau</button>`;
   const subtitle = pending.length ? `${pending.length} élément${sfx(pending.length)} à vérifier avant la mise à jour` : message;
@@ -224,11 +238,13 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
   return `<div class="skills-sync-content"><p class="skills-sync-subtitle">${esc(subtitle)}</p>` +
     (pending.some((skill) => skill.targets.some((target) => target.state === "locally_modified")) || status?.state === "conflicts"
       ? `<p class="skills-sync-notice">Vos modifications ont été conservées.</p>` : "") +
+    (status ? syncNotices(status) : []).map((notice) => `<p class="skills-sync-notice">${esc(notice)}</p>`).join("") +
     (previewLoading ? `<p role="status">Chargement des versions à comparer…</p>` : "") +
     (previewIssue ? `<p class="ds-error" role="alert">${esc(previewIssue)}</p>` : "") +
     (operationIssue ? `<p class="ds-error" role="alert" data-skills-issue>${esc(operationIssue)}</p>` : "") +
     (!compatible ? `<p class="ds-error" role="alert">Mettez à jour l'assistant local pour choisir une version par fichier.</p>` : "") +
     (!confirming && pending.length ? `<h3 class="skills-sync-section-title">Choisissez la version à utiliser</h3><ul class="skills-sync-list">${pending.map(skillRowHtml).join("")}</ul>` : "") +
+    retiredConflictsHtml(status, pending) +
     confirmation +
     (operationNote ? `<p class="skills-sync-help" role="status">${esc(operationNote)}</p>` : "") +
     projectProjectionsHtml(projectUpdates, busy, projectFolders) +
@@ -269,14 +285,14 @@ const ALERTS: Partial<Record<SkillsSyncStatus["state"], { tone: "info" | "warnin
  * l'état change (choix appliqués, synchro réussie), jamais un toast éphémère.
  */
 function syncAlert(platform: Platform, status: SkillsSyncStatus): void {
-  const alert = ALERTS[status.state];
+  const alert = awaitsFiles(status) ? undefined : ALERTS[status.state];
   const existing = document.getElementById(ALERT_ID);
   if (alert === undefined) { existing?.parentElement?.remove(); return; }
   const key = notificationKey(status);
   if (existing?.dataset["key"] === key) return;
   existing?.parentElement?.remove();
   const region = document.createElement("div");
-  region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, SYNC_STATE_MESSAGES[status.state]);
+  region.innerHTML = dsPersistentNotice(ALERT_ID, alert.tone, alert.title, syncStateMessage(status));
   const banner = region.firstElementChild as HTMLElement;
   banner.dataset["key"] = key;
   const open = document.createElement("button");

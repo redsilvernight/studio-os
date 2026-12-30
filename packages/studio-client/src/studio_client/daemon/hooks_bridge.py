@@ -215,8 +215,8 @@ def _summary(scope: _Scope, entry: HookPlanEntry, state: HookLocalState) -> Libr
 
 
 def _retired(scope: _Scope, state: HookLocalState) -> dict[str, LibraryHookSummary]:
-    """Hooks still run although the Library no longer offers them."""
-    known = {projection.stable_key for projection in scope.projections}
+    """Hooks still run although the Library deprecated them or no longer mentions them."""
+    known = {p.stable_key for p in scope.projections if not p.deprecated}
     events = {name: event for event, name in CLAUDE_EVENTS.items()}
     found: dict[str, LibraryHookSummary] = {}
     for key, active in sorted(state.active.items()):
@@ -462,7 +462,8 @@ class LibraryHooksBridge:
 
         async def fetch() -> tuple[HookProjection, ...]:
             async with StudioApiClient(self._config, self._token_store) as client:
-                return await fetch_hook_projections(client, project_id)
+                # A faulty hook is logged and left out; it never hides the others.
+                return await fetch_hook_projections(client, project_id, invalid=[])
 
         try:
             with ThreadPoolExecutor(max_workers=1) as pool:
