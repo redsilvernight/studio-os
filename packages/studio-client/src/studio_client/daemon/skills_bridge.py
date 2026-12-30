@@ -180,6 +180,7 @@ class DefinitionSyncPlan:
     manifest_path: Path
     manifest_text: str
     retired: tuple[DefinitionTargetPlan, ...] = ()
+    """Managed copies no longer wanted: removed on apply, unless ``locally_modified``."""
     manifest_before: str | None = None
 
     def files(self, *, overwrite: bool = False) -> list[ManagedFile]:
@@ -189,13 +190,18 @@ class DefinitionSyncPlan:
             self.home, targets, lambda target: target.desired_text, overwrite=overwrite
         )
 
+    def removals(self) -> list[ManagedFile]:
+        """An edited name stays; the untouched one beside it still goes."""
+        wanted = [target for target in self.retired if target.state != "locally_modified"]
+        return pair_files(self.home, wanted, lambda _: None)
+
     @property
     def needs_apply(self) -> bool:
         """Something to write, remove, link again or settle, conflicts aside."""
         files = self.files()
         writable = {path for item in files for path in item.paths}
         return (
-            bool(self.retired)
+            bool(self.removals())
             or any(target.path in writable for target in (*self.missing, *self.outdated))
             or not is_settled(files, load_pending(self.manifest_path), self.home)
         )
@@ -214,7 +220,12 @@ class DefinitionSyncPlan:
 
     @property
     def locally_modified(self) -> tuple[DefinitionTargetPlan, ...]:
-        return self._targets_with_state("locally_modified")
+        return (*self._targets_with_state("locally_modified"), *self.retired_conflicts)
+
+    @property
+    def retired_conflicts(self) -> tuple[DefinitionTargetPlan, ...]:
+        """Edited copies of what the Library retired: never removed, even on overwrite."""
+        return tuple(target for target in self.retired if target.state == "locally_modified")
 
     def _targets_with_state(self, state: SyncState) -> tuple[DefinitionTargetPlan, ...]:
         return tuple(
@@ -415,13 +426,16 @@ def plan_definition_sync(
             root, projection.library_kind, projection.stable_key
         ):
             codex = harness == "codex"
+            managed_hash = (
+                _codex_hash(previous.get(identity)) if codex else managed_hashes.get(identity)
+            )
             known = pending.get(source_path(root, path).relative_to(root).as_posix(), frozenset())
             target = _plan_definition_target(
                 root,
                 harness,
                 path,
                 render_definition(projection, harness) if codex else rendered,
-                _codex_hash(previous.get(identity)) if codex else managed_hashes.get(identity),
+                managed_hash,
                 known,
             )
             if not projection.deprecated:
@@ -430,6 +444,12 @@ def plan_definition_sync(
                     targets.append(target)
             elif target.state in {"current", "outdated"}:
                 retired.append(replace(target, state="outdated"))
+            elif (
+                target.state == "locally_modified"
+                and managed_hash is not None
+                and redirected(root, path) is None
+            ):
+                retired.append(target)
         if not projection.deprecated:
             entries.append(
                 DefinitionPlanEntry(
@@ -531,11 +551,15 @@ def _final_definition_manifest(
                 if recorded is not None:
                     row["target_sha256"] = {"codex": recorded}
         rows.append(row)
-    left = {target.path for target in plan.retired} - settled
+    left = {
+        t.path
+        for t in plan.retired
+        if t.state == "locally_modified" or not {t.path, source_path(plan.home, t.path)} & settled
+    }
     for identity, row in previous.items():
         library_kind = "agent_definition" if identity[0] == "agent" else identity[0]
         paths = {path for _, path in _definition_paths(plan.home, library_kind, identity[1])}
-        if paths & left and paths.isdisjoint(settled):
+        if paths & left:
             rows.append(row)
     payload["items"] = sorted(rows, key=lambda row: (str(row["kind"]), str(row["stable_key"])))
     return payload
@@ -647,10 +671,11 @@ def _apply_definition_sync(
     journal_sink: list[ProjectionBackup] | None,
     changes: list[Change] | None,
 ) -> SkillSyncResult:
-    conflicts = tuple(plan.locally_modified)
+    conflicts = plan.locally_modified
+    skipped = plan.retired_conflicts if overwrite else conflicts
     files = [
         *plan.files(overwrite=overwrite),
-        *pair_files(plan.home, plan.retired, lambda _: None),
+        *plan.removals(),
     ]
     _verify_definition_plan_is_fresh(plan)
     journal = prepare_projection_backup(
@@ -715,9 +740,7 @@ def _apply_definition_sync(
         backups=tuple(backups),
         manifest_path=plan.manifest_path,
         removed=tuple(outcome.removed),
-        conflicts=tuple(
-            dict.fromkeys((*(() if overwrite else (t.path for t in conflicts)), *outcome.refused))
-        ),
+        conflicts=tuple(dict.fromkeys((*(target.path for target in skipped), *outcome.refused))),
         retry=tuple(outcome.retry),
     )
 
@@ -1701,7 +1724,7 @@ def skills_status(
     # Fallback: compute current state without persisting
     try:
         plan = _fetch_and_plan(config, token_store, home if home is not None else Path.home())
-        if plan.missing or plan.outdated or plan.retired:
+        if plan.missing or plan.outdated or plan.removals():
             state = SkillSyncStatusState.UPDATED
         elif plan.locally_modified:
             state = SkillSyncStatusState.CONFLICTS
@@ -1987,7 +2010,7 @@ def mark_update_pending(
     plans = plan_library_sync(home, _fetch_projections(config, token_store))
     added = [_target_label(plan, target) for plan in plans for target in plan.missing]
     updated = [_target_label(plan, target) for plan in plans for target in plan.outdated]
-    if not added and not updated and not any(plan.retired for plan in plans):
+    if not added and not updated and not any(plan.removals() for plan in plans):
         return False
     previous = _load_status(data_root)
     _save_status(

@@ -212,6 +212,55 @@ def test_a_file_in_use_waits_for_the_next_pass(
     assert os.path.samefile(tmp_path / ".claude/rules/r.md", tmp_path / ".agents/rules/r.md")
 
 
+@pytest.mark.parametrize("names", [(".agents",), (".claude",), (".agents", ".claude")])
+@pytest.mark.parametrize(
+    ("kind", "edited"),
+    [
+        ("skill", "skills/k/SKILL.md"),
+        ("skill", "skills/k/refs/a.md"),
+        ("rule", "rules/k.md"),
+        ("agent_definition", "agents/k.md"),
+    ],
+)
+def test_an_element_edited_then_retired_is_a_visible_conflict(
+    tmp_path: Path, kind: str, edited: str, names: tuple[str, ...]
+) -> None:
+    files = (("refs/a.md", "A\n"),) if kind == "skill" else ()
+    sync(tmp_path, item("k", kind, "body", files=files))
+    claude = tmp_path / ".claude" / edited
+    original = claude.read_bytes()
+    source = tmp_path / ".agents" / edited.replace("agents/", "definitions/")
+    changed = [source if name == ".agents" else claude for name in names]
+    for path in changed:  # as an editor saves: under this one name
+        path.unlink()
+        path.write_text("mine\n", encoding="utf-8")
+    manifest, field = (
+        ("library-skills-manifest.json", "skills")
+        if kind == "skill"
+        else ("library-definitions-manifest.json", "items")
+    )
+    gone = item("k", kind, "body", version=2, deprecated=True)
+    for _ in range(2):
+        plans = (
+            plan_skill_sync(tmp_path, [gone] if kind == "skill" else []),
+            plan_definition_sync(tmp_path, [gone] if kind != "skill" else []),
+        )
+        assert set(changed) <= {t.path for plan in plans for t in plan.locally_modified}
+        results = sync(tmp_path, gone)
+        assert set(changed) <= {path for result in results for path in result.conflicts}
+        assert all(path.read_text(encoding="utf-8") == "mine\n" for path in changed)
+        assert "k" in rows(tmp_path, manifest, field)
+    # The conflict alone asks for no further pass, and ends once the content is back.
+    assert not any(plan.needs_apply for plan in plans)
+    for path in (source, claude):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(original)
+    results = sync(tmp_path, gone)
+    assert not source.exists() and not claude.exists()
+    assert not any(result.conflicts for result in results)
+    assert "k" not in rows(tmp_path, manifest, field)
+
+
 def hook(body: str = "echo one\n", *, version: int = 1, key: str = "guard") -> HookProjection:
     content = HookContent.model_validate(
         {

@@ -1661,7 +1661,9 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                 )
                 print(f"{row['stable_key']} v{row['version']}: {states}")
             for target in plan.retired:
-                print(f"deprecated copy to remove: {target.path}")
+                kept = target.state == "locally_modified"
+                label = "edited here, kept: remove it yourself" if kept else "to remove"
+                print(f"deprecated copy {label}: {target.path}")
             print(f"checked {len(rows)} skills, failures {failures}")
         if failures:
             raise SystemExit(1)

@@ -487,8 +487,9 @@ def test_deprecated_managed_copies_are_removed_but_local_edits_kept(tmp_path: Pa
     plan = plan_skill_sync(
         tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
     )
-    assert sorted(target.harness for target in plan.retired) == ["agents", "opencode"]
-    result = apply_skill_sync(plan)
+    assert [target.path for target in plan.locally_modified] == [edited]
+    result = apply_skill_sync(plan, overwrite=True)
+    assert result.conflicts == (edited,)
 
     assert set(result.removed) == {
         _target(tmp_path, "agents", "studio-old"),
@@ -497,13 +498,12 @@ def test_deprecated_managed_copies_are_removed_but_local_edits_kept(tmp_path: Pa
     assert not _target(tmp_path, "agents", "studio-old").parent.exists()
     assert not _opencode(tmp_path, "studio-old").exists()
     assert edited.read_text(encoding="utf-8") == "local notes\n"
-    assert "studio-old" not in result.manifest_path.read_text(encoding="utf-8")
-    assert (
-        plan_skill_sync(
-            tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
-        ).retired
-        == ()
+    # Still known, so the conflict stays visible at the next pass; nothing left to do.
+    assert "studio-old" in result.manifest_path.read_text(encoding="utf-8")
+    again = plan_skill_sync(
+        tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
     )
+    assert again.locally_modified == again.retired and not again.needs_apply
 
 
 def test_cli_check_is_read_only_and_nonzero_when_projection_is_missing(
