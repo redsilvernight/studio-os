@@ -149,6 +149,7 @@ def _current_position(roadmap: Roadmap, max_chars: int) -> dict[str, Any]:
         "roadmap_id": str(roadmap.id),
         "title": roadmap.title,
         "status": roadmap.status.value,
+        "version": roadmap.version,
         "progress": roadmap.progress.model_dump(mode="json"),
         "current_phase_key": current_phase,
         "current_step_key": current_key,
@@ -170,8 +171,10 @@ def _current_position(roadmap: Roadmap, max_chars: int) -> dict[str, Any]:
 def _compact_step(step: Step, max_chars: int) -> dict[str, Any]:
     title, truncated = _bounded(step.title, max_chars)
     objective, objective_truncated = _bounded(step.objective, max_chars)
+    notes, notes_truncated = _bounded(step.notes, max_chars)
     return {
         "key": step.key,
+        "version": step.version,
         "title": title,
         "state": step.state.value,
         "available": step.available,
@@ -181,9 +184,13 @@ def _compact_step(step: Step, max_chars: int) -> dict[str, Any]:
             for criteria in (_bounded(item, max_chars) for item in step.acceptance_criteria)
             if criteria[0] is not None
         ],
+        "criteria_checked": step.criteria_checked,
+        "notes": notes,
+        # A write replaces the notes: cut ones must never be written back.
+        "notes_truncated": notes_truncated,
         "objective": objective,
         "linked_task_ids": [str(task.task_id) for task in step.linked_tasks],
-        "truncated": truncated or objective_truncated,
+        "truncated": truncated or objective_truncated or notes_truncated,
     }
 
 
@@ -221,7 +228,9 @@ async def studio_get_roadmap(
     Absence of a roadmap is a normal state, not an error. `max_chars` bounds
     the whole serialized answer (except that `other_active` references are
     kept even below about 1000); trimmed units are counted in
-    `trimmed_for_budget`."""
+    `trimmed_for_budget`. Steps carry the `version`, `criteria_checked` and
+    `notes` to read before `studio_update_roadmap_step`; cut notes are flagged
+    `notes_truncated`."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(project_id, "project_id")
@@ -478,7 +487,9 @@ async def studio_update_roadmap_step(
     """Push bounded step progress (manual override, notes, checked criteria)
     on a roadmap. Progress-type writes are applied directly, even for an agent:
     they never change the plan's structure. `expected_version` is the step
-    version read beforehand — a stale version is refused, never overwritten."""
+    version read beforehand — a stale version is refused, never overwritten.
+    `notes` and `criteria_checked` replace the stored values: start from the ones
+    read, and never write back notes flagged `notes_truncated`."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(roadmap_id, "roadmap_id")

@@ -883,11 +883,17 @@ nouveau contrat neutre `studio.initialization/v1`.
   et s'ajoutent `active_count` et `other_active` (≤ 2) ; absents sinon. Absence de roadmap =
   liste vide + position nulle (etat normal). Textes tronques (`truncated`),
   items bornes (`omitted_for_budget`). `max_chars` borne la reponse
-  serialisee complete (2026-10-31) : propositions, detail des `other_active`,
-  roadmaps, etapes a venir, criteres puis objectifs sont retires ou raccourcis
+  serialisee complete (2026-10-31) : notes des etapes a venir, propositions,
+  detail des `other_active`, roadmaps, notes de l'etape courante, etapes a
+  venir, criteres puis objectifs sont retires ou raccourcis
   dans cet ordre, comptes dans `trimmed_for_budget`. Une entree `other_active`
   n'est jamais retiree : elle se reduit a `roadmap_id`, `title`,
   `current_step_key`, quitte a depasser un `max_chars` inferieur a environ 1000.
+  Additif (2026-12-30) : chaque roadmap detaillee porte sa `version` (attendue
+  par `studio_transition_roadmap`) ; chaque etape porte `version`,
+  `criteria_checked` (index coches, a partir de 0), `notes` et
+  `notes_truncated`. `notes_truncated=true` : texte coupe ou retire, a ne pas
+  reecrire ; relire avec un `max_chars` plus grand.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap
@@ -914,7 +920,9 @@ nouveau contrat neutre `studio.initialization/v1`.
   ecriture bornee (`state_override`, `clear_state_override`, notes,
   `criteria_checked`), appliquee directement meme pour un agent (ne change pas
   la structure) ; `expected_version` = version de l'etape lue au prealable
-  (concurrence, comme les routes).
+  (concurrence, comme les routes). `notes` et `criteria_checked` remplacent les
+  valeurs enregistrees ; omis, ils ne changent rien. Repond l'etape compacte,
+  avec les memes champs que `studio_get_roadmap`, dont la nouvelle `version`.
 - `studio_transition_roadmap(roadmap_id, transition, expected_version,
   comment?, agent_id?, idempotency_key?)` — ecriture : `submit`,
   `approve`, `request_changes`, `reject`, `activate`, `complete`, `reopen`,

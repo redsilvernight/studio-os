@@ -12,7 +12,7 @@ Rendre un poste opérationnel avec Studio OS et un seul agent IA. Toute modifica
 ## Prérequis
 - Git et `gh` authentifié (`gh auth status`).
 - PowerShell 7 (`pwsh`) sur tous les OS : les hooks de la bibliothèque studio sont écrits en `pwsh`. Absent : l'installer ou ne pas activer les hooks (repli : rules seules, les garde-fous deviennent déclaratifs).
-- Python ≥ 3.11 et `studio-client` installé ; compte Studio OS avec jeton.
+- Python ≥ 3.12 et `studio-client` installé ; compte Studio OS avec jeton.
 
 ## 1. Connexion
 1. `studio-client login --api-base-url <origine>` : jeton rangé dans le trousseau du système.
@@ -29,7 +29,7 @@ Rendre un poste opérationnel avec Studio OS et un seul agent IA. Toute modifica
 1. Lien automatique : demander l'accord de l'utilisateur, puis `studio-client workspaces auto-link-consent grant --yes` (une fois par poste ; origine d'API déduite de l'URL du serveur MCP `studio-os`, `config.toml` créé s'il manque ; `revoke` retire le consentement). Ensuite `session-start` lie seul tout dépôt dont `AGENTS.md` porte `Projet Studio OS : <id>`.
 2. Dépôt sans ce `AGENTS.md`, ou lien manuel : `studio-client workspaces register --path <dépôt> --project-id <id>`.
 3. Contrôler le suivi réel : `studio-client workspaces check --path <dépôt>` rend `followed`, Studi'OS Desktop ouvert (`not_observed` : réessayer après une minute).
-4. Projections de projet (`.claude/`, `.codex/`, `.opencode/`) : régénérées puis vérifiées par `studio-client adapters check` ; jamais éditées à la main.
+4. Projections de projet (`.claude/`, `.codex/`, `.opencode/`) : régénérées par `studio-client bootstrap sync --project-id <id>`, vérifiées par `studio-client adapters check --project-id <id>` ; jamais éditées à la main.
 
 ## Diagnostic
 | Symptôme | Cause probable |

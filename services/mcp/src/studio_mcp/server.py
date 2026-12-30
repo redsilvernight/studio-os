@@ -588,7 +588,9 @@ def create_server() -> MCPServer:
         description=(
             "Read a project's roadmap synthesis and current position: roadmap "
             "summaries (id, title, status, progress, current step) and, for the newest active "
-            "roadmap, the current step plus the next available steps; with several active "
+            "roadmap, the current step plus the next available steps (each with the version, "
+            "criteria_checked and notes to read before studio_update_roadmap_step; "
+            "notes_truncated flags cut notes); with several active "
             "roadmaps, also active_count and up to two other_active (reduced to roadmap_id, "
             "title and current_step_key under a tight budget, never removed, even if that "
             "exceeds a max_chars below about 1000) — read-only. Required "
@@ -643,9 +645,12 @@ def create_server() -> MCPServer:
         name="studio_update_roadmap_step",
         description=(
             "Push bounded step progress on a roadmap (roadmap_id and step_key). Requires a "
-            "writer role. Optional state_override (done or skipped), clear_state_override, "
-            "state_override_reason, notes and criteria_checked (indices into the step's "
-            "acceptance criteria). Progress-type updates are applied directly, even when the "
+            "writer role and expected_version, the step version read with studio_get_roadmap. "
+            "Optional state_override (done or skipped), clear_state_override, "
+            "state_override_reason, notes and criteria_checked (0-based indices into the "
+            "step's acceptance criteria). notes and criteria_checked replace the stored "
+            "values: send the complete list, and never write back notes read with "
+            "notes_truncated. Progress-type updates are applied directly, even when the "
             "caller is an agent, because they never change the plan's structure or content."
         ),
     )
