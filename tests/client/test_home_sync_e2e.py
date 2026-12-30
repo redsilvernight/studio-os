@@ -230,6 +230,8 @@ KEYS = {"skill": "s", "rule": "r", "agent_definition": "a"}
 def test_publication_update_and_retirement_reach_the_home_unasked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The answer to one event may race with the pass of the previous one.
+    monkeypatch.setattr(skills_bridge, "_RETRY_SECONDS", 0.1)
     server = Server()
     paths = [path for pair in FILES.values() for path in pair]
     with Daemon(tmp_path, monkeypatch, server) as daemon:
@@ -291,6 +293,53 @@ def test_a_conflict_is_reported_and_the_rest_goes_on(
         status = daemon.status()
         assert status is not None and set(status.conflicts) == set(FILES["rule"])
         assert daemon.text(FILES["rule"][0]) == "mine\n"
+
+
+def test_a_faulty_item_is_set_aside_and_the_others_arrive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = Server()
+    for kind in (*KEYS, "hook"):
+        server.publish(kind, "../../evil", "body")
+        server.publish(kind, "con", "body")
+    for kind, key in KEYS.items():
+        server.publish(kind, key, "body")
+    with Daemon(tmp_path, monkeypatch, server) as daemon:
+        daemon.settled()
+        until(lambda: all("body" in daemon.text(p) for pair in FILES.values() for p in pair))
+        daemon.settled()
+        status = daemon.status()
+        assert status is not None and status.error_message == skills_bridge._INVALID_ITEMS
+        assert status.state is SkillSyncStatusState.UPDATED
+    assert not [p for p in tmp_path.rglob("*") if "evil" in p.name or p.stem == "con"]
+
+
+@pytest.mark.parametrize("absent", [True, False])
+def test_a_hook_missing_or_edited_then_retired_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, absent: bool
+) -> None:
+    monkeypatch.setattr(skills_bridge, "_AUTO_SYNC_SECONDS", 0.1)
+    script = ".claude/studio-hooks/h.sh"
+    server = Server()
+    server.publish("hook", "h", "echo one\n")
+    with Daemon(tmp_path, monkeypatch, server) as daemon:
+        daemon.settled()
+        daemon.approve_hooks()
+        if absent:
+            del server.resources[("studio", "hook", "h")]
+            until(
+                lambda: (
+                    (s := daemon.status()) is not None
+                    and s.error_message == skills_bridge._ABSENT_HOOKS
+                )
+            )
+            assert "echo one" in daemon.text(script)
+        else:
+            (daemon.home / script).write_text("mine\n", encoding="utf-8")
+            server.retire("hook", "h")
+            until(lambda: (s := daemon.status()) is not None and script in s.conflicts)
+            assert daemon.text(script) == "mine\n"
+            assert "h.sh" not in daemon.text(".claude/settings.json")
 
 
 def test_a_file_in_use_is_retried_while_the_application_runs(

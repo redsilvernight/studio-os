@@ -33,6 +33,7 @@ from studio_client.linked_files import (
 )
 from studio_client.projection_source import PROJECT_SKILL_SUFFIX, ProjectionBundle
 from studio_client.repo_git import (
+    AUTO_SYNC_PAUSED,
     GENERATED_DIRS,
     PROJECT_MANIFEST,
     SETTINGS_PATH,
@@ -142,6 +143,9 @@ def plan_repo(root: Path, bundle: ProjectionBundle, *, home: Path | None = None)
         item = _observe_obsolete(root, path, digest, pending, path in tracked)
         if item.current_sha256 is None and path not in recorded:
             continue
+        if item.state == "obsolete" and item.current_sha256 and _element(path) in bundle.invalid:
+            files.append(replace(item, state="waiting"))
+            continue
         absent_at_home = _missing_at_home(path, bundle, home)
         if item.state == "obsolete" and item.current_sha256 and absent_at_home is not None:
             waiting.add(absent_at_home)
@@ -214,7 +218,10 @@ def sync_repo(
     home: Path | None = None,
     overwrite: Iterable[str] = (),
 ) -> RepoResult:
-    return apply_repo(plan_repo(root, bundle, home=home), overwrite=overwrite)
+    """The explicit synchronization: it also ends the pause a rollback left."""
+    result = apply_repo(plan_repo(root, bundle, home=home), overwrite=overwrite)
+    (root / AUTO_SYNC_PAUSED).unlink(missing_ok=True)
+    return result
 
 
 def is_current(plan: RepoPlan) -> bool:
@@ -304,7 +311,7 @@ def _plan_settings(plan: RepoPlan, old: dict[str, list[str]]) -> _SettingsChange
     if tracked_files(plan.root, [SETTINGS_PATH]) or redirected(plan.root, path) is not None:
         return refused("est suivi par Git ou est un lien : les réglages ne sont pas posés.")
     try:
-        before = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        before = _read_settings(path)
         listed, overrides = before.get("claudeMdExcludes", []), before.get("skillOverrides", {})
         if not isinstance(listed, list) or not isinstance(overrides, dict):
             raise ValueError("unexpected type")
@@ -338,6 +345,14 @@ def _plan_settings(plan: RepoPlan, old: dict[str, list[str]]) -> _SettingsChange
     )
 
 
+def _read_settings(path: Path) -> Any:
+    """What the file holds, `None` when it is not JSON."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError:
+        return None
+
+
 def _apply_settings(plan: RepoPlan, outcome: Outcome) -> tuple[str, ...]:
     manifest_path = plan.root / PROJECT_MANIFEST
     payload = json.loads(outcome.manifest_text)
@@ -352,6 +367,10 @@ def _apply_settings(plan: RepoPlan, outcome: Outcome) -> tuple[str, ...]:
         }
         _record(manifest_path, payload, both)
         path = plan.root / SETTINGS_PATH
+        # Somebody may have saved it since it was read: the next pass starts from theirs.
+        if _read_settings(path) != change.before:
+            outcome.retry.append(path)
+            return change.notices
         if change.after:
             atomic_write(path, json.dumps(change.after, ensure_ascii=False, indent=2) + "\n")
         else:
@@ -409,15 +428,24 @@ _KINDS = {
 }
 
 
+def _element(path: str) -> tuple[str, str] | None:
+    """`(kind, name)` of the Library element a generated file belongs to."""
+    group, name = path.split("/")[1:3]
+    kind = _KINDS.get(group)
+    if kind is None:
+        return None
+    return kind.value, name if group == "skills" else name.rsplit(".", 1)[0]
+
+
 def _missing_at_home(path: str, bundle: ProjectionBundle, home: Path) -> str | None:
     """The name of a shared element the harness would not find in the home yet.
 
     Removing the repository copy first would leave the session without it."""
     folder, group, name = path.split("/")[:3]
-    kind = _KINDS.get(group)
-    key = name if group == "skills" else name.rsplit(".", 1)[0]
-    if kind is None or (kind.value, key) not in bundle.shared:
+    element = _element(path)
+    if element is None or element not in bundle.shared:
         return None
+    key = element[1]
     suffix = Path(key) / "SKILL.md" if group == "skills" else Path(name)
     if folder == ".opencode":
         found = home / ".config" / "opencode" / group / suffix

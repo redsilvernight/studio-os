@@ -13,7 +13,7 @@ from studio_client.config import ClientConfig
 from studio_client.context.library import LibraryContextItem
 from studio_client.daemon import skills_bridge
 from studio_client.projection_backups import list_projection_backups, restore_projection_backup
-from studio_client.skill_sync import SkillSyncConflictError
+from studio_client.skill_sync import SkillSyncBusyError, SkillSyncConflictError
 from studio_client.tokens import MemoryTokenStore
 
 ORIGIN = "https://studio.example"
@@ -94,6 +94,65 @@ def test_definition_failure_rolls_back_skills_without_publishing_successful_jour
     assert path.read_bytes() == before
     assert {j.directory.name for j in list_projection_backups(home)} == journals_before
     assert not (home / ".agents/rules/coding.md").exists()
+
+
+@pytest.mark.parametrize("failure", [SkillSyncConflictError, SkillSyncBusyError, OSError])
+@pytest.mark.parametrize("edited", ["rules/coding.md", "skills/standard/SKILL.md"])
+def test_a_pass_that_stops_never_undoes_what_the_user_saved_meanwhile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[Exception], edited: str
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    rule = _projection("coding", "rule", "A rule")
+    _patch_fetch(monkeypatch, [_projection("standard", "skill", "Version one"), rule])
+    _run(home, tmp_path / "data")
+    _patch_fetch(
+        monkeypatch,
+        [
+            _projection("standard", "skill", "Version two", version=2),
+            _projection("coding", "rule", "A newer rule", version=2),
+        ],
+    )
+
+    def stop(*_args: object, **_kwargs: object) -> None:
+        (home / ".claude" / edited).write_text("what I just saved\n", encoding="utf-8")
+        raise failure("injected")
+
+    monkeypatch.setattr(skills_bridge, "apply_definition_sync", stop)
+    _run(home, tmp_path / "data")
+    assert (home / ".claude" / edited).read_text(encoding="utf-8") == "what I just saved\n"
+
+
+@pytest.mark.parametrize("failure", [SkillSyncConflictError, SkillSyncBusyError, OSError])
+def test_a_refused_pass_never_undoes_the_one_that_won(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[Exception]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+
+    def library(version: int) -> list[LibraryContextItem]:
+        return [
+            _projection("standard", "skill", f"Skill v{version}", version=version),
+            _projection("coding", "rule", f"Rule v{version}", version=version),
+        ]
+
+    _patch_fetch(monkeypatch, library(1))
+    _run(home, tmp_path / "data")
+    apply = skills_bridge.apply_definition_sync
+    _patch_fetch(monkeypatch, library(2))
+
+    def lose(*_args: object, **_kwargs: object) -> None:
+        skills, definitions = skills_bridge.plan_library_sync(home, library(3))
+        skills_bridge.apply_skill_sync(skills)
+        apply(definitions)
+        raise failure("injected")
+
+    monkeypatch.setattr(skills_bridge, "apply_definition_sync", lose)
+    _run(home, tmp_path / "data")
+    for path in (".claude/skills/standard/SKILL.md", ".claude/rules/coding.md"):
+        assert "v3" in (home / path).read_text(encoding="utf-8")
+    skills, definitions = skills_bridge.plan_library_sync(home, library(3))
+    assert not skills.needs_apply and not definitions.needs_apply
 
 
 def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:

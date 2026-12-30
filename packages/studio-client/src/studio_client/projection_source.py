@@ -16,13 +16,12 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from pydantic import ValidationError
-from studio_contracts.library import HookContent, LibraryKind, LibraryScope, LibraryStatus
+from studio_contracts.library import LibraryKind, LibraryScope, LibraryStatus
 from studio_contracts.resolution import ResolvedAgentDefinition, ResolvedRule, ResolvedSkill
 
 from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
 from studio_client.errors import NotFoundError
-from studio_client.hook_sync import HookProjection, HookSyncError, ProjectHooks, validate_projection
+from studio_client.hook_sync import HookProjection, HookSyncError, ProjectHooks, hook_projection
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +46,9 @@ class ProjectionBundle:
     """Skills the home provides too: the session must switch the home one off."""
     shared: frozenset[tuple[str, str]] = frozenset()
     """`(kind, stable_key)` of everything the home provides."""
+    invalid: frozenset[tuple[str, str]] = frozenset()
+    """`(kind, folder or file name)` of the project elements that cannot be written: the
+    copy already installed stays."""
     notices: tuple[str, ...] = ()
     """What the project cannot apply here, in plain words."""
     hooks: ProjectHooks = field(default_factory=ProjectHooks)
@@ -58,7 +60,8 @@ class _Layer:
 
     project: list[LibraryEffectiveVersion]
     home: dict[str, LibraryEffectiveVersion]
-    deprecated: frozenset[str] = frozenset()
+    deprecated: list[LibraryEffectiveVersion]
+    """What the Library retires explicitly: the only reason to remove an installed hook."""
 
 
 async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> ProjectionBundle:
@@ -76,15 +79,27 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
     skill_files: dict[str, tuple[tuple[str, str], ...]] = {}
     rule_overrides: list[str] = []
     skill_overrides: list[str] = []
+    invalid: set[tuple[str, str]] = set()
+
+    def set_aside(kind: LibraryKind, key: str, name: str) -> None:
+        logger.warning("%s %r not projected: invalid definition", kind.value, key)
+        invalid.add((kind.value, name))
+        notices.append(
+            f"« {key} » du projet est inutilisable : il est ignoré, la copie déjà installée reste."
+        )
+
     for row in layers[LibraryKind.RULE].project:
         key = row.resource.stable_key
         if key == PROTOCOL_RULE_KEY:
             notices.append("Le protocole Studio OS vient du poste : sa version projet est ignorée.")
             continue
         rule = ResolvedRule.model_construct(stable_key=key, content=row.version_row.content)
-        rules[key] = (_applies_to(rule), _rule_text(rule))
         if key in layers[LibraryKind.RULE].home:
             rule_overrides.append(key)
+        try:
+            rules[key] = (_applies_to(rule), _rule_text(rule))
+        except ValueError:
+            set_aside(LibraryKind.RULE, key, key)
     skill_layer = layers[LibraryKind.SKILL]
     taken = {row.resource.stable_key for row in skill_layer.project} | set(skill_layer.home)
     for row in skill_layer.project:
@@ -98,17 +113,22 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
                 )
                 continue
             skill_overrides.append(key)
-            notices.append(_renamed_skill_notice(key, name, layers))
         skill = ResolvedSkill.model_construct(
             stable_key=name, title=row.version_row.title, content=row.version_row.content
         )
-        skills[name] = _skill_source(skill)
+        try:
+            skills[name] = _skill_source(skill)
+        except ValueError:
+            set_aside(LibraryKind.SKILL, key, name)
+            continue
         skill_files[name] = _resolved_skill_files(skill)
-    agents = await _resolve_agents(
-        client,
-        [row.resource.stable_key for row in layers[LibraryKind.AGENT_DEFINITION].project],
-        project_id,
-    )
+        if name != key:
+            notices.append(_renamed_skill_notice(key, name, layers))
+    wanted = [row.resource.stable_key for row in layers[LibraryKind.AGENT_DEFINITION].project]
+    agents = await _resolve_agents(client, wanted, project_id)
+    for key in wanted:
+        if key not in agents:
+            set_aside(LibraryKind.AGENT_DEFINITION, key, key)
     if rule_overrides or skill_overrides:
         notices.append(
             "Les remplacements du projet ne valent que pour une session "
@@ -122,6 +142,7 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
         rule_overrides=tuple(rule_overrides),
         skill_overrides=tuple(skill_overrides),
         shared=frozenset((kind.value, key) for kind, layer in layers.items() for key in layer.home),
+        invalid=frozenset(invalid),
         notices=tuple(notices),
         hooks=await fetch_project_hooks(client, project_id),
     )
@@ -132,24 +153,14 @@ async def fetch_project_hooks(client: Any, project_id: UUID) -> ProjectHooks:
     notices: list[str] = []
     layer = await _layer(LibraryContextProvider(client), project_id, LibraryKind.HOOK, notices)
     projections: list[HookProjection] = []
-    for row in layer.project:
-        key = row.resource.stable_key
+    for row in (*layer.project, *layer.deprecated):
         try:
-            projection = HookProjection(
-                stable_key=key,
-                version=row.version,
-                version_origin=row.version_origin,
-                scope=str(row.resource.scope),
-                title=row.version_row.title,
-                content=HookContent.model_validate(dict(row.version_row.content)),
-            )
-            validate_projection(projection)
-        except (ValidationError, HookSyncError):
+            projections.append(hook_projection(row))
+        except HookSyncError:
+            key = row.resource.stable_key
             logger.warning("hook %r not projected: invalid definition", key)
             notices.append(f"La protection « {key} » du projet est invalide : elle est ignorée.")
-            continue
-        projections.append(projection)
-    return ProjectHooks(tuple(projections), layer.deprecated, tuple(notices))
+    return ProjectHooks(tuple(projections), tuple(notices))
 
 
 async def _layer(
@@ -161,7 +172,7 @@ async def _layer(
         if row.resource.status is not LibraryStatus.DRAFT
     }
     project: list[LibraryEffectiveVersion] = []
-    deprecated: set[str] = set()
+    deprecated: list[LibraryEffectiveVersion] = []
     for row in await provider.fetch_effective_versions(
         project_id, kind=kind.value, limit=500, include_user=False
     ):
@@ -170,7 +181,7 @@ async def _layer(
         # A project lock keeps its version usable whatever the status (DEC-0065 §4).
         if not locked and row.resource.status is not LibraryStatus.ACTIVE:
             if row.resource.status is LibraryStatus.DEPRECATED:
-                deprecated.add(key)
+                deprecated.append(row)
             continue
         own = home.get(key)
         if row.resource.scope is not LibraryScope.PROJECT and (
@@ -190,7 +201,7 @@ async def _layer(
             notices.append(f"« {key} » du projet a un nom inutilisable : il est ignoré.")
             continue
         project.append(row)
-    return _Layer(project, home, frozenset(deprecated))
+    return _Layer(project, home, deprecated)
 
 
 def _renamed_skill_notice(key: str, name: str, layers: dict[LibraryKind, _Layer]) -> str:

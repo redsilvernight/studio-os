@@ -11,11 +11,21 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from studio_client import linked_files, repo_projection
+from studio_client.bootstrap import (
+    apply_files,
+    make_manifest,
+    observe,
+    plan_files,
+    rollback,
+    write_manifest,
+)
 from studio_client.config import ClientConfig
 from studio_client.daemon import project_projections as pp
 from studio_client.daemon import runtime
 from studio_client.hook_sync import (
     HookProjection,
+    HookSyncError,
     ProjectHooks,
     apply_hook_sync,
     plan_project_hooks,
@@ -92,8 +102,8 @@ class Machine:
         plan, _ = plan_project_hooks(self.repo, self.bundle.hooks, home=self.home, consent=[key])
         apply_hook_sync(plan)
 
-    def offer(self, *hooks: HookProjection, retired: tuple[str, ...] = ()) -> None:
-        self.bundle = replace(self.bundle, hooks=ProjectHooks(hooks, frozenset(retired)))
+    def offer(self, *hooks: HookProjection) -> None:
+        self.bundle = replace(self.bundle, hooks=ProjectHooks(hooks))
 
     def worktree(self, name: str) -> Path:
         path = self.root / name
@@ -267,7 +277,7 @@ def test_only_a_deprecated_hook_is_removed(machine: Machine) -> None:
     assert (machine.repo / SCRIPT).is_file()
     assert "gardées" in machine.notices() and "guard" in machine.notices()
 
-    machine.offer(retired=("guard",))
+    machine.offer(replace(_hook(), deprecated=True))
     machine.sync()
     assert not (machine.repo / SCRIPT).exists()
     assert "guard" not in (machine.repo / SETTINGS).read_text(encoding="utf-8")
@@ -281,11 +291,125 @@ def test_a_deprecated_hook_git_still_calls_keeps_its_script(machine: Machine) ->
     versioned.write_text(json.dumps(entries), encoding="utf-8")
     _git(machine.repo, "add", ".claude/settings.json")
 
-    machine.offer(retired=("guard",))
+    machine.offer(replace(_hook(), deprecated=True))
     machine.sync()
 
     assert (machine.repo / SCRIPT).is_file()
     assert json.loads(versioned.read_text(encoding="utf-8")) == entries
+
+
+def test_a_deprecated_hook_is_never_installed(machine: Machine) -> None:
+    machine.offer(replace(_hook(), deprecated=True))
+    with pytest.raises(HookSyncError):
+        machine.approve()
+    machine.sync()
+
+    assert not (machine.repo / SCRIPT).exists() and not (machine.repo / SETTINGS).exists()
+
+
+def test_an_agreement_covers_one_exact_content(machine: Machine) -> None:
+    """Two projects in one repository, same hook key: neither speaks for the other."""
+    a, b = machine.repo / "a", machine.repo / "b"
+    a.mkdir()
+    b.mkdir()
+    ours, theirs = _hook(body="echo a\n"), _hook(body="echo b\n")
+
+    def run(root: Path, hook: HookProjection, *consent: str) -> str | None:
+        plan, _ = plan_project_hooks(
+            root, ProjectHooks((hook,)), home=machine.home, consent=consent
+        )
+        apply_hook_sync(plan)
+        script = root / SCRIPT
+        return script.read_text(encoding="utf-8") if script.is_file() else None
+
+    assert run(a, ours, "guard") == "echo a\n"
+    # Nothing is installed in the other project: not its own content, nor the first one's.
+    assert run(b, theirs) is None
+    assert run(b, theirs, "guard") == "echo b\n"
+    assert run(a, ours) == "echo a\n"
+    # At the same place too, the agreement stops at the content that was read.
+    assert run(a, theirs) == "echo a\n"
+
+
+def test_a_rollback_pauses_the_automatic_pass_until_an_explicit_one(machine: Machine) -> None:
+    machine.sync()
+    manifest = make_manifest("client", "main", ["claude-code"])
+    write_manifest(machine.repo, manifest)
+    planned = plan_files(machine.repo, manifest, machine.bundle)
+    report = observe(machine.repo, manifest, planned=planned)
+    assert apply_files(machine.repo, manifest, report, planned=planned)
+    rollback(machine.repo)
+    (machine.repo / RULE).unlink()
+
+    machine.sync()
+    assert not (machine.repo / RULE).exists()
+    assert "en pause depuis votre retour en arrière" in machine.notices()
+    assert machine.states()[RULE] == "absent"
+
+    machine.confirm()
+    assert (machine.repo / RULE).is_file()
+    (machine.repo / RULE).unlink()
+    machine.sync()
+    assert (machine.repo / RULE).is_file() and "en pause" not in machine.notices()
+
+
+def test_an_edit_during_an_interrupted_pass_is_never_overwritten(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.sync()
+    rule = machine.repo / RULE
+    old = rule.read_text(encoding="utf-8")
+    machine.bundle = replace(
+        machine.bundle,
+        rules={k: (paths, f"{text}\nplus\n") for k, (paths, text) in machine.bundle.rules.items()},
+    )
+    write, calls = linked_files.atomic_write, []
+
+    def interrupted(path: Path, *args: Any, **kw: Any) -> Any:
+        calls.append(path)
+        if len(calls) == 2:
+            for edited in (machine.repo / ".agents/rules").glob("*.md"):
+                edited.write_text("à moi\n", encoding="utf-8")
+            raise OSError("disk")
+        return write(path, *args, **kw)
+
+    monkeypatch.setattr(linked_files, "atomic_write", interrupted)
+    machine.sync()
+    monkeypatch.undo()
+    monkeypatch.setattr(pp, "_fetch_bundle", lambda *_: machine.bundle)
+    assert len(calls) >= 2 and old != "à moi\n"
+    assert rule.read_text(encoding="utf-8") == "à moi\n"
+
+    machine.sync()
+    assert rule.read_text(encoding="utf-8") == "à moi\n"
+    assert machine.states()[RULE] == "modified"
+
+
+def test_settings_saved_during_the_pass_are_kept(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = next(iter(machine.bundle.rules))
+    shared = machine.home / f".claude/rules/{key}.md"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("partagé\n", encoding="utf-8")
+    machine.bundle = replace(machine.bundle, rule_overrides=(key,))
+    settings = machine.repo / SETTINGS
+    plan_settings = repo_projection._plan_settings
+
+    def saved_meanwhile(*args: Any) -> Any:
+        change = plan_settings(*args)
+        settings.write_text('{"mine": 1}\n', encoding="utf-8")
+        return change
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repo_projection, "_plan_settings", saved_meanwhile)
+        result = repo_projection.sync_repo(machine.repo, machine.bundle, home=machine.home)
+    assert settings.read_text(encoding="utf-8") == '{"mine": 1}\n'
+    assert SETTINGS in result.retry
+
+    machine.sync()
+    merged = json.loads(settings.read_text(encoding="utf-8"))
+    assert merged["mine"] == 1 and merged["claudeMdExcludes"]
 
 
 def test_a_shared_hook_of_the_machine_wins_over_the_project_one(machine: Machine) -> None:

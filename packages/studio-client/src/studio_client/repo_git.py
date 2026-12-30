@@ -17,6 +17,8 @@ from studio_client.linked_files import atomic_write, redirected
 GENERATED_DIRS = (".agents", ".claude", ".codex", ".opencode")
 SETTINGS_PATH = ".claude/settings.local.json"
 PROJECT_MANIFEST = ".studio-os/library-project-manifest.json"
+AUTO_SYNC_PAUSED = ".studio-os/automatic-sync-paused"
+"""Left by a rollback: the automatic pass writes nothing here until an explicit one."""
 HOOKS_MANIFEST = ".studio-os/library-hooks-manifest.json"
 EXCLUDE_BEGIN = "# BEGIN studio-os generated projections"
 EXCLUDE_END = "# END studio-os generated projections"
@@ -55,6 +57,11 @@ def shared_root(root: Path) -> Path:
     """Where the worktrees of `root` keep what they share; `root` itself without Git."""
     common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     return root if common is None else Path(common.rstrip("\r\n")).resolve()
+
+
+def project_prefix(root: Path) -> str:
+    """The folder of its repository that `root` is, with a final `/`; empty at the top."""
+    return (git(root, "rev-parse", "--show-prefix") or "").rstrip("\r\n")
 
 
 def tracked_files(root: Path, paths: Iterable[str] = GENERATED_DIRS) -> frozenset[str]:
@@ -105,7 +112,7 @@ def refresh_exclude(root: Path, planned: Iterable[str] = ()) -> list[str]:
     if located is None:
         return []
     exclude = Path(located.rstrip("\r\n"))
-    prefix = (git(root, "rev-parse", "--show-prefix") or "").rstrip("\r\n")
+    prefix = project_prefix(root)
     own = {*planned, *generated_paths(root)}
     union = {prefix + path for path in own}
     private = (root / ".studio-os").is_dir()

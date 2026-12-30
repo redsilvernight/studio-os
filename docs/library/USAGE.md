@@ -89,7 +89,8 @@ par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
 - Manifestes de suivi : `~/.studio-os/library-*-manifest.json`.
 - Journaux de restauration : `~/.studio-os/backups/bootstrap/library-<id>/`.
 - Consentement des hooks : `~/.studio/hook-consent.json` ; pour les hooks d'un
-  projet, `.studio-os/` du dossier Git commun, partagé par ses worktrees.
+  projet, `.studio-os/` du dossier Git commun, partagé par ses worktrees ; un
+  projet rangé dans un sous-dossier du dépôt a ses propres accords.
 - État et réglage de la synchronisation : `skills-sync-status.json` et
   `skills-sync-settings.json` dans le dossier de données du client.
 
@@ -104,7 +105,9 @@ studio-client library restore --backup-id library-<id>
 
 Hors ligne, sans credentials ; refuse si un fichier a été modifié depuis. Pour
 le dépôt du projet : `studio-client bootstrap rollback --list` puis
-`--backup-id <id>`. Détails : [restauration des projections](../LIBRARY_PROJECTION_RESTORE.md)
+`--backup-id <id>`. Ce retour en arrière suspend la synchronisation automatique
+de cette copie de travail jusqu'au prochain `bootstrap sync` ou à la confirmation
+de l'écriture dans l'application. Détails : [restauration des projections](../LIBRARY_PROJECTION_RESTORE.md)
 et [Library dans ce dépôt](P46-self-hosting.md).
 
 Preuve de bout en bout : `tests/client/test_p80_library_canonical_e2e.py`.

@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import logging
 import os
 import re
 import sys
@@ -25,7 +26,7 @@ from uuid import UUID
 from pydantic import ValidationError
 from studio_contracts.library import HookContent, HookEvent, HookMode, HookOs, HookScript, HookShell
 
-from studio_client.context.library import LibraryContextProvider
+from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
 from studio_client.drift import SyncState, hash_text
 from studio_client.linked_files import (
     ManagedFile,
@@ -39,7 +40,13 @@ from studio_client.linked_files import (
     projection_lock,
     source_path,
 )
-from studio_client.repo_git import SETTINGS_PATH, refresh_exclude, shared_root, tracked_files
+from studio_client.repo_git import (
+    SETTINGS_PATH,
+    project_prefix,
+    refresh_exclude,
+    shared_root,
+    tracked_files,
+)
 from studio_client.skill_sync import _STABLE_KEY_RE, _WINDOWS_RESERVED_NAMES
 
 HookStatus = Literal["installed", "needs_consent", "disabled", "no_variant"]
@@ -59,9 +66,9 @@ _DISABLED_RELATIVE = (".studio", "hook-disabled.json")
 _APPROVED_RELATIVE = (".studio", "hook-approved.json")
 # Project mode: the decision belongs to this machine and to the repository, so it lives
 # under the common Git directory, where no checkout can bring one and every worktree reads it.
-_PROJECT_CONSENT_RELATIVE = (".studio-os", "hook-consent.json")
-_PROJECT_DISABLED_RELATIVE = (".studio-os", "hook-disabled.json")
-_PROJECT_APPROVED_RELATIVE = (".studio-os", "hook-approved.json")
+# A project kept in a folder of the repository has its own decisions, in the same folder there.
+_PROJECT_STATE_FOLDER = ".studio-os"
+_LOGGER = logging.getLogger("studio_client.hook_sync")
 _LOCK_NAME = "hooks.lock"
 # The project command is the one of the versioned settings: found in both files, it runs once.
 _CLAUDE_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
@@ -127,6 +134,8 @@ class HookProjection:
     scope: str
     title: str
     content: HookContent
+    deprecated: bool = False
+    """The Library says so explicitly: the only thing that retires an installed hook."""
 
     @property
     def fingerprint(self) -> str:
@@ -138,8 +147,6 @@ class ProjectHooks:
     """The hooks one project adds to those of the home."""
 
     projections: tuple[HookProjection, ...] = ()
-    retired: frozenset[str] = frozenset()
-    """Keys the Library marks deprecated: the only reason to remove an installed hook."""
     notices: tuple[str, ...] = ()
 
 
@@ -184,6 +191,8 @@ class HookSyncPlan:
     manifest_previous: str | None = None
     retained: tuple[str, ...] = ()
     """Keys awaiting a new consent whose previously installed version still runs."""
+    absent: tuple[str, ...] = ()
+    """Installed keys the Library answer does not mention: left as they are, reported."""
     project: bool = False
 
     @property
@@ -228,6 +237,8 @@ class HookSyncResult:
     """Locally modified targets left untouched (only when ``overwrite`` is False)."""
     retry: tuple[Path, ...] = ()
     """Files in use: the next synchronization finishes them."""
+    absent: tuple[str, ...] = ()
+    """Installed hooks the Library answer does not mention, left as they are."""
 
 
 @dataclass(frozen=True)
@@ -279,12 +290,12 @@ def read_hook_state(home: Path | str, *, project: bool = False) -> HookLocalStat
 
 def _state_paths(root: Path, project: bool) -> tuple[Path, Path, Path]:
     """Where the consents, the refusals and the approved contents of ``root`` are kept."""
-    if not project:
-        names = (_CONSENT_RELATIVE, _DISABLED_RELATIVE, _APPROVED_RELATIVE)
+    names = (_CONSENT_RELATIVE, _DISABLED_RELATIVE, _APPROVED_RELATIVE)
+    if project:
+        folder = shared_root(root) / _PROJECT_STATE_FOLDER / project_prefix(root)
+        consent, disabled, approved = (folder / name for _, name in names)
     else:
-        names = (_PROJECT_CONSENT_RELATIVE, _PROJECT_DISABLED_RELATIVE, _PROJECT_APPROVED_RELATIVE)
-        root = shared_root(root)
-    consent, disabled, approved = (root.joinpath(*parts) for parts in names)
+        consent, disabled, approved = (root.joinpath(*parts) for parts in names)
     return consent, disabled, approved
 
 
@@ -405,37 +416,56 @@ def hook_fingerprint(content: HookContent) -> str:
     return hash_text(canonical)
 
 
+def hook_projection(row: LibraryEffectiveVersion) -> HookProjection:
+    """The hook of one Library row; ``HookSyncError`` when its content is unusable."""
+    try:
+        content = HookContent.model_validate(dict(row.version_row.content))
+    except ValidationError as exc:
+        raise HookSyncError(
+            f"library hook/{row.resource.stable_key} v{row.version} violates studio.library.hook/v1"
+        ) from exc
+    projection = HookProjection(
+        stable_key=row.resource.stable_key,
+        version=row.version,
+        version_origin=row.version_origin,
+        scope=str(row.resource.scope),
+        title=row.version_row.title,
+        content=content,
+        deprecated=str(getattr(row.resource, "status", "active")) == "deprecated",
+    )
+    _validate_projection(projection)
+    return projection
+
+
 async def fetch_hook_projections(
     api: Any,
     project_id: UUID | None,
     limit: int = 500,
+    *,
+    invalid: list[str] | None = None,
 ) -> tuple[HookProjection, ...]:
-    """Fetch effective active hooks; deprecated or draft rows are absent."""
+    """Fetch effective active hooks, and the deprecated ones marked as such.
+
+    A faulty hook raises, unless ``invalid`` is given: its key goes there and the others
+    are returned."""
 
     rows = await LibraryContextProvider(api).fetch_effective_versions(
         project_id, kind="hook", limit=limit
     )
     projections: list[HookProjection] = []
     for row in rows:
-        if str(getattr(row.resource, "status", "active")) != "active":
+        status = str(getattr(row.resource, "status", "active"))
+        if status not in ("active", "deprecated"):
             continue
         try:
-            content = HookContent.model_validate(dict(row.version_row.content))
-        except ValidationError as exc:
-            raise HookSyncError(
-                f"library hook/{row.resource.stable_key} v{row.version} "
-                "violates studio.library.hook/v1"
-            ) from exc
-        projections.append(
-            HookProjection(
-                stable_key=row.resource.stable_key,
-                version=row.version,
-                version_origin=row.version_origin,
-                scope=str(row.resource.scope),
-                title=row.version_row.title,
-                content=content,
-            )
-        )
+            projection = hook_projection(row)
+        except HookSyncError as exc:
+            if invalid is None:
+                raise
+            _LOGGER.warning("hook left out: %s", exc)
+            invalid.append(row.resource.stable_key)
+        else:
+            projections.append(projection)
     return tuple(sorted(projections, key=lambda item: item.stable_key))
 
 
@@ -465,26 +495,31 @@ def plan_hook_sync(
     disable: Iterable[str] = (),
     os_name: HookOs | None = None,
     project: bool = False,
-    retire: Collection[str] = (),
 ) -> HookSyncPlan:
     """Inspect hook targets and local consent without changing the filesystem.
 
     ``project=True`` targets a project checkout: the entries go to
     ``.claude/settings.local.json``, the decisions are read under the common Git
-    directory, OpenCode is reported as not supported. An installed project hook only
-    leaves when it is refused or named in ``retire``: one the Library did not list, or
-    whose consent is unknown here, stays and is reported. A script Git follows is
+    directory, OpenCode is reported as not supported. A hook whose consent is unknown
+    here, or that the settings Git follows still call, stays. A script Git follows is
     written only for a hook named in ``consent`` or ``disable``.
+
+    An installed hook goes away when its projection is ``deprecated`` or its key is in
+    ``disable``. One that is merely absent (unreadable version, partial answer) stays.
     """
 
     root = Path(home).expanduser().resolve()
     target_os = os_name or current_hook_os()
     by_key: dict[str, HookProjection] = {}
+    deprecated: set[str] = set()
     for projection in sorted(projections, key=lambda item: item.stable_key):
-        validate_projection(projection)
-        if projection.stable_key in by_key:
+        _validate_projection(projection)
+        if projection.stable_key in by_key or projection.stable_key in deprecated:
             raise HookSyncError(f"duplicate hook stable_key: {projection.stable_key!r}")
-        by_key[projection.stable_key] = projection
+        if projection.deprecated:
+            deprecated.add(projection.stable_key)
+        else:
+            by_key[projection.stable_key] = projection
 
     consent_path, disabled_path, approved_path = _state_paths(root, project)
     tracked = tracked_files(root) if project else frozenset()
@@ -525,9 +560,9 @@ def plan_hook_sync(
     retained_keys: set[str] = set()
     for entry in entries:
         key = entry.projection.stable_key
-        if entry.status != "needs_consent" or key not in consents:
+        if entry.status != "needs_consent" or not (project or key in consents):
             continue
-        before = _approved_projection(entry.projection, approved.get(key), consents[key])
+        before = _approved_projection(entry.projection, approved.get(key), consents.get(key))
         kept = before and _plan_entry(root, before, consents, disabled, target_os, project)
         if kept and kept.status == "installed":
             installed.append(kept)
@@ -536,16 +571,12 @@ def plan_hook_sync(
         else:
             continue
         retained_keys.add(key)
-    if project:
-        settled = {e.projection.stable_key for e in installed} | retained_keys
-        settled |= {e.projection.stable_key for e in entries if e.status == "no_variant"}
-        # The settings Git follows still call these: their script stays with them.
-        versioned_calls = _active_hooks(root, {})
-        leaving = disabled | (set(retire) - versioned_calls.keys())
-        for key in sorted(previous_rows.keys() - settled - leaving):
-            retained.append(previous_rows[key])
-            retained_keys.add(key)
     installed.sort(key=lambda entry: entry.projection.stable_key)
+    if project:  # the settings Git follows still call these: their script stays with them
+        deprecated -= _active_hooks(root, {}).keys()
+    absent = previous_rows.keys() - by_key.keys() - deprecated - disabled
+    retained.extend(previous_rows[key] for key in sorted(absent))
+    retained_keys |= absent
     removed = tuple(
         sorted(previous_rows.keys() - {e.projection.stable_key for e in installed} - retained_keys)
     )
@@ -692,7 +723,8 @@ def plan_hook_sync(
         manifest_path=manifest_path,
         manifest=manifest_payload,
         manifest_previous=manifest_previous,
-        retained=tuple(sorted(retained_keys)),
+        retained=tuple(sorted(retained_keys - absent)),
+        absent=tuple(sorted(absent)),
         project=project,
         state_files=tuple(
             (path, current, desired)
@@ -768,12 +800,20 @@ def refresh_approved_hooks(
     home: Path | str, projections: Sequence[HookProjection]
 ) -> HookSyncResult | None:
     """The unattended pass over the home: repairs, updates and retires what this machine
-    already approved. It takes no consent, so it can never grant one."""
+    already approved. It takes no consent, so it can never grant one.
+
+    ``None`` when there is nothing to do nor to report."""
     root = Path(home).expanduser().resolve()
     if not manages_hooks(root):
         return None
     plan = plan_hook_sync(root, projections)
-    return None if plan.is_current else apply_hook_sync(plan)
+    if plan.absent:
+        _LOGGER.warning("hooks absent from the Library answer, left as is: %s", plan.absent)
+    if not plan.is_current:
+        return replace(apply_hook_sync(plan), absent=plan.absent)
+    if plan.absent:
+        return HookSyncResult((), (), (), plan.manifest_path, absent=plan.absent)
+    return None
 
 
 def plan_project_hooks(
@@ -797,15 +837,14 @@ def plan_project_hooks(
     } - decided.keys()
     plan = plan_hook_sync(
         root,
-        [item for item in hooks.projections if item.stable_key not in shared],
+        [item for item in hooks.projections if item.deprecated or item.stable_key not in shared],
         consent=consent,
         disable=disable,
         project=True,
-        retire=hooks.retired,
     )
     notices = list(hooks.notices)
     for item in hooks.projections:
-        if item.stable_key in shared:
+        if item.stable_key in shared and not item.deprecated:
             notices.append(
                 f"Protection du projet inactive : « {item.stable_key} » est déjà installée "
                 "pour tout le poste."
@@ -813,7 +852,7 @@ def plan_project_hooks(
     waiting = [entry.projection.stable_key for entry in plan.needs_consent]
     if waiting:
         notices.append(f"Protections du projet à approuver : {', '.join(sorted(waiting))}.")
-    gone = sorted(set(plan.retained) - {e.projection.stable_key for e in plan.entries})
+    gone = sorted(set(plan.absent) - shared)
     if gone:
         notices.append(
             f"Protections gardées, car la bibliothèque ne les a pas listées : {', '.join(gone)}."
@@ -924,7 +963,8 @@ def _settled_manifest(
             if settings_failed:
                 row = row | {"command": old.get("command")}
         rows.append(row)
-    rows += [row for row in before.values() if settings_failed or stays(row, unsettled)]
+    # A retired hook no longer runs, but its edited script stays known: a visible conflict.
+    rows += [row for row in before.values() if settings_failed or stays(row, {*unsettled, *edited})]
     plugin = home.joinpath(*_OPENCODE_PLUGIN_RELATIVE)
     kept = previous if plugin in {*unsettled, *edited} else plan.manifest
     return {
@@ -935,7 +975,7 @@ def _settled_manifest(
 
 
 def _approved_projection(
-    projection: HookProjection, record: dict[str, Any] | None, consent: str
+    projection: HookProjection, record: dict[str, Any] | None, consent: str | None
 ) -> HookProjection | None:
     """The content approved on this machine, when its record matches the consent."""
     try:
@@ -1331,7 +1371,7 @@ def _resolve_managed(root: Path, relative: object) -> Path | None:
     return candidate if candidate.parent == root.joinpath(*_CLAUDE_SCRIPTS_RELATIVE) else None
 
 
-def validate_projection(projection: HookProjection) -> None:
+def _validate_projection(projection: HookProjection) -> None:
     key = projection.stable_key
     if (
         not _STABLE_KEY_RE.fullmatch(key)

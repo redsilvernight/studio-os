@@ -1189,6 +1189,7 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
     elif undone:
         for path in undone:
             print(f"Rolled back {path}.")
+        print("Automatic updates are paused here until the next `bootstrap sync`.")
     else:
         print("Nothing to roll back.")
 
@@ -1685,7 +1686,9 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                 )
                 print(f"{row['stable_key']} v{row['version']}: {states}")
             for target in plan.retired:
-                print(f"deprecated copy to remove: {target.path}")
+                kept = target.state == "locally_modified"
+                label = "edited here, kept: remove it yourself" if kept else "to remove"
+                print(f"deprecated copy {label}: {target.path}")
             print(f"checked {len(rows)} skills, failures {failures}")
         if failures:
             raise SystemExit(1)
@@ -1712,11 +1715,14 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
     async def action(client: StudioApiClient) -> Any:
         if project_id is not None:
             return await fetch_project_hooks(client, project_id)
-        return await fetch_hook_projections(client, None, limit=args.library_limit)
+        return await fetch_hook_projections(client, None, limit=args.library_limit, invalid=invalid)
 
+    invalid: list[str] = []
     notices: tuple[str, ...] = ()
     try:
         found = _run(config, action)
+        for key in invalid:
+            print(f"warning: invalid library hook left out: {key!r}", file=sys.stderr)
         if project_id is not None:
             plan, notices = plan_project_hooks(
                 Path(args.project_dir),
@@ -1750,6 +1756,9 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             f"{key}: the previously approved version still runs until you consent "
             f"(stop it with --disable {key})"
             for key in plan.retained
+        ] + [
+            f"{key}: not in the Library answer; left as it is (stop it with --disable {key})"
+            for key in plan.absent
         ]
         files = [
             {"role": target.role, "path": str(target.path), "state": target.state}
@@ -1760,6 +1769,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             payload: dict[str, Any] = {
                 "hooks": rows,
                 "removed": list(plan.removed),
+                "absent": list(plan.absent),
                 "written": [str(path) for path in result.written],
                 "deleted": [str(path) for path in result.deleted],
                 "backups": [str(path) for path in result.backups],
@@ -1793,6 +1803,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                         "hooks": rows,
                         "files": files,
                         "removed": list(plan.removed),
+                        "absent": list(plan.absent),
                         "pending_consent": pending_consent,
                         "failures": failures,
                         "notices": list(notices),

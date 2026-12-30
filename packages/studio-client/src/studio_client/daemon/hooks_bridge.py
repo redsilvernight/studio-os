@@ -521,7 +521,8 @@ class LibraryHooksBridge:
         raise _error(LocalErrorCode.INVALID_REQUEST, "Unknown or inactive hook.")
 
     def _fetch(self) -> Sequence[HookProjection]:
-        return self._read(lambda client: fetch_hook_projections(client, None))
+        # A faulty hook is logged and left out; it never hides the others.
+        return self._read(lambda client: fetch_hook_projections(client, None, invalid=[]))
 
     def _fetch_project(self, project_id: UUID) -> ProjectHooks:
         return self._read(lambda client: fetch_project_hooks(client, project_id))

@@ -17,6 +17,7 @@ from studio_contracts.library import skill_file_path_error
 from studio_client.context.library import LibraryContextItem, LibraryContextProvider
 from studio_client.drift import SyncState, carries_library_provenance, classify_state, hash_text
 from studio_client.linked_files import (
+    Change,
     ManagedFile,
     apply_files,
     atomic_write,
@@ -119,7 +120,7 @@ class SkillSyncPlan:
     manifest_path: Path
     manifest_text: str
     retired: tuple[SkillTargetPlan, ...] = ()
-    """Unmodified managed copies of deprecated skills, removed on apply."""
+    """Managed copies no longer wanted: removed on apply, unless ``locally_modified``."""
     manifest_before: str | None = None
 
     def files(self, *, overwrite: bool = False) -> list[ManagedFile]:
@@ -144,13 +145,18 @@ class SkillSyncPlan:
             overwrite=overwrite,
         )
 
+    def removals(self) -> list[ManagedFile]:
+        """An edited name stays; the untouched one beside it still goes."""
+        wanted = [target for target in self.retired if target.state != "locally_modified"]
+        return pair_files(self.home, wanted, lambda _: None)
+
     @property
     def needs_apply(self) -> bool:
         """Something to write, remove, link again or settle, conflicts aside."""
         files = self.files()
         writable = {path for item in files for path in item.paths}
         return (
-            bool(self.retired)
+            bool(self.removals())
             or any(target.path in writable for target in (*self.missing, *self.outdated))
             or not is_settled(files, load_pending(self.manifest_path), self.home)
         )
@@ -178,7 +184,12 @@ class SkillSyncPlan:
 
     @property
     def locally_modified(self) -> tuple[SkillTargetPlan, ...]:
-        return self._targets_with_state("locally_modified")
+        return (*self._targets_with_state("locally_modified"), *self.retired_conflicts)
+
+    @property
+    def retired_conflicts(self) -> tuple[SkillTargetPlan, ...]:
+        """Edited copies of what the Library retired: never removed, even on overwrite."""
+        return tuple(target for target in self.retired if target.state == "locally_modified")
 
     @property
     def unmanaged(self) -> tuple[SkillTargetPlan, ...]:
@@ -233,6 +244,12 @@ async def fetch_skill_projections(
     )
 
 
+def check_skill(projection: LibraryContextItem) -> None:
+    """Raise ``SkillSyncError`` when this skill cannot be written safely."""
+    _validate_projection(projection)
+    _validate_files(projection.files)
+
+
 def render_skill(projection: LibraryContextItem, *, allow_project: bool = False) -> str:
     """Render a Library skill as a harness-compatible ``SKILL.md``."""
 
@@ -269,8 +286,8 @@ def plan_skill_sync(
 ) -> SkillSyncPlan:
     """Inspect global skill targets without changing the filesystem.
 
-    Deprecated projections are never projected; their unmodified managed copies
-    are listed in ``retired`` and removed on apply."""
+    Deprecated projections are never projected; their managed copies are listed in
+    ``retired`` and removed on apply, unless edited locally: those are conflicts."""
 
     root = Path(home).expanduser().resolve()
     manifest_path = root / ".studio-os" / "library-skills-manifest.json"
@@ -458,7 +475,7 @@ def plan_skill_uninstall(
         entries=(),
         manifest_path=manifest_path,
         manifest_text=json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        retired=tuple(retired),
+        retired=tuple(target for target in retired if target.state != "locally_modified"),
         manifest_before=before,
     )
 
@@ -502,11 +519,14 @@ def apply_skill_sync(
     overwrite: bool = False,
     selected_keys: set[str] | None = None,
     journal_sink: list[ProjectionBackup] | None = None,
+    changes: list[Change] | None = None,
 ) -> SkillSyncResult:
-    """Apply a plan atomically per file, backing up authorized overwrites."""
+    """Apply a plan atomically per file, backing up authorized overwrites.
+
+    ``changes`` receives what was really replaced, even when this call raises."""
 
     with projection_lock(plan.home, SkillSyncBusyError):
-        return _apply_skill_sync(plan, overwrite, selected_keys, journal_sink)
+        return _apply_skill_sync(plan, overwrite, selected_keys, journal_sink, changes)
 
 
 def _apply_skill_sync(
@@ -514,6 +534,7 @@ def _apply_skill_sync(
     overwrite: bool,
     selected_keys: set[str] | None,
     journal_sink: list[ProjectionBackup] | None,
+    changes: list[Change] | None,
 ) -> SkillSyncResult:
     if selected_keys is not None:
         known = {entry.projection.stable_key for entry in plan.entries}
@@ -546,10 +567,10 @@ def _apply_skill_sync(
             manifest_text=json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         )
     conflicts = tuple(target for target in plan.locally_modified)
-    skipped = () if overwrite else conflicts
+    skipped = plan.retired_conflicts if overwrite else conflicts
     files = [
         *plan.files(overwrite=overwrite),
-        *pair_files(plan.home, plan.retired, lambda _: None),
+        *plan.removals(),
     ]
     _verify_plan_is_fresh(plan)
     journal = prepare_projection_backup(
@@ -595,6 +616,7 @@ def _apply_skill_sync(
         before=plan.manifest_before,
         empty={"schema_version": _MANIFEST_SCHEMA_VERSION, "skills": []},
         final=lambda unsettled: _final_manifest(plan, sources - unsettled),
+        changes=changes,
     )
     journal = settle_projection_backup(
         journal,
@@ -643,6 +665,11 @@ def _final_manifest(plan: SkillSyncPlan, settled: frozenset[Path]) -> dict[str, 
     payload: dict[str, Any] = json.loads(plan.manifest_text)
     previous = _previous_rows(plan.manifest_before)
     entries = {entry.projection.stable_key: entry for entry in plan.entries}
+    left = [
+        t
+        for t in plan.retired
+        if t.state == "locally_modified" or not {t.path, source_path(plan.home, t.path)} & settled
+    ]
     rows: list[dict[str, Any]] = []
     for row in payload["skills"]:
         key = row["stable_key"]
@@ -658,10 +685,8 @@ def _final_manifest(plan: SkillSyncPlan, settled: frozenset[Path]) -> dict[str, 
         files = dict(old_files) if isinstance(old_files, dict) else {}
         kept = {
             target.rel: files[target.rel]
-            for target in plan.retired
-            if target.rel in files
-            and target.path not in settled
-            and target.path.is_relative_to(entry.targets[0].path.parent)
+            for target in left
+            if target.rel in files and _skill_key(plan.home, target.path) == key
         }
         for target in entry.aux:
             if target.harness != "agents" or target.rel is None:
@@ -677,10 +702,9 @@ def _final_manifest(plan: SkillSyncPlan, settled: frozenset[Path]) -> dict[str, 
                 row["target_sha256"] = before["target_sha256"]
         rows.append(row)
     listed = {row["stable_key"] for row in payload["skills"]}
-    for target in plan.retired:
+    for target in left:
         key = _skill_key(plan.home, target.path)
-        source = source_path(plan.home, target.path)
-        if not {target.path, source} & settled and key not in listed and key in previous:
+        if key not in listed and key in previous:
             rows.append(previous[key])
             listed.add(key)
     payload["skills"] = sorted(rows, key=lambda row: str(row["stable_key"]))
@@ -841,7 +865,7 @@ def _plan_retired_targets(
     *,
     include_opencode: bool,
 ) -> list[SkillTargetPlan]:
-    """Managed, unmodified copies of a deprecated skill; anything else is left alone."""
+    """Managed copies of a deprecated skill, ``locally_modified`` when edited here."""
 
     paths: list[tuple[Literal["agents", "claude", "opencode"], Path, str | None]] = [
         ("agents", home / ".agents" / "skills" / stable_key / "SKILL.md", managed_hash),
@@ -859,15 +883,16 @@ def _plan_retired_targets(
     for harness, path, digest in paths:
         if not path.is_file() or redirected(home, path) is not None:
             continue
-        try:
-            current = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        current, raw, current_hash = read_local_file(path)
+        section = harness == "opencode" and split_opencode_section(current or "")[1] is not None
+        known = {digest, *_pending_for(home, path, pending)}
+        if not section and (current_hash in known or (current is not None and current == rendered)):
+            state: SyncState = "outdated"
+        elif digest is not None:
+            state = "locally_modified"
+        else:
             continue
-        if harness == "opencode" and split_opencode_section(current)[1] is not None:
-            continue
-        current_hash = _sha256(current)
-        if current == rendered or current_hash in {digest, *_pending_for(home, path, pending)}:
-            retired.append(SkillTargetPlan(harness, path, "outdated", current, current_hash))
+        retired.append(SkillTargetPlan(harness, path, state, current, current_hash, raw=raw))
     return retired
 
 
@@ -981,7 +1006,7 @@ def _plan_removed_files(
     *,
     include_opencode: bool,
 ) -> list[SkillTargetPlan]:
-    """Managed, unmodified auxiliary files no longer wanted; modified ones are left alone."""
+    """Managed auxiliary files no longer wanted, ``locally_modified`` when edited here."""
 
     removed: list[SkillTargetPlan] = []
     for harness, base in _skill_dirs(home, stable_key, include_opencode=include_opencode):
@@ -991,15 +1016,12 @@ def _plan_removed_files(
             path = base.joinpath(*rel.split("/"))
             if not path.is_file() or redirected(home, path) is not None:
                 continue
-            try:
-                current = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
-            current_hash = _sha256(current)
-            if current_hash in {digest, *_pending_for(home, path, pending)}:
-                removed.append(
-                    SkillTargetPlan(harness, path, "outdated", current, current_hash, None, rel)
-                )
+            current, raw, current_hash = read_local_file(path)
+            ours = current_hash in {digest, *_pending_for(home, path, pending)}
+            state: SyncState = "outdated" if ours else "locally_modified"
+            removed.append(
+                SkillTargetPlan(harness, path, state, current, current_hash, None, rel, raw=raw)
+            )
     return removed
 
 

@@ -75,6 +75,7 @@ from studio_client.drift import (
     classify_state,
     divergence_state,
 )
+from studio_client.repo_git import AUTO_SYNC_PAUSED
 
 if TYPE_CHECKING:  # It reads the project hooks, which use the backups of this module.
     from studio_client.projection_source import ProjectionBundle
@@ -526,7 +527,8 @@ def rollback(
     (unless `force`), so a local edit is never clobbered silently. Validation
     runs over every entry before anything is written, so a refusal leaves the
     working tree untouched. The journal is marked `rolled_back`, making a second
-    rollback of the same run an explicit error."""
+    rollback of the same run an explicit error. The automatic synchronization of
+    this repository is paused until the next explicit one."""
     root = Path(repo_root)
     journal = _read_journal(_find_backup_dir(root, backup_id))
     if journal.status == "rolled_back":
@@ -536,6 +538,8 @@ def rollback(
         target = _safe_target(root, entry.path)
         _check_rollback_entry(journal.directory, target, entry, force=force)
         planned.append((entry.path, target, entry))
+    # First: the automatic pass must not put back what is being undone.
+    _write_text(_safe_target(root, AUTO_SYNC_PAUSED), "")
     undone: list[str] = []
     for path, target, entry in planned:
         if entry.action == "created":

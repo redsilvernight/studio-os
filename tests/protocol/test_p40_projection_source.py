@@ -15,6 +15,7 @@ from studio_client.adapters_check import check_adapters
 from studio_client.bootstrap import PlannedFile, plan_files
 from studio_client.config import ClientConfig
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
+from studio_client.repo_projection import sync_repo
 
 from tests.client.project_server import ProjectServer
 from tests.library_bundle import bundle_from_resolved, sample_definitions
@@ -215,6 +216,33 @@ def test_inactive_unresolvable_or_unsafe_keys_are_skipped() -> None:
             return real(request)
 
     assert not _keys(_fetch(Broken()))
+
+
+def test_an_invalid_element_stops_nothing_and_keeps_its_installed_copy(tmp_path: Path) -> None:
+    server = _server()
+    mine = {"scope": "project", "project": str(MINE)}
+    server.publish("rule", "faulty", "avant", **mine)
+    server.publish("skill", "faulty", "avant", **mine)
+    server.publish("hook", "faulty", "echo avant", **mine)
+    server.publish("hook", "fine", "echo ok", **mine)
+    home, root = tmp_path / "home", tmp_path / "repo"
+    root.mkdir()
+    sync_repo(root, _fetch(server), home=home)
+    installed = [root / ".agents/rules/faulty.md", root / ".agents/skills/faulty/SKILL.md"]
+    before = [path.read_bytes() for path in installed]
+
+    for kind in ("rule", "skill", "hook"):
+        server.publish(kind, "faulty", "après", **mine)
+        row = server.resources[str(MINE), kind, "faulty"]
+        server.versions[row["id"], row["active_version"]]["content"] = {"text": 3}
+    server.publish("rule", "late", "nouvelle", **mine)
+    bundle = _fetch(server)
+    result = sync_repo(root, bundle, home=home)
+
+    assert [path.read_bytes() for path in installed] == before and not result.removed
+    assert (root / ".agents/rules/late.md").is_file()
+    assert [hook.stable_key for hook in bundle.hooks.projections] == ["fine"]
+    assert sum("faulty" in notice for notice in bundle.notices + bundle.hooks.notices) == 3
 
 
 def _args(root: Path, **extra: object) -> argparse.Namespace:

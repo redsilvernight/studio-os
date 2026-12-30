@@ -29,7 +29,14 @@ from studio_client.config import ClientConfig
 from studio_client.errors import AuthenticationError, StudioApiError
 from studio_client.hook_sync import HookSyncError, apply_hook_sync, plan_project_hooks
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
-from studio_client.repo_git import RepoGitError, generated_paths, git, tracked_files, worktrees
+from studio_client.repo_git import (
+    AUTO_SYNC_PAUSED,
+    RepoGitError,
+    generated_paths,
+    git,
+    tracked_files,
+    worktrees,
+)
 from studio_client.repo_projection import RepoProjectionError, apply_repo, plan_repo
 from studio_client.tokens import TokenStore
 
@@ -126,6 +133,12 @@ def sync_checkout(
     root = root.resolve()
     chosen = set(overwrite)
     report = CheckoutReport()
+    if (root / AUTO_SYNC_PAUSED).is_file():
+        write = False
+        report.notices.append(
+            f"« {root.name} » : mise à jour automatique en pause depuis votre retour en arrière. "
+            "Elle reprend dès que vous confirmez l'écriture dans ce dépôt."
+        )
     plan = plan_repo(root, bundle, home=home)
     if write:
         result = apply_repo(plan, overwrite=chosen)
@@ -238,6 +251,8 @@ def apply_project_update(
             for item in update.files
             if item.state == "modified"
         ]
+        for item in checkouts:
+            (item.repo_path / AUTO_SYNC_PAUSED).unlink(missing_ok=True)
         report = _sync_workspace(checkouts, bundle, home=home, write=True, overwrite=shown)
         remaining = [item for item in updates if item.workspace_id != workspace_id]
         if report.files or report.notices:
