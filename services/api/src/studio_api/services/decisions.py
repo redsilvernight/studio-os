@@ -66,15 +66,26 @@ def invalid_decision_transition(current: str, target: str) -> HTTPException:
 
 
 async def list_decisions(
-    session: AsyncSession, principal: Principal, project_id: uuid.UUID | None = None
+    session: AsyncSession,
+    principal: Principal,
+    project_id: uuid.UUID | None = None,
+    foundational: bool | None = None,
 ) -> list[DecisionModel]:
     """Unfiltered: the accessible projects' decisions plus the global
     (project-less) ones, the latter only for a Principal with at least one
-    project (DEC-0103 §4/§7). Always bounded by the active studio (DEC-0382)."""
+    project (DEC-0103 §4/§7). Always bounded by the active studio (DEC-0382).
+    `foundational=True` keeps the proposed and validated ones; a project's then
+    include its studio's, which apply to it too."""
     stmt = select(DecisionModel).where(studio_clause(principal, DecisionModel.studio_id))
+    if foundational is not None:
+        level = DecisionModel.foundational_status
+        stmt = stmt.where(level.is_not(None) if foundational else level.is_(None))
     if project_id is not None:
         await ensure_project_in_studio(session, principal, project_id)
-        stmt = stmt.where(DecisionModel.project_id == project_id)
+        in_project = DecisionModel.project_id == project_id
+        stmt = stmt.where(
+            or_(in_project, DecisionModel.project_id.is_(None)) if foundational else in_project
+        )
     elif (visible := project_visibility_clause(principal, DecisionModel.project_id)) is not None:
         stmt = stmt.where(visible)
     result = await session.execute(stmt)

@@ -777,6 +777,10 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Decisions
 - GET /decisions
+  - Filtres : `project_id?`, `foundational?` (additif, booleen). `true` : seulement
+    les decisions proposees ou validees comme fondatrices ; avec `project_id`,
+    celles du projet **et** celles du studio (portee nulle), avec les memes droits
+    de lecture. `false` : seulement les autres. Absent : inchange.
 - POST /decisions
 - POST /decisions/{id}/accept (additif, DEC-0098) — `proposed -> accepted`,
   role admin uniquement. Transition d'etat, pas une creation : pas
