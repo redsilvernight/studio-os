@@ -307,7 +307,7 @@ def apply_files(
     ``OSError`` on one file never stops the others; only the manifest itself may raise.
     ``changes`` receives every change as it lands, for ``undo_changes``."""
 
-    ordered = list(files)
+    ready: list[ManagedFile] = []
     done = changes if changes is not None else []
     outcome = Outcome()
     payload = _payload(before) or dict(empty)
@@ -318,18 +318,24 @@ def apply_files(
         return path.relative_to(home).as_posix()
 
     journaled = False
-    for item in ordered:
-        if item.text is None:
-            continue
-        target = hash_text(item.text)
-        known = pending.get(rel(item.source), set())
-        if target not in known and any(_hash(path) != target for path in item.paths):
-            pending[rel(item.source)] = known | {target}
-            journaled = True
+    for item in files:
+        if item.text is not None:
+            target = hash_text(item.text)
+            known = pending.get(rel(item.source), set())
+            try:
+                stale = target not in known and any(_hash(path) != target for path in item.paths)
+            except OSError:
+                # Not journaled, so not written: the next pass takes it.
+                outcome.retry.append(item.source)
+                continue
+            if stale:
+                pending[rel(item.source)] = known | {target}
+                journaled = True
+        ready.append(item)
     if journaled:
         _save_manifest(manifest_path, _dump(payload, pending, placement), done)
 
-    for item in ordered:
+    for item in ready:
         try:
             for path in item.paths:
                 if (redirect := redirected(home, path)) is not None:

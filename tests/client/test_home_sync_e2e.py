@@ -152,6 +152,8 @@ class Daemon:
                 await self.stop.wait()
 
         monkeypatch.setattr(runtime_module, "HeartbeatDaemon", Heartbeat)
+        # A pass may be postponed by the previous one or by the test itself.
+        monkeypatch.setattr(skills_bridge, "_RETRY_SECONDS", 0.1)
         monkeypatch.setattr(runtime_module, "build_godot_watchers", lambda *_: [])
         monkeypatch.setattr(runtime_module, "StudioApiClient", self.client)
         monkeypatch.setattr(skills_bridge, "StudioApiClient", self.client)
@@ -194,6 +196,14 @@ class Daemon:
         except OSError:
             return ""
 
+    def removed(self, relative: str) -> bool:
+        """Delete as a user would; Windows refuses while a pass is reading the file."""
+        try:
+            (self.home / relative).unlink()
+        except PermissionError:
+            return False
+        return True
+
     def approve_hooks(self) -> None:
         async def fetch() -> Any:
             async with self.client(self.config) as api:
@@ -205,7 +215,7 @@ class Daemon:
             keys = [hook.stable_key for hook in hooks]
             try:
                 apply_hook_sync(plan_hook_sync(self.home, hooks, consent=keys))
-            except HookSyncConflictError:  # The daemon is writing: the user tries again.
+            except (HookSyncConflictError, PermissionError):  # The daemon is at work: try again.
                 return False
             return True
 
@@ -230,8 +240,6 @@ KEYS = {"skill": "s", "rule": "r", "agent_definition": "a"}
 def test_publication_update_and_retirement_reach_the_home_unasked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The answer to one event may race with the pass of the previous one.
-    monkeypatch.setattr(skills_bridge, "_RETRY_SECONDS", 0.1)
     server = Server()
     paths = [path for pair in FILES.values() for path in pair]
     with Daemon(tmp_path, monkeypatch, server) as daemon:
@@ -345,7 +353,6 @@ def test_a_hook_missing_or_edited_then_retired_is_reported(
 def test_a_file_in_use_is_retried_while_the_application_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(skills_bridge, "_RETRY_SECONDS", 0.1)
     busy = threading.Event()
     real = os.replace
 
@@ -376,7 +383,6 @@ def test_a_file_in_use_is_retried_while_the_application_runs(
 def test_the_thread_survives_a_status_that_cannot_be_saved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(skills_bridge, "_RETRY_SECONDS", 0.1)
     real, failures = skills_bridge._save_status, [1, 1, 1]
 
     def save(data_root: Path, status: SkillsSyncStatus) -> None:
@@ -412,7 +418,7 @@ def test_a_hook_never_runs_before_its_exact_version_is_approved(
         server.publish("rule", "r", "second body")
         until(lambda: "second body" in daemon.text(FILES["rule"][1]))
         for name in (script, ".agents/hooks/h.sh"):
-            (daemon.home / name).unlink()
+            until(partial(daemon.removed, name))
         until(lambda: "echo one" in daemon.text(script))
         assert "echo two" not in daemon.text(script)
         until(lambda: (daemon.home / ".agents/hooks/h.sh").exists())
