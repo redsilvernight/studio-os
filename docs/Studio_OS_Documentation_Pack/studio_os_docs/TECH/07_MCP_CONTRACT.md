@@ -936,8 +936,10 @@ nouveau contrat neutre `studio.initialization/v1`.
   `notes_truncated`. `notes_truncated=true` : texte coupe ou retire, a ne pas
   reecrire ; relire avec un `max_chars` plus grand.
   Additif : `planned_briefs` (`step_key`, `hydration_key`, `fields`) nomme les champs de
-  cadre remplis de chaque tache prevue ; absent si aucun, retire juste apres les notes
-  a venir. Une proposition qui omet ces champs les efface.
+  cadre remplis de chaque tache prevue ; absent si aucun, reduit apres le detail des
+  autres roadmaps actives. Une proposition qui omet ces champs les efface : si
+  `trimmed_for_budget.planned_briefs` est present, la liste est incomplete, relire avec un
+  `max_chars` plus grand.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap

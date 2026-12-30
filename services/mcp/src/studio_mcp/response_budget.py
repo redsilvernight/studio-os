@@ -466,9 +466,9 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
 
     steps: list[Callable[[], bool]] = [
         shorten_upcoming_notes,
-        lambda: _evict_list(payload, active, "planned_briefs"),
         lambda: _evict_list(payload, payload, "pending_proposals"),
         reference_other_active,
+        lambda: _evict_list(payload, active, "planned_briefs"),
         evict_roadmap,
         lambda: shorten_notes(current),
         lambda: _evict_list(payload, active, "upcoming_steps"),

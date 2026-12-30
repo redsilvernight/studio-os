@@ -461,7 +461,7 @@ export function showDsFieldError(control: HTMLElement, message: string): void {
 }
 
 export function clearDsFieldErrors(form: HTMLElement): void {
-  form.querySelectorAll(".ds-field-error").forEach((error) => {
+  form.querySelectorAll(".ds-field .ds-field-error").forEach((error) => {
     const control = error.closest(".ds-field")?.querySelector("[aria-invalid]");
     const described = (control?.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id !== error.id).join(" ");
     if (described === "") control?.removeAttribute("aria-describedby");

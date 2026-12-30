@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.project import ProjectModel
-from studio_mcp.response_budget import fit_start_work, rendered_chars
+from studio_mcp.response_budget import fit_roadmap, fit_start_work, rendered_chars
 from studio_mcp.tools.roadmaps import studio_get_roadmap
 from studio_mcp.tools.start_work import studio_start_work
 from studio_mcp.tools.tasks import (
@@ -205,3 +205,20 @@ async def test_the_plan_names_the_filled_briefs_inside_the_budget(
     kept = tight["active"]["planned_briefs"]
     assert rendered_chars(tight) <= 1_500
     assert tight["trimmed_for_budget"]["planned_briefs"] == 20 - len(kept) > 0
+
+
+def test_the_other_active_roadmaps_shrink_before_the_planned_briefs() -> None:
+    briefs = [{"step_key": "a", "hydration_key": f"k{i}", "fields": ["files"]} for i in range(20)]
+    others = [
+        {"roadmap_id": f"r{i}", "title": "T", "current_step_key": "a", "progress": {"x": "p" * 900}}
+        for i in range(2)
+    ]
+    payload = {
+        "roadmaps": [],
+        "active": {"current_step": None, "planned_briefs": briefs},
+        "active_count": 3,
+        "other_active": others,
+    }
+    fitted = fit_roadmap(payload, rendered_chars(payload) - 1_500)
+    assert len(fitted["active"]["planned_briefs"]) == 20
+    assert all("progress" not in other for other in fitted["other_active"])

@@ -143,3 +143,21 @@ test("l'éditeur de plan montre la tâche prévue et le champ refusés", async (
   expect((await new AxeBuilder({ page }).include(".roadmap-editor").analyze()).violations).toEqual([]);
   await page.screenshot({ path: info.outputPath("refus-plan.png") });
 });
+
+test("un titre vide puis un refus du serveur s'affichent dans la fiche", async ({ page }) => {
+  await open(page, `#/taches/${T1}`);
+  await page.route(new RegExp(`/api/v1/tasks/${T1}$`), (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { detail: "panne" } }) : route.fallback());
+  await page.locator("#task-head-edit").click();
+  const error = page.locator("#task-edit-error");
+  await page.locator("#task-edit-title").fill("");
+  await page.locator("#task-edit-submit").click();
+  await expect(error).toBeVisible();
+  await expect(error).not.toBeEmpty();
+  const refusal = await error.textContent();
+  await page.locator("#task-edit-title").fill("Caméra");
+  await page.locator("#task-edit-submit").click();
+  await expect(error).toBeVisible();
+  await expect(error).not.toHaveText(refusal ?? "");
+  await expect(error).not.toBeEmpty();
+});
