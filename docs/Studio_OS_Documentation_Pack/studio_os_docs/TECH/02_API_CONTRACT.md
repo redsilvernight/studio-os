@@ -1,5 +1,15 @@
 # API Contract v1
 
+Version contractuelle 8 — lancement autonome d'une tâche prête (DEC-0532 proposée),
+`studio_contracts.API_CONTRACT_VERSION=8`, transport `/api/v1` conservé : champ
+additif, comportement de lancement durci. `Task.missing_launch_fields` s'ajoute ;
+création, relance et lot d'admission refusent une tâche sans `objective` ou sans
+`acceptance_criteria` (`409`, section Task launches), y compris pour un client N-1
+dont la même requête était acceptée. Aucune requête ne change de forme, aucun champ
+n'est obligatoire en écriture et un `daemon` sans `task-brief` ne reçoit pas le
+nouveau champ. Classée `ADDITIVE` : un client N-1 est `UPGRADE_RECOMMENDED`, et le
+serveur ne refuse aucun client sur cette version.
+
 Version contractuelle 6 — depots lies au projet (additif) : `ProjectRead`
 expose `repositories: list[str]` (cle normalisee, vide par defaut) ;
 nouveaux endpoints `POST|DELETE /projects/{id}/repositories` et
@@ -70,7 +80,7 @@ contourne ni le profil lecture seule ni les permissions du poste. Une opération
 nécessitant une commande en mode protégé exige `studio_handoff(task_status=blocked)`
 avec commande et cible ; une nouvelle demande humaine est nécessaire.
 
-Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 7`.
+Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 8`.
 
 Version 4 : un claim protege le couple machine/agent. Une autre identite
 d'agent (y compris `null`) ne remplace plus silencieusement le detenteur sur
@@ -504,6 +514,11 @@ public de bootstrap, pas de secret d'environnement dedie.
   Compatibilite : un `daemon` (`X-Studio-Client`) qui n'annonce pas `task-brief` dans
   `X-Studio-Client-Features` recoit la tache sans ces champs (ses modeles sont
   `extra="forbid"`) ; tout autre lecteur les recoit.
+  Additif : `Task.missing_launch_fields`, calcule par le serveur seul (`services/tasks.py`),
+  jamais accepte en ecriture : champs vides parmi `objective` et `acceptance_criteria`, exiges
+  avant un lancement autonome. `[]` = tache prete ; absent = serveur plus ancien ou `daemon`
+  sans `task-brief`. `files`, `source_references` et `out_of_scope` restent facultatifs : vides,
+  ils peuvent etre voulus. Creation, edition, `claim` et `start-work` n'exigent rien.
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
   livraison depuis `created|in_progress|blocked` et libere son claim ; depuis
@@ -1626,7 +1641,8 @@ Contrat fige (`AdmissionDryRun` +
   projet), `plan_digest` (stable : meme etat serveur = meme digest, seul
   `evaluated_at` bouge).
 - `reasons` : `roadmap_not_active`, `dependency_pending`, `task_data_missing`,
-  `task_completed`, `task_blocked`, `review_pending`, `launch_active`,
+  `task_completed`, `task_blocked`, `task_abandoned`, `task_incomplete` (avec
+  `missing_fields`), `review_pending`, `launch_active`,
   `task_claimed_elsewhere`, `claims_held_elsewhere`, `no_eligible_machine`.
 - Lecture ouverte a toute machine authentifiee ayant acces au projet (y compris
   `readonly`, DEC-0103) ; `404 not_found` (roadmap inconnue), `403 forbidden`
@@ -1639,7 +1655,8 @@ Contrat fige (`AdmissionDryRun` +
   `plan` frais. Sinon chaque item doit etre `launchable` sur une machine de ses
   `machine_ids`, sans doublon, et passer l'admission budget ; tout refus ->
   `409 admission_refused` avec `refusals` (`duplicate_item`, `not_launchable`
-  + `exclusion_reasons`, vide pour une Task hors roadmap, `machine_not_eligible`,
+  + `exclusion_reasons`, vide pour une Task hors roadmap, + `missing_fields` si
+  `task_incomplete`, `machine_not_eligible`,
   `budget_refused` + `budget`).
   `TaskLaunch`, reservations budget et evenements `task_launch.requested` sont
   ecrits dans une seule transaction : un crash avant commit ne laisse rien, un
@@ -1725,6 +1742,16 @@ representables. `reason_code` = vocabulaire ferme, jamais du texte libre.
   Autorisation (AIB-J) : proprietaire de la machine cible ou droit explicite accorde par lui,
   sinon `403` unique. Tache, projet et machine doivent correspondre ; machine sans opt-in ou
   rapport perime (R1) = `409` explicite.
+- Tache incomplete (DEC-0532 proposee ; champ additif, comportement de lancement durci) : creation et relance refusees, rien stocke,
+  `409 {"detail": {"error_code": "task_incomplete", "missing_fields": ["objective",
+  "acceptance_criteria"]}}` (seulement les champs vides). Meme regle pour le lot d'admission
+  (`not_launchable`) et l'apercu de rejeu (`target_not_admissible`, `subject: "task_incomplete"`).
+  Relance avec `replay` : l'apercu est recalcule avant la creation, donc une tache incomplete rend
+  `409 replay_refused` (`codes` contient `target_not_admissible`) et non `task_incomplete` ; un apercu
+  confirme alors que la tache a change depuis (completee entre-temps, par exemple) rend
+  `409 replay_preview_stale`.
+  La tache est jugee a l'admission : un lancement deja accepte (`requested`) est toujours remis
+  a la machine, meme si la tache est videe ensuite ; un rejeu de la meme cle rend l'original.
 - Pack metier (additif, DEC-0241 proposee) :
   `POST /resolutions/work-profile-pack` valide et previsualise un document
   `studio.work-profile-pack/v1`, compose du `WorkProfile` existant, d'une

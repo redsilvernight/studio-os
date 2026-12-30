@@ -25,6 +25,7 @@ class TaskFacts:
     launch_active: bool
     review_pending: bool
     live_claim_machine_ids: frozenset[uuid.UUID]
+    missing_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,10 @@ def compose_dry_run(snapshot: AdmissionSnapshot, *, evaluated_at: datetime) -> A
                 reasons.append(AdmissionExclusionReason.TASK_ABANDONED)
             elif task.status is TaskStatusValue.BLOCKED:
                 reasons.append(AdmissionExclusionReason.TASK_BLOCKED)
+            closed = task.status in (TaskStatusValue.COMPLETED, TaskStatusValue.ABANDONED)
+            missing_fields = [] if closed else list(task.missing_fields)
+            if missing_fields:
+                reasons.append(AdmissionExclusionReason.TASK_INCOMPLETE)
             if task.review_pending:
                 reasons.append(AdmissionExclusionReason.REVIEW_PENDING)
             if task.launch_active:
@@ -105,6 +110,7 @@ def compose_dry_run(snapshot: AdmissionSnapshot, *, evaluated_at: datetime) -> A
                         title=task.title,
                         reasons=reasons,
                         waiting_on=waiting_on,
+                        missing_fields=missing_fields,
                     )
                 )
             else:

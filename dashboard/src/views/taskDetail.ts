@@ -646,7 +646,7 @@ export function taskEditFormHtml(task: Task, authed: boolean): string {
       UI_LABEL.descriptionOptional,
       `<textarea class="ds-textarea" id="FIELD" name="description" rows="4"${authed ? "" : " disabled"}>${esc(task.description ?? "")}</textarea>`,
     ) +
-    taskBriefFieldsHtml("task-edit", task, !authed) +
+    taskBriefFieldsHtml("task-edit", task, !authed, task.missing_launch_fields ?? []) +
     dsField("task-edit-status", UI_LABEL.status, `<select class="ds-select" id="FIELD" name="status"${authed ? "" : " disabled"}>${statusOptions}</select>`) +
     `<p class="ds-list-sub">Modification protégée par la version ${task.version} : si la tâche change ailleurs, vos changements ne sont pas écrasés — rechargez puis réappliquez.</p>` +
     `<div class="ds-field-error" id="task-edit-error" role="alert" hidden></div>` +
@@ -658,6 +658,7 @@ export function taskEditFormHtml(task: Task, authed: boolean): string {
 export function launchSectionHtml(data: TaskDetailData): string {
   const state: LaunchPanelState = {
     data: data.launch ?? null,
+    missingFields: data.task.missing_launch_fields ?? [],
     authed: data.authed,
     canCancel: false,
     selectedMachineId: "",
@@ -870,10 +871,10 @@ function setTaskManageOpen(root: HTMLElement, open: boolean): void {
   root.querySelector("#task-head-more")?.setAttribute("aria-expanded", String(open));
 }
 
-function openTaskEdit(root: HTMLElement): void {
+function openTaskEdit(root: HTMLElement, field = "title"): void {
   setTaskManageOpen(root, true);
   root.querySelector<HTMLElement>("#task-edit-section")?.scrollIntoView({ block: "start" });
-  root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+  root.querySelector<HTMLElement>(`#task-edit-${CSS.escape(field)}`)?.focus();
 }
 
 function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
@@ -907,8 +908,9 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
     const formData = new FormData(form);
     const title = String(formData.get("title") ?? "").trim();
     if (title === "") {
-      setEditError(root, UI_LABEL.titleRequired);
-      root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+      setEditError(root, "");
+      const field = root.querySelector<HTMLElement>("#task-edit-title");
+      if (field !== null) showDsFieldError(field, UI_LABEL.titleRequired);
       return;
     }
     const brief = readTaskBrief(formData, "task-edit", task);
@@ -1026,6 +1028,7 @@ function bindLaunchPanel(
   const container: HTMLElement = found;
   const state: LaunchPanelState = {
     data: initial,
+    missingFields: task.missing_launch_fields ?? [],
     authed: true,
     canCancel: initial !== null && initial.latest !== null ? canCancelLaunch(initial.latest, ctx.identity) : false,
     selectedMachineId: "",
@@ -1091,6 +1094,7 @@ function bindLaunchPanel(
       state.expiresInSeconds = Number((event.target as HTMLSelectElement).value);
     });
     container.querySelector("[data-action=launch-preview]")?.addEventListener("click", () => void doPreview());
+    container.querySelector("[data-action=launch-complete]")?.addEventListener("click", () => openTaskEdit(root, state.missingFields?.[0]));
     container.querySelector("[data-action=launch-submit]")?.addEventListener("click", () => void doLaunch());
     container.querySelector("[data-action=launch-refresh]")?.addEventListener("click", () => void doRefresh(false));
     container.querySelector("[data-action=launch-cancel]")?.addEventListener("click", () => void doCancel());
@@ -1258,6 +1262,26 @@ function bindLaunchPanel(
       dsNotify("Lancement demandé.", "success");
       render();
     } catch (error) {
+      if (error instanceof ApiError && error.errorCode === "task_incomplete") {
+        // Vidée ailleurs depuis l'affichage : la fiche relue montre ce qui manque.
+        let message = "Rien n'est parti : il manque des informations à la tâche, et sa relecture a échoué. Réessayez.";
+        try {
+          const data = await readComplements(root, ctx, task.id);
+          if ((data.task.missing_launch_fields ?? []).length > 0) {
+            paint(root, ctx, { ...data, notice: "", authed: ctx.authed });
+            root.querySelector<HTMLElement>("[data-action=launch-complete]")?.focus();
+            return;
+          }
+          message = "Rien n'est parti : la tâche était incomplète, elle vient d'être complétée. Confiez-la à nouveau.";
+        } catch {
+          setMsg(root, ""); // Le message du panneau suffit : une seule annonce.
+        }
+        // Les choix sont gardés : le bouton reste actif pour réessayer.
+        state.error = message;
+        render();
+        container.querySelector<HTMLElement>("[data-action=launch-submit]")?.focus();
+        return;
+      }
       state.error = describeError(error);
       render();
     }

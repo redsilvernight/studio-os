@@ -4232,13 +4232,15 @@ export interface components {
             reasons: components["schemas"]["AdmissionExclusionReason"][];
             /** Waiting On */
             waiting_on?: string[];
+            /** Missing Fields */
+            missing_fields?: string[];
         };
         /**
          * AdmissionExclusionReason
          * @description Deterministic, listed in this declaration order.
          * @enum {string}
          */
-        AdmissionExclusionReason: "roadmap_not_active" | "dependency_pending" | "task_data_missing" | "task_completed" | "task_blocked" | "task_abandoned" | "review_pending" | "launch_active" | "task_claimed_elsewhere" | "claims_held_elsewhere" | "no_eligible_machine";
+        AdmissionExclusionReason: "roadmap_not_active" | "dependency_pending" | "task_data_missing" | "task_completed" | "task_blocked" | "task_abandoned" | "task_incomplete" | "review_pending" | "launch_active" | "task_claimed_elsewhere" | "claims_held_elsewhere" | "no_eligible_machine";
         /**
          * Agent
          * @description Provenance identity owned by a user, or by one machine for legacy rows.
@@ -10476,6 +10478,8 @@ export interface components {
              * @default []
              */
             roadmap_refs: components["schemas"]["TaskRoadmapRef"][];
+            /** Missing Launch Fields */
+            missing_launch_fields?: string[] | null;
         };
         /** TaskCreate */
         TaskCreate: {
@@ -16041,7 +16045,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
+            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16323,7 +16327,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
+            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29504,7 +29508,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons`, `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry. */
+            /** @description Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons` (and `missing_fields` for `task_incomplete`), `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry. */
             409: {
                 headers: {
                     [name: string]: unknown;

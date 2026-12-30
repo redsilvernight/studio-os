@@ -32,7 +32,7 @@ OldTask = create_model(
     **{
         name: (field.annotation, field)
         for name, field in Task.model_fields.items()
-        if name not in BRIEF_FIELDS
+        if name not in {*BRIEF_FIELDS, "missing_launch_fields"}
     },
 )
 
@@ -73,10 +73,11 @@ async def test_a_brief_is_written_read_changed_and_cleared(
     assert body["acceptance_criteria"] == BRIEF["acceptance_criteria"]
 
 
-async def test_a_task_without_a_brief_answers_as_before(
+async def test_a_task_without_a_brief_answers_an_old_daemon_as_before(
     client: AsyncClient, auth_headers: Headers, project: ProjectModel
 ) -> None:
-    OldTask.model_validate(await _create(client, auth_headers, project))
+    old = {**auth_headers, CLIENT_HEADER: "daemon"}
+    OldTask.model_validate(await _create(client, old, project))
 
 
 @pytest.mark.parametrize(("field", "value"), TOO_BIG)

@@ -30,6 +30,7 @@ from studio_api.openapi_meta import (
     RESP_409_PROFILE_UNSUPPORTED,
     RESP_409_REPLAY,
     RESP_409_SNAPSHOT_IMMUTABLE,
+    RESP_409_TASK_INCOMPLETE,
     RESP_409_VERSION_CONFLICT,
     RESP_422_LAUNCH_PROFILE,
     RESP_422_SNAPSHOT_REFUSED,
@@ -75,6 +76,7 @@ router = APIRouter(tags=["task-launches"])
         **merge_conflict(
             RESP_409_LAUNCH_TRANSITION,
             RESP_409_IDEMPOTENCY,
+            RESP_409_TASK_INCOMPLETE,
             RESP_409_BUDGET_REFUSED,
             RESP_409_PROFILE_UNSUPPORTED,
         ),
@@ -214,6 +216,7 @@ async def cancel_task_launch(
         **merge_conflict(
             RESP_409_LAUNCH_TRANSITION,
             RESP_409_IDEMPOTENCY,
+            RESP_409_TASK_INCOMPLETE,
             RESP_409_BUDGET_REFUSED,
             RESP_409_REPLAY,
             RESP_409_PROFILE_UNSUPPORTED,

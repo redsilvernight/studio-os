@@ -10,7 +10,6 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.roadmaps import TaskBrief
 from studio_contracts.tasks import Task
 from studio_contracts.version import CLIENT_HEADER, FEATURE_TASK_BRIEF, FEATURES_HEADER
 
@@ -24,6 +23,7 @@ from studio_api.openapi_meta import machine_bearer_scheme
 from studio_api.security import hash_token
 from studio_api.security_log import security_event
 from studio_api.services import entitlements as entitlements_service
+from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import (
     Principal,
     can_provision,
@@ -50,9 +50,10 @@ def get_task_view(request: Request) -> TaskViewer:
         CLIENT_HEADER, ""
     ).lower() == "daemon" and FEATURE_TASK_BRIEF not in {feature.strip() for feature in features}
 
+    unknown_fields = (*tasks_service.BRIEF_FIELDS, "missing_launch_fields") if outdated else ()
+
     def view(source: object) -> Task:
-        task = Task.model_validate(source)
-        return task.model_copy(update=dict.fromkeys(TaskBrief.model_fields)) if outdated else task
+        return tasks_service.task_contract(source).model_copy(update=dict.fromkeys(unknown_fields))
 
     return view
 

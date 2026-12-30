@@ -17,6 +17,7 @@ from studio_mcp.tools.task_launches import (
 )
 
 from tests.mcp.conftest import FakeContext
+from tests.ready_task import READY_BRIEF
 
 
 async def _row(
@@ -26,7 +27,7 @@ async def _row(
     status: str = "requested",
 ) -> TaskLaunchModel:
     machine_model, _ = machine
-    task = TaskModel(project_id=project.id, title="t")
+    task = TaskModel(project_id=project.id, title="t", **READY_BRIEF)
     db_session.add(task)
     await db_session.flush()
     user_id = machine_model.owner_user_id

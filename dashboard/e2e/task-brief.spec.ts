@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { answerConfirm } from "./confirm";
 import { globalOverflow, go, login, newCaptured, P1, T1 } from "./support/ui16-stub";
 
 const BRIEF = {
@@ -48,13 +49,21 @@ const ROADMAP = {
   }],
 };
 
-async function open(page: Page, hash: string, task = TASK): Promise<Record<string, unknown>[]> {
+const MACHINE = {
+  machine_id: "m-ok", display_name: "flo-laptop", status: "online", eligible: true, reasons: [], free_slots: 2,
+  harnesses: [{ harness_id: "claude-code", version: null, detected: true, configured: true }],
+};
+const INCOMPLETE = { ...TASK, objective: null, acceptance_criteria: null, missing_launch_fields: ["objective", "acceptance_criteria"] };
+
+async function open(page: Page, hash: string, task: Record<string, unknown> & { version: number } = TASK): Promise<Record<string, unknown>[]> {
   const patches: Record<string, unknown>[] = [];
   await login(page, "#/projets", newCaptured(), { role: "admin" });
   await page.route(new RegExp(`/api/v1/tasks/${T1}$`), async (route) => {
     if (route.request().method() === "PATCH") patches.push(route.request().postDataJSON() as Record<string, unknown>);
     await route.fulfill({ json: { ...task, ...patches.at(-1), version: task.version + patches.length } });
   });
+  await page.route(/\/eligible-machines/, (route) =>
+    route.fulfill({ json: { task_id: T1, project_id: P1, harness_id: null, machines: [MACHINE] } }));
   await page.route(new RegExp(`/api/v1/projects/${P1}/roadmaps`), (route) => route.fulfill({ json: [{ ...ROADMAP, phases: undefined }] }));
   await page.route(/\/api\/v1\/roadmaps\/r-brief$/, (route) => route.fulfill({ json: ROADMAP }));
   await page.route(/\/api\/v1\/roadmaps\/r-brief\/revisions/, (route) => route.fulfill({ json: [] }));
@@ -92,6 +101,72 @@ for (const colorScheme of ["light", "dark"] as const) {
       await check("editeur", ".roadmap-editor");
     });
   }
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const width of [390, 1280]) {
+    test(`tâche incomplète : le lancement dit ce qui manque et mène à la saisie, ${colorScheme}, ${width} px`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, `#/taches/${T1}`, INCOMPLETE);
+      const panel = page.locator("#task-launch-panel");
+      await expect(panel).toContainText("Il manque « Objectif » et « Terminé quand ».");
+      await expect(panel.locator("[data-action=launch-submit]")).toBeDisabled();
+      expect(await globalOverflow(page)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).include("#task-launch-panel").analyze()).violations).toEqual([]);
+      const complete = panel.getByRole("button", { name: "Compléter la tâche" });
+      await complete.focus();
+      await page.screenshot({ path: info.outputPath(`incomplete-${colorScheme}-${width}.png`) });
+      await page.keyboard.press("Enter");
+      const objective = page.getByLabel("Objectif (à remplir pour un agent)");
+      await expect(objective).toBeFocused();
+      await expect(objective).toBeInViewport({ ratio: 1 });
+      expect((await new AxeBuilder({ page }).include("#task-manage").analyze()).violations).toEqual([]);
+      await page.screenshot({ path: info.outputPath(`saisie-${colorScheme}-${width}.png`) });
+    });
+  }
+}
+
+/** Prépare un lancement que le serveur refusera : la tâche a été vidée depuis l'affichage. */
+async function refusedLaunch(page: Page): Promise<void> {
+  await open(page, `#/taches/${T1}`);
+  await page.route(/\/task-launches$/, (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 409, json: { detail: { error_code: "task_incomplete", missing_fields: ["acceptance_criteria"] } } })
+    : route.fallback());
+  await page.selectOption("#launch-machine", "m-ok");
+  await page.locator(".task-launch-advanced > summary").first().click();
+  await page.selectOption("#launch-harness", "claude-code");
+  await expect(page.locator("[data-action=launch-complete]")).toHaveCount(0);
+}
+
+test("une tâche vidée ailleurs : le refus du serveur mène à la saisie", async ({ page }) => {
+  await refusedLaunch(page);
+  await page.route(new RegExp(`/api/v1/tasks/${T1}$`), (route) =>
+    route.fulfill({ json: { ...TASK, acceptance_criteria: null, missing_launch_fields: ["acceptance_criteria"] } }));
+  await page.locator("[data-action=launch-submit]").click();
+  await answerConfirm(page, true);
+  const complete = page.getByRole("button", { name: "Compléter la tâche" });
+  await expect(complete).toBeFocused();
+  await expect(complete).toHaveAccessibleDescription(/Il manque «\sTerminé quand\s»\./);
+  await complete.press("Enter");
+  await expect(page.getByLabel("Terminé quand (à remplir pour un agent)")).toBeFocused();
+});
+
+for (const [name, reread, message] of [
+  ["complétée entre-temps", { json: { ...TASK, missing_launch_fields: [] } }, "elle vient d'être complétée. Confiez-la à nouveau."],
+  ["impossible à relire", { status: 500, json: { detail: "panne" } }, "sa relecture a échoué. Réessayez."],
+] as const) {
+  test(`refus d'une tâche ${name} : un message et un nouvel essai possible`, async ({ page }) => {
+    await refusedLaunch(page);
+    await page.route(new RegExp(`/api/v1/tasks/${T1}$`), (route) => route.fulfill(reread));
+    const submit = page.locator("[data-action=launch-submit]");
+    await submit.click();
+    await answerConfirm(page, true);
+    await expect(page.locator("#task-launch-panel").getByRole("alert")).toContainText(message);
+    await expect(submit).toBeEnabled();
+    await expect(submit).toBeFocused();
+    await expect(page.locator("[data-msg]")).toBeEmpty();
+  });
 }
 
 test("seuls les champs changés partent, un texte trop long est refusé sur place", async ({ page }, info) => {
@@ -149,15 +224,21 @@ test("un titre vide puis un refus du serveur s'affichent dans la fiche", async (
   await page.route(new RegExp(`/api/v1/tasks/${T1}$`), (route) =>
     route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { detail: "panne" } }) : route.fallback());
   await page.locator("#task-head-edit").click();
-  const error = page.locator("#task-edit-error");
-  await page.locator("#task-edit-title").fill("");
+  const title = page.locator("#task-edit-title");
+  const titleError = page.locator("#task-edit-title-error");
+  await title.fill("");
   await page.locator("#task-edit-submit").click();
-  await expect(error).toBeVisible();
-  await expect(error).not.toBeEmpty();
-  const refusal = await error.textContent();
-  await page.locator("#task-edit-title").fill("Caméra");
+  await expect(titleError).not.toBeEmpty();
+  await expect(titleError).toBeInViewport({ ratio: 1 });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute("aria-invalid", "true");
+  // Le focus vient d'arriver sur le champ : sa description suffit, pas d'alerte en double.
+  await expect(titleError).not.toHaveAttribute("role");
+  await title.press("Enter");
+  await expect(titleError).toHaveRole("alert");
+  await expect(title).toHaveAccessibleDescription(await titleError.innerText());
+  await title.fill("Caméra");
   await page.locator("#task-edit-submit").click();
-  await expect(error).toBeVisible();
-  await expect(error).not.toHaveText(refusal ?? "");
-  await expect(error).not.toBeEmpty();
+  await expect(page.locator("#task-edit-error")).not.toBeEmpty();
+  await expect(titleError).toHaveCount(0);
 });

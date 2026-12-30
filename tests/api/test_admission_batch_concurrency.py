@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from studio_api.db.models.budget import BudgetPolicyModel, BudgetReservationModel
 from studio_api.db.models.event import EventModel
@@ -39,6 +39,7 @@ from studio_api.db.models.roadmap import RoadmapModel
 from studio_api.db.models.task import TaskModel
 from studio_api.db.models.task_launch import TaskLaunchModel
 from studio_api.db.models.user import UserModel
+from studio_api.services import admission as admission_service
 from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
 from studio_api.services import task_launches as launches_service
@@ -722,3 +723,89 @@ async def test_a_heartbeat_counting_the_launch_does_not_double_count_it(
     )
     plan = await _plan(real_client, world.headers, roadmap["id"])
     assert _free_slots(plan, world.machine_id) == 1
+
+
+def _emptied(task_id: str) -> Any:
+    return (
+        update(TaskModel)
+        .where(TaskModel.id == uuid.UUID(task_id))
+        .values(objective=None, acceptance_criteria=None)
+    )
+
+
+async def test_a_task_emptied_while_its_launch_waits_for_the_lock_is_refused(
+    real_engine: AsyncEngine, real_client: AsyncClient, world: World
+) -> None:
+    task_id = await _task(real_client, world.headers, world.project_id)
+    session_factory = async_sessionmaker(real_engine, expire_on_commit=False)
+    async with session_factory() as holder, session_factory() as observer:
+        await holder.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"task-launch:{task_id}"}
+        )
+        holder_pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+        launch = asyncio.create_task(
+            _launch_unit(real_client, world.headers, world.project_id, task_id, world.machine_id)
+        )
+        # The request has read the complete task and now waits for this lock.
+        async with asyncio.timeout(10):
+            while not await observer.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))"
+                ),
+                {"pid": holder_pid},
+            ):
+                assert not launch.done(), launch.result().text
+                await observer.rollback()
+                await asyncio.sleep(0.02)
+        await holder.execute(_emptied(task_id))
+        await holder.commit()
+        response = await launch
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {
+        "error_code": "task_incomplete",
+        "missing_fields": ["objective", "acceptance_criteria"],
+    }
+    assert await _launch_counts(real_engine, world.project_id) == (0, 0)
+
+
+async def test_a_task_emptied_after_the_batch_plan_is_refused(
+    real_engine: AsyncEngine,
+    real_client: AsyncClient,
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    roadmap = await _active_roadmap(real_client, world.headers, world.project_id, DOCUMENT)
+    kept = await _task(real_client, world.headers, world.project_id)
+    emptied = await _task(real_client, world.headers, world.project_id)
+    await _link(real_client, world.headers, roadmap["id"], "S1", kept)
+    await _link(real_client, world.headers, roadmap["id"], "S2", emptied)
+    plan = await _plan(real_client, world.headers, roadmap["id"])
+    dry_run = admission_service.dry_run
+
+    async def dry_run_then_empty(*args: Any, **kwargs: Any) -> Any:
+        fresh = await dry_run(*args, **kwargs)
+        async with async_sessionmaker(real_engine)() as other:
+            await other.execute(_emptied(emptied))
+            await other.commit()
+        return fresh
+
+    monkeypatch.setattr(admission_service, "dry_run", dry_run_then_empty)
+    response = await _admit(
+        real_client,
+        roadmap["id"],
+        world.headers,
+        digest=plan["plan_digest"],
+        machine_id=_machine_for(plan, kept),
+        task_ids=[kept, emptied],
+        key=str(uuid.uuid4()),
+    )
+
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["error_code"] == "admission_refused"
+    assert [
+        (item["task_id"], item["reason"], item["exclusion_reasons"], item["missing_fields"])
+        for item in detail["refusals"]
+    ] == [(emptied, "not_launchable", ["task_incomplete"], ["objective", "acceptance_criteria"])]
+    assert await _launch_counts(real_engine, world.project_id) == (0, 0)

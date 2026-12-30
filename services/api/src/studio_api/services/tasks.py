@@ -10,7 +10,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventCreate, EventType
 from studio_contracts.roadmaps import TaskBrief
-from studio_contracts.tasks import TaskCreate, TaskRoadmapRef, TaskUpdate
+from studio_contracts.tasks import Task, TaskCreate, TaskRoadmapRef, TaskUpdate
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
@@ -34,12 +34,27 @@ from studio_api.services.authz import (
 )
 
 BRIEF_FIELDS = tuple(TaskBrief.model_fields)
+# What an unattended agent cannot do without: the expected result and how to tell
+# it is reached. The other brief fields may be empty on purpose (no known file,
+# nothing to read, nothing excluded).
+LAUNCH_REQUIRED_FIELDS = ("objective", "acceptance_criteria")
 
 _STATUS_EVENT_TYPES: dict[str, EventType] = {
     "in_progress": EventType.TASK_STARTED,
     "blocked": EventType.TASK_BLOCKED,
     "completed": EventType.TASK_COMPLETED,
 }
+
+
+def missing_launch_fields(task: Task | TaskModel) -> list[str]:
+    """Single definition of "ready for an autonomous launch": empty = ready."""
+    return [name for name in LAUNCH_REQUIRED_FIELDS if not getattr(task, name)]
+
+
+def task_contract(source: object) -> Task:
+    """`Task` as every surface returns it, with its computed ready state."""
+    task = Task.model_validate(source)
+    return task.model_copy(update={"missing_launch_fields": missing_launch_fields(task)})
 
 
 async def list_tasks(
