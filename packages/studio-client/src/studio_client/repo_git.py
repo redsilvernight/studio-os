@@ -138,10 +138,15 @@ def tracked_files(root: Path, paths: Iterable[str] = GENERATED_DIRS) -> TrackedF
 
 
 def _shares(path: Path, shared: Path) -> bool:
+    """Read from the link itself: Git may fail once, then answer for another repository."""
+    link = path / ".git"
     try:
-        return shared_root(path) == shared
-    except RepoGitError:
-        return True  # Git refuses it: its own pass reports that, the others go on.
+        if link.is_file():
+            link = path / link.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
+        link = link.resolve()
+    except (OSError, ValueError):
+        return False
+    return link == shared or link.parent == shared / "worktrees"
 
 
 def worktrees(root: Path) -> list[Path]:

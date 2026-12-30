@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from studio_client import repo_git
 from studio_client.projection_source import ProjectionBundle
 from studio_client.repo_git import generated_paths, local_state, shared_root, worktrees
 from studio_client.repo_projection import (
@@ -252,8 +253,9 @@ def test_worktrees_share_one_exclusion_block(repo: Path, home: Path, tmp_path: P
     assert ".claude/rules/extra.md" in _status(repo)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="NTFS junctions")
-def test_a_listed_checkout_of_another_repository_is_ignored(repo: Path, tmp_path: Path) -> None:
+def test_a_listed_checkout_of_another_repository_is_ignored(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     mine, foreign = tmp_path / "mine", tmp_path / "foreign"
     _git(repo, "worktree", "add", "-q", str(mine), "-b", "mine")
     foreign.mkdir()
@@ -264,7 +266,18 @@ def test_a_listed_checkout_of_another_repository_is_ignored(repo: Path, tmp_path
 
     assert [path.resolve() for path in worktrees(repo)] == [repo.resolve()]
 
+    real = repo_git.shared_root
 
+    def fails_on_foreign(path: Path) -> Path:
+        if path.resolve() == foreign.resolve():
+            raise repo_git.RepoGitError("busy")
+        return real(path)
+
+    monkeypatch.setattr(repo_git, "shared_root", fails_on_foreign)
+    assert [path.resolve() for path in worktrees(repo)] == [repo.resolve()]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="NTFS junctions")
 def test_a_junction_is_never_followed(repo: Path, home: Path, tmp_path: Path) -> None:
     import _winapi
 
