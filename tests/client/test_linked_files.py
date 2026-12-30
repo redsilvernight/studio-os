@@ -13,7 +13,6 @@ import pytest
 from studio_client import linked_files
 from studio_client.drift import hash_text
 from studio_client.linked_files import (
-    LinkedFilesBusyError,
     ManagedFile,
     Outcome,
     apply_files,
@@ -303,8 +302,8 @@ def test_removal_keeps_a_file_whose_content_is_no_longer_ours(tmp_path: Path) ->
 
 
 def test_one_writer_at_a_time(tmp_path: Path) -> None:
-    with projection_lock(tmp_path):
-        with pytest.raises(LinkedFilesBusyError), projection_lock(tmp_path):
+    with projection_lock(tmp_path, BlockingIOError):
+        with pytest.raises(BlockingIOError), projection_lock(tmp_path, BlockingIOError):
             pass
-    with projection_lock(tmp_path):
+    with projection_lock(tmp_path, BlockingIOError):
         pass

@@ -11,7 +11,9 @@ import asyncio
 import json
 import logging
 import os
+import re
 import threading
+import tomllib
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -63,34 +65,46 @@ from studio_client.context.library import (
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.drift import (
     SyncState,
-    classify_state,
     dump_manifest_v2,
     hash_text,
     load_managed_hashes,
 )
 from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.linked_files import (
+    ManagedFile,
+    apply_files,
+    atomic_write,
+    is_settled,
+    load_pending,
+    observe_state,
+    pair_files,
+    projection_lock,
+    read_local_file,
+    redirected,
+    source_path,
+)
 from studio_client.projection_backups import (
     ProjectionBackup,
     commit_projection_backup,
     prepare_projection_backup,
+    settle_projection_backup,
 )
 from studio_client.skill_sync import (
     _STABLE_KEY_RE,
     _WINDOWS_RESERVED_NAMES,
     GLOBAL_PROJECTION_SCOPES,
     SkillPlanEntry,
+    SkillSyncBusyError,
     SkillSyncConflictError,
     SkillSyncError,
     SkillSyncPlan,
     SkillSyncResult,
     SkillTargetPlan,
-    _atomic_write,
     apply_skill_sync,
     diff_skill_plan,
     fetch_skill_projections,
     file_diff,
     plan_skill_sync,
-    read_local_file,
 )
 from studio_client.tokens import TokenStore, origin_of
 
@@ -102,6 +116,7 @@ _SKILL_LIMIT = 500
 # directories by role, not by product.
 _HARNESS = {
     "agents": SkillHarnessTarget.AGENTS,
+    "codex": SkillHarnessTarget.AGENTS,
     "claude": SkillHarnessTarget.ASSISTANT,
 }
 
@@ -109,6 +124,7 @@ _STATUS_FILE_NAME = "skills-sync-status.json"
 _SETTINGS_FILE_NAME = "skills-sync-settings.json"
 _DEFINITIONS_MANIFEST_NAME = "library-definitions-manifest.json"
 
+_TOML_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _DEFINITION_KINDS = frozenset({"rule", "agent_definition"})
 _GLOBAL_SCOPES = GLOBAL_PROJECTION_SCOPES
 
@@ -119,7 +135,7 @@ def _status_path(data_root: Path) -> Path:
 
 @dataclass(frozen=True)
 class DefinitionTargetPlan:
-    harness: Literal["agents", "claude"]
+    harness: Literal["agents", "claude", "codex"]
     path: Path
     state: SyncState
     current_text: str | None
@@ -133,7 +149,8 @@ class DefinitionPlanEntry:
     projection: LibraryContextItem
     rendered: str
     sha256: str
-    targets: tuple[DefinitionTargetPlan, DefinitionTargetPlan]
+    targets: tuple[DefinitionTargetPlan, ...]
+    """The ``.agents`` source, its ``.claude`` link, and for an agent the Codex file."""
 
     @property
     def all_targets(self) -> tuple[DefinitionTargetPlan, ...]:
@@ -148,6 +165,24 @@ class DefinitionSyncPlan:
     manifest_text: str
     retired: tuple[DefinitionTargetPlan, ...] = ()
     manifest_before: str | None = None
+
+    def files(self, *, overwrite: bool = False) -> list[ManagedFile]:
+        """The files a pass may write; a pair holding a local edit is left out."""
+        targets = [target for entry in self.entries for target in entry.all_targets]
+        return pair_files(
+            self.home, targets, lambda target: target.desired_text, overwrite=overwrite
+        )
+
+    @property
+    def needs_apply(self) -> bool:
+        """Something to write, remove, link again or settle, conflicts aside."""
+        files = self.files()
+        writable = {path for item in files for path in item.paths}
+        return (
+            bool(self.retired)
+            or any(target.path in writable for target in (*self.missing, *self.outdated))
+            or not is_settled(files, load_pending(self.manifest_path), self.home)
+        )
 
     @property
     def current(self) -> tuple[DefinitionTargetPlan, ...]:
@@ -222,7 +257,7 @@ def _manifest_kind(library_kind: str) -> str:
 
 def _definition_paths(
     home: Path, library_kind: str, stable_key: str
-) -> tuple[tuple[Literal["agents", "claude"], Path], ...]:
+) -> tuple[tuple[Literal["agents", "claude", "codex"], Path], ...]:
     if library_kind == "rule":
         return (
             ("agents", home / ".agents" / "rules" / f"{stable_key}.md"),
@@ -231,31 +266,34 @@ def _definition_paths(
     return (
         ("agents", home / ".agents" / "definitions" / f"{stable_key}.md"),
         ("claude", home / ".claude" / "agents" / f"{stable_key}.md"),
+        ("codex", home / ".codex" / "agents" / f"{stable_key}.toml"),
     )
 
 
-def render_definition(projection: LibraryContextItem) -> str:
+def render_definition(projection: LibraryContextItem, harness: str = "agents") -> str:
+    """The file of a rule or an agent: Markdown, or the TOML Codex reads in its home."""
     _validate_definition_projection(projection)
     description = " ".join((projection.description or "").split())
     if not description:
         description = " ".join(projection.title.split())
     body = projection.text.replace("\r\n", "\n").replace("\r", "\n").strip()
-    provenance = (
+    text = (
         "<!-- studio-os-library: "
         f"kind={projection.library_kind}; stable_key={projection.stable_key}; "
         f"version={projection.version}; version_origin={projection.version_origin}; "
-        f"scope={projection.scope} -->"
-    )
-    rendered = (
-        "---\n"
-        f"name: {json.dumps(projection.stable_key, ensure_ascii=False)}\n"
-        f"description: {json.dumps(description, ensure_ascii=False)}\n"
-        "---\n\n"
-        f"{provenance}\n"
+        f"scope={projection.scope} -->\n"
     )
     if body:
-        rendered += f"\n{body}\n"
-    return rendered
+        text += f"\n{body}\n"
+    name = json.dumps(projection.stable_key, ensure_ascii=False)
+    summary = json.dumps(description, ensure_ascii=False)
+    if harness == "codex":
+        literal = "'''" not in text and not _TOML_CONTROL_RE.search(text)
+        instructions = (
+            f"'''\n{text}'''" if literal else json.dumps(text, ensure_ascii=False)
+        ).replace("\x7f", "\\u007f")
+        return f"name = {name}\ndescription = {summary}\ndeveloper_instructions = {instructions}\n"
+    return f"---\nname: {name}\ndescription: {summary}\n---\n\n{text}"
 
 
 def _validate_definition_projection(projection: LibraryContextItem) -> None:
@@ -340,6 +378,8 @@ def plan_definition_sync(
     manifest_path = root / ".studio-os" / _DEFINITIONS_MANIFEST_NAME
     manifest_before = manifest_path.read_text(encoding="utf-8") if manifest_path.is_file() else None
     managed_hashes = load_managed_hashes(manifest_path)
+    previous = _definition_rows(manifest_before)
+    pending = load_pending(manifest_path)
     entries: list[DefinitionPlanEntry] = []
     retired: list[DefinitionTargetPlan] = []
     seen: set[tuple[str, str]] = set()
@@ -356,31 +396,35 @@ def plan_definition_sync(
             )
         seen.add(identity)
         rendered = render_definition(projection)
-        desired_hash = hash_text(rendered)
-        managed_hash = managed_hashes.get(identity)
-
-        if projection.deprecated:
-            retired.extend(
-                _plan_retired_definition(
-                    root, projection.library_kind, projection.stable_key, rendered, managed_hash
+        targets: list[DefinitionTargetPlan] = []
+        for harness, path in _definition_paths(
+            root, projection.library_kind, projection.stable_key
+        ):
+            codex = harness == "codex"
+            known = pending.get(source_path(root, path).relative_to(root).as_posix(), frozenset())
+            target = _plan_definition_target(
+                root,
+                harness,
+                path,
+                render_definition(projection, harness) if codex else rendered,
+                _codex_hash(previous.get(identity)) if codex else managed_hashes.get(identity),
+                known,
+            )
+            if not projection.deprecated:
+                # Codex is served only on a machine that has it.
+                if not codex or (root / ".codex").is_dir():
+                    targets.append(target)
+            elif target.state in {"current", "outdated"}:
+                retired.append(replace(target, state="outdated"))
+        if not projection.deprecated:
+            entries.append(
+                DefinitionPlanEntry(
+                    projection=projection,
+                    rendered=rendered,
+                    sha256=hash_text(rendered),
+                    targets=tuple(targets),
                 )
             )
-            continue
-
-        agents_target = _plan_definition_target(
-            root, projection.library_kind, projection.stable_key, "agents", rendered, managed_hash
-        )
-        claude_target = _plan_definition_target(
-            root, projection.library_kind, projection.stable_key, "claude", rendered, managed_hash
-        )
-        entries.append(
-            DefinitionPlanEntry(
-                projection=projection,
-                rendered=rendered,
-                sha256=desired_hash,
-                targets=(agents_target, claude_target),
-            )
-        )
 
     manifest_text = dump_manifest_v2(
         [
@@ -391,9 +435,12 @@ def plan_definition_sync(
                 "stable_key": entry.projection.stable_key,
                 "version": entry.projection.version,
                 "version_origin": entry.projection.version_origin,
+                **_codex_record(entry, previous),
             }
             for entry in entries
         ]
+        # Not in the answer is not retired: its files stay, so does their record.
+        + [row for identity, row in previous.items() if identity not in seen]
     )
     return DefinitionSyncPlan(
         home=root,
@@ -405,48 +452,102 @@ def plan_definition_sync(
     )
 
 
+def _definition_rows(manifest: str | None) -> dict[tuple[str, str], dict[str, Any]]:
+    try:
+        payload = json.loads(manifest) if manifest is not None else {}
+    except json.JSONDecodeError:
+        return {}
+    rows = payload.get("items") if isinstance(payload, dict) else None
+    return {
+        (row["kind"], row["stable_key"]): row
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict)
+        and isinstance(row.get("kind"), str)
+        and isinstance(row.get("stable_key"), str)
+    }
+
+
+def _codex_hash(row: dict[str, Any] | None) -> str | None:
+    recorded = (row or {}).get("target_sha256")
+    value = recorded.get("codex") if isinstance(recorded, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def _codex_target(entry: DefinitionPlanEntry) -> DefinitionTargetPlan | None:
+    return next((target for target in entry.targets if target.harness == "codex"), None)
+
+
+def _codex_record(
+    entry: DefinitionPlanEntry, previous: dict[tuple[str, str], dict[str, Any]]
+) -> dict[str, Any]:
+    """The Codex file differs from the Markdown one, so it has its own hash."""
+    target = _codex_target(entry)
+    identity = (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key)
+    recorded = (
+        hash_text(target.desired_text)
+        if target is not None
+        else _codex_hash(previous.get(identity))
+    )
+    return {} if recorded is None else {"target_sha256": {"codex": recorded}}
+
+
+def _final_definition_manifest(
+    plan: DefinitionSyncPlan, settled: frozenset[Path]
+) -> dict[str, Any]:
+    """The planned manifest, keeping the previous record of each file left untouched."""
+    payload: dict[str, Any] = json.loads(plan.manifest_text)
+    previous = _definition_rows(plan.manifest_before)
+    entries = {
+        (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key): entry
+        for entry in plan.entries
+    }
+    rows: list[dict[str, Any]] = []
+    for row in payload["items"]:
+        identity = (row["kind"], row["stable_key"])
+        if (entry := entries.get(identity)) is not None:
+            before = previous.get(identity)
+            if entry.targets[0].path not in settled:
+                if before is None:
+                    continue
+                row = {**row, **{k: before[k] for k in ("sha256", "version") if k in before}}
+            codex = _codex_target(entry)
+            if codex is not None and codex.path not in settled:
+                recorded = _codex_hash(before)
+                row.pop("target_sha256", None)
+                if recorded is not None:
+                    row["target_sha256"] = {"codex": recorded}
+        rows.append(row)
+    left = {target.path for target in plan.retired} - settled
+    for identity, row in previous.items():
+        library_kind = "agent_definition" if identity[0] == "agent" else identity[0]
+        paths = {path for _, path in _definition_paths(plan.home, library_kind, identity[1])}
+        if paths & left and paths.isdisjoint(settled):
+            rows.append(row)
+    payload["items"] = sorted(rows, key=lambda row: (str(row["kind"]), str(row["stable_key"])))
+    return payload
+
+
 def _plan_definition_target(
     home: Path,
-    library_kind: str,
-    stable_key: str,
-    harness: Literal["agents", "claude"],
+    harness: Literal["agents", "claude", "codex"],
+    path: Path,
     rendered: str,
     managed_hash: str | None,
+    pending: frozenset[str],
 ) -> DefinitionTargetPlan:
-    path = dict(_definition_paths(home, library_kind, stable_key))[harness]
+    through = redirected(home, path) is not None
     if not path.exists():
-        return DefinitionTargetPlan(harness, path, "missing", None, None, rendered)
+        missing: SyncState = "locally_modified" if through else "missing"
+        return DefinitionTargetPlan(harness, path, missing, None, None, rendered)
     if not path.is_file():
         raise SkillSyncError(f"definition target is not a regular file: {path}")
     current, raw, current_hash = read_local_file(path)
     state: SyncState = (
-        "locally_modified" if current is None else classify_state(current, rendered, managed_hash)
+        "locally_modified"
+        if through
+        else observe_state(current, current_hash, rendered, managed_hash, pending)
     )
     return DefinitionTargetPlan(harness, path, state, current, current_hash, rendered, raw)
-
-
-def _plan_retired_definition(
-    home: Path,
-    library_kind: str,
-    stable_key: str,
-    rendered: str,
-    managed_hash: str | None,
-) -> list[DefinitionTargetPlan]:
-    retired: list[DefinitionTargetPlan] = []
-    for harness, path in _definition_paths(home, library_kind, stable_key):
-        if not path.is_file():
-            continue
-        try:
-            current = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        if current == rendered or (managed_hash is not None and hash_text(current) == managed_hash):
-            retired.append(
-                DefinitionTargetPlan(
-                    harness, path, "outdated", current, hash_text(current), rendered
-                )
-            )
-    return retired
 
 
 def _verify_definition_plan_is_fresh(plan: DefinitionSyncPlan) -> None:
@@ -521,19 +622,31 @@ def apply_definition_sync(
                 written=(), backups=(), manifest_path=plan.manifest_path, removed=()
             )
         plan = _select_definitions(plan, selected)
-    conflicts = tuple(plan.locally_modified)
-    skipped_paths = {target.path for target in conflicts} if not overwrite else set()
-    _verify_definition_plan_is_fresh(plan)
+    with projection_lock(plan.home, SkillSyncBusyError):
+        return _apply_definition_sync(plan, overwrite, journal_sink)
 
-    desired: dict[Path, str | None] = {
-        target.path: target.desired_text
-        for entry in plan.entries
-        for target in entry.all_targets
-        if target.state != "current" and target.path not in skipped_paths
-    }
-    desired.update({target.path: None for target in plan.retired})
-    desired[plan.manifest_path] = plan.manifest_text
-    journal = prepare_projection_backup(plan.home, desired)
+
+def _apply_definition_sync(
+    plan: DefinitionSyncPlan, overwrite: bool, journal_sink: list[ProjectionBackup] | None
+) -> SkillSyncResult:
+    conflicts = tuple(plan.locally_modified)
+    files = [
+        *plan.files(overwrite=overwrite),
+        *pair_files(plan.home, plan.retired, lambda _: None),
+    ]
+    _verify_definition_plan_is_fresh(plan)
+    journal = prepare_projection_backup(
+        plan.home,
+        {
+            **{
+                path: item.text
+                for item in files
+                for path in item.paths
+                if redirected(plan.home, path) is None
+            },
+            plan.manifest_path: plan.manifest_text,
+        },
+    )
     _verify_definition_plan_is_fresh(plan)
 
     backup_root: Path | None = None
@@ -553,39 +666,40 @@ def apply_definition_sync(
                     / _manifest_kind(entry.projection.library_kind)
                     / entry.projection.stable_key
                     / target.harness
-                    / "definition.md"
+                    / f"definition{target.path.suffix}"
                 )
-                _atomic_write(backup_path, original)
+                atomic_write(backup_path, original)
                 backups.append(backup_path)
 
-    written: list[Path] = []
-    for entry in plan.entries:
-        for target in entry.all_targets:
-            if target.state == "current" or target.path in skipped_paths:
-                continue
-            _atomic_write(target.path, target.desired_text)
-            written.append(target.path)
-
-    removed: list[Path] = []
-    for target in plan.retired:
-        target.path.unlink()
-        removed.append(target.path)
-        try:
-            target.path.parent.rmdir()
-        except OSError:
-            pass
-
-    _atomic_write(plan.manifest_path, plan.manifest_text)
+    sources = frozenset(item.source for item in files)
+    outcome = apply_files(
+        plan.home,
+        plan.manifest_path,
+        files,
+        before=plan.manifest_before,
+        empty=json.loads(dump_manifest_v2([])),
+        final=lambda unsettled: _final_definition_manifest(plan, sources - unsettled),
+    )
+    journal = settle_projection_backup(
+        journal,
+        (*outcome.written, *outcome.removed),
+        plan.manifest_path,
+        plan.manifest_before,
+        outcome.manifest_text,
+    )
     if journal_sink is None:
         commit_projection_backup(journal)
     elif journal is not None:
         journal_sink.append(journal)
     return SkillSyncResult(
-        written=tuple(written),
+        written=tuple(outcome.written),
         backups=tuple(backups),
         manifest_path=plan.manifest_path,
-        removed=tuple(removed),
-        conflicts=tuple(target.path for target in conflicts) if not overwrite else (),
+        removed=tuple(outcome.removed),
+        conflicts=tuple(
+            dict.fromkeys((*(() if overwrite else (t.path for t in conflicts)), *outcome.refused))
+        ),
+        retry=tuple(outcome.retry),
     )
 
 
@@ -761,14 +875,17 @@ async def _fetch_skills_only(config: ClientConfig, token_store: TokenStore) -> A
 _STATE_SEVERITY = {"current": 0, "missing": 1, "outdated": 2, "locally_modified": 3}
 
 
-def _target_states(entry: SkillPlanEntry) -> list[SkillTargetState]:
-    """One state per harness: the worst over SKILL.md and its auxiliary files."""
-    worst: dict[str, str] = {}
-    for target in entry.all_files:
-        previous = worst.get(target.harness, "current")
-        worst[target.harness] = max(previous, target.state, key=_STATE_SEVERITY.__getitem__)
+def _target_states(
+    targets: Sequence[SkillTargetPlan | DefinitionTargetPlan],
+) -> list[SkillTargetState]:
+    """One state per harness role: the worst over all its files."""
+    worst: dict[SkillHarnessTarget, str] = {}
+    for target in targets:
+        harness = _HARNESS[target.harness]
+        previous = worst.get(harness, "current")
+        worst[harness] = max(previous, target.state, key=_STATE_SEVERITY.__getitem__)
     return [
-        SkillTargetState(harness=_HARNESS[harness], state=SkillSyncState(state))
+        SkillTargetState(harness=harness, state=SkillSyncState(state))
         for harness, state in worst.items()
     ]
 
@@ -778,7 +895,7 @@ def summarize(plan: SkillSyncPlan, *, checked_at: datetime | None = None) -> Ski
         SkillCheckEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=_target_states(entry),
+            targets=_target_states(entry.all_files),
         )
         for entry in plan.entries
     ]
@@ -933,13 +1050,27 @@ def _locally_modified_text(
                 file=modified[0].path.relative_to(home).as_posix(),
                 other_file=target.path.relative_to(home).as_posix(),
             )
-    return modified[0].current_text if modified else None
+    return _local_markdown(modified[0]) if modified else None
+
+
+def _local_markdown(target: SkillTargetPlan | DefinitionTargetPlan) -> str:
+    """The local text in the shape of the Markdown projection, whatever its harness."""
+    text = target.current_text or ""
+    if target.harness != "codex":
+        return text
+    try:
+        payload = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        payload = {}
+    description = json.dumps(str(payload.get("description", "")), ensure_ascii=False)
+    body = payload.get("developer_instructions")
+    return f"---\ndescription: {description}\n---\n\n{body if isinstance(body, str) else ''}"
 
 
 def _published_part(target: SkillTargetPlan | DefinitionTargetPlan) -> object:
     if isinstance(target, SkillTargetPlan) and target.rel is not None:
         return target.current_text
-    return split_local_override(target.current_text or "")
+    return split_local_override(_local_markdown(target))
 
 
 def _with_local_files(home: Path, entry: SkillPlanEntry) -> LibraryContextItem:
@@ -1259,6 +1390,8 @@ def _sync_paths(
 
 def _restore_paths(snapshot: dict[Path, bytes | None]) -> None:
     for path, data in snapshot.items():
+        if (path.read_bytes() if path.is_file() else None) == data:
+            continue  # rewriting it would break its hard link for nothing
         if data is None:
             if path.is_file():
                 path.unlink()
@@ -1294,7 +1427,7 @@ def preview_skills(
         SkillPreviewEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=_target_states(entry),
+            targets=_target_states(entry.all_files),
             diff=diff_skill_plan(replace(plan, entries=(entry,), retired=())),
             preview_hash=_preview_hash(entry),
         )
@@ -1304,12 +1437,7 @@ def preview_skills(
             kind=_definition_kind(entry),
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=[
-                SkillTargetState(
-                    harness=_HARNESS[target.harness], state=SkillSyncState(target.state)
-                )
-                for target in entry.all_targets
-            ],
+            targets=_target_states(entry.all_targets),
             diff=_diff_definition_entry(definitions.home, entry),
             preview_hash=_definition_preview_hash(entry),
         )

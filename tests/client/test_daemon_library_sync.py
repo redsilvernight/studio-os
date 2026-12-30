@@ -199,7 +199,7 @@ def test_local_conflict_skips_only_its_target_and_stays_visible(
 
     assert edited.read_text(encoding="utf-8") == "hand edited\n"
     assert (home / ".agents" / "skills" / "studio-git-flow" / "SKILL.md").is_file()
-    assert (home / ".agents" / "rules" / "coding-standard.md").is_file()
+    assert not (home / ".agents" / "rules" / "coding-standard.md").exists()
     status = skills_bridge._load_status(tmp_path / "data")
     assert status is not None
     assert status.state.value == "conflicts"

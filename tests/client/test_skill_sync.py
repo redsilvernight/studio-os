@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -277,14 +278,17 @@ def test_apply_skips_drift_without_overwrite_and_applies_others(tmp_path: Path) 
     agents = _target(tmp_path, "agents")
     agents.parent.mkdir(parents=True)
     agents.write_text("keep me\n", encoding="utf-8")
-    plan = plan_skill_sync(tmp_path, [_projection()])
+    plan = plan_skill_sync(tmp_path, [_projection(), _projection("delegate")])
 
     result = apply_skill_sync(plan)
 
     assert agents.read_text(encoding="utf-8") == "keep me\n"
     assert result.conflicts == (agents,)
-    assert _target(tmp_path, "claude").is_file()
-    assert plan.manifest_path.is_file()
+    # Both names of one file: writing only the other one would make two versions.
+    assert not _target(tmp_path, "claude").exists()
+    assert _target(tmp_path, "claude", "delegate").is_file()
+    rows = json.loads(plan.manifest_path.read_text(encoding="utf-8"))["skills"]
+    assert [row["stable_key"] for row in rows] == ["delegate"]
 
 
 def test_apply_overwrite_backs_up_both_harnesses_and_writes_manifest(
@@ -312,7 +316,9 @@ def test_apply_overwrite_backs_up_both_harnesses_and_writes_manifest(
         encoding="utf-8"
     ) == "claude local\n"
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert os.path.samefile(agents, claude)
     assert manifest == {
+        "placement": {".claude/skills/studio-git-flow/SKILL.md": "link"},
         "schema_version": 1,
         "skills": [
             {
@@ -384,7 +390,8 @@ def test_user_projection_preview_and_local_edits_are_protected(tmp_path: Path) -
     result = apply_skill_sync(updated)
     assert edited in result.conflicts
     assert edited.read_text(encoding="utf-8") == "Local edit\n"
-    assert "Updated adaptation" in _target(tmp_path, "agents").read_text(encoding="utf-8")
+    assert _target(tmp_path, "agents").read_text(encoding="utf-8") == "Local edit\n"
+    assert "Updated adaptation" in _opencode(tmp_path).read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio
@@ -474,6 +481,7 @@ def test_deprecated_skill_is_never_projected(tmp_path: Path) -> None:
 def test_deprecated_managed_copies_are_removed_but_local_edits_kept(tmp_path: Path) -> None:
     apply_skill_sync(plan_skill_sync(tmp_path, [_projection("studio-old")], include_opencode=True))
     edited = _target(tmp_path, "claude", "studio-old")
+    edited.unlink()  # an editor that replaces the file breaks the link
     edited.write_text("local notes\n", encoding="utf-8")
 
     plan = plan_skill_sync(

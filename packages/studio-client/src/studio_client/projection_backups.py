@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
+import shutil
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -47,6 +48,8 @@ def _managed_path(relative: str) -> bool:
         and parts[2].endswith(".md")
     ):
         key = parts[2][:-3]
+    elif len(parts) == 3 and parts[:2] == [".codex", "agents"] and parts[2].endswith(".toml"):
+        key = parts[2][:-5]
     return (
         key is not None
         and _KEY.fullmatch(key) is not None
@@ -94,6 +97,31 @@ def prepare_projection_backup(
             )
         )
     return ProjectionBackup(root, directory, entries) if entries else None
+
+
+def settle_projection_backup(
+    backup: ProjectionBackup | None,
+    touched: Iterable[Path],
+    manifest: Path,
+    before: str | None,
+    after: str,
+) -> ProjectionBackup | None:
+    """The journal of what a pass really changed: a file left for later is not in it."""
+    if backup is None:
+        return None
+    manifest_rel = manifest.relative_to(backup.home).as_posix()
+    kept = {path.relative_to(backup.home).as_posix() for path in touched}
+    if before != after:
+        kept.add(manifest_rel)
+    entries = [
+        replace(entry, after_label=_label(after)) if entry.path == manifest_rel else entry
+        for entry in backup.entries
+        if entry.path in kept
+    ]
+    if not entries:
+        shutil.rmtree(backup.directory, ignore_errors=True)
+        return None
+    return replace(backup, entries=entries)
 
 
 def commit_projection_backup(backup: ProjectionBackup | None) -> None:

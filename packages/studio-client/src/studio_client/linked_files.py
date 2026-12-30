@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from uuid import uuid4
 
 from studio_client.drift import SyncState, classify_state, hash_text
@@ -31,10 +31,6 @@ _UNLINKABLE_WINERRORS = frozenset({1, 17, 50, 1142})
 _UNLINKABLE_ERRNOS = frozenset(
     {errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK}
 )
-
-
-class LinkedFilesBusyError(RuntimeError):
-    """Another process is writing the same projections; try again later."""
 
 
 class _Refused(Exception):
@@ -56,6 +52,61 @@ class ManagedFile:
     @property
     def paths(self) -> tuple[Path, ...]:
         return (self.source,) if self.link is None else (self.source, self.link)
+
+
+class PlannedTarget(Protocol):
+    """What the planners of skills, definitions and hooks have in common."""
+
+    @property
+    def path(self) -> Path: ...
+    @property
+    def state(self) -> SyncState: ...
+    @property
+    def current_sha256(self) -> str | None: ...
+
+
+_SOURCE_FOLDERS = {
+    "skills": "skills",
+    "rules": "rules",
+    "agents": "definitions",
+    "studio-hooks": "hooks",
+}
+
+
+def source_path(home: Path, path: Path) -> Path:
+    """The ``.agents`` file behind a ``.claude`` destination; any other path is its own."""
+    parts = path.relative_to(home).parts
+    if len(parts) > 2 and parts[0] == ".claude" and parts[1] in _SOURCE_FOLDERS:
+        return home.joinpath(".agents", _SOURCE_FOLDERS[parts[1]], *parts[2:])
+    return path
+
+
+def pair_files[T: PlannedTarget](
+    home: Path,
+    targets: Iterable[T],
+    text_of: Callable[[T], str | None],
+    *,
+    overwrite: bool = False,
+) -> list[ManagedFile]:
+    """Group planned targets by source. A local edit under either name blocks both."""
+    groups: dict[Path, list[T]] = {}
+    for target in targets:
+        groups.setdefault(source_path(home, target.path), []).append(target)
+    files: list[ManagedFile] = []
+    for source, group in groups.items():
+        if not overwrite and any(target.state == "locally_modified" for target in group):
+            continue
+        # A lone destination (its source is already gone) is handled as itself.
+        paths = sorted((target.path for target in group), key=lambda path: path != source)
+        files.append(
+            ManagedFile(
+                paths[0],
+                text_of(group[0]),
+                paths[1] if len(paths) > 1 else None,
+                frozenset(t.current_sha256 for t in group if t.current_sha256 is not None),
+            )
+        )
+    return files
 
 
 @dataclass
@@ -157,13 +208,15 @@ def observe_state(
 
 
 @contextmanager
-def projection_lock(home: Path, name: str = "projections.lock") -> Iterator[None]:
-    """One writer at a time in this home, across threads and processes."""
+def projection_lock(
+    home: Path, busy: type[Exception], name: str = "projections.lock"
+) -> Iterator[None]:
+    """One writer at a time in this home, across threads and processes; ``busy`` otherwise."""
     from studio_client.daemon.runtime import InstanceLock
 
     lock = InstanceLock(home / ".studio-os" / name)
     if not lock.acquire():
-        raise LinkedFilesBusyError("another synchronization is writing the same files")
+        raise busy("another synchronization is writing the same files; try again")
     try:
         yield
     finally:
@@ -213,8 +266,8 @@ def apply_files(
                     raise _Refused(redirect)
             if item.text is None:
                 _remove(home, item, outcome)
-                for path in item.paths:
-                    placement.pop(rel(path), None)
+                for link in [k for k in placement if source_path(home, home / k) in item.paths]:
+                    placement.pop(link)
             else:
                 placed = _write(item, item.text, outcome)
                 if item.link is not None and placed is not None:

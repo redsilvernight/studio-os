@@ -27,7 +27,8 @@ from studio_contracts.library import HookContent, HookEvent, HookMode, HookOs, H
 
 from studio_client.context.library import LibraryContextProvider
 from studio_client.drift import SyncState, classify_state, hash_text
-from studio_client.skill_sync import _STABLE_KEY_RE, _WINDOWS_RESERVED_NAMES, _atomic_write
+from studio_client.linked_files import atomic_write
+from studio_client.skill_sync import _STABLE_KEY_RE, _WINDOWS_RESERVED_NAMES
 
 HookStatus = Literal["installed", "needs_consent", "disabled", "no_variant"]
 TargetState = SyncState | Literal["obsolete"]
@@ -694,7 +695,7 @@ def _write_plan(plan: HookSyncPlan, skipped: tuple[HookFileTarget, ...]) -> Hook
         if needs_backup:
             assert target.current_text is not None
             backup_path = backup_root / target.path.relative_to(plan.home)
-            _atomic_write(backup_path, target.current_text)
+            atomic_write(backup_path, target.current_text)
             backups.append(backup_path)
 
     written: list[Path] = []
@@ -706,12 +707,12 @@ def _write_plan(plan: HookSyncPlan, skipped: tuple[HookFileTarget, ...]) -> Hook
             target.path.unlink()
             deleted.append(target.path)
         else:
-            _atomic_write(target.path, target.desired_text)
+            atomic_write(target.path, target.desired_text)
             written.append(target.path)
     for path, current, desired in plan.state_files:
         if current != desired:
-            _atomic_write(path, desired)
-    _atomic_write(plan.manifest_path, plan.manifest_text)
+            atomic_write(path, desired)
+    atomic_write(plan.manifest_path, plan.manifest_text)
     return HookSyncResult(
         written=tuple(written),
         deleted=tuple(deleted),
