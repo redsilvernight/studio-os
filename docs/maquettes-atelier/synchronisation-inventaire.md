@@ -2,7 +2,7 @@
 
 Référence : DEC-0528. Maquette : `synchronisation.html`. **En attente de validation du propriétaire**, avant l9.
 
-Relevé fait dans le code de la branche, au commit `6fdac5e3`. Chaque ligne donne sa source. « À créer » : la fonction est décidée par DEC-0528 mais n’est pas encore codée ; la source citée est alors le code à étendre.
+Relevé fait dans le code de la branche, au commit `6fdac5e3`. Chaque ligne donne sa source. Les lignes 94 à 98, ajoutées à la relecture, sont rangées dans leur groupe. « À créer » : la fonction est décidée par DEC-0528 mais n’est pas encore codée ; la source citée est alors le code à étendre.
 
 Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `services/api/src/studio_api/routers/` ; `mcp/` = `services/mcp/src/studio_mcp/tools/` ; `ct/` = `packages/studio-contracts/src/studio_contracts/local/` ; `ui/` = `dashboard/src/`.
 
@@ -11,10 +11,10 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | Écran | Où | Rôle |
 |---|---|---|
 | S1 Synchronisation | Réglages › Synchronisation (nouvel onglet) | Tout est à jour, ou les seules choses à décider ; le détail par portée est replié |
-| S2 Choisir une version | fenêtre ouverte depuis S1 ou S4 | Un fichier modifié à la main ou inconnu : trois choix |
+| S2 Choisir une version | fenêtre ouverte depuis S1 ou S4 | Un fichier modifié à la main ou inconnu : aucun choix coché d’avance, sauf « Garder mon fichier » pour un fichier inconnu |
 | S3 Protections | Réglages › Synchronisation › Protections | Hooks : ce qui est actif, ce qui attend un accord |
 | S4 Un projet | Réglages › Synchronisation › Projets | Ses dossiers, ses remplacements, ses versions fixées |
-| S5 Nouveau rangement | étape unique, ouverte depuis S4 | Migration : aperçu, application, vérification, retour arrière |
+| S5 Ranger les fichiers de Studi’OS | étape unique, ouverte depuis S4 | Migration : aperçu, application, vérification, retour arrière |
 | S6 Envois | Réglages › Synchronisation › Envois | File hors ligne, refus et échecs |
 
 « Inchangé » : la fonction garde son écran actuel. « Écartée » : aucun écran dans la synchronisation, avec le motif.
@@ -46,10 +46,12 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | N° | Fonction | Source | Écran actuel | Écran cible |
 |---|---|---|---|---|
 | 15 | Détecter un fichier modifié à la main | `sc/skill_sync.py:212` plan_skill_sync<br>`sc/bootstrap.py:370` plan_divergences | Fenêtre « Synchronisation du savoir-faire » | **S1**, « À décider » |
-| 16 | Garder ma version, prendre celle du studio, garder pour moi | `ui/skillsSync.ts:115` skillRowHtml<br>`sc/daemon/skills_bridge.py:1135` _publish_override<br>`ui/skillsSync.ts:200` confirmationGroupHtml | Fenêtre « Synchronisation du savoir-faire » | **S2**, trois choix |
+| 16 | Choisir une version : prendre celle du studio, garder la mienne sur cet ordinateur, garder la mienne pour moi seul | `ui/skillsSync.ts:115` skillRowHtml<br>`sc/daemon/skills_bridge.py:1135` _publish_override (portée personnelle) | Fenêtre « Synchronisation du savoir-faire » | **S2**, les trois choix sont conservés. L’étape « Vérifier les choix » (`ui/skillsSync.ts:200` confirmationGroupHtml) est retirée : elle récapitulait un lot de choix, alors que S2 traite un seul fichier, décrit l’effet sous chaque choix et n’active « Valider » qu’après un choix. À créer : retenir « sur cet ordinateur » jusqu’à la prochaine version (aujourd’hui le fichier reste compté en conflit) |
 | 17 | Brouillons de versions personnelles | `sc/daemon/skills_bridge.py:1013` override_drafts | aucun | **S2**, choix « pour moi » |
+| 94 | Publier sa version pour tout le studio | `api/library.py:87` création (portée studio : rôle `admin`)<br>`sc/daemon/skills_bridge.py:1135` _publish_override (à étendre) | aucun depuis la synchronisation (à créer) | **S2**, « Publier pour tout le studio… » puis confirmation ; masqué sans le rôle `admin` |
+| 95 | Conflit sur un contenu du projet, et publication pour tout le projet | `api/library.py:87` création (portée projet)<br>`sc/daemon/project_projections.py:192` status | aucun (à créer, l3) | **S2** ouverte depuis **S4** : « Prendre celle du projet », « Garder la mienne, pour moi seul », « Publier pour tout le projet… » ; masqué sans droit d’écriture sur le projet ; retour sur **S4** |
 | 18 | Revenir à la version commune | `sc/daemon/skills_bridge.py:592` revert_override<br>`sc/cli.py:2218` | CLI `skills revert` | **S1**, portée Personnel, « Revenir à la version du studio » |
-| 19 | Contenu illisible (fichier non texte) | `ui/skillsSync.ts:88` unreadablePaths | Fenêtre « Synchronisation du savoir-faire » | **S2**, message et choix sans comparaison |
+| 19 | Contenu illisible (fichier non texte) | `ui/skillsSync.ts:88` unreadablePaths | Fenêtre « Synchronisation du savoir-faire » | **S2**, « Prendre celle du studio » ou « Garder la mienne sur cet ordinateur » seulement, avec le conseil de réenregistrer en UTF-8 |
 | 20 | Fichier non géré au même emplacement | `sc/skill_sync.py:212` plan_skill_sync | Fenêtre « Synchronisation du savoir-faire » | **S2**, variante « fichier inconnu » |
 | 21 | Fusionner une version personnalisée avec la nouvelle version | `sc/library_merge.py:9` merge_texts<br>`api/library.py:206` get_library_merge_preview<br>`api/library.py:235` apply_library_merge<br>`ui/views/libraryMerge.ts:298` renderLibraryMerge | Connaissances › fiche d’un contenu | Inchangé : Connaissances ; lien depuis S1 si une nouvelle base existe |
 | 22 | Copie de sécurité avant remplacement | `sc/skill_sync.py:748` _backup_path<br>`sc/projection_backups.py:65` prepare_projection_backup<br>`sc/daemon/skills_bridge.py:1272` _restore_after_failure | aucun | **S1**, « Réglages et sauvegardes » |
@@ -82,15 +84,16 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | N° | Fonction | Source | Écran actuel | Écran cible |
 |---|---|---|---|---|
 | 41 | Lister les protections et leur état | `sc/daemon/hooks_bridge.py:286` list<br>`ui/views/hooks.ts:208` hookListHtml | Réglages › Moteurs IA › Automatismes | **S3** |
-| 42 | Lire le détail avant accord (script, moments, commandes) | `sc/daemon/hooks_bridge.py:307` get<br>`ui/views/hooks.ts:186` hookDetailHtml<br>`ui/views/hooks.ts:160` changesHtml | Réglages › Moteurs IA › Automatismes | **S3**, fenêtre d’accord ; script complet replié |
+| 42 | Lire le détail avant accord (script, moments, commandes) | `sc/daemon/hooks_bridge.py:307` get<br>`ui/views/hooks.ts:186` hookDetailHtml<br>`ui/views/hooks.ts:160` changesHtml | Réglages › Moteurs IA › Automatismes | **S3**, fenêtre d’accord : effet bloquant et délai (`ui/views/hooks.ts:192`), alerte de caractères invisibles (`ui/views/hooks.ts:71` HIDDEN, `ui/views/hooks.ts:138` codeHtml) visibles sans déplier ; script complet replié |
 | 43 | Donner son accord à l’empreinte exacte | `sc/hook_sync.py:377` hook_fingerprint<br>`sc/hook_sync.py:300` match_approved<br>`sc/daemon/hooks_bridge.py:347` enable | Automatismes ; CLI `hooks-library sync --consent` | **S3**, « Autoriser » |
-| 44 | Refuser ou désactiver | `sc/daemon/hooks_bridge.py:366` disable<br>`sc/hook_sync.py:1092` _load_disabled | Automatismes ; CLI `hooks-library sync --disable` | **S3**, « Refuser », puis « Revoir ma décision » |
+| 44 | Refuser ou désactiver | `sc/daemon/hooks_bridge.py:366` disable<br>`sc/hook_sync.py:1092` _load_disabled | Automatismes ; CLI `hooks-library sync --disable` | **S3**, « Refuser », puis « Revoir ma décision ». À créer : redemander à la version suivante ; `_load_disabled` ne garde que la clé, sans version ni empreinte |
 | 45 | Nouvelle version en attente d’accord | `sc/hook_sync.py:1081` _load_consents<br>`sc/hook_sync.py:1099` _load_approved | Réglages › Moteurs IA › Automatismes, « à approuver de nouveau » | **S3**, « Modifié » : l’ancienne version reste active |
-| 46 | Script modifié sur place | `sc/daemon/hooks_bridge.py:139` _modified<br>`sc/daemon/hooks_bridge.py:122` _on_disk | Réglages › Moteurs IA › Automatismes | **S3**, alerte et « Rétablir la version approuvée » |
-| 47 | Protection retirée de la Library | `sc/daemon/hooks_bridge.py:217` _retired | Réglages › Moteurs IA › Automatismes | **S3**, « Retirée par le studio » |
+| 46 | Script modifié sur place | `sc/daemon/hooks_bridge.py:139` _modified<br>`sc/daemon/hooks_bridge.py:122` _on_disk | Réglages › Moteurs IA › Automatismes | **S1**, première alerte de « À décider » ; **S3**, différence visible, « Rétablir la version approuvée » ou « Désactiver » |
+| 47 | Protection retirée de la Library | `sc/daemon/hooks_bridge.py:217` _retired | Réglages › Moteurs IA › Automatismes | **Changement de comportement (critère l2)** : retrait automatique, alors qu’aujourd’hui elle reste active jusqu’à une désactivation à la main. Annoncé dans **S1**, « Derniers changements », et **S3**, « Retirée par le studio » |
+| 96 | Protection approuvée absente du disque | `ct/library_hooks.py:40` MISSING<br>`sc/daemon/hooks_bridge.py:190` _summary<br>`ui/views/hooks.ts:115` installedNote<br>`ui/views/hooks.ts:217` hookListHtml | Automatismes, « Approuvé, mais non installé », bouton « Réinstaller » | **S3**, « Protection absente » : le contenu approuvé est réinstallé seul (à créer) ; « Réinstaller » si cela échoue |
 | 48 | Aperçu, installation et fusion des réglages | `sc/hook_sync.py:441` plan_hook_sync<br>`sc/hook_sync.py:624` diff_hook_plan<br>`sc/hook_sync.py:650` apply_hook_sync<br>`sc/hook_sync.py:918` merge_claude_hooks | Automatismes ; CLI `hooks-library check`, `diff`, `sync` | **S3**, après accord |
 | 49 | Refus d’écrire un état versionné | `sc/hook_sync.py:346` _refuse_versioned_state | message d’erreur | **S3**, erreur expliquée ; renvoi vers **S5** |
-| 50 | Protection du projet inactive : même nom déjà installé (DEC-0528, point 2) | `sc/hook_sync.py:441` plan_hook_sync | aucun (à créer, l3) | **S4** et **S3**, « Protection du projet inactive » |
+| 50 | Protection du projet inactive : même nom déjà installé (DEC-0528, point 2) | `sc/hook_sync.py:441` plan_hook_sync | aucun (à créer, l3) | **S4** et **S3**, « À signaler » : texte à copier et destinataire (un administrateur du studio) |
 | 51 | Contrôle des hooks du client | `sc/daemon/hooks_check.py:53` check_hooks | Réglages › Moteurs IA › Connexions IA, vérification | **S3**, état de chaque protection |
 | 52 | Hooks de suivi et garde du poste | `sc/hooks.py:403` detect_harnesses<br>`sc/hooks.py:443` deploy_hooks<br>`sc/hooks.py:497` guard_state<br>`sc/hooks.py:506` deploy_guard | CLI `setup-hooks` ; Connexions IA | Installation inchangée dans Réglages › Moteurs IA › Connexions IA ; état visible dans **S3** |
 | 53 | Dépendances d’un hook entrant | `ui/libraryHooks.ts:89` loadIncomingHookDependencies | Connaissances › contenus | Inchangé : Connaissances (gestion du catalogue) |
@@ -99,7 +102,7 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 
 | N° | Fonction | Source | Écran actuel | Écran cible |
 |---|---|---|---|---|
-| 54 | Fixer une version pour un projet, la libérer | `api/library.py:478` set_library_lock<br>`api/library.py:513` release_library_lock<br>`api/library.py:453` list_library_locks<br>`ui/views/library.ts:329` locksTableHtml<br>`ui/views/configuration.ts:51` createLibraryLock | Réglages › Avancé › Projet ; Connaissances | Inchangé : Réglages › Avancé (Expert) |
+| 54 | Fixer une version pour un projet, la libérer | `api/library.py:478` set_library_lock<br>`api/library.py:513` release_library_lock<br>`api/library.py:453` list_library_locks<br>`ui/views/library.ts:329` locksTableHtml<br>`ui/views/configuration.ts:51` createLibraryLock | Réglages › Avancé › Projet ; Connaissances | Inchangé : Réglages › Avancé ; lien « Régler dans Avancé » depuis **S4**, « Versions fixées » |
 | 55 | Effet du verrou sur le poste | `sc/projection_source.py:127` _locks<br>`sc/context/library.py:264` _apply_shadowing | aucun | **S4**, « Versions fixées » |
 | 56 | Verrou non appliqué (DEC-0528, point 3) | `sc/projection_source.py:127` _locks | aucun (à créer, l3) | **S4**, « Version fixée non appliquée » et pourquoi |
 | 57 | Mises à jour des dépendances fixées | `api/library.py:267` dependency_updates<br>`sc/cli.py:2342` | CLI `library dependency-updates` ; Connaissances | Inchangé : Connaissances (choix d’auteur) |
@@ -117,14 +120,14 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | 64 | Nettoyer les worktrees terminés | `sc/daemon/worktree_retention.py:244` plan_cleanup<br>`sc/daemon/worktree_retention.py:283` apply_cleanup | CLI `worktrees prune` | Écartée de la synchronisation : suppression de travail, reste en CLI avec sa confirmation |
 | 65 | Mémoire et analyse du code du dossier | `ui/views/workspaceFolderSetup.ts:346` renderFolderSetup | Réglages › Dossiers | Écartée : index local, rien n’est synchronisé ; reste dans Dossiers |
 
-### Migration vers le nouveau rangement (DEC-0528, points 8 à 10)
+### Migration : ranger les fichiers de Studi’OS (DEC-0528, points 8 à 10)
 
 | N° | Fonction | Source | Écran actuel | Écran cible |
 |---|---|---|---|---|
 | 66 | Aperçu des fichiers qui changent, et contrôle avant départ | `sc/bootstrap.py:225` plan_files<br>`sc/hook_sync.py:441` plan_hook_sync | aucun (à créer, l4) | **S5**, étape 1 |
 | 67 | Installer, vérifier, puis retirer l’ancien réglage | `sc/hook_sync.py:918` merge_claude_hooks<br>`sc/hook_sync.py:650` apply_hook_sync | aucun (à créer, l4) | **S5**, étape 2 ; avancement par dossier |
 | 68 | Vérifier chaque copie de travail avant de la dire terminée | `sc/adapters_check.py:20` check_adapters | aucun (à créer, l4) | **S5**, étape 3 |
-| 69 | Retour arrière | `sc/bootstrap.py:515` rollback<br>`sc/projection_backups.py:112` restore_projection_backup | aucun (à créer, l4) | **S5**, « Revenir à l’ancien rangement » |
+| 69 | Retour arrière | `sc/bootstrap.py:515` rollback<br>`sc/projection_backups.py:112` restore_projection_backup | aucun (à créer, l4) | **S5**, « Remettre comme avant » |
 
 ### File hors ligne et échecs
 
@@ -157,7 +160,7 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | 84 | Première mise en place du poste | `sc/daemon/setup_bridge.py:141` plan<br>`sc/daemon/setup_bridge.py:259` apply<br>`ui/views/machineSetup.ts:167` setupSectionHtml | Réglages › Moteurs IA › Connexions IA | Raccordement inchangé ; la partie fichiers et skills passe à **S1**, les hooks à **S3** |
 | 85 | Outil installé mais non pris en charge (OpenCode, autres) | `sc/machine_setup.py:321` detected_harnesses<br>`sc/skill_sync.py:600` _plan_opencode_target<br>`sc/hook_sync.py:770` render_opencode_plugin | Réglages › Moteurs IA › Connexions IA, état brut | **S1**, « Outils IA sur cet ordinateur » : « Non pris en charge », ses fichiers restent en place |
 | 86 | Protection non prise en charge par un outil | `sc/daemon/hooks_bridge.py:172` _summary | Réglages › Moteurs IA › Automatismes | **S3**, « Non disponible pour cet outil » |
-| 87 | Installation de Git | `sc/machine_setup.py:81` probe_versioning<br>`sc/machine_setup.py:160` configure_versioning<br>`sc/machine_setup.py:212` init_versioning | CLI `versioning` ; mise en place du poste | Écartée : prérequis d’installation, reste dans Premiers pas et Connexions IA |
+| 87 | Installation de Git | `sc/machine_setup.py:81` probe_versioning<br>`sc/machine_setup.py:160` configure_versioning<br>`sc/machine_setup.py:212` init_versioning | CLI `versioning status`, `configure`, `init` ; mise en place du poste | Écartée : prérequis d’installation, reste dans Premiers pas et Connexions IA |
 | 88 | État rapporté par les autres appareils | `ui/views/aiIntegration.ts:148` aiIntegrationHtml<br>`ui/views/machines.ts:301` machineWorkstationSectionHtml<br>`api/ai_integration.py:13` router | Projet › Intégration IA ; Réglages › Appareils | Inchangé : Appareils et projet ; S1 ne parle que de cet ordinateur |
 | 89 | Réglages de lancement | `ui/views/integrations.ts:247` launchSettingsHtml | Réglages › Moteurs IA › Connexions IA | Écartée : exécution des tâches, pas synchronisation |
 
@@ -169,6 +172,8 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | 91 | Publier une définition | `sc/publish.py:41` PublishItem<br>`api/library.py:357` activate_library_version<br>`ct/bridge.py:219` PUBLICATION_PREVIEW | Connaissances (commande du pont réservée, non servie) | Écartée : édition du catalogue, reste dans Connaissances ; S2 publie seulement le choix « garder ma version » |
 | 92 | Mise à jour de l’application | `ui/updateAtStart.ts:27` checkUpdateAtStart<br>`ui/clientUpgradeUi.ts:31` upgradePanelHtml | Réglages › Application | Écartée : version du logiciel ; reste dans Application, avec un message dans S1 si elle bloque la synchronisation |
 | 93 | Diagnostics et composants | `ui/views/application.ts:325` diagnosticsHtml<br>`ui/views/application.ts:296` componentsHtml | Réglages › Application | Inchangé : Application ; lien « Diagnostic » dans les erreurs de **S1** |
+| 97 | Palette de commandes | `ui/paletteCommands.ts:13` SECTIONS | Palette : ni Synchronisation ni Automatismes | Ajouter « Synchronisation », « Protections » et « Envois » vers **S1**, **S3** et **S6** |
+| 98 | Assistant local indisponible, session expirée | `ui/views/hooks.ts:73` hooksErrorMessage | messages d’erreur, écran par écran | **S1**, un seul état : « La synchronisation est en pause » |
 
 ## Anciens écrans que l9 retire
 
@@ -193,6 +198,8 @@ Aucune commande actuelle du pont ne fournit ces données à l’interface. Elles
 - état par copie de travail : protections présentes, skill renommé, sous-dossier, version fixée non appliquée, protection inactive ;
 - accord des hooks rattaché au dépôt commun, et rétablissement de la version approuvée ;
 - aperçu, application et retour arrière de la migration ;
+- droit de publier pour le studio ou pour le projet, afin de masquer l’option ;
+- choix « garder sur cet ordinateur » et refus d’un hook, retenus avec la version concernée ;
 - contenu lisible de la file : en attente, refusé, en échec (`outbox.legacy_status` ne donne que des nombres) ;
 - liste et restauration des sauvegardes (CLI seulement).
 
@@ -239,7 +246,7 @@ Tous les points d’entrée ont été passés en revue. Le numéro renvoie au ta
 | `adapters list`, `export`, `check` | 35, 34 |
 | `library restore`, `profile-preview`, `dependency-updates` | 23, 58, 57 |
 | `workspaces register`, `check`, `auto-link`, `auto-link-consent` ; `worktrees prune` | 59, 60 ; 64 |
-| `outbox` ; `transfers delete` ; `versioning` | 71 ; 81 ; 87 |
+| `outbox` (dont `status`) ; `transfers delete` ; `versioning status`, `configure`, `init` | 71, 77 ; 81 ; 87 |
 | `login`, `projects`, `capabilities`, `tasks`, `sessions`, `agents`, `claims`, `ai-work`, `review-queue`, `notifications`, `timeline`, `mark`, `context`, `builds`, `producer`, `completion` | Écartées : suivi du travail, rien n’est installé ni copié |
 
 **Routes du serveur** : `api/library.py` (lecture et versions : 1 ; fusion : 21 ; verrous : 54 ; création, activation, retrait : 91), `api/transfers.py` (79 à 81), `api/bootstrap_plan.py` (27), `api/sync.py` (90), `api/ai_integration.py` (88). Les notes (`api/vault.py`) ne concernent la synchronisation que par leurs envois en attente (72).
