@@ -53,7 +53,8 @@ describe("actions sur une décision fondatrice", () => {
 describe("onglet Fondatrices", () => {
   it("compte les seules validées, par portée, le studio d'abord", () => {
     const html = foundationalPanelHtml([validated(), validated({ id: "d2" }), proposed({ id: "d3" }), validated({ id: "d4", project_id: null }), decision({ id: "d5", project_id: P2 })], ADMIN);
-    expect([...html.matchAll(/class="ds-progress-label">([^<]+)</g)].map((match) => match[1])).toEqual(["1 sur 10", "2 sur 10"]);
+    expect([...html.matchAll(/class="ds-progress-label">([^<]+)</g)].map((match) => match[1])).toEqual(["1 sur 10 décisions validées", "2 sur 10 décisions validées"]);
+    expect(html).toContain('aria-label="Décisions fondatrices : Tout le studio"');
     expect(html.indexOf("Tout le studio")).toBeLessThan(html.indexOf("2 sur 10"));
     expect(html).not.toContain('data-id="d5"');
     expect(html).toContain("rappelée à chaque agent au début de chaque tâche");
@@ -62,7 +63,7 @@ describe("onglet Fondatrices", () => {
   it("dans un projet : ce projet même vide, jamais les autres", () => {
     const html = foundationalPanelHtml([validated({ project_id: P2 })], MEMBER, P1);
     expect(html).toContain("Ce projet");
-    expect(html.match(/0 sur 10/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html.match(/>0 sur 10/g)?.length).toBeGreaterThanOrEqual(2);
     expect(html).not.toContain('data-id="d1"');
   });
 
@@ -75,6 +76,17 @@ describe("onglet Fondatrices", () => {
 });
 
 describe("textes", () => {
+  it("le bouton et la modale disent la même chose ; le bouton nomme la décision", () => {
+    for (const d of [decision(), proposed(), validated(), decision({ status: "proposed" }), proposed({ status: "proposed" })]) {
+      const buttons = [...foundationalActionsHtml(d, ADMIN).matchAll(/data-foundational="(\w+)"[^>]*aria-label="([^"]+)">([^<]+)</g)];
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const [, action, name, label] of buttons) {
+        expect(foundationalDialog(action as "propose" | "validate" | "withdraw", d).title).toBe(label);
+        expect(name).toBe(`${label} : Titre`);
+      }
+    }
+  });
+
   it("la modale part du résumé proposé ; un retrait n'en demande pas", () => {
     expect(foundationalDialog("validate", proposed()).summary).toBe("Projet de résumé");
     expect(foundationalDialog("propose", decision()).summary).toBe("");

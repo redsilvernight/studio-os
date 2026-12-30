@@ -200,11 +200,14 @@ export function dsField(inputId: string, label: string, control: string, hint = 
   return `<label class="ds-field" for="${esc(inputId)}"><span>${esc(label)}</span>${accessibleControl}${hintHtml}${errorHtml}</label>`;
 }
 
-/** Progression : élément natif + libellé texte (pas de % couleur seule). */
-export function dsProgress(value: number, max: number, label: string): string {
+/**
+ * Progression : élément natif + libellé texte (pas de % couleur seule).
+ * `name` nomme la barre pour les lecteurs d'écran.
+ */
+export function dsProgress(value: number, max: number, label: string, name?: string): string {
   const safeMax = max <= 0 ? 100 : max;
   const safeValue = Math.min(Math.max(value, 0), safeMax);
-  return `<div class="ds-progress"><progress value="${safeValue}" max="${safeMax}">${esc(label)}</progress><span class="ds-progress-label">${esc(label)}</span></div>`;
+  return `<div class="ds-progress"><progress value="${safeValue}" max="${safeMax}"${name === undefined ? "" : ` aria-label="${esc(name)}"`}>${esc(label)}</progress><span class="ds-progress-label">${esc(label)}</span></div>`;
 }
 
 /** Initiales d'un nom (avatar), jamais d'image sans alternative. */

@@ -24,7 +24,7 @@ function rows(): Row[] {
 async function open(page: Page, hash: string, role: "owner" | "member" = "owner") {
   const decisions = rows();
   const writes: { path: string; body: unknown }[] = [];
-  const state: { refuse: Reply | null } = { refuse: null };
+  const state: { refuse: Reply | null; reloadFails: boolean; hold: Promise<void> | null } = { refuse: null, reloadFails: false, hold: null };
   await page.route("**/healthz", (route) => route.fulfill({ contentType: "application/json", body: '{"status":"ok"}' }));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -34,11 +34,16 @@ async function open(page: Page, hash: string, role: "owner" | "member" = "owner"
     if (path === "/api/v1/studios") return json([{ id: "s1", name: "Studio", slug: "studio", plan: "free", status: "active", role }]);
     if (path.endsWith("/auth/me")) return json({ user_id: "user", display_name: "E2E", email: "e2e@example.test", role: role === "owner" ? "admin" : "developer", machine_id: "machine", machine_name: "Poste test", active: true });
     if (path.endsWith("/review-queue")) return json({ generated_at: "2026-10-20T10:00:00Z", items: [] });
-    if (path.endsWith("/decisions")) return json(decisions);
+    if (path.endsWith("/decisions")) return state.reloadFails ? json({ detail: "indisponible" }, 503) : json(decisions);
+    if (/\/decisions\/[^/]+\/(accept|refuse|supersede)$/.test(path)) {
+      writes.push({ path, body: null });
+      return json(decisions[0]);
+    }
     const change = /\/decisions\/([^/]+)\/foundational\/(propose|validate|withdraw)$/.exec(path);
     if (change !== null) {
       const body = request.postData() ? (request.postDataJSON() as { summary: string }) : null;
       writes.push({ path, body });
+      if (state.hold !== null) await state.hold;
       if (state.refuse !== null) return json({ detail: state.refuse.detail }, state.refuse.status);
       const row = decisions.find((item) => item.id === change[1])!;
       if (change[2] === "withdraw") {
@@ -126,6 +131,77 @@ test("refuser ou remplacer : la perte du niveau est annoncée", async ({ page })
   await page.keyboard.press("Escape");
   await page.locator('[data-decision-refuse="d-open"]').click();
   await expect(page.locator("#decision-refuse-modal")).toContainText("Sa proposition comme décision fondatrice sera annulée.");
+});
+
+test("deux modales à la suite : chaque champ garde son libellé", async ({ page }) => {
+  await open(page, `#/projets/${P1}/decisions`);
+  await page.getByRole("tab", { name: "Historique des décisions" }).click();
+  const refuse = page.locator('#decisions-panel [data-decision-refuse="d-open"]');
+  const found = page.locator('#decisions-panel [data-foundational="validate"][data-foundational-id="d-plain"]');
+  const reason = page.locator("#decision-refuse-modal").getByRole("textbox", { name: "Motif du refus" });
+  const summary = page.locator("#foundational-modal").getByRole("textbox", { name: "Résumé rappelé aux agents" });
+  for (const [button, field] of [[refuse, reason], [found, summary], [refuse, reason]] as const) {
+    await button.click();
+    await expect(field).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await found.click();
+  await expect(page.locator("#foundational-modal").getByRole("heading")).toHaveText("Rendre fondatrice");
+});
+
+for (const [name, selector, modalId, confirm] of [
+  ["valider", '[data-foundational="validate"][data-foundational-id="d-pending"]', "foundational-modal", "Valider comme fondatrice"],
+  ["refuser", '[data-decision-refuse="d-open"]', "decision-refuse-modal", "Confirmer le refus"],
+  ["remplacer", '[data-decision-supersede="d-plain"]', "replace-decision-modal", "Confirmer le remplacement"],
+  ["accepter", '[data-decision-accept="d-open"]', null, null],
+] as const) {
+  test(`${name} : enregistré mais liste non rechargée, signalé à part`, async ({ page }) => {
+    const { writes, state } = await open(page, `#/projets/${P1}/decisions`);
+    await page.getByRole("tab", { name: "Historique des décisions" }).click();
+    state.reloadFails = true;
+    await page.locator(`#decisions-panel ${selector}`).click();
+    if (modalId !== null) {
+      const modal = page.locator(`#${modalId}`);
+      if (name === "remplacer") await modal.locator("select").selectOption("d-project");
+      await modal.getByRole("button", { name: confirm }).click();
+      await expect(modal).toBeHidden();
+    }
+    await expect(page.locator("#ds-toast-region")).toContainText("Action enregistrée, liste non actualisée : rechargez la page.");
+    await expect(page.locator(".ds-toast--danger")).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+  });
+}
+
+test("Échap pendant l'envoi : la fin du premier envoi ne ferme pas la modale suivante", async ({ page }) => {
+  const { state } = await open(page, `#/projets/${P1}/decisions`);
+  await foundationalTab(page).click();
+  const start = (id: string) => page.locator(`#foundational-panel [data-foundational="withdraw"][data-foundational-id="${id}"]`).click();
+  const modal = page.locator("#foundational-modal");
+  for (const refused of [false, true]) {
+    let release = (): void => {};
+    state.hold = new Promise((resolve) => { release = resolve; });
+    state.refuse = refused ? { status: 409, detail: { error_code: "invalid_foundational_transition" } } : null;
+    await start(refused ? "d-studio" : "d-project");
+    await modal.getByRole("button", { name: "Confirmer le retrait" }).click();
+    await page.keyboard.press("Escape");
+    await start("d-pending");
+    await expect(modal).toContainText("Une tâche, une branche");
+    release();
+    await expect(page.locator("#ds-toast-region")).toContainText(refused ? "a changé entre-temps" : "Décision retirée des fondatrices.");
+    if (!refused) await expect(scope(page, "Ce projet")).toContainText("0 sur 10");
+    await expect(modal).toBeVisible();
+    await expect(modal.getByRole("alert")).toBeHidden();
+    await expect(modal.getByRole("heading")).toBeFocused();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("« Voir les décisions du studio » ouvre l'historique", async ({ page }) => {
+  await open(page, `#/projets/${P1}/decisions`);
+  await foundationalTab(page).click();
+  await page.getByRole("link", { name: "Voir les décisions du studio" }).click();
+  await expect(page.getByRole("tab", { name: "Historique des décisions" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('#decisions-panel [data-id="d-studio"]')).toBeVisible();
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

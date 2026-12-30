@@ -18,6 +18,9 @@ type Decision = components["schemas"]["Decision"];
 /** Plafond de décisions fondatrices validées par portée (miroir du serveur). */
 export const FOUNDATIONAL_LIMIT = 10;
 
+/** Décisions du studio, ouvertes sur leur historique et non sur « À traiter ». */
+export const DECISIONS_HISTORY_HREF = "#/a-valider?onglet=historique";
+
 export interface FoundationalRights {
   /** Membre qui peut écrire. */
   canPropose: boolean;
@@ -49,6 +52,11 @@ export function foundationalBadgeHtml(decision: Decision): string {
   return "";
 }
 
+/** Même mot sur le bouton, le titre et la confirmation. */
+function validateLabel(level: Decision["foundational_status"]): string {
+  return level === "proposed" ? "Valider comme fondatrice" : "Rendre fondatrice";
+}
+
 /** Actions possibles pour cette session ; une action interdite n'est pas affichée. */
 export function foundationalActionsHtml(decision: Decision, rights: FoundationalRights): string {
   const level = decision.foundational_status ?? null;
@@ -58,7 +66,7 @@ export function foundationalActionsHtml(decision: Decision, rights: Foundational
       buttons.push({ action: "validate", label: "Modifier le résumé" }, { action: "withdraw", label: "Retirer des fondatrices" });
     }
   } else if (decision.status === "accepted" && rights.canValidate) {
-    buttons.push({ action: "validate", label: level === "proposed" ? "Valider comme fondatrice" : "Rendre fondatrice" });
+    buttons.push({ action: "validate", label: validateLabel(level) });
     if (level === "proposed") buttons.push({ action: "withdraw", label: "Retirer la proposition" });
   } else if (decision.status === "accepted" || decision.status === "proposed") {
     if (rights.canPropose) {
@@ -69,7 +77,7 @@ export function foundationalActionsHtml(decision: Decision, rights: Foundational
   if (buttons.length === 0) return "";
   return `<div class="foundational-actions" role="group" aria-label="Décision fondatrice">` +
     buttons
-      .map((button) => `<button class="ds-btn ds-btn--sm" type="button" data-foundational="${button.action}" data-foundational-id="${esc(decision.id)}">${esc(button.label)}</button>`)
+      .map((button) => `<button class="ds-btn ds-btn--sm" type="button" data-foundational="${button.action}" data-foundational-id="${esc(decision.id)}" aria-label="${esc(button.label)} : ${esc(decision.title)}">${esc(button.label)}</button>`)
       .join("") +
     `</div>`;
 }
@@ -113,9 +121,9 @@ export function foundationalDialog(action: FoundationalAction, decision: Decisio
     };
   }
   return {
-    title: validated ? "Modifier le résumé" : "Valider comme fondatrice",
+    title: validated ? "Modifier le résumé" : validateLabel(decision.foundational_status),
     effect: `Le résumé de « ${decision.title} » sera rappelé ${audience} au début de chaque tâche.`,
-    confirmLabel: validated ? "Enregistrer le résumé" : "Valider comme fondatrice",
+    confirmLabel: validated ? "Enregistrer le résumé" : validateLabel(decision.foundational_status),
     done: validated ? "Résumé mis à jour." : "Décision validée comme fondatrice.",
     summary,
   };
@@ -158,10 +166,10 @@ function foundationalScopeHtml(scope: string | null, decisions: readonly Decisio
   const pending = items.filter((decision) => decision.foundational_status !== "validated");
   const title = scope === null ? "Tout le studio" : projectId === undefined ? projectLabel(scope) : "Ce projet";
   // Dans un projet, l'historique ne montre pas les décisions du studio.
-  const seeAll = scope === null && projectId !== undefined ? { label: "Voir les décisions du studio", href: "#/a-valider" } : undefined;
+  const seeAll = scope === null && projectId !== undefined ? { label: "Voir les décisions du studio", href: DECISIONS_HISTORY_HREF } : undefined;
   return `<section class="foundational-scope" aria-label="${esc(title)}">` +
     dsSectionHeader(title, seeAll) +
-    dsProgress(validated.length, FOUNDATIONAL_LIMIT, `${validated.length} sur ${FOUNDATIONAL_LIMIT}`) +
+    dsProgress(validated.length, FOUNDATIONAL_LIMIT, `${validated.length} sur ${FOUNDATIONAL_LIMIT} décisions validées`, `Décisions fondatrices : ${title}`) +
     (validated.length >= FOUNDATIONAL_LIMIT
       ? `<p class="ds-list-sub">La limite est atteinte : retirez une décision fondatrice avant d'en valider une autre.</p>`
       : "") +
