@@ -41,6 +41,7 @@ import type {
 } from "../taskLaunchesApi";
 import { sfx } from "../format";
 import { UI_LABEL } from "../language";
+import { briefFieldNames } from "../taskBrief";
 
 export interface AgentOption {
   stable_key: string;
@@ -74,6 +75,8 @@ export interface LaunchPanelData {
 export interface LaunchPanelState {
   data: LaunchPanelData | null;
   authed: boolean;
+  /** Champs que le serveur attend avant tout lancement ; vide = tâche prête. */
+  missingFields?: readonly string[];
   /** Droit d'annuler le dernier lancement affiché, recalculé à chaque relecture. */
   canCancel: boolean;
   selectedMachineId: string;
@@ -765,7 +768,9 @@ export function replayVerdictTone(verdict: string): DsTone {
 }
 
 function replayLimitationText(item: ReplayLimitation): string {
-  const label = REPLAY_LIMITATION_LABELS[item.code] ?? item.code;
+  const label = item.subject === "task_incomplete"
+    ? "la tâche ne dit pas encore assez ce qui est attendu"
+    : REPLAY_LIMITATION_LABELS[item.code] ?? item.code;
   return item.severity === "refusal" ? `Refus : ${label}` : `Limitation : ${label}`;
 }
 
@@ -816,7 +821,13 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
   const data = state.data;
   const machine = selectedMachine(state);
   const canPreview = state.agentStableKey !== "" && !state.previewLoading;
-  const canLaunch = machine !== null && machine.eligible && state.selectedHarnessId !== "" && validLaunchProfile(state);
+  const missing = state.missingFields ?? [];
+  const incomplete = missing.length === 0
+    ? ""
+    : `<div class="ds-notice ds-notice--warning task-launch-missing" id="launch-missing">` +
+      `<p><strong>Tâche à compléter avant de la confier</strong>Un agent travaille seul : il doit savoir ce que vous attendez. Il manque ${esc(briefFieldNames(missing))}.</p>` +
+      `<button class="ds-btn ds-btn--sm" type="button" data-action="launch-complete">Compléter la tâche</button></div>`;
+  const canLaunch = missing.length === 0 && machine !== null && machine.eligible && state.selectedHarnessId !== "" && validLaunchProfile(state);
   const notice = state.notice === "" ? "" : `<p class="ds-notice ds-notice--info" role="status">${esc(state.notice)}</p>`;
   const error = state.error === "" ? "" : `<p class="ds-notice ds-notice--danger" role="alert">${esc(state.error)}</p>`;
 
@@ -839,7 +850,7 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
     dsField("launch-agent", "Agent", `<select class="ds-select" id="FIELD">${agentOptions(state, data)}</select>`) +
     advanced +
     `<div class="tasks-footer">` +
-    `<button class="ds-btn ds-btn--primary" type="button" data-action="launch-submit"${canLaunch ? "" : " disabled"}>Confier la tâche</button>` +
+    `<button class="ds-btn ds-btn--primary" type="button" data-action="launch-submit"${canLaunch ? "" : " disabled"}${incomplete === "" ? "" : ` aria-describedby="launch-missing"`}>Confier la tâche</button>` +
     `</div>` +
     `</div>`;
 
@@ -854,7 +865,7 @@ export function launchPanelHtml(state: LaunchPanelState): string {  const header
     `</div></details>`;
 
   return `<section class="task-detail-section" aria-label="Confier à un agent" data-testid="launch-panel">` +
-    `${header}${intro}${notice}${error}${form}` +
+    `${header}${intro}${notice}${error}${incomplete}${form}` +
     // « Ce lancement » (suivi, annulation) reste visible hors Expert.
     (state.data.latest === null
       ? ""

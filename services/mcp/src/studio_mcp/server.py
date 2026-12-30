@@ -162,6 +162,8 @@ def create_server() -> MCPServer:
         description=(
             "Create a task on a project (project_id UUID string, title, optional description and "
             "brief: objective, acceptance_criteria, files, source_references, out_of_scope). "
+            "An autonomous launch requires objective and acceptance_criteria: "
+            "missing_launch_fields in the answer names the empty ones. "
             "Requires a writer role (read-only callers fail with forbidden). "
             "Pass idempotency_key when retrying a call that may have already succeeded — "
             "replaying the same key+arguments returns the original task instead of a duplicate; "

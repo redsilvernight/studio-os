@@ -21,6 +21,10 @@ from studio_contracts.roadmaps import (
 )
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class TaskStatus(StrEnum):
     """Task lifecycle. Claiming a task moves it to `in_progress`; releasing
     clears the holder without changing the status."""
@@ -56,16 +60,16 @@ class Task(TaskBrief, VersionedModel):
     roadmap_refs: list[TaskRoadmapRef] = []
     """Filled on `GET /tasks` and `GET /tasks/{id}`; empty elsewhere and for
     a task linked to no roadmap step."""
+    missing_launch_fields: list[str] | None = Field(default=None, exclude_if=_is_none)
+    """Computed by the server, read-only: brief fields still empty that an
+    autonomous launch requires. `[]` = ready to launch; absent = not told
+    (a reader that does not know the brief). Never blocks manual work."""
 
 
 class TaskCreate(TaskBrief, IdempotentCreate):
     project_id: UUID
     title: str
     description: str | None = None
-
-
-def _is_none(value: object) -> bool:
-    return value is None
 
 
 class TaskUpdate(ContractModel):

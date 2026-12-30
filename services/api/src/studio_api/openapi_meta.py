@@ -269,6 +269,21 @@ RESP_409_LAUNCH_TRANSITION: ErrorResponses = {
     )
 }
 
+RESP_409_TASK_INCOMPLETE: ErrorResponses = {
+    409: _json_response(
+        "The task does not say enough for an unattended agent "
+        "(`task_incomplete`, nothing stored): `missing_fields` lists the "
+        "empty fields among `objective` and `acceptance_criteria`. Fill them "
+        "with `PATCH /tasks/{id}` and ask again.",
+        {
+            "detail": {
+                "error_code": "task_incomplete",
+                "missing_fields": ["objective", "acceptance_criteria"],
+            }
+        },
+    )
+}
+
 RESP_409_REPLAY: ErrorResponses = {
     409: _json_response(
         "Replay refused, nothing created: the confirmed preview no longer "
@@ -329,7 +344,8 @@ RESP_409_ADMISSION: ErrorResponses = {
         "moved since the confirmed dry-run (`admission_plan_changed`, with the "
         "fresh `plan`) or at least one item is refused (`admission_refused`, "
         "with every `refusals` entry: `duplicate_item`, `not_launchable` with "
-        "its `exclusion_reasons`, `machine_not_eligible`, or `budget_refused` "
+        "its `exclusion_reasons` (and `missing_fields` for `task_incomplete`), "
+        "`machine_not_eligible`, or `budget_refused` "
         "with its `budget`). Re-read the dry-run and retry.",
         {
             "detail": {

@@ -298,7 +298,10 @@ un critere ou un chemin n'est jamais coupe, `truncated: true` signale un manque.
 `studio_get_active_tasks` preserve la liste historique complete quand `limit`
 est omis. Il accepte un mode borne explicite (`limit` de 1 a 100), trie par
 titre puis UUID, `title_prefix` (insensible a la casse) et une allowlist
-`fields`; `id` est toujours renvoye. La reponse indique `returned` et
+`fields`; `id` est toujours renvoye. `missing_launch_fields` (additif, calcule par le
+serveur, voir `TECH/02`) y est disponible sur demande ; `studio_get_task`,
+`studio_create_task` et `studio_update_task` le rendent toujours : `[]` = prete pour un
+lancement autonome, sinon les champs a remplir. La reponse indique `returned` et
 `additional_available`.
 
 `studio_get_recent_changes` est borne par defaut : `limit` (1 a 200) vaut 20
@@ -937,9 +940,11 @@ nouveau contrat neutre `studio.initialization/v1`.
   reecrire ; relire avec un `max_chars` plus grand.
   Additif : `planned_briefs` (`step_key`, `hydration_key`, `fields`) nomme les champs de
   cadre remplis de chaque tache prevue ; absent si aucun, reduit apres le detail des
-  autres roadmaps actives. Une proposition qui omet ces champs les efface : si
-  `trimmed_for_budget.planned_briefs` est present, la liste est incomplete, relire avec un
-  `max_chars` plus grand.
+  autres roadmaps actives. Les etapes non terminees viennent d'abord : la reduction retire
+  en premier celles qui sont `done` ou `skipped`. Une proposition qui omet ces champs les
+  efface : si `trimmed_for_budget.planned_briefs` est present, la liste est incomplete, relire
+  avec un `max_chars` plus grand. Encore present a `max_chars=20000` (le maximum) : ne pas
+  reproposer le plan entier, les champs non nommes seraient effaces.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap

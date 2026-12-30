@@ -295,6 +295,17 @@ describe("launchPanelHtml", () => {
     expect(html).toContain("Le lancement reste une demande");
   });
 
+  it("tâche incomplète : dit ce qui manque, propose de compléter et bloque le lancement", () => {
+    const ready = { data: { machines: [machine()], agents: [], latest: null }, selectedMachineId: "m1", selectedHarnessId: "claude-code" };
+    const submit = /data-action="launch-submit"( disabled)?/;
+    expect(launchPanelHtml(state(ready)).match(submit)?.[1]).toBeUndefined();
+    expect(launchPanelHtml(state({ ...ready, missingFields: [] }))).not.toContain("launch-complete");
+    const html = launchPanelHtml(state({ ...ready, missingFields: ["acceptance_criteria"] }));
+    expect(html).toContain("Il manque «\u00a0Terminé quand\u00a0».");
+    expect(html).toContain('data-action="launch-complete"');
+    expect(html.match(submit)?.[1]).toBe(" disabled");
+  });
+
   it("appareil inéligible : option désactivée avec sa raison ; éligible sélectionnable", () => {
     const data = {
       machines: [

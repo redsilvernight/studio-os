@@ -23,7 +23,7 @@ from studio_contracts.start_work import (
     StartWorkRequest,
     StartWorkResult,
 )
-from studio_contracts.tasks import Task, TaskStatus
+from studio_contracts.tasks import TaskStatus
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.task import TaskModel
@@ -149,7 +149,7 @@ async def start_work(
             max_chars=request.max_chars,
         )
         return StartWorkResult(
-            task=Task.model_validate(claimed),
+            task=tasks_service.task_contract(claimed),
             session=_session_contract(work_session, settings),
             claimed=True,
             resumed=resumed,

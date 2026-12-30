@@ -14,6 +14,8 @@ from studio_api.services.authz import load_principal
 from studio_api.services.task_launches import pull_pending
 from studio_contracts.task_launch import TaskLaunch, TaskLaunchPull
 
+from tests.ready_task import READY_BRIEF
+
 
 async def _project_task(client: AsyncClient, headers: dict[str, str]) -> tuple[str, str]:
     project = await client.post(
@@ -24,7 +26,9 @@ async def _project_task(client: AsyncClient, headers: dict[str, str]) -> tuple[s
     assert project.status_code == 201, project.text
     project_id = project.json()["id"]
     task = await client.post(
-        "/api/v1/tasks", json={"project_id": project_id, "title": "t"}, headers=headers
+        "/api/v1/tasks",
+        json={"project_id": project_id, "title": "t", **READY_BRIEF},
+        headers=headers,
     )
     assert task.status_code == 201, task.text
     return project_id, task.json()["id"]
@@ -571,7 +575,9 @@ async def test_report_session_must_be_live_and_on_the_launch_task(
 ) -> None:
     project_id, task_id, machine_id = await _ready_target(client, auth_headers, machine)
     other_task = await client.post(
-        "/api/v1/tasks", json={"project_id": project_id, "title": "other"}, headers=auth_headers
+        "/api/v1/tasks",
+        json={"project_id": project_id, "title": "other", **READY_BRIEF},
+        headers=auth_headers,
     )
     assert other_task.status_code == 201, other_task.text
     launch = (await _launch(client, auth_headers, project_id, task_id, machine_id)).json()

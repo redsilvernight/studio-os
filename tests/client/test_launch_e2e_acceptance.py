@@ -72,6 +72,8 @@ from studio_contracts.task_launch import (
     TaskLaunchView,
 )
 
+from tests.ready_task import READY_BRIEF
+
 HARNESS = "claude-code"
 _RETRY = RetryPolicy(max_attempts=1, backoff_initial=0.001, backoff_max=0.002)
 
@@ -239,7 +241,7 @@ async def _fleet(db_session: AsyncSession) -> SimpleNamespace:
     principal_b = await load_principal(db_session, machine_b)
     await grants_service.grant(db_session, principal_b, machine_b, user_a.id, project.id, None)
 
-    task = TaskModel(project_id=project.id, title="Remote demo task")
+    task = TaskModel(project_id=project.id, title="Remote demo task", **READY_BRIEF)
     db_session.add(task)
     await db_session.flush()
     await db_session.refresh(task)

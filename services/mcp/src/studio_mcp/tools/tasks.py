@@ -33,7 +33,10 @@ _ACTIVE_TASK_FIELDS = frozenset(
     }
 )
 # On request only: a brief can hold twenty criteria, the list a hundred tasks.
-_SELECTABLE_TASK_FIELDS = _ACTIVE_TASK_FIELDS | frozenset(tasks_service.BRIEF_FIELDS)
+_SELECTABLE_TASK_FIELDS = _ACTIVE_TASK_FIELDS | {
+    *tasks_service.BRIEF_FIELDS,
+    "missing_launch_fields",
+}
 _MAX_ACTIVE_TASK_LIMIT = 100
 
 
@@ -59,11 +62,13 @@ def _task_response(task: TaskModel, *, verbose: bool) -> dict[str, Any]:
             str(task.claimed_by_machine_id) if task.claimed_by_machine_id else None
         ),
         **{name: value for name in tasks_service.BRIEF_FIELDS if (value := getattr(task, name))},
+        "missing_launch_fields": tasks_service.missing_launch_fields(task),
     }
 
 
 async def studio_get_task(task_id: str, ctx: Context) -> dict[str, Any]:
-    """Get one task by id (UUID string)."""
+    """Get one task by id (UUID string). `missing_launch_fields` lists the brief
+    fields an autonomous launch still requires (`[]` = ready to launch)."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(task_id, "task_id")
@@ -92,7 +97,8 @@ async def studio_get_active_tasks(
     to a step of that roadmap) or `linked` (true/false: linked or not to any
     roadmap step), and select response `fields` (`roadmap_refs` lists the
     linked roadmap steps; `objective`, `acceptance_criteria`, `files`,
-    `source_references` and `out_of_scope` come only when named here);
+    `source_references`, `out_of_scope` and `missing_launch_fields` (`[]` =
+    ready for an autonomous launch) come only when named here);
     `id` is always included."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:

@@ -156,6 +156,18 @@ describe("admissionPanel", () => {
     expect(reasons[1]?.textContent).toContain("bloquée");
   });
 
+  it("nomme ce qui manque à une tâche incomplète et mène à sa fiche", async () => {
+    const GET = vi.fn().mockResolvedValue(ok(dryRun([], {
+      excluded: [{ task_id: "t4", step_key: "S4", title: "Quatrième", reasons: ["task_incomplete"], missing_fields: ["objective", "acceptance_criteria"] }],
+    })));
+    const { root } = await render(fakeClient({ GET }));
+    await preview(root);
+
+    const item = root.querySelector("[data-admission-excluded] li[data-task-id=t4]");
+    expect(item?.textContent).toContain("Il manque «\u00a0Objectif\u00a0» et «\u00a0Terminé quand\u00a0».");
+    expect(item?.querySelector("a")?.getAttribute("href")).toBe("#/taches/t4");
+  });
+
   it("n'envoie rien sans une confirmation explicite, puis envoie le corps attendu", async () => {
     const GET = vi.fn().mockResolvedValue(ok(dryRun([candidate("t1", "S1", "Première", ["m1", "m2"])])));
     const POST = vi.fn().mockResolvedValue(ok(batchResult(1), 201));
