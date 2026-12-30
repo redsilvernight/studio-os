@@ -147,23 +147,33 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 const PROJECTION_PATHS: readonly [EntryKind, RegExp][] = [
-  ["skill", /\/skills\/([^/]+)\/SKILL\.md$/],
+  ["skill", /\/skills\/([^/]+)\//],
   ["rule", /\/rules\/([^/]+)\.md$/],
   ["agent", /\/(?:agents|definitions)\/([^/]+)\.md$/],
 ];
 
-/** Un élément par ligne : les copies `.agents` et `.claude` sont le même savoir-faire. */
-function nameList(items: readonly string[] | undefined): string {
-  const rows = new Map<string, string>();
+/** Un élément par ligne : les copies `.agents`/`.claude` et les fichiers d'un même skill sont un seul savoir-faire. */
+function nameList(items: readonly string[] | undefined, seen: Set<string>): string {
+  const rows: string[] = [];
   for (const path of items ?? []) {
     const match = PROJECTION_PATHS.map(([kind, pattern]) => ({ kind, key: pattern.exec(path)?.[1] })).find((found) => found.key);
-    if (!match?.key) rows.set(path, `<li>${esc(path)}</li>`);
-    else rows.set(`${match.kind}:${match.key}`,
-      `<li>${KIND_LABELS[match.kind]} <strong>${esc(match.key)}</strong> ` +
-      `<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-skills-view="${match.kind}" data-skills-key="${esc(match.key)}" ` +
-      `aria-label="Voir le contenu de ${esc(match.key)}">Voir le contenu</button></li>`);
+    const id = match?.key ? `${match.kind}:${match.key}` : path;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    rows.push(match?.key
+      ? `<li>${KIND_LABELS[match.kind]} <strong>${esc(match.key)}</strong> ` +
+        `<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-skills-view="${match.kind}" data-skills-key="${esc(match.key)}" ` +
+        `aria-label="Voir le contenu de ${esc(match.key)}">Voir le contenu</button></li>`
+      : `<li>${esc(path)}</li>`);
   }
-  return rows.size === 0 ? "" : `<ul>${[...rows.values()].join("")}</ul>`;
+  return rows.length === 0 ? "" : `<ul>${rows.join("")}</ul>`;
+}
+
+function syncedListsHtml(status: SkillsSyncStatus | null): string {
+  const seen = new Set<string>();
+  const added = nameList(status?.added, seen);
+  const updated = nameList(status?.updated, seen);
+  return (added ? `<h3>Ajoutés</h3>${added}` : "") + (updated ? `<h3>Mis à jour</h3>${updated}` : "");
 }
 
 export function skillsIndicatorHtml(status: SkillsSyncStatus | null, failed = false): string {
@@ -223,8 +233,7 @@ export function skillsDetailHtml(status: SkillsSyncStatus | null, failed: boolea
     projectProjectionsHtml(projectUpdates, busy, projectFolders) +
     `<details class="skills-sync-technical"><summary>Détails de synchronisation</summary>` +
     `<p>Dernière vérification : ${esc(formatDate(status?.last_check))}<br>Dernière synchronisation réussie : ${esc(formatDate(status?.last_successful_sync))}</p>` +
-    (status?.added?.length ? `<h3>Ajoutés</h3>${nameList(status.added)}` : "") +
-    (status?.updated?.length ? `<h3>Mis à jour</h3>${nameList(status.updated)}` : "") +
+    syncedListsHtml(status) +
     (status ? `<button class="ds-btn ds-btn--ghost" type="button" data-skills-action="toggle"${busy ? " disabled" : ""}>${status.auto_sync_enabled ? "Désactiver" : "Activer"} la synchronisation automatique</button>` : "") +
     (unreadable ? "" : recheck) + `</details></div>` +
     `<footer class="skills-sync-footer"><span class="skills-sync-progress" aria-live="polite">${count ? `${count} choix prêt${sfx(count)} · ${pending.length - count} en attente` : "Les éléments sans choix restent en attente."}</span>` +
@@ -464,6 +473,7 @@ function bindActions(platform: Platform): void {
       button.disabled = false;
       if (href === null) {
         dsNotify(`Impossible d'ouvrir ${key} dans la bibliothèque.`, "warning");
+        button.focus();
         return;
       }
       closeDsDialog(document, DIALOG_ID);

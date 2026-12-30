@@ -125,7 +125,7 @@ describe("skills sync indicator", () => {
 
   it("lists each added item once and opens its library page", async () => {
     const resolve = vi.fn(async () => "#/connaissances/savoir-faire/skills/r1");
-    const added = [".agents/skills/itch/SKILL.md", ".claude/skills/itch/SKILL.md"];
+    const added = [".agents/skills/itch/SKILL.md", ".claude/skills/itch/SKILL.md", ".claude/skills/itch/references/rules/api.md"];
     mountSkillsSync(platformWith(() => status({ state: "updated", added })), () => true, resolve);
     await flush();
     document.getElementById("skills-sync")?.click();
