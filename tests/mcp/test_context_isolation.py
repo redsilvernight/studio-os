@@ -154,6 +154,29 @@ async def _seed_decisions(session: AsyncSession, side: Side) -> None:
         )
 
 
+async def _seed_foundational(session: AsyncSession, side: Side) -> None:
+    # Unrelated to the objective: the section never depends on it.
+    for project_id in (side.project.id, None):
+        if project_id is None and not side.seeds_studio_scope:
+            continue
+        decision = await decisions_service.create_decision(
+            session,
+            side.owner,
+            DecisionCreate(
+                project_id=project_id,
+                title=f"{side.label} foundation",
+                body="corps",
+                proposed_by_type="user",
+                proposed_by_id=side.owner.user.id,
+            ),
+        )
+        decision.status = "accepted"
+        decision.foundational_status = "validated"
+        decision.foundational_summary = f"{side.label} principle"
+        decision.foundational_validated_at = datetime.now(UTC)
+        side.markers.append(str(decision.id))
+
+
 async def _seed_notes(session: AsyncSession, side: Side) -> None:
     for scope, project_id in (("project", side.project.id), ("studio", None)):
         if scope == "studio" and not side.seeds_studio_scope:
@@ -314,6 +337,7 @@ CASES: dict[str, tuple[Seeder, Entry, tuple[str, ...]]] = {
     "task": (_seed_nothing, _read_context, ("task",)),
     "task_links": (_seed_links, _read_context, ("task", "links")),
     "related_tasks": (_seed_related, _read_context, ("related_tasks",)),
+    "foundational": (_seed_foundational, _read_context, ("foundational",)),
     "decisions": (_seed_decisions, _read_context, ("decisions",)),
     "notes": (_seed_notes, _read_context, ("notes",)),
     "rules": (_seed_library(LibraryKind.RULE), _read_context, ("rules",)),

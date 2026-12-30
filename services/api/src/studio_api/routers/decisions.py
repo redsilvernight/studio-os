@@ -3,7 +3,13 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Header, Query, Request, status
-from studio_contracts.decisions import Decision, DecisionCreate, DecisionRefuse, DecisionSupersede
+from studio_contracts.decisions import (
+    Decision,
+    DecisionCreate,
+    DecisionFoundational,
+    DecisionRefuse,
+    DecisionSupersede,
+)
 
 from studio_api.deps import CurrentPrincipal, DbSession
 from studio_api.openapi_meta import (
@@ -12,6 +18,7 @@ from studio_api.openapi_meta import (
     RESP_403_FORBIDDEN,
     RESP_404_NOT_FOUND,
     RESP_409_DECISION_TRANSITION,
+    RESP_409_FOUNDATIONAL,
     RESP_409_IDEMPOTENCY,
     ErrorResponses,
 )
@@ -189,4 +196,80 @@ async def supersede_decision(
         superseded_by=body.superseded_by if body else None,
         reason=body.reason if body else None,
     )
+    return Decision.model_validate(decision)
+
+
+@router.post(
+    "/{decision_id}/foundational/propose",
+    response_model=Decision,
+    description=(
+        "Propose a `proposed` or `accepted` Decision as foundational, with the "
+        "short summary (500 chars max) agents would receive. Any writer of the "
+        "Decision's scope, machine tokens included. Without effect on any "
+        "context until validated; proposing again replaces the summary. No "
+        "`Idempotency-Key`: repeating the call is harmless."
+    ),
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_FOUNDATIONAL,
+    },
+)
+async def propose_foundational(
+    decision_id: UUID, body: DecisionFoundational, session: DbSession, principal: CurrentPrincipal
+) -> Decision:
+    decision = await decisions_service.propose_foundational(
+        session, principal, decision_id, body.summary
+    )
+    return Decision.model_validate(decision)
+
+
+@router.post(
+    "/{decision_id}/foundational/validate",
+    response_model=Decision,
+    description=(
+        "Make an `accepted` Decision foundational: `summary` is then carried "
+        "first by every prepared context of its scope (its project, or every "
+        "project of the studio when it has none). Studio `owner`/`admin` in a "
+        "dashboard session only; a machine token gets `403 "
+        "foundational_requires_user_session`. 10 per scope at most (`409 "
+        "foundational_limit_reached`). A prior proposal is not required; on an "
+        "already foundational Decision the call replaces the summary."
+    ),
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_FOUNDATIONAL,
+    },
+)
+async def validate_foundational(
+    decision_id: UUID, body: DecisionFoundational, session: DbSession, principal: CurrentPrincipal
+) -> Decision:
+    decision = await decisions_service.validate_foundational(
+        session, principal, decision_id, body.summary
+    )
+    return Decision.model_validate(decision)
+
+
+@router.post(
+    "/{decision_id}/foundational/withdraw",
+    response_model=Decision,
+    description=(
+        "Take the foundational level away, proposed or validated: the Decision "
+        "keeps its status and leaves every context's foundational section. "
+        "Same rights as the validation."
+    ),
+    responses={
+        **RESP_401_UNAUTHORIZED,
+        **RESP_403_FORBIDDEN,
+        **RESP_404_NOT_FOUND,
+        **RESP_409_FOUNDATIONAL,
+    },
+)
+async def withdraw_foundational(
+    decision_id: UUID, session: DbSession, principal: CurrentPrincipal
+) -> Decision:
+    decision = await decisions_service.withdraw_foundational(session, principal, decision_id)
     return Decision.model_validate(decision)

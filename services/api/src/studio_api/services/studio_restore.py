@@ -19,6 +19,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.decisions import FoundationalStatus
 
 from studio_api.db.models.decision import DecisionModel
 from studio_api.db.models.project import ProjectModel
@@ -150,6 +151,14 @@ async def restore_studio_archive(
                         "readable_id": f"DEC-{int(readable_id):04d}",
                         "project_id": project_ids.get(row["project_id"] or ""),
                         "task_id": task_ids.get(row["task_id"] or ""),
+                        # An archive never validates: a human does it again here.
+                        "foundational_status": (
+                            FoundationalStatus.PROPOSED.value
+                            if row.get("foundational_status")
+                            else None
+                        ),
+                        "foundational_validated_by": None,
+                        "foundational_validated_at": None,
                     }
                 )
             )

@@ -13,6 +13,7 @@ payload stays compatible.
 
 Relevance is only what Studi'OS can establish and explain:
 
+* foundational decisions — always, whatever the objective, before anything else;
 * structural links — the requested task, decisions and recent AI work
   attached to it, claims on it or overlapping the given `files`,
   project-scope Library definitions, vault notes anchored to the task or to
@@ -26,7 +27,7 @@ A lexical match must also reach `CONTEXT_MIN_SCORE` (related tasks, AI work,
 notes), and AI work fades with age (P03-notes-seuil): nothing rather than noise.
 Structural links never pay that bar.
 
-Every returned item says which of the two selected it (`why`).
+Every item selected by one of the last two says which (`why`).
 """
 
 from __future__ import annotations
@@ -56,6 +57,8 @@ from studio_contracts.project_context import (
     AIWORK_LIST_CAP,
     DEFAULT_LIMIT,
     DEFAULT_MAX_CHARS,
+    FOUNDATIONAL_REST_CHARS,
+    FOUNDATIONAL_TITLE_CAP,
     ITEM_TEXT_CAP,
     LIBRARY_BUDGET_SHARE,
     LIBRARY_SCAN_CAP,
@@ -82,6 +85,7 @@ from studio_contracts.project_context import (
     ClaimItem,
     ContextLimits,
     DecisionItem,
+    FoundationalItem,
     LibraryItem,
     NoteItem,
     PreparedContext,
@@ -151,6 +155,7 @@ __all__ = [
     "ClaimItem",
     "ContextLimits",
     "DecisionItem",
+    "FoundationalItem",
     "LibraryItem",
     "NoteItem",
     "PreparedContext",
@@ -606,6 +611,37 @@ def _decision_score(
     return total, matched, in_title
 
 
+async def _foundational(
+    session: AsyncSession,
+    principal: Principal,
+    project_id: uuid.UUID,
+    budget: _Budget,
+    omitted: dict[str, int],
+) -> list[FoundationalItem]:
+    """Every foundational decision of the project and its studio. An entry is
+    never left out; only a summary beyond the ceiling is, flagged and counted."""
+    total = budget.remaining
+    rest = min(FOUNDATIONAL_REST_CHARS, max(MIN_MAX_CHARS, total // 2))
+    ceiling = budget.slice(total - rest)
+    items: list[FoundationalItem] = []
+    for row in await decisions_service.list_foundational(session, principal, project_id):
+        summary = row.foundational_summary or ""
+        carried = ceiling.take_whole(summary)
+        if not carried:
+            omitted["foundational"] = omitted.get("foundational", 0) + 1
+        items.append(
+            FoundationalItem(
+                id=row.id,
+                readable_id=row.readable_id,
+                scope="project" if row.project_id else "studio",
+                title=row.title[:FOUNDATIONAL_TITLE_CAP],
+                summary=summary if carried else "",
+                truncated=not carried,
+            )
+        )
+    return items
+
+
 async def _select_decisions(
     session: AsyncSession,
     principal: Principal,
@@ -616,15 +652,17 @@ async def _select_decisions(
     budget: _Budget,
     omitted: dict[str, int],
     known_ids: Mapping[uuid.UUID, str],
+    foundational_ids: set[uuid.UUID],
 ) -> tuple[list[DecisionItem], int]:
     """Decisions relevant to `objective`: those linked to the requested task
     first, then the lexical ones whose weighted overlap reaches a fraction of
-    the best candidate's. Superseded decisions are never context. Nothing is
-    silently dropped: the ones left out stay counted in `additional_available`."""
+    the best candidate's. Superseded decisions are never context, foundational
+    ones already have their section. Nothing is silently dropped: the ones left
+    out stay counted in `additional_available`."""
     rows = [
         d
         for d in await decisions_service.list_decisions(session, principal, project_id=project_id)
-        if d.status not in ("superseded", "refused")
+        if d.status not in ("superseded", "refused") and d.id not in foundational_ids
     ]
     terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
     weights = _decision_term_weights(rows)
@@ -1252,6 +1290,9 @@ async def prepare_project_context(
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
+    foundational = await _foundational(session, principal, project_id, budget, omitted)
+    # The shares below apply to what the foundational decisions leave.
+    available = budget.remaining
     # The anchor of the request is never refused (see the library reserve below).
     described = budget.take(project.description or "", PROJECT_DESCRIPTION_CAP)
     assert described is not None
@@ -1274,7 +1315,7 @@ async def prepare_project_context(
         session, principal, project_id, LibraryKind.SKILL, terms, applicable
     )
     library_reserve = (
-        min(int(max_chars * LIBRARY_BUDGET_SHARE), budget.remaining)
+        min(int(available * LIBRARY_BUDGET_SHARE), budget.remaining)
         if rule_ranked or skill_ranked
         else 0
     )
@@ -1292,7 +1333,7 @@ async def prepare_project_context(
             task_need = len((wanted.description or "")[:ITEM_TEXT_CAP]) + sum(
                 map(len, source_references(wanted.description))
             )
-    notes_reserve = max(0, min(int(max_chars * NOTES_BUDGET_SHARE), budget.remaining - task_need))
+    notes_reserve = max(0, min(int(available * NOTES_BUDGET_SHARE), budget.remaining - task_need))
     if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:
         notes_reserve = 0
     budget.remaining -= notes_reserve
@@ -1307,7 +1348,7 @@ async def prepare_project_context(
         session,
         project_id,
         linkable,
-        budget.slice(int(max_chars * TASK_LINKS_BUDGET_SHARE)),
+        budget.slice(int(available * TASK_LINKS_BUDGET_SHARE)),
         omitted,
     )
     claims, claims_total = await _select_claims(
@@ -1320,7 +1361,7 @@ async def prepare_project_context(
         task_id,
         terms,
         limit,
-        budget.slice(int(max_chars * AIWORK_BUDGET_SHARE)),
+        budget.slice(int(available * AIWORK_BUDGET_SHARE)),
         omitted,
         known_ids,
     )
@@ -1336,20 +1377,29 @@ async def prepare_project_context(
         task_id,
         known_tasks,
         limit,
-        budget.slice(int(max_chars * ROADMAP_BUDGET_SHARE)),
+        budget.slice(int(available * ROADMAP_BUDGET_SHARE)),
         terms,
     )
     for name, count in roadmap.omitted.items():
         omitted[name] = omitted.get(name, 0) + count
     decisions, decisions_total = await _select_decisions(
-        session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
+        session,
+        principal,
+        project_id,
+        task_id,
+        terms,
+        limit,
+        budget,
+        omitted,
+        known_ids,
+        {f.id for f in foundational},
     )
     budget.remaining += notes_reserve
     notes = _pick_notes(
         note_hits,
         terms,
         limit,
-        budget.slice(int(max_chars * NOTES_BUDGET_SHARE)),
+        budget.slice(int(available * NOTES_BUDGET_SHARE)),
         omitted,
         known_ids,
     )
@@ -1382,6 +1432,8 @@ async def prepare_project_context(
         "ai_work": ai_work_total - len(ai_work),
         "claims": claims_total - len(claims),
     }
+    if foundational:
+        returned["foundational"] = len(foundational)
     if roadmap.item is not None:
         returned["roadmap"] = 1
     if roadmap.others:
@@ -1401,6 +1453,7 @@ async def prepare_project_context(
     if notes_unavailable:
         unavailable_sections.append("vault")
     return PreparedContext(
+        foundational=foundational,
         project=project_ref,
         query_terms=terms,
         task=task,

@@ -227,6 +227,22 @@ RESP_409_DECISION_TRANSITION: ErrorResponses = {
     )
 }
 
+RESP_409_FOUNDATIONAL: ErrorResponses = {
+    409: _json_response(
+        "Foundational level refused, nothing stored: "
+        "`invalid_foundational_transition` when the Decision's current state "
+        "does not allow it, `foundational_limit_reached` (with `limit` and "
+        "`scope`) when its scope already holds the maximum.",
+        {
+            "detail": {
+                "error_code": "foundational_limit_reached",
+                "limit": 10,
+                "scope": "project",
+            }
+        },
+    )
+}
+
 RESP_409_ALREADY_CLAIMED: ErrorResponses = {
     409: _json_response(
         "Another machine already holds this task's claim (soft lock). "

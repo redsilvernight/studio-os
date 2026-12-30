@@ -142,6 +142,42 @@ async def test_restore_round_trip(
     assert [(user_id, role) for user_id, role in members] == [(owner.id, "owner")]
 
 
+async def test_an_archive_never_restores_a_validated_foundational_decision(
+    db_session: AsyncSession, machine: tuple[MachineModel, str]
+) -> None:
+    owner = await db_session.get(UserModel, machine[0].owner_user_id)
+    assert owner is not None
+    storage: Any = MemoryStorage()
+    source = await _seed(db_session, owner, storage)
+    decision = (
+        await db_session.execute(select(DecisionModel).where(DecisionModel.studio_id == source.id))
+    ).scalar_one()
+    decision.status = "accepted"
+    decision.foundational_status = "validated"
+    decision.foundational_summary = "Principle."
+    decision.foundational_validated_by = owner.id
+    decision.foundational_validated_at = datetime.now(UTC)
+    await db_session.commit()
+
+    archive = await build_export_archive(
+        db_session, storage, source, uuid.uuid4(), datetime.now(UTC)
+    )
+    result = await restore_studio_archive(db_session, storage, archive.payload, owner)
+    await db_session.commit()
+
+    restored = (
+        await db_session.execute(
+            select(DecisionModel).where(DecisionModel.studio_id == result.studio.id)
+        )
+    ).scalar_one()
+    assert (restored.foundational_status, restored.foundational_summary) == (
+        "proposed",
+        "Principle.",
+    )
+    assert restored.foundational_validated_by is None
+    assert restored.foundational_validated_at is None
+
+
 async def test_restore_refuses_a_foreign_archive(
     db_session: AsyncSession, machine: tuple[MachineModel, str]
 ) -> None:

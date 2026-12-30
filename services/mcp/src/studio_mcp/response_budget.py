@@ -154,6 +154,25 @@ def _shorten_longest(payload: dict[str, Any], context: dict[str, Any], floor: in
     return True
 
 
+def _drop_foundational_summary(
+    payload: dict[str, Any], context: dict[str, Any], keep: int = 0
+) -> bool:
+    """The last summary still there, whole: a cut instruction can say the
+    opposite. The entry stays, so the reader knows which decision to load.
+    Nothing is dropped while the summaries hold in `keep` characters."""
+    items = context.get("foundational") or []
+    if sum(len(item.get("summary") or "") for item in items) <= keep:
+        return False
+    for item in reversed(items):
+        if item.pop("summary", None):
+            item["truncated"] = True
+            omitted = context.setdefault("omitted_for_budget", {})
+            omitted["foundational"] = omitted.get("foundational", 0) + 1
+            _count(payload, "foundational")
+            return True
+    return False
+
+
 def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     """One item off the fullest knowledge section, keeping at least one of
     each; on a tie the first named goes first, rules last."""
@@ -170,7 +189,8 @@ def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
 def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
     """Peripheral sections go first, then long texts are excerpted, then the
     knowledge sections are thinned evenly. The last rule, skill, candidate and
-    the roadmap reference go only when nothing else can."""
+    the roadmap reference go only when nothing else can; foundational summaries
+    after them, and their entries never."""
     payload = dict(result)
     context: dict[str, Any] = payload.get("prepared_context") or {}
 
@@ -211,6 +231,9 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         extra_candidate,
         lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
         lambda: _evict_crowded(payload, context),
+        # A quarter of the answer is theirs until nothing else can go; beyond it they
+        # would leave neither the task's text nor one rule.
+        lambda: _drop_foundational_summary(payload, context, max_chars // 4),
         lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
         # Echoes of the request and of the description: they go before the
         # entries, and long before the whole context would be lost.
@@ -228,6 +251,7 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         ctx("rules"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         lambda: _evict_list(payload, payload, "candidates"),
+        lambda: _drop_foundational_summary(payload, context),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
         lambda: _shorten(payload.get("task"), "description"),
@@ -255,6 +279,9 @@ def _minimal_start_work(payload: dict[str, Any]) -> dict[str, Any]:
             "prepared_context": 1,
         },
     }
+    foundational = (payload.get("prepared_context") or {}).get("foundational")
+    if foundational:
+        minimal["foundational"] = ", ".join(item["readable_id"] for item in foundational)
     return minimal
 
 

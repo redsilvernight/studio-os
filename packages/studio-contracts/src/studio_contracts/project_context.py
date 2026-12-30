@@ -28,10 +28,21 @@ Budget semantics (P2.2) — the single canonical rule, tokenizer-independent:
   transport-local concern for the locally composed package, not part of this
   contract: bytes on the wire, characters in the selection.
 
+Foundational decisions — the only section that does not depend on the objective:
+
+* every validated foundational decision of the project and of its studio has its
+  entry, before anything else, whatever the objective, `limit` or `max_chars`;
+* its summary is carried whole or not at all, never cut (half an instruction can
+  say the opposite of the whole one); one that does not fit is flagged
+  `truncated` and counted in `omitted_for_budget.foundational`;
+* the summaries leave at least `FOUNDATIONAL_REST_CHARS` (half of a budget below
+  twice that, never under `MIN_MAX_CHARS`) to every other section. The default
+  budget holds a full project and a full studio scope.
+
 Trust semantics (`trust`, additive) — set by the server from the state of the
 source, never from its text:
 
-* `instruction`: an accepted decision, or a rule or skill in its active Library
+* `instruction`: an accepted decision, foundational or not, or a rule or skill in its active Library
   version. The reader may follow it;
 * `data`: everything else (tasks, notes whatever their status, AI work, claims,
   proposed decisions, a rule locked on a non-active version). The reader may use
@@ -74,6 +85,9 @@ MAX_SOURCE_REFERENCES = 10
 LIBRARY_SCAN_CAP = 200
 MIN_TERM_LENGTH = 3
 MAX_MATCHED_TERMS_SHOWN = 5
+# Left to the other sections once foundational summaries are placed.
+FOUNDATIONAL_REST_CHARS = 2_000
+FOUNDATIONAL_TITLE_CAP = 200
 ROADMAP_BUDGET_SHARE = 0.25
 AIWORK_BUDGET_SHARE = 0.15
 AIWORK_LIST_CAP = 10
@@ -163,6 +177,20 @@ class TaskItem(BaseModel):
         else:
             data.pop("unchanged", None)
         return data
+
+
+class FoundationalItem(BaseModel):
+    """A validated foundational decision: the text a human validated, not the
+    decision's body (read it through the decision or its note). No `why`: it is
+    there because it applies to the whole project or studio."""
+
+    id: uuid.UUID
+    readable_id: str
+    scope: Literal["project", "studio"]
+    title: str
+    summary: str = Field(default="", exclude_if=lambda value: not value)
+    truncated: bool = Field(default=False, exclude_if=lambda value: not value)
+    trust: Trust = "instruction"
 
 
 class DecisionItem(BaseModel):
@@ -350,6 +378,8 @@ class RoadmapOverview(BaseModel):
 
 
 class PreparedContext(BaseModel):
+    # Additive: absent, not `[]`, when neither the project nor the studio has one.
+    foundational: list[FoundationalItem] = Field(default=[], exclude_if=lambda value: not value)
     project: ProjectRef
     query_terms: list[str]
     task: TaskItem | None = None
