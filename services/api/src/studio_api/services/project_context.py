@@ -39,8 +39,9 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
+from itertools import takewhile
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -94,6 +95,7 @@ from studio_contracts.project_context import (
     TaskLinkItem,
     Trust,
 )
+from studio_contracts.roadmaps import TaskBrief
 from studio_contracts.task_links import TaskLinkKind
 from studio_contracts.vault import (
     VAULT_SEARCH_LIMIT_MAX,
@@ -169,6 +171,8 @@ __all__ = [
     "query_terms",
     "score",
     "source_references",
+    "task_references",
+    "task_text",
     "tokens",
 ]
 
@@ -267,6 +271,9 @@ def score(terms: list[str], title: str, body: str = "") -> tuple[int, list[str]]
     return total, matched
 
 
+# Share of what is left when a task is picked that its structured fields may take:
+# 20 criteria of 500 characters would otherwise drain the description and the rest.
+TASK_BRIEF_BUDGET_SHARE = 0.4
 # Minimum `score` of a purely lexical related task or AI work entry
 # (P03-notes-seuil): one term in the title, or three distinct terms elsewhere.
 # Below it the item is noise and is not returned.
@@ -318,16 +325,26 @@ def source_references(description: str | None) -> list[str]:
     return references
 
 
-def _task_objective(title: str, description: str | None) -> str:
-    """Title, then the file names of the source references, then the
-    description. The names come early so the term caps cannot drop them; the
+def task_references(task: TaskModel) -> list[str]:
+    """The task's own references, then those named in its description."""
+    named = [*(task.source_references or []), *source_references(task.description)]
+    return list(dict.fromkeys(named))[:MAX_SOURCE_REFERENCES]
+
+
+def task_text(task: TaskModel) -> str:
+    return "\n".join(part for part in (task.objective, task.description) if part)
+
+
+def _task_objective(task: TaskModel) -> str:
+    """Title, then the file names of the source references and files, then the
+    objective and description. The names come early so the term caps cannot drop them; the
     directories stay out so generic segments do not crowd the terms."""
     names = dict.fromkeys(
         PurePosixPath(reference.replace("\\", "/")).stem
-        for reference in source_references(description)
+        for reference in [*task_references(task), *(task.files or [])]
         if " " not in reference
     )
-    parts = [title, " ".join(list(names)[:5]), description or ""]
+    parts = [task.title, " ".join(list(names)[:5]), task_text(task)]
     return "\n".join(part for part in parts if part)[:OBJECTIVE_MAX_CHARS].strip()
 
 
@@ -414,6 +431,36 @@ class _BudgetSlice(_Budget):
         self._parent.used -= refund
 
 
+def _brief_chars(task: TaskModel) -> int:
+    texts = [task.objective or "", task.out_of_scope or ""]
+    items = [*(task.acceptance_criteria or []), *(task.files or [])]
+    return sum(len(text[:ITEM_TEXT_CAP]) for text in texts) + sum(map(len, items))
+
+
+def _brief_ceiling(budget: _Budget) -> int:
+    return max(MIN_TEXT_CHARS, int(budget.remaining * TASK_BRIEF_BUDGET_SHARE))
+
+
+def _take_brief(task: TaskModel, budget: _Budget) -> tuple[dict[str, Any], bool]:
+    """The structured fields that fit, most useful first; a criterion or a path
+    is never cut. `True` when something was left out."""
+    fields: dict[str, Any] = {}
+    truncated = False
+    for name in ("objective", "acceptance_criteria", "files", "out_of_scope"):
+        value = getattr(task, name)
+        if not value:
+            continue
+        if isinstance(value, str):
+            taken = budget.take(value)
+            fields[name] = taken[0] if taken else None
+            truncated |= taken is None or taken[1]
+            continue
+        kept = list(takewhile(budget.take_whole, value))
+        fields[name] = kept
+        truncated |= len(kept) < len(value)
+    return fields, truncated
+
+
 def _task_item(
     task: TaskModel,
     principal: Principal,
@@ -421,7 +468,11 @@ def _task_item(
     budget: _Budget,
     known_ids: Mapping[uuid.UUID, str],
 ) -> TaskItem | None:
-    content_hash = _content_hash(task.description or "")
+    stored = {name: value for name in TaskBrief.model_fields if (value := getattr(task, name))}
+    # Without a brief, the hash agents already hold stays valid.
+    content_hash = _content_hash(
+        [task.description or "", stored] if stored else task.description or ""
+    )
     if known_ids.get(task.id) == content_hash:
         return TaskItem(
             id=task.id,
@@ -434,13 +485,14 @@ def _task_item(
             unchanged=True,
             why=why,
         )
+    brief, brief_truncated = _take_brief(task, budget.slice(_brief_ceiling(budget)))
     taken = budget.take(task.description or "")
-    if taken is None:
+    if taken is None and not any(brief.values()):
         return None
-    text, truncated = taken
+    text, truncated = taken or ("", True)
+    truncated |= brief_truncated
     references: list[str] = []
-    all_references = source_references(task.description)
-    for reference in all_references:
+    for reference in task_references(task):
         if not budget.take_whole(reference):
             truncated = True
             break
@@ -452,6 +504,7 @@ def _task_item(
         status=task.status,
         description=text or None,
         source_references=references,
+        **brief,
         truncated=truncated,
         claimed_by_machine_id=task.claimed_by_machine_id,
         claimed_by_self=task.claimed_by_machine_id == principal.machine.id,
@@ -484,10 +537,10 @@ async def _select_tasks(
 
     active = await projects_service.get_active_tasks(session, principal, project_id)
     candidates = [t for t in active if t.id != task_id]
-    terms = focused_terms(terms, [f"{row.title} {row.description or ''}" for row in active])
+    terms = focused_terms(terms, [f"{row.title} {task_text(row)}" for row in active])
     ranked: list[tuple[int, str, str, TaskModel, list[str]]] = []
     for candidate in candidates:
-        value, matched = score(terms, candidate.title, candidate.description or "")
+        value, matched = score(terms, candidate.title, task_text(candidate))
         if value >= CONTEXT_MIN_SCORE:
             ranked.append((value, candidate.title, str(candidate.id), candidate, matched))
     ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
@@ -1281,7 +1334,7 @@ async def prepare_project_context(
         objective_task = await tasks_service.get_task(session, task_id)
         if objective_task is None or objective_task.project_id != project_id:
             raise _not_found(f"task {task_id} not found in project {project_id}")
-        objective = _task_objective(objective_task.title, objective_task.description)
+        objective = _task_objective(objective_task)
     else:
         objective = objective.strip()
     if not objective or len(objective) > OBJECTIVE_MAX_CHARS:
@@ -1340,8 +1393,10 @@ async def prepare_project_context(
     if note_hits and task_id is not None:
         wanted = await tasks_service.get_task(session, task_id)
         if wanted is not None and wanted.project_id == project_id:
-            task_need = len((wanted.description or "")[:ITEM_TEXT_CAP]) + sum(
-                map(len, source_references(wanted.description))
+            task_need = (
+                len((wanted.description or "")[:ITEM_TEXT_CAP])
+                + sum(map(len, task_references(wanted)))
+                + min(_brief_chars(wanted), _brief_ceiling(budget))
             )
     notes_reserve = max(0, min(int(available * NOTES_BUDGET_SHARE), budget.remaining - task_need))
     if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:

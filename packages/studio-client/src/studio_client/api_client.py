@@ -64,7 +64,7 @@ from studio_contracts.transfers import (
     UploadPartsRefreshResponse,
 )
 from studio_contracts.usage import UsagePriceList
-from studio_contracts.version import VersionInfo
+from studio_contracts.version import FEATURE_TASK_BRIEF, FEATURES_HEADER, VersionInfo
 from studio_contracts.work_profile_pack import WorkProfilePackPreview, WorkProfilePackRequest
 
 from studio_client.config import ClientConfig
@@ -159,6 +159,7 @@ class StudioApiClient:
         headers = dict(extra_headers or {})
         headers.setdefault("X-Studio-Client", CLIENT_FAMILY)
         headers.setdefault("X-Studio-Client-Version", CLIENT_VERSION)
+        headers.setdefault(FEATURES_HEADER, FEATURE_TASK_BRIEF)
         if authenticated:
             headers.update(self._auth_header())
         can_retry = idempotent or method.upper() in {"GET", "HEAD"}

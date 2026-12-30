@@ -64,7 +64,7 @@ claim (sans `task_id`, AIB-G). Meme contrat que `POST /start-work`
 (`TECH/02_API_CONTRACT.md` § Start work), `idempotency_key` optionnel.
 Avec `task_id` : sans `objective`, l'objectif vient du titre, des noms de
 fichier des `source_references` et de la description ; `files` absent est
-deduit des `source_references` et du dernier `ai_work` de la tache,
+deduit des `files` et `source_references` de la tache et de son dernier `ai_work`,
 `files=[]` desactive cette deduction.
 Version API 4 (DEC-0240 proposee) : un autre agent sur la meme machine
 recoit `already_claimed` comme une autre machine ; liberer explicitement le
@@ -97,7 +97,8 @@ seuls ; `foundational_trust: instruction` vaut alors pour toute la section), sur
 leurs resumes au-dela du quart de `max_chars` (au moins 1000), sur les
 metadonnees (`trimmed_for_budget.metadata` : zeros, valeurs vides, echos de la
 requete ou de `task`, `why` ; un champ absent vaut zero ou vide), sur les
-extraits restants, puis sur leurs derniers resumes. Un resume part entier, du
+extraits restants jusqu'a 80 caracteres, sur le cadre de la tache (references,
+fichiers, criteres), sur leurs derniers resumes, puis sur les extraits sous 80. Un resume part entier, du
 dernier au premier : son `readable_id` passe dans `foundational_without_summary`
 (texte) et `omitted_for_budget.foundational` le compte. La reponse minimale liste
 tous les `readable_id` dans `foundational` (texte). Une decision sans resume
@@ -285,6 +286,14 @@ l'item reste present, mais son texte long n'est pas renvoye ni debite du
 budget. Un hash absent ou obsolete renvoie le contenu courant. Une Task peut
 exposer `source_references`, liste deterministe des lignes `Source:` / `Sources:`
 de sa description, elle aussi plafonnee et debitee de `max_chars`.
+
+Cadre de tache (additif) : `studio_create_task` et `studio_update_task` acceptent
+`objective`, `acceptance_criteria`, `files`, `source_references` et `out_of_scope`
+(bornes et effacement : `TECH/02_API_CONTRACT.md` § Tasks). `prepared_context.task` et
+`related_tasks` les portent quand ils sont remplis, en `trust: data` ;
+`source_references` y reunit celles de la tache puis celles de sa description (10 au
+plus). Ils prennent au plus 40 % du budget restant au moment ou la tache est choisie ;
+un critere ou un chemin n'est jamais coupe, `truncated: true` signale un manque.
 
 `studio_get_active_tasks` preserve la liste historique complete quand `limit`
 est omis. Il accepte un mode borne explicite (`limit` de 1 a 100), trie par
@@ -926,6 +935,11 @@ nouveau contrat neutre `studio.initialization/v1`.
   `criteria_checked` (index coches, a partir de 0), `notes` et
   `notes_truncated`. `notes_truncated=true` : texte coupe ou retire, a ne pas
   reecrire ; relire avec un `max_chars` plus grand.
+  Additif : `planned_briefs` (`step_key`, `hydration_key`, `fields`) nomme les champs de
+  cadre remplis de chaque tache prevue ; absent si aucun, reduit apres le detail des
+  autres roadmaps actives. Une proposition qui omet ces champs les efface : si
+  `trimmed_for_budget.planned_briefs` est present, la liste est incomplete, relire avec un
+  `max_chars` plus grand.
 - `studio_propose_roadmap(project_id, document, submit?, idempotency_key?,
   agent_id?, roadmap_id?, base_revision_no?, summary?)` — ecriture : cree un
   `draft`, ou le soumet `proposed` si `submit`. Pour modifier une roadmap

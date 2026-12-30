@@ -334,6 +334,12 @@
   letter-spacing: 0.04em;
 }
 
+.task-detail-objective {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .task-detail-next {
   background: var(--ds-action-soft);
   border: 1px solid var(--ds-border);

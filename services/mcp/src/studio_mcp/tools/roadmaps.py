@@ -54,6 +54,7 @@ from studio_contracts.roadmaps import (
     StepProgressUpdate,
     StepState,
     StepStateOverride,
+    TaskBrief,
     TransitionRequest,
     WriteProvenance,
     roadmap_document_errors,
@@ -145,6 +146,12 @@ def _current_position(roadmap: Roadmap, max_chars: int) -> dict[str, Any]:
         None,
     )
     upcoming = [step for step in steps if step.available and step.key != current_key]
+    briefs = [
+        {"step_key": step.key, "hydration_key": item.hydration_key, "fields": fields}
+        for step in steps
+        for item in step.tasks
+        if (fields := [name for name in TaskBrief.model_fields if getattr(item, name)])
+    ]
     return {
         "roadmap_id": str(roadmap.id),
         "title": roadmap.title,
@@ -165,6 +172,7 @@ def _current_position(roadmap: Roadmap, max_chars: int) -> dict[str, Any]:
                 if step.state not in (StepState.DONE, StepState.SKIPPED)
             }
         ),
+        **({"planned_briefs": briefs} if briefs else {}),
     }
 
 
@@ -230,7 +238,8 @@ async def studio_get_roadmap(
     kept even below about 1000); trimmed units are counted in
     `trimmed_for_budget`. Steps carry the `version`, `criteria_checked` and
     `notes` to read before `studio_update_roadmap_step`; cut notes are flagged
-    `notes_truncated`."""
+    `notes_truncated`. `planned_briefs` names the brief fields already filled
+    on planned tasks: a proposal that omits them erases them."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(project_id, "project_id")

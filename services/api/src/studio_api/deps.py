@@ -10,6 +10,9 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.roadmaps import TaskBrief
+from studio_contracts.tasks import Task
+from studio_contracts.version import CLIENT_HEADER, FEATURE_TASK_BRIEF, FEATURES_HEADER
 
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.studio import StudioRole
@@ -36,6 +39,25 @@ from studio_api.services.launch_credentials import (
 )
 from studio_api.settings import get_settings
 
+TaskViewer = Callable[[object], Task]
+
+
+def get_task_view(request: Request) -> TaskViewer:
+    """How this caller reads a `Task`. A `daemon` pinned to the contract without
+    the brief refuses unknown keys: it gets the task without those fields."""
+    features = request.headers.get(FEATURES_HEADER, "").split(",")
+    outdated = request.headers.get(
+        CLIENT_HEADER, ""
+    ).lower() == "daemon" and FEATURE_TASK_BRIEF not in {feature.strip() for feature in features}
+
+    def view(source: object) -> Task:
+        task = Task.model_validate(source)
+        return task.model_copy(update=dict.fromkeys(TaskBrief.model_fields)) if outdated else task
+
+    return view
+
+
+TaskView = Annotated[TaskViewer, Depends(get_task_view)]
 DbSession = Annotated[AsyncSession, Depends(get_session)]
 
 STUDIO_HEADER = "X-Studio-Id"

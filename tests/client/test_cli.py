@@ -622,3 +622,45 @@ def test_producer_run_posts_with_idempotency_key(
     out = json.loads(capsys.readouterr().out)
     assert out["id"] == str(job_id)
     assert out["result"] == {"ranking": []}
+
+
+def test_tasks_write_a_brief_and_declare_that_the_client_reads_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    task_id, project_id = str(uuid.uuid4()), str(uuid.uuid4())
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-studio-client-features"] == "task-brief"
+        body = json.loads(request.content)
+        sent.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "id": task_id,
+                "project_id": project_id,
+                "title": "Ship it",
+                "status": "created",
+                "version": 1,
+                "created_at": "2026-09-13T00:00:00Z",
+                "updated_at": "2026-09-13T00:00:00Z",
+                "objective": "Goal",
+            },
+        )
+
+    _force_transport(monkeypatch, httpx.MockTransport(handler))
+    create = ["tasks", "create", "--project-id", project_id, "--title", "Ship it"]
+    update = ["tasks", "update", task_id, "--if-match-version", "1"]
+
+    cli.main([*create, "--objective", "Goal", "--criterion", "A", "--criterion", "B", "--json"])
+    assert json.loads(capsys.readouterr().out)["objective"] == "Goal"
+    cli.main([*create])
+    cli.main([*update, "--file", "a.py", "--reference", "", "--out-of-scope", ""])
+
+    assert (sent[0]["objective"], sent[0]["acceptance_criteria"]) == ("Goal", ["A", "B"])
+    assert not {"objective", "acceptance_criteria", "files"} & set(sent[1])
+    assert sent[2] == {"files": ["a.py"], "source_references": [], "out_of_scope": ""}
+
+    with pytest.raises(SystemExit):
+        cli.main([*update, "--objective", "x" * 2001])
+    assert "error: invalid objective" in capsys.readouterr().err

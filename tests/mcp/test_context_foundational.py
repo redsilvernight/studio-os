@@ -284,8 +284,8 @@ async def test_the_minimal_start_work_answer_names_every_foundational(
 
 @pytest.mark.parametrize(
     ("length", "max_chars", "kept"),
-    # The last goes first, whole; beyond their share they do not shrink the excerpts.
-    [(80, 1_200, 2), (400, 2_400, 2), (400, 1_200, 0)],
+    # The last goes first, whole, before an excerpt falls under its floor.
+    [(80, 1_200, 1), (400, 2_400, 1), (400, 1_200, 0)],
 )
 def test_foundational_summaries_share_of_a_start_work_answer(
     length: int, max_chars: int, kept: int

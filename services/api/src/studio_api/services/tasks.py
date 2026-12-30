@@ -9,6 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventCreate, EventType
+from studio_contracts.roadmaps import TaskBrief
 from studio_contracts.tasks import TaskCreate, TaskRoadmapRef, TaskUpdate
 
 from studio_api.db.models.agent import AgentModel
@@ -31,6 +32,8 @@ from studio_api.services.authz import (
     project_in_active_studio,
     project_visibility_clause,
 )
+
+BRIEF_FIELDS = tuple(TaskBrief.model_fields)
 
 _STATUS_EVENT_TYPES: dict[str, EventType] = {
     "in_progress": EventType.TASK_STARTED,
@@ -197,7 +200,10 @@ async def add_task(session: AsyncSession, principal: Principal, task_in: TaskCre
     await ensure_optional_project_in_studio(session, principal, task_in.project_id, "write")
     await ensure_project_in_studio(session, principal, task_in.project_id, "write")
     task = TaskModel(
-        project_id=task_in.project_id, title=task_in.title, description=task_in.description
+        project_id=task_in.project_id,
+        title=task_in.title,
+        description=task_in.description,
+        **{name: getattr(task_in, name) or None for name in BRIEF_FIELDS},
     )
     session.add(task)
     await session.flush()
@@ -239,6 +245,10 @@ async def update_task(
         task.title = task_in.title
     if task_in.description is not None:
         task.description = task_in.description
+    for name in BRIEF_FIELDS:
+        value = getattr(task_in, name)
+        if value is not None:
+            setattr(task, name, value or None)
     if task_in.status is not None:
         if task_in.status.value == "abandoned" and previous_status == "completed":
             raise HTTPException(

@@ -14,12 +14,14 @@ from collections.abc import Callable
 from typing import Any
 
 import pydantic_core
+from studio_contracts.roadmaps import TaskBrief
 
 HANDOFF_ACK_MAX_CHARS = 1_000
 _TEXT_FLOOR = 80
 # First pass of start_work: long texts stay readable while entries are still there.
 _EXCERPT_FLOOR = 300
 _CANDIDATES_KEPT = 3
+_BRIEF_KEYS = tuple(TaskBrief.model_fields)
 # Foundational summaries keep a quarter of a start_work answer, at least this much
 # (five of 200 characters), before they give way to excerpts.
 _FOUNDATIONAL_SHARE_FLOOR = 1_000
@@ -135,14 +137,18 @@ def _evict_list(payload: dict[str, Any], holder: dict[str, Any] | None, key: str
 
 def _shorten_longest(payload: dict[str, Any], context: dict[str, Any], floor: int) -> bool:
     """Halve the longest free text of the answer, never below `floor`. The
-    requested task's description is one of them only at `_TEXT_FLOOR`: it is not
-    traded for more excerpts, and a bare entry outranks it."""
+    requested task's texts are among them only at `_TEXT_FLOOR`: they are not
+    traded for more excerpts, and a bare entry outranks them."""
     holders = [
         *((item, "text") for name in ("rules", "skills") for item in context.get(name) or []),
         *((item, "body") for item in context.get("decisions") or []),
         (context.get("project"), "description"),
         *(
-            ((context.get("task"), "description"), (payload.get("task"), "description"))
+            (
+                (holder, key)
+                for holder in (context.get("task"), payload.get("task"))
+                for key in ("description", "objective", "out_of_scope")
+            )
             if floor == _TEXT_FLOOR
             else ()
         ),
@@ -197,6 +203,25 @@ def _drop_metadata(payload: dict[str, Any], context: dict[str, Any]) -> bool:
             for holder, key in present:
                 holder.pop(key, None)
             _count(payload, "metadata")
+            return True
+    return False
+
+
+def _drop_echoed_brief(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """A verbose answer carries the brief twice: the context's copy is kept."""
+    envelope, task = payload.get("task") or {}, context.get("task") or {}
+    echoed = [key for key in _BRIEF_KEYS if key in envelope and task.get(key)]
+    for key in echoed:
+        envelope.pop(key)
+    if echoed:
+        _count(payload, "metadata")
+    return bool(echoed)
+
+
+def _evict_task_item(payload: dict[str, Any], context: dict[str, Any], key: str) -> bool:
+    for holder in (context.get("task"), payload.get("task")):
+        if holder and _evict_list(payload, holder, key):
+            holder["truncated"] = True
             return True
     return False
 
@@ -297,14 +322,11 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         _count(payload, "roadmap_detail")
         return True
 
-    def evict_source_reference() -> bool:
-        task = context.get("task")
-        if not _evict_list(payload, task, "source_references"):
-            return False
-        context["task"]["truncated"] = True
-        return True
+    def task_item(key: str) -> Callable[[], bool]:
+        return lambda: _evict_task_item(payload, context, key)
 
     steps: list[Callable[[], bool]] = [
+        lambda: _drop_echoed_brief(payload, context),
         lambda: _drop_context_key(payload, context, "roadmap_overview"),
         ctx("ai_work"),
         lambda: _evict_task_link(payload, context),
@@ -317,19 +339,26 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         # Echoes of the request and of the description: they go before the
         # entries, and long before the whole context would be lost.
         lambda: _evict_list(payload, context, "query_terms"),
-        evict_source_reference,
+        task_item("source_references"),
+        task_item("files"),
         ctx("notes"),
         spare_candidate,
         ctx("decisions"),
         reference_roadmap,
         ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
+        task_item("acceptance_criteria"),
         # A bare entry still names what to load.
         lambda: _shorten_longest(payload, context, 0),
         ctx("skills"),
         ctx("rules"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         lambda: _evict_list(payload, payload, "candidates"),
+        *(
+            (lambda holder=holder, key=key: _shorten(holder, key))
+            for holder in (context.get("task"), payload.get("task"))
+            for key in ("out_of_scope", "objective")
+        ),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
         lambda: _shorten(payload.get("task"), "description"),
@@ -344,12 +373,16 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         share = max(max_chars // 4, _FOUNDATIONAL_SHARE_FLOOR)
         making_room: list[Callable[[], bool]] = [
             lambda: _shorten_longest(payload, context, _EXCERPT_FLOOR),
+            lambda: _drop_echoed_brief(payload, context),
             lambda: _slim_foundational(payload, context),
             lambda: _drop_foundational_summary(payload, context, share),
             lambda: _drop_metadata(payload, context),
             lambda: _shorten_longest(payload, context, _TEXT_FLOOR),
-            lambda: _shorten_longest(payload, context, 0),
+            task_item("source_references"),
+            task_item("files"),
+            task_item("acceptance_criteria"),
             lambda: _drop_foundational_summary(payload, context),
+            lambda: _shorten_longest(payload, context, 0),
         ]
         fitted = _fit(payload, max_chars, [*making_room, *steps])
     if fitted:
@@ -435,6 +468,7 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         shorten_upcoming_notes,
         lambda: _evict_list(payload, payload, "pending_proposals"),
         reference_other_active,
+        lambda: _evict_list(payload, active, "planned_briefs"),
         evict_roadmap,
         lambda: shorten_notes(current),
         lambda: _evict_list(payload, active, "upcoming_steps"),

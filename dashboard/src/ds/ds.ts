@@ -447,6 +447,30 @@ export function focusDsErrorBox(box: HTMLElement): void {
   box.focus();
 }
 
+/** Refus d'un champ déjà affiché : même rendu que `dsField(..., error)`, focus et défilement compris. */
+export function showDsFieldError(control: HTMLElement, message: string): void {
+  const error = document.createElement("span");
+  error.className = "ds-field-error";
+  error.id = `${control.id}-error`;
+  error.textContent = message;
+  control.closest(".ds-field")?.append(error);
+  control.setAttribute("aria-describedby", `${control.getAttribute("aria-describedby") ?? ""} ${error.id}`.trim());
+  control.setAttribute("aria-invalid", "true");
+  control.focus();
+  error.scrollIntoView?.({ block: "center" });
+}
+
+export function clearDsFieldErrors(form: HTMLElement): void {
+  form.querySelectorAll(".ds-field .ds-field-error").forEach((error) => {
+    const control = error.closest(".ds-field")?.querySelector("[aria-invalid]");
+    const described = (control?.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id !== error.id).join(" ");
+    if (described === "") control?.removeAttribute("aria-describedby");
+    else control?.setAttribute("aria-describedby", described);
+    control?.removeAttribute("aria-invalid");
+    error.remove();
+  });
+}
+
 /**
  * Cinq états transverses, une seule langue (wireframes/tools.html, écran
  * « États ») : introuvable, vide, chargement, erreur, hors ligne.

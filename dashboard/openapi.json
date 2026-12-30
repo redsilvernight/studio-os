@@ -3239,7 +3239,7 @@
      "tasks"
     ],
     "summary": "Update Task",
-    "description": "Update a task's title, description or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.",
+    "description": "Update a task's title, description, brief or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.",
     "operationId": "update_task_api_v1_tasks__task_id__patch",
     "security": [
      {
@@ -30869,6 +30869,81 @@
    },
    "PlannedTask": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "hydration_key": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
@@ -35948,7 +36023,7 @@
      "agent_id"
     ],
     "title": "StartWorkRequest",
-    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (task title, description and source\nreferences; without a task, the titles of the best candidates) when\nomitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);\nwith a task and no `files`, they are deduced from its source references\nand its latest AI work; `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
+    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (task title, description and source\nreferences; without a task, the titles of the best candidates) when\nomitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);\nwith a task and no `files`, they are deduced from its files, its source\nreferences and its latest AI work; `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
    },
    "StartWorkResult": {
     "properties": {
@@ -37050,6 +37125,81 @@
       "type": "integer",
       "title": "Version"
      },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "id": {
       "type": "string",
       "format": "uuid",
@@ -37148,6 +37298,81 @@
    },
    "TaskCreate": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "project_id": {
       "type": "string",
       "format": "uuid",
@@ -38114,6 +38339,81 @@
    },
    "TaskPlanItem": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "hydration_key": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
@@ -38229,6 +38529,81 @@
        }
       ],
       "title": "Description"
+     },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
      },
      "status": {
       "anyOf": [

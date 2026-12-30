@@ -5,7 +5,7 @@ import { roadmapFixtureProjectIds } from "../roadmapFixtures";
 import { ApiError, parseErrorBody } from "../api";
 import type { StudioClient } from "../api";
 import { roadmapCurrentStepHtml, roadmapDonePhasesHtml, roadmapExecutionHtml, roadmapExportFilename, roadmapFullyDone, roadmapLifecycleHtml, roadmapPhaseStripHtml, roadmapPlanHtml, roadmapPrintHtml, roadmapProposalsHtml, roadmapShellHtml, roadmapStepDetailHtml, roadmapSwitcherHtml, planListHtml, renderRoadmapInto, EXPORT_REVOKE_DELAY_MS } from "./roadmap";
-import type { Roadmap, RoadmapDataSource, RoadmapListItem, RoadmapPendingProposal } from "../roadmapTypes";
+import type { Roadmap, RoadmapDataSource, RoadmapDocument, RoadmapListItem, RoadmapPendingProposal } from "../roadmapTypes";
 import { parseRoadmapDocument, roadmapToDocument, serializeRoadmapDocument } from "../roadmapFormat";
 
 describe("Roadmap workspace", () => {
@@ -155,6 +155,73 @@ describe("Roadmap workspace", () => {
     title.value = "Plan manuel";
     (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(root.textContent).toContain("Plan manuel"));
+  });
+
+  it("montre et modifie le cadre d'une tâche prévue sans toucher au reste du plan", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const current = (await source.load(roadmapFixtureProjectIds.proposed))!;
+    const step = current.phases![0]!.steps![0]!;
+    step.tasks = [{ hydration_key: "h1", title: "Dessiner", description: "Au trait", objective: "Avant", files: ["art/a.png"] }];
+    const before = roadmapToDocument(current);
+    const replaceDocument = vi.fn(async (_projectId: string, _document: RoadmapDocument) => current);
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: { ...source, load: async () => current, replaceDocument }, projectId: roadmapFixtureProjectIds.proposed, projectName: "P" });
+    expect(root.querySelector(".roadmap-planned .task-brief")?.textContent).toContain("Avant");
+    (root.querySelector("[data-edit-roadmap]") as HTMLButtonElement).click();
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-objective"]')!.value = "Après";
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-acceptance_criteria"]')!.value = "Un\n\n Deux ";
+    root.querySelector<HTMLTextAreaElement>('[name="task-0-0-0-files"]')!.value = "";
+    (root.querySelector("[data-roadmap-editor]") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    const saved = replaceDocument.mock.calls[0]![1];
+    expect(saved.phases[0]!.steps[0]!.tasks).toEqual([
+      { hydration_key: "h1", title: "Dessiner", description: "Au trait", objective: "Après", acceptance_criteria: ["Un", "Deux"] },
+    ]);
+    expect(saved.phases.slice(1)).toEqual(before.phases.slice(1));
+  });
+
+  it("situe l'erreur d'une tâche prévue : tâche, champ, bloc ouvert, focus", async () => {
+    const source = createFixtureRoadmapDataSource();
+    const current = (await source.load(roadmapFixtureProjectIds.proposed))!;
+    const stored = ["Une ligne\ncoupée"];
+    current.phases![0]!.steps![0]!.tasks = [
+      { hydration_key: "h1", title: "Dessiner", description: null, acceptance_criteria: stored },
+      { hydration_key: "h2", title: "Peindre", description: null },
+    ];
+    const replaceDocument = vi.fn(async (_projectId: string, _document: RoadmapDocument) => current);
+    const root = document.getElementById("root") as HTMLElement;
+    await renderRoadmapInto(root, { dataSource: { ...source, load: async () => current, replaceDocument }, projectId: roadmapFixtureProjectIds.proposed, projectName: "P" });
+    (root.querySelector("[data-edit-roadmap]") as HTMLButtonElement).click();
+    expect(root.querySelector('[role="group"][aria-label="Tâche prévue : Peindre"] #task-0-0-1-files')).not.toBeNull();
+    const submit = (): boolean => root.querySelector("[data-roadmap-editor]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const field = root.querySelector<HTMLTextAreaElement>("#task-0-0-1-files")!;
+    const refused = (message: string): void => {
+      expect(root.querySelector("#task-0-0-1-files-error")?.textContent).toBe(message);
+      expect(root.querySelectorAll(".ds-field-error, [data-editor-error] > *")).toHaveLength(1);
+      expect(field.closest("details")!.open).toBe(true);
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(field.getAttribute("aria-describedby")).toBe("task-0-0-1-files-hint task-0-0-1-files-error");
+      expect(document.activeElement).toBe(field);
+      field.closest("details")!.open = false;
+      field.blur();
+    };
+
+    field.value = `a\n${"x".repeat(501)}`;
+    submit();
+    refused("Tâche « Peindre », « Fichiers concernés » : la ligne 2 est trop longue, 500 caractères au maximum.");
+    field.value = "C:/Users/moi/plan.md";
+    submit();
+    refused("Tâche « Peindre », « Fichiers concernés » : Les chemins de fichiers locaux ne sont pas autorisés dans un plan.");
+    expect(replaceDocument).not.toHaveBeenCalled();
+
+    field.value = "docs/plan.md";
+    submit();
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
+    expect(field.getAttribute("aria-describedby")).toBe("task-0-0-1-files-hint");
+    await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    const [untouched, changed] = replaceDocument.mock.calls[0]![1].phases[0]!.steps[0]!.tasks;
+    expect(untouched!.acceptance_criteria).toEqual(stored);
+    expect(changed!.files).toEqual(["docs/plan.md"]);
   });
 
   it("déclenche l'export PDF via la vue d'impression", async () => {

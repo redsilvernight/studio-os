@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Header, Request, status
 from studio_contracts.start_work import StartWorkRequest, StartWorkResult
 
-from studio_api.deps import CurrentPrincipal, DbSession
+from studio_api.deps import CurrentPrincipal, DbSession, TaskView
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
     RESP_401_UNAUTHORIZED,
@@ -59,6 +59,7 @@ async def start_work(
     request: Request,
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     idempotency_key: str | None = Header(
         default=None, alias="Idempotency-Key", description=IDEMPOTENCY_KEY_DESCRIPTION
     ),
@@ -67,7 +68,10 @@ async def start_work(
     await start_work_service.authorize_start_work(session, principal, request_in)
 
     async def _run() -> StartWorkResult:
-        return await start_work_service.start_work(session, principal, request_in, get_settings())
+        result = await start_work_service.start_work(session, principal, request_in, get_settings())
+        if result.task is None:
+            return result
+        return result.model_copy(update={"task": view_task(result.task)})
 
     return await idempotency_service.run_idempotent(
         session,
