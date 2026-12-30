@@ -16,7 +16,7 @@ import { esc, fmtTimeShort } from "../ui";
 type Decision = components["schemas"]["Decision"];
 
 /** Plafond de décisions fondatrices validées par portée (miroir du serveur). */
-export const FOUNDATIONAL_LIMIT = 10;
+const FOUNDATIONAL_LIMIT = 10;
 
 /** Décisions du studio, ouvertes sur leur historique et non sur « À traiter ». */
 export const DECISIONS_HISTORY_HREF = "#/a-valider?onglet=historique";
