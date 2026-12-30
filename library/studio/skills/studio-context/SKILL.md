@@ -15,8 +15,8 @@ Aucune session, claim, sync, handoff ni écriture.
 4. Besoin précis en plus, un appel ciblé :
    - tâche : `studio_get_task`, `studio_get_active_tasks` ;
    - travail et handoffs passés : `studio_get_ai_work` ;
-   - activité : `studio_get_timeline`, `studio_get_recent_changes`, `studio_get_teammate_activity` ;
+   - activité : `studio_get_recent_changes` ; qui travaille sur quoi : `studio_get_teammate_activity` ; zones réservées : `studio_get_resource_claims` ;
    - décisions : `studio_get_decisions` ; savoir durable : skill `studio-vault` ;
-   - builds : `studio_get_builds` ; revues en attente : `studio_get_review_queue`.
+   - avec le profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`) : roadmap (`studio_get_roadmap`), historique (`studio_get_timeline`), builds (`studio_get_builds`), revues en attente (`studio_get_review_queue`).
 
 Jamais de chargement intégral du catalogue, des décisions ou des roadmaps.

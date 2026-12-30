@@ -15,7 +15,7 @@ Publier d'après `RELEASE.md`. Toute publication = accord explicite (rule `core`
 `RELEASE.md` : cible, canal, checks, repli. Absent ou incomplet : le signaler, proposer le modèle ci-dessous, ne jamais improviser. Partir d'un état propre (rule `git-flow`).
 
 ## 2. Vérifier
-Checks de `RELEASE.md` une seule fois ; sortie longue → `reader`. Si le projet a une CI, la lire (`gh pr checks`, sinon `gh run list --branch <branche> --limit 5`) ; aucun run = non validé. Builds suivis : `studio_get_builds`.
+Checks de `RELEASE.md` une seule fois ; sortie longue → `reader`. Si le projet a une CI, la lire (`gh pr checks`, sinon `gh run list --branch <branche> --limit 5`) ; aucun run = non validé. Builds suivis : `studio_get_builds` (profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`)).
 
 ## 3. Changelog
 `git describe --tags --abbrev=0`, puis `git log <tag>..HEAD --oneline` ; résumé avec citations vérifiées.

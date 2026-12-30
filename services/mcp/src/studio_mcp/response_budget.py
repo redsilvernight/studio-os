@@ -289,6 +289,16 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
                 return True
         return False
 
+    def shorten_notes(step: dict[str, Any] | None) -> bool:
+        # `notes_truncated` outlives the text: a write would replace the notes.
+        if step is None or not _shorten(step, "notes"):
+            return False
+        step["notes_truncated"] = True
+        return True
+
+    def shorten_upcoming_notes() -> bool:
+        return any(shorten_notes(step) for step in (active or {}).get("upcoming_steps") or [])
+
     def shorten_step_text() -> bool:
         if active is None:
             return False
@@ -298,9 +308,11 @@ def fit_roadmap(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         return False
 
     steps: list[Callable[[], bool]] = [
+        shorten_upcoming_notes,
         lambda: _evict_list(payload, payload, "pending_proposals"),
         reference_other_active,
         evict_roadmap,
+        lambda: shorten_notes(current),
         lambda: _evict_list(payload, active, "upcoming_steps"),
         lambda: _evict_list(payload, current, "acceptance_criteria"),
         shorten_step_text,

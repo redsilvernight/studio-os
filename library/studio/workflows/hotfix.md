@@ -2,7 +2,7 @@
 kind: workflow
 stable_key: hotfix
 scope: studio
-summary: "Correctif de production : branche depuis master, review, PR vers master, report dans dev et deploy/*."
+summary: "Correctif de production : branche depuis master, review, PR vers master, report dans dev et les roadmaps ouvertes, merge dans deploy/*."
 applies_rules: [studio-protocol, git-flow]
 uses_skills: [next]
 inputs:
@@ -23,4 +23,4 @@ outputs:
   - {name: verdict, source: {participant_id: check, name: verdict}}
 ---
 
-PR vers `master`, validation lue, report dans `dev`, merge de `master` dans `deploy/*`, nettoyage (rule `git-flow`).
+PR vers `master`, validation lue, report dans `dev` et dans les `roadmap/*` ouvertes, merge de `master` dans `deploy/*`, nettoyage (rule `git-flow`).
