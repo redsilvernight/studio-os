@@ -103,9 +103,16 @@ si Git suit le fichier, ou si l'import est écrit ailleurs, il est signalé. Un 
 votre place. Après une interruption, relancer l'étape 1 ; une seconde migration
 complète n'a plus rien à écrire.
 
+Un élément que le serveur ne cite pas (retiré du projet, ou réponse incomplète)
+n'est pas supprimé par la migration : la liste le garde et le dit. La
+synchronisation suivante le retire si le serveur ne le cite toujours pas.
+
 Pour revenir en arrière, hors ligne : `studio-client library migrate-rollback`.
-Les fichiers modifiés depuis sont gardés, et la synchronisation automatique des
-dépôts reste suspendue jusqu'au prochain `bootstrap sync` ou à la prochaine
+**La commande agit tout de suite, sans confirmation. Lancée une seconde fois, elle
+annule aussi la migration précédente.** Si un fichier verrouillé l'arrête, la
+relancer termine le même retour. Les fichiers modifiés depuis, même après une
+interruption, sont gardés et nommés (code de sortie 1), et la synchronisation
+automatique des dépôts reste suspendue jusqu'au prochain `bootstrap sync` ou à la prochaine
 migration. La sauvegarde, relue par SHA-256 avant toute écriture, est dans
 `~/.studio-os/backups/migration/<id>/`.
 

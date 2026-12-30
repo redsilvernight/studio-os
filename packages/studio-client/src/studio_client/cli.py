@@ -1646,7 +1646,7 @@ def _library_migrate(args: argparse.Namespace, config: ClientConfig | None) -> N
                 sys.stdout.reconfigure(encoding="utf-8")
             print("\n".join(plan().lines()))
             return
-        result = apply_migration(plan, args.confirm)
+        result = apply_migration(home, plan, args.confirm)
     except (MigrationError, BootstrapError, SkillSyncError, OSError) as exc:
         print(f"library_migrate_failed: {exc}", file=sys.stderr)
         raise SystemExit(1) from None

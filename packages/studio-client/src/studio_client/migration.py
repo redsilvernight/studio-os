@@ -10,14 +10,16 @@ from __future__ import annotations
 import json
 import os
 from collections import Counter
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
+from studio_contracts.library import LibraryKind
 from studio_contracts.local.identity import ProfileRef
 from studio_workspaces import RootConfirmationService, WorkspaceStore
 from studio_workspaces.daemon_config import WatchPlan
@@ -44,6 +46,7 @@ from studio_client.linked_files import (
     PlannedTarget,
     _hash,
     _prune,
+    announce,
     atomic_write,
     is_linked,
     pair_files,
@@ -56,12 +59,13 @@ from studio_client.repo_git import (
     SETTINGS_PATH,
     RepoGitError,
     exclude_file,
-    local_state,
     tracked_files,
 )
 from studio_client.repo_projection import (
+    RepoFile,
     RepoPlan,
     RepoProjectionError,
+    _element,
     apply_repo,
     is_current,
     plan_repo,
@@ -74,6 +78,7 @@ Action = Literal[
 ]
 WRITES = frozenset({"créer", "remplacer", "lier", "supprimer", "mettre à jour"})
 _BACKUPS = (".studio-os", "backups", "migration")
+_WRITTEN = "written.jsonl"
 _HOME_FOLDERS = (
     *(f".agents/{name}" for name in ("skills", "rules", "definitions")),
     *(f".claude/{name}" for name in ("skills", "rules", "agents", "commands")),
@@ -87,6 +92,7 @@ _KEPT = {
     "locally_modified": "modifié, ou jamais écrit par Studi'OS",
     "tracked": "suivi par Git : il doit d'abord sortir de l'index",
     "waiting": "le poste ne fournit pas encore cet élément, ou sa version est invalide",
+    "obsolete": "absent de la réponse du serveur, ou retiré du projet : gardé",
 }
 
 
@@ -225,6 +231,10 @@ def plan_migration(
     repos: list[tuple[Checkout, RepoPlan]] = []
     imports: list[tuple[Step, bytes]] = []
     for checkout in checkouts:
+        if checkout.root.resolve() == home:
+            why = "dossier personnel enregistré comme dépôt : refusé"
+            steps.append(Step(str(home), ".", "signaler", None, None, why))
+            continue
         try:
             repo, rows = _plan_checkout(home, checkout, after)
             found, repeated = _protocol_imports(home, repo.root, after)
@@ -246,12 +256,12 @@ def _plan_checkout(
         return home_after.get(path, path.is_file())
 
     bundle = checkout.bundle
-    plan = plan_repo(checkout.root, bundle, home=home, adopt=True, at_home=at_home)
+    plan, absent = _plan_repo(home, checkout, at_home)
     root, state = plan.root, plan.state
-    steps = _repo_file_steps(plan)
+    steps = _repo_file_steps(plan, bundle)
     pairs = _repo_files(plan)
     after = {path: item.text is not None for item in pairs for path in item.paths}
-    steps += _kept_steps(root, plan.files, after)
+    steps += _kept_steps(root, [*plan.files, *absent], after)
     steps += _unknown_steps(root, _REPO_FOLDERS, plan.files, frozenset())
     if not is_current(plan):
         steps.append(_state_step(home, state.manifest, "journal des fichiers du dépôt"))
@@ -288,15 +298,50 @@ def _plan_checkout(
     return plan, steps + _duplicates(home, plan, home_after, after)
 
 
+def _plan_repo(
+    home: Path, checkout: Checkout, at_home: Callable[[Path], bool] = Path.is_file
+) -> tuple[RepoPlan, list[RepoFile]]:
+    """The plan of a checkout, and the copies it would remove only because the answer of the
+    server does not name their element: a withdrawal and a partial answer look the same, so
+    they stay, recorded as ours for a later synchronization."""
+    bundle = checkout.bundle
+    plan = plan_repo(checkout.root, bundle, home=home, adopt=True, at_home=at_home)
+    named = bundle.shared | _project_elements(bundle)
+    absent = [
+        item
+        for item in plan.files
+        if item.state == "obsolete"
+        and item.current_sha256
+        and _element(item.path.relative_to(plan.root).as_posix()) not in named
+    ]
+    files = tuple(replace(item, state="waiting") if item in absent else item for item in plan.files)
+    return replace(plan, files=files), absent
+
+
+def _project_elements(bundle: ProjectionBundle) -> frozenset[tuple[str, str]]:
+    return frozenset(
+        (kind.value, name)
+        for kind, names in (
+            (LibraryKind.AGENT_DEFINITION, bundle.agents),
+            (LibraryKind.RULE, bundle.rules),
+            (LibraryKind.SKILL, bundle.skills),
+        )
+        for name in names
+    )
+
+
 def _repo_files(plan: RepoPlan) -> list[ManagedFile]:
     writable = [item for item in plan.files if item.state not in {"tracked", "waiting"}]
     return pair_files(plan.root, writable, lambda item: item.text)
 
 
-def _repo_file_steps(plan: RepoPlan) -> list[Step]:
-    return _file_steps(
-        plan.root, _repo_files(plan), lambda _: "fourni par le poste, ou retiré du projet"
-    )
+def _repo_file_steps(plan: RepoPlan, bundle: ProjectionBundle) -> list[Step]:
+    def removed(path: Path) -> str:
+        if _element(path.relative_to(plan.root).as_posix()) in bundle.shared:
+            return "fourni par le poste"
+        return "élément du projet : ancien emplacement, ou fichier qu'il n'a plus"
+
+    return _file_steps(plan.root, _repo_files(plan), removed)
 
 
 def _file_steps(
@@ -505,13 +550,14 @@ def _home_protocol(home: Path) -> Path:
     return home / ".claude" / "rules" / f"{PROTOCOL_RULE_KEY}.md"
 
 
-def apply_migration(replan: Callable[[], MigrationPlan], fingerprint: str) -> MigrationResult:
+def apply_migration(
+    home: Path, replan: Callable[[], MigrationPlan], fingerprint: str
+) -> MigrationResult:
     """Write the agreed list, and nothing else.
 
     An interruption leaves a journal and files that are all ours, before or after: a new
     plan lists the rest, `rollback_migration` puts everything back."""
-    home = replan().home
-    with projection_lock(home, MigrationError, name="migration.lock"):
+    with projection_lock(home.resolve(), MigrationError, name="migration.lock"):
         plan = replan()
         if plan.fingerprint != fingerprint:
             raise MigrationError("La liste a changé depuis l'accord : relisez la nouvelle.")
@@ -519,6 +565,21 @@ def apply_migration(replan: Callable[[], MigrationPlan], fingerprint: str) -> Mi
         if not plan.writes:
             return result
         result.backup, journal = _back_up(plan)
+        try:
+            _write(plan, result, result.backup, journal)
+        except OSError as exc:
+            raise MigrationError(
+                f"Arrêt après le début des écritures : {exc}. Sauvegarde : {result.backup}. "
+                "Pour terminer : `studio-client library migrate`. "
+                "Pour tout remettre : `studio-client library migrate-rollback`."
+            ) from exc
+        return result
+
+
+def _write(
+    plan: MigrationPlan, result: MigrationResult, backup: Path, journal: dict[str, Any]
+) -> None:
+    with _recorded_writes(plan, backup):
         try:
             if plan.skills.needs_apply:
                 apply_skill_sync(plan.skills)
@@ -535,15 +596,50 @@ def apply_migration(replan: Callable[[], MigrationPlan], fingerprint: str) -> Mi
                     atomic_write(step.target, data)
                 except OSError as exc:
                     result.notices.append(f"{step.target} : {exc}")
-        for step, entry in zip(plan.writes, journal["entries"], strict=True):
-            now = _digest(step.target)
-            if step.action == "mettre à jour":
-                entry["after"] = now
-            linked = step.action != "lier" or step.target.stat().st_nlink > 1
-            settled = step.action == "mettre à jour" or (now == step.after and linked)
-            (result.done if settled else result.left).append(step)
-        _save_journal(result.backup, {**journal, "status": "applied"})
-        return result
+    written = _written(backup)
+    for step, entry in zip(plan.writes, journal["entries"], strict=True):
+        now = _digest(step.target)
+        if step.action == "mettre à jour" and (now is None or (str(step.target), now) in written):
+            entry["after"] = now
+        linked = step.action != "lier" or step.target.stat().st_nlink > 1
+        settled = step.action == "mettre à jour" or (now == step.after and linked)
+        (result.done if settled else result.left).append(step)
+    _save_journal(backup, {**journal, "status": "applied"})
+
+
+@contextmanager
+def _recorded_writes(plan: MigrationPlan, backup: Path) -> Iterator[None]:
+    """Record each content of a journaled file before it is in place: after an interruption,
+    any other content is an edit. What is merged with an edit made meanwhile is not ours."""
+    known = {
+        str(step.target): {None, step.before}
+        for step in plan.writes
+        if step.action == "mettre à jour"
+    }
+
+    def record(path: Path, data: bytes) -> None:
+        digests = known.get(str(path))
+        if digests is None or _digest(path) not in digests:
+            return
+        digest = sha256(data).hexdigest()
+        digests.add(digest)
+        with (backup / _WRITTEN).open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps([str(path), digest]) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+
+    token = announce.set(record)
+    try:
+        yield
+    finally:
+        announce.reset(token)
+
+
+def _written(backup: Path) -> set[tuple[str, str]]:
+    path = backup / _WRITTEN
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    # A last line cut short announces a content that never reached its file.
+    return {(name, digest) for name, digest in map(json.loads, text.split("\n")[:-1])}
 
 
 def _apply_checkout(
@@ -552,8 +648,8 @@ def _apply_checkout(
     """Planned again now that the home is written: a difference means it is not ready."""
     root = agreed.root
     try:
-        plan = plan_repo(root, checkout.bundle, home=home, adopt=True)
-        if _repo_file_steps(plan) != _repo_file_steps(agreed):
+        plan, _ = _plan_repo(home, checkout)
+        if _repo_file_steps(plan, checkout.bundle) != _repo_file_steps(agreed, checkout.bundle):
             result.notices.append(f"{root} : laissé tel quel, le poste ou le dépôt a changé.")
             return
         applied = apply_repo(plan)
@@ -583,7 +679,7 @@ def _back_up(plan: MigrationPlan) -> tuple[Path, dict[str, Any]]:
     journal = {
         "status": "prepared",
         "fingerprint": plan.fingerprint,
-        "checkouts": [str(repo.root) for _, repo in plan.repos],
+        "paused": [str(repo.state.paused) for _, repo in plan.repos],
         "entries": entries,
     }
     _save_journal(directory, journal)
@@ -615,20 +711,23 @@ def rollback_migration(home: Path) -> RollbackResult:
             if entry["saved"] and _digest(directory / entry["saved"]) != entry["before"]:
                 raise MigrationError(f"Copie abîmée : {directory / entry['saved']}.")
         result = RollbackResult(directory)
+        # First: a locked file may stop the rest, and nothing must write again meanwhile.
+        for paused in map(Path, journal["paused"]):
+            atomic_write(paused, "")
+        written = _written(directory)
+        # Worktrees share one exclusion file, listed once for each.
+        entries = {(entry["root"], entry["path"]): entry for entry in journal["entries"]}
         # The harness names before the contents, the journals of the projections last.
-        order = sorted(journal["entries"], key=lambda entry: entry["action"] == "mettre à jour")
+        order = sorted(entries.values(), key=lambda entry: entry["action"] == "mettre à jour")
         for entry in order:
-            _put_back(directory, entry, journal["status"] == "applied", result)
-        for root in map(Path, journal["checkouts"]):
-            if root.is_dir():
-                atomic_write(local_state(root, home).paused, "")
+            _put_back(directory, entry, written, result)
         if not result.unreachable:
             _save_journal(directory, {**journal, "status": "rolled_back"})
         return result
 
 
 def _put_back(
-    directory: Path, entry: Mapping[str, Any], finished: bool, result: RollbackResult
+    directory: Path, entry: Mapping[str, Any], written: set[tuple[str, str]], result: RollbackResult
 ) -> None:
     root = Path(entry["root"])
     path = root / entry["path"]
@@ -642,18 +741,12 @@ def _put_back(
     linked = entry["action"] == "lier" and now is not None and path.stat().st_nlink > 1
     if now == entry["before"] and not linked:
         return
-    journaled = entry["action"] == "mettre à jour"
-    if now not in {entry["before"], entry["after"]}:
-        if finished or not journaled:
-            result.kept.append(str(path))
-            return
-        # Interrupted: how far this journal went is unknown, so it is saved before leaving.
-        if now is not None:
-            aside = directory / "interrupted" / sha256(str(path).encode("utf-8")).hexdigest()[:16]
-            atomic_write(aside, path.read_bytes())
+    if now not in {entry["before"], entry["after"]} and (str(path), now) not in written:
+        result.kept.append(str(path))
+        return
     if entry["saved"] is None:
         path.unlink(missing_ok=True)
-        if not journaled:
+        if entry["action"] != "mettre à jour":
             _prune(root, path.parent)
     else:
         atomic_write(path, (directory / entry["saved"]).read_bytes())
