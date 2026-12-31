@@ -23,6 +23,8 @@ pub const ALLOW_INSECURE_ORIGIN_ENV: &str = "STUDIO_DESKTOP_ALLOW_INSECURE_ORIGI
 pub const AUTOSTART_ENV: &str = "STUDIO_DAEMON_AUTOSTART";
 pub const CHANNEL_ENV: &str = "STUDIO_CLIENT_CHANNEL";
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Tidying or restoring rewrites many files: killing the daemon halfway would leave them half done.
+const REWRITE_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 const MAX_RESTARTS: usize = 3;
@@ -30,6 +32,16 @@ const MAX_RESTARTS: usize = 3;
 /// locked file) is tried again. A missing binary or a protocol mismatch is not
 /// retried: waiting would not change it.
 const LAUNCH_RETRY_DELAY: Duration = Duration::from_secs(15);
+
+fn patience(command: &str) -> Duration {
+    match command {
+        "sync.migration_preview"
+        | "sync.migration_apply"
+        | "sync.migration_undo"
+        | "sync.restore" => REWRITE_TIMEOUT,
+        _ => EXCHANGE_TIMEOUT,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -346,7 +358,7 @@ impl Sidecar {
 
     /// One request line in, one response line out. Blocking: call from a
     /// blocking task, never from the async runtime or the UI thread.
-    pub fn exchange(&self, line: &str) -> Result<String, ExchangeError> {
+    pub fn exchange(&self, command: &str, line: &str) -> Result<String, ExchangeError> {
         let _turn = self.1.lock().map_err(|_| ExchangeError::Io)?;
         let mut g = self.0.lock().map_err(|_| ExchangeError::Io)?;
         g.observe();
@@ -377,7 +389,7 @@ impl Sidecar {
             Ok(()) => lines
                 .lock()
                 .map_err(|_| ExchangeError::Io)?
-                .recv_timeout(EXCHANGE_TIMEOUT),
+                .recv_timeout(patience(command)),
             Err(_) => Err(RecvTimeoutError::Disconnected),
         };
         let mut g = self.0.lock().map_err(|_| ExchangeError::Io)?;
@@ -472,14 +484,14 @@ mod tests {
         }
         let pending = {
             let sc = sc.clone();
-            std::thread::spawn(move || sc.exchange("{}"))
+            std::thread::spawn(move || sc.exchange("daemon.status", "{}"))
         };
         while sc.1.try_lock().is_ok() {
             std::thread::yield_now();
         }
         let queued = {
             let sc = sc.clone();
-            std::thread::spawn(move || sc.exchange("{}"))
+            std::thread::spawn(move || sc.exchange("daemon.status", "{}"))
         };
         std::thread::sleep(Duration::from_millis(300));
         let start = Instant::now();
@@ -500,14 +512,27 @@ mod tests {
     }
 
     #[test]
+    fn only_file_rewrites_get_the_long_timeout() {
+        assert_eq!(patience("sync.migration_apply"), REWRITE_TIMEOUT);
+        assert_eq!(patience("sync.restore"), REWRITE_TIMEOUT);
+        assert_eq!(patience("sync.overview"), EXCHANGE_TIMEOUT);
+    }
+
+    #[test]
     fn a_missing_binary_is_reported_unavailable_not_success() {
         // Test binaries live in target/<profile>/deps: no sidecar next to them.
         let sc = Sidecar::default();
         assert_eq!(sc.state(), SidecarState::NotStarted);
-        assert!(matches!(sc.exchange("{}"), Err(ExchangeError::Unavailable)));
+        assert!(matches!(
+            sc.exchange("daemon.status", "{}"),
+            Err(ExchangeError::Unavailable)
+        ));
         assert_eq!(sc.state(), SidecarState::Unavailable);
         // Stays unavailable: no silent retry loop.
-        assert!(matches!(sc.exchange("{}"), Err(ExchangeError::Unavailable)));
+        assert!(matches!(
+            sc.exchange("daemon.status", "{}"),
+            Err(ExchangeError::Unavailable)
+        ));
     }
 
     #[test]

@@ -140,8 +140,8 @@ mod tests {
     fn allowlist_matches_p1_export() {
         assert_eq!(
             all_commands().len(),
-            58,
-            "studio.local/v1 exports 58 commands"
+            71,
+            "studio.local/v1 exports 71 commands"
         );
         assert!(lookup("runtime.handshake").is_some());
         assert!(lookup("daemon.status").is_some());
