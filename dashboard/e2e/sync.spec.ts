@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, type SyncAnswers } from "../src/testSupport/syncFixtures";
+import type { SyncSending } from "../src/platform/generated/local-contracts.generated";
 import { audit, desktopCalls, openDesktop } from "./support/syncDesktop";
 
 const HOME = "#/reglages/synchronisation";
@@ -26,6 +27,8 @@ const DECIDE: Partial<SyncAnswers> = {
 const PROTECTIONS = `${HOME}/protections`;
 const PROJECT = `${HOME}/projets/${PROJECT_ID}`;
 const project = (over: Parameters<typeof syncProject>[0]): Partial<SyncAnswers> => ({ "sync.overview": syncState({ projects: [syncProject(over)] }) });
+const PENDING = `${HOME}/envois`;
+const sending = (id: string, over: Partial<SyncSending>): SyncSending => ({ id, kind: "note", label: "note", title: "Notes de réunion", created_at: AT, status: "failed", ...over });
 const hooks = (...list: ReturnType<typeof syncHook>[]): Partial<SyncAnswers> => ({ "library_hooks.list": { hooks: list, errors: [], checked_at: AT } });
 const script = (body: string) => ({ os: "windows", interpreter: "pwsh", body }) as const;
 const GUARD = syncHook("gardien", { title: "Gardien des branches", mode: "blocking", timeout_seconds: 10 });
@@ -72,6 +75,27 @@ const SCREENS: [string, string, Partial<SyncAnswers>, string][] = [
   ["s4-err", PROJECT, project({ missing: true, checkouts: [], items: [], files: [] }), "Le dossier principal est introuvable"],
   ["s5-prev", `${PROJECT}/rangement`, { "sync.migration_preview": syncPreview({ findings: ["docs/notes.md, ligne 4 : chemin propre à un ordinateur"], undo_available: true }) }, "Ce qui change"],
   ["s5-vide", `${PROJECT}/rangement`, { "sync.migration_preview": syncPreview({ steps: [], writes: 0, total: 0, entry_files: [] }) }, "Les fichiers de ce projet sont déjà rangés"],
+  ["s6-n", PENDING, {}, "Tout est transmis"],
+  [
+    "s6-ech",
+    PENDING,
+    {
+      "sync.pending": {
+        waiting: 2,
+        failed: 3,
+        other_accounts: 4,
+        legacy: 7,
+        sendings: [
+          sending("a", { reason: "secret", content: "Mon texte" }),
+          sending("b", { reason: "conflict", title: "Idées de décor", content: "Mon texte" }),
+          sending("c", { kind: "mutation", label: "POST /x", reason: "access" }),
+          sending("d", { kind: "event", label: "x", status: "waiting" }),
+          sending("e", { kind: "file", label: "video.mp4 : 62 % envoyés", status: "waiting" }),
+        ],
+      },
+    },
+    "À régler · 3",
+  ],
 ];
 
 for (const [name, route, answers, title] of SCREENS)

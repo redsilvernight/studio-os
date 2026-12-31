@@ -246,6 +246,7 @@ async function renderRoute(
       if (route.page === "protections") await (await load(() => import("./views/syncProtections"))).renderSyncProtections(staging);
       else if (route.page === "project") await (await load(() => import("./views/syncProject"))).renderSyncProject(staging, route.id ?? "");
       else if (route.page === "tidy") await (await load(() => import("./views/syncTidy"))).renderSyncTidy(staging, route.id ?? "");
+      else if (route.page === "pending") await (await load(() => import("./views/syncPending"))).renderSyncPending(staging);
       else await (await load(() => import("./views/sync"))).renderSyncHome(staging);
       break;
     case "configHooks":
