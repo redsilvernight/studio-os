@@ -84,6 +84,7 @@ poste. Garder la recherche lexicale.**
 1. un modèle plus léger tient S1 à S4 et S5 : petit modèle multilingue (non testé :
    absent du poste), ou modèle proche de nomic avec un réglage qui accepte plus de
    bruit, à fixer et à mesurer sur un nouveau jeu (voir « Lecture après coup ») ;
+   un petit modèle a été essayé depuis (voir « Essai de multilingual-e5-small ») ;
 2. les vecteurs des demandes peuvent être calculés ailleurs que sur le VPS
    (changement de contrat accepté, repli lexical pour les autres clients) ;
 3. S1 est relâché ou le VPS grossit nettement. Avec 4 cœurs de ce poste et un
@@ -237,6 +238,9 @@ devrait aussi distribuer et mettre à jour le moteur et le modèle.
 
 `all-MiniLM-L6-v2` est en cache mais anglais seulement : écarté.
 
+multilingual-e5-small a été téléchargé et essayé depuis, en ONNX : voir « Essai de
+multilingual-e5-small ».
+
 ## Rejouer
 
 Base jetable locale (jamais la production), puis, depuis la racine du dépôt :
@@ -254,4 +258,164 @@ $run index $opts --cpus 0
 $run load $opts --cpus 0 --corpus 3000
 $run search --cpus 0 --corpus 3000 --dim 1024   # --memory numpy avec un Python qui a NumPy
 docker rm -f -v s7-pg
+```
+
+## Essai de multilingual-e5-small
+
+Dernier essai avant de garder ou d'abandonner l'étape s8 (recherche hybride),
+condition 1 de DEC-0535.
+
+### Protocole (écrit avant toute mesure de ce modèle)
+
+- Modèle : `multilingual-e5-small` en ONNX, float32 et int8 (quantification
+  dynamique d'onnxruntime). Préfixes `query: ` et `passage: `, moyenne des tokens,
+  norme L2, 384 dimensions, 512 tokens au plus. Textes coupés à 1 500 caractères,
+  comme en s7.
+- Seuils : S1 à S5 ci-dessus, inchangés. Une même variante (float32 ou int8) doit
+  les tenir tous pour « ouvre s8 » ; sinon « abandon de s8 ».
+- Fusion : celle de s7 (union lexical et sens, rangs réciproques, k = 60).
+- τ et δ : réglés sur s1 et couches seulement, pour chaque variante. Grille τ de
+  0,74 à 0,92 (pas de 0,02 ; les cosinus d'e5 sont hauts), δ dans 0,01, 0,02,
+  0,04, 0,08, 1. Ni interdit ajouté ni correct perdu, puis le plus grand
+  `4 × corrects − servis` : un correct vaut jusqu'à 3 servis inutiles. La règle de
+  s7 (`2 × corrects − servis`) avait retenu, pour deux modèles, des seuils qui
+  n'ajoutent rien (« Lecture après coup »). À égalité : τ le plus haut, puis δ le
+  plus petit. Les valeurs obtenues sont figées par un commit avant toute lecture
+  des jeux de contrôle.
+- Jeu qui décide : `context_control_s8_scenarios.json`, fictif, écrit et commité
+  avant tout résultat d'e5, mêmes tailles que `holdout` (10 scénarios, 30
+  attendus). S5 s'y applique à la place de `holdout` : au moins +3 attendus servis,
+  aucun interdit en plus, et aucun correct perdu sur s1 et couches. `holdout`, déjà
+  consulté, est exploratoire.
+- Précision ajoutée à la review : « aucun interdit en plus » garde le sens de s7
+  (S5), il vaut pour tous les jeux, réglage compris.
+- Coûts : méthode de s7 (5 utilisateurs, 60 s, 3 000 éléments, 1 puis 2
+  processeurs logiques imposés par affinité ; seuils sur 1). Serveur ONNX natif
+  sous Windows, PostgreSQL pgvector dans un conteneur `--cpus 2 --memory 1g`.
+  Latence répétée 3 fois, charge de fond du poste relevée avant chaque mesure ; S1
+  se juge sur la médiane des 3 p95. S2 : pic mémoire du processus serveur.
+
+
+### Réglage figé (avant toute lecture des jeux de contrôle)
+
+Obtenu sur s1 et couches seulement (`quality --tune-only`) :
+
+| Variante | τ / δ | s1 (corrects/servis) | couches |
+|---|---|---|---|
+| lexical | — | 36/79 | 83/110 |
+| combiné, float32 | 0,88 / 0,01 | 37/81 | 83/111 |
+| combiné, int8 | 0,92 / 0,01 | 36/79 | 83/110 |
+
+### Verdict : abandon de s8
+
+Ni float32 ni int8 ne tient S5 sur le jeu neuf : +1 attendu servi au lieu de +3
+(float32), +0 (int8). float32 dépasse aussi S2. La recherche lexicale reste.
+
+### Qualité
+
+Corrects servis / servis au total (interdits servis). Attendus : 75, 85, 30, 30.
+
+| Jeu | lexical | float32, 0,88 / 0,01 | int8, 0,92 / 0,01 |
+|---|---|---|---|
+| **contrôle s8 (décide)** | 7/18 (0) | 8/19 (0) | 7/18 (0) |
+| s1 (réglage) | 36/79 (4) | 37/81 (4) | 36/79 (4) |
+| couches (réglage) | 83/110 (0) | 83/111 (0) | 83/110 (0) |
+| holdout s7 (exploratoire) | 19/25 (0) | 20/26 (0) | 19/25 (0) |
+
+- Rappel du jeu de contrôle : 23 % en lexical, 27 % en float32, 23 % en int8.
+  Servis en trop : 11, 11, 11.
+- float32 : 3 scénarios gagnés, 0 perdu sur les quatre jeux, p = 0,25, dont un jeu
+  de réglage et `holdout`. int8 : aucun changement.
+- Le jeu de contrôle reprend peu les mots des éléments attendus : le lexical y
+  est bien plus faible que sur `holdout` (7 contre 19). Ce cas favorise la
+  recherche par le sens, qui n'y apporte pourtant presque rien avec ces réglages.
+
+### Coûts
+
+« 1 » = un processeur logique (seuils), « 2 » = deux. Latences : médiane de 3
+passes de 60 s, 5 utilisateurs, 3 000 éléments, 280 à 290 requêtes par passe,
+charge de fond relevée entre 10 et 33 %.
+
+| Mesure | Seuil | float32 1 / 2 | int8 1 / 2 |
+|---|---|---|---|
+| S1 p95 total (ms) | 300 | 89 / 100 ✓ | 87 / 97 ✓ |
+| p95 des 3 passes (ms) | — | 87 à 92 / 82 à 109 | 69 à 97 / 86 à 105 |
+| p50 total (ms) | — | 45 / 63 | 47 / 64 |
+| S2 pic mémoire (Mio) | 800 | 1138 ✗ | 530 ✓ |
+| mémoire résidente sous charge (Mio) | — | 785 | 453 |
+| S3 indexation de 3 000 (min) | 30 | 2,7 / 2,4 ✓ | 1,6 / 1,6 ✓ |
+| S4 un élément ajouté p95 (s) | 2 | 0,09 / 0,08 ✓ | 0,05 / 0,05 ✓ |
+| indexation de 20 000 (min) | — | 18 / 16 | 11 / 11 |
+
+S1 sort plus lent à 2 processeurs qu'à 1 : bruit de mesure probable (les p95 des
+passes se recouvrent). Le p50 est aussi plus haut ; la cause n'a pas été cherchée.
+
+Le petit modèle lève l'obstacle de coût de s7 (int8 tient S1 à S4) ; au réglage
+figé, il manque la qualité. Des réglages plus larges trouvent plus d'attendus, au
+prix du bruit et d'interdits (voir ci-dessous).
+
+### Sensibilité au réglage (exploratoire, sans valeur de preuve)
+
+Rejoué après lecture du jeu de contrôle. Corrects/servis (interdits).
+
+| Variante, τ / δ | s1 | couches | holdout | contrôle s8 |
+|---|---|---|---|---|
+| float32, 0,86 / 0,02 | 39/90 (4) | 83/122 (0) | 25/36 (0) | 10/23 (0) |
+| float32, 0,84 / 0,04 | 49/179 (9) | 85/195 (0) | 27/63 (0) | 14/53 (1) |
+| float32, 0,82 / 0,08 | 59/441 (27) | 85/341 (1) | 30/181 (6) | 21/158 (6) |
+| int8, 0,86 / 0,02 | 43/104 (4) | 84/137 (0) | 27/41 (0) | 9/25 (0) |
+| int8, 0,84 / 0,04 | 55/274 (17) | 85/241 (0) | 29/100 (1) | 18/80 (2) |
+| int8, 0,84 / 0,01 (review) | 55/214 (12) | 85/181 (0) | 29/67 (0) | 18/60 (0) |
+| int8, 0,85 / 0,01 (review, hors grille) | 46/141 (6) | 85/157 (0) | 27/50 (0) | 16/38 (0) |
+| int8, 0,855 / 0,01 (review, hors grille) | 44/114 (5) | 84/140 (0) | 27/44 (0) | 13/28 (0) |
+| lexical, pour comparaison | 36/79 (4) | 83/110 (0) | 19/25 (0) | 7/18 (0) |
+
+Les lignes « review » ont été rejouées après coup par le relecteur, sur un int8
+requantifié avec la commande de « Rejouer ».
+
+- float32 à 0,86 / 0,02 tiendrait S5 (+3, aucun interdit ajouté). La règle de
+  réglage l'a écarté pour son bruit sur `couches` (12 servis de plus, aucun
+  correct de plus). Ce réglage, choisi après coup, ne compte pas, et float32
+  échoue à S2.
+- int8, seule variante qui tient les coûts, trouve nettement plus d'attendus avec
+  des réglages plus larges : à 0,84 / 0,01, 0,85 / 0,01 et 0,855 / 0,01, le jeu de
+  contrôle passe de 7 à 18, 16 et 13 sans interdit. Le prix : bien plus de bruit
+  (servis en trop : 42, 22 et 15 au lieu de 11) et des interdits en plus sur s1
+  (+8, +2, +1). Aucun de ces réglages ne tient donc S5 en entier.
+- Ces lectures, faites après coup, ne changent pas le verdict, qui suit le réglage
+  figé. C'est la piste à reprendre, sur un jeu neuf, si le sujet est rouvert.
+
+### Limites
+
+- PC (Ryzen 5 5500, Windows), pas le VPS : serveur ONNX natif avec affinité, sans
+  quota mémoire imposé ; seule la base est dans un conteneur borné.
+- Serveur de mesure écrit pour l'essai (Python et onnxruntime 1.32), pas
+  `llama-server` comme en s7. Le pic mémoire inclut le chargement ; des options
+  d'onnxruntime ou un autre moteur pourraient réduire float32 (non essayé).
+- Poste partagé avec d'autres travaux ; une seule passe d'indexation par
+  configuration, extrapolée d'une minute.
+- Jeu de contrôle petit (30 attendus), écrit par le même agent que la mesure : un
+  écart de deux éléments change le verdict d'un réglage.
+- Attendus discutables dans le jeu de contrôle : `adresse-privee` (c10),
+  `d-horaires` (c01), `d-casse` (c05), `n-batteries` (c04). Ils baissent le rappel
+  atteignable, et « presque rien » (« Qualité ») est à lire avec cette réserve.
+- Les requêtes et le corpus sont en français ; un seul petit modèle essayé.
+
+### Rejouer
+
+Base jetable comme ci-dessus ; `model.onnx` et `tokenizer.json` dans un même
+dossier.
+
+```bash
+# int8 : uv run --no-project --with onnxruntime --with onnx python -c "from \
+#   onnxruntime.quantization import quantize_dynamic as q, QuantType as t; \
+#   q('model.onnx', 'int8/model_int8.onnx', weight_type=t.QInt8)"
+#   puis copier tokenizer.json dans int8/
+bench() { uv run --all-packages --with psutil --with onnxruntime \
+  --with "tokenizers<1" python -m scripts.embeddings_bench "$@" \
+  --model e5-small --onnx <model.onnx>; }
+bench quality --tune-only                 # environ 9 min
+bench quality --setting 0.88,0.01         # environ 1 min (int8 : 0.92,0.01)
+bench index --cpus 0
+bench load --cpus 0 --corpus 3000
 ```
