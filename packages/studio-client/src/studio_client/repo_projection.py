@@ -31,6 +31,7 @@ from studio_client.linked_files import (
     redirected,
     source_path,
     sweep_temporaries,
+    write_backup,
 )
 from studio_client.projection_source import PROJECT_SKILL_SUFFIX, ProjectionBundle
 from studio_client.repo_git import (
@@ -275,7 +276,8 @@ def _apply_files(plan: RepoPlan, overwrite: set[str]) -> Outcome:
         if item.state in {"tracked", "waiting"}:
             continue
         if item.state == "locally_modified" and _source(root, relative) in overwrite:
-            atomic_write(backup_root / relative, item.path.read_bytes())
+            saved = backup_root / relative
+            write_backup(plan.home.resolve(), saved, item.path.read_bytes(), RepoProjectionError)
             item = replace(item, state="obsolete" if item.text is None else "outdated")
         targets.append(item)
     before = manifest_path.read_text(encoding="utf-8") if manifest_path.is_file() else None

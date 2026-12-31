@@ -43,6 +43,7 @@ from studio_client.hooks import (
     render_guard,
     render_hook,
 )
+from studio_client.linked_files import write_backup
 from studio_client.opencode_plugin import plugin_target, render_plugin
 from studio_client.skill_sync import (
     SkillSyncPlan,
@@ -494,7 +495,8 @@ def apply_hooks(
                 results.append(ItemResult(item.item_id, "skipped"))
                 continue
             try:
-                _atomic_write(backup_root / f"{item.item_id.replace(':', '_')}.bak", live or "")
+                name = f"{item.item_id.replace(':', '_')}.bak"
+                write_backup(plan.home, backup_root / name, live or "", OSError)
             except OSError:
                 results.append(ItemResult(item.item_id, "failed"))
                 continue
