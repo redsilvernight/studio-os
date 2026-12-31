@@ -31,6 +31,7 @@ export type Route =
   | { name: "configRuntime"; id: string }
   | { name: "configBindings" }
   | { name: "configProject"; tab: ProjectConfigTab }
+  | { name: "sync"; page: "home" }
   | { name: "configHooks" }
   | { name: "configApplication" }
   | { name: "configIntegrations"; workspaceId?: string }
@@ -129,6 +130,7 @@ export function parseRoute(hash: string): Route {
     if (parts[1] === "integrations" && parts.length === 3 && parts[2] !== undefined) {
       return { name: "configIntegrations", workspaceId: decode(parts[2]) };
     }
+    if (parts[1] === "sync" && parts.length === 2) return { name: "sync", page: "home" };
     if (parts[1] === "hooks" && parts.length === 2) return { name: "configHooks" };
     if (parts[1] === "project" && parts.length <= 3) {
       const tab: ProjectConfigTab =

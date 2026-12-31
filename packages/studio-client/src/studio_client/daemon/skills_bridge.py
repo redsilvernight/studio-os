@@ -65,6 +65,7 @@ from studio_client.context.library import (
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.sync_decisions import (
     RETIRED,
+    ChangeKind,
     RecentChange,
     home_element,
     load_decisions,
@@ -2041,15 +2042,16 @@ class _AutoSyncRunner:
 
         added, updated = _written_labels(skill_plan.home, plans, written)
         now = datetime.now(UTC)
+        done: dict[ChangeKind, list[Path]] = {
+            "removed": removed,
+            "added": [self.home / name for name in added],
+            "updated": [self.home / name for name in updated],
+        }
         record_changes(
             self.data_root,
             [
                 RecentChange(kind=kind, stable_key=key, change=change, at=now)
-                for change, paths in (
-                    ("removed", removed),
-                    ("added", [self.home / name for name in added]),
-                    ("updated", [self.home / name for name in updated]),
-                )
+                for change, paths in done.items()
                 for kind, key in dict.fromkeys(home_element(self.home, path) for path in paths)
             ],
         )

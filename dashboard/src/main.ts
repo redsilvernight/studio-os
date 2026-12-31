@@ -242,6 +242,9 @@ async function renderRoute(
     case "onboarding":
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());
       break;
+    case "sync":
+      await (await load(() => import("./views/sync"))).renderSyncHome(staging);
+      break;
     case "configHooks":
       await (await load(() => import("./views/hooks"))).renderHooks(staging);
       break;
@@ -825,8 +828,7 @@ function mountShell(): void {
     studioPlan(),
   );
   paintShellStatus(document);
-  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken, async (kind, stableKey) =>
-    (await import("./skillsContent")).skillContentHref(createApiClient(resolveApiUrl(apiBaseUrl())), kind, stableKey)));
+  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken));
   if (getPlatform().mode === "desktop") void import("./ignoredWorkspaces").then((module) => module.watchIgnoredWorkspaces(getPlatform()));
   paintUpdateBanner(document);
   wirePalette();

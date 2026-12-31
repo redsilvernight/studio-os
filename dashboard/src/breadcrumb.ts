@@ -58,6 +58,7 @@ function crumbs(route: Route): Crumb[] {
     case "configRuntime": return [settings, engines, ["Moteur"]];
     case "configBindings": return [settings, engines, ["Affectations"]];
     case "configIntegrations": return [settings, ["Connexions IA"]];
+    case "sync": return [settings, ["Synchronisation"]];
     case "configHooks": return [settings, ["Automatismes"]];
     case "configApplication": return [settings, ["Application"]];
     case "configProject": return [settings, ["Réglages avancés du projet"]];

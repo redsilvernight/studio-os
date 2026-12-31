@@ -39,6 +39,7 @@ const ALIASES: ReadonlyArray<readonly [old: string, next: string]> = [
   ["configuration/bindings", "reglages/moteurs/affectations"],
   ["configuration/integrations", "reglages/connexions-ia"],
   ["configuration/application", "reglages/application"],
+  ["configuration/sync", "reglages/synchronisation"],
   ["configuration/hooks", "reglages/automatismes"],
   ["configuration/project", "reglages/avance/projet"],
   ["design-system", "reglages/avance/design-system"],

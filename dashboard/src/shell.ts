@@ -120,6 +120,7 @@ export function shellNavGroups(
         "configApplication",
         "configIntegrations",
         "configHooks",
+        "sync",
         "workspaces",
       ),
     },

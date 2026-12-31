@@ -2,7 +2,7 @@ import type { StudioClient } from "./api";
 import { fetchIdentity } from "./identityApi";
 import { listAllLibraryResources, type LibraryResource } from "./libraryApi";
 import { libraryKindHref } from "./libraryFormat";
-import type { EntryKind } from "./skillsSync";
+import type { SyncItem } from "./platform/generated/local-contracts.generated";
 
 const SCOPE_ORDER = ["user", "studio", "platform"];
 
@@ -20,7 +20,7 @@ export function effectiveResource(
   return candidates.sort((a, b) => SCOPE_ORDER.indexOf(a.scope) - SCOPE_ORDER.indexOf(b.scope))[0] ?? null;
 }
 
-export async function skillContentHref(client: StudioClient, kind: EntryKind, stableKey: string): Promise<string | null> {
+export async function skillContentHref(client: StudioClient, kind: SyncItem["kind"], stableKey: string): Promise<string | null> {
   const libraryKind = kind === "agent" ? "agent_definition" : kind;
   const rows = await listAllLibraryResources(client, { kind: libraryKind });
   const userId = rows.some((row) => row.scope === "user") ? (await fetchIdentity(client))?.user_id : null;

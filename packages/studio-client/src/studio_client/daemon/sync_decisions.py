@@ -21,12 +21,13 @@ _LOCK = threading.Lock()
 _RECENT = 20
 
 type ElementKind = Literal["skill", "rule", "agent"]
+type ChangeKind = Literal["added", "updated", "removed"]
 
 
 class RecentChange(BaseModel):
     kind: ElementKind | Literal["hook"]
     stable_key: str
-    change: Literal["added", "updated", "removed"]
+    change: ChangeKind
     at: datetime
 
 

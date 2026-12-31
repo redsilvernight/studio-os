@@ -383,13 +383,6 @@ a.app-connection:hover .app-connection-label {
   flex: 1 1 auto;
   min-width: 0;
 }
-/* Seconde pastille (synchro des skills) sur sa propre ligne : les deux
-   libellés gardent une largeur suffisante au lieu d'être tronqués (« Co… »,
-   « Skil… »). Le libellé complet reste aussi dans l'infobulle (title). */
-.app-skills-sync {
-  flex: 1 1 100%;
-  min-width: 0;
-}
 .app-connection-label {
   position: static;
   width: auto;
@@ -660,14 +653,11 @@ a.app-connection:hover .app-connection-label {
   border-top: 1px solid var(--ds-border);
 }
 
-/* Indicateur de synchronisation des skills (Desktop) : même gabarit que la pastille de connexion. */
-.app-skills-sync {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
+/* Desktop : une seule pastille à la fois. Connexion bonne : celle de la synchronisation ;
+   connexion à régler : celle de la connexion, avec son action. */
+.app-connection--ok:has(+ .app-skills-sync),
+.app-connection:not(.app-connection--ok) + .app-skills-sync {
+  display: none;
 }
 .skills-sync-diff {
   margin: var(--ds-space-3) 0 0;

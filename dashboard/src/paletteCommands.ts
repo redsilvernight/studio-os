@@ -18,6 +18,7 @@ const SECTIONS: ReadonlyArray<readonly [href: string, label: string, icon: strin
   ["#/reglages/moteurs", "Moteurs", "settings"],
   ["#/reglages/moteurs/affectations", "Affectations des moteurs", "settings"],
   ["#/reglages/connexions-ia", "Connexions IA", "settings"],
+  ["#/reglages/synchronisation", "Synchronisation", "settings"],
   ["#/reglages/application", "Application", "settings"],
   ["#/reglages/dossiers", "Dossiers", "folder"],
   ["#/reglages/avance/inspecteur", "Inspecteur", "agents"],

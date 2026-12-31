@@ -34,6 +34,7 @@ export const ROUTE_MATRIX: ReadonlyArray<readonly [hash: string, name: string]> 
   ["#/configuration/project", "configProject"],
   ["#/configuration/application", "configApplication"],
   ["#/configuration/integrations", "configIntegrations"],
+  ["#/configuration/sync", "sync"],
   ["#/inspector", "inspector"],
   ["#/inspector/k1", "inspector"],
   ["#/workspaces", "workspaces"],

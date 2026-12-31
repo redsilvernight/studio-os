@@ -34,6 +34,7 @@ describe("Réglages · navigation commune", () => {
       "Équipe et accès",
       "Appareils",
       "Moteurs IA",
+      "Synchronisation",
       "Application",
       "Abonnement",
       "Usage",
