@@ -5555,7 +5555,7 @@
       "required": false,
       "schema": {
        "type": "integer",
-       "default": 12000,
+       "default": 24000,
        "title": "Max Chars"
       }
      }
@@ -36021,7 +36021,7 @@
      "max_chars": {
       "type": "integer",
       "title": "Max Chars",
-      "default": 12000
+      "default": 24000
      }
     },
     "additionalProperties": false,

@@ -9980,7 +9980,7 @@ export interface components {
             limit: number;
             /**
              * Max Chars
-             * @default 12000
+             * @default 24000
              */
             max_chars: number;
         };

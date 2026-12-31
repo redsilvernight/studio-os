@@ -38,6 +38,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 DATASET_RELATIVE_PATH = "tests/eval/context_scenarios.json"
+LAYERS_DATASET_RELATIVE_PATH = "tests/eval/context_layers_scenarios.json"
 DATASET_FORMAT = "studio.eval.context-scenarios/v1"
 METRICS_FORMAT = "studio.eval.context-harness/v1"
 DEFAULT_MCP_URL = "https://studio.flosrent.fr/mcp"
@@ -336,14 +337,17 @@ async def _seed_bench(
 ) -> tuple[Any, dict[str, Any], dict[Any, str]]:
     """Write the synthetic corpus through the normal services (in the caller's
     transaction). Returns `(principal, projects by key, server id -> corpus key)`."""
+    from sqlalchemy import update
     from studio_api.db.models.agent import AgentModel
     from studio_api.db.models.studio import INTERNAL_STUDIO_ID
+    from studio_api.db.models.vault import VaultNoteModel
     from studio_api.services import (
         ai_work,
         decisions,
         library,
         projects,
         provisioning,
+        roadmap_structure,
         roadmaps,
         tasks,
         vault,
@@ -353,6 +357,7 @@ async def _seed_bench(
     from studio_contracts.decisions import DecisionCreate
     from studio_contracts.library import LibraryKind, LibraryResourceCreate, LibraryScope
     from studio_contracts.roadmaps import (
+        LinkTask,
         RoadmapImport,
         RoadmapTransition,
         TransitionRequest,
@@ -416,12 +421,40 @@ async def _seed_bench(
         note.updated_at = BENCH_EPOCH + timedelta(hours=len(keys))
         keys[note.id] = item["key"]
 
+    # Creation dates rank equal decisions: fixed, so that a replay is identical.
+    async def add_decision(item: dict[str, Any], project_id: Any, rank: int) -> None:
+        row = await decisions.create_decision(
+            session,
+            principal,
+            DecisionCreate(
+                project_id=project_id,
+                title=item["title"],
+                body=item["body"],
+                proposed_by_type="agent",
+                proposed_by_id=user.id,
+            ),
+        )
+        row.status = item["status"]
+        row.created_at = BENCH_EPOCH + timedelta(hours=rank)
+        # A fixed number lets a task of the corpus cite the decision.
+        if cited := item.get("readable_id"):
+            mirrored = VaultNoteModel.readable_id == row.readable_id
+            await session.execute(update(VaultNoteModel).where(mirrored).values(readable_id=cited))
+            row.readable_id = cited
+        if item.get("foundational"):
+            row.foundational_status = "validated"
+            row.foundational_summary = item["foundational"]
+            row.foundational_validated_at = row.created_at
+        keys[row.id] = item["key"]
+
     studio = bench["studio"]
     for kind in ("rule", "skill"):
         for item in studio[f"{kind}s"]:
             await add_library(kind, item, None)
     for item in studio["notes"]:
         await add_note(item, None)
+    for rank, item in enumerate(studio.get("decisions", [])):
+        await add_decision(item, None, rank)
 
     by_key: dict[str, Any] = {}
     task_ids: dict[str, Any] = {}
@@ -444,27 +477,14 @@ async def _seed_bench(
                 session,
                 principal,
                 TaskCreate(
-                    project_id=project.id, title=item["title"], description=item["description"]
+                    project_id=project.id,
+                    **{name: value for name, value in item.items() if name != "key"},
                 ),
             )
             task_ids[item["key"]] = task.id
             keys[task.id] = item["key"]
-        # Creation dates rank equal decisions: fixed, so that a replay is identical.
         for rank, item in enumerate(spec["decisions"]):
-            row = await decisions.create_decision(
-                session,
-                principal,
-                DecisionCreate(
-                    project_id=project.id,
-                    title=item["title"],
-                    body=item["body"],
-                    proposed_by_type="agent",
-                    proposed_by_id=user.id,
-                ),
-            )
-            row.status = item["status"]
-            row.created_at = BENCH_EPOCH + timedelta(hours=rank)
-            keys[row.id] = item["key"]
+            await add_decision(item, project.id, rank)
         for item in spec["ai_work"]:
             work = await ai_work.create_ai_work(
                 session,
@@ -479,9 +499,12 @@ async def _seed_bench(
             work.started_at = BENCH_EPOCH - timedelta(days=item["age_days"])
             keys[work.id] = item["key"]
         await session.commit()
-        plan = spec.get("roadmap")
-        if plan:
-            steps = [{"key": f"e{i}", "title": title} for i, title in enumerate(plan["steps"])]
+        plans = [plan for plan in (spec.get("roadmap"), *spec.get("more_roadmaps", [])) if plan]
+        for plan in plans:
+            steps = [
+                {"key": f"e{i}", "title": step if isinstance(step, str) else step["title"]}
+                for i, step in enumerate(plan["steps"])
+            ]
             roadmap = await roadmaps.import_roadmap(
                 session,
                 principal,
@@ -505,6 +528,15 @@ async def _seed_bench(
                     ),
                 )
             keys[roadmap.id] = plan["key"]
+            for i, step in enumerate(plan["steps"]):
+                for task_key in [] if isinstance(step, str) else step["tasks"]:
+                    await roadmap_structure.link_task(
+                        session,
+                        principal,
+                        roadmap.id,
+                        f"e{i}",
+                        LinkTask(task_id=task_ids[task_key]),
+                    )
     return principal, {"projects": by_key, "tasks": task_ids}, keys
 
 
@@ -565,7 +597,8 @@ async def run_bench(data: dict[str, Any], database_url: str) -> list[dict[str, A
                             seeded["projects"][s["project"]].id,
                             s["objective"],
                             task_id=seeded["tasks"][s["task"]] if s["task"] else None,
-                            files=s["files"],
+                            # A scenario without files is a caller that names none.
+                            files=s["files"] or None,
                             **bench["selection"],
                         )
                         returned, chars = _bench_sections(context, keys)
@@ -610,13 +643,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path, help="écrit aussi les métriques complètes")
     ap.add_argument("--bench", action="store_true", help="banc de référence sur base locale")
     ap.add_argument(
+        "--dataset",
+        default=DATASET_RELATIVE_PATH,
+        help=f"jeu rejoué par --bench ({LAYERS_DATASET_RELATIVE_PATH} : couches)",
+    )
+    ap.add_argument(
         "--database-url",
         default=os.environ.get("STUDIO_TEST_DATABASE_URL", DEFAULT_BENCH_DATABASE_URL),
         help="base locale migrée utilisée par --bench",
     )
     args = ap.parse_args(argv)
     if args.bench:
-        data = load_dataset(args.root / DATASET_RELATIVE_PATH)
+        data = load_dataset(args.root / args.dataset)
         metrics = build_bench_metrics(asyncio.run(run_bench(data, args.database_url)))
         print(render_bench(metrics))
         _write_json(args.json, metrics)

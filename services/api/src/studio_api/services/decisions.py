@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
@@ -70,13 +71,17 @@ async def list_decisions(
     principal: Principal,
     project_id: uuid.UUID | None = None,
     foundational: bool | None = None,
+    readable_ids: Sequence[str] | None = None,
 ) -> list[DecisionModel]:
-    """Unfiltered: the accessible projects' decisions plus the global
-    (project-less) ones, the latter only for a Principal with at least one
-    project (DEC-0103 §4/§7). Always bounded by the active studio (DEC-0382).
+    """Unfiltered, unless `readable_ids` names the wanted ones: the accessible
+    projects' decisions plus the global (project-less) ones, the latter only for a
+    Principal with at least one project (DEC-0103 §4/§7). Always bounded by the
+    active studio (DEC-0382).
     `foundational=True` keeps the proposed and validated ones; a project's then
     include its studio's, which apply to it too."""
     stmt = select(DecisionModel).where(studio_clause(principal, DecisionModel.studio_id))
+    if readable_ids is not None:
+        stmt = stmt.where(DecisionModel.readable_id.in_(readable_ids))
     if foundational is not None:
         level = DecisionModel.foundational_status
         stmt = stmt.where(level.is_not(None) if foundational else level.is_(None))

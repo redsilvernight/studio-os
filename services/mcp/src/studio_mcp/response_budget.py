@@ -98,6 +98,29 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
     return True
 
 
+def _cited(item: dict[str, Any]) -> bool:
+    return (item.get("why") or {}).get("reason") == "requested"
+
+
+def _evict_searched(payload: dict[str, Any], context: dict[str, Any], section: str) -> bool:
+    """The last entry, unless the task or the objective names it: those come first."""
+    items = context.get(section) or []
+    return bool(items) and not _cited(items[-1]) and _evict_context(payload, context, section)
+
+
+def _evict_cited(payload: dict[str, Any], context: dict[str, Any]) -> bool:
+    """The last reference of the fuller section; `cited_left_out` still names it."""
+    section = max(("decisions", "notes"), key=lambda name: len(context.get(name) or []))
+    items = context.get(section)
+    if not items:
+        return False
+    name = items[-1].get("slug") or items[-1].get("readable_id")
+    left_out = context.get("cited_left_out")
+    if _cited(items[-1]) and name:
+        context["cited_left_out"] = f"{name}, {left_out}" if left_out else name
+    return _evict_context(payload, context, section)
+
+
 def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     """Related tasks lose their links before the requested task does."""
     holders = [*reversed(context.get("related_tasks") or []), context.get("task")]
@@ -170,7 +193,10 @@ def _drop_metadata(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     task: dict[str, Any] = context.get("task") or {}
     counters = [context.get("returned") or {}, context.get("additional_available") or {}]
     entries = [
-        entry for name in ("rules", "skills", "decisions") for entry in context.get(name) or []
+        entry
+        for name in ("rules", "skills", "decisions")
+        for entry in context.get(name) or []
+        if not _cited(entry)
     ]
     envelope = payload.get("task") or {}
     sync: dict[str, Any] = payload.get("sync") or {}
@@ -271,21 +297,22 @@ def _drop_foundational_summary(
 
 def _evict_crowded(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     """One item off the fullest knowledge section, keeping at least one of
-    each; on a tie the first named goes first, rules last."""
-    sections = [
-        name
-        for name in ("notes", "skills", "decisions", "rules")
-        if len(context.get(name) or []) > 1
-    ]
-    if not sections:
-        return False
-    return _evict_context(payload, context, max(sections, key=lambda name: len(context[name])))
+    each; on a tie the first named goes first, rules last. Cited items lead their
+    section: they neither go nor make it look full."""
+    spare: dict[str, int] = {}
+    for name in ("notes", "skills", "decisions", "rules"):
+        items = context.get(name) or []
+        searched = sum(not _cited(item) for item in items)
+        if searched and len(items) > 1:
+            spare[name] = searched
+    return bool(spare) and _evict_context(payload, context, max(spare, key=lambda n: spare[n]))
 
 
 def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
     """Peripheral sections go first, then long texts are excerpted, then the
     knowledge sections are thinned evenly. The last rule, skill, candidate and
-    the roadmap reference go only when nothing else can.
+    the roadmap reference go only when nothing else can. What the task or the
+    objective names goes after all that the search found.
 
     Foundational decisions never cost an entry: the answer is fitted without them,
     then they take their room from excerpts, metadata and their own summaries.
@@ -339,11 +366,11 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         # Echoes of the request and of the description: they go before the
         # entries, and long before the whole context would be lost.
         lambda: _evict_list(payload, context, "query_terms"),
+        lambda: _evict_searched(payload, context, "notes"),
+        spare_candidate,
+        lambda: _evict_searched(payload, context, "decisions"),
         task_item("source_references"),
         task_item("files"),
-        ctx("notes"),
-        spare_candidate,
-        ctx("decisions"),
         reference_roadmap,
         ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
@@ -352,6 +379,9 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         lambda: _shorten_longest(payload, context, 0),
         ctx("skills"),
         ctx("rules"),
+        # Without a task, the search found the roadmap too.
+        lambda: not payload.get("task") and _drop_context_key(payload, context, "roadmap"),
+        lambda: _evict_cited(payload, context),
         lambda: _drop_context_key(payload, context, "roadmap"),
         lambda: _evict_list(payload, payload, "candidates"),
         *(
@@ -359,6 +389,7 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
             for holder in (context.get("task"), payload.get("task"))
             for key in ("out_of_scope", "objective")
         ),
+        lambda: bool(context.pop("cited_left_out", None)),
         lambda: _shorten(context.get("task"), "description"),
         lambda: _shorten(context.get("project"), "description"),
         lambda: _shorten(payload.get("task"), "description"),

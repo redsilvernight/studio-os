@@ -106,6 +106,28 @@ def test_every_dataset_scenario_is_routed_to_a_read_only_call() -> None:
             assert args.get("task_id") == s["task_id"], s["id"]
 
 
+@pytest.mark.parametrize("name", ["context_layers_scenarios", "context_holdout_scenarios"])
+def test_other_datasets_name_known_items(name: str) -> None:
+    bench = load_dataset(ROOT / f"tests/eval/{name}.json")["bench"]
+    ids = [s["id"] for s in bench["scenarios"]]
+    assert len(set(ids)) == len(ids)
+    for scenario in bench["scenarios"]:
+        project = next(p for p in bench["projects"] if p["key"] == scenario["project"])
+        tasks = {t["key"] for t in project["tasks"]}
+        known = {
+            section: {d["key"] for d in [*bench["studio"].get(section, []), *project[section]]}
+            for section in ("rules", "skills", "decisions", "notes")
+        }
+        known["related_tasks"] = tasks
+        known["ai_work"] = {w["key"] for w in project["ai_work"]}
+        roadmaps = [*filter(None, [project.get("roadmap")]), *project.get("more_roadmaps", [])]
+        known["roadmap"] = {r["key"] for r in roadmaps}
+        assert scenario["task"] is None or scenario["task"] in tasks
+        for wanted in (scenario["expected"], scenario["forbidden"]):
+            for section, keys in wanted.items():
+                assert set(keys) <= known[section], (scenario["id"], section)
+
+
 def test_bench_dataset_is_consistent() -> None:
     bench = load_dataset(ROOT / DATASET_RELATIVE_PATH)["bench"]
     scenarios = bench["scenarios"]

@@ -169,7 +169,7 @@ async def test_mcp_cannot_take_a_validated_foundational_out(
     assert shown["foundational_status"] == "validated"
 
 
-@pytest.mark.parametrize("max_chars", [1_000, 3_000, 12_000])
+@pytest.mark.parametrize("max_chars", [1_000, 3_000, 12_000, 24_000])
 async def test_foundational_beyond_the_budget_is_flagged_and_leaves_room(
     auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine, max_chars: int
 ) -> None:
@@ -185,7 +185,7 @@ async def test_foundational_beyond_the_budget_is_flagged_and_leaves_room(
     assert _ids(answer) == expected
     whole = [item for item in items if item.get("summary")]
     cut = [item for item in items if item.get("truncated")]
-    assert len(whole) == {1_000: 0, 3_000: 3, 12_000: 20}[max_chars]
+    assert len(whole) == {1_000: 0, 3_000: 3, 12_000: 12, 24_000: 20}[max_chars]
     assert len(whole) + len(cut) == 20
     assert all(item["summary"] == FULL for item in whole)
     assert answer["omitted_for_budget"].get("foundational", 0) == len(cut)
@@ -206,7 +206,7 @@ SECTIONS = ("rules", "skills", "decisions", "notes", "related_tasks")
         (20, 200, 3_000, 3),
         (10, 100, 4_000, 10),
         (20, 200, 6_000, 7),
-        (20, 500, 12_000, 6),
+        (20, 500, 24_000, 12),
     ],
 )
 async def test_foundational_never_cost_a_start_work_entry(

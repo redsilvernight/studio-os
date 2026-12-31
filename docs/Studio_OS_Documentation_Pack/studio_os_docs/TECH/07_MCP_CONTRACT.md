@@ -76,11 +76,24 @@ handoff de la tache), sans ack ; `sync` est `null` sans `task_id`.
 Budget de reponse (2026-10-31) : `max_chars` borne la reponse MCP serialisee
 complete (texte emis par le SDK, JSON `indent=2`, enveloppe, ids et
 metadonnees compris), plus seulement le texte libre de `prepared_context`.
-Au-dela, le serveur retire de facon deterministe, du moins prioritaire au plus
-prioritaire : `skills`, `rules`, `notes`, `roadmap_overview`, `ai_work`,
-`related_tasks`, `decisions`, `candidates`, `claims`, `roadmap`, items `sync`
-(curseur `next_cursor` abaisse sous tout evenement retire, `overflow`
-incremente), puis raccourcit les descriptions. Chaque unite retiree est
+Au-dela, le serveur retire de facon deterministe, dans cet ordre :
+1. `roadmap_overview`, `ai_work`, liens de taches, `related_tasks`,
+   `other_active_roadmaps`, `candidates` au-dela de trois ;
+2. extraits longs ramenes a 300 caracteres, puis `notes`, `skills`, `decisions` et
+   `rules` trouvees, une a une dans la section qui en a le plus, en gardant une entree
+   par section ; extraits ramenes a 80 ;
+3. `query_terms`, dernieres notes trouvees, `candidates` sauf un, dernieres decisions
+   trouvees, references et fichiers de la tache, detail de `roadmap`, `claims`, items
+   `sync` (curseur `next_cursor` abaisse sous tout evenement retire, `overflow`
+   incremente), criteres de la tache, extraits restants ;
+4. dernieres `skills` et `rules`, et `roadmap` sans `task_id` ;
+5. references explicites (`why.reason: requested`), la derniere de la section la plus
+   longue d'abord : la decision (`readable_id`) ou la note (slug) passe dans
+   `prepared_context.cited_left_out` (texte, additif, absent sans objet) ;
+6. `roadmap` de la tache, dernier candidat, `out_of_scope` et `objective`,
+   `cited_left_out`, puis les descriptions.
+Une reference explicite ne part donc jamais tant qu'il reste une rule, une skill, une
+note ou une decision trouvee par la recherche. Chaque unite retiree est
 comptee dans `trimmed_for_budget` (et, pour les sections de contexte, dans
 `prepared_context.omitted_for_budget` / `returned`). En dernier recours la
 reponse se reduit a `claimed`, `resumed`, `task{id,status,version}`,
@@ -98,15 +111,17 @@ leurs resumes au-dela du quart de `max_chars` (au moins 1000), sur les
 metadonnees (`trimmed_for_budget.metadata` : zeros, valeurs vides, echos de la
 requete ou de `task`, `why` ; un champ absent vaut zero ou vide), sur les
 extraits restants jusqu'a 80 caracteres, sur le cadre de la tache (references,
-fichiers, criteres), sur leurs derniers resumes, puis sur les extraits sous 80. Un resume part entier, du
+fichiers, criteres ; hors fondatrices, il part apres les notes et decisions trouvees
+par la recherche), sur leurs derniers resumes, puis sur les extraits sous 80. Un resume part entier, du
 dernier au premier : son `readable_id` passe dans `foundational_without_summary`
 (texte) et `omitted_for_budget.foundational` le compte. La reponse minimale liste
 tous les `readable_id` dans `foundational` (texte). Une decision sans resume
 s'applique quand meme : lire son resume par `studio_prepare_context` au budget
 par defaut ; `studio_get_decisions(project_id)` ne renvoie pas celles de portee
 studio. A 3000, cinq resumes de 200 caracteres tiennent avec la tache et une rule.
-Le texte selectionne pour les autres sections ne depend pas du nombre de
-fondatrices (`POST /start-work` : leurs resumes s'ajoutent a `max_chars`).
+Les resumes des fondatrices comptent dans `max_chars` (au plus la moitie, comme pour
+`studio_prepare_context`), en REST aussi : un budget demande plus petit que le defaut
+laisse donc moins de texte, et parfois moins d'entrees, aux autres sections.
 
 ### studio_handoff (L3, additif, DEC-0163)
 Cloture en un appel : met a jour le statut de la tache (`expected_version`,
@@ -724,7 +739,8 @@ Entrée : `project_id` (UUID) requis et `objective` (1..1000 car.) optionnel si
 `task_id` doit appartenir au projet, sinon `not_found` (`forbidden` si son
 projet est inaccessible, voir « Accès projet » ci-dessous) ;
 `files` (≤ 20 chemins), `limit` (1..20, défaut 5, éléments par catégorie),
-`max_chars` (1000..50000, défaut 12000, budget de texte libre),
+`max_chars` (1000..50000, défaut 24000, le même pour tout client et pour
+`studio_start_work`, budget de texte libre),
 `agent_stable_key` (définition d'agent résolue via le Resolution Engine :
 ses rules/skills applicables trient en premier, `agent_applies: true`,
 toujours bornés par `limit`/budget — P3), et `known_ids` (map UUID vers
@@ -754,12 +770,11 @@ absente s'il n'y en a pas : toutes les décisions `accepted` validées comme
 fondatrices de la portée studio puis du projet, quels que soient `objective`,
 `task_id`, `limit` et `known_ids`. Élément : `id`, `readable_id`, `scope`
 (`studio|project`), `title` (≤ 200), `summary`, `trust: instruction`. Elles ne
-sont pas répétées dans `decisions`. Elles passent avant toute autre section, mais
-2000 caractères de `max_chars` restent réservés aux autres (sous 4000, la moitié,
-au moins 1000). Un résumé qui n'y tient pas est omis entier, jamais coupé :
+sont pas répétées dans `decisions`. Elles passent avant toute autre section, dans la
+limite de la moitié de `max_chars`, en laissant au moins 1000 caractères aux autres. Un résumé qui n'y tient pas est omis entier, jamais coupé :
 l'élément reste, avec `truncated: true`, et `omitted_for_budget.foundational` le
-compte ; relire alors au budget par défaut. À 12000 (défaut), deux portées pleines (20 × 500)
-tiennent sans omission.
+compte ; relire alors au budget par défaut. À 24000 (défaut), deux portées pleines (20 × 500)
+tiennent sans omission ; à 12000, douze résumés de 500.
 
 Statut de confiance (additif) — `trust` : `instruction` ou `data`, sur
 `project`, `task`, `related_tasks`, `decisions`, `rules`, `skills`, `notes`,
@@ -781,10 +796,32 @@ l'élément, jamais de son texte :
 `unchanged` garde son statut. `trust` ne dépend ni de `why` ni du rang : une
 décision proposée liée à la tâche reste `data`.
 
-Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
+Couches — ordre de dépense de `max_chars`, le même pour `studio_start_work` :
+1. décisions fondatrices, puis description du projet ;
+2. tâche demandée, puis étape de roadmap qui la porte ;
+3. références explicites : décisions (`DEC-NNNN`) et notes (slug) citées par
+   `objective`, ou par le titre, les textes, les critères ou `source_references` de la
+   tâche (pas `out_of_scope`). `why.reason` vaut `requested`, `matched_terms` porte la
+   citation. Elles ont toujours leur entrée, même au-delà de `limit` (au plus 20 par
+   section ; les suivantes sont comptées dans `additional_available`), sauf dans une
+   réponse `studio_start_work` trop petite pour elles (`cited_left_out`) ; sans
+   place pour le texte, l'entrée reste avec `truncated: true` et `omitted_for_budget`
+   la compte. Une décision remplacée ou refusée, une note ni
+   proposée ni validée restent exclues même citées. `trust` ne change pas : une
+   décision proposée citée reste `data`. Viennent ensuite les décisions liées à la tâche ;
+4. recherche : tâches voisines, AI Work, décisions, notes, rules, skills. Décisions
+   (15 %), notes (20 %) et rules/skills (25 %) ont une réserve que la tâche et sa
+   roadmap ne peuvent pas prendre ; une référence explicite peut prendre celle des
+   décisions et des notes.
+
+Sans `files`, un appel avec `task_id` utilise les fichiers et références de la tâche,
+puis les fichiers modifiés de son dernier AI Work ; `files=[]` désactive cette déduction.
+
+Garanties : au plus `limit` éléments par catégorie, sauf les fondatrices (toutes) et
+les références explicites (20 décisions et 20 notes) ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
-`omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
-`additional_available`. Le budget compte des caractères, pas des tokens.
+`omitted_for_budget`), qui ne borne pas la réponse entière (ids, titres, enveloppe) ;
+ce qui existe sans être retourné est compté dans `additional_available`. Le budget compte des caractères, pas des tokens.
 Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
 skills (moitié chacune ; sous 1600, au moins 200 pour les rules, les skills
 n'ayant alors plus de garantie propre ; le reliquat
@@ -805,7 +842,8 @@ ou `omitted_for_budget` ne prétend compter des tokens.
 Sélection = liens structurels + recouvrement lexical exact avec l'objectif,
 jamais de recherche sémantique ni de LLM. Seuil : une tâche voisine ou une
 entrée AI Work retenue par le seul texte atteint un score de 3 (un terme dans le
-titre, ou trois termes distincts ailleurs) ; en dessous, rien n'est renvoyé.
+titre, ou trois termes distincts ailleurs) ; une skill, un terme dans le titre ou deux
+ailleurs ; une rule, un terme ; en dessous, rien n'est renvoyé.
 Les liens structurels en sont exemptés. Mêmes règles d'accès que les
 outils de lecture composés (Library `user` d'autrui invisible, Library
 Studio réservée à `admin` ou à un User ayant au moins une membership).
@@ -854,11 +892,13 @@ Bloc B).
 Section Roadmap (P6, DEC-0088) — champs additifs, **absents** (jamais `null`)
 sans objet, donc un projet sans roadmap répond comme avant :
 - Pertinence (P05) : seules les roadmaps `active` pertinentes sont détaillées, au plus 3 :
-  celle qui contient une étape de la tâche demandée (`why` `linked_to_task`), puis celles
-  dont le titre ou l'objectif partage un terme avec l'objectif (`why` `lexical`, meilleur
-  score d'abord, `matched_terms`). `roadmap` porte la première, `other_active_roadmaps`
+  avec `task_id`, celles qui contiennent une étape de la tâche (`why` `linked_to_task`) et
+  aucune autre ; sans `task_id`, celles dont le titre ou l'objectif partage un terme avec
+  l'objectif (`why` `lexical`, meilleur score d'abord, `matched_terms`). `roadmap` porte la première, `other_active_roadmaps`
   (≤ 2, absent sinon) les suivantes ; une active sans rapport n'apparaît que dans
-  `roadmap_overview.others`, actives en tête. Aucune pertinente : `roadmap` absent.
+  `roadmap_overview.others`, actives en tête, et seulement sans `task_id` : avec une
+  tâche, les autres sont comptées (`counts`, `additional_available.roadmaps`), jamais
+  nommées. Aucune pertinente : `roadmap` absent.
 - Attribution (T5) : candidates à la pertinence lexicale, les actives
   attribuées à l'utilisateur du principal (pour un agent : l'utilisateur du compte), à
   défaut les actives non attribuées. Celles attribuées à d'autres ne sont que
@@ -877,7 +917,7 @@ sans objet, donc un projet sans roadmap répond comme avant :
   dans le paquet). Jamais la roadmap entière : étape courante, ≤ 5 étapes
   `available` suivantes, blockers (≤ 10), Tasks liées.
 - `roadmap_overview` : autres roadmaps non archivées (`draft`, `proposed`,
-  `completed`, et les `active` non détaillées) par référence — `counts`, `draft_pending`, `others` (≤ `limit`).
+  `completed`, et les `active` non détaillées) par référence — `counts`, `draft_pending`, `others` (≤ `limit` ; vide avec `task_id`).
 - `unavailable` : `["roadmap"]` si la source Roadmap est illisible ; le reste du
   contexte est renvoyé normalement.
 Budget : tranche dédiée de 25 % de `max_chars` sur le même mécanisme, imputée
