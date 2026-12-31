@@ -16,7 +16,7 @@ Seulement un choix qui contraint le travail futur. Pas de note de travail passag
 
 ## Fondatrice
 Une décision que toute session du projet (ou du studio) doit connaître avant d'agir : contrainte non négociable, choix d'architecture ou de méthode qui vaut partout. Elle est alors livrée d'office, d'où une limite de 10 validées par portée : la plupart des décisions n'en sont pas.
-1. Chercher celles qui existent : `foundational_status` et `foundational_summary` dans `studio_get_decisions` (absents : pas fondatrice). Contradiction : la signaler, ne pas en ajouter une.
+1. Chercher celles qui existent : `foundational_status` et `foundational_summary` dans `studio_get_decisions`, avec `project_id` pour le projet, sans pour le studio (absents : pas fondatrice). Contradiction : la signaler, ne pas en ajouter une.
 2. Suggérer dans le chat : le numéro, la raison, un résumé autonome de 500 caractères au plus, formulé comme une consigne. Le mettre aussi en fin de `body` à la création.
 3. Un humain la propose sur l'écran Décisions du dashboard, puis un responsable du studio la valide, une fois la décision acceptée. Aucun outil MCP ne le fait : ne jamais la dire fondatrice avant sa validation.
 

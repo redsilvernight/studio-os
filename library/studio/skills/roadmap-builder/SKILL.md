@@ -29,7 +29,7 @@ Elle doit suffire seule à une session neuve, qui n'a ni ce chat ni les `instruc
 - `description` (≤ 4000 car.) : contexte utile, actions, contraintes, commande de validation ;
 - `objective` (≤ 2000) : le résultat attendu, en une ou deux phrases ;
 - `acceptance_criteria` (≤ 20 × 500) : chacun vérifiable par une commande, un fichier ou un écran ;
-- `files` (≤ 20 × 500) : chemins à lire, modifier ou créer, relatifs au dépôt ;
+- `files` (≤ 20 × 500) : chemins à lire, modifier ou créer, relatifs au dépôt ; aucun connu : le livrable à créer ou le point d'entrée ;
 - `source_references` (≤ 10 × 500) : documents, décisions, brief ;
 - `out_of_scope` (≤ 2000) : ce qu'elle ne fait pas, et quelle tâche le fait.
 
@@ -45,9 +45,14 @@ Résumé ; frontières ; phases ordonnées ; graphe de dépendances ; matrice ga
 
 Statut `proposed` : approbation et activation humaines. Leur validation crée les tâches des étapes ; `studio_preview_roadmap_hydration` puis `studio_apply_roadmap_hydration(expected_version, idempotency_key)` servent au rattrapage seulement (`linked_task_ids` resté vide).
 
-Après la validation : `studio_get_active_tasks(project_id, roadmap_id, fields=["title", "missing_launch_fields"], limit=100)`. `missing_launch_fields` doit être vide partout : sinon compléter par `studio_update_task`.
+Après la validation : `studio_get_active_tasks(project_id, roadmap_id, fields=["title", "missing_launch_fields"], limit=100)`. `missing_launch_fields` doit être vide partout : sinon compléter par `studio_update_task`. Il ne contrôle que `objective` et `acceptance_criteria` : relire les autres champs soi-même. `additional_available` non nul : liste incomplète, la découper par `title_prefix`.
 
-Révision : `studio_propose_roadmap` avec `roadmap_id` et `base_revision_no`, document complet. `planned_briefs` de `studio_get_roadmap` nomme les champs déjà remplis : les renvoyer, un champ omis est effacé. Une tâche déjà créée ne suit pas la révision : la modifier par `studio_update_task`.
+Révision : `studio_propose_roadmap` avec `roadmap_id` et `base_revision_no`, document complet : un champ omis est effacé. Retrouver d'abord tout le contenu :
+- document d'origine à jour, ou « Exporter le plan (JSON) » du dashboard (pas le PDF, sans ces champs) ; seule source pour un brouillon, où `planned_briefs` est toujours absent ;
+- à défaut, roadmap active : `studio_get_roadmap(max_chars=20000)`, où `planned_briefs` nomme les champs remplis, puis leur contenu par `studio_get_task`. `trimmed_for_budget.planned_briefs` encore présent : liste incomplète, ne pas reproposer le plan entier ;
+- contenu introuvable : le demander, ne pas reproposer.
+
+Une tâche déjà créée ne suit pas la révision : la modifier par `studio_update_task`.
 
 Serveur plus ancien qui refuse ces champs : les écrire en sections dans `description` et sauter le contrôle de `missing_launch_fields`.
 
