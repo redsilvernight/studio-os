@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
+from studio_api.db.models.task import TaskModel
 from studio_api.services import project_context as context_service
 from studio_contracts.library import applies_to_match
 from studio_mcp.server import create_server
@@ -53,6 +54,19 @@ def test_a_decision_body_matches_through_stem_like_its_title() -> None:
 def test_accented_stop_words_are_dropped() -> None:
     assert context_service.query_terms("être très déjà été rapide après") == ["rapide"]
     assert context_service.query_terms("Être Très lent") == ["lent"]
+
+
+def test_a_tight_brief_keeps_what_is_out_of_scope_before_the_lists() -> None:
+    task = TaskModel(
+        objective="Goal",
+        out_of_scope="Never touch billing",
+        acceptance_criteria=["c" * 100] * 10,
+        files=["src/app.py"],
+    )
+    fields, truncated = context_service._take_brief(task, context_service._Budget(400))
+    assert fields["out_of_scope"] == "Never touch billing"
+    assert 0 < len(fields["acceptance_criteria"]) < 10
+    assert truncated
 
 
 def test_majority_term_is_dropped_minority_term_kept() -> None:
