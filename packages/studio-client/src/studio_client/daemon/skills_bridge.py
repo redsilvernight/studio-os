@@ -63,7 +63,14 @@ from studio_client.context.library import (
     without_foreign_user_rows,
 )
 from studio_client.daemon.local_features import LocalFeatureError
-from studio_client.daemon.sync_decisions import RETIRED, load_decisions, retired_key
+from studio_client.daemon.sync_decisions import (
+    RETIRED,
+    RecentChange,
+    home_element,
+    load_decisions,
+    record_changes,
+    retired_key,
+)
 from studio_client.drift import (
     SyncState,
     dump_manifest_v2,
@@ -1994,6 +2001,7 @@ class _AutoSyncRunner:
             if target.path not in kept
         ]
         written: list[Path] = []
+        removed: list[Path] = []
         retry: list[Path] = []
         if any(plan.needs_apply for plan in plans):
             journals: list[ProjectionBackup] = []
@@ -2020,6 +2028,7 @@ class _AutoSyncRunner:
                 raise
             for result in results:
                 written.extend(result.written)
+                removed.extend(result.removed)
                 retry.extend(result.retry)
                 conflicts.extend(
                     path for path in result.conflicts if path not in conflicts and path not in kept
@@ -2031,6 +2040,19 @@ class _AutoSyncRunner:
             message = f"{_INVALID_ITEMS}; {message}" if message else _INVALID_ITEMS
 
         added, updated = _written_labels(skill_plan.home, plans, written)
+        now = datetime.now(UTC)
+        record_changes(
+            self.data_root,
+            [
+                RecentChange(kind=kind, stable_key=key, change=change, at=now)
+                for change, paths in (
+                    ("removed", removed),
+                    ("added", [self.home / name for name in added]),
+                    ("updated", [self.home / name for name in updated]),
+                )
+                for kind, key in dict.fromkeys(home_element(self.home, path) for path in paths)
+            ],
+        )
         if retry:
             message = _FILES_IN_USE
         if conflicts:
@@ -2082,6 +2104,16 @@ class _AutoSyncRunner:
         if result is None:
             return (), (), None
         gone = {hook.stable_key for hook in hooks if hook.deprecated}
+        record_changes(
+            self.data_root,
+            [
+                RecentChange(
+                    kind="hook", stable_key=path.stem, change="removed", at=datetime.now(UTC)
+                )
+                for path in result.deleted
+                if path.stem in gone
+            ],
+        )
         edited = tuple(path for path in result.conflicts if path.stem in gone)
         return result.retry, edited, _ABSENT_HOOKS if result.absent else None
 

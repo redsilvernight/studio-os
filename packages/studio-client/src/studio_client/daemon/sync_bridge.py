@@ -30,6 +30,7 @@ from studio_contracts.local.skills import (
 from studio_contracts.local.sync import (
     SyncAutoLinkRequest,
     SyncBackup,
+    SyncChange,
     SyncChangeResult,
     SyncCheckout,
     SyncComparison,
@@ -74,6 +75,7 @@ from studio_client.daemon.runtime import DaemonRuntime
 from studio_client.daemon.sync_decisions import (
     RETIRED,
     change_decisions,
+    home_element,
     load_decisions,
     retired_key,
 )
@@ -233,7 +235,7 @@ class SyncBridge:
         for plan in plans:
             for target in plan.retired_conflicts:
                 if target.path not in kept:
-                    retired.setdefault(_home_element(home, target.path), []).append(
+                    retired.setdefault(home_element(home, target.path), []).append(
                         target.path.relative_to(home).as_posix()
                     )
         runtime = self._runtime()
@@ -275,6 +277,7 @@ class SyncBridge:
                 )
                 for key, fingerprint in decisions.refused_hooks.items()
             ],
+            changes=[SyncChange.model_validate(row.model_dump()) for row in decisions.recent],
             auto_sync=library.auto_sync_enabled(self._config, self._data_root),
             auto_link=read_consent(self._data_root) is not None,
             checked_at=datetime.now(UTC),
@@ -543,7 +546,7 @@ class SyncBridge:
             item.path
             for plan in self._plan(library._set_invalid_aside(items)[0])
             for item in plan.retired_conflicts
-            if _home_element(home, item.path) == (target.kind, target.stable_key)
+            if home_element(home, item.path) == (target.kind, target.stable_key)
         ]
         if not found:
             raise _refused("Nothing to decide about this element any more.")
@@ -1115,14 +1118,6 @@ def _diff(name: str, path: Path, wanted: str) -> str:
 
 def _edited_state(path: Path) -> SyncState:
     return SyncState.UNREADABLE if read_local_file(path)[0] is None else SyncState.MODIFIED
-
-
-def _home_element(home: Path, path: Path) -> tuple[SyncKind, str]:
-    """The kind and the key behind a file of the account home."""
-    parts = path.relative_to(home).parts
-    if "skills" in parts:
-        return "skill", parts[parts.index("skills") + 1]
-    return "rule" if "rules" in parts else "agent", path.stem
 
 
 def _file_kind(path: str) -> Literal["skill", "rule", "agent", "hook", "other"]:

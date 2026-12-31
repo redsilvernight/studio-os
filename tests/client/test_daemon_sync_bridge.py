@@ -291,6 +291,20 @@ def test_a_retired_element_edited_here_can_only_be_kept(env: _Env) -> None:
     assert env.bridge.overview().retired == []
 
 
+def test_an_unattended_removal_is_announced(env: _Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    env.install()
+    env.items[0] = replace(env.items[0], deprecated=True)
+    monkeypatch.setattr(skills_bridge, "_fetch_projections", lambda *_: env.items)
+    data_root = env.bridge._data_root
+    runner = skills_bridge._AutoSyncRunner(
+        env.bridge._config, env.bridge._token_store, env.home, data_root
+    )
+    assert runner._run() is False
+    assert [(row.kind, row.stable_key, row.change) for row in env.bridge.overview().changes] == [
+        ("rule", "canon", "removed")
+    ]
+
+
 @pytest.mark.parametrize("choice", ["here", "shared", "mine", "project"])
 def test_a_project_conflict_offers_the_same_choices(env: _Env, choice: str) -> None:
     env.install()

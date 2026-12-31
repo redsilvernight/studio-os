@@ -363,6 +363,7 @@
     "SkillsSyncStatus",
     "SyncAutoLinkRequest",
     "SyncBackup",
+    "SyncChange",
     "SyncChangeResult",
     "SyncCheckout",
     "SyncCompareRequest",

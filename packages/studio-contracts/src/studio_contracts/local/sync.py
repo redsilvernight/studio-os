@@ -128,6 +128,15 @@ class SyncHookRefusal(LocalContractModel):
     fingerprint: Sha256Hex
 
 
+class SyncChange(LocalContractModel):
+    """One thing an unattended pass did in the account home."""
+
+    kind: Literal["skill", "rule", "agent", "hook"]
+    stable_key: str = Field(min_length=1, max_length=200)
+    change: Literal["added", "updated", "removed"]
+    at: UtcDatetime
+
+
 class SyncOverviewRequest(LocalContractModel):
     """Read-only: the daemon resolves the home, the workspaces and the Library."""
 
@@ -139,6 +148,7 @@ class SyncOverview(LocalContractModel):
     projects: list[SyncProject] = Field(default=[], max_length=64)
     backups: list[SyncBackup] = Field(default=[], max_length=20)
     hook_refusals: list[SyncHookRefusal] = Field(default=[], max_length=500)
+    changes: list[SyncChange] = Field(default=[], max_length=20)
     auto_sync: bool
     auto_link: bool
     checked_at: UtcDatetime
