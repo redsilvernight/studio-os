@@ -59,3 +59,14 @@ it("hors ligne, un autre compte ne voit pas ce que le précédent avait lu", asy
   forgetSyncFacts();
   expect((await facts(offline)).overview).toBeNull();
 });
+
+it("sonde le serveur quand une lecture échoue, et seulement là", async () => {
+  const check = vi.fn();
+  vi.spyOn(desktopShell, "getDesktopShell").mockReturnValue({ monitor: { snapshot: () => ({ state: "connected" }), check }, daemon: { state: "running" } } as never);
+  await facts();
+  expect(check).not.toHaveBeenCalled();
+  await facts({ "sync.overview": { error: "internal_error" } as never });
+  expect(check).toHaveBeenCalledOnce();
+  await facts({ "skills.status": syncStatus({ state: "not_synced" }) });
+  expect(check).toHaveBeenCalledTimes(2);
+});

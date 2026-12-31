@@ -501,7 +501,7 @@ def _take_brief(task: TaskModel, budget: _Budget) -> tuple[dict[str, Any], bool]
     is never cut. `True` when something was left out."""
     fields: dict[str, Any] = {}
     truncated = False
-    for name in ("objective", "acceptance_criteria", "files", "out_of_scope"):
+    for name in ("objective", "out_of_scope", "acceptance_criteria", "files"):
         value = getattr(task, name)
         if not value:
             continue

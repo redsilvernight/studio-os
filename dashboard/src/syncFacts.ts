@@ -83,6 +83,8 @@ export async function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
   const errors = [overviewError, statusError, hooksError].flatMap((error) => (error ? [error.code] : []));
   const incompatible = shell?.compatibility === "incompatible" || errors.includes("protocol_incompatible");
   const offline = connection === "unreachable";
+  // Le démon ne dit pas si c'est le serveur qui manque : l'écran se redessine si la sonde le confirme.
+  if (connection === "connected" && (errors.includes("internal_error") || status?.state === "not_synced")) void shell?.monitor.check();
   if (overview) lastOverview = overview;
   return {
     overview: overview ?? (offline ? lastOverview : null),
