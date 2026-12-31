@@ -45,7 +45,7 @@ const VIEWS: Record<Verdict, Omit<View, "state">> = {
   failed: { level: "error", label: "Synchronisation en erreur" },
 };
 
-export function indicatorView(known: SyncFacts | null, unanswered = false): View {
+function indicatorView(known: SyncFacts | null, unanswered = false): View {
   // Un démon qui ne répond plus se voit : jamais l'ancien état présenté comme actuel.
   if (unanswered) return { state: "silent", level: "warn", label: "Synchronisation : pas de réponse" };
   if (known === null) return { state: "loading", level: "info", label: "Synchronisation…" };
@@ -56,7 +56,7 @@ export function indicatorView(known: SyncFacts | null, unanswered = false): View
   return { state, ...VIEWS[state], label: VIEWS[state].label + count };
 }
 
-export function syncIndicatorHtml(view: View): string {
+function syncIndicatorHtml(view: View): string {
   return (
     `<a class="app-connection app-connection--${view.level} app-skills-sync" id="skills-sync" href="${SCREEN}" ` +
     `data-testid="skills-sync" data-state="${view.state}" title="${esc(view.label)}">` +

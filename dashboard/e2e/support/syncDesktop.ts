@@ -53,10 +53,6 @@ export const desktopCalls = (page: Page, command: string): Promise<DesktopCall[]
     command,
   );
 
-/** Le prochain appel recevra ces réponses : le poste a changé. */
-export const changeAnswers = (page: Page, over: Partial<SyncAnswers>): Promise<void> =>
-  page.evaluate((next) => void Object.assign((window as unknown as { desktopAnswers: object }).desktopAnswers, next), over as Record<string, unknown>);
-
 /** Aucune faute axe et aucun débordement horizontal, puis une capture si `SYNC_CAPTURES` est posé. */
 export async function audit(page: Page, name: string): Promise<void> {
   const scan = await new AxeBuilder({ page }).include("main").analyze();

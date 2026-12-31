@@ -46,7 +46,7 @@ function intro(seen: SyncComparison, context: ChoiceContext): string {
     : `${name} a été modifié ${place}, et ${author} propose un autre texte.`;
 }
 
-export function choiceOptions(seen: SyncComparison, context: ChoiceContext): Option[] {
+function choiceOptions(seen: SyncComparison, context: ChoiceContext): Option[] {
   if (context.retired) return [["here", "Garder mon fichier", "Il reste sur cet ordinateur et ne vous sera plus signalé."]];
   const saved = "Votre version est gardée dans les copies de sécurité.";
   const shared: Option = ["shared", context.origin === "user" ? "Reprendre ma version enregistrée" : `Prendre celle ${owner(context)}`, saved];

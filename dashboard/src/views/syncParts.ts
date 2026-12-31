@@ -13,7 +13,7 @@ export const projectHref = (workspaceId: string): string => `${SYNC_HREF}/projet
 export const tidyHref = (workspaceId: string): string => `${projectHref(workspaceId)}/rangement`;
 
 export type Badge = readonly [label: string, tone: DsTone];
-export const badge = ([label, tone]: Badge): string => dsBadge(label, tone);
+const badge = ([label, tone]: Badge): string => dsBadge(label, tone);
 
 /** Un bouton (`act`) ou un lien (`href`), jamais les deux. */
 export interface Action {
@@ -45,7 +45,7 @@ export interface Row {
 }
 
 /** Les boutons d'une ligne portent son titre : « Désactiver » seul ne dit pas quoi. */
-export function row(item: Row): string {
+function row(item: Row): string {
   const actions = (item.actions ?? []).map((entry) => action({ name: `${entry.label} : ${item.title}`, ...entry }, true));
   return (
     `<li class="sync-row"><div class="sync-row-text"><strong>${esc(item.title)}</strong>` +
@@ -99,7 +99,7 @@ export function subHeader(title: string, description: string, back: { label: str
 
 export const loading = (label: string): string => `<p class="sync-muted" role="status">${esc(label)}</p>${dsSkeleton(4)}`;
 
-export const ERROR_ACTIONS: Action[] = [
+const ERROR_ACTIONS: Action[] = [
   { label: "Réessayer", act: "reload", variant: "primary" },
   { label: "Voir le diagnostic", href: "#/reglages/application" },
 ];

@@ -62,7 +62,7 @@ const quiet = <T>(asked: Promise<HarnessOutcome<T>>): Promise<HarnessOutcome<T> 
 let lastOverview: SyncOverview | null = null;
 export const resetSyncFactsForTests = (): void => void (lastOverview = null);
 
-export const listHooks = (platform: Platform): Promise<HarnessOutcome<LibraryHooksListResult>> =>
+const listHooks = (platform: Platform): Promise<HarnessOutcome<LibraryHooksListResult>> =>
   call(platform, "library_hooks.list", {});
 
 export async function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
@@ -203,7 +203,7 @@ export const awaitingInstall = (facts: SyncFacts): number =>
   (facts.overview?.items ?? []).filter((item) => isPendingInstall(item.state)).length;
 export const toRetry = (facts: SyncFacts): number =>
   (facts.overview?.items ?? []).filter((item) => item.state === "retry").length;
-export const redirected = (facts: SyncFacts): boolean =>
+const redirected = (facts: SyncFacts): boolean =>
   (facts.overview?.items ?? []).some((item) => item.state === "redirected");
 
 export function verdictOf(facts: SyncFacts): Verdict {

@@ -56,6 +56,13 @@ describe("indicateur de synchronisation", () => {
     expect(indicator().textContent).toBe("À décider (1)");
   });
 
+  it("signale un envoi refusé même quand tout le reste est à jour", async () => {
+    const pending = { waiting: 0, failed: 2, sendings: [], other_accounts: 0, legacy: 0 };
+    mountSkillsSync(desktop(() => syncAnswers({ "sync.pending": pending })).platform);
+    await flush();
+    expect(indicator().textContent).toBe("À régler");
+  });
+
   it("montre une réponse refusée au lieu de garder l'ancien état", async () => {
     vi.useFakeTimers();
     let answers = syncAnswers();

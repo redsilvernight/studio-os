@@ -528,3 +528,15 @@ _.publish_platform_resource  # studio_api/services/library.py
 _.approved_version  # studio_contracts/local/library_hooks.py
 _.installed_source  # studio_contracts/local/library_hooks.py
 _.installed_commands  # studio_contracts/local/library_hooks.py
+
+# Champs de l'écran Synchronisation lus par le dashboard (TypeScript, hors perimetre vulture).
+_.replaces  # studio_contracts/local/sync.py
+_.protected  # studio_contracts/local/sync.py
+_.installed_as  # studio_contracts/local/sync.py
+_.replaces_common  # studio_contracts/local/sync.py
+_.hook_refusals  # studio_contracts/local/sync.py
+_.copies_differ  # studio_contracts/local/sync.py
+_.publishable  # studio_contracts/local/sync.py
+_.entry_files  # studio_contracts/local/sync.py
+_.undo_available  # studio_contracts/local/sync.py
+_.other_accounts  # studio_contracts/local/sync.py
