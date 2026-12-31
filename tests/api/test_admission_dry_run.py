@@ -21,6 +21,8 @@ from studio_api.db.models.claim import ResourceClaimModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.task_launch import TaskLaunchModel
 
+from tests.ready_task import READY_BRIEF
+
 Headers = dict[str, str]
 
 DOCUMENT: dict[str, Any] = {
@@ -51,7 +53,9 @@ async def _project(client: AsyncClient, headers: Headers) -> str:
 
 async def _task(client: AsyncClient, headers: Headers, project_id: str) -> str:
     response = await client.post(
-        "/api/v1/tasks", json={"project_id": project_id, "title": "T"}, headers=headers
+        "/api/v1/tasks",
+        json={"project_id": project_id, "title": "T", **READY_BRIEF},
+        headers=headers,
     )
     assert response.status_code == 201, response.text
     return response.json()["id"]  # type: ignore[no-any-return]

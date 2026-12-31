@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from studio_api.services.admission_rules import (
@@ -196,6 +197,22 @@ def test_live_claim_held_outside_eligible_machines_is_excluded() -> None:
     result = compose_dry_run(snapshot, evaluated_at=EVALUATED_AT)
 
     assert result.excluded[0].reasons == [AdmissionExclusionReason.CLAIMS_HELD_ELSEWHERE]
+
+
+def test_incomplete_task_is_excluded_with_its_fields_unless_finished() -> None:
+    open_task = replace(_task(), missing_fields=("objective",))
+    done_task = replace(_task(status=TaskStatusValue.COMPLETED), missing_fields=("objective",))
+    plan = compose_dry_run(
+        _snapshot(
+            steps=(_step("S1", tasks=(open_task, done_task)),), machines=(_machine(uuid.uuid4()),)
+        ),
+        evaluated_at=EVALUATED_AT,
+    )
+    assert plan.launchable == []
+    assert [(item.reasons, item.missing_fields) for item in plan.excluded] == [
+        ([AdmissionExclusionReason.TASK_INCOMPLETE], ["objective"]),
+        ([AdmissionExclusionReason.TASK_COMPLETED], []),
+    ]
 
 
 def test_missing_task_data_is_excluded() -> None:

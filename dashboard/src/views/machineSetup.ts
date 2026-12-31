@@ -1,7 +1,7 @@
 /**
  * Paramètres › Intégrations IA — action « Configurer ce poste ».
  *
- * Un aperçu par étape (harnais détectés, hooks, skills, adapters, MCP), puis
+ * Un aperçu par étape (harnais détectés, fichiers, adapters, MCP), puis
  * une application liée à cet aperçu après confirmation. Les fichiers, diffs et
  * sauvegardes appartiennent à l'assistant local : cette vue n'affiche comme
  * écrit que ce que le rapport de l'assistant confirme (relecture disque).
@@ -16,8 +16,6 @@ import {
   ITEM_OUTCOME_TONES,
   ITEM_STATE_LABELS,
   ITEM_STATE_TONES,
-  SKILLS_OUTCOME_LABELS,
-  SKILLS_UNAVAILABLE_LABELS,
   applySetup,
   hasPendingWork,
   previewSetup,
@@ -38,7 +36,6 @@ export interface SetupView {
   error?: string;
   /** Cases cochées conservées entre deux rendus. */
   overwrite?: string[];
-  syncSkills?: boolean;
 }
 
 type Rerender = (view: { setup: SetupView }) => Promise<void>;
@@ -79,15 +76,6 @@ function itemHtml(item: SetupItemPlan, checked: boolean): string {
 function previewHtml(plan: SetupPlan, view: SetupView, harnesses: HarnessStatus[]): string {
   const chosen = new Set(view.overwrite ?? []);
   const detected = (plan.harnesses ?? []).filter((h) => h.detected);
-  const skills = plan.skills;
-  const skillsPending = skills.state === "checked" && ((skills.missing ?? 0) > 0 || (skills.outdated ?? 0) > 0);
-  const skillsBody =
-    skills.state === "unavailable"
-      ? `${dsBadge("Indisponible", "warning")} ${esc(skills.reason ? SKILLS_UNAVAILABLE_LABELS[skills.reason] : "")} Rien ne sera écrit.`
-      : `${skills.current ?? 0} à jour · ${skills.missing ?? 0} absentes · ${skills.outdated ?? 0} obsolètes · ${skills.locally_modified ?? 0} modifiées localement (jamais écrasées).` +
-        (skillsPending
-          ? `<label class="settings-check"><input type="checkbox" data-setup-skills${view.syncSkills === false ? "" : " checked"}> Synchroniser les skills absentes ou obsolètes</label>`
-          : "");
   const adapters = plan.adapters;
   const adaptersBody =
     adapters.state === "checked"
@@ -121,10 +109,9 @@ function previewHtml(plan: SetupPlan, view: SetupView, harnesses: HarnessStatus[
     `<h4>2. Fichiers utilisés par les outils IA</h4>` +
     `<p class="settings-intro">Un script ajouté au démarrage de chaque session, un script qui bloque les commits directs sur les branches protégées, et l'extension qui applique les mêmes règles dans OpenCode.</p>` +
     (hooks === "" ? `<p class="settings-intro">Aucun de ces fichiers à installer.</p>` : `<ul>${hooks}</ul>`) +
-    `<h4>3. Skills de la bibliothèque</h4><p class="settings-intro" data-testid="setup-skills">${skillsBody}</p>` +
-    `<h4>4. Adapters</h4><p class="settings-intro" data-testid="setup-adapters">${adaptersBody}</p>` +
-    `<h4>5. Connexion MCP</h4><p class="settings-intro" data-testid="setup-mcp">${mcp} Chaque raccordement se fait avec sa propre confirmation : il n'est jamais déclaré configuré ici.</p>` +
-    `<h4>6. Versionnement Git</h4><p class="settings-intro" data-testid="setup-versioning">${esc(versioningBody)}</p>` +
+    `<h4>3. Adapters</h4><p class="settings-intro" data-testid="setup-adapters">${adaptersBody}</p>` +
+    `<h4>4. Connexion MCP</h4><p class="settings-intro" data-testid="setup-mcp">${mcp} Chaque raccordement se fait avec sa propre confirmation : il n'est jamais déclaré configuré ici.</p>` +
+    `<h4>5. Versionnement Git</h4><p class="settings-intro" data-testid="setup-versioning">${esc(versioningBody)}</p>` +
     (nothing
       ? `<p class="settings-notice" role="status" data-testid="setup-nothing">Fichiers gérés à jour : rien à écrire. Consultez les vérifications ci-dessus pour les autres étapes.</p>`
       : keptSummary + `<button class="ds-btn ds-btn--primary" type="button" data-action="confirm-setup">Confirmer et appliquer</button> `) +
@@ -141,23 +128,16 @@ function resultHtml(plan: SetupPlan | undefined, result: SetupApplyResult): stri
         `<li data-setup-result="${esc(item.item_id)}" data-outcome="${item.outcome}">${esc(names.get(item.item_id) ?? item.item_id)} : ${dsBadge(ITEM_OUTCOME_LABELS[item.outcome], ITEM_OUTCOME_TONES[item.outcome])}${item.backed_up ? " · sauvegarde créée avant remplacement" : ""}</li>`,
     )
     .join("");
-  const skills = result.skills;
-  const failed = (result.hooks ?? []).filter((item) => item.outcome === "failed").length + (skills.outcome === "failed" ? 1 : 0);
-  const unfinished = (result.hooks ?? []).some((item) => item.outcome === "skipped") || skills.outcome === "unavailable" || (skills.left_modified ?? 0) > 0;
-  const succeeded = (result.hooks ?? []).some((item) => item.outcome === "written" || item.outcome === "unchanged") || skills.outcome === "synced" || skills.outcome === "unchanged";
+  const failed = (result.hooks ?? []).filter((item) => item.outcome === "failed").length;
+  const unfinished = (result.hooks ?? []).some((item) => item.outcome === "skipped");
+  const succeeded = (result.hooks ?? []).some((item) => item.outcome === "written" || item.outcome === "unchanged");
   const outcome = failed > 0 ? (succeeded ? "partial" : "error") : unfinished ? "partial" : "success";
   const summary = outcome === "success" ? "Préparation réussie" : outcome === "partial" ? "Préparation partielle" : "Préparation en erreur";
-  const skillsTone = skills.outcome === "failed" ? "danger" : skills.outcome === "synced" ? "success" : "neutral";
-  const skillsLine =
-    dsBadge(SKILLS_OUTCOME_LABELS[skills.outcome], skillsTone) +
-    (skills.written ? ` ${skills.written} fichier${sfx(skills.written)} écrit${sfx(skills.written)}.` : "") +
-    (skills.left_modified ? ` ${skills.left_modified} modifiée${sfx(skills.left_modified)} localement, laissée${sfx(skills.left_modified)} telle${sfx(skills.left_modified)} quelle${sfx(skills.left_modified)}.` : "");
   return (
     `<div class="integration-plan" data-testid="setup-result" data-result-state="${outcome}" role="status">` +
     `<h3>${summary}</h3>` +
     (outcome === "success" ? `<p>Les opérations demandées ont été vérifiées. Terminez le raccordement de chaque outil dans sa carte ci-dessous.</p>` : `<p>Certains éléments demandent encore une action. Consultez les éléments conservés ou en erreur, puis préparez un nouvel aperçu.</p>`) +
     (rows === "" ? "" : `<ul>${rows}</ul>`) +
-    `<p class="settings-intro" data-testid="setup-result-skills">Skills : ${skillsLine}</p>` +
     (result.backups_created ? `<p class="settings-intro">Les fichiers remplacés ont été sauvegardés sur cet appareil.</p>` : "") +
     `<p class="settings-intro">« Écrit et relu » signifie que le fichier a été relu après écriture. Le raccordement MCP reste à faire harnais par harnais ci-dessous.</p>` +
     `</div>`
@@ -201,9 +181,7 @@ export function bindSetup(root: HTMLElement, platform: Platform, view: SetupView
     const overwrite = [...section.querySelectorAll<HTMLInputElement>("[data-setup-overwrite]")]
       .filter((box) => box.checked)
       .map((box) => box.dataset["setupOverwrite"] ?? "");
-    const skillsBox = section.querySelector<HTMLInputElement>("[data-setup-skills]");
-    const syncSkills = skillsBox ? skillsBox.checked : false;
-    void applySetup(platform, plan, overwrite, syncSkills).then((outcome) =>
+    void applySetup(platform, plan, overwrite).then((outcome) =>
       outcome.ok
         ? again({ setup: { plan, result: outcome.value } })
         : again({ setup: { ...(outcome.error.code === "plan_expired" ? {} : { plan }), error: setupErrorMessage(outcome.error) } }),

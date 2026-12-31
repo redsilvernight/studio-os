@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "current": {
+      "default": true,
+      "title": "Current",
+      "type": "boolean"
+    },
+    "main": {
+      "title": "Main",
+      "type": "boolean"
+    },
+    "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "paused": {
+      "default": false,
+      "title": "Paused",
+      "type": "boolean"
+    },
+    "protected": {
+      "default": true,
+      "title": "Protected",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "main"
+  ],
+  "title": "SyncCheckout",
+  "type": "object"
+}

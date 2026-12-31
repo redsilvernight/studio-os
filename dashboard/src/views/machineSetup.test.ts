@@ -72,7 +72,7 @@ function rig(plan: SetupPlan = makePlan()) {
   };
   const platform = fakeDesktop({
     request: (async (command: string, payload: Record<string, unknown> = {}) => {
-      if (command !== "skills.check" && command !== "launch.get_settings") state.calls.push({ command, payload });
+      if (command !== "launch.get_settings") state.calls.push({ command, payload });
       if (command === "harness.detect") return ok({ harnesses: [] });
       if (command === "setup.plan") return ok(state.plan);
       if (command === "setup.apply") return state.onApply();
@@ -108,7 +108,7 @@ describe("« Configurer cet appareil » — aperçu", () => {
     expect(root.querySelector("[data-testid=setup-harnesses]")?.textContent).toContain("claude-code");
     expect(root.querySelector("[data-testid=setup-harnesses]")?.textContent).not.toContain("opencode");
     expect(root.querySelector("[data-testid=needs-registration]")?.textContent).toContain("À enregistrer dans les réglages de l'outil (étape manuelle)");
-    expect(root.querySelector("[data-testid=setup-skills]")?.textContent).toContain("jamais écrasées");
+    expect(root.querySelector("[data-testid=setup-skills]")).toBeNull();
     expect(root.querySelector("[data-testid=setup-adapters]")?.textContent).toContain("Lecture seule");
     expect(root.querySelector("[data-testid=setup-adapters]")?.textContent).not.toContain("commande de développement");
     expect(root.querySelector("[data-testid=setup-mcp]")?.textContent).toContain("jamais déclaré configuré");
@@ -235,15 +235,6 @@ describe("« Configurer cet appareil » — aperçu", () => {
     expect(root.querySelector("[data-testid=setup-plan]")).toBeNull();
     expect(setup(state).map((c) => c.command)).toEqual(["setup.plan"]);
   });
-
-  it("signale une skills indisponible sans proposer de synchronisation", async () => {
-    const plan = makePlan({ skills: { state: "unavailable", reason: "not_signed_in" } });
-    const { platform } = rig(plan);
-    const root = await mount(platform);
-    await click(root, "[data-action=preview-setup]");
-    expect(root.querySelector("[data-testid=setup-skills]")?.textContent).toContain("pas connecté");
-    expect(root.querySelector("[data-setup-skills]")).toBeNull();
-  });
 });
 
 describe("« Configurer cet appareil » — application", () => {
@@ -259,7 +250,7 @@ describe("« Configurer cet appareil » — application", () => {
       plan_hash: "b".repeat(64),
       confirmed: true,
       overwrite_items: ["guard"],
-      sync_skills: true,
+      sync_skills: false,
     });
   });
 
@@ -295,16 +286,14 @@ describe("« Configurer cet appareil » — application", () => {
     expect(root.querySelector("[data-action=confirm-setup]")).toBeNull();
   });
 
-  it("rapporte écriture, sauvegarde et skills synchronisées", async () => {
+  it("rapporte écriture et sauvegarde", async () => {
     const { platform } = rig();
     const root = await mount(platform);
     await click(root, "[data-action=preview-setup]");
     await click(root, "[data-action=confirm-setup]");
     const result = root.querySelector("[data-testid=setup-result]")!;
     expect(result.querySelector("[data-setup-result=guard]")?.textContent).toContain("sauvegarde créée");
-    expect(result.querySelector("[data-testid=setup-result-skills]")?.textContent).toContain("2 fichiers écrits");
-    expect(result.textContent).toContain("1 modifiée localement");
-    expect(result.getAttribute("data-result-state")).toBe("partial");
+    expect(result.getAttribute("data-result-state")).toBe("success");
   });
 
   it("distinguishes a verified successful preparation from a partial result", () => {
@@ -343,7 +332,7 @@ describe("setupApi", () => {
     const plan = await previewSetup(platform);
     expect(plan.ok).toBe(true);
     if (plan.ok) {
-      await applySetup(platform, plan.value, ["guard"], false);
+      await applySetup(platform, plan.value, ["guard"]);
     }
     expect(setup(state).map((c) => c.command)).toEqual(["setup.plan", "setup.apply"]);
     expect(setupErrorMessage({ code: "capability_missing", component: "daemon", message: "x", retryable: false } as never)).toContain("Desktop");

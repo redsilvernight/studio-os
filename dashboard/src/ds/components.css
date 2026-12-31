@@ -73,6 +73,7 @@ summary:focus-visible,
 
 /* Boutons. */
 .ds-btn {
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -375,6 +376,7 @@ summary:focus-visible,
 .ds-textarea[aria-invalid="true"] {
   border-color: var(--ds-danger);
 }
+.ds-field > .ds-field-error,
 .ds-field-error {
   color: var(--ds-danger);
   font-size: var(--ds-text-sm);
@@ -407,6 +409,7 @@ summary:focus-visible,
   flex-wrap: wrap;
 }
 .ds-tab {
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   text-decoration: none;
@@ -817,6 +820,7 @@ summary:focus-visible,
 .ds-progress progress {
   width: 100%;
   height: 10px;
+  accent-color: var(--ds-action);
 }
 .ds-progress-label {
   font-size: var(--ds-text-sm);
@@ -1116,4 +1120,32 @@ summary:focus-visible,
   font-weight: 400;
   font-size: 0.7em;
   color: var(--ds-text-muted, #6b7280);
+}
+
+/* Cadre d'une tâche (taskBrief.ts) : fiche de tâche et tâches prévues d'un plan. */
+.task-brief {
+  margin: 0;
+  display: grid;
+  gap: var(--ds-space-3);
+}
+.task-brief > div {
+  display: grid;
+  gap: var(--ds-space-1);
+}
+.task-brief dt {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+.task-brief dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.task-brief dd > p {
+  margin: 0;
+  white-space: pre-line;
+}
+.task-brief ul {
+  margin: 0;
+  padding-left: var(--ds-space-5);
 }

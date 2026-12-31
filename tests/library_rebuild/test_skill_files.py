@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -168,9 +169,9 @@ def test_unmanaged_and_modified_auxiliary_files_are_protected(tmp_path: Path) ->
     result = apply_skill_sync(plan)
     assert local.read_text("utf-8") == "mine"
     assert [p for p in result.conflicts if p.name == "a.md"] != []
-    # Non-conflicting targets are still applied.
+    # The other files are still applied; the other name of the local one is not.
     assert (tmp_path / ".agents/skills/multi/SKILL.md").is_file()
-    assert (tmp_path / ".agents/skills/multi/references/a.md").read_text("utf-8") == "A"
+    assert not (tmp_path / ".agents/skills/multi/references/a.md").exists()
 
     _sync(tmp_path, [_item("multi", {"references/a.md": "A"})], overwrite=True)
     assert local.read_text("utf-8") == "A"
@@ -187,7 +188,7 @@ def test_unmanaged_and_modified_auxiliary_files_are_protected(tmp_path: Path) ->
 
 
 def test_single_conflict_does_not_block_other_targets(tmp_path: Path) -> None:
-    """1 conflit sur 30 cibles : les 29 autres sont appliquées, le conflit est listé."""
+    """Un fichier modifié sur 20 (10 paires, 10 OpenCode) : lui seul est laissé en l'état."""
 
     from studio_client.skill_sync import render_skill
 
@@ -201,17 +202,16 @@ def test_single_conflict_does_not_block_other_targets(tmp_path: Path) -> None:
 
     updated = [_item(key, version=2) for key in keys]
     plan = plan_skill_sync(tmp_path, updated, include_opencode=True)
-    assert len(plan.locally_modified) == 1
+    assert len(plan.locally_modified) == 2
     result = apply_skill_sync(plan)
 
     assert conflicted.read_text(encoding="utf-8") == "local edit\n"
     assert [p for p in result.conflicts if p == conflicted] != []
-    # 30 cibles : 1 conflitée, 29 appliquées.
-    assert len(result.written) == 29
+    assert len(result.written) == 28
     for key in keys:
         for harness_dir in (".agents", ".claude"):
             path = tmp_path / f"{harness_dir}/skills/{key}/SKILL.md"
-            if path == conflicted:
+            if key == "skill-07":
                 continue
             assert path.read_text(encoding="utf-8") == render_skill(_item(key, version=2))
 
@@ -241,13 +241,15 @@ def test_symlinked_directory_is_refused(tmp_path: Path) -> None:
     outside.mkdir()
     home = tmp_path / "home"
     (home / ".agents/skills/multi").mkdir(parents=True)
-    try:
-        os.symlink(outside, home / ".agents/skills/multi/references", target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks not permitted on this host")
-    with pytest.raises(SkillSyncError):
-        plan_skill_sync(home, [_item("multi", {"references/a.md": "x"})])
+    link = home / ".agents/skills/multi/references"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], check=True)
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+    result = apply_skill_sync(plan_skill_sync(home, [_item("multi", {"references/a.md": "x"})]))
+    assert result.conflicts == (link / "a.md",)
     assert not list(outside.iterdir())
+    assert (home / ".agents/skills/multi/SKILL.md").is_file()
 
 
 def test_uninstall_reinstall_and_other_skills_untouched(tmp_path: Path) -> None:

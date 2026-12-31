@@ -75,7 +75,19 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "library_hooks.disable",
     "launch.get_settings",
     "launch.save_settings",
-    "outbox.legacy_status",
+    "sync.overview",
+    "sync.compare",
+    "sync.resolve",
+    "sync.revert",
+    "sync.restore",
+    "sync.migration_preview",
+    "sync.migration_apply",
+    "sync.migration_undo",
+    "sync.pending",
+    "sync.pending_action",
+    "sync.legacy_action",
+    "sync.auto_link",
+    "sync.hook_decision",
 ];
 
 #[derive(Debug, Clone, Deserialize)]
@@ -127,8 +139,8 @@ mod tests {
     fn allowlist_matches_p1_export() {
         assert_eq!(
             all_commands().len(),
-            58,
-            "studio.local/v1 exports 58 commands"
+            70,
+            "studio.local/v1 exports 70 commands"
         );
         assert!(lookup("runtime.handshake").is_some());
         assert!(lookup("daemon.status").is_some());

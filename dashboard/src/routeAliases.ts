@@ -39,7 +39,8 @@ const ALIASES: ReadonlyArray<readonly [old: string, next: string]> = [
   ["configuration/bindings", "reglages/moteurs/affectations"],
   ["configuration/integrations", "reglages/connexions-ia"],
   ["configuration/application", "reglages/application"],
-  ["configuration/hooks", "reglages/automatismes"],
+  ["configuration/sync", "reglages/synchronisation"],
+  ["configuration/hooks", "reglages/synchronisation/protections"],
   ["configuration/project", "reglages/avance/projet"],
   ["design-system", "reglages/avance/design-system"],
   ["workspaces", "reglages/dossiers"],
@@ -68,14 +69,18 @@ function translate(hash: string, from: 0 | 1): string {
   return `#/${[...head, ...parts.slice(pattern.length)].join("/")}${query}`;
 }
 
+/** L'ancienne page Automatismes est reprise par les protections. */
+const renamed = (hash: string): string =>
+  hash.replace(/^#\/?reglages\/automatismes(?=[/?]|$)/, "#/reglages/synchronisation/protections");
+
 /** Adresse canonique d'un hash ; inchangé s'il l'est déjà ou s'il est inconnu. */
 export function canonicalHash(hash: string): string {
   // L'ancien onglet Graph est fusionné dans la carte, quel que soit le sous-chemin.
   if (/^#\/?graphs(\/|\?|$)/.test(hash)) return "#/connaissances/carte";
-  return translate(hash, 0);
+  return translate(renamed(hash), 0);
 }
 
 /** Forme interne lue par `parseRoute` (les segments historiques). */
 export function legacyHash(hash: string): string {
-  return translate(hash, 1);
+  return translate(renamed(hash), 1);
 }

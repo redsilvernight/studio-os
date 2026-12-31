@@ -108,6 +108,14 @@ def _plan(tree: RoadmapTree, step_keys: list[str] | None) -> list[_PlannedItem]:
     return planned
 
 
+def _description(entry: _PlannedItem) -> str | None:
+    """The plan's own text, then the context of its step."""
+    own, context = entry.plan.description, (entry.step.context or "").strip()
+    if not context or context in (own or ""):
+        return own
+    return f"{own}\n\nContexte de l'étape :\n{context}" if own else context
+
+
 def _result(
     roadmap: RoadmapModel, planned: list[_PlannedItem], *, applied: bool
 ) -> HydrationResult:
@@ -178,7 +186,14 @@ async def hydrate_in_transaction(
             TaskCreate(
                 project_id=roadmap.project_id,
                 title=entry.plan.title,
-                description=entry.plan.description,
+                description=_description(entry),
+                objective=entry.plan.objective or entry.step.objective,
+                acceptance_criteria=(
+                    entry.plan.acceptance_criteria or entry.step.acceptance_criteria
+                ),
+                files=entry.plan.files,
+                source_references=entry.plan.source_references,
+                out_of_scope=entry.plan.out_of_scope,
             ),
         )
         session.add(

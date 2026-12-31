@@ -58,9 +58,6 @@ _.minimum_supported  # studio_client/errors.py
 # remaining_bytes — PC0 à vérifier : tests seulement
 _.remaining_bytes  # studio_client/errors.py
 
-# is_current — PC0 à vérifier : tests seulement
-_.is_current  # studio_client/hook_sync.py
-
 # AGENT_STORE_REL — PC0 à vérifier : tests seulement (tests/client/test_setup_hooks.py)
 _.AGENT_STORE_REL  # studio_client/hooks.py
 
@@ -384,6 +381,7 @@ _.not_applicable_reason  # studio_contracts/roadmaps.py
 _.current_phase_key  # studio_contracts/roadmaps.py
 _.upcoming_steps  # studio_api/services/project_context_roadmap.py (+1)
 _.prepared_context  # studio_contracts/start_work.py
+_.foundational_validated_by  # studio_contracts/decisions.py (+2)
 _.resync  # studio_contracts/sync.py
 _.stale_since  # studio_contracts/task_launch.py
 _.recovery  # studio_contracts/task_launch.py
@@ -448,9 +446,6 @@ _.LANGUAGE_UNSUPPORTED  # studio_contracts/local/common.py
 _.ENABLE_FEATURE  # studio_contracts/local/handshake.py
 _.PROCESS_ENVIRONMENT  # studio_contracts/local/identity.py
 _.PLUGIN  # studio_contracts/local/machine_setup.py
-_.PENDING_MARKERS  # studio_contracts/local/outbox.py
-_.DEAD_LETTER  # studio_contracts/local/outbox.py
-_.MULTIPART_UPLOADS  # studio_contracts/local/outbox.py
 _.PATHS  # studio_contracts/local/publication.py
 _.VAULT_CONTENT  # studio_contracts/local/publication.py
 _.INDEXES  # studio_contracts/local/publication.py
@@ -530,3 +525,15 @@ _.publish_platform_resource  # studio_api/services/library.py
 _.approved_version  # studio_contracts/local/library_hooks.py
 _.installed_source  # studio_contracts/local/library_hooks.py
 _.installed_commands  # studio_contracts/local/library_hooks.py
+
+# Champs de l'écran Synchronisation lus par le dashboard (TypeScript, hors perimetre vulture).
+_.replaces  # studio_contracts/local/sync.py
+_.protected  # studio_contracts/local/sync.py
+_.installed_as  # studio_contracts/local/sync.py
+_.replaces_common  # studio_contracts/local/sync.py
+_.hook_refusals  # studio_contracts/local/sync.py
+_.copies_differ  # studio_contracts/local/sync.py
+_.publishable  # studio_contracts/local/sync.py
+_.entry_files  # studio_contracts/local/sync.py
+_.undo_available  # studio_contracts/local/sync.py
+_.other_accounts  # studio_contracts/local/sync.py

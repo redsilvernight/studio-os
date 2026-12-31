@@ -4,7 +4,7 @@
 
 export const LOCAL_PROTOCOL = "studio.local/v1" as const;
 export const LOCAL_SCHEMA_VERSION = 1 as const;
-export const LOCAL_CONTRACT_DIGEST = "2c48b26d137daf88d8d213434f7e5c36a68b3ea50531fa58e6fd95796dfd468c" as const;
+export const LOCAL_CONTRACT_DIGEST = "867b91f9ed2154a6da430d7bc8122d0547462ecce887c7590f7f7b5822a1b2f1" as const;
 
 export interface LocalCommandSpec {
   readonly command: string;
@@ -405,17 +405,6 @@ export const LOCAL_COMMANDS: readonly LocalCommandSpec[] = [
     "cancellable": false
   },
   {
-    "command": "outbox.legacy_status",
-    "mutating": false,
-    "capability": "daemon.health",
-    "request": "EmptyPayload",
-    "response": "OutboxLegacyStatus",
-    "max_request_bytes": 65536,
-    "max_response_bytes": 1048576,
-    "timeout_ms": 30000,
-    "cancellable": false
-  },
-  {
     "command": "project_projections.apply",
     "mutating": true,
     "capability": "skills.apply",
@@ -548,6 +537,149 @@ export const LOCAL_COMMANDS: readonly LocalCommandSpec[] = [
     "cancellable": false
   },
   {
+    "command": "sync.auto_link",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncAutoLinkRequest",
+    "response": "SyncAutoLinkRequest",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 30000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.compare",
+    "mutating": false,
+    "capability": "sync.manage",
+    "request": "SyncCompareRequest",
+    "response": "SyncComparison",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.hook_decision",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncHookDecisionRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.legacy_action",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncLegacyActionRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 30000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.migration_apply",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncMigrationApplyRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.migration_preview",
+    "mutating": false,
+    "capability": "sync.manage",
+    "request": "SyncMigrationPreviewRequest",
+    "response": "SyncMigrationPreview",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.migration_undo",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncMigrationUndoRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.overview",
+    "mutating": false,
+    "capability": "sync.manage",
+    "request": "SyncOverviewRequest",
+    "response": "SyncOverview",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.pending",
+    "mutating": false,
+    "capability": "sync.manage",
+    "request": "SyncPendingRequest",
+    "response": "SyncPending",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 30000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.pending_action",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncPendingActionRequest",
+    "response": "SyncPending",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.resolve",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncResolveRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.restore",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncRestoreRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
+    "command": "sync.revert",
+    "mutating": true,
+    "capability": "sync.manage",
+    "request": "SyncRevertRequest",
+    "response": "SyncChangeResult",
+    "max_request_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "timeout_ms": 300000,
+    "cancellable": false
+  },
+  {
     "command": "workspace.adopt",
     "mutating": true,
     "capability": "workspace.config",
@@ -660,8 +792,8 @@ export const LOCAL_COMMANDS: readonly LocalCommandSpec[] = [
 ];
 
 export const LOCAL_SCHEMAS: Readonly<Record<string, unknown>> = {
-  "BridgeRequest": {"$defs":{"BridgeCommand":{"description":"The complete, closed set of things the Desktop may ask the local side to\ndo. Adding a command is a contract change; nothing outside this list is\nreachable, and no member executes user-supplied code, touches an arbitrary\npath, spawns a process or forwards a network request.","enum":["runtime.handshake","daemon.status","daemon.attach","daemon.start","daemon.stop","daemon.restart","daemon.health","identity.get_view","identity.enroll","identity.forget","workspace.validate","workspace.list","workspace.list_detected","workspace.list_ignored","workspace.adopt","workspace.get_config","workspace.confirm_roots","workspace.git_status","workspace.save_config","workspace.detach","knowledge.status","knowledge.init_vault","knowledge.search","knowledge.get_document","knowledge.graph_page","knowledge.graph_expand","knowledge.reindex","code_graph.status","code_graph.find_symbols","code_graph.graph_page","code_graph.graph_expand","code_graph.reindex","harness.detect","harness.status","harness.preview","harness.apply","harness.rollback","harness.verify","harness.launch_preview","skills.check","skills.preview","skills.apply","skills.status","skills.configure","project_projections.status","project_projections.apply","setup.plan","setup.apply","hooks.check","library_hooks.list","library_hooks.get","library_hooks.enable","library_hooks.disable","launch.get_settings","launch.save_settings","outbox.legacy_status","publication.preview","publication.publish"],"title":"BridgeCommand","type":"string"}},"additionalProperties":false,"properties":{"command":{"$ref":"#/$defs/BridgeCommand"},"correlation_id":{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","title":"Correlation Id","type":"string"},"deadline_ms":{"anyOf":[{"maximum":300000,"minimum":100,"type":"integer"},{"type":"null"}],"default":null,"title":"Deadline Ms"},"kind":{"const":"request","default":"request","title":"Kind","type":"string"},"message_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Message Id","type":"string"},"payload":{"additionalProperties":true,"default":{},"title":"Payload","type":"object"},"protocol":{"const":"studio.local/v1","default":"studio.local/v1","title":"Protocol","type":"string"},"sent_at":{"format":"date-time","title":"Sent At","type":"string"}},"required":["message_id","correlation_id","sent_at","command"],"title":"BridgeRequest","type":"object"},
-  "BridgeResponse": {"$defs":{"BridgeCommand":{"description":"The complete, closed set of things the Desktop may ask the local side to\ndo. Adding a command is a contract change; nothing outside this list is\nreachable, and no member executes user-supplied code, touches an arbitrary\npath, spawns a process or forwards a network request.","enum":["runtime.handshake","daemon.status","daemon.attach","daemon.start","daemon.stop","daemon.restart","daemon.health","identity.get_view","identity.enroll","identity.forget","workspace.validate","workspace.list","workspace.list_detected","workspace.list_ignored","workspace.adopt","workspace.get_config","workspace.confirm_roots","workspace.git_status","workspace.save_config","workspace.detach","knowledge.status","knowledge.init_vault","knowledge.search","knowledge.get_document","knowledge.graph_page","knowledge.graph_expand","knowledge.reindex","code_graph.status","code_graph.find_symbols","code_graph.graph_page","code_graph.graph_expand","code_graph.reindex","harness.detect","harness.status","harness.preview","harness.apply","harness.rollback","harness.verify","harness.launch_preview","skills.check","skills.preview","skills.apply","skills.status","skills.configure","project_projections.status","project_projections.apply","setup.plan","setup.apply","hooks.check","library_hooks.list","library_hooks.get","library_hooks.enable","library_hooks.disable","launch.get_settings","launch.save_settings","outbox.legacy_status","publication.preview","publication.publish"],"title":"BridgeCommand","type":"string"}},"additionalProperties":false,"properties":{"command":{"$ref":"#/$defs/BridgeCommand"},"correlation_id":{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","title":"Correlation Id","type":"string"},"kind":{"const":"response","default":"response","title":"Kind","type":"string"},"message_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Message Id","type":"string"},"payload":{"additionalProperties":true,"title":"Payload","type":"object"},"protocol":{"const":"studio.local/v1","default":"studio.local/v1","title":"Protocol","type":"string"},"request_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Request Id","type":"string"},"sent_at":{"format":"date-time","title":"Sent At","type":"string"}},"required":["message_id","correlation_id","sent_at","request_id","command","payload"],"title":"BridgeResponse","type":"object"},
+  "BridgeRequest": {"$defs":{"BridgeCommand":{"description":"The complete, closed set of things the Desktop may ask the local side to\ndo. Adding a command is a contract change; nothing outside this list is\nreachable, and no member executes user-supplied code, touches an arbitrary\npath, spawns a process or forwards a network request.","enum":["runtime.handshake","daemon.status","daemon.attach","daemon.start","daemon.stop","daemon.restart","daemon.health","identity.get_view","identity.enroll","identity.forget","workspace.validate","workspace.list","workspace.list_detected","workspace.list_ignored","workspace.adopt","workspace.get_config","workspace.confirm_roots","workspace.git_status","workspace.save_config","workspace.detach","knowledge.status","knowledge.init_vault","knowledge.search","knowledge.get_document","knowledge.graph_page","knowledge.graph_expand","knowledge.reindex","code_graph.status","code_graph.find_symbols","code_graph.graph_page","code_graph.graph_expand","code_graph.reindex","harness.detect","harness.status","harness.preview","harness.apply","harness.rollback","harness.verify","harness.launch_preview","skills.check","skills.preview","skills.apply","skills.status","skills.configure","project_projections.status","project_projections.apply","setup.plan","setup.apply","hooks.check","library_hooks.list","library_hooks.get","library_hooks.enable","library_hooks.disable","launch.get_settings","launch.save_settings","sync.overview","sync.compare","sync.resolve","sync.revert","sync.restore","sync.migration_preview","sync.migration_apply","sync.migration_undo","sync.pending","sync.pending_action","sync.legacy_action","sync.auto_link","sync.hook_decision","publication.preview","publication.publish"],"title":"BridgeCommand","type":"string"}},"additionalProperties":false,"properties":{"command":{"$ref":"#/$defs/BridgeCommand"},"correlation_id":{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","title":"Correlation Id","type":"string"},"deadline_ms":{"anyOf":[{"maximum":300000,"minimum":100,"type":"integer"},{"type":"null"}],"default":null,"title":"Deadline Ms"},"kind":{"const":"request","default":"request","title":"Kind","type":"string"},"message_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Message Id","type":"string"},"payload":{"additionalProperties":true,"default":{},"title":"Payload","type":"object"},"protocol":{"const":"studio.local/v1","default":"studio.local/v1","title":"Protocol","type":"string"},"sent_at":{"format":"date-time","title":"Sent At","type":"string"}},"required":["message_id","correlation_id","sent_at","command"],"title":"BridgeRequest","type":"object"},
+  "BridgeResponse": {"$defs":{"BridgeCommand":{"description":"The complete, closed set of things the Desktop may ask the local side to\ndo. Adding a command is a contract change; nothing outside this list is\nreachable, and no member executes user-supplied code, touches an arbitrary\npath, spawns a process or forwards a network request.","enum":["runtime.handshake","daemon.status","daemon.attach","daemon.start","daemon.stop","daemon.restart","daemon.health","identity.get_view","identity.enroll","identity.forget","workspace.validate","workspace.list","workspace.list_detected","workspace.list_ignored","workspace.adopt","workspace.get_config","workspace.confirm_roots","workspace.git_status","workspace.save_config","workspace.detach","knowledge.status","knowledge.init_vault","knowledge.search","knowledge.get_document","knowledge.graph_page","knowledge.graph_expand","knowledge.reindex","code_graph.status","code_graph.find_symbols","code_graph.graph_page","code_graph.graph_expand","code_graph.reindex","harness.detect","harness.status","harness.preview","harness.apply","harness.rollback","harness.verify","harness.launch_preview","skills.check","skills.preview","skills.apply","skills.status","skills.configure","project_projections.status","project_projections.apply","setup.plan","setup.apply","hooks.check","library_hooks.list","library_hooks.get","library_hooks.enable","library_hooks.disable","launch.get_settings","launch.save_settings","sync.overview","sync.compare","sync.resolve","sync.revert","sync.restore","sync.migration_preview","sync.migration_apply","sync.migration_undo","sync.pending","sync.pending_action","sync.legacy_action","sync.auto_link","sync.hook_decision","publication.preview","publication.publish"],"title":"BridgeCommand","type":"string"}},"additionalProperties":false,"properties":{"command":{"$ref":"#/$defs/BridgeCommand"},"correlation_id":{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","title":"Correlation Id","type":"string"},"kind":{"const":"response","default":"response","title":"Kind","type":"string"},"message_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Message Id","type":"string"},"payload":{"additionalProperties":true,"title":"Payload","type":"object"},"protocol":{"const":"studio.local/v1","default":"studio.local/v1","title":"Protocol","type":"string"},"request_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Request Id","type":"string"},"sent_at":{"format":"date-time","title":"Sent At","type":"string"}},"required":["message_id","correlation_id","sent_at","request_id","command","payload"],"title":"BridgeResponse","type":"object"},
   "BridgeErrorMessage": {"$defs":{"ComponentId":{"enum":["desktop","bridge","daemon","workspace","knowledge","code_graph","harness","secret_store","watcher"],"title":"ComponentId","type":"string"},"LocalError":{"additionalProperties":false,"description":"The one structured error shape of the local stack. Never carries a\nsecret, a stack trace or an absolute local path: `message` and `details`\nare validated, bounded and safe to display or log.","properties":{"code":{"$ref":"#/$defs/LocalErrorCode"},"component":{"$ref":"#/$defs/ComponentId"},"correlation_id":{"anyOf":[{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","type":"string"},{"type":"null"}],"default":null,"title":"Correlation Id"},"details":{"additionalProperties":{"anyOf":[{"type":"string"},{"type":"integer"},{"type":"number"},{"type":"boolean"},{"type":"null"}]},"default":{},"title":"Details","type":"object"},"message":{"maxLength":500,"minLength":1,"title":"Message","type":"string"},"retryable":{"title":"Retryable","type":"boolean"}},"required":["code","message","component","retryable"],"title":"LocalError","type":"object"},"LocalErrorCode":{"description":"Closed, deliberately small taxonomy. Codes describe what the caller can\nbranch on; the human message and bounded details carry the rest.","enum":["invalid_request","unknown_command","payload_too_large","protocol_incompatible","capability_missing","not_supported","cancelled","timeout","internal_error","daemon_unavailable","daemon_already_running","daemon_crashed","identity_mismatch","wrong_profile","secret_absent","secret_inaccessible","secret_revoked","keyring_unavailable","workspace_config_missing","workspace_config_invalid","workspace_moved","workspace_inaccessible","project_unavailable","feature_disabled","provider_not_installed","provider_incompatible","permission_denied","index_absent","index_corrupt","language_unsupported","plan_expired"],"title":"LocalErrorCode","type":"string"}},"additionalProperties":false,"properties":{"correlation_id":{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","title":"Correlation Id","type":"string"},"error":{"$ref":"#/$defs/LocalError"},"kind":{"const":"error","default":"error","title":"Kind","type":"string"},"message_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Message Id","type":"string"},"protocol":{"const":"studio.local/v1","default":"studio.local/v1","title":"Protocol","type":"string"},"request_id":{"anyOf":[{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","type":"string"},{"type":"null"}],"default":null,"title":"Request Id"},"sent_at":{"format":"date-time","title":"Sent At","type":"string"}},"required":["message_id","correlation_id","sent_at","error"],"title":"BridgeErrorMessage","type":"object"},
   "HandshakeRequest": {"$defs":{"ComponentId":{"enum":["desktop","bridge","daemon","workspace","knowledge","code_graph","harness","secret_store","watcher"],"title":"ComponentId","type":"string"},"ComponentState":{"description":"Shared state vocabulary of every optional local component (Knowledge,\nCode Graph, harness, watchers). `ready` is the only fully-served state;\n`stale` serves possibly outdated data explicitly; everything else refuses\nor degrades visibly — never silently.","enum":["disabled","not_installed","unavailable","starting","indexing","ready","stale","permission_denied","incompatible","stopping","recovering","error"],"title":"ComponentState","type":"string"},"OptionalComponentStatus":{"additionalProperties":false,"description":"An optional component as the daemon sees it at handshake time. Its\nabsence never breaks compatibility; it degrades exactly the capabilities\nthat depend on it.","properties":{"component":{"$ref":"#/$defs/ComponentId"},"provider_id":{"anyOf":[{"maxLength":64,"type":"string"},{"type":"null"}],"default":null,"title":"Provider Id"},"provides":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"title":"Provides","type":"array"},"state":{"$ref":"#/$defs/ComponentState"}},"required":["component","state"],"title":"OptionalComponentStatus","type":"object"},"PeerInfo":{"additionalProperties":false,"description":"One side of the handshake. `component_version` is informational and\nnever enters a compatibility decision: only the protocol range and the\ncapability sets do.","properties":{"capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":128,"title":"Capabilities","type":"array"},"component_version":{"maxLength":64,"pattern":"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$","title":"Component Version","type":"string"},"optional_capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":64,"title":"Optional Capabilities","type":"array"},"optional_components":{"default":[],"items":{"$ref":"#/$defs/OptionalComponentStatus"},"title":"Optional Components","type":"array"},"protocol":{"$ref":"#/$defs/ProtocolRange"},"protocol_id":{"default":"studio.local","maxLength":32,"title":"Protocol Id","type":"string"},"required_capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":64,"title":"Required Capabilities","type":"array"},"role":{"$ref":"#/$defs/PeerRole"},"server_origin":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Server Origin"}},"required":["role","protocol","component_version"],"title":"PeerInfo","type":"object"},"PeerRole":{"enum":["desktop","daemon"],"title":"PeerRole","type":"string"},"ProtocolRange":{"additionalProperties":false,"properties":{"maximum":{"$ref":"#/$defs/ProtocolVersion"},"minimum":{"$ref":"#/$defs/ProtocolVersion"}},"required":["minimum","maximum"],"title":"ProtocolRange","type":"object"},"ProtocolVersion":{"additionalProperties":false,"properties":{"major":{"maximum":999,"minimum":1,"title":"Major","type":"integer"},"minor":{"maximum":999,"minimum":0,"title":"Minor","type":"integer"}},"required":["major","minor"],"title":"ProtocolVersion","type":"object"}},"additionalProperties":false,"properties":{"peer":{"$ref":"#/$defs/PeerInfo"}},"required":["peer"],"title":"HandshakeRequest","type":"object"},
   "HandshakeResponse": {"$defs":{"CompatibilityOutcome":{"enum":["compatible","compatible_degraded","daemon_too_old","desktop_too_old","capability_missing","protocol_incompatible"],"title":"CompatibilityOutcome","type":"string"},"ComponentId":{"enum":["desktop","bridge","daemon","workspace","knowledge","code_graph","harness","secret_store","watcher"],"title":"ComponentId","type":"string"},"ComponentState":{"description":"Shared state vocabulary of every optional local component (Knowledge,\nCode Graph, harness, watchers). `ready` is the only fully-served state;\n`stale` serves possibly outdated data explicitly; everything else refuses\nor degrades visibly — never silently.","enum":["disabled","not_installed","unavailable","starting","indexing","ready","stale","permission_denied","incompatible","stopping","recovering","error"],"title":"ComponentState","type":"string"},"DegradedFeature":{"additionalProperties":false,"properties":{"capability":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","title":"Capability","type":"string"},"component":{"$ref":"#/$defs/ComponentId"},"state":{"$ref":"#/$defs/ComponentState"}},"required":["capability","component","state"],"title":"DegradedFeature","type":"object"},"LocalError":{"additionalProperties":false,"description":"The one structured error shape of the local stack. Never carries a\nsecret, a stack trace or an absolute local path: `message` and `details`\nare validated, bounded and safe to display or log.","properties":{"code":{"$ref":"#/$defs/LocalErrorCode"},"component":{"$ref":"#/$defs/ComponentId"},"correlation_id":{"anyOf":[{"pattern":"^[A-Za-z0-9_.:-]{1,64}$","type":"string"},{"type":"null"}],"default":null,"title":"Correlation Id"},"details":{"additionalProperties":{"anyOf":[{"type":"string"},{"type":"integer"},{"type":"number"},{"type":"boolean"},{"type":"null"}]},"default":{},"title":"Details","type":"object"},"message":{"maxLength":500,"minLength":1,"title":"Message","type":"string"},"retryable":{"title":"Retryable","type":"boolean"}},"required":["code","message","component","retryable"],"title":"LocalError","type":"object"},"LocalErrorCode":{"description":"Closed, deliberately small taxonomy. Codes describe what the caller can\nbranch on; the human message and bounded details carry the rest.","enum":["invalid_request","unknown_command","payload_too_large","protocol_incompatible","capability_missing","not_supported","cancelled","timeout","internal_error","daemon_unavailable","daemon_already_running","daemon_crashed","identity_mismatch","wrong_profile","secret_absent","secret_inaccessible","secret_revoked","keyring_unavailable","workspace_config_missing","workspace_config_invalid","workspace_moved","workspace_inaccessible","project_unavailable","feature_disabled","provider_not_installed","provider_incompatible","permission_denied","index_absent","index_corrupt","language_unsupported","plan_expired"],"title":"LocalErrorCode","type":"string"},"OptionalComponentStatus":{"additionalProperties":false,"description":"An optional component as the daemon sees it at handshake time. Its\nabsence never breaks compatibility; it degrades exactly the capabilities\nthat depend on it.","properties":{"component":{"$ref":"#/$defs/ComponentId"},"provider_id":{"anyOf":[{"maxLength":64,"type":"string"},{"type":"null"}],"default":null,"title":"Provider Id"},"provides":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"title":"Provides","type":"array"},"state":{"$ref":"#/$defs/ComponentState"}},"required":["component","state"],"title":"OptionalComponentStatus","type":"object"},"PeerInfo":{"additionalProperties":false,"description":"One side of the handshake. `component_version` is informational and\nnever enters a compatibility decision: only the protocol range and the\ncapability sets do.","properties":{"capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":128,"title":"Capabilities","type":"array"},"component_version":{"maxLength":64,"pattern":"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$","title":"Component Version","type":"string"},"optional_capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":64,"title":"Optional Capabilities","type":"array"},"optional_components":{"default":[],"items":{"$ref":"#/$defs/OptionalComponentStatus"},"title":"Optional Components","type":"array"},"protocol":{"$ref":"#/$defs/ProtocolRange"},"protocol_id":{"default":"studio.local","maxLength":32,"title":"Protocol Id","type":"string"},"required_capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":64,"title":"Required Capabilities","type":"array"},"role":{"$ref":"#/$defs/PeerRole"},"server_origin":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Server Origin"}},"required":["role","protocol","component_version"],"title":"PeerInfo","type":"object"},"PeerRole":{"enum":["desktop","daemon"],"title":"PeerRole","type":"string"},"ProtocolRange":{"additionalProperties":false,"properties":{"maximum":{"$ref":"#/$defs/ProtocolVersion"},"minimum":{"$ref":"#/$defs/ProtocolVersion"}},"required":["minimum","maximum"],"title":"ProtocolRange","type":"object"},"ProtocolVersion":{"additionalProperties":false,"properties":{"major":{"maximum":999,"minimum":1,"title":"Major","type":"integer"},"minor":{"maximum":999,"minimum":0,"title":"Minor","type":"integer"}},"required":["major","minor"],"title":"ProtocolVersion","type":"object"},"Remediation":{"enum":["none","update_daemon","update_desktop","install_optional_component","enable_feature","report_problem"],"title":"Remediation","type":"string"}},"additionalProperties":false,"description":"Outcome of the negotiation. Failure is terminal and fail-closed: no\ncapability is granted and there is no fallback protocol — the caller shows\n`remediation`, it does not retry with a lower level.","properties":{"daemon":{"$ref":"#/$defs/PeerInfo"},"degraded":{"default":[],"items":{"$ref":"#/$defs/DegradedFeature"},"title":"Degraded","type":"array"},"error":{"anyOf":[{"$ref":"#/$defs/LocalError"},{"type":"null"}],"default":null},"granted_capabilities":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"title":"Granted Capabilities","type":"array"},"missing_optional":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"title":"Missing Optional","type":"array"},"missing_required":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"title":"Missing Required","type":"array"},"negotiated":{"anyOf":[{"$ref":"#/$defs/ProtocolVersion"},{"type":"null"}],"default":null},"outcome":{"$ref":"#/$defs/CompatibilityOutcome"},"remediation":{"$ref":"#/$defs/Remediation","default":"none"},"silent_fallback":{"const":false,"default":false,"title":"Silent Fallback","type":"boolean"}},"required":["outcome","daemon"],"title":"HandshakeResponse","type":"object"},
@@ -735,10 +867,9 @@ export const LOCAL_SCHEMAS: Readonly<Record<string, unknown>> = {
   "LibraryHookDetail": {"$defs":{"HookEvent":{"description":"Closed, harness-neutral hook trigger vocabulary. Each local adapter\nmaps it to its harness event (e.g. `PreToolUse`,\n`tool.execute.before`, ...); an event a harness cannot express is skipped\nfor that harness and reported, never approximated.","enum":["session_start","session_end","user_prompt","pre_tool","post_tool","stop","subagent_stop","notification","pre_compact"],"title":"HookEvent","type":"string"},"HookMode":{"description":"`blocking`: a non-zero exit may veto the action (only meaningful on\n`pre_tool` / `user_prompt` / `stop`); `advisory`: output is informative,\nfailures never block.","enum":["blocking","advisory"],"title":"HookMode","type":"string"},"HookOs":{"enum":["any","windows","linux","macos"],"title":"HookOs","type":"string"},"HookShell":{"enum":["pwsh","bash","sh","python","node"],"title":"HookShell","type":"string"},"LibraryHookApproved":{"additionalProperties":false,"description":"The content the user last approved on this machine.","properties":{"description":{"anyOf":[{"maxLength":1000,"type":"string"},{"type":"null"}],"default":null,"title":"Description"},"matcher":{"anyOf":[{"maxLength":200,"type":"string"},{"type":"null"}],"default":null,"title":"Matcher"},"mode":{"$ref":"#/$defs/HookMode"},"source":{"anyOf":[{"$ref":"#/$defs/LibraryHookScript"},{"type":"null"}],"default":null},"timeout_seconds":{"maximum":600,"minimum":1,"title":"Timeout Seconds","type":"integer"},"trigger":{"$ref":"#/$defs/HookEvent"},"version":{"minimum":1,"title":"Version","type":"integer"}},"required":["version","trigger","mode","timeout_seconds"],"title":"LibraryHookApproved","type":"object"},"LibraryHookChange":{"enum":["trigger","matcher","mode","timeout","script","description","other_platforms"],"title":"LibraryHookChange","type":"string"},"LibraryHookOrigin":{"enum":["platform","studio","project","user"],"title":"LibraryHookOrigin","type":"string"},"LibraryHookScript":{"additionalProperties":false,"description":"The variant that runs on this operating system, in full.","properties":{"body":{"maxLength":65536,"title":"Body","type":"string"},"interpreter":{"$ref":"#/$defs/HookShell"},"os":{"$ref":"#/$defs/HookOs"}},"required":["os","interpreter","body"],"title":"LibraryHookScript","type":"object"},"LibraryHookState":{"enum":["enabled","disabled","needs_reconsent","unsupported","missing","unapproved","retired"],"title":"LibraryHookState","type":"string"},"LibraryHookSummary":{"additionalProperties":false,"properties":{"approved_version":{"anyOf":[{"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Approved Version"},"description":{"anyOf":[{"maxLength":1000,"type":"string"},{"type":"null"}],"default":null,"title":"Description"},"fingerprint":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null,"title":"Fingerprint"},"installed":{"title":"Installed","type":"boolean"},"locally_modified":{"default":false,"title":"Locally Modified","type":"boolean"},"matcher":{"anyOf":[{"maxLength":200,"type":"string"},{"type":"null"}],"default":null,"title":"Matcher"},"mode":{"anyOf":[{"$ref":"#/$defs/HookMode"},{"type":"null"}],"default":null},"origin":{"$ref":"#/$defs/LibraryHookOrigin"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"},"state":{"$ref":"#/$defs/LibraryHookState"},"timeout_seconds":{"anyOf":[{"maximum":600,"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Timeout Seconds"},"title":{"maxLength":1000,"title":"Title","type":"string"},"trigger":{"$ref":"#/$defs/HookEvent"},"version":{"anyOf":[{"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Version"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"required":["stable_key","origin","title","trigger","state","installed"],"title":"LibraryHookSummary","type":"object"}},"additionalProperties":false,"properties":{"approved":{"anyOf":[{"$ref":"#/$defs/LibraryHookApproved"},{"type":"null"}],"default":null},"changes":{"default":[],"items":{"$ref":"#/$defs/LibraryHookChange"},"maxItems":8,"title":"Changes","type":"array"},"hook":{"$ref":"#/$defs/LibraryHookSummary"},"installed_commands":{"default":[],"items":{"type":"string"},"maxItems":50,"title":"Installed Commands","type":"array"},"installed_source":{"anyOf":[{"$ref":"#/$defs/LibraryHookScript"},{"type":"null"}],"default":null},"source":{"anyOf":[{"$ref":"#/$defs/LibraryHookScript"},{"type":"null"}],"default":null}},"required":["hook"],"title":"LibraryHookDetail","type":"object"},
   "LibraryHooksListRequest": {"additionalProperties":false,"description":"Read-only: the daemon resolves the home, the workspaces and the Library.","properties":{},"title":"LibraryHooksListRequest","type":"object"},
   "LibraryHooksListResult": {"$defs":{"HookEvent":{"description":"Closed, harness-neutral hook trigger vocabulary. Each local adapter\nmaps it to its harness event (e.g. `PreToolUse`,\n`tool.execute.before`, ...); an event a harness cannot express is skipped\nfor that harness and reported, never approximated.","enum":["session_start","session_end","user_prompt","pre_tool","post_tool","stop","subagent_stop","notification","pre_compact"],"title":"HookEvent","type":"string"},"HookMode":{"description":"`blocking`: a non-zero exit may veto the action (only meaningful on\n`pre_tool` / `user_prompt` / `stop`); `advisory`: output is informative,\nfailures never block.","enum":["blocking","advisory"],"title":"HookMode","type":"string"},"LibraryHookOrigin":{"enum":["platform","studio","project","user"],"title":"LibraryHookOrigin","type":"string"},"LibraryHookState":{"enum":["enabled","disabled","needs_reconsent","unsupported","missing","unapproved","retired"],"title":"LibraryHookState","type":"string"},"LibraryHookSummary":{"additionalProperties":false,"properties":{"approved_version":{"anyOf":[{"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Approved Version"},"description":{"anyOf":[{"maxLength":1000,"type":"string"},{"type":"null"}],"default":null,"title":"Description"},"fingerprint":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null,"title":"Fingerprint"},"installed":{"title":"Installed","type":"boolean"},"locally_modified":{"default":false,"title":"Locally Modified","type":"boolean"},"matcher":{"anyOf":[{"maxLength":200,"type":"string"},{"type":"null"}],"default":null,"title":"Matcher"},"mode":{"anyOf":[{"$ref":"#/$defs/HookMode"},{"type":"null"}],"default":null},"origin":{"$ref":"#/$defs/LibraryHookOrigin"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"},"state":{"$ref":"#/$defs/LibraryHookState"},"timeout_seconds":{"anyOf":[{"maximum":600,"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Timeout Seconds"},"title":{"maxLength":1000,"title":"Title","type":"string"},"trigger":{"$ref":"#/$defs/HookEvent"},"version":{"anyOf":[{"minimum":1,"type":"integer"},{"type":"null"}],"default":null,"title":"Version"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"required":["stable_key","origin","title","trigger","state","installed"],"title":"LibraryHookSummary","type":"object"},"LibraryHooksScopeError":{"additionalProperties":false,"description":"One folder (or the account, `workspace_id` null) that could not be read.","properties":{"message":{"maxLength":500,"title":"Message","type":"string"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"required":["message"],"title":"LibraryHooksScopeError","type":"object"}},"additionalProperties":false,"properties":{"checked_at":{"format":"date-time","title":"Checked At","type":"string"},"errors":{"default":[],"items":{"$ref":"#/$defs/LibraryHooksScopeError"},"maxItems":500,"title":"Errors","type":"array"},"hooks":{"default":[],"items":{"$ref":"#/$defs/LibraryHookSummary"},"maxItems":500,"title":"Hooks","type":"array"}},"required":["checked_at"],"title":"LibraryHooksListResult","type":"object"},
-  "OutboxLegacyStatus": {"$defs":{"LegacyOutboxTable":{"description":"Closed set of tables a pre-identity outbox may hold.","enum":["pending_events","pending_mutations","pending_markers","dead_letter","multipart_uploads"],"title":"LegacyOutboxTable","type":"string"}},"additionalProperties":false,"description":"Read-only view of the pre-identity outbox.\n\nNever carries a filesystem path: the daemon holds the location, the\nDesktop only learns whether queued work remains and how much per table.\nPhase 1 exposes no purge or import, only this status.","properties":{"counts":{"additionalProperties":{"minimum":0,"type":"integer"},"propertyNames":{"$ref":"#/$defs/LegacyOutboxTable"},"title":"Counts","type":"object"},"exists":{"title":"Exists","type":"boolean"},"has_queued_work":{"title":"Has Queued Work","type":"boolean"}},"required":["exists","has_queued_work"],"title":"OutboxLegacyStatus","type":"object"},
   "ProjectProjectionsApplyRequest": {"additionalProperties":false,"description":"Bound to one pending update by workspace; nothing is written without an\nexplicit confirmation.","properties":{"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","confirmed"],"title":"ProjectProjectionsApplyRequest","type":"object"},
   "ProjectProjectionsApplyResult": {"additionalProperties":false,"properties":{"ignored":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Ignored","type":"array"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"},"written":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Written","type":"array"}},"required":["workspace_id"],"title":"ProjectProjectionsApplyResult","type":"object"},
-  "ProjectProjectionsStatus": {"$defs":{"PendingProjectionFile":{"additionalProperties":false,"properties":{"path":{"title":"Path","type":"string"},"state":{"enum":["absent","obsolete","modified"],"title":"State","type":"string"}},"required":["path","state"],"title":"PendingProjectionFile","type":"object"},"PendingProjectionUpdate":{"additionalProperties":false,"description":"A project-scope Library change waiting for confirmation in one workspace\nrepository. The repository is identified by its workspace, never by a path.","properties":{"checked_at":{"format":"date-time","title":"Checked At","type":"string"},"files":{"default":[],"items":{"$ref":"#/$defs/PendingProjectionFile"},"maxItems":500,"title":"Files","type":"array"},"project_id":{"format":"uuid","title":"Project Id","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","project_id","checked_at"],"title":"PendingProjectionUpdate","type":"object"}},"additionalProperties":false,"properties":{"updates":{"default":[],"items":{"$ref":"#/$defs/PendingProjectionUpdate"},"maxItems":32,"title":"Updates","type":"array"}},"title":"ProjectProjectionsStatus","type":"object"},
+  "ProjectProjectionsStatus": {"$defs":{"PendingProjectionFile":{"additionalProperties":false,"description":"`modified`: edited by somebody, replaced only on confirmation. `tracked`: followed\nby Git, never written; it must leave the index first.","properties":{"path":{"title":"Path","type":"string"},"state":{"enum":["absent","obsolete","modified","tracked"],"title":"State","type":"string"}},"required":["path","state"],"title":"PendingProjectionFile","type":"object"},"PendingProjectionUpdate":{"additionalProperties":false,"description":"What waits for its owner in the checkouts of one workspace, worktrees included.\nThey are identified by their workspace, never by a path.","properties":{"checked_at":{"format":"date-time","title":"Checked At","type":"string"},"files":{"default":[],"items":{"$ref":"#/$defs/PendingProjectionFile"},"maxItems":500,"title":"Files","type":"array"},"notices":{"default":[],"items":{"maxLength":1000,"type":"string"},"maxItems":50,"title":"Notices","type":"array"},"project_id":{"format":"uuid","title":"Project Id","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","project_id","checked_at"],"title":"PendingProjectionUpdate","type":"object"}},"additionalProperties":false,"properties":{"updates":{"default":[],"items":{"$ref":"#/$defs/PendingProjectionUpdate"},"maxItems":32,"title":"Updates","type":"array"}},"title":"ProjectProjectionsStatus","type":"object"},
   "PublicationPreviewRequest": {"additionalProperties":false,"properties":{"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id"],"title":"PublicationPreviewRequest","type":"object"},
   "PublicationPlan": {"$defs":{"ComponentId":{"enum":["desktop","bridge","daemon","workspace","knowledge","code_graph","harness","secret_store","watcher"],"title":"ComponentId","type":"string"},"ComponentState":{"description":"Shared state vocabulary of every optional local component (Knowledge,\nCode Graph, harness, watchers). `ready` is the only fully-served state;\n`stale` serves possibly outdated data explicitly; everything else refuses\nor degrades visibly — never silently.","enum":["disabled","not_installed","unavailable","starting","indexing","ready","stale","permission_denied","incompatible","stopping","recovering","error"],"title":"ComponentState","type":"string"},"ComponentStatusSummary":{"additionalProperties":false,"properties":{"component":{"$ref":"#/$defs/ComponentId"},"item_count":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Item Count"},"provider_id":{"anyOf":[{"pattern":"^[a-z][a-z0-9_.-]{0,63}$","type":"string"},{"type":"null"}],"default":null,"title":"Provider Id"},"state":{"$ref":"#/$defs/ComponentState"}},"required":["component","state"],"title":"ComponentStatusSummary","type":"object"},"LocalDataClass":{"enum":["paths","vault_content","indexes","code_graph","filesystem_details","harness_config","sensitive_diagnostics","workspace_config","secrets"],"title":"LocalDataClass","type":"string"},"SharedStatusSummary":{"additionalProperties":false,"description":"The only publishable shape: enumerated states, provider identifiers and\ncounts. It has no free-text, path or content field, so it cannot leak what\nit does not have.","properties":{"components":{"default":[],"items":{"$ref":"#/$defs/ComponentStatusSummary"},"maxItems":16,"title":"Components","type":"array"},"generated_at":{"format":"date-time","title":"Generated At","type":"string"},"project_id":{"format":"uuid","title":"Project Id","type":"string"},"protocol_version":{"maxLength":64,"pattern":"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$","title":"Protocol Version","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","project_id","protocol_version","generated_at"],"title":"SharedStatusSummary","type":"object"}},"additionalProperties":false,"properties":{"created_at":{"format":"date-time","title":"Created At","type":"string"},"excluded_classes":{"items":{"$ref":"#/$defs/LocalDataClass"},"title":"Excluded Classes","type":"array"},"expires_at":{"format":"date-time","title":"Expires At","type":"string"},"included":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){0,3}$","type":"string"},"maxItems":16,"title":"Included","type":"array"},"plan_hash":{"pattern":"^[0-9a-f]{64}$","title":"Plan Hash","type":"string"},"plan_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Plan Id","type":"string"},"summary":{"$ref":"#/$defs/SharedStatusSummary"}},"required":["plan_id","summary","plan_hash","created_at","expires_at","excluded_classes"],"title":"PublicationPlan","type":"object"},
   "PublicationPublishRequest": {"additionalProperties":false,"properties":{"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"plan_hash":{"pattern":"^[0-9a-f]{64}$","title":"Plan Hash","type":"string"},"plan_id":{"pattern":"^[A-Za-z0-9_.:-]{1,200}$","title":"Plan Id","type":"string"}},"required":["plan_id","plan_hash","confirmed"],"title":"PublicationPublishRequest","type":"object"},
@@ -753,11 +884,29 @@ export const LOCAL_SCHEMAS: Readonly<Record<string, unknown>> = {
   "SkillsSyncStatus": {"$defs":{"SkillSyncStatusState":{"enum":["in_progress","up_to_date","updated","update_pending","conflicts","not_synced","disabled"],"title":"SkillSyncStatusState","type":"string"}},"additionalProperties":false,"description":"Persistent status of the last skill synchronization.","properties":{"added":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Added","type":"array"},"auto_sync_enabled":{"title":"Auto Sync Enabled","type":"boolean"},"conflicts":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Conflicts","type":"array"},"error_message":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Error Message"},"last_check":{"format":"date-time","title":"Last Check","type":"string"},"last_successful_sync":{"anyOf":[{"format":"date-time","type":"string"},{"type":"null"}],"default":null,"title":"Last Successful Sync"},"state":{"$ref":"#/$defs/SkillSyncStatusState"},"updated":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Updated","type":"array"}},"required":["state","last_check","auto_sync_enabled"],"title":"SkillsSyncStatus","type":"object"},
   "SkillsPreviewRequest": {"$defs":{"SkillLibraryKind":{"enum":["skill","rule","agent"],"title":"SkillLibraryKind","type":"string"}},"additionalProperties":false,"description":"Request a preview, optionally limiting Library reads to chosen keys.","properties":{"selection":{"anyOf":[{"additionalProperties":{"items":{"pattern":"^[a-z0-9][a-z0-9._-]{0,199}$","type":"string"},"type":"array"},"propertyNames":{"$ref":"#/$defs/SkillLibraryKind"},"type":"object"},{"type":"null"}],"default":null,"title":"Selection"}},"title":"SkillsPreviewRequest","type":"object"},
   "SkillsPreviewResult": {"$defs":{"SkillHarnessTarget":{"enum":["agents","assistant"],"title":"SkillHarnessTarget","type":"string"},"SkillLibraryKind":{"enum":["skill","rule","agent"],"title":"SkillLibraryKind","type":"string"},"SkillPreviewEntry":{"additionalProperties":false,"properties":{"diff":{"title":"Diff","type":"string"},"kind":{"$ref":"#/$defs/SkillLibraryKind","default":"skill"},"preview_hash":{"anyOf":[{"pattern":"^[a-f0-9]{64}$","type":"string"},{"type":"null"}],"default":null,"title":"Preview Hash"},"stable_key":{"pattern":"^[a-z0-9][a-z0-9._-]{0,199}$","title":"Stable Key","type":"string"},"targets":{"items":{"$ref":"#/$defs/SkillTargetState"},"maxItems":2,"minItems":1,"title":"Targets","type":"array"},"version":{"minimum":1,"title":"Version","type":"integer"}},"required":["stable_key","version","targets","diff"],"title":"SkillPreviewEntry","type":"object"},"SkillSyncState":{"enum":["current","missing","outdated","locally_modified"],"title":"SkillSyncState","type":"string"},"SkillTargetState":{"additionalProperties":false,"description":"State of one harness copy of a skill. The contract carries no path and\nno skill content: only which harness directory and how it compares.","properties":{"harness":{"$ref":"#/$defs/SkillHarnessTarget"},"state":{"$ref":"#/$defs/SkillSyncState"}},"required":["harness","state"],"title":"SkillTargetState","type":"object"}},"additionalProperties":false,"description":"Preview of the skill synchronization plan with unified diffs.","properties":{"checked_at":{"format":"date-time","title":"Checked At","type":"string"},"current":{"minimum":0,"title":"Current","type":"integer"},"diff":{"title":"Diff","type":"string"},"locally_modified":{"minimum":0,"title":"Locally Modified","type":"integer"},"missing":{"minimum":0,"title":"Missing","type":"integer"},"outdated":{"minimum":0,"title":"Outdated","type":"integer"},"skills":{"default":[],"items":{"$ref":"#/$defs/SkillPreviewEntry"},"maxItems":500,"title":"Skills","type":"array"}},"required":["current","missing","outdated","locally_modified","diff","checked_at"],"title":"SkillsPreviewResult","type":"object"},
+  "SyncAutoLinkRequest": {"additionalProperties":false,"properties":{"enabled":{"title":"Enabled","type":"boolean"}},"required":["enabled"],"title":"SyncAutoLinkRequest","type":"object"},
+  "SyncCompareRequest": {"$defs":{"SyncTarget":{"additionalProperties":false,"description":"An element of the account home, or a file of a project.","properties":{"kind":{"anyOf":[{"enum":["skill","rule","agent"],"type":"string"},{"type":"null"}],"default":null,"title":"Kind"},"path":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Path"},"stable_key":{"anyOf":[{"maxLength":200,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Stable Key"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"title":"SyncTarget","type":"object"}},"additionalProperties":false,"properties":{"target":{"$ref":"#/$defs/SyncTarget"}},"required":["target"],"title":"SyncCompareRequest","type":"object"},
+  "SyncComparison": {"$defs":{"SyncState":{"enum":["current","missing","outdated","modified","unknown","unreadable","kept","retry","redirected","tracked","waiting"],"title":"SyncState","type":"string"}},"additionalProperties":false,"properties":{"copies_differ":{"default":false,"title":"Copies Differ","type":"boolean"},"diff":{"default":"","maxLength":400000,"title":"Diff","type":"string"},"files":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Files","type":"array"},"preview_hash":{"pattern":"^[0-9a-f]{64}$","title":"Preview Hash","type":"string"},"publishable":{"default":false,"title":"Publishable","type":"boolean"},"state":{"$ref":"#/$defs/SyncState"},"title":{"maxLength":2000,"title":"Title","type":"string"},"version":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null,"title":"Version"}},"required":["state","title","preview_hash"],"title":"SyncComparison","type":"object"},
+  "SyncHookDecisionRequest": {"additionalProperties":false,"description":"`refuse` keeps what runs today and stops asking for this version, `reopen` asks\nagain, `restore` puts the approved script back in place.","properties":{"action":{"enum":["refuse","reopen","restore"],"title":"Action","type":"string"},"fingerprint":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null,"title":"Fingerprint"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"required":["action","stable_key"],"title":"SyncHookDecisionRequest","type":"object"},
+  "SyncChangeResult": {"additionalProperties":false,"properties":{"files":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":500,"title":"Files","type":"array"},"left":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":500,"title":"Left","type":"array"},"notices":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":50,"title":"Notices","type":"array"}},"title":"SyncChangeResult","type":"object"},
+  "SyncLegacyActionRequest": {"additionalProperties":false,"description":"`discard` needs the word its owner typed.","properties":{"action":{"enum":["export","discard"],"title":"Action","type":"string"},"confirmation":{"anyOf":[{"maxLength":64,"type":"string"},{"type":"null"}],"default":null,"title":"Confirmation"}},"required":["action"],"title":"SyncLegacyActionRequest","type":"object"},
+  "SyncMigrationApplyRequest": {"additionalProperties":false,"properties":{"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"fingerprint":{"pattern":"^[0-9a-f]{64}$","title":"Fingerprint","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","fingerprint","confirmed"],"title":"SyncMigrationApplyRequest","type":"object"},
+  "SyncMigrationPreviewRequest": {"additionalProperties":false,"properties":{"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id"],"title":"SyncMigrationPreviewRequest","type":"object"},
+  "SyncMigrationPreview": {"$defs":{"SyncMigrationStep":{"additionalProperties":false,"properties":{"action":{"enum":["create","replace","link","remove","update","keep","duplicate","report"],"title":"Action","type":"string"},"folder":{"anyOf":[{"maxLength":255,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Folder"},"path":{"maxLength":2000,"title":"Path","type":"string"},"reason":{"default":"","maxLength":2000,"title":"Reason","type":"string"}},"required":["path","action"],"title":"SyncMigrationStep","type":"object"}},"additionalProperties":false,"properties":{"entry_files":{"default":[],"items":{"maxLength":255,"minLength":1,"type":"string"},"maxItems":16,"title":"Entry Files","type":"array"},"findings":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":200,"title":"Findings","type":"array"},"fingerprint":{"pattern":"^[0-9a-f]{64}$","title":"Fingerprint","type":"string"},"steps":{"default":[],"items":{"$ref":"#/$defs/SyncMigrationStep"},"maxItems":2000,"title":"Steps","type":"array"},"total":{"minimum":0,"title":"Total","type":"integer"},"undo_available":{"default":false,"title":"Undo Available","type":"boolean"},"writes":{"minimum":0,"title":"Writes","type":"integer"}},"required":["fingerprint","total","writes"],"title":"SyncMigrationPreview","type":"object"},
+  "SyncMigrationUndoRequest": {"additionalProperties":false,"properties":{"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","confirmed"],"title":"SyncMigrationUndoRequest","type":"object"},
+  "SyncOverviewRequest": {"additionalProperties":false,"description":"Read-only: the daemon resolves the home, the workspaces and the Library.","properties":{},"title":"SyncOverviewRequest","type":"object"},
+  "SyncOverview": {"$defs":{"SyncBackup":{"additionalProperties":false,"properties":{"backup_id":{"pattern":"^[A-Za-z0-9_.-]{1,128}$","title":"Backup Id","type":"string"},"created_at":{"format":"date-time","title":"Created At","type":"string"},"files":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Files","type":"array"},"project":{"anyOf":[{"maxLength":255,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Project"}},"required":["backup_id","created_at"],"title":"SyncBackup","type":"object"},"SyncChange":{"additionalProperties":false,"description":"One thing an unattended pass did in the account home.","properties":{"at":{"format":"date-time","title":"At","type":"string"},"change":{"enum":["added","updated","removed"],"title":"Change","type":"string"},"kind":{"enum":["skill","rule","agent","hook"],"title":"Kind","type":"string"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"}},"required":["kind","stable_key","change","at"],"title":"SyncChange","type":"object"},"SyncCheckout":{"additionalProperties":false,"properties":{"current":{"default":true,"title":"Current","type":"boolean"},"main":{"title":"Main","type":"boolean"},"name":{"maxLength":255,"minLength":1,"title":"Name","type":"string"},"paused":{"default":false,"title":"Paused","type":"boolean"},"protected":{"default":true,"title":"Protected","type":"boolean"}},"required":["name","main"],"title":"SyncCheckout","type":"object"},"SyncHookRefusal":{"additionalProperties":false,"description":"A version the owner refused: asked again only for another one.","properties":{"fingerprint":{"pattern":"^[0-9a-f]{64}$","title":"Fingerprint","type":"string"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"required":["stable_key","fingerprint"],"title":"SyncHookRefusal","type":"object"},"SyncItem":{"additionalProperties":false,"description":"One skill, rule or agent of the account home.","properties":{"description":{"anyOf":[{"maxLength":2000,"type":"string"},{"type":"null"}],"default":null,"title":"Description"},"kind":{"enum":["skill","rule","agent"],"title":"Kind","type":"string"},"mode":{"anyOf":[{"enum":["link","copy"],"type":"string"},{"type":"null"}],"default":null,"title":"Mode"},"origin":{"enum":["platform","studio","user"],"title":"Origin","type":"string"},"replaces":{"anyOf":[{"enum":["platform","studio"],"type":"string"},{"type":"null"}],"default":null,"title":"Replaces"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"},"state":{"$ref":"#/$defs/SyncState"},"title":{"maxLength":2000,"title":"Title","type":"string"},"tools":{"default":[],"items":{"pattern":"^[a-z][a-z0-9_.-]{0,63}$","type":"string"},"maxItems":4,"title":"Tools","type":"array"},"version":{"minimum":0,"title":"Version","type":"integer"}},"required":["kind","stable_key","title","origin","version","state"],"title":"SyncItem","type":"object"},"SyncProject":{"additionalProperties":false,"properties":{"checkouts":{"default":[],"items":{"$ref":"#/$defs/SyncCheckout"},"maxItems":64,"title":"Checkouts","type":"array"},"error":{"anyOf":[{"maxLength":2000,"type":"string"},{"type":"null"}],"default":null,"title":"Error"},"files":{"default":[],"items":{"$ref":"#/$defs/SyncProjectFile"},"maxItems":500,"title":"Files","type":"array"},"ignored":{"default":[],"items":{"type":"string"},"maxItems":500,"title":"Ignored","type":"array"},"items":{"default":[],"items":{"$ref":"#/$defs/SyncProjectItem"},"maxItems":500,"title":"Items","type":"array"},"missing":{"default":false,"title":"Missing","type":"boolean"},"name":{"maxLength":255,"minLength":1,"title":"Name","type":"string"},"notices":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":50,"title":"Notices","type":"array"},"project_id":{"format":"uuid","title":"Project Id","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","project_id","name"],"title":"SyncProject","type":"object"},"SyncProjectFile":{"additionalProperties":false,"properties":{"checkouts":{"items":{"maxLength":255,"minLength":1,"type":"string"},"maxItems":64,"minItems":1,"title":"Checkouts","type":"array"},"kind":{"enum":["skill","rule","agent","hook","other"],"title":"Kind","type":"string"},"path":{"title":"Path","type":"string"},"state":{"$ref":"#/$defs/SyncState"}},"required":["path","kind","state","checkouts"],"title":"SyncProjectFile","type":"object"},"SyncProjectItem":{"additionalProperties":false,"properties":{"installed_as":{"anyOf":[{"maxLength":210,"type":"string"},{"type":"null"}],"default":null,"title":"Installed As"},"kind":{"enum":["skill","rule","agent"],"title":"Kind","type":"string"},"replaces_common":{"default":false,"title":"Replaces Common","type":"boolean"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"}},"required":["kind","stable_key"],"title":"SyncProjectItem","type":"object"},"SyncRetired":{"additionalProperties":false,"description":"Retired by the Library, but edited here: kept, never removed.","properties":{"files":{"items":{"type":"string"},"maxItems":200,"minItems":1,"title":"Files","type":"array"},"kind":{"enum":["skill","rule","agent"],"title":"Kind","type":"string"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"}},"required":["kind","stable_key","files"],"title":"SyncRetired","type":"object"},"SyncState":{"enum":["current","missing","outdated","modified","unknown","unreadable","kept","retry","redirected","tracked","waiting"],"title":"SyncState","type":"string"}},"additionalProperties":false,"properties":{"auto_link":{"title":"Auto Link","type":"boolean"},"auto_sync":{"title":"Auto Sync","type":"boolean"},"backups":{"default":[],"items":{"$ref":"#/$defs/SyncBackup"},"maxItems":20,"title":"Backups","type":"array"},"changes":{"default":[],"items":{"$ref":"#/$defs/SyncChange"},"maxItems":20,"title":"Changes","type":"array"},"checked_at":{"format":"date-time","title":"Checked At","type":"string"},"hook_refusals":{"default":[],"items":{"$ref":"#/$defs/SyncHookRefusal"},"maxItems":500,"title":"Hook Refusals","type":"array"},"invalid":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":100,"title":"Invalid","type":"array"},"items":{"default":[],"items":{"$ref":"#/$defs/SyncItem"},"maxItems":1000,"title":"Items","type":"array"},"notices":{"default":[],"items":{"maxLength":2000,"type":"string"},"maxItems":20,"title":"Notices","type":"array"},"projects":{"default":[],"items":{"$ref":"#/$defs/SyncProject"},"maxItems":64,"title":"Projects","type":"array"},"retired":{"default":[],"items":{"$ref":"#/$defs/SyncRetired"},"maxItems":500,"title":"Retired","type":"array"}},"required":["auto_sync","auto_link","checked_at"],"title":"SyncOverview","type":"object"},
+  "SyncPendingRequest": {"additionalProperties":false,"description":"Read-only.","properties":{},"title":"SyncPendingRequest","type":"object"},
+  "SyncPending": {"$defs":{"SyncSending":{"additionalProperties":false,"properties":{"attempts":{"default":0,"minimum":0,"title":"Attempts","type":"integer"},"content":{"anyOf":[{"maxLength":20000,"type":"string"},{"type":"null"}],"default":null,"title":"Content"},"created_at":{"format":"date-time","title":"Created At","type":"string"},"id":{"maxLength":200,"minLength":1,"title":"Id","type":"string"},"kind":{"enum":["event","note","mutation","marker","file"],"title":"Kind","type":"string"},"label":{"maxLength":2000,"title":"Label","type":"string"},"note_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Note Id"},"project_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Project Id"},"reason":{"anyOf":[{"enum":["secret","conflict","access","other"],"type":"string"},{"type":"null"}],"default":null,"title":"Reason"},"status":{"enum":["waiting","failed"],"title":"Status","type":"string"},"title":{"anyOf":[{"maxLength":2000,"type":"string"},{"type":"null"}],"default":null,"title":"Title"}},"required":["id","kind","label","created_at","status"],"title":"SyncSending","type":"object"}},"additionalProperties":false,"properties":{"access_expired":{"default":false,"title":"Access Expired","type":"boolean"},"failed":{"minimum":0,"title":"Failed","type":"integer"},"legacy":{"default":0,"minimum":0,"title":"Legacy","type":"integer"},"other_accounts":{"default":0,"minimum":0,"title":"Other Accounts","type":"integer"},"sending":{"default":false,"title":"Sending","type":"boolean"},"sendings":{"default":[],"items":{"$ref":"#/$defs/SyncSending"},"maxItems":200,"title":"Sendings","type":"array"},"waiting":{"minimum":0,"title":"Waiting","type":"integer"}},"required":["waiting","failed"],"title":"SyncPending","type":"object"},
+  "SyncPendingActionRequest": {"additionalProperties":false,"properties":{"action":{"enum":["send","retry","discard"],"title":"Action","type":"string"},"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"content":{"anyOf":[{"maxLength":20000,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Content"},"id":{"anyOf":[{"maxLength":200,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Id"},"title":{"anyOf":[{"maxLength":2000,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Title"}},"required":["action","confirmed"],"title":"SyncPendingActionRequest","type":"object"},
+  "SyncResolveRequest": {"$defs":{"SyncTarget":{"additionalProperties":false,"description":"An element of the account home, or a file of a project.","properties":{"kind":{"anyOf":[{"enum":["skill","rule","agent"],"type":"string"},{"type":"null"}],"default":null,"title":"Kind"},"path":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Path"},"stable_key":{"anyOf":[{"maxLength":200,"minLength":1,"type":"string"},{"type":"null"}],"default":null,"title":"Stable Key"},"workspace_id":{"anyOf":[{"format":"uuid","type":"string"},{"type":"null"}],"default":null,"title":"Workspace Id"}},"title":"SyncTarget","type":"object"}},"additionalProperties":false,"description":"The owner's choice, bound to what was shown to them.\n\n`shared` takes the common version, `mine` publishes the local content for its owner\nonly, `here` keeps the file on this machine until the next version, `studio` and\n`project` publish it for everybody (the server checks the right).","properties":{"choice":{"enum":["shared","mine","here","studio","project"],"title":"Choice","type":"string"},"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"preview_hash":{"pattern":"^[0-9a-f]{64}$","title":"Preview Hash","type":"string"},"target":{"$ref":"#/$defs/SyncTarget"}},"required":["target","choice","preview_hash","confirmed"],"title":"SyncResolveRequest","type":"object"},
+  "SyncRestoreRequest": {"additionalProperties":false,"properties":{"backup_id":{"pattern":"^[A-Za-z0-9_.-]{1,128}$","title":"Backup Id","type":"string"},"confirmed":{"const":true,"title":"Confirmed","type":"boolean"}},"required":["backup_id","confirmed"],"title":"SyncRestoreRequest","type":"object"},
+  "SyncRevertRequest": {"additionalProperties":false,"description":"Drop the personal version of one element and return to the common one.","properties":{"confirmed":{"const":true,"title":"Confirmed","type":"boolean"},"kind":{"enum":["skill","rule","agent"],"title":"Kind","type":"string"},"preview_hash":{"pattern":"^[0-9a-f]{64}$","title":"Preview Hash","type":"string"},"stable_key":{"maxLength":200,"minLength":1,"title":"Stable Key","type":"string"}},"required":["kind","stable_key","preview_hash","confirmed"],"title":"SyncRevertRequest","type":"object"},
   "DetectedRepositoryListResult": {"$defs":{"DetectedRepositoryView":{"additionalProperties":false,"description":"One Git repository seen on this machine that no workspace follows yet.\n\nRecorded by `resolve_workspace` when the server of the active profile\ndoes not recognise the repository (`unresolved` outcome); the dashboard\noffers it for a one-gesture link. Machine-local only: the root may be an\nabsolute local path, and the remotes are normalised `host/org/repo`\nidentifiers, never credential-shaped URLs.","properties":{"last_seen_at":{"format":"date-time","title":"Last Seen At","type":"string"},"reason":{"maxLength":200,"minLength":1,"title":"Reason","type":"string"},"remotes":{"default":[],"items":{"maxLength":200,"minLength":1,"type":"string"},"maxItems":10,"title":"Remotes","type":"array"},"root":{"title":"Root","type":"string"}},"required":["root","reason","last_seen_at"],"title":"DetectedRepositoryView","type":"object"}},"additionalProperties":false,"description":"Repositories of the active server origin that no workspace follows,\nmost recently seen first.","properties":{"items":{"items":{"$ref":"#/$defs/DetectedRepositoryView"},"title":"Items","type":"array"}},"title":"DetectedRepositoryListResult","type":"object"},
   "IgnoredWorkspaceListResult": {"$defs":{"IgnoredWorkspaceView":{"additionalProperties":false,"description":"A folder linked to a project through another server origin than the one\nof the active profile: the daemon does not follow it.","properties":{"project_id":{"format":"uuid","title":"Project Id","type":"string"},"project_slug":{"anyOf":[{"pattern":"^[a-z][a-z0-9_.-]{0,63}$","type":"string"},{"type":"null"}],"default":null,"title":"Project Slug"},"root":{"title":"Root","type":"string"},"server_origin":{"title":"Server Origin","type":"string"},"workspace_id":{"format":"uuid","title":"Workspace Id","type":"string"}},"required":["workspace_id","project_id","root","server_origin"],"title":"IgnoredWorkspaceView","type":"object"}},"additionalProperties":false,"properties":{"items":{"items":{"$ref":"#/$defs/IgnoredWorkspaceView"},"title":"Items","type":"array"}},"title":"IgnoredWorkspaceListResult","type":"object"},
 };
 
-export type BridgeCommand = "runtime.handshake" | "daemon.status" | "daemon.attach" | "daemon.start" | "daemon.stop" | "daemon.restart" | "daemon.health" | "identity.get_view" | "identity.enroll" | "identity.forget" | "workspace.validate" | "workspace.list" | "workspace.list_detected" | "workspace.list_ignored" | "workspace.adopt" | "workspace.get_config" | "workspace.confirm_roots" | "workspace.git_status" | "workspace.save_config" | "workspace.detach" | "knowledge.status" | "knowledge.init_vault" | "knowledge.search" | "knowledge.get_document" | "knowledge.graph_page" | "knowledge.graph_expand" | "knowledge.reindex" | "code_graph.status" | "code_graph.find_symbols" | "code_graph.graph_page" | "code_graph.graph_expand" | "code_graph.reindex" | "harness.detect" | "harness.status" | "harness.preview" | "harness.apply" | "harness.rollback" | "harness.verify" | "harness.launch_preview" | "skills.check" | "skills.preview" | "skills.apply" | "skills.status" | "skills.configure" | "project_projections.status" | "project_projections.apply" | "setup.plan" | "setup.apply" | "hooks.check" | "library_hooks.list" | "library_hooks.get" | "library_hooks.enable" | "library_hooks.disable" | "launch.get_settings" | "launch.save_settings" | "outbox.legacy_status" | "publication.preview" | "publication.publish";
+export type BridgeCommand = "runtime.handshake" | "daemon.status" | "daemon.attach" | "daemon.start" | "daemon.stop" | "daemon.restart" | "daemon.health" | "identity.get_view" | "identity.enroll" | "identity.forget" | "workspace.validate" | "workspace.list" | "workspace.list_detected" | "workspace.list_ignored" | "workspace.adopt" | "workspace.get_config" | "workspace.confirm_roots" | "workspace.git_status" | "workspace.save_config" | "workspace.detach" | "knowledge.status" | "knowledge.init_vault" | "knowledge.search" | "knowledge.get_document" | "knowledge.graph_page" | "knowledge.graph_expand" | "knowledge.reindex" | "code_graph.status" | "code_graph.find_symbols" | "code_graph.graph_page" | "code_graph.graph_expand" | "code_graph.reindex" | "harness.detect" | "harness.status" | "harness.preview" | "harness.apply" | "harness.rollback" | "harness.verify" | "harness.launch_preview" | "skills.check" | "skills.preview" | "skills.apply" | "skills.status" | "skills.configure" | "project_projections.status" | "project_projections.apply" | "setup.plan" | "setup.apply" | "hooks.check" | "library_hooks.list" | "library_hooks.get" | "library_hooks.enable" | "library_hooks.disable" | "launch.get_settings" | "launch.save_settings" | "sync.overview" | "sync.compare" | "sync.resolve" | "sync.revert" | "sync.restore" | "sync.migration_preview" | "sync.migration_apply" | "sync.migration_undo" | "sync.pending" | "sync.pending_action" | "sync.legacy_action" | "sync.auto_link" | "sync.hook_decision" | "publication.preview" | "publication.publish";
 
 export interface BridgeErrorMessage {
   correlation_id: string;
@@ -1366,8 +1515,6 @@ export interface LaunchSettingsView {
   opt_in: boolean;
 }
 
-export type LegacyOutboxTable = "pending_events" | "pending_mutations" | "pending_markers" | "dead_letter" | "multipart_uploads";
-
 export interface LibraryHookApproved {
   description?: string | null;
   matcher?: string | null;
@@ -1507,12 +1654,6 @@ export interface OptionalComponentStatus {
   state: ComponentState;
 }
 
-export interface OutboxLegacyStatus {
-  counts?: Record<string, number>;
-  exists: boolean;
-  has_queued_work: boolean;
-}
-
 export interface OutboxSummary {
   binding: IdentityBinding;
   blocked_reason?: LocalErrorCode | null;
@@ -1538,12 +1679,13 @@ export type PeerRole = "desktop" | "daemon";
 
 export interface PendingProjectionFile {
   path: string;
-  state: "absent" | "obsolete" | "modified";
+  state: "absent" | "obsolete" | "modified" | "tracked";
 }
 
 export interface PendingProjectionUpdate {
   checked_at: string;
   files?: PendingProjectionFile[];
+  notices?: string[];
   project_id: string;
   workspace_id: string;
 }
@@ -1869,6 +2011,231 @@ export type SkillSyncStatusState = "in_progress" | "up_to_date" | "updated" | "u
 export interface SkillTargetState {
   harness: SkillHarnessTarget;
   state: SkillSyncState;
+}
+
+export interface SyncAutoLinkRequest {
+  enabled: boolean;
+}
+
+export interface SyncBackup {
+  backup_id: string;
+  created_at: string;
+  files?: string[];
+  project?: string | null;
+}
+
+export interface SyncChange {
+  at: string;
+  change: "added" | "updated" | "removed";
+  kind: "skill" | "rule" | "agent" | "hook";
+  stable_key: string;
+}
+
+export interface SyncChangeResult {
+  files?: string[];
+  left?: string[];
+  notices?: string[];
+}
+
+export interface SyncCheckout {
+  current?: boolean;
+  main: boolean;
+  name: string;
+  paused?: boolean;
+  protected?: boolean;
+}
+
+export interface SyncCompareRequest {
+  target: SyncTarget;
+}
+
+export interface SyncComparison {
+  copies_differ?: boolean;
+  diff?: string;
+  files?: string[];
+  preview_hash: string;
+  publishable?: boolean;
+  state: SyncState;
+  title: string;
+  version?: number | null;
+}
+
+export interface SyncHookDecisionRequest {
+  action: "refuse" | "reopen" | "restore";
+  fingerprint?: string | null;
+  stable_key: string;
+  workspace_id?: string | null;
+}
+
+export interface SyncHookRefusal {
+  fingerprint: string;
+  stable_key: string;
+  workspace_id?: string | null;
+}
+
+export interface SyncItem {
+  description?: string | null;
+  kind: "skill" | "rule" | "agent";
+  mode?: "link" | "copy" | null;
+  origin: "platform" | "studio" | "user";
+  replaces?: "platform" | "studio" | null;
+  stable_key: string;
+  state: SyncState;
+  title: string;
+  tools?: string[];
+  version: number;
+}
+
+export interface SyncLegacyActionRequest {
+  action: "export" | "discard";
+  confirmation?: string | null;
+}
+
+export interface SyncMigrationApplyRequest {
+  confirmed: true;
+  fingerprint: string;
+  workspace_id: string;
+}
+
+export interface SyncMigrationPreview {
+  entry_files?: string[];
+  findings?: string[];
+  fingerprint: string;
+  steps?: SyncMigrationStep[];
+  total: number;
+  undo_available?: boolean;
+  writes: number;
+}
+
+export interface SyncMigrationPreviewRequest {
+  workspace_id: string;
+}
+
+export interface SyncMigrationStep {
+  action: "create" | "replace" | "link" | "remove" | "update" | "keep" | "duplicate" | "report";
+  folder?: string | null;
+  path: string;
+  reason?: string;
+}
+
+export interface SyncMigrationUndoRequest {
+  confirmed: true;
+  workspace_id: string;
+}
+
+export interface SyncOverview {
+  auto_link: boolean;
+  auto_sync: boolean;
+  backups?: SyncBackup[];
+  changes?: SyncChange[];
+  checked_at: string;
+  hook_refusals?: SyncHookRefusal[];
+  invalid?: string[];
+  items?: SyncItem[];
+  notices?: string[];
+  projects?: SyncProject[];
+  retired?: SyncRetired[];
+}
+
+export interface SyncOverviewRequest {
+
+}
+
+export interface SyncPending {
+  access_expired?: boolean;
+  failed: number;
+  legacy?: number;
+  other_accounts?: number;
+  sending?: boolean;
+  sendings?: SyncSending[];
+  waiting: number;
+}
+
+export interface SyncPendingActionRequest {
+  action: "send" | "retry" | "discard";
+  confirmed: true;
+  content?: string | null;
+  id?: string | null;
+  title?: string | null;
+}
+
+export interface SyncPendingRequest {
+
+}
+
+export interface SyncProject {
+  checkouts?: SyncCheckout[];
+  error?: string | null;
+  files?: SyncProjectFile[];
+  ignored?: string[];
+  items?: SyncProjectItem[];
+  missing?: boolean;
+  name: string;
+  notices?: string[];
+  project_id: string;
+  workspace_id: string;
+}
+
+export interface SyncProjectFile {
+  checkouts: string[];
+  kind: "skill" | "rule" | "agent" | "hook" | "other";
+  path: string;
+  state: SyncState;
+}
+
+export interface SyncProjectItem {
+  installed_as?: string | null;
+  kind: "skill" | "rule" | "agent";
+  replaces_common?: boolean;
+  stable_key: string;
+}
+
+export interface SyncResolveRequest {
+  choice: "shared" | "mine" | "here" | "studio" | "project";
+  confirmed: true;
+  preview_hash: string;
+  target: SyncTarget;
+}
+
+export interface SyncRestoreRequest {
+  backup_id: string;
+  confirmed: true;
+}
+
+export interface SyncRetired {
+  files: string[];
+  kind: "skill" | "rule" | "agent";
+  stable_key: string;
+}
+
+export interface SyncRevertRequest {
+  confirmed: true;
+  kind: "skill" | "rule" | "agent";
+  preview_hash: string;
+  stable_key: string;
+}
+
+export interface SyncSending {
+  attempts?: number;
+  content?: string | null;
+  created_at: string;
+  id: string;
+  kind: "event" | "note" | "mutation" | "marker" | "file";
+  label: string;
+  note_id?: string | null;
+  project_id?: string | null;
+  reason?: "secret" | "conflict" | "access" | "other" | null;
+  status: "waiting" | "failed";
+  title?: string | null;
+}
+
+export type SyncState = "current" | "missing" | "outdated" | "modified" | "unknown" | "unreadable" | "kept" | "retry" | "redirected" | "tracked" | "waiting";
+
+export interface SyncTarget {
+  kind?: "skill" | "rule" | "agent" | null;
+  path?: string | null;
+  stable_key?: string | null;
+  workspace_id?: string | null;
 }
 
 export type VerifyState = "unconfigured" | "configured" | "token_missing" | "verified" | "failed";

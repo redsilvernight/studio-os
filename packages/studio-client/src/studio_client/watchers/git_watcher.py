@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from studio_contracts.events import EventCreate, EventType
 
 from studio_client.outbox import OutboxStore, transaction
+from studio_client.repo_git import SAFE_GIT
 from studio_client.watchers.base import PollingWatcher, SleepFn
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ def read_git_state(repo_path: Path) -> GitState | None:
 
 def _run_git(repo_path: Path, *args: str) -> str:
     result = subprocess.run(
-        ["git", "-C", str(repo_path), *args],
+        [*SAFE_GIT, "-C", str(repo_path), *args],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,

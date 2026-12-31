@@ -8,7 +8,7 @@
  * - Tête sans défilement : carte héros (ds-hero) à UNE action primaire,
  *   point de statut DS, responsable, Objectif et Prochaine action dérivée de
  *   l'état réel — aucune checklist inventée (Task n'a ni priorité, ni
- *   échéance, ni critères d'acceptation).
+ *   échéance). Le cadre rempli de la tâche suit le héros.
  * - Juste après, dans cet ordre : Blocages, Validation puis Coordination
  *   (signaux `coordination.*` écrits par d'autres sessions, DEC-0157),
  *   toujours ouverts. Ensuite seulement la mécanique : Modifier la tâche,
@@ -42,7 +42,9 @@ import {
   dsEmptyState,
   dsField,
   dsModalHtml,
+  clearDsFieldErrors,
   focusDsErrorBox,
+  showDsFieldError,
   dsNotify,
   dsPageHeader,
   dsSectionHeader,
@@ -73,6 +75,7 @@ import { resolveReview } from "../reviewApi";
 import { listLibraryResources } from "../libraryApi";
 import { postResolution } from "../resolutionApi";
 import { fetchUsageSummary, type UsageSummary } from "../usageApi";
+import { BRIEF_FIELDS, filledBrief, readTaskBrief, taskBriefError, taskBriefFieldsHtml, taskBriefHtml } from "../taskBrief";
 import { taskUsageSectionHtml } from "./usage";
 import { mountTaskLinks } from "./taskLinks";
 // Styles colocalisés : même fichier que la page Travail (P04-work),
@@ -311,7 +314,7 @@ export function taskDetailStatusState(status: string): DsStatusState {
 /**
  * Prochaine action dérivée de l'état réel uniquement (statut, prise,
  * relecture en attente) — aucune checklist inventée : le modèle ne porte ni
- * priorité, ni échéance, ni critères d'acceptation. Le blocage passe avant
+ * priorité, ni échéance. Le blocage passe avant
  * la relecture : une tâche bloquée ne peut pas progresser.
  */
 export function nextActionText(task: Task, pendingReview: number): string {
@@ -643,6 +646,7 @@ export function taskEditFormHtml(task: Task, authed: boolean): string {
       UI_LABEL.descriptionOptional,
       `<textarea class="ds-textarea" id="FIELD" name="description" rows="4"${authed ? "" : " disabled"}>${esc(task.description ?? "")}</textarea>`,
     ) +
+    taskBriefFieldsHtml("task-edit", task, !authed, task.missing_launch_fields ?? []) +
     dsField("task-edit-status", UI_LABEL.status, `<select class="ds-select" id="FIELD" name="status"${authed ? "" : " disabled"}>${statusOptions}</select>`) +
     `<p class="ds-list-sub">Modification protégée par la version ${task.version} : si la tâche change ailleurs, vos changements ne sont pas écrasés — rechargez puis réappliquez.</p>` +
     `<div class="ds-field-error" id="task-edit-error" role="alert" hidden></div>` +
@@ -654,6 +658,7 @@ export function taskEditFormHtml(task: Task, authed: boolean): string {
 export function launchSectionHtml(data: TaskDetailData): string {
   const state: LaunchPanelState = {
     data: data.launch ?? null,
+    missingFields: data.task.missing_launch_fields ?? [],
     authed: data.authed,
     canCancel: false,
     selectedMachineId: "",
@@ -686,6 +691,7 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
       ? `<button class="ds-btn ds-btn--primary" type="button" id="task-head-take">Prendre cette tâche</button>`
       : "";
   const description = (task.description ?? "").trim();
+  const descriptionHtml = description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description);
   const eyebrow = `${task.readable_id !== null && task.readable_id !== undefined && task.readable_id !== "" ? `${esc(task.readable_id)} · ` : ""}Tâche`;
   return `<section class="ds-hero task-detail-hero" aria-label="${UI_LABEL.task}">` +
     `<div class="task-detail-block-head"><p class="ds-hero-eyebrow">${eyebrow} · <a class="ds-hero-link" href="#/projets/${esc(task.project_id)}">Ouvrir le projet</a></p>` +
@@ -695,11 +701,21 @@ function heroHtml(task: Task, data: TaskDetailData, held: boolean): string {
     `<p class="ds-hero-status">${dsStatus(taskDetailStatusState(task.status), taskStatusLabel(task.status))}` +
     `<span class="ds-list-sub">· ${esc(taskClaimHint(task))} · Mise à jour ${esc(fmtTimeShort(task.updated_at))}</span></p>` +
     `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Objectif</h2></div>` +
-    (description === "" ? `<p class="ds-list-sub">Sans description.</p>` : dsMarkdown(description)) +
+    (task.objective ? `<p class="task-detail-objective">${esc(task.objective)}</p>` : descriptionHtml) +
     `</div>` +
+    (task.objective && description !== ""
+      ? `<div class="task-detail-block"><div class="task-detail-block-head"><h2>Description</h2></div>${descriptionHtml}</div>`
+      : "") +
     `<div class="task-detail-block task-detail-next"><div class="task-detail-block-head"><h2>Prochaine action</h2><div class="ds-hero-actions">${nextAction}</div></div>` +
     `<p>${esc(nextActionText(task, pendingReview))}</p></div>` +
     `</section>`;
+}
+
+function briefSectionHtml(task: Task): string {
+  const body = taskBriefHtml(task, ["objective"]);
+  return body === ""
+    ? ""
+    : `<section class="task-detail-section" aria-label="Cadre de la tâche">${dsSectionHeader("Cadre de la tâche")}${body}</section>`;
 }
 
 export function taskDetailHtml(data: TaskDetailData): string {
@@ -726,7 +742,7 @@ export function taskDetailHtml(data: TaskDetailData): string {
   // consulte à droite.
   return `<div class="tasks task-detail">` +
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
-    `${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    `${briefSectionHtml(task)}${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
     `<div id="task-links"></div>` +
     launchSectionHtml(data) +
     // Fiche 26 : modification, prise en charge et abandon restent fermés
@@ -855,10 +871,10 @@ function setTaskManageOpen(root: HTMLElement, open: boolean): void {
   root.querySelector("#task-head-more")?.setAttribute("aria-expanded", String(open));
 }
 
-function openTaskEdit(root: HTMLElement): void {
+function openTaskEdit(root: HTMLElement, field = "title"): void {
   setTaskManageOpen(root, true);
   root.querySelector<HTMLElement>("#task-edit-section")?.scrollIntoView({ block: "start" });
-  root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+  root.querySelector<HTMLElement>(`#task-edit-${CSS.escape(field)}`)?.focus();
 }
 
 function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): void {
@@ -888,13 +904,25 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
   const form = root.querySelector<HTMLFormElement>("#task-edit-form");
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
+    clearDsFieldErrors(form);
     const formData = new FormData(form);
     const title = String(formData.get("title") ?? "").trim();
     if (title === "") {
-      setEditError(root, UI_LABEL.titleRequired);
-      root.querySelector<HTMLElement>("#task-edit-title")?.focus();
+      setEditError(root, "");
+      const field = root.querySelector<HTMLElement>("#task-edit-title");
+      if (field !== null) showDsFieldError(field, UI_LABEL.titleRequired);
       return;
     }
+    const brief = readTaskBrief(formData, "task-edit", task);
+    const briefError = taskBriefError(brief, formData, "task-edit");
+    if (briefError !== null) {
+      setEditError(root, "");
+      const field = root.querySelector<HTMLElement>(`#task-edit-${briefError.key}`);
+      if (field !== null) showDsFieldError(field, briefError.message);
+      return;
+    }
+    const next = filledBrief(brief);
+    const current = filledBrief(task);
     const submit = root.querySelector<HTMLButtonElement>("#task-edit-submit");
     if (submit !== null) {
       submit.disabled = true;
@@ -908,13 +936,16 @@ function bind(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData): 
       {
         title,
         description: description === "" ? null : description,
+        ...Object.fromEntries(
+          BRIEF_FIELDS.filter(({ key }) => JSON.stringify(next[key]) !== JSON.stringify(current[key])).map(({ key }) => [key, brief[key]]),
+        ),
         status: String(formData.get("status") ?? task.status) as Task["status"],
       },
       task.version,
     )
       .then(() => {
         dsNotify("Tâche enregistrée.", "success");
-        void importSessionsWork(root, ctx, task.id);
+        void importSessionsWork(root, ctx, task.id).then(() => root.querySelector<HTMLElement>("#task-head-edit")?.focus());
       })
       .catch((error: unknown) => {
         if (submit !== null) {
@@ -997,6 +1028,7 @@ function bindLaunchPanel(
   const container: HTMLElement = found;
   const state: LaunchPanelState = {
     data: initial,
+    missingFields: task.missing_launch_fields ?? [],
     authed: true,
     canCancel: initial !== null && initial.latest !== null ? canCancelLaunch(initial.latest, ctx.identity) : false,
     selectedMachineId: "",
@@ -1062,6 +1094,7 @@ function bindLaunchPanel(
       state.expiresInSeconds = Number((event.target as HTMLSelectElement).value);
     });
     container.querySelector("[data-action=launch-preview]")?.addEventListener("click", () => void doPreview());
+    container.querySelector("[data-action=launch-complete]")?.addEventListener("click", () => openTaskEdit(root, state.missingFields?.[0]));
     container.querySelector("[data-action=launch-submit]")?.addEventListener("click", () => void doLaunch());
     container.querySelector("[data-action=launch-refresh]")?.addEventListener("click", () => void doRefresh(false));
     container.querySelector("[data-action=launch-cancel]")?.addEventListener("click", () => void doCancel());
@@ -1229,6 +1262,26 @@ function bindLaunchPanel(
       dsNotify("Lancement demandé.", "success");
       render();
     } catch (error) {
+      if (error instanceof ApiError && error.errorCode === "task_incomplete") {
+        // Vidée ailleurs depuis l'affichage : la fiche relue montre ce qui manque.
+        let message = "Rien n'est parti : il manque des informations à la tâche, et sa relecture a échoué. Réessayez.";
+        try {
+          const data = await readComplements(root, ctx, task.id);
+          if ((data.task.missing_launch_fields ?? []).length > 0) {
+            paint(root, ctx, { ...data, notice: "", authed: ctx.authed });
+            root.querySelector<HTMLElement>("[data-action=launch-complete]")?.focus();
+            return;
+          }
+          message = "Rien n'est parti : la tâche était incomplète, elle vient d'être complétée. Confiez-la à nouveau.";
+        } catch {
+          setMsg(root, ""); // Le message du panneau suffit : une seule annonce.
+        }
+        // Les choix sont gardés : le bouton reste actif pour réessayer.
+        state.error = message;
+        render();
+        container.querySelector<HTMLElement>("[data-action=launch-submit]")?.focus();
+        return;
+      }
       state.error = describeError(error);
       render();
     }

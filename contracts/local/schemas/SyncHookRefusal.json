@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "description": "A version the owner refused: asked again only for another one.",
+  "properties": {
+    "fingerprint": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    },
+    "workspace_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Id"
+    }
+  },
+  "required": [
+    "stable_key",
+    "fingerprint"
+  ],
+  "title": "SyncHookRefusal",
+  "type": "object"
+}

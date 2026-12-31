@@ -231,6 +231,30 @@ describe("taskEditFormHtml (PATCH versionné)", () => {
   });
 });
 
+describe("cadre de la tâche", () => {
+  const framed = { ...(baseTask as object), objective: "Éclairer la salle", acceptance_criteria: ["60 images par seconde"] } as never;
+
+  it("l'objectif ouvre la fiche, le reste suit, la description reste lisible", () => {
+    const html = taskDetailHtml(data({ task: framed }));
+    expect(html).toContain('<p class="task-detail-objective">Éclairer la salle</p>');
+    expect(html).toContain("Revoir les sampler densities.");
+    expect(html).toContain("<li>60 images par seconde</li>");
+    expect(html.match(/Éclairer la salle<\/p>/g)).toHaveLength(1);
+  });
+
+  it("une tâche sans cadre garde sa fiche", () => {
+    const html = taskDetailHtml(data());
+    expect(html).not.toContain("Cadre de la tâche");
+    expect(html).not.toContain("task-detail-objective");
+  });
+
+  it("les champs remplis sont proposés à la modification", () => {
+    const html = taskEditFormHtml(framed, true);
+    expect(html).toContain(">60 images par seconde</textarea>");
+    expect(html).toContain("À ne pas faire (facultatif)");
+  });
+});
+
 describe("taskConflictNotice (409, relecture sans retry)", () => {
   it("explique humainement : changé ailleurs, données rechargées", () => {
     const notice = taskConflictNotice(7);

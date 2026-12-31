@@ -26,6 +26,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from studio_contracts.bootstrap import (
     BootstrapConflict,
@@ -57,8 +58,9 @@ from studio_client.canonical import (
     AGENTS_END_MARKER,
     CLAUDE_BEGIN_MARKER,
     CLAUDE_END_MARKER,
-    PROTOCOL_PATH,
+    agents_md_cites_protocol,
     agents_rules_current_with,
+    claude_md_imports_protocol,
     legacy_rules_text,
     merge_agents_rules_with,
     render_agents_rules_block_from,
@@ -73,7 +75,9 @@ from studio_client.drift import (
     classify_state,
     divergence_state,
 )
-from studio_client.projection_source import ProjectionBundle
+
+if TYPE_CHECKING:  # It reads the project hooks, which use the backups of this module.
+    from studio_client.projection_source import ProjectionBundle
 
 MANIFEST_RELATIVE_PATH = ".studio/bootstrap.json"
 LEGACY_MANIFEST_RELATIVE_PATH = ".agents/bootstrap.json"
@@ -85,7 +89,7 @@ JOURNAL_SCHEMA_VERSION = 1
 _RULE_DIR = ".claude/rules"
 _SKILL_DIRS = {
     "claude-code": ".claude/skills",
-    "codex": ".codex/skills",
+    "codex": ".agents/skills",
     "opencode": ".opencode/skills",
 }
 HASH_PREFIX = "sha256:"
@@ -279,12 +283,11 @@ def plan_files(
         for relative, content in sorted(projected_skills.items()):
             if relative.startswith(prefix):
                 files.append(PlannedFile(path=relative, content=content, kind="skill"))
-    if bundle.protocol is not None:
-        files.append(PlannedFile(path=PROTOCOL_PATH, content=bundle.protocol, kind="rule"))
+    root = Path(repo_root)
     files.append(
         PlannedFile(
             path=AGENTS_MD_PATH,
-            content=render_agents_rules_block_from(bundle.protocol is not None),
+            content=render_agents_rules_block_from(agents_md_cites_protocol(root)),
             kind="block",
             block=True,
             legacy=legacy_rules_text(bundle.rules),
@@ -293,7 +296,7 @@ def plan_files(
     files.append(
         PlannedFile(
             path=CLAUDE_MD_PATH,
-            content=render_claude_md_block_from(bundle.protocol is not None),
+            content=render_claude_md_block_from(claude_md_imports_protocol(root, Path.home())),
             kind="block",
             block=True,
         )
@@ -517,13 +520,15 @@ def rollback(
     *,
     backup_id: str | None = None,
     force: bool = False,
+    paused: Path | None = None,
 ) -> list[str]:
     """Undo a previous `sync`: restore every replaced file byte for byte and
     delete every created file. Refuses when a file changed since that run
     (unless `force`), so a local edit is never clobbered silently. Validation
     runs over every entry before anything is written, so a refusal leaves the
     working tree untouched. The journal is marked `rolled_back`, making a second
-    rollback of the same run an explicit error."""
+    rollback of the same run an explicit error. `paused` is the marker that
+    suspends the automatic synchronization until the next explicit one."""
     root = Path(repo_root)
     journal = _read_journal(_find_backup_dir(root, backup_id))
     if journal.status == "rolled_back":
@@ -533,6 +538,9 @@ def rollback(
         target = _safe_target(root, entry.path)
         _check_rollback_entry(journal.directory, target, entry, force=force)
         planned.append((entry.path, target, entry))
+    # First: the automatic pass must not put back what is being undone.
+    if paused is not None:
+        _write_text(paused, "")
     undone: list[str] = []
     for path, target, entry in planned:
         if entry.action == "created":

@@ -75,11 +75,16 @@ l'override. Une ressource `user` d'autrui répond 404, jamais 403.
 ## Fichiers locaux et suivi Git
 
 **Suivi dans Git (dépôt du projet).** `.studio/studio-protocol.md`,
-`AGENTS.md`, `CLAUDE.md`, `opencode.json` et les projections projet
-`.claude/`, `.codex/`, `.opencode/`. Ces projections sont générées : les
-régénérer par `studio-client bootstrap sync --project-id <id>`, puis vérifier
-par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
-`.agents/` n'est plus suivi (P45).
+`AGENTS.md`, `CLAUDE.md`, `opencode.json`, les fichiers écrits à la main et ceux
+dont la définition n'existe pas dans la Library.
+
+**Jamais suivi (dépôt du projet).** Les fichiers que la Library génère dans `.agents/`,
+`.claude/`, `.codex/` et `.opencode/`. Un clone neuf, un nouveau worktree ou un
+`pull` qui les retire n'en a aucun : les écrire par
+`studio-client bootstrap sync --project-id <id>`, puis vérifier par
+`studio-client adapters check --project-id <id>`, au lieu de les éditer. Avant
+cette synchronisation, le contrôle les signale en dérive. Raisons, exceptions
+et travail sans l'application : [suivi Git des projections](SUIVI-GIT-PROJECTIONS.md).
 
 **Jamais suivi (dossier personnel du poste).**
 
@@ -88,11 +93,18 @@ par `studio-client adapters check --project-id <id>`, au lieu de les éditer.
   `~/.agents/definitions/`, `~/.config/opencode/skills/`.
 - Manifestes de suivi : `~/.studio-os/library-*-manifest.json`.
 - Journaux de restauration : `~/.studio-os/backups/bootstrap/library-<id>/`.
-- Consentement des hooks : `~/.studio/hook-consent.json`.
+- Consentement des hooks : `~/.studio/hook-consent.json` ; pour les hooks d'un
+  projet, `~/.studio-os/projects/<dépôt>/`, partagé par ses worktrees ; un
+  projet rangé dans un sous-dossier du dépôt a ses propres accords.
+- Manifestes, pause et sauvegardes de chaque copie de travail d'un projet :
+  `~/.studio-os/projects/<dépôt>/checkouts/<copie>/`. Rien de tel n'est lu dans
+  le dépôt : un clone ou une archive ne peut pas apporter d'accord.
 - État et réglage de la synchronisation : `skills-sync-status.json` et
   `skills-sync-settings.json` dans le dossier de données du client.
 
-Dans le dépôt, `.studio-os/` et `.claude/settings.local.json` sont ignorés.
+Dans ce dépôt, `.gitignore` couvre `/.agents/`, `.studio-os/` et
+`.claude/settings.local.json` ; la synchronisation ajoute les autres fichiers
+générés à `info/exclude`, sans toucher à `.gitignore`.
 
 ## Restaurer
 
@@ -103,7 +115,12 @@ studio-client library restore --backup-id library-<id>
 
 Hors ligne, sans credentials ; refuse si un fichier a été modifié depuis. Pour
 le dépôt du projet : `studio-client bootstrap rollback --list` puis
-`--backup-id <id>`. Détails : [restauration des projections](../LIBRARY_PROJECTION_RESTORE.md)
+`--backup-id <id>`. Ce retour en arrière suspend la synchronisation automatique
+de cette copie de travail jusqu'au prochain `bootstrap sync` ou à la confirmation
+de l'écriture dans l'application. Détails : [restauration des projections](../LIBRARY_PROJECTION_RESTORE.md)
 et [Library dans ce dépôt](P46-self-hosting.md).
+
+Poste encore dans l'ancienne disposition :
+[migrer un poste](SUIVI-GIT-PROJECTIONS.md#migrer-un-poste-depuis-lancienne-disposition).
 
 Preuve de bout en bout : `tests/client/test_p80_library_canonical_e2e.py`.

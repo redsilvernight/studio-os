@@ -3239,7 +3239,7 @@
      "tasks"
     ],
     "summary": "Update Task",
-    "description": "Update a task's title, description or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.",
+    "description": "Update a task's title, description, brief or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.",
     "operationId": "update_task_api_v1_tasks__task_id__patch",
     "security": [
      {
@@ -3965,7 +3965,7 @@
       }
      },
      "409": {
-      "description": "Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` \u2014 only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` \u2014 resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` \u2014 retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) \u2014 only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine.",
+      "description": "Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` \u2014 only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` \u2014 resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` \u2014 retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) \u2014 only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine.",
       "content": {
        "application/json": {
         "example": {
@@ -4365,7 +4365,7 @@
       }
      },
      "409": {
-      "description": "Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` \u2014 only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` \u2014 resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` \u2014 retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) \u2014 only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine.",
+      "description": "Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` \u2014 only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` \u2014 resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` \u2014 retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) \u2014 only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine.",
       "content": {
        "application/json": {
         "example": {
@@ -5555,7 +5555,7 @@
       "required": false,
       "schema": {
        "type": "integer",
-       "default": 12000,
+       "default": 24000,
        "title": "Max Chars"
       }
      }
@@ -6247,7 +6247,7 @@
      "decisions"
     ],
     "summary": "List Decisions",
-    "description": "List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`.",
+    "description": "List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`. `foundational=true` keeps the decisions proposed or validated as foundational; with `project_id`, those of the project plus those of its studio. `false` keeps the others.",
     "operationId": "list_decisions_api_v1_decisions_get",
     "security": [
      {
@@ -6270,6 +6270,22 @@
         }
        ],
        "title": "Project Id"
+      }
+     },
+     {
+      "name": "foundational",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Foundational"
       }
      }
     ],
@@ -6746,6 +6762,317 @@
            "msg": "Input should be a valid UUID"
           }
          ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/propose": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Propose Foundational",
+    "description": "Propose a `proposed` or `accepted` Decision as foundational, with the short summary (500 chars max) agents would receive. Any writer of the Decision's scope, machine tokens included. Without effect on any context until validated; proposing again replaces the summary. No `Idempotency-Key`: repeating the call is harmless.",
+    "operationId": "propose_foundational_api_v1_decisions__decision_id__foundational_propose_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionFoundational"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/validate": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Validate Foundational",
+    "description": "Make an `accepted` Decision foundational: `summary` is then carried first by every prepared context of its scope (its project, or every project of the studio when it has none). Studio `owner`/`admin` in a dashboard session only; a machine token gets `403 foundational_requires_user_session`. 10 per scope at most (`409 foundational_limit_reached`). A prior proposal is not required; on an already foundational Decision the call replaces the summary.",
+    "operationId": "validate_foundational_api_v1_decisions__decision_id__foundational_validate_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionFoundational"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/decisions/{decision_id}/foundational/withdraw": {
+   "post": {
+    "tags": [
+     "decisions"
+    ],
+    "summary": "Withdraw Foundational",
+    "description": "Take the foundational level away, proposed or validated: the Decision keeps its status and leaves every context's foundational section. Same rights as the validation.",
+    "operationId": "withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "decision_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Decision Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Decision"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "foundational_limit_reached",
+          "limit": 10,
+          "scope": "project"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -19900,7 +20227,7 @@
       }
      },
      "409": {
-      "description": "Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons`, `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry.",
+      "description": "Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons` (and `missing_fields` for `task_incomplete`), `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry.",
       "content": {
        "application/json": {
         "example": {
@@ -22722,6 +23049,13 @@
       },
       "type": "array",
       "title": "Waiting On"
+     },
+     "missing_fields": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing Fields"
      }
     },
     "additionalProperties": false,
@@ -22742,6 +23076,7 @@
      "task_completed",
      "task_blocked",
      "task_abandoned",
+     "task_incomplete",
      "review_pending",
      "launch_active",
      "task_claimed_elsewhere",
@@ -24657,6 +24992,15 @@
       "format": "date-time",
       "title": "Expires At"
      },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
+     },
      "why": {
       "$ref": "#/components/schemas/Why"
      }
@@ -25680,6 +26024,51 @@
        }
       ],
       "title": "Status Reason"
+     },
+     "foundational_status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FoundationalStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "foundational_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Summary"
+     },
+     "foundational_validated_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Validated By"
+     },
+     "foundational_validated_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Foundational Validated At"
      }
     },
     "additionalProperties": false,
@@ -25749,6 +26138,22 @@
      "proposed_by_id"
     ],
     "title": "DecisionCreate"
+   },
+   "DecisionFoundational": {
+    "properties": {
+     "summary": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Summary"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "summary"
+    ],
+    "title": "DecisionFoundational",
+    "description": "Body of the propose and validate transitions of the foundational level:\nthe text every prepared context of the scope will carry. Validation names it\nagain so that a human only ever validates the text he read."
    },
    "DecisionItem": {
     "additionalProperties": true,
@@ -26647,6 +27052,68 @@
     ],
     "title": "ExecutionSnapshotPayload",
     "description": "The hashed, immutable body of a snapshot."
+   },
+   "FoundationalItem": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "readable_id": {
+      "type": "string",
+      "title": "Readable Id"
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "project",
+       "studio"
+      ],
+      "title": "Scope"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary",
+      "default": ""
+     },
+     "truncated": {
+      "type": "boolean",
+      "title": "Truncated",
+      "default": false
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "instruction"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "readable_id",
+     "scope",
+     "title"
+    ],
+    "title": "FoundationalItem",
+    "description": "A validated foundational decision: the text a human validated, not the\ndecision's body (read it through the decision or its note). No `why`: it is\nthere because it applies to the whole project or studio."
+   },
+   "FoundationalStatus": {
+    "type": "string",
+    "enum": [
+     "proposed",
+     "validated"
+    ],
+    "title": "FoundationalStatus",
+    "description": "Level of a Decision injected in every prepared context of its scope.\n`proposed` is a request waiting for a human and changes nothing;\n`validated` only exists on an `accepted` Decision."
    },
    "GitHubIntegration": {
     "properties": {
@@ -28331,6 +28798,15 @@
       "type": "boolean",
       "title": "Truncated",
       "default": false
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
      },
      "why": {
       "$ref": "#/components/schemas/Why"
@@ -30401,6 +30877,81 @@
    },
    "PlannedTask": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "hydration_key": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
@@ -31417,6 +31968,15 @@
       "type": "boolean",
       "title": "Truncated",
       "default": false
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "instruction",
+       "data"
+      ],
+      "title": "Trust",
+      "default": "data"
      }
     },
     "type": "object",
@@ -35461,7 +36021,7 @@
      "max_chars": {
       "type": "integer",
       "title": "Max Chars",
-      "default": 12000
+      "default": 24000
      }
     },
     "additionalProperties": false,
@@ -35471,7 +36031,7 @@
      "agent_id"
     ],
     "title": "StartWorkRequest",
-    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (task title, description and source\nreferences; without a task, the titles of the best candidates) when\nomitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);\nwith a task and no `files`, they are deduced from its source references\nand its latest AI work; `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
+    "description": "Composite start-work input. `project_id` and `agent_id` are required:\nthe agent must belong to the caller's own machine (`409 actor_not_owned`\notherwise \u2014 same rule as `POST /ai-work`). `task_id` selects\nthe mode: with it, claim (idempotent for the same machine) + resume or\ncreate the agent's open session on the task + scoped context; without\nit, context + candidates only, never a claim nor a session (AIB-G).\n`objective` defaults server-side (task title, description and source\nreferences; without a task, the titles of the best candidates) when\nomitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);\nwith a task and no `files`, they are deduced from its files, its source\nreferences and its latest AI work; `limit`/`max_chars` are passed\nthrough to `prepare_context` unchanged."
    },
    "StartWorkResult": {
     "properties": {
@@ -36573,6 +37133,81 @@
       "type": "integer",
       "title": "Version"
      },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "id": {
       "type": "string",
       "format": "uuid",
@@ -36655,6 +37290,20 @@
       "type": "array",
       "title": "Roadmap Refs",
       "default": []
+     },
+     "missing_launch_fields": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Missing Launch Fields"
      }
     },
     "additionalProperties": false,
@@ -36671,6 +37320,81 @@
    },
    "TaskCreate": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "project_id": {
       "type": "string",
       "format": "uuid",
@@ -37637,6 +38361,81 @@
    },
    "TaskPlanItem": {
     "properties": {
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
+     },
      "hydration_key": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
@@ -37752,6 +38551,81 @@
        }
       ],
       "title": "Description"
+     },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
+     },
+     "acceptance_criteria": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acceptance Criteria"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files"
+     },
+     "source_references": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 500,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source References"
+     },
+     "out_of_scope": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out Of Scope"
      },
      "status": {
       "anyOf": [

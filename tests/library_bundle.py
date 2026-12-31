@@ -9,9 +9,15 @@ shape `projection_source.fetch_projection_bundle` returns from the server.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
-from studio_client.projection_source import ProjectionBundle, bundle_from_resolved
+from studio_client.projection_source import (
+    ProjectionBundle,
+    _applies_to,
+    _resolved_skill_files,
+    _rule_text,
+    _skill_source,
+)
 from studio_contracts.library import (
     BindingRelation,
     CapabilityRequirement,
@@ -27,8 +33,6 @@ from studio_contracts.resolution import (
     ResolvedRule,
     ResolvedSkill,
 )
-
-PROTOCOL_TEXT = "# Studio Protocol\n\nStudio OS is the persistent memory.\n"
 
 
 def _id(*parts: str) -> uuid.UUID:
@@ -164,12 +168,18 @@ def sample_definitions() -> list[ResolvedAgentDefinition]:
     ]
 
 
-def sample_bundle(*, protocol: str | None = PROTOCOL_TEXT) -> ProjectionBundle:
-    bundle = bundle_from_resolved(sample_definitions())
+def bundle_from_resolved(definitions: Iterable[ResolvedAgentDefinition]) -> ProjectionBundle:
+    """The bundle of a project that owns these agents and everything they bind."""
+    agents = {item.agent.stable_key: item for item in definitions}
+    rules = {rule.stable_key: rule for item in agents.values() for rule in item.rules}
+    skills = {skill.stable_key: skill for item in agents.values() for skill in item.skills}
     return ProjectionBundle(
-        agents=bundle.agents,
-        rules=bundle.rules,
-        skills=bundle.skills,
-        skill_files=bundle.skill_files,
-        protocol=protocol,
+        agents=dict(sorted(agents.items())),
+        rules={key: (_applies_to(rule), _rule_text(rule)) for key, rule in rules.items()},
+        skills={key: _skill_source(skill) for key, skill in skills.items()},
+        skill_files={key: _resolved_skill_files(skill) for key, skill in skills.items()},
     )
+
+
+def sample_bundle() -> ProjectionBundle:
+    return bundle_from_resolved(sample_definitions())

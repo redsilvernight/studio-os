@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "backup_id": {
+      "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+      "title": "Backup Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Files",
+      "type": "array"
+    },
+    "project": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project"
+    }
+  },
+  "required": [
+    "backup_id",
+    "created_at"
+  ],
+  "title": "SyncBackup",
+  "type": "object"
+}

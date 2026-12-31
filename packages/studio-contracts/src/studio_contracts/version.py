@@ -8,6 +8,10 @@ CLIENT_HEADER = "X-Studio-Client"
 VERSION_HEADER = "X-Studio-Client-Version"
 UPDATE_HEADER = "X-Studio-Client-Update"
 LATEST_HEADER = "X-Studio-Client-Latest"
+FEATURES_HEADER = "X-Studio-Client-Features"
+"""Comma-separated additive response fields the client knows. A `daemon` that
+does not name one never receives it: its models refuse unknown keys."""
+FEATURE_TASK_BRIEF = "task-brief"
 
 CLIENT_STATUS_CURRENT = "current"
 CLIENT_STATUS_RECOMMENDED = "recommended"

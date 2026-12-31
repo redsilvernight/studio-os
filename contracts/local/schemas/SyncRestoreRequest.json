@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "backup_id": {
+      "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+      "title": "Backup Id",
+      "type": "string"
+    },
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "backup_id",
+    "confirmed"
+  ],
+  "title": "SyncRestoreRequest",
+  "type": "object"
+}

@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "description": "One thing an unattended pass did in the account home.",
+  "properties": {
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "change": {
+      "enum": [
+        "added",
+        "updated",
+        "removed"
+      ],
+      "title": "Change",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent",
+        "hook"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "stable_key",
+    "change",
+    "at"
+  ],
+  "title": "SyncChange",
+  "type": "object"
+}

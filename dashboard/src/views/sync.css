@@ -1,0 +1,249 @@
+/* Réglages › Synchronisation et ses sous-pages. */
+.sync-page {
+  display: grid;
+  gap: var(--ds-space-4);
+  align-content: start;
+  min-width: 0;
+}
+.sync-page > * {
+  margin: 0;
+  min-width: 0;
+}
+.sync-page [aria-busy="true"] {
+  border-style: dashed;
+  cursor: progress;
+}
+.sync-wait {
+  position: sticky;
+  bottom: var(--ds-space-4);
+  width: fit-content;
+  margin: var(--ds-space-4) 0 0;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-md);
+}
+/* Au-dessus de la barre du bas, qui la couvrirait. */
+@media (max-width: 900px) {
+  .sync-wait {
+    bottom: calc(var(--app-tabbar-h) + var(--ds-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Vide, elle reste dans la page pour les lecteurs d'écran : jamais `display: none`. */
+.sync-wait:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.sync-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ds-target);
+  gap: var(--ds-space-1);
+  color: var(--ds-action);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+.sync-title {
+  font-size: var(--ds-text-lg);
+}
+.sync-card,
+.sync-fold[open] {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+.sync-card h2 {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+}
+.sync-muted {
+  margin: 0;
+  color: var(--ds-text-muted);
+  max-width: 75ch;
+}
+.sync-fold {
+  padding: var(--ds-space-3) var(--ds-space-6);
+}
+.sync-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-target);
+  cursor: pointer;
+  font-weight: 600;
+}
+.sync-fold > summary::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-left-color: var(--ds-text-muted);
+}
+.sync-fold[open] > summary::before {
+  border-left-color: transparent;
+  border-top-color: var(--ds-text-muted);
+  transform: translateY(3px);
+}
+.sync-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.sync-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  padding: var(--ds-space-3) 0;
+}
+.sync-row + .sync-row {
+  border-top: 1px solid var(--ds-border);
+}
+.sync-row-text {
+  display: grid;
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-row-text > span,
+.sync-row-text > code {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+.sync-row-side,
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+.sync-banner {
+  display: grid;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft);
+}
+.sync-banner p {
+  margin: 0;
+  max-width: 75ch;
+}
+.sync-banner--danger {
+  border-color: var(--ds-danger-border);
+  background: var(--ds-danger-soft);
+}
+.sync-banner--warning {
+  border-color: var(--ds-warning-border);
+  background: var(--ds-warning-soft);
+}
+.sync-notes {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding-left: var(--ds-space-5);
+}
+.sync-notes li,
+.sync-message blockquote {
+  overflow-wrap: anywhere;
+}
+.sync-page .ds-progress progress {
+  width: 100%;
+}
+.sync-message blockquote {
+  margin: var(--ds-space-2) 0;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft);
+}
+.sync-diff {
+  margin: 0;
+  max-height: 20rem;
+  overflow: auto;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft);
+  font-size: var(--ds-text-sm);
+}
+.sync-diff-add {
+  background: var(--ds-success-soft);
+}
+.sync-diff-del {
+  background: var(--ds-danger-soft);
+}
+.sync-diff-head {
+  font-weight: 600;
+}
+.sync-dialog .ds-modal {
+  max-width: 560px;
+}
+.sync-dialog .ds-modal p {
+  margin: 0 0 var(--ds-space-3);
+}
+.sync-dialog .ds-modal ul {
+  margin: 0 0 var(--ds-space-3);
+  padding-left: var(--ds-space-6);
+}
+.sync-dialog .sync-diff {
+  margin-bottom: var(--ds-space-3);
+}
+.sync-dialog details {
+  margin-bottom: var(--ds-space-3);
+}
+.sync-dialog details > summary {
+  min-height: var(--ds-target);
+  display: list-item;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.sync-options {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0 0 var(--ds-space-3);
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.sync-options legend {
+  padding: 0 0 var(--ds-space-2);
+  font-weight: 600;
+}
+.sync-option {
+  display: flex;
+  gap: var(--ds-space-3);
+  align-items: flex-start;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  cursor: pointer;
+}
+.sync-option:has(input:checked) {
+  border-color: var(--ds-action);
+  background: var(--ds-action-soft);
+}
+.sync-option > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-option > span > span {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+@media (max-width: 480px) {
+  .sync-fold,
+  .sync-card,
+  .sync-hero {
+    padding-inline: var(--ds-space-4);
+  }
+}

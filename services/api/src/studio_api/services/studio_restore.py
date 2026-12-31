@@ -19,6 +19,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.decisions import FOUNDATIONAL_SUMMARY_MAX_CHARS, FoundationalStatus
 
 from studio_api.db.models.decision import DecisionModel
 from studio_api.db.models.project import ProjectModel
@@ -82,6 +83,12 @@ def _load(payload: bytes) -> tuple[dict[str, Any], zipfile.ZipFile]:
         raise RestoreError("archive illisible ou sans studio-export.json") from error
     if data.get("schema") != EXPORT_SCHEMA:
         raise RestoreError(f"schéma d'archive inconnu: {data.get('schema')!r}")
+    for row in data["decisions"]:
+        if len(row.get("foundational_summary") or "") > FOUNDATIONAL_SUMMARY_MAX_CHARS:
+            raise RestoreError(
+                f"décision {row.get('readable_id')}: résumé fondateur de plus de "
+                f"{FOUNDATIONAL_SUMMARY_MAX_CHARS} caractères"
+            )
     return data, archive
 
 
@@ -150,6 +157,14 @@ async def restore_studio_archive(
                         "readable_id": f"DEC-{int(readable_id):04d}",
                         "project_id": project_ids.get(row["project_id"] or ""),
                         "task_id": task_ids.get(row["task_id"] or ""),
+                        # An archive never validates: a human does it again here.
+                        "foundational_status": (
+                            FoundationalStatus.PROPOSED.value
+                            if row.get("foundational_status")
+                            else None
+                        ),
+                        "foundational_validated_by": None,
+                        "foundational_validated_at": None,
                     }
                 )
             )

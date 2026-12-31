@@ -19,13 +19,15 @@ ROADMAP_SERVICE = ROOT / "services/api/src/studio_api/services/project_context_r
 
 
 def test_canonical_module_defines_budget_constants():
-    assert ctx.DEFAULT_MAX_CHARS == 12_000
+    assert ctx.DEFAULT_MAX_CHARS == 24_000
     assert (ctx.MIN_MAX_CHARS, ctx.MAX_MAX_CHARS) == (1_000, 50_000)
     assert ctx.ITEM_TEXT_CAP == 1_500
     assert ctx.MIN_TEXT_CHARS == 200
     assert ctx.ROADMAP_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_BUDGET_SHARE == 0.15
     assert ctx.LIBRARY_BUDGET_SHARE == 0.25
+    assert ctx.FOUNDATIONAL_BUDGET_SHARE == 0.5
+    assert ctx.DECISIONS_BUDGET_SHARE == 0.15
     assert ctx.AIWORK_LIST_CAP == 10
     assert ctx.DEFAULT_LIMIT == 5 and ctx.MAX_LIMIT == 20
 
@@ -72,6 +74,32 @@ def test_why_reasons_unchanged():
         # P03-library-priorite, additive: rule/v2 `applies_to` matched `files`.
         "applies_to",
     }
+
+
+def test_trust_defaults_to_data_and_is_a_closed_list():
+    # An older server sends no `trust`: its items parse, and are data.
+    for model in (
+        ctx.ProjectRef,
+        ctx.TaskItem,
+        ctx.DecisionItem,
+        ctx.LibraryItem,
+        ctx.ClaimItem,
+        ctx.NoteItem,
+        ctx.AIWorkItem,
+    ):
+        assert model.model_fields["trust"].default == "data", model.__name__
+    assert set(ctx.Trust.__args__) == {"instruction", "data"}
+
+
+def test_strict_models_carry_no_trust_field():
+    # `extra="forbid"`: a client pinned to the previous contract would refuse
+    # the whole answer. Their items are data by the documented rule instead.
+    from studio_contracts.start_work import StartWorkCandidate
+    from studio_contracts.sync import SyncItem
+
+    for model in (StartWorkCandidate, SyncItem, ctx.RoadmapItem, ctx.RoadmapStepItem):
+        assert model.model_config["extra"] == "forbid"
+        assert "trust" not in model.model_fields
 
 
 def test_prepared_context_additive_and_minimal():

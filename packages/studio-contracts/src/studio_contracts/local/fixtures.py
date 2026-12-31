@@ -131,7 +131,6 @@ from studio_contracts.local.machine_setup import (
     SetupSkillsState,
     SetupSkillsStep,
 )
-from studio_contracts.local.outbox import LegacyOutboxTable, OutboxLegacyStatus
 from studio_contracts.local.provider import IndexInfo, IndexState, ProviderInfo
 from studio_contracts.local.publication import (
     DEFAULT_PUBLICATION_POLICY,
@@ -148,6 +147,19 @@ from studio_contracts.local.skills import (
     SkillsCheckResult,
     SkillSyncState,
     SkillTargetState,
+)
+from studio_contracts.local.sync import (
+    SyncBackup,
+    SyncCheckout,
+    SyncItem,
+    SyncOverview,
+    SyncPendingActionRequest,
+    SyncProject,
+    SyncProjectFile,
+    SyncProjectItem,
+    SyncResolveRequest,
+    SyncState,
+    SyncTarget,
 )
 from studio_contracts.local.workspace import (
     CodeGraphConfig,
@@ -221,6 +233,7 @@ DESKTOP_CAPABILITIES = [
     "skills.publish",
     "skills.read",
     "skills.resolve",
+    "sync.manage",
     "workspace.config",
 ]
 REQUIRED_CAPABILITIES = ["daemon.control", "identity.view", "workspace.config"]
@@ -1685,30 +1698,74 @@ def build_fixtures() -> list[LocalFixture]:
         message_id="cnl-0001", correlation_id=CORRELATION, sent_at=NOW, request_id="req-0002"
     )
 
-    fixtures["outbox.legacy_status.absent"] = OutboxLegacyStatus(
-        exists=False, has_queued_work=False, counts={}
+    overview = SyncOverview(
+        items=[
+            SyncItem(
+                kind="skill",
+                stable_key="code-review",
+                title="Relire une PR",
+                origin="studio",
+                version=4,
+                state=SyncState.MODIFIED,
+                tools=["agents", "claude"],
+                mode="link",
+            )
+        ],
+        projects=[
+            SyncProject(
+                workspace_id=WORKSPACE_ID,
+                project_id=PROJECT_ID,
+                name="jeu",
+                items=[
+                    SyncProjectItem(
+                        kind="skill",
+                        stable_key="release",
+                        installed_as="release-projet",
+                        replaces_common=True,
+                    )
+                ],
+                checkouts=[SyncCheckout(name="jeu", main=True, current=False)],
+                files=[
+                    SyncProjectFile(
+                        path=".agents/rules/style.md",
+                        kind="rule",
+                        state=SyncState.MISSING,
+                        checkouts=["jeu"],
+                    )
+                ],
+                ignored=[".agents/rules/style.md"],
+            )
+        ],
+        backups=[
+            SyncBackup(
+                backup_id="library-0001",
+                created_at=NOW,
+                files=[".agents/skills/code-review/SKILL.md"],
+            )
+        ],
+        auto_sync=True,
+        auto_link=False,
+        checked_at=NOW,
     )
-    fixtures["outbox.legacy_status.empty"] = OutboxLegacyStatus(
-        exists=True, has_queued_work=False, counts={}
+    fixtures["sync.overview"] = overview
+    fixtures["sync.resolve_request"] = SyncResolveRequest(
+        target=SyncTarget(kind="skill", stable_key="code-review"),
+        choice="here",
+        preview_hash="a" * 64,
+        confirmed=True,
     )
-    legacy_with_work = OutboxLegacyStatus(
-        exists=True,
-        has_queued_work=True,
-        counts={
-            LegacyOutboxTable.PENDING_EVENTS: 3,
-            LegacyOutboxTable.PENDING_MUTATIONS: 1,
-        },
+    fixtures["sync.pending_retry"] = SyncPendingActionRequest(
+        action="retry", id="dead-0001", content="Texte corrigé.", confirmed=True
     )
-    fixtures["outbox.legacy_status.with_work"] = legacy_with_work
-    fixtures["bridge.request.outbox_legacy_status"] = _bridge_request("outbox.legacy_status", {})
-    fixtures["bridge.response.outbox_legacy_status"] = BridgeResponse.model_validate(
+    fixtures["bridge.request.sync_overview"] = _bridge_request("sync.overview", {})
+    fixtures["bridge.response.sync_overview"] = BridgeResponse.model_validate(
         {
-            "message_id": "res-0003",
+            "message_id": "res-0004",
             "correlation_id": CORRELATION,
             "sent_at": NOW,
             "request_id": "req-0001",
-            "command": "outbox.legacy_status",
-            "payload": _dump(legacy_with_work),
+            "command": "sync.overview",
+            "payload": _dump(overview),
         }
     )
 
@@ -2070,18 +2127,21 @@ def build_invalid_fixtures() -> list[InvalidFixture]:
             "publication requires explicit confirmation",
         ),
         InvalidFixture(
-            "outbox.legacy_status.flag_mismatch",
-            "OutboxLegacyStatus",
-            _with("outbox.legacy_status.with_work", add_field("has_queued_work", False)),
-            "has_queued_work must reflect the counts",
+            "sync.resolve_request.two_targets",
+            "SyncResolveRequest",
+            _with(
+                "sync.resolve_request",
+                lambda data: data["target"].__setitem__("path", ".agents/rules/style.md"),
+            ),
+            "a target is one element of the home or one file of a project",
         ),
         InvalidFixture(
-            "outbox.legacy_status.unknown_table",
-            "OutboxLegacyStatus",
+            "sync.overview.absolute_path",
+            "SyncOverview",
             _with(
-                "outbox.legacy_status.with_work",
-                lambda data: data["counts"].__setitem__("sessions", 2),
+                "sync.overview",
+                lambda data: data["backups"][0].__setitem__("files", ["C:/Users/a/SKILL.md"]),
             ),
-            "only known legacy outbox tables are reported",
+            "a backup never names a path of the machine",
         ),
     ]

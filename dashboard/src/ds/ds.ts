@@ -200,11 +200,14 @@ export function dsField(inputId: string, label: string, control: string, hint = 
   return `<label class="ds-field" for="${esc(inputId)}"><span>${esc(label)}</span>${accessibleControl}${hintHtml}${errorHtml}</label>`;
 }
 
-/** Progression : élément natif + libellé texte (pas de % couleur seule). */
-export function dsProgress(value: number, max: number, label: string): string {
+/**
+ * Progression : élément natif + libellé texte (pas de % couleur seule).
+ * `name` nomme la barre pour les lecteurs d'écran.
+ */
+export function dsProgress(value: number, max: number, label: string, name?: string): string {
   const safeMax = max <= 0 ? 100 : max;
   const safeValue = Math.min(Math.max(value, 0), safeMax);
-  return `<div class="ds-progress"><progress value="${safeValue}" max="${safeMax}">${esc(label)}</progress><span class="ds-progress-label">${esc(label)}</span></div>`;
+  return `<div class="ds-progress"><progress value="${safeValue}" max="${safeMax}"${name === undefined ? "" : ` aria-label="${esc(name)}"`}>${esc(label)}</progress><span class="ds-progress-label">${esc(label)}</span></div>`;
 }
 
 /** Initiales d'un nom (avatar), jamais d'image sans alternative. */
@@ -341,21 +344,35 @@ export function dsDrawerHtml(dialog: DsDialog): string {
 }
 
 let dsLastTrigger: HTMLElement | null = null;
+/** Onglet du déclencheur : reprend le focus si le déclencheur a été repeint. */
+let dsLastTab: HTMLElement | null = null;
 
 const DS_FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Tab n'entre qu'une fois dans un groupe de boutons radio : par le bouton coché, sinon par le premier. */
+function dsTabStop(overlay: Element, node: Element | null): Element | null {
+  if (!(node instanceof HTMLInputElement) || node.type !== "radio" || node.name === "") return node;
+  const group = [...overlay.querySelectorAll<HTMLInputElement>('input[type="radio"]:not([disabled])')].filter(
+    (radio) => radio.name === node.name && radio.form === node.form,
+  );
+  return group.find((radio) => radio.checked) ?? group[0] ?? node;
+}
 
 /** Éléments atteignables au clavier dans un dialogue ouvert. */
 function dsDialogFocusables(overlay: Element): HTMLElement[] {
   return [...overlay.querySelectorAll<HTMLElement>(DS_FOCUSABLE)].filter(
-    (node) => node.closest("[hidden]") === null,
+    (node) =>
+      node.closest("[hidden]") === null &&
+      (node.tagName === "SUMMARY" || node.closest("details:not([open])") === null) &&
+      dsTabStop(overlay, node) === node,
   );
 }
 
 /**
  * Câble un dialogue UNE fois (marqueur data-ds-wired) : Échap ferme,
  * Tab/Shift+Tab restent piégés dans le dialogue, les boutons
- * [data-ds-close] ferment. Idempotent entre réouvertures.
+ * [data-ds-close] ferment. Un bouton désactivé ne fait pas sortir le focus. Idempotent entre réouvertures.
  */
 function wireDsDialog(root: ParentNode, dialogId: string): void {
   const overlay = root.querySelector(`#${CSS.escape(dialogId)}`);
@@ -375,7 +392,7 @@ function wireDsDialog(root: ParentNode, dialogId: string): void {
     }
     const first = items[0] as HTMLElement;
     const last = items[items.length - 1] as HTMLElement;
-    const active = overlay.ownerDocument.activeElement;
+    const active = dsTabStop(overlay, overlay.ownerDocument.activeElement);
     if (event.shiftKey && (active === first || active === overlay.querySelector("h2") || !overlay.contains(active))) {
       event.preventDefault();
       last.focus();
@@ -384,6 +401,13 @@ function wireDsDialog(root: ParentNode, dialogId: string): void {
       first.focus();
     }
   });
+  // Un bouton désactivé pendant l'envoi perd le focus au profit de <body> :
+  // Échap et Tab n'atteindraient plus le dialogue. Le titre le reprend.
+  new MutationObserver(() => {
+    const active = overlay.ownerDocument.activeElement;
+    const lost = active === overlay.ownerDocument.body || (overlay.contains(active) && active?.matches(":disabled") === true);
+    if (lost && overlay.closest("[hidden]") === null) focusDsDialogTitle(overlay);
+  }).observe(overlay, { attributes: true, attributeFilter: ["disabled"], subtree: true });
   // Délégation : les boutons [data-ds-close] re-rendus après le câblage
   // (corps de dialogue remplacé par innerHTML) ferment aussi.
   overlay.addEventListener("click", (event) => {
@@ -393,18 +417,23 @@ function wireDsDialog(root: ParentNode, dialogId: string): void {
   });
 }
 
+function focusDsDialogTitle(overlay: Element): void {
+  const title = overlay.querySelector<HTMLElement>("h2");
+  if (title === null) return;
+  title.setAttribute("tabindex", "-1");
+  title.focus();
+}
+
 /** Ouvre un dialogue : mémorise le déclencheur, focus le titre, piège Tab, Échap ferme. */
 export function openDsDialog(root: ParentNode, dialogId: string, trigger: HTMLElement | null = null): void {
   const overlay = root.querySelector(`#${CSS.escape(dialogId)}`);
   if (overlay === null) return;
   wireDsDialog(root, dialogId);
   dsLastTrigger = trigger;
+  const tabId = trigger?.closest('[role="tabpanel"]')?.getAttribute("aria-labelledby") ?? "";
+  dsLastTab = tabId === "" ? null : root.querySelector<HTMLElement>(`#${CSS.escape(tabId)}`);
   overlay.removeAttribute("hidden");
-  const title = overlay.querySelector<HTMLElement>("h2[tabindex], h2");
-  if (title !== null) {
-    title.setAttribute("tabindex", "-1");
-    title.focus();
-  }
+  focusDsDialogTitle(overlay);
 }
 
 export function closeDsDialog(root: ParentNode, dialogId: string): void {
@@ -416,9 +445,9 @@ export function closeDsDialog(root: ParentNode, dialogId: string): void {
   overlay.setAttribute("hidden", "");
   const trigger = dsLastTrigger;
   dsLastTrigger = null;
-  if (trigger !== null && root.contains(trigger)) {
-    trigger.focus();
-  }
+  if (trigger === null) return;
+  if (root.contains(trigger)) trigger.focus();
+  else if (dsLastTab !== null && root.contains(dsLastTab)) dsLastTab.focus();
 }
 
 /**
@@ -428,6 +457,32 @@ export function closeDsDialog(root: ParentNode, dialogId: string): void {
 export function focusDsErrorBox(box: HTMLElement): void {
   box.setAttribute("tabindex", "-1");
   box.focus();
+}
+
+/** Refus d'un champ déjà affiché : même rendu que `dsField(..., error)`, focus et défilement compris. */
+export function showDsFieldError(control: HTMLElement, message: string): void {
+  const error = document.createElement("span");
+  error.className = "ds-field-error";
+  error.id = `${control.id}-error`;
+  error.textContent = message;
+  // Le focus lit la description ; déjà sur le champ, il ne bouge pas : l'alerte seule annonce.
+  if (document.activeElement === control) error.setAttribute("role", "alert");
+  control.closest(".ds-field")?.append(error);
+  control.setAttribute("aria-describedby", `${control.getAttribute("aria-describedby") ?? ""} ${error.id}`.trim());
+  control.setAttribute("aria-invalid", "true");
+  control.focus();
+  error.scrollIntoView?.({ block: "center" });
+}
+
+export function clearDsFieldErrors(form: HTMLElement): void {
+  form.querySelectorAll(".ds-field .ds-field-error").forEach((error) => {
+    const control = error.closest(".ds-field")?.querySelector("[aria-invalid]");
+    const described = (control?.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id !== error.id).join(" ");
+    if (described === "") control?.removeAttribute("aria-describedby");
+    else control?.setAttribute("aria-describedby", described);
+    control?.removeAttribute("aria-invalid");
+    error.remove();
+  });
 }
 
 /**

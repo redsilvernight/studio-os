@@ -2,7 +2,7 @@
 
 Provides ``skills.check`` (read-only), ``skills.preview`` (diff), ``skills.apply``
 (apply with confirmation), and ``skills.status`` (persisted sync status).
-Auto-sync at daemon startup is orchestrated from ``daemon.runtime``.
+The automatic synchronization runs while the daemon does (``daemon.runtime``).
 """
 
 from __future__ import annotations
@@ -10,17 +10,19 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
+import re
 import threading
+import time
+import tomllib
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from studio_contracts.library import (
     RULE_SKILL_TEXT_MAX_LENGTH,
@@ -61,36 +63,74 @@ from studio_client.context.library import (
     without_foreign_user_rows,
 )
 from studio_client.daemon.local_features import LocalFeatureError
+from studio_client.daemon.sync_decisions import (
+    RETIRED,
+    ChangeKind,
+    RecentChange,
+    home_element,
+    load_decisions,
+    record_changes,
+    retired_key,
+)
 from studio_client.drift import (
     SyncState,
-    classify_state,
     dump_manifest_v2,
     hash_text,
     load_managed_hashes,
 )
-from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ConflictError,
+    RateLimitError,
+    StudioApiError,
+)
+from studio_client.hook_sync import (
+    HookProjection,
+    HookSyncConflictError,
+    HookSyncError,
+    fetch_hook_projections,
+    manages_hooks,
+    refresh_approved_hooks,
+)
+from studio_client.linked_files import (
+    Change,
+    ManagedFile,
+    apply_files,
+    atomic_write,
+    is_settled,
+    load_pending,
+    observe_state,
+    pair_files,
+    projection_lock,
+    read_local_file,
+    redirected,
+    source_path,
+    undo_changes,
+    write_backup,
+)
 from studio_client.projection_backups import (
     ProjectionBackup,
     commit_projection_backup,
     prepare_projection_backup,
+    settle_projection_backup,
 )
 from studio_client.skill_sync import (
     _STABLE_KEY_RE,
     _WINDOWS_RESERVED_NAMES,
     GLOBAL_PROJECTION_SCOPES,
     SkillPlanEntry,
+    SkillSyncBusyError,
     SkillSyncConflictError,
     SkillSyncError,
     SkillSyncPlan,
     SkillSyncResult,
     SkillTargetPlan,
-    _atomic_write,
     apply_skill_sync,
+    check_skill,
     diff_skill_plan,
     fetch_skill_projections,
     file_diff,
     plan_skill_sync,
-    read_local_file,
 )
 from studio_client.tokens import TokenStore, origin_of
 
@@ -102,13 +142,26 @@ _SKILL_LIMIT = 500
 # directories by role, not by product.
 _HARNESS = {
     "agents": SkillHarnessTarget.AGENTS,
+    "codex": SkillHarnessTarget.AGENTS,
     "claude": SkillHarnessTarget.ASSISTANT,
 }
+
+# While the application runs: a Studio publication triggers a pass at once; the Library
+# sends no event for platform and user resources, so those wait for the periodic pass.
+_AUTO_SYNC_SECONDS = 300.0
+_RETRY_SECONDS = 60.0
+# Fixed texts: the Desktop recognizes them (`dashboard/src/skillsApi.ts`) to word its own.
+_FILES_IN_USE = "Some files are in use; the synchronization will finish later"
+_POSTPONED = "Another synchronization was running or a file just changed; trying again soon"
+_RETRIED = (_FILES_IN_USE, _POSTPONED)
+_INVALID_ITEMS = "Some Library items are invalid and were left out"
+_ABSENT_HOOKS = "Some approved hooks are missing from the Library answer and were left as they are"
 
 _STATUS_FILE_NAME = "skills-sync-status.json"
 _SETTINGS_FILE_NAME = "skills-sync-settings.json"
 _DEFINITIONS_MANIFEST_NAME = "library-definitions-manifest.json"
 
+_TOML_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _DEFINITION_KINDS = frozenset({"rule", "agent_definition"})
 _GLOBAL_SCOPES = GLOBAL_PROJECTION_SCOPES
 
@@ -119,7 +172,7 @@ def _status_path(data_root: Path) -> Path:
 
 @dataclass(frozen=True)
 class DefinitionTargetPlan:
-    harness: Literal["agents", "claude"]
+    harness: Literal["agents", "claude", "codex"]
     path: Path
     state: SyncState
     current_text: str | None
@@ -133,7 +186,8 @@ class DefinitionPlanEntry:
     projection: LibraryContextItem
     rendered: str
     sha256: str
-    targets: tuple[DefinitionTargetPlan, DefinitionTargetPlan]
+    targets: tuple[DefinitionTargetPlan, ...]
+    """The ``.agents`` source, its ``.claude`` link, and for an agent the Codex file."""
 
     @property
     def all_targets(self) -> tuple[DefinitionTargetPlan, ...]:
@@ -147,7 +201,31 @@ class DefinitionSyncPlan:
     manifest_path: Path
     manifest_text: str
     retired: tuple[DefinitionTargetPlan, ...] = ()
+    """Managed copies no longer wanted: removed on apply, unless ``locally_modified``."""
     manifest_before: str | None = None
+
+    def files(self, *, overwrite: bool = False) -> list[ManagedFile]:
+        """The files a pass may write; a pair holding a local edit is left out."""
+        targets = [target for entry in self.entries for target in entry.all_targets]
+        return pair_files(
+            self.home, targets, lambda target: target.desired_text, overwrite=overwrite
+        )
+
+    def removals(self) -> list[ManagedFile]:
+        """An edited name stays; the untouched one beside it still goes."""
+        wanted = [target for target in self.retired if target.state != "locally_modified"]
+        return pair_files(self.home, wanted, lambda _: None)
+
+    @property
+    def needs_apply(self) -> bool:
+        """Something to write, remove, link again or settle, conflicts aside."""
+        files = self.files()
+        writable = {path for item in files for path in item.paths}
+        return (
+            bool(self.removals())
+            or any(target.path in writable for target in (*self.missing, *self.outdated))
+            or not is_settled(files, load_pending(self.manifest_path), self.home)
+        )
 
     @property
     def current(self) -> tuple[DefinitionTargetPlan, ...]:
@@ -163,7 +241,12 @@ class DefinitionSyncPlan:
 
     @property
     def locally_modified(self) -> tuple[DefinitionTargetPlan, ...]:
-        return self._targets_with_state("locally_modified")
+        return (*self._targets_with_state("locally_modified"), *self.retired_conflicts)
+
+    @property
+    def retired_conflicts(self) -> tuple[DefinitionTargetPlan, ...]:
+        """Edited copies of what the Library retired: never removed, even on overwrite."""
+        return tuple(target for target in self.retired if target.state == "locally_modified")
 
     def _targets_with_state(self, state: SyncState) -> tuple[DefinitionTargetPlan, ...]:
         return tuple(
@@ -205,15 +288,14 @@ def _load_status(data_root: Path) -> SkillsSyncStatus | None:
 
 
 def _save_status(data_root: Path, status: SkillsSyncStatus) -> None:
-    path = _status_path(data_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(status.model_dump_json(indent=2), encoding="utf-8")
-    try:
-        temporary.chmod(0o600)
-    except OSError:
-        pass
-    temporary.replace(path)
+    content = status.model_dump_json(indent=2)
+    for _ in range(20):
+        try:
+            atomic_write(_status_path(data_root), content)
+            return
+        except PermissionError:  # Windows: the screen is reading it right now.
+            time.sleep(0.02)
+    atomic_write(_status_path(data_root), content)
 
 
 def _manifest_kind(library_kind: str) -> str:
@@ -222,7 +304,7 @@ def _manifest_kind(library_kind: str) -> str:
 
 def _definition_paths(
     home: Path, library_kind: str, stable_key: str
-) -> tuple[tuple[Literal["agents", "claude"], Path], ...]:
+) -> tuple[tuple[Literal["agents", "claude", "codex"], Path], ...]:
     if library_kind == "rule":
         return (
             ("agents", home / ".agents" / "rules" / f"{stable_key}.md"),
@@ -231,31 +313,34 @@ def _definition_paths(
     return (
         ("agents", home / ".agents" / "definitions" / f"{stable_key}.md"),
         ("claude", home / ".claude" / "agents" / f"{stable_key}.md"),
+        ("codex", home / ".codex" / "agents" / f"{stable_key}.toml"),
     )
 
 
-def render_definition(projection: LibraryContextItem) -> str:
+def render_definition(projection: LibraryContextItem, harness: str = "agents") -> str:
+    """The file of a rule or an agent: Markdown, or the TOML Codex reads in its home."""
     _validate_definition_projection(projection)
     description = " ".join((projection.description or "").split())
     if not description:
         description = " ".join(projection.title.split())
     body = projection.text.replace("\r\n", "\n").replace("\r", "\n").strip()
-    provenance = (
+    text = (
         "<!-- studio-os-library: "
         f"kind={projection.library_kind}; stable_key={projection.stable_key}; "
         f"version={projection.version}; version_origin={projection.version_origin}; "
-        f"scope={projection.scope} -->"
-    )
-    rendered = (
-        "---\n"
-        f"name: {json.dumps(projection.stable_key, ensure_ascii=False)}\n"
-        f"description: {json.dumps(description, ensure_ascii=False)}\n"
-        "---\n\n"
-        f"{provenance}\n"
+        f"scope={projection.scope} -->\n"
     )
     if body:
-        rendered += f"\n{body}\n"
-    return rendered
+        text += f"\n{body}\n"
+    name = json.dumps(projection.stable_key, ensure_ascii=False)
+    summary = json.dumps(description, ensure_ascii=False)
+    if harness == "codex":
+        literal = "'''" not in text and not _TOML_CONTROL_RE.search(text)
+        instructions = (
+            f"'''\n{text}'''" if literal else json.dumps(text, ensure_ascii=False)
+        ).replace("\x7f", "\\u007f")
+        return f"name = {name}\ndescription = {summary}\ndeveloper_instructions = {instructions}\n"
+    return f"---\nname: {name}\ndescription: {summary}\n---\n\n{text}"
 
 
 def _validate_definition_projection(projection: LibraryContextItem) -> None:
@@ -286,6 +371,7 @@ async def fetch_library_projections(
     project_id: Any,
     limit: int = 500,
     selection: dict[str, set[str]] | None = None,
+    include_user: bool = True,
 ) -> tuple[LibraryContextItem, ...]:
     provider = LibraryContextProvider(api)
     textual = await provider.fetch(
@@ -293,6 +379,7 @@ async def fetch_library_projections(
         limit=limit,
         kinds=("rule", "skill"),
         stable_keys=selection,
+        include_user=include_user,
     )
     items = [item for item in textual.items if item.scope in _GLOBAL_SCOPES]
 
@@ -301,6 +388,7 @@ async def fetch_library_projections(
         kind="agent_definition",
         limit=limit,
         stable_keys=(selection or {}).get("agent_definition"),
+        include_user=include_user,
     ):
         status = str(getattr(row.resource, "status", "active"))
         if status not in {"active", "deprecated"}:
@@ -340,6 +428,8 @@ def plan_definition_sync(
     manifest_path = root / ".studio-os" / _DEFINITIONS_MANIFEST_NAME
     manifest_before = manifest_path.read_text(encoding="utf-8") if manifest_path.is_file() else None
     managed_hashes = load_managed_hashes(manifest_path)
+    previous = _definition_rows(manifest_before)
+    pending = load_pending(manifest_path)
     entries: list[DefinitionPlanEntry] = []
     retired: list[DefinitionTargetPlan] = []
     seen: set[tuple[str, str]] = set()
@@ -356,31 +446,44 @@ def plan_definition_sync(
             )
         seen.add(identity)
         rendered = render_definition(projection)
-        desired_hash = hash_text(rendered)
-        managed_hash = managed_hashes.get(identity)
-
-        if projection.deprecated:
-            retired.extend(
-                _plan_retired_definition(
-                    root, projection.library_kind, projection.stable_key, rendered, managed_hash
+        targets: list[DefinitionTargetPlan] = []
+        for harness, path in _definition_paths(
+            root, projection.library_kind, projection.stable_key
+        ):
+            codex = harness == "codex"
+            managed_hash = (
+                _codex_hash(previous.get(identity)) if codex else managed_hashes.get(identity)
+            )
+            known = pending.get(source_path(root, path).relative_to(root).as_posix(), frozenset())
+            target = _plan_definition_target(
+                root,
+                harness,
+                path,
+                render_definition(projection, harness) if codex else rendered,
+                managed_hash,
+                known,
+            )
+            if not projection.deprecated:
+                # Codex is served only on a machine that has it.
+                if not codex or (root / ".codex").is_dir():
+                    targets.append(target)
+            elif target.state in {"current", "outdated"}:
+                retired.append(replace(target, state="outdated"))
+            elif (
+                target.state == "locally_modified"
+                and managed_hash is not None
+                and redirected(root, path) is None
+            ):
+                retired.append(target)
+        if not projection.deprecated:
+            entries.append(
+                DefinitionPlanEntry(
+                    projection=projection,
+                    rendered=rendered,
+                    sha256=hash_text(rendered),
+                    targets=tuple(targets),
                 )
             )
-            continue
-
-        agents_target = _plan_definition_target(
-            root, projection.library_kind, projection.stable_key, "agents", rendered, managed_hash
-        )
-        claude_target = _plan_definition_target(
-            root, projection.library_kind, projection.stable_key, "claude", rendered, managed_hash
-        )
-        entries.append(
-            DefinitionPlanEntry(
-                projection=projection,
-                rendered=rendered,
-                sha256=desired_hash,
-                targets=(agents_target, claude_target),
-            )
-        )
 
     manifest_text = dump_manifest_v2(
         [
@@ -391,9 +494,12 @@ def plan_definition_sync(
                 "stable_key": entry.projection.stable_key,
                 "version": entry.projection.version,
                 "version_origin": entry.projection.version_origin,
+                **_codex_record(entry, previous),
             }
             for entry in entries
         ]
+        # Not in the answer is not retired: its files stay, so does their record.
+        + [row for identity, row in previous.items() if identity not in seen]
     )
     return DefinitionSyncPlan(
         home=root,
@@ -405,48 +511,106 @@ def plan_definition_sync(
     )
 
 
+def _definition_rows(manifest: str | None) -> dict[tuple[str, str], dict[str, Any]]:
+    try:
+        payload = json.loads(manifest) if manifest is not None else {}
+    except json.JSONDecodeError:
+        return {}
+    rows = payload.get("items") if isinstance(payload, dict) else None
+    return {
+        (row["kind"], row["stable_key"]): row
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict)
+        and isinstance(row.get("kind"), str)
+        and isinstance(row.get("stable_key"), str)
+    }
+
+
+def _codex_hash(row: dict[str, Any] | None) -> str | None:
+    recorded = (row or {}).get("target_sha256")
+    value = recorded.get("codex") if isinstance(recorded, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def _codex_target(entry: DefinitionPlanEntry) -> DefinitionTargetPlan | None:
+    return next((target for target in entry.targets if target.harness == "codex"), None)
+
+
+def _codex_record(
+    entry: DefinitionPlanEntry, previous: dict[tuple[str, str], dict[str, Any]]
+) -> dict[str, Any]:
+    """The Codex file differs from the Markdown one, so it has its own hash."""
+    target = _codex_target(entry)
+    identity = (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key)
+    recorded = (
+        hash_text(target.desired_text)
+        if target is not None
+        else _codex_hash(previous.get(identity))
+    )
+    return {} if recorded is None else {"target_sha256": {"codex": recorded}}
+
+
+def _final_definition_manifest(
+    plan: DefinitionSyncPlan, settled: frozenset[Path]
+) -> dict[str, Any]:
+    """The planned manifest, keeping the previous record of each file left untouched."""
+    payload: dict[str, Any] = json.loads(plan.manifest_text)
+    previous = _definition_rows(plan.manifest_before)
+    entries = {
+        (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key): entry
+        for entry in plan.entries
+    }
+    rows: list[dict[str, Any]] = []
+    for row in payload["items"]:
+        identity = (row["kind"], row["stable_key"])
+        if (entry := entries.get(identity)) is not None:
+            before = previous.get(identity)
+            if entry.targets[0].path not in settled:
+                if before is None:
+                    continue
+                row = {**row, **{k: before[k] for k in ("sha256", "version") if k in before}}
+            codex = _codex_target(entry)
+            if codex is not None and codex.path not in settled:
+                recorded = _codex_hash(before)
+                row.pop("target_sha256", None)
+                if recorded is not None:
+                    row["target_sha256"] = {"codex": recorded}
+        rows.append(row)
+    left = {
+        t.path
+        for t in plan.retired
+        if t.state == "locally_modified" or not {t.path, source_path(plan.home, t.path)} & settled
+    }
+    for identity, row in previous.items():
+        library_kind = "agent_definition" if identity[0] == "agent" else identity[0]
+        paths = {path for _, path in _definition_paths(plan.home, library_kind, identity[1])}
+        if paths & left:
+            rows.append(row)
+    payload["items"] = sorted(rows, key=lambda row: (str(row["kind"]), str(row["stable_key"])))
+    return payload
+
+
 def _plan_definition_target(
     home: Path,
-    library_kind: str,
-    stable_key: str,
-    harness: Literal["agents", "claude"],
+    harness: Literal["agents", "claude", "codex"],
+    path: Path,
     rendered: str,
     managed_hash: str | None,
+    pending: frozenset[str],
 ) -> DefinitionTargetPlan:
-    path = dict(_definition_paths(home, library_kind, stable_key))[harness]
+    through = redirected(home, path) is not None
     if not path.exists():
-        return DefinitionTargetPlan(harness, path, "missing", None, None, rendered)
+        missing: SyncState = "locally_modified" if through else "missing"
+        return DefinitionTargetPlan(harness, path, missing, None, None, rendered)
     if not path.is_file():
         raise SkillSyncError(f"definition target is not a regular file: {path}")
     current, raw, current_hash = read_local_file(path)
     state: SyncState = (
-        "locally_modified" if current is None else classify_state(current, rendered, managed_hash)
+        "locally_modified"
+        if through
+        else observe_state(current, current_hash, rendered, managed_hash, pending)
     )
     return DefinitionTargetPlan(harness, path, state, current, current_hash, rendered, raw)
-
-
-def _plan_retired_definition(
-    home: Path,
-    library_kind: str,
-    stable_key: str,
-    rendered: str,
-    managed_hash: str | None,
-) -> list[DefinitionTargetPlan]:
-    retired: list[DefinitionTargetPlan] = []
-    for harness, path in _definition_paths(home, library_kind, stable_key):
-        if not path.is_file():
-            continue
-        try:
-            current = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        if current == rendered or (managed_hash is not None and hash_text(current) == managed_hash):
-            retired.append(
-                DefinitionTargetPlan(
-                    harness, path, "outdated", current, hash_text(current), rendered
-                )
-            )
-    return retired
 
 
 def _verify_definition_plan_is_fresh(plan: DefinitionSyncPlan) -> None:
@@ -514,6 +678,7 @@ def apply_definition_sync(
     overwrite: bool = False,
     selected: set[tuple[str, str]] | None = None,
     journal_sink: list[ProjectionBackup] | None = None,
+    changes: list[Change] | None = None,
 ) -> SkillSyncResult:
     if selected is not None:
         if not selected:
@@ -521,19 +686,35 @@ def apply_definition_sync(
                 written=(), backups=(), manifest_path=plan.manifest_path, removed=()
             )
         plan = _select_definitions(plan, selected)
-    conflicts = tuple(plan.locally_modified)
-    skipped_paths = {target.path for target in conflicts} if not overwrite else set()
-    _verify_definition_plan_is_fresh(plan)
+    with projection_lock(plan.home, SkillSyncBusyError):
+        return _apply_definition_sync(plan, overwrite, journal_sink, changes)
 
-    desired: dict[Path, str | None] = {
-        target.path: target.desired_text
-        for entry in plan.entries
-        for target in entry.all_targets
-        if target.state != "current" and target.path not in skipped_paths
-    }
-    desired.update({target.path: None for target in plan.retired})
-    desired[plan.manifest_path] = plan.manifest_text
-    journal = prepare_projection_backup(plan.home, desired)
+
+def _apply_definition_sync(
+    plan: DefinitionSyncPlan,
+    overwrite: bool,
+    journal_sink: list[ProjectionBackup] | None,
+    changes: list[Change] | None,
+) -> SkillSyncResult:
+    conflicts = plan.locally_modified
+    skipped = plan.retired_conflicts if overwrite else conflicts
+    files = [
+        *plan.files(overwrite=overwrite),
+        *plan.removals(),
+    ]
+    _verify_definition_plan_is_fresh(plan)
+    journal = prepare_projection_backup(
+        plan.home,
+        {
+            **{
+                path: item.text
+                for item in files
+                for path in item.paths
+                if redirected(plan.home, path) is None
+            },
+            plan.manifest_path: plan.manifest_text,
+        },
+    )
     _verify_definition_plan_is_fresh(plan)
 
     backup_root: Path | None = None
@@ -553,39 +734,64 @@ def apply_definition_sync(
                     / _manifest_kind(entry.projection.library_kind)
                     / entry.projection.stable_key
                     / target.harness
-                    / "definition.md"
+                    / f"definition{target.path.suffix}"
                 )
-                _atomic_write(backup_path, original)
+                write_backup(plan.home, backup_path, original, SkillSyncError)
                 backups.append(backup_path)
 
-    written: list[Path] = []
-    for entry in plan.entries:
-        for target in entry.all_targets:
-            if target.state == "current" or target.path in skipped_paths:
-                continue
-            _atomic_write(target.path, target.desired_text)
-            written.append(target.path)
-
-    removed: list[Path] = []
-    for target in plan.retired:
-        target.path.unlink()
-        removed.append(target.path)
-        try:
-            target.path.parent.rmdir()
-        except OSError:
-            pass
-
-    _atomic_write(plan.manifest_path, plan.manifest_text)
+    sources = frozenset(item.source for item in files)
+    outcome = apply_files(
+        plan.home,
+        plan.manifest_path,
+        files,
+        before=plan.manifest_before,
+        empty=json.loads(dump_manifest_v2([])),
+        final=lambda unsettled: _final_definition_manifest(plan, sources - unsettled),
+        changes=changes,
+    )
+    journal = settle_projection_backup(
+        journal,
+        (*outcome.written, *outcome.removed),
+        plan.manifest_path,
+        plan.manifest_before,
+        outcome.manifest_text,
+    )
     if journal_sink is None:
         commit_projection_backup(journal)
     elif journal is not None:
         journal_sink.append(journal)
     return SkillSyncResult(
-        written=tuple(written),
+        written=tuple(outcome.written),
         backups=tuple(backups),
         manifest_path=plan.manifest_path,
-        removed=tuple(removed),
-        conflicts=tuple(target.path for target in conflicts) if not overwrite else (),
+        removed=tuple(outcome.removed),
+        conflicts=tuple(dict.fromkeys((*(target.path for target in skipped), *outcome.refused))),
+        retry=tuple(outcome.retry),
+    )
+
+
+async def _own_override(api: Any, library_kind: str, stable_key: str, limit: int) -> Any:
+    rows = await api.list_library_resources(kind=library_kind, limit=limit)
+    live = await without_foreign_user_rows(
+        api, [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    )
+    override = next((r for r in live if str(r.scope) == "user"), None)
+    if override is None:
+        raise SkillSyncError("no active user override for this item")
+    if all(str(r.scope) == "user" for r in live):
+        raise SkillSyncError("no common version to return to")
+    return override
+
+
+async def drop_override(
+    api: Any, library_kind: str, stable_key: str, *, limit: int = 500, override: Any = None
+) -> None:
+    """Deprecate the caller's User override, never delete it; the local files are left alone."""
+    override = override or await _own_override(api, library_kind, stable_key, limit)
+    await api.deprecate_library_resource(
+        override.id,
+        LibraryDeprecate(expected_resource_version=override.version),
+        idempotency_key=f"revert-override-{override.id}-{override.version}",
     )
 
 
@@ -597,49 +803,109 @@ async def revert_override(
     *,
     include_opencode: bool = True,
     limit: int = 500,
+    seen: Mapping[Path, str | None] | None = None,
 ) -> SkillSyncResult:
     """Drop the caller's User override of one skill, rule or agent definition and
     re-project the common version.
 
-    The override is deprecated, never deleted (it stays in the owner's history);
-    the local files are rewritten through the journaled sync, so
-    ``library restore`` brings the override text back."""
+    The override is deprecated, never deleted (it stays in the owner's history). The local
+    files are rewritten first, through the journaled sync, so ``library restore`` brings
+    the override text back; they return to what they were when the server refuses. ``seen``
+    holds the hashes that were shown: another content stops everything."""
 
-    rows = await api.list_library_resources(kind=library_kind, limit=limit)
-    live = await without_foreign_user_rows(
-        api, [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
+    override = await _own_override(api, library_kind, stable_key, limit)
+    projections, _ = _set_invalid_aside(
+        await fetch_library_projections(api, None, limit=limit, include_user=False)
     )
-    override = next((r for r in live if str(r.scope) == "user"), None)
-    if override is None:
-        raise SkillSyncError("no active user override for this item")
-    if all(str(r.scope) == "user" for r in live):
+    if not any(
+        (i.library_kind, i.stable_key, i.deprecated) == (library_kind, stable_key, False)
+        for i in projections
+    ):
         raise SkillSyncError("no common version to return to")
-    await api.deprecate_library_resource(
-        override.id,
-        LibraryDeprecate(expected_resource_version=override.version),
-        idempotency_key=f"revert-override-{override.id}-{override.version}",
-    )
-    projections = await fetch_library_projections(api, None, limit=limit)
     journals: list[ProjectionBackup] = []
-    if library_kind == "skill":
-        skills = [i for i in projections if i.library_kind == "skill"]
-        result = apply_skill_sync(
-            plan_skill_sync(home, skills, include_opencode=include_opencode),
-            overwrite=True,
-            selected_keys={stable_key},
-            journal_sink=journals,
-        )
-    else:
-        definitions = [i for i in projections if i.library_kind in _DEFINITION_KINDS]
-        result = apply_definition_sync(
-            plan_definition_sync(home, definitions),
-            overwrite=True,
-            selected={(_manifest_kind(library_kind), stable_key)},
-            journal_sink=journals,
-        )
+    changes: list[Change] = []
+    try:
+        if library_kind == "skill":
+            skills = [i for i in projections if i.library_kind == "skill"]
+            plan = plan_skill_sync(home, skills, include_opencode=include_opencode)
+            _check_unchanged(seen, content_hashes(plan.entries))
+            result = apply_skill_sync(
+                plan,
+                overwrite=True,
+                selected_keys={stable_key},
+                journal_sink=journals,
+                changes=changes,
+            )
+        else:
+            definitions = [i for i in projections if i.library_kind in _DEFINITION_KINDS]
+            definition_plan = plan_definition_sync(home, definitions)
+            _check_unchanged(seen, content_hashes(definition_plan.entries))
+            result = apply_definition_sync(
+                definition_plan,
+                overwrite=True,
+                selected={(_manifest_kind(library_kind), stable_key)},
+                journal_sink=journals,
+                changes=changes,
+            )
+        await drop_override(api, library_kind, stable_key, override=override)
+    except Exception:
+        _undo_after_failure(home, changes)
+        raise
     for journal in journals:
         commit_projection_backup(journal)
     return result
+
+
+def content_hashes(
+    entries: Iterable[SkillPlanEntry | DefinitionPlanEntry],
+) -> dict[Path, str | None]:
+    """What the files of these elements hold on this machine, by path."""
+    return {
+        target.path: target.current_sha256
+        for entry in entries
+        for target in (entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets)
+    }
+
+
+def _check_unchanged(
+    before: Mapping[Path, str | None] | None, after: Mapping[Path, str | None]
+) -> None:
+    """A file saved since it was read keeps its text: nothing is written over it."""
+    if before is not None and any(
+        before[path] != after[path] for path in before.keys() & after.keys()
+    ):
+        raise preview_changed()
+
+
+def preview_changed() -> LocalFeatureError:
+    return _error(
+        LocalErrorCode.INVALID_REQUEST,
+        "Skill versions changed since preview; compare them again before applying.",
+        ComponentId.DAEMON,
+        retryable=False,
+        details={"reason": "preview_changed"},
+    )
+
+
+def _set_invalid_aside(
+    projections: Sequence[LibraryContextItem],
+) -> tuple[list[LibraryContextItem], list[str]]:
+    """The items that can be written, and the keys of the others: one faulty item (unsafe
+    name, bad file path) never holds back the rest."""
+    valid: list[LibraryContextItem] = []
+    invalid: list[str] = []
+    for item in projections:
+        try:
+            if item.scope in _GLOBAL_SCOPES and item.library_kind == "skill":
+                check_skill(item)
+            elif item.scope in _GLOBAL_SCOPES and item.library_kind in _DEFINITION_KINDS:
+                _validate_definition_projection(item)
+        except SkillSyncError as exc:
+            _LOGGER.warning("library item left out: %s", exc)
+            invalid.append(item.stable_key)
+        else:
+            valid.append(item)
+    return valid, invalid
 
 
 def plan_library_sync(
@@ -663,7 +929,7 @@ def _run_fetch(
     config: ClientConfig,
     token_store: TokenStore,
     fetcher: Callable[[ClientConfig, TokenStore], Any],
-) -> tuple[LibraryContextItem, ...]:
+) -> tuple[Any, ...]:
     if not token_store.get_token(origin_of(config.api_base_url)):
         raise _error(
             LocalErrorCode.SECRET_ABSENT,
@@ -729,7 +995,7 @@ def _fetch_and_plan(
     token_store: TokenStore,
     home: Path,
 ) -> SkillSyncPlan:
-    projections = _fetch_skill_projections(config, token_store)
+    projections, _ = _set_invalid_aside(_fetch_skill_projections(config, token_store))
     return plan_skill_sync(home, projections)
 
 
@@ -739,7 +1005,8 @@ def _fetch_and_plan_library(
     home: Path,
     selection: dict[str, set[str]] | None = None,
 ) -> tuple[SkillSyncPlan, DefinitionSyncPlan]:
-    return plan_library_sync(home, _fetch_projections(config, token_store, selection))
+    projections, _ = _set_invalid_aside(_fetch_projections(config, token_store, selection))
+    return plan_library_sync(home, projections)
 
 
 async def _fetch(
@@ -753,6 +1020,13 @@ async def _fetch(
         )
 
 
+async def _fetch_hooks(
+    config: ClientConfig, token_store: TokenStore, invalid: list[str]
+) -> tuple[HookProjection, ...]:
+    async with StudioApiClient(config, token_store) as client:
+        return await fetch_hook_projections(client, None, limit=_SKILL_LIMIT, invalid=invalid)
+
+
 async def _fetch_skills_only(config: ClientConfig, token_store: TokenStore) -> Any:
     async with StudioApiClient(config, token_store) as client:
         return await fetch_skill_projections(client, None, limit=_SKILL_LIMIT)
@@ -761,14 +1035,17 @@ async def _fetch_skills_only(config: ClientConfig, token_store: TokenStore) -> A
 _STATE_SEVERITY = {"current": 0, "missing": 1, "outdated": 2, "locally_modified": 3}
 
 
-def _target_states(entry: SkillPlanEntry) -> list[SkillTargetState]:
-    """One state per harness: the worst over SKILL.md and its auxiliary files."""
-    worst: dict[str, str] = {}
-    for target in entry.all_files:
-        previous = worst.get(target.harness, "current")
-        worst[target.harness] = max(previous, target.state, key=_STATE_SEVERITY.__getitem__)
+def _target_states(
+    targets: Sequence[SkillTargetPlan | DefinitionTargetPlan],
+) -> list[SkillTargetState]:
+    """One state per harness role: the worst over all its files."""
+    worst: dict[SkillHarnessTarget, str] = {}
+    for target in targets:
+        harness = _HARNESS[target.harness]
+        previous = worst.get(harness, "current")
+        worst[harness] = max(previous, target.state, key=_STATE_SEVERITY.__getitem__)
     return [
-        SkillTargetState(harness=_HARNESS[harness], state=SkillSyncState(state))
+        SkillTargetState(harness=harness, state=SkillSyncState(state))
         for harness, state in worst.items()
     ]
 
@@ -778,7 +1055,7 @@ def summarize(plan: SkillSyncPlan, *, checked_at: datetime | None = None) -> Ski
         SkillCheckEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=_target_states(entry),
+            targets=_target_states(entry.all_files),
         )
         for entry in plan.entries
     ]
@@ -933,13 +1210,27 @@ def _locally_modified_text(
                 file=modified[0].path.relative_to(home).as_posix(),
                 other_file=target.path.relative_to(home).as_posix(),
             )
-    return modified[0].current_text if modified else None
+    return _local_markdown(modified[0]) if modified else None
+
+
+def _local_markdown(target: SkillTargetPlan | DefinitionTargetPlan) -> str:
+    """The local text in the shape of the Markdown projection, whatever its harness."""
+    text = target.current_text or ""
+    if target.harness != "codex":
+        return text
+    try:
+        payload = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        payload = {}
+    description = json.dumps(str(payload.get("description", "")), ensure_ascii=False)
+    body = payload.get("developer_instructions")
+    return f"---\ndescription: {description}\n---\n\n{body if isinstance(body, str) else ''}"
 
 
 def _published_part(target: SkillTargetPlan | DefinitionTargetPlan) -> object:
     if isinstance(target, SkillTargetPlan) and target.rel is not None:
         return target.current_text
-    return split_local_override(target.current_text or "")
+    return split_local_override(_local_markdown(target))
 
 
 def _with_local_files(home: Path, entry: SkillPlanEntry) -> LibraryContextItem:
@@ -1107,11 +1398,16 @@ async def _find_library_resource(
     kind: LibraryKind,
     stable_key: str,
     scope: LibraryScope,
+    project_id: UUID | None = None,
 ) -> LibraryResource | None:
     offset = 0
     while True:
         page = await client.list_library_resources(
-            kind=kind.value, scope=scope.value, limit=_SKILL_LIMIT, offset=offset
+            kind=kind.value,
+            scope=scope.value,
+            project_id=project_id,
+            limit=_SKILL_LIMIT,
+            offset=offset,
         )
         matches = [r for r in page if r.stable_key == stable_key]
         own: list[LibraryResource] = await without_foreign_user_rows(client, matches)
@@ -1132,14 +1428,45 @@ async def _base_version_content(
     return dict(detail.content) if detail is not None else None
 
 
-async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> None:
-    """Publish the local content as the caller's `user`-scope version, active.
+async def published_rows(
+    client: StudioApiClient, kind: str, stable_key: str, project_id: UUID | None = None
+) -> dict[LibraryScope, LibraryResource]:
+    """The rows a publication of this element may replace, as they are now."""
+    owners: dict[LibraryScope, UUID | None] = dict.fromkeys(
+        (LibraryScope.USER, LibraryScope.STUDIO)
+    )
+    if project_id is not None:
+        owners[LibraryScope.PROJECT] = project_id
+    found = {
+        scope: await _find_library_resource(client, _PUBLISH_KINDS[kind], stable_key, scope, owner)
+        for scope, owner in owners.items()
+    }
+    return {scope: row for scope, row in found.items() if row is not None}
+
+
+async def _publish_override(
+    client: StudioApiClient,
+    draft: OverrideDraft,
+    scope: LibraryScope = LibraryScope.USER,
+    project_id: UUID | None = None,
+    seen: Mapping[LibraryScope, LibraryResource] | None = None,
+) -> None:
+    """Publish the local content as the active version of `scope`, the caller's own by default.
 
     Reuses the existing override publication surface (create resource with
     `derived_from`, or a new version of the caller's own override, then
     activation). The row stays private: only its owner's machines receive it;
-    an admin can still read it but never projects nor publishes over it."""
+    an admin can still read it but never projects nor publishes over it. For the studio
+    or a project, the server checks the right to publish. `project_id` names the project
+    whose version was edited: it is the base, before the studio one. `seen` holds the rows
+    that were shown (`published_rows`): the server refuses to activate over a newer one."""
     kind = _PUBLISH_KINDS[draft.kind]
+    owner = project_id if scope is LibraryScope.PROJECT else None
+    mine = (
+        seen.get(scope)
+        if seen is not None
+        else await _find_library_resource(client, kind, draft.stable_key, scope, owner)
+    )
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
     if common is None or common.active_version <= 0:
         # A never-activated studio draft is no base: the platform one applies.
@@ -1147,19 +1474,29 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
             await _find_library_resource(client, kind, draft.stable_key, LibraryScope.PLATFORM)
             or common
         )
-    content = _override_content(draft, await _base_version_content(client, common))
+    base = common
+    if scope is LibraryScope.STUDIO and mine is not None and mine.active_version > 0:
+        base = mine
+    elif project_id is not None:
+        edited = await _find_library_resource(
+            client, kind, draft.stable_key, LibraryScope.PROJECT, project_id
+        )
+        if edited is not None and edited.active_version > 0:
+            base = edited
+    content = _override_content(draft, await _base_version_content(client, base))
     derived_from = (
         LibraryVersionRef(resource_id=common.id, version=common.active_version)
-        if common is not None and common.active_version > 0
+        # The server only follows the common version behind a personal one.
+        if scope is LibraryScope.USER and common is not None and common.active_version > 0
         else None
     )
-    mine = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.USER)
     if mine is None:
         mine = await client.create_library_resource(
             LibraryResourceCreate(
                 kind=kind,
                 stable_key=draft.stable_key,
-                scope=LibraryScope.USER,
+                scope=scope,
+                project_id=owner,
                 title=draft.title,
                 description=draft.description,
                 content=content,
@@ -1167,13 +1504,15 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
             ),
             idempotency_key=str(uuid4()),
         )
-        version = 1
+        version, expected = 1, mine.version
     else:
-        current = await client.get_library_resource(mine.id)
-        if current.active_version > 0 and await _base_version_content(client, current) == content:
+        expected = mine.version
+        if (await client.get_library_resource(mine.id)).version != mine.version:
+            raise preview_changed()  # Told before a draft nobody asked for is left there.
+        if mine.active_version > 0 and await _base_version_content(client, mine) == content:
             return
         created = await client.create_library_version(
-            current.id,
+            mine.id,
             LibraryVersionCreate(
                 title=draft.title,
                 description=draft.description,
@@ -1183,14 +1522,16 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
             idempotency_key=str(uuid4()),
         )
         version = created.version
-        mine = current
-    current = await client.get_library_resource(mine.id)
-    if current.active_version != version:
-        await client.activate_library_version(
-            current.id,
-            LibraryActivate(version=version, expected_resource_version=current.version),
-            idempotency_key=str(uuid4()),
-        )
+        expected += 1  # The new draft counts as one change of the resource.
+    if mine.active_version != version:
+        try:
+            await client.activate_library_version(
+                mine.id,
+                LibraryActivate(version=version, expected_resource_version=expected),
+                idempotency_key=str(uuid4()),
+            )
+        except ConflictError as exc:
+            raise preview_changed() from exc
 
 
 async def _publish_overrides(
@@ -1236,44 +1577,29 @@ def _target_label(
     return target.path.relative_to(plan.home).as_posix()
 
 
-def _sync_paths(
-    plans: tuple[SkillSyncPlan | DefinitionSyncPlan, ...],
-) -> dict[Path, bytes | None]:
-    snapshot: dict[Path, bytes | None] = {}
-    for plan in plans:
-        snapshot[plan.manifest_path] = (
-            plan.manifest_path.read_bytes() if plan.manifest_path.is_file() else None
-        )
-        targets = [
-            target
-            for entry in plan.entries
-            for target in (
-                entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets
-            )
-        ]
-        targets.extend(plan.retired)
-        for target in targets:
-            snapshot[target.path] = target.path.read_bytes() if target.path.is_file() else None
-    return snapshot
+def _written_labels(
+    home: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPlan], written: Sequence[Path]
+) -> tuple[list[str], list[str]]:
+    """What was really written, split into new files and updated ones."""
+    missing = {target.path for plan in plans for target in plan.missing}
+    added = [path.relative_to(home).as_posix() for path in written if path in missing]
+    updated = [path.relative_to(home).as_posix() for path in written if path not in missing]
+    return added, updated
 
 
-def _restore_paths(snapshot: dict[Path, bytes | None]) -> None:
-    for path, data in snapshot.items():
-        if data is None:
-            if path.is_file():
-                path.unlink()
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.rollback")
-        temporary.write_bytes(data)
-        os.replace(temporary, path)
+def _keep_finished(journals: Sequence[ProjectionBackup]) -> None:
+    """Another writer won: what this pass finished stays, with its way back."""
+    for journal in journals:
+        commit_projection_backup(journal)
 
 
-def _restore_after_failure(snapshot: dict[Path, bytes | None]) -> None:
+def _undo_after_failure(home: Path, changes: Sequence[Change]) -> None:
+    """Undo only what this pass wrote and nobody touched since."""
     try:
-        _restore_paths(snapshot)
-    except OSError:
-        _LOGGER.exception("skills.apply: rollback failed")
+        with projection_lock(home, SkillSyncBusyError):
+            undo_changes(changes)
+    except (SkillSyncBusyError, OSError):
+        _LOGGER.exception("skills.apply: rollback incomplete")
 
 
 def preview_skills(
@@ -1294,7 +1620,7 @@ def preview_skills(
         SkillPreviewEntry(
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=_target_states(entry),
+            targets=_target_states(entry.all_files),
             diff=diff_skill_plan(replace(plan, entries=(entry,), retired=())),
             preview_hash=_preview_hash(entry),
         )
@@ -1304,12 +1630,7 @@ def preview_skills(
             kind=_definition_kind(entry),
             stable_key=entry.projection.stable_key,
             version=entry.projection.version,
-            targets=[
-                SkillTargetState(
-                    harness=_HARNESS[target.harness], state=SkillSyncState(target.state)
-                )
-                for target in entry.all_targets
-            ],
+            targets=_target_states(entry.all_targets),
             diff=_diff_definition_entry(definitions.home, entry),
             preview_hash=_definition_preview_hash(entry),
         )
@@ -1373,18 +1694,13 @@ def apply_skills(
                 else definition_hashes.get((resolution.kind.value, resolution.stable_key))
             )
             if expected is None or resolution.preview_hash != expected:
-                raise _error(
-                    LocalErrorCode.INVALID_REQUEST,
-                    "Skill versions changed since preview; compare them again before applying.",
-                    ComponentId.DAEMON,
-                    retryable=False,
-                    details={"reason": "preview_changed"},
-                )
+                raise preview_changed()
         if any(resolution.choice == "publish" for resolution in request.resolutions):
             # `publish` writes the local content as the caller's own version
             # first, then the plan is re-read so the applied content and the
             # recorded sync base are the version that now shadows the common.
             drafts = override_drafts(plan, definitions, request.resolutions)
+            before = content_hashes((*plan.entries, *definitions.entries))
             _run_fetch(
                 config,
                 token_store,
@@ -1396,6 +1712,7 @@ def apply_skills(
                 root,
                 _selection_from_resolutions(request.resolutions),
             )
+            _check_unchanged(before, content_hashes((*plan.entries, *definitions.entries)))
         library_choices = [r for r in request.resolutions if r.choice in {"library", "publish"}]
         selected_keys = {r.stable_key for r in library_choices if r.kind is SkillLibraryKind.SKILL}
         selected_definitions = {
@@ -1403,17 +1720,6 @@ def apply_skills(
             for r in library_choices
             if r.kind is not SkillLibraryKind.SKILL
         }
-    selected_plan = (
-        plan
-        if selected_keys is None
-        else replace(
-            plan,
-            entries=tuple(
-                entry for entry in plan.entries if entry.projection.stable_key in selected_keys
-            ),
-            retired=(),
-        )
-    )
     overwrite = request.overwrite or selected_keys is not None
     remaining = (
         plan
@@ -1430,15 +1736,6 @@ def apply_skills(
         identity = (_manifest_kind(entry.projection.library_kind), entry.projection.stable_key)
         return identity in selected_definitions
 
-    selected_definition_plan = (
-        None
-        if definitions is None
-        else replace(
-            definitions,
-            entries=tuple(e for e in definitions.entries if is_selected_definition(e)),
-            retired=(),
-        )
-    )
     remaining_definitions = (
         None
         if definitions is None
@@ -1453,45 +1750,34 @@ def apply_skills(
             _target_label(remaining_definitions, target)
             for target in remaining_definitions.locally_modified
         )
-    added: list[str] = []
-    updated: list[str] = []
-
-    for target in selected_plan.missing:
-        added.append(_target_label(plan, target))
-    for target in selected_plan.outdated:
-        updated.append(_target_label(plan, target))
-    if overwrite:
-        updated.extend(_target_label(plan, target) for target in selected_plan.locally_modified)
-        if selected_keys is None:
-            conflict_keys = []
-    if selected_definition_plan is not None:
-        added.extend(
-            _target_label(selected_definition_plan, t) for t in selected_definition_plan.missing
-        )
-        updated.extend(
-            _target_label(selected_definition_plan, t)
-            for t in (
-                *selected_definition_plan.outdated,
-                *selected_definition_plan.locally_modified,
-            )
-        )
+    if overwrite and selected_keys is None:
+        conflict_keys = []
     enabled = auto_sync_enabled(config, data_root)
 
-    snapshot = _sync_paths((plan,) if definitions is None else (plan, definitions))
     journals: list[ProjectionBackup] = []
+    changes: list[Change] = []
     try:
         result = apply_skill_sync(
-            plan, overwrite=overwrite, selected_keys=selected_keys, journal_sink=journals
+            plan,
+            overwrite=overwrite,
+            selected_keys=selected_keys,
+            journal_sink=journals,
+            changes=changes,
         )
         if definitions is not None:
             definition_result = apply_definition_sync(
-                definitions, overwrite=True, selected=selected_definitions, journal_sink=journals
+                definitions,
+                overwrite=True,
+                selected=selected_definitions,
+                journal_sink=journals,
+                changes=changes,
             )
             result = replace(
                 result,
                 written=(*result.written, *definition_result.written),
                 backups=(*result.backups, *definition_result.backups),
                 conflicts=(*result.conflicts, *definition_result.conflicts),
+                retry=(*result.retry, *definition_result.retry),
             )
         for extra in result.conflicts:
             label = (extra.relative_to(root) if extra.is_absolute() else extra).as_posix()
@@ -1500,7 +1786,7 @@ def apply_skills(
         for journal in journals:
             commit_projection_backup(journal)
     except SkillSyncConflictError as exc:
-        _restore_after_failure(snapshot)
+        _keep_finished(journals)
         _LOGGER.warning("skills.apply: conflicts prevented overwrite (%s)", exc)
         status = SkillsSyncStatus(
             state=SkillSyncStatusState.CONFLICTS,
@@ -1517,8 +1803,17 @@ def apply_skills(
             retryable=False,
         ) from exc
 
+    except SkillSyncBusyError as exc:
+        _keep_finished(journals)
+        raise _error(
+            LocalErrorCode.INTERNAL_ERROR,
+            "Another synchronization is running; try again in a moment.",
+            ComponentId.DAEMON,
+            retryable=True,
+        ) from exc
+
     except (SkillSyncError, OSError, ValueError) as exc:
-        _restore_after_failure(snapshot)
+        _undo_after_failure(root, changes)
         raise _error(
             LocalErrorCode.INVALID_REQUEST,
             "The skill plan could not be applied safely; compare the versions again.",
@@ -1526,9 +1821,13 @@ def apply_skills(
             retryable=False,
         ) from exc
 
+    plans = (plan,) if definitions is None else (plan, definitions)
+    added, updated = _written_labels(plan.home, plans, result.written)
     state = SkillSyncStatusState.UPDATED if (added or updated) else SkillSyncStatusState.UP_TO_DATE
     if conflict_keys:
         state = SkillSyncStatusState.CONFLICTS
+    elif result.retry:
+        state = SkillSyncStatusState.UPDATE_PENDING
     elif selected_keys is not None and (
         remaining.missing
         or remaining.outdated
@@ -1553,7 +1852,7 @@ def apply_skills(
         added=added,
         updated=updated,
         conflicts=conflict_keys,
-        error_message=None,
+        error_message=_FILES_IN_USE if result.retry else None,
         auto_sync_enabled=enabled,
     )
     if data_root is not None:
@@ -1584,7 +1883,7 @@ def skills_status(
     # Fallback: compute current state without persisting
     try:
         plan = _fetch_and_plan(config, token_store, home if home is not None else Path.home())
-        if plan.missing or plan.outdated or plan.retired:
+        if plan.missing or plan.outdated or plan.removals():
             state = SkillSyncStatusState.UPDATED
         elif plan.locally_modified:
             state = SkillSyncStatusState.CONFLICTS
@@ -1645,10 +1944,38 @@ def configure_skills(
     )
 
 
+def desired_hash(entry: SkillPlanEntry | DefinitionPlanEntry) -> str:
+    """What the Library wants for one element, auxiliary files included."""
+    aux = entry.aux_hashes if isinstance(entry, SkillPlanEntry) else ()
+    return sha256(json.dumps([entry.sha256, *sorted(aux)]).encode("utf-8")).hexdigest()
+
+
+def kept_paths(data_root: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPlan]) -> set[Path]:
+    """The edited files their owner keeps on this machine until the next version."""
+    kept = load_decisions(data_root).kept_items
+    if not kept:
+        return set()
+    paths = {
+        target.path
+        for plan in plans
+        for entry in plan.entries
+        if kept.get(
+            f"{_manifest_kind(entry.projection.library_kind)}:{entry.projection.stable_key}"
+        )
+        == desired_hash(entry)
+        for target in (entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets)
+    }
+    return paths | {
+        target.path
+        for plan in plans
+        for target in plan.retired_conflicts
+        if kept.get(retired_key(plan.home, target.path)) == RETIRED
+    }
+
+
 class _AutoSyncRunner:
-    """Runs the automatic skill synchronization in a background thread after
-    the daemon is fully started. Ensures no startup delay and no blocking
-    errors."""
+    """Keeps the home up to date from one background thread while the daemon runs:
+    at startup, when asked by ``start`` and periodically. Never delays the daemon."""
 
     def __init__(
         self,
@@ -1662,169 +1989,233 @@ class _AutoSyncRunner:
         self.home = home
         self.data_root = data_root
         self._thread: threading.Thread | None = None
-        self._started = False
         self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._stopped = False
 
     def start(self) -> None:
+        """Ask for a pass now; the first call also starts the thread."""
         with self._lock:
-            if self._started:
+            if self._stopped:
                 return
             if not auto_sync_enabled(self.config, self.data_root):
-                _save_status(
-                    self.data_root,
-                    SkillsSyncStatus(
-                        state=SkillSyncStatusState.DISABLED,
-                        last_check=datetime.now(UTC),
-                        auto_sync_enabled=False,
-                    ),
-                )
+                self._save_disabled()
                 return
-            self._started = True
-            self._thread = threading.Thread(
-                target=self._run, name="studio-skills-auto-sync", daemon=True
-            )
-            self._thread.start()
+            self._wake.set()
+            if self._thread is None:
+                self._thread = threading.Thread(
+                    target=self._loop, name="studio-skills-auto-sync", daemon=True
+                )
+                self._thread.start()
 
-    def _run(self) -> None:
-        _LOGGER.info("Starting automatic skill synchronization")
+    def stop(self) -> None:
+        """No new pass starts after this; one already writing finishes on its own."""
+        with self._lock:
+            self._stopped = True
+            self._wake.set()
+
+    def _loop(self) -> None:
+        delay: float | None = None
+        while True:
+            asked = self._wake.wait(delay)
+            self._wake.clear()
+            if self._stopped:
+                return
+            delay = _AUTO_SYNC_SECONDS
+            try:
+                if auto_sync_enabled(self.config, self.data_root):
+                    if self._run(announce=asked):
+                        delay = _RETRY_SECONDS
+                    if not auto_sync_enabled(self.config, self.data_root):
+                        self._save_disabled()
+            except OSError:  # The status could not be saved: the thread must survive it.
+                _LOGGER.exception("Auto-sync status not saved")
+                delay = _RETRY_SECONDS
+
+    def _save_disabled(self) -> None:
         _save_status(
             self.data_root,
             SkillsSyncStatus(
-                state=SkillSyncStatusState.IN_PROGRESS,
+                state=SkillSyncStatusState.DISABLED,
                 last_check=datetime.now(UTC),
-                auto_sync_enabled=True,
+                auto_sync_enabled=False,
             ),
         )
-        try:
-            projections = _fetch_projections(self.config, self.token_store)
-            skill_plan, definition_plan = plan_library_sync(self.home, projections)
-            plans: tuple[SkillSyncPlan | DefinitionSyncPlan, ...] = (
-                skill_plan,
-                definition_plan,
+
+    def _run(self, *, announce: bool = True) -> bool:
+        """One pass. True when it must be tried again soon."""
+        previous = _load_status(self.data_root)
+        last_success = previous.last_successful_sync if previous is not None else None
+
+        def save(state: SkillSyncStatusState, message: str | None = None) -> None:
+            _save_status(
+                self.data_root,
+                SkillsSyncStatus(
+                    state=state,
+                    last_successful_sync=last_success,
+                    last_check=datetime.now(UTC),
+                    error_message=message,
+                    auto_sync_enabled=True,
+                ),
             )
-            conflict_keys = [
-                _target_label(plan, target) for plan in plans for target in plan.locally_modified
-            ]
-            added: list[str] = []
-            updated: list[str] = []
-            retired = False
 
-            for plan in plans:
-                for target in plan.missing:
-                    added.append(_target_label(plan, target))
-                for target in plan.outdated:
-                    updated.append(_target_label(plan, target))
-                retired = retired or bool(plan.retired)
+        if announce:
+            save(SkillSyncStatusState.IN_PROGRESS)
+        try:
+            status = self._synchronize(last_success)
+        except LocalFeatureError as exc:
+            _LOGGER.warning("Auto-sync: %s", exc.error.message)
+            # A periodic pass while offline changes nothing to what is known.
+            if announce or not exc.error.retryable:
+                save(SkillSyncStatusState.NOT_SYNCED, exc.error.message)
+            return exc.error.retryable
+        except (SkillSyncBusyError, SkillSyncConflictError, PermissionError) as exc:
+            # Another writer, or a file changed since the plan: what that kind was about to
+            # write is left for the next pass; a kind already finished stays in place.
+            _LOGGER.warning("Auto-sync postponed (%s)", type(exc).__name__)
+            in_use = isinstance(exc, PermissionError)
+            save(SkillSyncStatusState.UPDATE_PENDING, _FILES_IN_USE if in_use else _POSTPONED)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.exception("Auto-sync failed unexpectedly")
+            save(SkillSyncStatusState.NOT_SYNCED, "Unexpected error during auto-sync")
+            return isinstance(exc, OSError)
+        _save_status(self.data_root, status)
+        return status.error_message in _RETRIED
 
-            if not added and not updated and not retired:
-                if conflict_keys:
-                    _LOGGER.info(
-                        "Auto-sync found %d locally modified file(s), skipping",
-                        len(conflict_keys),
-                    )
-                    status = SkillsSyncStatus(
-                        state=SkillSyncStatusState.CONFLICTS,
-                        last_check=datetime.now(UTC),
-                        conflicts=conflict_keys,
-                        auto_sync_enabled=True,
-                    )
-                else:
-                    _LOGGER.info("Auto-sync: library already up to date")
-                    status = SkillsSyncStatus(
-                        state=SkillSyncStatusState.UP_TO_DATE,
-                        last_successful_sync=datetime.now(UTC),
-                        last_check=datetime.now(UTC),
-                        auto_sync_enabled=True,
-                    )
-                _save_status(self.data_root, status)
-                return
-
-            backups = 0
-            snapshot = _sync_paths(plans)
+    def _synchronize(self, last_success: datetime | None) -> SkillsSyncStatus:
+        # Always the global answer (no project): a project version of a key never
+        # hides the one that belongs in the home.
+        projections, invalid = _set_invalid_aside(_fetch_projections(self.config, self.token_store))
+        skill_plan, definition_plan = plan_library_sync(self.home, projections)
+        plans = (skill_plan, definition_plan)
+        kept = kept_paths(self.data_root, plans)
+        conflicts = [
+            target.path
+            for plan in plans
+            for target in plan.locally_modified
+            if target.path not in kept
+        ]
+        written: list[Path] = []
+        removed: list[Path] = []
+        retry: list[Path] = []
+        if any(plan.needs_apply for plan in plans):
             journals: list[ProjectionBackup] = []
+            changes: list[Change] = []
             try:
-                if skill_plan.missing or skill_plan.outdated or skill_plan.retired:
-                    backups += len(
-                        apply_skill_sync(skill_plan, overwrite=False, journal_sink=journals).backups
+                results: list[SkillSyncResult] = []
+                if skill_plan.needs_apply:
+                    results.append(
+                        apply_skill_sync(skill_plan, journal_sink=journals, changes=changes)
                     )
-                if definition_plan.missing or definition_plan.outdated or definition_plan.retired:
-                    backups += len(
+                if definition_plan.needs_apply:
+                    results.append(
                         apply_definition_sync(
-                            definition_plan, overwrite=False, journal_sink=journals
-                        ).backups
+                            definition_plan, journal_sink=journals, changes=changes
+                        )
                     )
                 for journal in journals:
                     commit_projection_backup(journal)
-            except Exception:
-                try:
-                    _restore_paths(snapshot)
-                except Exception:  # noqa: BLE001
-                    _LOGGER.exception("Auto-sync rollback failed")
+            except (SkillSyncBusyError, SkillSyncConflictError):
+                _keep_finished(journals)
                 raise
-            _LOGGER.info(
-                "Auto-sync completed: added %d, updated %d, backups %d",
-                len(added),
-                len(updated),
-                backups,
+            except Exception:
+                _undo_after_failure(self.home, changes)
+                raise
+            for result in results:
+                written.extend(result.written)
+                removed.extend(result.removed)
+                retry.extend(result.retry)
+                conflicts.extend(
+                    path for path in result.conflicts if path not in conflicts and path not in kept
+                )
+        hook_retry, hook_conflicts, message = self._refresh_hooks(invalid)
+        retry.extend(hook_retry)
+        conflicts.extend(hook_conflicts)
+        if invalid and message not in _RETRIED:
+            message = f"{_INVALID_ITEMS}; {message}" if message else _INVALID_ITEMS
+
+        added, updated = _written_labels(skill_plan.home, plans, written)
+        now = datetime.now(UTC)
+        done: dict[ChangeKind, list[Path]] = {
+            "removed": removed,
+            "added": [self.home / name for name in added],
+            "updated": [self.home / name for name in updated],
+        }
+        record_changes(
+            self.data_root,
+            [
+                RecentChange(kind=kind, stable_key=key, change=change, at=now)
+                for change, paths in done.items()
+                for kind, key in dict.fromkeys(home_element(self.home, path) for path in paths)
+            ],
+        )
+        if retry:
+            message = _FILES_IN_USE
+        if conflicts:
+            state = SkillSyncStatusState.CONFLICTS
+        elif retry:
+            state = SkillSyncStatusState.UPDATE_PENDING
+            added, updated = [], [path.relative_to(skill_plan.home).as_posix() for path in retry]
+        else:
+            state = SkillSyncStatusState.UPDATED if written else SkillSyncStatusState.UP_TO_DATE
+            last_success = datetime.now(UTC)
+        _LOGGER.info(
+            "Auto-sync: %s, %d written, %d conflicts, %d to retry",
+            state.value,
+            len(written),
+            len(conflicts),
+            len(retry),
+        )
+        return SkillsSyncStatus(
+            state=state,
+            last_successful_sync=last_success,
+            last_check=datetime.now(UTC),
+            added=added,
+            updated=updated,
+            conflicts=[path.relative_to(skill_plan.home).as_posix() for path in conflicts],
+            error_message=message,
+            auto_sync_enabled=True,
+        )
+
+    def _refresh_hooks(
+        self, invalid: list[str]
+    ) -> tuple[tuple[Path, ...], tuple[Path, ...], str | None]:
+        """Files to retry, conflicts and message, for hooks approved on this machine only.
+        The hooks screen shows the pending consents and the conflicts of current hooks; a
+        retired one is no longer there, so its edited script is returned. A failure here
+        never blocks the other kinds."""
+        try:
+            if not manages_hooks(self.home):
+                return (), (), None
+            hooks = _run_fetch(
+                self.config, self.token_store, lambda c, t: _fetch_hooks(c, t, invalid)
             )
-            if conflict_keys:
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.CONFLICTS,
-                    last_check=datetime.now(UTC),
-                    added=added,
-                    updated=updated,
-                    conflicts=conflict_keys,
-                    error_message=None,
-                    auto_sync_enabled=True,
+            result = refresh_approved_hooks(self.home, hooks)
+        except (HookSyncConflictError, OSError) as exc:
+            _LOGGER.warning("Auto-sync: hooks postponed (%s)", type(exc).__name__)
+            return (), (), _FILES_IN_USE if isinstance(exc, OSError) else _POSTPONED
+        except (HookSyncError, LocalFeatureError) as exc:
+            _LOGGER.warning("Auto-sync: hooks left as they are (%s)", type(exc).__name__)
+            return (), (), "Hooks could not be checked; they were left as they are"
+        if result is None:
+            return (), (), None
+        gone = {hook.stable_key for hook in hooks if hook.deprecated}
+        record_changes(
+            self.data_root,
+            [
+                RecentChange(
+                    kind="hook", stable_key=path.stem, change="removed", at=datetime.now(UTC)
                 )
-            else:
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.UPDATED,
-                    last_successful_sync=datetime.now(UTC),
-                    last_check=datetime.now(UTC),
-                    added=added,
-                    updated=updated,
-                    conflicts=[],
-                    error_message=None,
-                    auto_sync_enabled=True,
-                )
-            _save_status(self.data_root, status)
-        except LocalFeatureError as exc:
-            if exc.error.retryable:
-                _LOGGER.warning("Auto-sync: library unreachable, will retry on next start")
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.NOT_SYNCED,
-                    last_check=datetime.now(UTC),
-                    error_message="Library unreachable; will retry on next start",
-                    auto_sync_enabled=True,
-                )
-            else:
-                _LOGGER.warning("Auto-sync: non-retryable error: %s", exc.error.message)
-                status = SkillsSyncStatus(
-                    state=SkillSyncStatusState.NOT_SYNCED,
-                    last_check=datetime.now(UTC),
-                    error_message=exc.error.message,
-                    auto_sync_enabled=True,
-                )
-            _save_status(self.data_root, status)
-        except SkillSyncConflictError as exc:
-            _LOGGER.warning("Auto-sync: conflicts during apply: %s", exc)
-            status = SkillsSyncStatus(
-                state=SkillSyncStatusState.CONFLICTS,
-                last_check=datetime.now(UTC),
-                error_message="Locally modified files prevent auto-sync",
-                auto_sync_enabled=True,
-            )
-            _save_status(self.data_root, status)
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("Auto-sync failed unexpectedly")
-            status = SkillsSyncStatus(
-                state=SkillSyncStatusState.NOT_SYNCED,
-                last_check=datetime.now(UTC),
-                error_message="Unexpected error during auto-sync",
-                auto_sync_enabled=True,
-            )
-            _save_status(self.data_root, status)
+                for path in result.deleted
+                if path.stem in gone
+            ],
+        )
+        edited = tuple(path for path in result.conflicts if path.stem in gone)
+        return result.retry, edited, _ABSENT_HOOKS if result.absent else None
+
+
+_RUNNERS: dict[tuple[Path, Path], _AutoSyncRunner] = {}
 
 
 def start_auto_sync(
@@ -1833,8 +2224,11 @@ def start_auto_sync(
     home: Path,
     data_root: Path,
 ) -> _AutoSyncRunner:
-    """Start the automatic skill synchronization background task."""
-    runner = _AutoSyncRunner(config, token_store, home, data_root)
+    """Ask for a synchronization now, from the one runner of this home."""
+    runner = _RUNNERS.get((home, data_root))
+    if runner is None or runner._stopped:
+        runner = _AutoSyncRunner(config, token_store, home, data_root)
+        _RUNNERS[(home, data_root)] = runner
     runner.start()
     return runner
 
@@ -1847,10 +2241,10 @@ def mark_update_pending(
 ) -> bool:
     """Plan the library sync without writing any projection and record an
     `update_pending` status when the library differs from this machine."""
-    plans = plan_library_sync(home, _fetch_projections(config, token_store))
+    plans = _fetch_and_plan_library(config, token_store, home)
     added = [_target_label(plan, target) for plan in plans for target in plan.missing]
     updated = [_target_label(plan, target) for plan in plans for target in plan.outdated]
-    if not added and not updated and not any(plan.retired for plan in plans):
+    if not added and not updated and not any(plan.removals() for plan in plans):
         return False
     previous = _load_status(data_root)
     _save_status(

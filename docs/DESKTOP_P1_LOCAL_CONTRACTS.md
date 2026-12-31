@@ -89,16 +89,8 @@ un test échoue si l'export diverge des builders Python.
   (`agents`, `assistant`) pour rester neutres vis-à-vis des fournisseurs, avec
   des compteurs et `in_sync` cohérents (validés). Ni contenu de skill ni chemin
   absolu ne sortent du démon ; un Desktop sans `skills.read` ignore la commande.
-  `outbox.legacy_status` (additif, tâche f34a2732, `studio.local/v1` inchangé) : lecture
-  seule, requête vide ; le démon inspecte l'outbox d'avant l'identité
-  (`inspect_legacy_outbox`). Le résultat ne porte que `exists`, `has_queued_work` et
-  `counts` par table, clés limitées à l'énumération fermée `LegacyOutboxTable`
-  (`pending_events`, `pending_mutations`, `pending_markers`, `dead_letter`,
-  `multipart_uploads`), entiers ≥ 0, cohérents avec `has_queued_work` (validé) ; jamais
-  de chemin. Aucune purge ni import en phase 1. Le message `IDENTITY_MISMATCH` émis
-  quand une outbox héritée contient du travail renvoie désormais vers le Dashboard
-  (Réglages › Application › Outbox héritée) au lieu de la commande CLI absente du
-  `.exe` ; le code d'erreur, `retryable=false` et l'absence de chemin sont inchangés.
+  `outbox.legacy_status` (tâche f34a2732) est retirée : l'écran Synchronisation lit la file
+  d'avant l'identité dans `sync.pending` (`legacy`) et la règle par `sync.legacy_action`.
   `launch.get_settings` / `launch.save_settings` (additifs, tâche d4c076ab, AIB-J)
   sous la capability optionnelle `launch.settings` : le propriétaire de la machine
   règle localement l'opt-in aux lancements à distance (`opt_in`), la limite de
@@ -151,15 +143,18 @@ un test échoue si l'export diverge des builders Python.
   `setup.plan`) rend, par harnais détecté, l'état `managed` / `missing` /
   `foreign` du hook, de la garde Git et du plugin ; ni chemin ni contenu de
   fichier ne sortent du daemon.
-- **Projections de projet en attente** (additif, DEC non requise : même
+- **Projections de projet en attente** (DEC non requise : même
   capacités que les skills) : `project_projections.status` (capacité
-  `skills.read`) liste, par workspace, les fichiers générés à écrire après une
-  activation du scope project ; `project_projections.apply` (capacité
-  `skills.apply`, `confirmed: true` obligatoire) écrit ce dépôt, sauvegarde les
-  fichiers remplacés et tient un seul bloc géré de `.gitignore` listant les
-  seuls fichiers générés (jamais `AGENTS.md`, `CLAUDE.md` ni un fichier de
-  réglage). Aucun chemin ne sort du daemon : le dépôt est désigné par son
-  `workspace_id`.
+  `skills.read`) liste, par workspace et tous worktrees confondus, les fichiers
+  générés qui attendent une décision et des avis en clair (`notices`) ;
+  l'état `tracked` signale un fichier suivi par Git, jamais écrit. Un Desktop
+  antérieur à ces deux ajouts refuse la réponse entière dès qu'un élément est en
+  attente : démon et Desktop doivent être de la même version.
+  `project_projections.apply` (capacité `skills.apply`, `confirmed: true`
+  obligatoire) écrit ces checkouts, sauvegarde les fichiers remplacés et tient un
+  seul bloc géré dans `info/exclude` du dossier Git commun, jamais dans
+  `.gitignore`. Aucun chemin absolu ne sort du daemon : le dépôt est désigné par
+  son `workspace_id`.
 - **Synchro des skills** : `skills.preview` (diff, lecture), `skills.status`
   (état persistant du dernier cycle : en cours / à jour / mis à jour / conflits /
   non synchronisé / désactivé), `skills.apply` (additif, capacité `skills.apply`,

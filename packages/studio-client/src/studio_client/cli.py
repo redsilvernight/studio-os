@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import io
 import json
 import os
 import sys
@@ -18,6 +19,7 @@ from studio_contracts.auth import AgentCreate
 from studio_contracts.bootstrap import BootstrapFileState, OnModified
 from studio_contracts.builds import BuildStatus, ProducerJobKind, ProducerJobRequest
 from studio_contracts.claims import ResourceClaimCreate, ResourceType
+from studio_contracts.roadmaps import TaskBrief
 from studio_contracts.sessions import SessionStatus, WorkSessionCreate
 from studio_contracts.tasks import TaskCreate, TaskStatus, TaskUpdate
 
@@ -50,6 +52,22 @@ _JSON_FLAG = "--json"
 
 def _add_json_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(_JSON_FLAG, action="store_true", help="Print machine-readable JSON.")
+
+
+def _add_task_brief_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--objective", help="Result expected from the task.")
+    for option, name, text in (
+        ("--criterion", "acceptance_criteria", "Acceptance criterion"),
+        ("--file", "files", "File or folder concerned"),
+        ("--reference", "source_references", "Document, decision or link to read"),
+    ):
+        parser.add_argument(
+            option,
+            dest=name,
+            action="append",
+            help=f"{text}; repeat for several. Replaces the whole list.",
+        )
+    parser.add_argument("--out-of-scope", help="What the task must not touch.")
 
 
 def _idempotency_key() -> str:
@@ -289,9 +307,25 @@ def _tasks_show(args: argparse.Namespace, config: ClientConfig) -> None:
     _print_model(task, as_json=args.json)
 
 
+def _task_brief(args: argparse.Namespace) -> dict[str, Any]:
+    """Only the options given: an empty value (`--objective ""`) clears the field."""
+    brief = {
+        name: value for name in TaskBrief.model_fields if (value := getattr(args, name)) is not None
+    }
+    try:
+        TaskBrief.model_validate(brief)
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        print(f"error: invalid {error['loc'][0]}: {error['msg']}", file=sys.stderr)
+        raise SystemExit(1) from None
+    return brief
+
+
 def _tasks_create(args: argparse.Namespace, config: ClientConfig) -> None:
     project_id = _parse_uuid(args.project_id, field="project_id")
-    task_in = TaskCreate(project_id=project_id, title=args.title, description=args.description)
+    task_in = TaskCreate(
+        project_id=project_id, title=args.title, description=args.description, **_task_brief(args)
+    )
     key = _idempotency_key()
     task = _run(config, lambda client: client.create_task(task_in, idempotency_key=key))
     _print_model(task, as_json=args.json)
@@ -304,6 +338,7 @@ def _tasks_update(args: argparse.Namespace, config: ClientConfig) -> None:
         fields["title"] = args.title
     if args.description is not None:
         fields["description"] = args.description
+    fields.update(_task_brief(args))
     if args.status is not None:
         fields["status"] = TaskStatus(args.status)
     task_update = TaskUpdate(**fields)
@@ -1089,6 +1124,8 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
         observe,
         plan_files,
     )
+    from studio_client.repo_git import RepoGitError
+    from studio_client.repo_projection import RepoProjectionError, sync_repo
 
     try:
         bundle = _projection_bundle(args, config)
@@ -1103,9 +1140,11 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             confirm=args.yes,
             overwrite=args.overwrite,
         )
-    except BootstrapError as exc:
+        layer = sync_repo(Path(args.repo_root), bundle, overwrite=args.overwrite)
+    except (BootstrapError, RepoGitError, RepoProjectionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
+    written += [path for path in layer.written if path not in written]
     wirings = _wire_mcp(args, config, manifest) if args.wire_mcp else []
     skipped = [f for f in report.files if f.state is BootstrapFileState.INCOMPATIBLE]
     if args.json:
@@ -1113,13 +1152,33 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
             {"adapter_id": w.adapter_id, "applied": w.applied, "changes": len(w.plan.changes)}
             for w in wirings
         ]
-        print(json.dumps({"written": written, "skipped": [f.path for f in skipped], "mcp": mcp}))
+        print(
+            json.dumps(
+                {
+                    "written": written,
+                    "removed": layer.removed,
+                    "modified": layer.modified,
+                    "tracked": layer.tracked,
+                    "notices": layer.notices,
+                    "skipped": [f.path for f in skipped],
+                    "mcp": mcp,
+                }
+            )
+        )
         return
     for path in written:
         print(f"Wrote {path}.")
     for observed in skipped:
         print(f"Skipped incompatible {observed.path}  ({observed.message})")
-    if not written:
+    for path in layer.removed:
+        print(f"Removed {path}.")
+    for path in layer.modified:
+        print(f"Kept {path}: edited locally (--overwrite {path} replaces it).")
+    for path in layer.tracked:
+        print(f"Kept {path}: followed by Git.")
+    for notice in layer.notices:
+        print(notice)
+    if not written and not layer.removed:
         print("Already up to date.")
     for wiring in wirings:
         if wiring.applied:
@@ -1132,6 +1191,7 @@ def _bootstrap_sync(args: argparse.Namespace, config: ClientConfig | None) -> No
 
 def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_client.bootstrap import BootstrapError, list_backups, rollback
+    from studio_client.repo_git import RepoGitError, local_state
 
     _ = config
     if args.list:
@@ -1156,8 +1216,13 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
                 print(f"{backup.directory.name} {backup.status} {len(backup.entries)} files")
         return
     try:
-        undone = rollback(args.repo_root, backup_id=args.backup_id, force=args.force)
-    except BootstrapError as exc:
+        undone = rollback(
+            args.repo_root,
+            backup_id=args.backup_id,
+            force=args.force,
+            paused=local_state(Path(args.repo_root), Path.home()).paused,
+        )
+    except (BootstrapError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
     if args.json:
@@ -1165,6 +1230,7 @@ def _bootstrap_rollback(args: argparse.Namespace, config: ClientConfig | None) -
     elif undone:
         for path in undone:
             print(f"Rolled back {path}.")
+        print("Automatic updates are paused here until the next `bootstrap sync`.")
     else:
         print("Nothing to roll back.")
 
@@ -1508,6 +1574,70 @@ def _library_restore(args: argparse.Namespace, config: ClientConfig | None) -> N
         raise SystemExit(1) from None
 
 
+def _library_migrate(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    """The exact list by default; `--confirm <fingerprint>` writes that list only."""
+    from studio_contracts.local.identity import ProfileRef
+
+    from studio_client.bootstrap import BootstrapError
+    from studio_client.migration import (
+        MigrationError,
+        apply_migration,
+        prepare_migration,
+        registered_checkouts,
+    )
+    from studio_client.skill_sync import SkillSyncError
+
+    assert config is not None  # Library fetch needs the API configuration.
+    home = Path(args.home).expanduser().resolve()
+    registry_dir = Path(args.registry_dir) if args.registry_dir else default_config_path().parent
+    profile = ProfileRef(profile_id=config.profile_id, server_origin=origin_of(config.api_base_url))
+    targets, gone = registered_checkouts(registry_dir, profile)
+    skipped = {Path(path).resolve() for path in args.skip_repo}
+    if unknown := skipped - {target.repo_path for target in targets}:
+        print(f"library_migrate_failed: dépôt non enregistré : {min(unknown)}", file=sys.stderr)
+        raise SystemExit(1)
+    reports = [(path, "dossier enregistré introuvable : déplacé ou supprimé") for path in gone]
+    reports += [(path, "écarté par --skip-repo") for path in sorted(skipped)]
+    targets = [target for target in targets if target.repo_path not in skipped]
+
+    plan = _run(config, lambda client: prepare_migration(client, home, targets, reports))
+
+    try:
+        if args.confirm is None:
+            # Redirected to a file, Windows would write its own code page.
+            if isinstance(sys.stdout, io.TextIOWrapper):
+                sys.stdout.reconfigure(encoding="utf-8")
+            print("\n".join(plan().lines()))
+            return
+        result = apply_migration(home, plan, args.confirm)
+    except (MigrationError, BootstrapError, SkillSyncError, OSError) as exc:
+        print(f"library_migrate_failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"{len(result.done)} fichiers traités. Sauvegarde : {result.backup or 'inutile'}")
+    for line in [*result.notices, *(f"non traité : {step.target}" for step in result.left)]:
+        print(line)
+    if result.left or result.notices:
+        raise SystemExit(1)
+
+
+def _library_migrate_rollback(args: argparse.Namespace, config: ClientConfig | None) -> None:
+    from studio_client.migration import MigrationError, rollback_migration
+
+    _ = config
+    try:
+        result = rollback_migration(Path(args.home).expanduser())
+    except (MigrationError, OSError, ValueError, KeyError) as exc:
+        print(f"library_migrate_rollback_failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"{len(result.restored)} fichiers remis. Sauvegarde : {result.backup}")
+    for path in result.kept:
+        print(f"conservé, modifié depuis : {path}")
+    for path in result.unreachable:
+        print(f"dossier introuvable, à relancer ensuite : {path}")
+    if result.kept or result.unreachable:
+        raise SystemExit(1)
+
+
 def _library_profile_preview(args: argparse.Namespace, config: ClientConfig | None) -> None:
     from studio_contracts.profiles import MachinePolicy
     from studio_contracts.work_profile_pack import WorkProfilePack, WorkProfilePackRequest
@@ -1617,6 +1747,7 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                 "backups": [str(path) for path in result.backups],
                 "removed": [str(path) for path in result.removed],
                 "conflicts": [str(path) for path in result.conflicts],
+                "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
             }
             if args.json:
@@ -1627,7 +1758,8 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                     f"wrote {len(result.written)} files; "
                     f"created {len(result.backups)} backups; "
                     f"removed {len(result.removed)} deprecated copies; "
-                    f"skipped {len(result.conflicts)} conflicting files"
+                    f"skipped {len(result.conflicts)} conflicting files; "
+                    f"{len(result.retry)} files in use, to retry"
                 )
                 print(f"manifest: {result.manifest_path}")
             return
@@ -1659,7 +1791,9 @@ def _skills_command(args: argparse.Namespace, config: ClientConfig) -> None:
                 )
                 print(f"{row['stable_key']} v{row['version']}: {states}")
             for target in plan.retired:
-                print(f"deprecated copy to remove: {target.path}")
+                kept = target.state == "locally_modified"
+                label = "edited here, kept: remove it yourself" if kept else "to remove"
+                print(f"deprecated copy {label}: {target.path}")
             print(f"checked {len(rows)} skills, failures {failures}")
         if failures:
             raise SystemExit(1)
@@ -1676,29 +1810,41 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
         diff_hook_plan,
         fetch_hook_projections,
         plan_hook_sync,
+        plan_project_hooks,
     )
+    from studio_client.projection_source import fetch_project_hooks
+    from studio_client.repo_git import RepoGitError
 
     project_id = _parse_uuid(args.project_id, field="project_id") if args.project_id else None
 
     async def action(client: StudioApiClient) -> Any:
-        return await fetch_hook_projections(client, project_id, limit=args.library_limit)
-
-    try:
-        projections = _run(config, action)
         if project_id is not None:
-            # Studio and user hooks are installed once in the home; the project
-            # checkout only carries its own project-scope hooks.
-            projections = tuple(p for p in projections if p.scope == "project")
-        plan = plan_hook_sync(
-            Path(args.project_dir if project_id is not None else args.home),
-            projections,
-            consent=args.consent or (),
-            disable=args.disable or (),
-            project=project_id is not None,
-        )
+            return await fetch_project_hooks(client, project_id)
+        return await fetch_hook_projections(client, None, limit=args.library_limit, invalid=invalid)
+
+    invalid: list[str] = []
+    notices: tuple[str, ...] = ()
+    try:
+        found = _run(config, action)
+        for key in invalid:
+            print(f"warning: invalid library hook left out: {key!r}", file=sys.stderr)
+        if project_id is not None:
+            plan, notices = plan_project_hooks(
+                Path(args.project_dir),
+                found,
+                home=Path(args.home),
+                consent=args.consent or (),
+                disable=args.disable or (),
+            )
+        else:
+            plan = plan_hook_sync(
+                Path(args.home), found, consent=args.consent or (), disable=args.disable or ()
+            )
         if args.hooks_command == "diff":
             print(diff_hook_plan(plan), end="")
             return
+        for notice in notices:
+            print(notice, file=sys.stderr)
         rows: list[dict[str, Any]] = [
             {
                 "stable_key": entry.projection.stable_key,
@@ -1715,6 +1861,9 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             f"{key}: the previously approved version still runs until you consent "
             f"(stop it with --disable {key})"
             for key in plan.retained
+        ] + [
+            f"{key}: not in the Library answer; left as it is (stop it with --disable {key})"
+            for key in plan.absent
         ]
         files = [
             {"role": target.role, "path": str(target.path), "state": target.state}
@@ -1725,12 +1874,15 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             payload: dict[str, Any] = {
                 "hooks": rows,
                 "removed": list(plan.removed),
+                "absent": list(plan.absent),
                 "written": [str(path) for path in result.written],
                 "deleted": [str(path) for path in result.deleted],
                 "backups": [str(path) for path in result.backups],
                 "conflicts": [str(path) for path in result.conflicts],
+                "retry": [str(path) for path in result.retry],
                 "manifest": str(result.manifest_path),
                 "pending_consent": len(plan.needs_consent),
+                "notices": list(notices),
             }
             if args.json:
                 print(json.dumps(payload, indent=2))
@@ -1743,6 +1895,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                     f"wrote {len(result.written)} files; deleted {len(result.deleted)}; "
                     f"created {len(result.backups)} backups; "
                     f"skipped {len(result.conflicts)} conflicting files; "
+                    f"{len(result.retry)} files in use, to retry; "
                     f"{len(plan.needs_consent)} pending consent"
                 )
             return
@@ -1755,8 +1908,10 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
                         "hooks": rows,
                         "files": files,
                         "removed": list(plan.removed),
+                        "absent": list(plan.absent),
                         "pending_consent": pending_consent,
                         "failures": failures,
+                        "notices": list(notices),
                     },
                     indent=2,
                 )
@@ -1775,7 +1930,7 @@ def _hooks_library_command(args: argparse.Namespace, config: ClientConfig) -> No
             )
         if args.hooks_command == "check" and failures:
             raise SystemExit(1)
-    except HookSyncError as exc:
+    except (HookSyncError, RepoGitError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
 
@@ -1846,6 +2001,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tasks_create.add_argument("--project-id", required=True)
     tasks_create.add_argument("--title", required=True)
     tasks_create.add_argument("--description")
+    _add_task_brief_options(tasks_create)
     _add_json_flag(tasks_create)
     tasks_create.set_defaults(func=_tasks_create)
 
@@ -1854,6 +2010,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tasks_update.add_argument("--if-match-version", type=int, required=True)
     tasks_update.add_argument("--title")
     tasks_update.add_argument("--description")
+    _add_task_brief_options(tasks_update)
     tasks_update.add_argument("--status", choices=[status.value for status in TaskStatus])
     _add_json_flag(tasks_update)
     tasks_update.set_defaults(func=_tasks_update)
@@ -2325,6 +2482,25 @@ def _build_parser() -> argparse.ArgumentParser:
         "--list", action="store_true", help="List projection backups without restoring."
     )
     library_restore.set_defaults(func=_library_restore)
+    library_migrate = library_sub.add_parser(
+        "migrate", help="List what the layered projection changes on this machine; writes nothing."
+    )
+    library_migrate.add_argument("--home", default=str(Path.home()), help="Harness home directory.")
+    library_migrate.add_argument("--registry-dir", help="Workspace registry directory.")
+    library_migrate.add_argument(
+        "--skip-repo", action="append", default=[], help="Registered checkout to leave alone."
+    )
+    library_migrate.add_argument(
+        "--confirm", metavar="FINGERPRINT", help="Apply the list that has this fingerprint."
+    )
+    library_migrate.set_defaults(func=_library_migrate)
+    library_migrate_rollback = library_sub.add_parser(
+        "migrate-rollback", help="Put back the files of the latest migration."
+    )
+    library_migrate_rollback.add_argument(
+        "--home", default=str(Path.home()), help="Harness home directory."
+    )
+    library_migrate_rollback.set_defaults(func=_library_migrate_rollback)
     library_profile = library_sub.add_parser(
         "profile-preview", help="Validate a work-profile pack and preview it without publishing."
     )
@@ -2474,7 +2650,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         or getattr(args, "workspaces_command", None) in ("auto-link", "auto-link-consent", "check")
         or getattr(args, "bootstrap_command", None) in ("init", "rollback", "scan")
         or (getattr(args, "library_command", None) == "profile-preview" and args.validate_only)
-        or getattr(args, "library_command", None) == "restore"
+        or getattr(args, "library_command", None) in ("restore", "migrate-rollback")
         or getattr(args, "completion_command", None) == "check"
     ):
         # Offline canonical commands need no server configuration.

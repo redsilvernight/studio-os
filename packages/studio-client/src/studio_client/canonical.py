@@ -7,6 +7,7 @@ no repository read.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import yaml
 
@@ -58,6 +59,17 @@ def render_agents_rules_block_from(has_protocol: bool) -> str:
         + AGENTS_END_MARKER
         + "\n"
     )
+
+
+def agents_md_cites_protocol(root: Path) -> bool:
+    """Codex reads no rule in the home: `AGENTS.md` cites the repository copy while it exists."""
+    return (root / PROTOCOL_PATH).is_file()
+
+
+def claude_md_imports_protocol(root: Path, home: Path) -> bool:
+    """Claude Code loads the protocol of the home; importing the repository copy doubles it."""
+    in_home = (home / ".claude" / "rules" / f"{_PROTOCOL_RULE_KEY}.md").is_file()
+    return not in_home and (root / PROTOCOL_PATH).is_file()
 
 
 def legacy_rules_text(rules: dict[str, tuple[list[str], str]]) -> str:
@@ -135,14 +147,15 @@ def agents_rules_current_with(block: str, legacy: str, text: str) -> bool:
         return False
 
 
-_HARNESS_SKILL_DIRS = (".claude", ".codex", ".opencode")
+_HARNESS_SKILL_DIRS = (".agents", ".claude", ".opencode")
+"""Codex reads the `.agents/skills` of a repository, the source of the `.claude` links."""
 
 CODEX_OPENAI_POLICY_PATH = "agents/openai.yaml"
 CODEX_OPENAI_POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 """Codex-native equivalent of the `disable-model-invocation` frontmatter flag.
 
 OpenCode honours the frontmatter key verbatim; Codex does not, so a flagged
-skill also projects `.codex/skills/<key>/agents/openai.yaml` carrying this
+skill also projects `.agents/skills/<key>/agents/openai.yaml` carrying this
 policy (implicit invocation off, explicit `$skill` still allowed). The
 `SKILL.md` frontmatter itself stays verbatim in every harness."""
 
@@ -175,5 +188,5 @@ def skill_projections_from(
             for relative, text in files.get(key, ()):
                 projected[f"{harness}/skills/{key}/{relative}"] = text
         if _skill_disables_model_invocation(skills[key]):
-            projected[f".codex/skills/{key}/{CODEX_OPENAI_POLICY_PATH}"] = CODEX_OPENAI_POLICY_TEXT
+            projected[f".agents/skills/{key}/{CODEX_OPENAI_POLICY_PATH}"] = CODEX_OPENAI_POLICY_TEXT
     return projected

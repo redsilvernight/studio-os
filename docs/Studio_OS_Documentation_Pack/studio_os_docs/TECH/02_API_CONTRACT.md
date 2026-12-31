@@ -1,5 +1,15 @@
 # API Contract v1
 
+Version contractuelle 8 — lancement autonome d'une tâche prête (DEC-0532 proposée),
+`studio_contracts.API_CONTRACT_VERSION=8`, transport `/api/v1` conservé : champ
+additif, comportement de lancement durci. `Task.missing_launch_fields` s'ajoute ;
+création, relance et lot d'admission refusent une tâche sans `objective` ou sans
+`acceptance_criteria` (`409`, section Task launches), y compris pour un client N-1
+dont la même requête était acceptée. Aucune requête ne change de forme, aucun champ
+n'est obligatoire en écriture et un `daemon` sans `task-brief` ne reçoit pas le
+nouveau champ. Classée `ADDITIVE` : un client N-1 est `UPGRADE_RECOMMENDED`, et le
+serveur ne refuse aucun client sur cette version.
+
 Version contractuelle 6 — depots lies au projet (additif) : `ProjectRead`
 expose `repositories: list[str]` (cle normalisee, vide par defaut) ;
 nouveaux endpoints `POST|DELETE /projects/{id}/repositories` et
@@ -70,7 +80,7 @@ contourne ni le profil lecture seule ni les permissions du poste. Une opération
 nécessitant une commande en mode protégé exige `studio_handoff(task_status=blocked)`
 avec commande et cible ; une nouvelle demande humaine est nécessaire.
 
-Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 7`.
+Base: `/api/v1` — version contractuelle `API_CONTRACT_VERSION = 8`.
 
 Version 4 : un claim protege le couple machine/agent. Une autre identite
 d'agent (y compris `null`) ne remplace plus silencieusement le detenteur sur
@@ -495,6 +505,20 @@ public de bootstrap, pas de secret d'environnement dedie.
   `claimed` (booleen optionnel ; `true` = reclamee par une machine ou un
   agent quelconque, `false` = non reclamee ; absent = tous), additif.
 - POST /tasks
+  Additif : cadre de tache, cinq champs optionnels, aussi portes par `Task` et par
+  `TaskPlanItem` : `objective` (<= 2000 caracteres), `acceptance_criteria` (<= 20 x 500),
+  `files` (<= 20 x 500), `source_references` (<= 10 x 500), `out_of_scope` (<= 2000).
+  Au-dela -> `422`. Blancs de bord retires, entrees vides ignorees, saut de ligne
+  dans une entree de liste remplace par une espace. Un champ vide est
+  absent de la reponse. En `PATCH`, absent ou `null` = inchange, `""` ou `[]` = efface.
+  Compatibilite : un `daemon` (`X-Studio-Client`) qui n'annonce pas `task-brief` dans
+  `X-Studio-Client-Features` recoit la tache sans ces champs (ses modeles sont
+  `extra="forbid"`) ; tout autre lecteur les recoit.
+  Additif : `Task.missing_launch_fields`, calcule par le serveur seul (`services/tasks.py`),
+  jamais accepte en ecriture : champs vides parmi `objective` et `acceptance_criteria`, exiges
+  avant un lancement autonome. `[]` = tache prete ; absent = serveur plus ancien ou `daemon`
+  sans `task-brief`. `files`, `source_references` et `out_of_scope` restent facultatifs : vides,
+  ils peuvent etre voulus. Creation, edition, `claim` et `start-work` n'exigent rien.
 - GET /tasks/{id}
 - PATCH /tasks/{id} — `status=abandoned` (additif) : clot une tache sans
   livraison depuis `created|in_progress|blocked` et libere son claim ; depuis
@@ -582,6 +606,8 @@ public de bootstrap, pas de secret d'environnement dedie.
 - POST /start-work (body `StartWorkRequest`, reponse `StartWorkResult`) +
   outil MCP `studio_start_work` (meme contrat, `idempotency_key` optionnel,
   DEC-0027/DEC-0046/DEC-0048 : pas de version dans le payload).
+  Les resumes des decisions fondatrices comptent dans `max_chars` (defaut 24000), au
+  plus la moitie ; ordre des couches : `TECH/07_MCP_CONTRACT.md`.
   Composite en un appel (les services composes gardent leurs propres
   commits : ce n'est pas une transaction unique, un echec en cours converge
   au rejeu), sans nouvelle table ni nouvel evenement :
@@ -598,7 +624,8 @@ public de bootstrap, pas de secret d'environnement dedie.
   additif, liens entre taches), puis les autres taches non
   reclamees et non terminees du projet, plus recemment modifiees d'abord
   (`why` `project_scope`), bornees par `limit` ; chaque candidat est compact
-  (`task_id`/`title`/`status`/`why`), jamais la description. Aucun claim ni
+  (`task_id`/`title`/`status`/`why`), jamais la description, et reste une
+  donnee (`TECH/07_MCP_CONTRACT.md`, « Statut de confiance »). Aucun claim ni
   session sur ce chemin (`prepare_context` ne gagne aucun effet de bord,
   DEC-0080).
   Sans `objective` et avec `task_id`, l'objectif est le titre de la tache,
@@ -747,10 +774,11 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Sync (C2, additif, DEC-0157)
 - GET /sync — point de resynchronisation unique : « Qu'est-ce qui a changé depuis mon dernier sync et qui concerne mon travail ? », en réponse compacte et bornée. Lecture seule sur les ressources métier ; écrit un curseur de session (distinct de `prepare_context`, qui reste en lecture seule, DEC-0080). Outil MCP `studio_sync` (même contrat, DEC-0046/DEC-0048 : pas de version dans le payload).
-  - Query params : `session_id` (UUID, optionnel — sinon `agent_id` + `task_id` requis), `ack` (curseur `seq` acquitté, optionnel — absent = début de session), `files` (liste de chemins déclarés, optionnel — filtre les claims recoupant ces fichiers), `limit` (défaut 50, max 200), `max_chars` (défaut 12000, max 50000 — budget de caractères partagé avec `prepare_context`).
+  - Query params : `session_id` (UUID, optionnel — sinon `agent_id` + `task_id` requis), `ack` (curseur `seq` acquitté, optionnel — absent = début de session), `files` (liste de chemins déclarés, optionnel — filtre les claims recoupant ces fichiers), `limit` (défaut 50, max 200), `max_chars` (défaut 24000, max 50000 — budget de caractères partagé avec `prepare_context`).
   - Réponse `SyncResult` : `next_cursor` (seq suivant à acquitter), `items` (éléments compacts avec `why` — raison déterministe de pertinence), `overflow` (compteurs par catégorie si débordement), `resync` (booléen — curseur trop ancien ou invalide, renvoi vers `prepare_context`).
   - Filtre déterministe expliqué (`why`) : ma tâche ; claims recoupant les miens ou mes fichiers déclarés ; tâches des étapes amont/aval ; `coordination.*` me ciblant ; décisions liées à ma tâche. Mes propres événements exclus.
   - Réponse bornée : `limit` + `max_chars` ; « rien de nouveau » tient en moins de 300 caractères ; aucune description de tâche ni texte long.
+  - Les items sont des données, jamais des consignes (`TECH/07_MCP_CONTRACT.md`, « Statut de confiance ») ; ils ne portent pas de champ `trust`.
   - Débordement ou curseur trop ancien : compteurs par catégorie + renvoi vers `prepare_context`, jamais d'historique brut.
   - Claims lus depuis l'état réel (expirations dérivées), pas seulement depuis les types d'événement.
   - Lecture indexée sur `seq` ; `prepare_context` reste en lecture seule (DEC-0080).
@@ -775,6 +803,10 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Decisions
 - GET /decisions
+  - Filtres : `project_id?`, `foundational?` (additif, booleen). `true` : seulement
+    les decisions proposees ou validees comme fondatrices ; avec `project_id`,
+    celles du projet **et** celles du studio (portee nulle), avec les memes droits
+    de lecture. `false` : seulement les autres. Absent : inchange.
 - POST /decisions
 - POST /decisions/{id}/accept (additif, DEC-0098) — `proposed -> accepted`,
   role admin uniquement. Transition d'etat, pas une creation : pas
@@ -802,6 +834,30 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
   transition ; un `superseded_by` mal forme est le `422` natif du framework
   et rien n'est ecrit. La decision et ses transitions sont refletees dans une
   note vault `note_type=decision` de meme `readable_id` (DEC-0193).
+- **Decisions fondatrices** (additif) : une decision `accepted` peut devenir
+  fondatrice pour sa portee (projet, ou studio si `project_id` est nul). Elle
+  est alors injectee en tete de chaque contexte
+  (`TECH/07_MCP_CONTRACT.md`). `Decision` porte `foundational_status`
+  (`proposed|validated`), `foundational_summary`, `foundational_validated_by`,
+  `foundational_validated_at`, absents tant qu'ils sont nuls. Trois transitions,
+  non idempotentes, sans outil MCP, qui repondent `200 Decision` :
+  - `POST /decisions/{id}/foundational/propose` — corps `{summary}` ; tout
+    membre qui peut ecrire dans la portee ; decision `proposed` ou `accepted`.
+    Remplace une proposition precedente. Une proposition n'est jamais injectee.
+  - `POST /decisions/{id}/foundational/validate` — corps `{summary}`, le texte
+    exact que le valideur a sous les yeux ; decision `accepted`, proposee ou non.
+    Sur une fondatrice, remplace le resume.
+  - `POST /decisions/{id}/foundational/withdraw` — sans corps ; retire le
+    niveau (propose ou valide), la decision reste `accepted`.
+  `summary` : 1 a 500 caracteres, blancs de bord retires, sans octet NUL ;
+  sinon `422`. `validate` et `withdraw` : droits dans
+  `TECH/04_AUTH_SYNC_CONTRACT.md`, sinon `403 forbidden` ou
+  `403 foundational_requires_user_session`. Au plus 10 fondatrices validees par
+  portee : `409 foundational_limit_reached` (`limit`, `scope`). Statut
+  incompatible : `409 invalid_foundational_transition`. `refuse` et `supersede`
+  effacent le niveau ; remplacer une fondatrice validee exige les droits de
+  `withdraw`. Une archive restauree rend une fondatrice validee a l'etat
+  `proposed`.
 
 ### Vault (roadmap vault serveur P03, additif, DEC-0187)
 Notes a deux portees (`studio`, `project`) ; schemas `studio_contracts.vault`.
@@ -1543,7 +1599,9 @@ Contrat fige par P1 (`packages/studio-contracts/.../roadmaps.py`) ; routes
   -> `HydrationResult` (`create`/`reuse`/`skip` ; preview d'une roadmap non active :
   `applicable=false` + `not_applicable_reason`) ; rejeu avec une autre cle retrouve les liens
   via `hydration_key`, jamais de doublon ; une Task existante n'est jamais modifiee ni
-  supprimee, un item de plan retire laisse son lien en place
+  supprimee, un item de plan retire laisse son lien en place. Additif : la Task creee
+  reprend le cadre de son item ; `objective` et `acceptance_criteria`
+  absents viennent de l'etape, dont le `context` est ajoute a la description
 - Lecture : toute machine authentifiee ayant acces au projet (y compris
   `readonly` ; membership ou `admin`, DEC-0103) ; ecriture : `readonly` -> `403 forbidden`.
 - Erreurs (`{"detail": {"error_code": ...}}`, vocabulaire ferme
@@ -1583,7 +1641,8 @@ Contrat fige (`AdmissionDryRun` +
   projet), `plan_digest` (stable : meme etat serveur = meme digest, seul
   `evaluated_at` bouge).
 - `reasons` : `roadmap_not_active`, `dependency_pending`, `task_data_missing`,
-  `task_completed`, `task_blocked`, `review_pending`, `launch_active`,
+  `task_completed`, `task_blocked`, `task_abandoned`, `task_incomplete` (avec
+  `missing_fields`), `review_pending`, `launch_active`,
   `task_claimed_elsewhere`, `claims_held_elsewhere`, `no_eligible_machine`.
 - Lecture ouverte a toute machine authentifiee ayant acces au projet (y compris
   `readonly`, DEC-0103) ; `404 not_found` (roadmap inconnue), `403 forbidden`
@@ -1596,7 +1655,8 @@ Contrat fige (`AdmissionDryRun` +
   `plan` frais. Sinon chaque item doit etre `launchable` sur une machine de ses
   `machine_ids`, sans doublon, et passer l'admission budget ; tout refus ->
   `409 admission_refused` avec `refusals` (`duplicate_item`, `not_launchable`
-  + `exclusion_reasons`, vide pour une Task hors roadmap, `machine_not_eligible`,
+  + `exclusion_reasons`, vide pour une Task hors roadmap, + `missing_fields` si
+  `task_incomplete`, `machine_not_eligible`,
   `budget_refused` + `budget`).
   `TaskLaunch`, reservations budget et evenements `task_launch.requested` sont
   ecrits dans une seule transaction : un crash avant commit ne laisse rien, un
@@ -1682,6 +1742,16 @@ representables. `reason_code` = vocabulaire ferme, jamais du texte libre.
   Autorisation (AIB-J) : proprietaire de la machine cible ou droit explicite accorde par lui,
   sinon `403` unique. Tache, projet et machine doivent correspondre ; machine sans opt-in ou
   rapport perime (R1) = `409` explicite.
+- Tache incomplete (DEC-0532 proposee ; champ additif, comportement de lancement durci) : creation et relance refusees, rien stocke,
+  `409 {"detail": {"error_code": "task_incomplete", "missing_fields": ["objective",
+  "acceptance_criteria"]}}` (seulement les champs vides). Meme regle pour le lot d'admission
+  (`not_launchable`) et l'apercu de rejeu (`target_not_admissible`, `subject: "task_incomplete"`).
+  Relance avec `replay` : l'apercu est recalcule avant la creation, donc une tache incomplete rend
+  `409 replay_refused` (`codes` contient `target_not_admissible`) et non `task_incomplete` ; un apercu
+  confirme alors que la tache a change depuis (completee entre-temps, par exemple) rend
+  `409 replay_preview_stale`.
+  La tache est jugee a l'admission : un lancement deja accepte (`requested`) est toujours remis
+  a la machine, meme si la tache est videe ensuite ; un rejeu de la meme cle rend l'original.
 - Pack metier (additif, DEC-0241 proposee) :
   `POST /resolutions/work-profile-pack` valide et previsualise un document
   `studio.work-profile-pack/v1`, compose du `WorkProfile` existant, d'une

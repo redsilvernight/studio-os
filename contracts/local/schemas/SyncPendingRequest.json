@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "Read-only.",
+  "properties": {},
+  "title": "SyncPendingRequest",
+  "type": "object"
+}
