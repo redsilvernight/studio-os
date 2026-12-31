@@ -68,10 +68,21 @@
       "title": "Origin",
       "type": "string"
     },
-    "replaces_common": {
-      "default": false,
-      "title": "Replaces Common",
-      "type": "boolean"
+    "replaces": {
+      "anyOf": [
+        {
+          "enum": [
+            "platform",
+            "studio"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Replaces"
     },
     "stable_key": {
       "maxLength": 200,

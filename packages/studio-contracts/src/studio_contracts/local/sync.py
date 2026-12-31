@@ -62,8 +62,8 @@ class SyncItem(LocalContractModel):
     tools: list[Identifier] = Field(default=[], max_length=4)
     # How the tools other than the first one read it: a link to one file, or a copy.
     mode: Literal["link", "copy"] | None = None
-    # A personal version hides the one of the studio or of Studi'OS.
-    replaces_common: bool = False
+    # The version this one hides: only the effective one is listed.
+    replaces: Literal["platform", "studio"] | None = None
 
 
 class SyncRetired(LocalContractModel):

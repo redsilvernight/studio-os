@@ -74,7 +74,7 @@ export const syncState = (over: Partial<SyncOverview> = {}): SyncOverview => ({
   items: [
     syncItem("core", { kind: "rule", title: "Règles de base", origin: "platform" }),
     syncItem("relire", { title: "Relire un texte" }),
-    syncItem("ton", { title: "Mon ton", origin: "user", replaces_common: true }),
+    syncItem("ton", { title: "Mon ton", origin: "user", replaces: "studio" }),
   ],
   projects: [syncProject()],
   backups: [{ backup_id: "b1", created_at: AT, files: ["skills/relire/SKILL.md"] }],

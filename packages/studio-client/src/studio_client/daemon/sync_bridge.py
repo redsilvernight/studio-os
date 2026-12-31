@@ -201,11 +201,11 @@ class SyncBridge:
             items = await library.fetch_library_projections(
                 client, None, limit=library._SKILL_LIMIT
             )
-            common: set[tuple[str, str]] = set()
-            for kind in {item.library_kind for item in items if item.scope == "user"}:
+            common: set[tuple[str, str, str]] = set()
+            for kind in {item.library_kind for item in items if item.scope != "platform"}:
                 rows = await client.list_library_resources(kind=kind, limit=500)
                 common |= {
-                    (kind, row.stable_key)
+                    (kind, row.stable_key, str(row.scope))
                     for row in rows
                     if row.scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM)
                     and row.active_version > 0
@@ -1185,13 +1185,24 @@ def _project_items(bundle: ProjectionBundle) -> list[SyncProjectItem]:
     return rows[:500]
 
 
+def _replaced(
+    projection: Any, common: set[tuple[str, str, str]]
+) -> Literal["platform", "studio"] | None:
+    """The closest common version this one hides."""
+    hidden: tuple[Literal["platform", "studio"], ...] = ("studio", "platform")
+    for scope in hidden[["user", "studio", "platform"].index(projection.scope) :]:
+        if (projection.library_kind, projection.stable_key, scope) in common:
+            return scope
+    return None
+
+
 def _item(
     home: Path,
     entry: _Entry,
     pending: Mapping[str, Any],
     hashes: Mapping[tuple[str, str], str],
     kept: set[Path],
-    common: set[tuple[str, str]],
+    common: set[tuple[str, str, str]],
 ) -> SyncItem:
     projection = entry.projection
     kind = library._manifest_kind(projection.library_kind)
@@ -1235,8 +1246,7 @@ def _item(
         state=state,
         tools=list(dict.fromkeys(item.harness for item in entry.all_targets)),
         mode=mode,
-        replaces_common=(projection.library_kind, projection.stable_key) in common
-        and projection.scope == "user",
+        replaces=_replaced(projection, common),
     )
 
 

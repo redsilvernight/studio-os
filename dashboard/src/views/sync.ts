@@ -266,9 +266,13 @@ const STATE_BADGES: Partial<Record<SyncItem["state"], Badge>> = {
   redirected: ["À régler", "warning"],
 };
 
+const REPLACED = { studio: "du studio", platform: "de Studi'OS" } as const;
+
 function itemRow(item: SyncItem, failed: boolean): Row {
   const parts = [KIND_LABELS[item.kind] ?? "Fichier", tools(item)].filter(Boolean);
-  if (item.origin === "user") parts.push(item.replaces_common ? "remplace la version du studio" : "créé par vous");
+  // Une seule ligne par élément : la version qui sert, et celle qu'elle remplace.
+  if (item.replaces) parts.push(`remplace la version ${REPLACED[item.replaces]}`);
+  else if (item.origin === "user") parts.push("créé par vous");
   const state = failed && item.state === "outdated" ? (["Non mis à jour", "danger"] as const) : STATE_BADGES[item.state];
   const arg = `${item.kind}:${item.stable_key}`;
   return {
@@ -277,7 +281,7 @@ function itemRow(item: SyncItem, failed: boolean): Row {
     badges: [...(state ? [state] : []), ...(item.mode === "copy" ? [["Copie", "neutral"] as const] : [])],
     actions: [
       { label: "Voir le contenu", act: "content", arg },
-      ...(item.origin === "user" && item.replaces_common ? [{ label: "Revenir à la version du studio", act: "revert", arg }] : []),
+      ...(item.origin === "user" && item.replaces ? [{ label: `Revenir à la version ${REPLACED[item.replaces]}`, act: "revert", arg }] : []),
     ],
     ...(loadUiMode() === "expert" ? { mono: `${item.stable_key} · version ${item.version}` } : {}),
   };
@@ -581,12 +585,13 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
     revert: async (arg) => {
       const item = findItem(arg);
       if (!item) return;
+      const version = `la version ${REPLACED[item.replaces ?? "studio"]}`;
       const sure = await syncConfirm(
-        "Revenir à la version du studio ?",
-        `<p>« ${esc(itemTitle(item))} » suivra de nouveau la version du studio, dans tous vos projets. Votre version personnelle est gardée dans les copies de sécurité.</p>`,
-        "Revenir à la version du studio",
+        `Revenir à ${version} ?`,
+        `<p>« ${esc(itemTitle(item))} » suivra de nouveau ${esc(version)}, dans tous vos projets. Votre version personnelle est gardée dans les copies de sécurité.</p>`,
+        `Revenir à ${version}`,
       );
-      if (sure && report(await syncRevert(platform, item.kind, item.stable_key), "La version du studio est de retour.")) await reload();
+      if (sure && report(await syncRevert(platform, item.kind, item.stable_key), "La version commune est de retour.")) await reload();
     },
     content: async (arg) => {
       const item = findItem(arg);

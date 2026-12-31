@@ -219,6 +219,22 @@ def test_the_overview_follows_the_files_and_names_no_path_of_the_machine(env: _E
     assert str(env.home.parent.name) not in text
 
 
+def test_an_element_of_several_layers_is_listed_once_with_what_it_hides(
+    env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def listed(_client: object, *, kind: str, limit: int) -> list[Any]:
+        scopes = (LibraryScope.PLATFORM, LibraryScope.STUDIO)
+        rows = [SimpleNamespace(stable_key="canon", scope=s, active_version=2) for s in scopes]
+        return [*rows, SimpleNamespace(stable_key="play", scope=scopes[0], active_version=1)]
+
+    monkeypatch.setattr(_Client, "list_library_resources", listed)
+    seen = [("canon", "studio", "platform"), ("play", "studio", "platform")]
+    assert sorted((r.stable_key, r.origin, r.replaces) for r in env.bridge.overview().items) == seen
+    env.items = [replace(row, scope="user") for row in env.items]
+    seen = [("canon", "user", "studio"), ("play", "user", "platform")]
+    assert sorted((r.stable_key, r.origin, r.replaces) for r in env.bridge.overview().items) == seen
+
+
 def test_keeping_a_file_here_holds_until_the_next_version(env: _Env) -> None:
     env.install()
     path = env.home / ".agents/rules/canon.md"

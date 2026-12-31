@@ -54,6 +54,15 @@ afterEach(() => {
 });
 
 describe("Réglages › Synchronisation", () => {
+  it("montre une seule ligne pour un élément fourni par Studi'OS et repris par le studio", async () => {
+    await open({ "sync.overview": syncState({ items: [syncItem("core", { title: "Règles de base", replaces: "platform" })] }) });
+    const lines = [...root().querySelectorAll('[data-fold="platform"] .sync-row, [data-fold="studio"] .sync-row')];
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.closest("[data-fold]")!.getAttribute("data-fold")).toBe("studio");
+    expect(lines[0]!.textContent).toContain("remplace la version de Studi'OS");
+    expect(lines[0]!.textContent).not.toContain("Revenir");
+  });
+
   it("dit que tout est à jour et liste ce qui est installé par origine", async () => {
     await open();
     expect(hero()).toContain("Tout est à jour");

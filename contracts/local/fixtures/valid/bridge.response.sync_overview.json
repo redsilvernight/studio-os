@@ -27,7 +27,7 @@
           "kind": "skill",
           "mode": "link",
           "origin": "studio",
-          "replaces_common": false,
+          "replaces": null,
           "stable_key": "code-review",
           "state": "modified",
           "title": "Relire une PR",
