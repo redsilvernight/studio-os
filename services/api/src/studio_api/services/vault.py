@@ -4,6 +4,7 @@ import base64
 import json
 import re
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -829,6 +830,24 @@ def _search_filters(
             hidden.append(VaultNoteStatus.SUPERSEDED.value)
         filters.append(VaultNoteModel.status.not_in(hidden))
     return filters
+
+
+async def notes_by_slug(
+    session: AsyncSession,
+    principal: Principal,
+    project_id: uuid.UUID,
+    slugs: Sequence[str],
+    statuses: list[VaultNoteStatus],
+) -> dict[str, VaultNoteSummary]:
+    """The notes readable from this project under these slugs; the project's own
+    note wins over the studio's."""
+    stmt = select(VaultNoteModel).where(
+        *_search_filters(principal, None, project_id, [], statuses, include_superseded=False),
+        VaultNoteModel.slug.in_(slugs),
+    )
+    rows = (await session.execute(stmt)).scalars().all()
+    ranked = sorted(rows, key=lambda note: note.scope == VaultScope.PROJECT.value)
+    return {note.slug: to_summary(note, []) for note in ranked}
 
 
 async def search_notes(

@@ -1,0 +1,675 @@
+{
+  "format": "studio.eval.context-scenarios/v1",
+  "bench": {
+    "description": "Corpus synthétique distinct de context_scenarios.json (aucun contenu réel), écrit avant le changement de sélection : fondatrices, références explicites, roadmaps sans lien, recherches. Vu pendant le choix de la barre des skills et des rules : il ne la valide pas, voir context_holdout_scenarios.json.",
+    "selection": {
+      "limit": 5,
+      "max_chars": 3000
+    },
+    "studio": {
+      "decisions": [
+        {
+          "key": "f-hebergement",
+          "readable_id": "DEC-9001",
+          "title": "Hébergement chez le studio",
+          "body": "Texte complet : hébergement.",
+          "status": "accepted",
+          "foundational": "Tout service tourne sur les serveurs du studio ; aucune dépendance à un fournisseur unique."
+        },
+        {
+          "key": "f-langue",
+          "readable_id": "DEC-9002",
+          "title": "Français d'abord",
+          "body": "Texte complet : langue.",
+          "status": "accepted",
+          "foundational": "Les écrans et les messages sont écrits en français ; les autres langues viennent des fichiers de traduction."
+        }
+      ],
+      "rules": [
+        {
+          "key": "journal-erreurs",
+          "title": "Journal des erreurs",
+          "text": "Toute erreur est enregistrée avec sa date, sans donnée personnelle."
+        },
+        {
+          "key": "relecture",
+          "title": "Relecture croisée",
+          "text": "Un second regard relit chaque changement avant la fusion."
+        },
+        {
+          "key": "ecran-clavier",
+          "title": "Écrans utilisables au clavier",
+          "text": "Chaque écran garde un ordre de tabulation logique et un repère visible."
+        },
+        {
+          "key": "dates-locales",
+          "title": "Dates affichées",
+          "text": "Une date de retour ou d'emprunt s'affiche au format du lecteur."
+        },
+        {
+          "key": "sauvegarde-base",
+          "title": "Sauvegarde de la base",
+          "text": "La base est copiée chaque nuit et la copie est essayée chaque mois."
+        },
+        {
+          "key": "styles-web",
+          "title": "Feuilles de style",
+          "text": "Une seule feuille par composant.",
+          "applies_to": [
+            "**/*.css"
+          ]
+        }
+      ],
+      "skills": [
+        {
+          "key": "import-catalogue",
+          "title": "Importer un catalogue",
+          "text": "Lire un fichier de notices, vérifier les champs et signaler les doublons."
+        },
+        {
+          "key": "impression-etiquettes",
+          "title": "Imprimer des étiquettes",
+          "text": "Mettre en page les codes-barres et lancer l'impression."
+        },
+        {
+          "key": "mesure-requetes",
+          "title": "Mesurer les requêtes lentes",
+          "text": "Relever la durée de chaque requête et proposer un index."
+        },
+        {
+          "key": "essai-lecteur",
+          "title": "Essai avec un lecteur d'écran",
+          "text": "Parcourir un écran avec une synthèse vocale et noter les manques."
+        },
+        {
+          "key": "envoi-courriels",
+          "title": "Préparer un envoi de courriels",
+          "text": "Composer un modèle, l'essayer puis l'envoyer par lots."
+        }
+      ],
+      "notes": [
+        {
+          "key": "n-fuseau",
+          "title": "Rappels envoyés la veille",
+          "summary": "Le serveur compte en temps universel : convertir avant de comparer au jour de retour.",
+          "anchors": []
+        },
+        {
+          "key": "n-douchette",
+          "title": "Douchette qui ajoute un retour à la ligne",
+          "summary": "Le lecteur de code-barres termine par Entrée : ignorer la validation automatique du formulaire.",
+          "anchors": []
+        }
+      ]
+    },
+    "projects": [
+      {
+        "key": "mediatheque",
+        "name": "Médiathèque du quartier",
+        "description": "Outil web de prêt : catalogue, adhérents, réservations.",
+        "rules": [
+          {
+            "key": "mediatheque-adherents",
+            "title": "Données des adhérents",
+            "text": "Le nom d'un adhérent ne sort jamais de l'écran du guichet."
+          }
+        ],
+        "skills": [],
+        "decisions": [
+          {
+            "key": "f-hors-ligne",
+            "readable_id": "DEC-9011",
+            "title": "Le guichet marche sans réseau",
+            "body": "Texte complet : hors ligne.",
+            "status": "accepted",
+            "foundational": "Un prêt ou un retour doit toujours pouvoir être enregistré, même sans connexion."
+          },
+          {
+            "key": "f-donnees",
+            "readable_id": "DEC-9012",
+            "title": "Peu de données personnelles",
+            "body": "Texte complet : données.",
+            "status": "accepted",
+            "foundational": "On ne garde que le nom, le contact et les prêts en cours ; l'historique est effacé après le retour."
+          },
+          {
+            "key": "f-simplicite",
+            "readable_id": "DEC-9013",
+            "title": "Un geste par opération",
+            "body": "Texte complet : simplicité.",
+            "status": "accepted",
+            "foundational": "Prêter, rendre et réserver se font chacun depuis un seul écran."
+          },
+          {
+            "key": "d-duree",
+            "readable_id": "DEC-9021",
+            "title": "Prêt de trois semaines renouvelable une fois",
+            "body": "La durée est la même pour tous les supports ; un renouvellement est refusé si une réservation attend.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-file-resa",
+            "readable_id": "DEC-9022",
+            "title": "Réservations servies par ordre d'arrivée",
+            "body": "Le premier inscrit est prévenu ; il dispose de sept jours pour venir.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-codes",
+            "readable_id": "DEC-9023",
+            "title": "Codes-barres à treize chiffres",
+            "body": "Chaque exemplaire porte un code unique imprimé sur sa tranche.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-amendes",
+            "readable_id": "DEC-9024",
+            "title": "Aucune amende de retard",
+            "body": "Un retard suspend le compte au lieu de coûter de l'argent.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-recherche",
+            "readable_id": "DEC-9025",
+            "title": "Recherche tolérante aux fautes",
+            "body": "Le catalogue propose les titres proches quand rien ne correspond exactement.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-couleurs",
+            "readable_id": "DEC-9026",
+            "title": "Palette de quatre teintes",
+            "body": "Le bleu du quartier sert aux actions, le gris au texte secondaire.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-export-csv",
+            "readable_id": "DEC-9027",
+            "title": "Exports en CSV",
+            "body": "Les listes s'exportent dans un tableau simple, séparé par des points-virgules.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-amendes-old",
+            "readable_id": "DEC-9028",
+            "title": "Amende de dix centimes par jour",
+            "body": "Chaque jour de retard coûte dix centimes.",
+            "status": "superseded"
+          }
+        ],
+        "notes": [
+          {
+            "key": "fiches/n-lot-courriel",
+            "title": "Envois refusés au-delà de cent messages",
+            "summary": "Découper les rappels en lots et attendre entre deux envois.",
+            "anchors": []
+          },
+          {
+            "key": "fiches/n-tri-accents",
+            "title": "Tri faux sur les titres accentués",
+            "summary": "Comparer les titres sans leurs accents.",
+            "anchors": []
+          },
+          {
+            "key": "n-cache-catalogue",
+            "title": "Catalogue affiché avec du retard",
+            "summary": "Vider la copie locale après chaque import de notices.",
+            "anchors": []
+          },
+          {
+            "key": "n-pret-double",
+            "title": "Même exemplaire prêté deux fois",
+            "summary": "Verrouiller l'exemplaire pendant l'enregistrement.",
+            "anchors": [
+              "path:app/prets.py"
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "key": "t-rappels",
+            "title": "Rappels avant échéance",
+            "description": "Prévenir chaque adhérent trois jours avant.\nSource : fiches/n-lot-courriel",
+            "source_references": [
+              "DEC-9021"
+            ],
+            "objective": "Un adhérent reçoit un seul message par échéance"
+          },
+          {
+            "key": "t-suspension",
+            "title": "Suspendre un compte",
+            "description": "Appliquer DEC-9024, qui remplace DEC-9028."
+          },
+          {
+            "key": "t-double",
+            "title": "Empêcher le conflit au guichet",
+            "description": null,
+            "files": [
+              "app/prets.py"
+            ]
+          },
+          {
+            "key": "t-graphique",
+            "title": "Courbe de fréquentation",
+            "description": "Afficher les passages par jour dans la charte retenue (DEC-9026).",
+            "acceptance_criteria": [
+              "Le tableau sous la courbe suit DEC-9027"
+            ]
+          },
+          {
+            "key": "t-etiquettes",
+            "title": "Planche d'étiquettes",
+            "description": "Imprimer vingt codes par page."
+          },
+          {
+            "key": "t-catalogue",
+            "title": "Fiche d'un ouvrage du catalogue",
+            "description": "Montrer les exemplaires libres."
+          },
+          {
+            "key": "t-vote",
+            "title": "Boîte à idées",
+            "description": "Laisser les visiteurs proposer un achat."
+          }
+        ],
+        "ai_work": [
+          {
+            "key": "w-rappels",
+            "task": "t-rappels",
+            "summary": "Modèle du message prêt ; reste la planification quotidienne.",
+            "age_days": 1
+          },
+          {
+            "key": "w-vitrine",
+            "task": "t-vote",
+            "summary": "Maquette de la vitrine des nouveautés du catalogue.",
+            "age_days": 3
+          }
+        ],
+        "roadmap": {
+          "key": "r-catalogue",
+          "title": "Catalogue ouvert au public",
+          "objective": "Chaque visiteur cherche un ouvrage depuis chez lui",
+          "steps": [
+            "Publier la recherche",
+            {
+              "title": "Afficher un ouvrage",
+              "tasks": [
+                "t-catalogue"
+              ]
+            }
+          ]
+        },
+        "more_roadmaps": [
+          {
+            "key": "r-guichet",
+            "title": "Guichet sans attente",
+            "objective": "Réduire la file au moment du prêt et des rappels",
+            "steps": [
+              "Lire les codes",
+              "Imprimer les reçus"
+            ]
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "c01",
+        "project": "mediatheque",
+        "objective": null,
+        "task": "t-rappels",
+        "files": [],
+        "tags": [
+          "reference",
+          "roadmap"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-duree"
+          ],
+          "notes": [
+            "fiches/n-lot-courriel"
+          ],
+          "ai_work": [
+            "w-rappels"
+          ]
+        },
+        "forbidden": {
+          "roadmap": [
+            "r-guichet",
+            "r-catalogue"
+          ]
+        }
+      },
+      {
+        "id": "c02",
+        "project": "mediatheque",
+        "objective": null,
+        "task": "t-suspension",
+        "files": [],
+        "tags": [
+          "reference"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-amendes"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-amendes-old"
+          ],
+          "roadmap": [
+            "r-guichet",
+            "r-catalogue"
+          ]
+        }
+      },
+      {
+        "id": "c03",
+        "project": "mediatheque",
+        "objective": "Reprendre la tâche au guichet",
+        "task": "t-double",
+        "files": [],
+        "tags": [
+          "reference",
+          "roadmap"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite"
+          ],
+          "notes": [
+            "n-pret-double"
+          ]
+        },
+        "forbidden": {
+          "roadmap": [
+            "r-guichet",
+            "r-catalogue"
+          ]
+        }
+      },
+      {
+        "id": "c04",
+        "project": "mediatheque",
+        "objective": "Finir le graphique du catalogue",
+        "task": "t-graphique",
+        "files": [],
+        "tags": [
+          "reference",
+          "roadmap"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-couleurs",
+            "d-export-csv"
+          ]
+        },
+        "forbidden": {
+          "roadmap": [
+            "r-catalogue",
+            "r-guichet"
+          ]
+        }
+      },
+      {
+        "id": "c05",
+        "project": "mediatheque",
+        "objective": null,
+        "task": "t-catalogue",
+        "files": [],
+        "tags": [
+          "roadmap"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-recherche"
+          ],
+          "roadmap": [
+            "r-catalogue"
+          ]
+        },
+        "forbidden": {
+          "roadmap": [
+            "r-guichet"
+          ]
+        }
+      },
+      {
+        "id": "c06",
+        "project": "mediatheque",
+        "objective": "Appliquer DEC-9022 et fiches/n-tri-accents à la liste d'attente",
+        "task": null,
+        "files": [],
+        "tags": [
+          "reference"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-file-resa"
+          ],
+          "notes": [
+            "fiches/n-tri-accents"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-amendes-old"
+          ]
+        }
+      },
+      {
+        "id": "c07",
+        "project": "mediatheque",
+        "objective": "Boîte à idées pour les achats du catalogue",
+        "task": "t-vote",
+        "files": [],
+        "tags": [
+          "roadmap"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite"
+          ],
+          "ai_work": [
+            "w-vitrine"
+          ]
+        },
+        "forbidden": {
+          "roadmap": [
+            "r-catalogue",
+            "r-guichet"
+          ]
+        }
+      },
+      {
+        "id": "c08",
+        "project": "mediatheque",
+        "objective": "Mettre en page les étiquettes à code-barres",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-codes"
+          ],
+          "skills": [
+            "impression-etiquettes"
+          ],
+          "notes": [
+            "n-douchette"
+          ],
+          "related_tasks": [
+            "t-etiquettes"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-couleurs"
+          ]
+        }
+      },
+      {
+        "id": "c09",
+        "project": "mediatheque",
+        "objective": "Le renouvellement d'un prêt doit échouer si quelqu'un attend",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite",
+            "d-duree"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-couleurs"
+          ]
+        }
+      },
+      {
+        "id": "c10",
+        "project": "mediatheque",
+        "objective": "Charger les notices d'un fournisseur sans créer de doublons",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite"
+          ],
+          "skills": [
+            "import-catalogue"
+          ],
+          "notes": [
+            "n-cache-catalogue"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-couleurs"
+          ]
+        }
+      },
+      {
+        "id": "c11",
+        "project": "mediatheque",
+        "objective": "Accélérer les requêtes lentes de la liste des adhérents",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite"
+          ],
+          "skills": [
+            "mesure-requetes"
+          ],
+          "rules": [
+            "mediatheque-adherents"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-couleurs"
+          ]
+        }
+      },
+      {
+        "id": "c12",
+        "project": "mediatheque",
+        "objective": "Rendre l'écran du guichet utilisable au clavier",
+        "task": null,
+        "files": [
+          "web/guichet.css"
+        ],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "decisions": [
+            "f-hebergement",
+            "f-langue",
+            "f-hors-ligne",
+            "f-donnees",
+            "f-simplicite"
+          ],
+          "rules": [
+            "ecran-clavier",
+            "styles-web",
+            "mediatheque-adherents"
+          ],
+          "skills": [
+            "essai-lecteur"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-couleurs"
+          ]
+        }
+      }
+    ]
+  }
+}

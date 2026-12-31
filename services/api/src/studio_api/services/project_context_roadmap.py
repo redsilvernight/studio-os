@@ -8,12 +8,12 @@ re-implemented here and no SQL is written.
 
 * Only `active` roadmaps yield a detailed slice, at most
   `MAX_DETAILED_ACTIVE` of them, and only when relevant (P05): the roadmap
-  holding the requested Task (`why` `linked_to_task`), then those whose title
-  or objective share a term with the objective (`why` `lexical`, best score
-  first). The first is `roadmap`, the next ones `other_active_roadmaps`. Every
+  holding the requested Task (`why` `linked_to_task`) or, without a Task, those
+  whose title or objective share a term with the objective (`why` `lexical`, best
+  score first). The first is `roadmap`, the next ones `other_active_roadmaps`. Every
   other active roadmap, drafts, proposals and completed roadmaps are
-  summarised, by reference only, in `roadmap_overview`; a project without any
-  roadmap yields neither.
+  summarised in `roadmap_overview`, by reference without a Task, only counted
+  with one; a project without any roadmap yields neither.
 * Attribution (T5) narrows the lexical candidates to the caller's user: the
   active roadmaps attributed to that user, else the unattributed ones. Those
   attributed to someone else are only summarised, unless they hold the
@@ -485,9 +485,8 @@ async def select_roadmap(
                 )
                 selection.scan_capped = selection.scan_capped or len(rows) == MAX_ROADMAPS_SCANNED
                 summaries.extend(rows)
-            # Relevant only: the roadmap holding the Task, then the caller's
-            # roadmaps matching the objective. Without a Task, read only those.
-            matching = _matching(terms, _pool(actives, principal.user.id))
+            # Relevant only: the roadmaps holding the Task; without a Task, the
+            # caller's roadmaps matching the objective.
             reasons: dict[uuid.UUID, Why] = {}
             read: dict[uuid.UUID, Roadmap] = {}
             if task_id is not None:
@@ -496,15 +495,18 @@ async def select_roadmap(
                     steps = _ordered_steps(detail)
                     if any(task_id in _step_task_ids(step) for _, step in steps):
                         reasons[detail.id], read[detail.id] = Why(reason="linked_to_task"), detail
-            for roadmap_id, why in matching.items():
-                reasons.setdefault(roadmap_id, why)
+            else:
+                reasons.update(_matching(terms, _pool(actives, principal.user.id)))
             details = [
                 read.get(roadmap_id)
                 or await roadmaps_service.get_roadmap(session, principal, roadmap_id)
                 for roadmap_id in list(reasons)[:MAX_DETAILED_ACTIVE]
             ]
             selection.overview = _overview(
-                summaries, {detail.id for detail in details}, limit, selection
+                summaries,
+                {detail.id for detail in details},
+                limit if task_id is None else 0,
+                selection,
             )
             pending = sum(
                 1 for s in summaries if s.status in (RoadmapStatus.DRAFT, RoadmapStatus.PROPOSED)

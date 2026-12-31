@@ -314,6 +314,14 @@ async def _read_context(reader: Reader, side: Side) -> dict[str, Any]:
     )
 
 
+async def _read_context_without_task(reader: Reader, side: Side) -> dict[str, Any]:
+    return _dump(
+        await studio_prepare_context(
+            str(side.project.id), reader[0], objective=OBJECTIVE, files=[FILE], limit=20
+        )
+    )
+
+
 async def _read_candidates(reader: Reader, side: Side) -> dict[str, Any]:
     return await studio_start_work(
         str(side.project.id), str(reader[1].id), reader[0], objective=OBJECTIVE, limit=20
@@ -344,9 +352,13 @@ CASES: dict[str, tuple[Seeder, Entry, tuple[str, ...]]] = {
     "skills": (_seed_library(LibraryKind.SKILL), _read_context, ("skills",)),
     "ai_work": (_seed_ai_work, _read_context, ("ai_work",)),
     "active_work": (_seed_claim, _read_context, ("active_work", "claims")),
-    "roadmap": (_seed_roadmaps, _read_context, ("roadmap",)),
-    "other_active_roadmaps": (_seed_roadmaps, _read_context, ("other_active_roadmaps",)),
-    "roadmap_overview": (_seed_roadmaps, _read_context, ("roadmap_overview",)),
+    "roadmap": (_seed_roadmaps, _read_context_without_task, ("roadmap",)),
+    "other_active_roadmaps": (
+        _seed_roadmaps,
+        _read_context_without_task,
+        ("other_active_roadmaps",),
+    ),
+    "roadmap_overview": (_seed_roadmaps, _read_context_without_task, ("roadmap_overview",)),
     "candidates": (_seed_nothing, _read_candidates, ("candidates",)),
     "sync": (_seed_sync, _read_sync, ("items",)),
 }
@@ -528,7 +540,7 @@ async def test_a_roadmap_step_linked_to_a_foreign_task_shows_nothing_of_it(
     )
     await db_session.commit()
 
-    answer = await _read_context(world.reader, world.mine)
+    answer = await _read_context_without_task(world.reader, world.mine)
 
     assert answer["roadmap"]["current_step"]["key"] == "a"
     assert answer["omitted_for_budget"]["roadmap_linked_tasks"] == 1

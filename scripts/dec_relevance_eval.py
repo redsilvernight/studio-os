@@ -2,7 +2,7 @@
 `studio_prepare_context`, measured against the frozen P00 baseline.
 
 Replays the *real* decision-selection logic
-(`studio_api.services.project_context._select_decisions`) over a versioned
+(`studio_api.services.project_context._rank_decisions`) over a versioned
 corpus, with no database and no server: the service boundary
 `decisions.list_decisions` is replaced by the corpus, so the ranking, the
 `superseded` filter, the `linked_to_task` shortcut, the `limit` and the text
@@ -37,7 +37,8 @@ from studio_api.services.project_context import (
     DECISION_MIN_RELATIVE_SCORE,
     DECISION_TITLE_WEIGHT,
     _Budget,
-    _select_decisions,
+    _pick_decisions,
+    _rank_decisions,
     query_terms,
     tokens,
 )
@@ -143,19 +144,17 @@ async def _select_for_query(
     limit: int,
     max_chars: int,
 ) -> list[Any]:
-    budget = _Budget(max_chars)
-    picked, _total = await _select_decisions(
+    picked: list[Any] = []
+    references, found, _total = await _rank_decisions(
         None,  # type: ignore[arg-type]  # list_decisions is replaced below
         None,  # type: ignore[arg-type]
         project_id,
         None,
         terms,
-        limit,
-        budget,
-        {},
-        {},
+        (),
         set(),
     )
+    _pick_decisions([*references, *found], picked, limit, _Budget(max_chars), {}, {})
     return picked
 
 
@@ -352,7 +351,7 @@ def render_markdown(metrics: dict[str, Any]) -> str:
         f"- Corpus : `{metrics['corpus']['path']}` "
         f"({metrics['corpus']['decisions']} décisions serveur, snapshot lecture seule)",
         f"- Requêtes : `{metrics['queries']['path']}` ({metrics['queries']['count']} objectifs)",
-        "- Sélection : `studio_api.services.project_context._select_decisions` "
+        "- Sélection : `studio_api.services.project_context._rank_decisions` "
         f"(limit={metrics['queries']['limit']}, max_chars={metrics['queries']['max_chars']})",
         f"- Baseline : `{BASELINE_RELATIVE_PATH}` (P00, figée — bloc machine relu)",
         "- Tokens : approximation `ceil(caractères / 4)` sur les corps effectivement retournés",

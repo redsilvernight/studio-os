@@ -14,6 +14,8 @@ payload stays compatible.
 Relevance is only what Studi'OS can establish and explain:
 
 * foundational decisions — always, whatever the objective, before anything else;
+* explicit references — the decisions and notes the objective or the requested task
+  names by id or slug, never left out (`citations`);
 * structural links — the requested task, decisions and recent AI work
   attached to it, claims on it or overlapping the given `files`,
   project-scope Library definitions, vault notes anchored to the task or to
@@ -23,8 +25,9 @@ Relevance is only what Studi'OS can establish and explain:
   each term counts for its rarity in the vault, so a term every decision shares
   stops being evidence (P07).
 
-A lexical match must also reach `CONTEXT_MIN_SCORE` (related tasks, AI work,
-notes), and AI work fades with age (P03-notes-seuil): nothing rather than noise.
+A lexical match must also reach `CONTEXT_MIN_SCORE` (related tasks, AI work) or its
+section's own bar (rules, skills, decisions, notes), and AI work fades with age
+(P03-notes-seuil): nothing rather than noise.
 Structural links never pay that bar.
 
 Every item selected by one of the last two says which (`why`).
@@ -56,9 +59,10 @@ from studio_contracts.library import (
 from studio_contracts.project_context import (
     AIWORK_BUDGET_SHARE,
     AIWORK_LIST_CAP,
+    DECISIONS_BUDGET_SHARE,
     DEFAULT_LIMIT,
     DEFAULT_MAX_CHARS,
-    FOUNDATIONAL_REST_CHARS,
+    FOUNDATIONAL_BUDGET_SHARE,
     FOUNDATIONAL_TITLE_CAP,
     ITEM_TEXT_CAP,
     LIBRARY_BUDGET_SHARE,
@@ -123,6 +127,7 @@ from studio_api.services.context_why import Reason, Why
 from studio_api.services.project_context_roadmap import (
     RoadmapItem,
     RoadmapOverview,
+    RoadmapSelection,
     TaskLocation,
     select_roadmap,
 )
@@ -171,6 +176,7 @@ __all__ = [
     "query_terms",
     "score",
     "source_references",
+    "task_files",
     "task_references",
     "task_text",
     "tokens",
@@ -178,6 +184,8 @@ __all__ = [
 
 _TOKEN_RE = re.compile(r"[^\W_]+")
 _SOURCE_RE = re.compile(r"^\s*(?:[-*]\s*)?sources?\s*:\s*(.+?)\s*$", re.IGNORECASE)
+_DECISION_ID_RE = re.compile(r"\bDEC-\d{4,}\b", re.IGNORECASE)
+_SLUG_RE = re.compile(r"[a-z0-9]+(?:[-_/][a-z0-9]+)+")
 _STOPWORDS = frozenset(
     (
         # English
@@ -278,6 +286,11 @@ TASK_BRIEF_BUDGET_SHARE = 0.4
 # (P03-notes-seuil): one term in the title, or three distinct terms elsewhere.
 # Below it the item is noise and is not returned.
 CONTEXT_MIN_SCORE = 3
+# Same bar as the decisions for a skill: one term in the title, or two distinct
+# terms elsewhere. A rule needs a single term: it is an obligation, so a missing one
+# costs more than one read for nothing.
+SKILL_MIN_SCORE = 2
+RULE_MIN_SCORE = 1
 # Distinct objective terms a purely lexical vault note must carry in its title
 # or summary. Stricter than for decisions, where one title term is enough: among
 # notes, one shared word (« dashboard », « budget ») is noise. An objective with
@@ -329,6 +342,40 @@ def task_references(task: TaskModel) -> list[str]:
     """The task's own references, then those named in its description."""
     named = [*(task.source_references or []), *source_references(task.description)]
     return list(dict.fromkeys(named))[:MAX_SOURCE_REFERENCES]
+
+
+async def task_files(session: AsyncSession, principal: Principal, task: TaskModel) -> list[str]:
+    """Files a task points at, used when the caller names none: its files
+    and source references, then what its latest AI work with changed files touched.
+    Deduplicated and cut to the `files` bounds."""
+    works = await ai_work_service.list_ai_work(
+        session, principal, project_id=task.project_id, task_id=task.id
+    )
+    latest = max(
+        (work for work in works if work.changed_files),
+        key=lambda work: (work.started_at, str(work.id)),
+        default=None,
+    )
+    paths = [*(task.files or []), *task_references(task)]
+    if latest is not None:
+        paths += latest.changed_files
+    usable = [path.strip() for path in paths if 0 < len(path.strip()) <= MAX_PATH_CHARS]
+    return list(dict.fromkeys(usable))[:MAX_FILES]
+
+
+def citations(objective: str, task: TaskModel | None) -> tuple[list[str], list[str]]:
+    """`(decision ids, possible note slugs)` named by the objective or the task, its
+    source references first. A slug is only a candidate until a note carries it: in
+    running text it must hold a separator, else every word would be one."""
+    references = task_references(task) if task else []
+    texts = [*references, objective]
+    if task is not None:
+        texts += [task.title, task_text(task), *(task.acceptance_criteria or [])]
+    text = "\n".join(texts)
+    decisions = [match.upper() for match in _DECISION_ID_RE.findall(text)]
+    slugs = [reference.removesuffix(".md") for reference in references]
+    slugs += _SLUG_RE.findall(text)
+    return list(dict.fromkeys(decisions)), list(dict.fromkeys(slugs))
 
 
 def task_text(task: TaskModel) -> str:
@@ -513,7 +560,7 @@ def _task_item(
     )
 
 
-async def _select_tasks(
+async def _select_related_tasks(
     session: AsyncSession,
     principal: Principal,
     project_id: uuid.UUID,
@@ -523,18 +570,7 @@ async def _select_tasks(
     budget: _Budget,
     omitted: dict[str, int],
     known_ids: Mapping[uuid.UUID, str],
-) -> tuple[TaskItem | None, list[TaskItem], int]:
-    requested: TaskItem | None = None
-    if task_id is not None:
-        task = await tasks_service.get_task(session, task_id)
-        # Missing and foreign-project ids are one and the same answer: the
-        # facade never reveals that a task exists in another project.
-        if task is None or task.project_id != project_id:
-            raise _not_found(f"task {task_id} not found in project {project_id}")
-        requested = _task_item(task, principal, _why("requested", []), budget, known_ids)
-        if requested is None:
-            omitted["task"] = 1
-
+) -> tuple[list[TaskItem], int]:
     active = await projects_service.get_active_tasks(session, principal, project_id)
     candidates = [t for t in active if t.id != task_id]
     terms = focused_terms(terms, [f"{row.title} {task_text(row)}" for row in active])
@@ -559,7 +595,7 @@ async def _select_tasks(
             omitted["related_tasks"] = omitted.get("related_tasks", 0) + 1
             continue
         related.append(item)
-    return requested, related, len(candidates)
+    return related, len(candidates)
 
 
 async def _attach_task_links(
@@ -674,8 +710,9 @@ async def _foundational(
     """Every foundational decision of the project and its studio. An entry is
     never left out; only a summary beyond the ceiling is, flagged and counted."""
     total = budget.remaining
-    rest = min(FOUNDATIONAL_REST_CHARS, max(MIN_MAX_CHARS, total // 2))
-    ceiling = budget.slice(total - rest)
+    ceiling = budget.slice(
+        min(int(total * FOUNDATIONAL_BUDGET_SHARE), max(0, total - MIN_MAX_CHARS))
+    )
     items: list[FoundationalItem] = []
     for row in await decisions_service.list_foundational(session, principal, project_id):
         summary = row.foundational_summary or ""
@@ -695,89 +732,100 @@ async def _foundational(
     return items
 
 
-async def _select_decisions(
+_RankedDecision = tuple[DecisionModel, Why]
+
+
+async def _rank_decisions(
     session: AsyncSession,
     principal: Principal,
     project_id: uuid.UUID,
     task_id: uuid.UUID | None,
     terms: list[str],
+    cited: Sequence[str],
+    foundational_ids: set[uuid.UUID],
+) -> tuple[list[_RankedDecision], list[_RankedDecision], int]:
+    """`(references, found, total)`, not yet budgeted. References are the `cited`
+    decisions, in citation order, then those linked to the requested task; found are
+    the lexical ones whose weighted overlap reaches a fraction of the best
+    candidate's. Superseded decisions are never context, foundational
+    ones already have their section."""
+
+    def usable(rows: Sequence[DecisionModel]) -> list[DecisionModel]:
+        return [
+            d
+            for d in rows
+            if d.status not in ("superseded", "refused") and d.id not in foundational_ids
+        ]
+
+    rows = usable(await decisions_service.list_decisions(session, principal, project_id=project_id))
+    by_id = {row.readable_id: row for row in rows}
+    if any(name not in by_id for name in cited):
+        # A studio decision applies to the project without being in its list.
+        everywhere = await decisions_service.list_decisions(session, principal)
+        by_id.update((row.readable_id, row) for row in usable(everywhere) if row.project_id is None)
+    named = [by_id[name] for name in cited if name in by_id][:MAX_LIMIT]
+    references = [(row, _why("requested", [row.readable_id])) for row in named]
+    named_ids = {row.id for row in named}
+    total = len(rows) + sum(row.project_id is None for row in named)
+
+    terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
+    weights = _decision_term_weights(rows)
+    linked: list[tuple[DecisionModel, float, list[str]]] = []
+    found: list[tuple[DecisionModel, float, list[str]]] = []
+    for row in rows:
+        if row.id in named_ids:
+            continue
+        value, matched, in_title = _decision_score(terms, weights, row.title, row.body)
+        if task_id is not None and row.task_id == task_id:
+            # A link outranks any lexical score, so it never pays the bar.
+            linked.append((row, value, matched))
+        elif value > 0.0 and (in_title or len(matched) >= DECISION_MIN_MATCHED_TERMS):
+            found.append((row, value, matched))
+
+    def order(entry: tuple[DecisionModel, float, list[str]]) -> tuple[int, float, float, str]:
+        row, value, _ = entry
+        accepted = 0 if row.status == "accepted" else 1
+        return accepted, -value, -row.created_at.timestamp(), row.readable_id
+
+    bar = DECISION_MIN_RELATIVE_SCORE * max((value for _, value, _ in found), default=0.0)
+    references += [
+        (row, _why("linked_to_task", matched)) for row, _, matched in sorted(linked, key=order)
+    ]
+    return (
+        references,
+        [
+            (row, _why("lexical", matched))
+            for row, value, matched in sorted(found, key=order)
+            if value >= bar
+        ],
+        total,
+    )
+
+
+def _pick_decisions(
+    ranked: list[_RankedDecision],
+    picked: list[DecisionItem],
     limit: int,
     budget: _Budget,
     omitted: dict[str, int],
     known_ids: Mapping[uuid.UUID, str],
-    foundational_ids: set[uuid.UUID],
-) -> tuple[list[DecisionItem], int]:
-    """Decisions relevant to `objective`: those linked to the requested task
-    first, then the lexical ones whose weighted overlap reaches a fraction of
-    the best candidate's. Superseded decisions are never context, foundational
-    ones already have their section. Nothing is silently dropped: the ones left
+) -> None:
+    """Add to `picked` what `limit` and the budget allow. A cited decision always has
+    its entry: past them, without its text. Nothing is silently dropped: the ones left
     out stay counted in `additional_available`."""
-    rows = [
-        d
-        for d in await decisions_service.list_decisions(session, principal, project_id=project_id)
-        if d.status not in ("superseded", "refused") and d.id not in foundational_ids
-    ]
-    terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
-    weights = _decision_term_weights(rows)
-    scored: list[tuple[DecisionModel, float, list[str], bool]] = []
-    best = 0.0
-    for row in rows:
-        value, matched, in_title = _decision_score(terms, weights, row.title, row.body)
-        linked = task_id is not None and row.task_id == task_id
-        if not linked:
-            # A link outranks any lexical score, so it never pays the bar.
-            if value <= 0.0:
-                continue
-            if in_title == 0 and len(matched) < DECISION_MIN_MATCHED_TERMS:
-                continue
-            best = max(best, value)
-        scored.append((row, value, matched, linked))
-
-    ranked: list[tuple[int, int, float, float, str, DecisionModel, Why]] = []
-    for row, value, matched, linked in scored:
-        if not linked and value < DECISION_MIN_RELATIVE_SCORE * best:
-            continue
-        why = _why("linked_to_task" if linked else "lexical", matched)
-        ranked.append(
-            (
-                0 if linked else 1,
-                0 if row.status == "accepted" else 1,
-                -value,
-                -row.created_at.timestamp(),
-                row.readable_id,
-                row,
-                why,
-            )
-        )
-    ranked.sort(key=lambda entry: entry[:5])
-
-    picked: list[DecisionItem] = []
-    for *_, row, why in ranked:
-        if len(picked) == limit:
+    for row, why in ranked:
+        cited = why.reason == "requested"
+        if len(picked) >= limit and not cited:
             break
         content_hash = _content_hash(row.body)
-        trust: Trust = "instruction" if row.status == "accepted" else "data"
-        if known_ids.get(row.id) == content_hash:
-            picked.append(
-                DecisionItem(
-                    id=row.id,
-                    readable_id=row.readable_id,
-                    title=row.title,
-                    status=row.status,
-                    task_id=row.task_id,
-                    body="",
-                    content_hash=content_hash,
-                    unchanged=True,
-                    trust=trust,
-                    why=why,
-                )
-            )
-            continue
-        taken = budget.take(row.body)
+        unchanged = known_ids.get(row.id) == content_hash
+        taken = ("", False) if unchanged else budget.take(row.body)
         if taken is None:
             omitted["decisions"] = omitted.get("decisions", 0) + 1
-            continue
-        body, truncated = taken
+            if not cited:
+                continue
+        body, truncated = taken or ("", True)
+        trust: Trust = "instruction" if row.status == "accepted" else "data"
         picked.append(
             DecisionItem(
                 id=row.id,
@@ -787,12 +835,12 @@ async def _select_decisions(
                 task_id=row.task_id,
                 body=body,
                 content_hash=content_hash,
+                unchanged=unchanged,
                 truncated=truncated,
                 trust=trust,
                 why=why,
             )
         )
-    return picked, len(rows)
 
 
 _SCOPE_RANK = {"project": 0, "user": 1, "studio": 2, "platform": 3}
@@ -817,6 +865,9 @@ async def _rank_library(
     resolved by `library.resolve_definition` (shadowing User > Project > Studio,
     project locks, unusable versions rejected). Deprecated definitions are not
     recommended as context and are left out of the counts.
+
+    A definition selected by its words alone must reach `SKILL_MIN_SCORE` or
+    `RULE_MIN_SCORE`.
 
     `applicable` holds `(stable_key, version)` pairs from a resolved agent
     definition (P3.3): they are kept even without lexical overlap and sort
@@ -884,12 +935,14 @@ async def _rank_library(
     # A term most definitions of this kind carry (« studio », « library ») says
     # nothing about any one of them (P03-termes).
     terms = focused_terms(terms, [f"{key} {title} {body}" for key, _, title, body, *_ in found])
+    minimum = RULE_MIN_SCORE if kind is LibraryKind.RULE else SKILL_MIN_SCORE
     ranked: list[tuple[int, int, int, int, str, LibraryItem]] = []
     for key, resolved, title, body, text, on_path in found:
         value, matched = score(terms, f"{key} {title}", body)
         scope_value = resolved.scope.value
         applies = (key, resolved.version) in applicable
-        if value == 0 and scope_value != "project" and not applies and not on_path:
+        structural = scope_value == "project" or applies or on_path is not None
+        if value < minimum and not structural:
             continue
         reason: Reason = "applies_to" if on_path else "lexical" if value > 0 else "project_scope"
         if on_path:
@@ -1112,14 +1165,19 @@ def _note_item(
     terms: list[str],
     budget: _Budget,
     known_ids: Mapping[uuid.UUID, str],
+    cited: bool = False,
 ) -> NoteItem | None:
     """One vault hit as context: the summary and the search snippet spend free
     text budget, the body never ships — the full note is one
     `GET /vault/notes/{id}` away. `None` means the section ran out of budget and
-    the note is counted, not silently dropped."""
+    the note is counted, not silently dropped; a `cited` one keeps its entry."""
     note = hit.note
     content_hash = note.content_hash
-    why = _why(_VAULT_REASONS[hit.reason], score(terms, note.title, note.summary)[1])
+    why = (
+        _why("requested", [note.slug])
+        if cited
+        else _why(_VAULT_REASONS[hit.reason], score(terms, note.title, note.summary)[1])
+    )
     if known_ids.get(note.id) == content_hash:
         return NoteItem(
             id=note.id,
@@ -1137,12 +1195,12 @@ def _note_item(
         )
     mark = budget.mark()
     summary = budget.take(note.summary, NOTE_SUMMARY_CAP)
-    if summary is None:
-        return None
-    snippet = budget.take(hit.snippet)
-    if snippet is None:
+    snippet = budget.take(hit.snippet) if summary is not None else None
+    if summary is None or snippet is None:
         budget.rollback(mark)
-        return None
+        if not cited:
+            return None
+        summary = snippet = ("", True)
     return NoteItem(
         id=note.id,
         scope=note.scope.value,
@@ -1188,8 +1246,10 @@ async def _rank_notes(
     task_id: uuid.UUID | None,
     paths: list[str],
     terms: list[str],
-) -> tuple[list[VaultSearchHit], int, bool]:
-    """Relevant vault notes readable from this project (P07, DEC-0187 D6), not
+    slugs: Sequence[str],
+) -> tuple[list[VaultSearchHit], list[VaultSearchHit], int, bool]:
+    """`(cited, found, total, unavailable)`: the notes named by `slugs`, then the
+    relevant ones readable from this project (P07, DEC-0187 D6), not
     yet budgeted: its own notes plus the studio ones, `validated` and `proposed`
     only — never a draft, a superseded or an archived note. Anchors, then one
     link away, then full text, in the ranking `vault.search_notes` already
@@ -1201,8 +1261,8 @@ async def _rank_notes(
 
     The read runs in a savepoint and never fails the context: an unreadable
     vault leaves the rest of the answer intact and is flagged `unavailable`."""
-    if not terms and not paths and task_id is None:
-        return [], 0, False
+    if not terms and not paths and not slugs and task_id is None:
+        return [], [], 0, False
     try:
         async with session.begin_nested():
             found = await vault_service.search_notes(
@@ -1219,11 +1279,29 @@ async def _rank_notes(
                 limit=VAULT_SEARCH_LIMIT_MAX,
                 max_chars=VAULT_SEARCH_LIMIT_MAX * _VAULT_ITEM_MAX_CHARS,
             )
-            mirrored = await _decision_mirrors(session, principal, found.items)
+            named = (
+                await vault_service.notes_by_slug(
+                    session, principal, project_id, slugs, _VAULT_STATUSES
+                )
+                if slugs
+                else {}
+            )
+            cited = [
+                VaultSearchHit(note=named[slug], reason=VaultSearchReason.LEXICAL, rank=0)
+                for slug in slugs
+                if slug in named
+            ]
+            mirrored = await _decision_mirrors(session, principal, [*cited, *found.items])
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
-        return [], 0, True
+        return [], [], 0, True
+    cited = [hit for hit in cited if hit.note.readable_id not in mirrored][:MAX_LIMIT]
+    cited_ids = {hit.note.id for hit in cited}
     required = min(NOTES_MIN_MATCHED_TERMS, len(terms))
-    readable = [hit for hit in found.items if hit.note.readable_id not in mirrored]
+    readable = [
+        hit
+        for hit in found.items
+        if hit.note.readable_id not in mirrored and hit.note.id not in cited_ids
+    ]
     hits = [
         hit
         for hit in readable
@@ -1233,27 +1311,38 @@ async def _rank_notes(
     # Not `found.total`: past the page read, nothing says whether a note passes
     # the threshold. shortcut: available notes are counted up to
     # VAULT_SEARCH_LIMIT_MAX; filter in `search_notes` if an exact total matters.
-    return hits, len(hits), False
+    return cited, hits, len(cited) + len(hits), False
 
 
 def _pick_notes(
     hits: list[VaultSearchHit],
+    picked: list[NoteItem],
     terms: list[str],
     limit: int,
     budget: _Budget,
     omitted: dict[str, int],
     known_ids: Mapping[uuid.UUID, str],
-) -> list[NoteItem]:
-    picked: list[NoteItem] = []
+    cited: bool = False,
+) -> None:
+    """Add to `picked` what `limit` and the budget allow; every `cited` note enters."""
     for hit in hits:
-        if len(picked) == limit:
+        if len(picked) >= limit and not cited:
             break
-        item = _note_item(hit, terms, budget, known_ids)
-        if item is None:
+        item = _note_item(hit, terms, budget, known_ids, cited)
+        if item is None or (item.truncated and not item.summary):
             omitted["notes"] = omitted.get("notes", 0) + 1
-            continue
-        picked.append(item)
-    return picked
+        if item is not None:
+            picked.append(item)
+
+
+def _reference_known_tasks(roadmap: RoadmapSelection, related: set[uuid.UUID]) -> None:
+    """A step's task already in `related_tasks` is a bare reference there."""
+    for item in [roadmap.item, *roadmap.others]:
+        for step in (item.current_step, item.task_step) if item else ():
+            for linked in step.linked_tasks if step else []:
+                if linked.id in related:
+                    linked.title = linked.status = None
+                    linked.in_context = "related_tasks"
 
 
 def _clean_files(files: list[str] | None) -> list[str]:
@@ -1301,7 +1390,6 @@ async def prepare_project_context(
     max_chars: int = DEFAULT_MAX_CHARS,
     agent_stable_key: str | None = None,
     known_ids: Mapping[uuid.UUID, str] | None = None,
-    foundational_apart: bool = False,
 ) -> PreparedContext:
     """Select the shared context relevant to `objective` on one project.
 
@@ -1315,8 +1403,7 @@ async def prepare_project_context(
     by `limit` and budget — resolution says what applies, disclosure
     decides what ships.
 
-    `foundational_apart` leaves `max_chars` whole for the other sections, as if
-    the project had no foundational decision: their summaries come on top."""
+    Without `files`, a `task_id` brings the files the task points at; `[]` brings none."""
     known_ids = known_ids or {}
     if not 1 <= limit <= MAX_LIMIT:
         raise _invalid(f"limit must be within 1..{MAX_LIMIT}")
@@ -1328,32 +1415,31 @@ async def prepare_project_context(
 
     project = await projects_service.get_project(session, principal, project_id)
 
-    if objective is None or (task_id is not None and not objective.strip()):
-        if task_id is None:
+    wanted = None if task_id is None else await tasks_service.get_task(session, task_id)
+    # Missing and foreign-project ids are one and the same answer: the
+    # facade never reveals that a task exists in another project.
+    if task_id is not None and (wanted is None or wanted.project_id != project_id):
+        raise _not_found(f"task {task_id} not found in project {project_id}")
+    if wanted is not None and files is None:
+        paths = _clean_files(await task_files(session, principal, wanted))
+    if objective is None or (wanted is not None and not objective.strip()):
+        if wanted is None:
             raise _invalid("objective is required when task_id is omitted")
-        objective_task = await tasks_service.get_task(session, task_id)
-        if objective_task is None or objective_task.project_id != project_id:
-            raise _not_found(f"task {task_id} not found in project {project_id}")
-        objective = _task_objective(objective_task)
+        objective = _task_objective(wanted)
     else:
         objective = objective.strip()
     if not objective or len(objective) > OBJECTIVE_MAX_CHARS:
         raise _invalid(f"objective must be 1..{OBJECTIVE_MAX_CHARS} characters")
 
     terms = query_terms(objective)
+    cited_decisions, cited_slugs = citations(objective, wanted)
     budget = _Budget(max_chars)
     omitted: dict[str, int] = {}
     applicable: frozenset[tuple[str, int]] = frozenset()
     if agent_stable_key is not None:
         applicable = await _applicable_library(session, principal, project_id, agent_stable_key)
 
-    foundational = await _foundational(
-        session,
-        principal,
-        project_id,
-        _Budget(max_chars) if foundational_apart else budget,
-        omitted,
-    )
+    foundational = await _foundational(session, principal, project_id, budget, omitted)
     # The shares below apply to what the foundational decisions leave.
     available = budget.remaining
     # The anchor of the request is never refused (see the library reserve below).
@@ -1383,29 +1469,75 @@ async def prepare_project_context(
         else 0
     )
     budget.remaining -= library_reserve
-    # Same for the notes, selected after sections that would drain them.
-    note_hits, notes_total, notes_unavailable = await _rank_notes(
-        session, principal, project_id, task_id, paths, terms
+    # Same for the notes and decisions the search finds, selected after sections that
+    # would drain them.
+    cited_notes, note_hits, notes_total, notes_unavailable = await _rank_notes(
+        session, principal, project_id, task_id, paths, terms, cited_slugs
+    )
+    references, found_decisions, decisions_total = await _rank_decisions(
+        session,
+        principal,
+        project_id,
+        task_id,
+        terms,
+        cited_decisions,
+        {f.id for f in foundational},
     )
     # Never at the expense of the requested task's description, and only when
-    # the share can hold the first note: else it would cut text for nothing.
+    # the share can hold the first item: else it would cut text for nothing.
     task_need = 0
-    if note_hits and task_id is not None:
-        wanted = await tasks_service.get_task(session, task_id)
-        if wanted is not None and wanted.project_id == project_id:
-            task_need = (
-                len((wanted.description or "")[:ITEM_TEXT_CAP])
-                + sum(map(len, task_references(wanted)))
-                + min(_brief_chars(wanted), _brief_ceiling(budget))
-            )
+    if wanted is not None:
+        task_need = (
+            len((wanted.description or "")[:ITEM_TEXT_CAP])
+            + sum(map(len, task_references(wanted)))
+            + min(_brief_chars(wanted), _brief_ceiling(budget))
+        )
     notes_reserve = max(0, min(int(available * NOTES_BUDGET_SHARE), budget.remaining - task_need))
     if not note_hits or _note_item(note_hits[0], terms, _Budget(notes_reserve), known_ids) is None:
         notes_reserve = 0
     budget.remaining -= notes_reserve
+    decisions_reserve = max(
+        0, min(int(available * DECISIONS_BUDGET_SHARE), budget.remaining - task_need)
+    )
+    if not found_decisions or _Budget(decisions_reserve).take(found_decisions[0][0].body) is None:
+        decisions_reserve = 0
+    budget.remaining -= decisions_reserve
 
-    task, related, related_total = await _select_tasks(
+    # Layer 2: the requested task, then its roadmap step, under its own ceiling so
+    # the Roadmap can neither starve nor swamp the rest.
+    task: TaskItem | None = None
+    if wanted is not None:
+        task = _task_item(wanted, principal, _why("requested", []), budget, known_ids)
+        if task is None:
+            omitted["task"] = 1
+    roadmap = await select_roadmap(
+        session,
+        principal,
+        project_id,
+        task_id,
+        {task.id: "task"} if task is not None else {},
+        limit,
+        budget.slice(int(available * ROADMAP_BUDGET_SHARE)),
+        terms,
+    )
+    for name, count in roadmap.omitted.items():
+        omitted[name] = omitted.get(name, 0) + count
+    # Layer 3: a reference outranks the search, so it may spend the search's reserves.
+    budget.remaining += notes_reserve + decisions_reserve
+    decisions: list[DecisionItem] = []
+    notes: list[NoteItem] = []
+    _pick_decisions(references, decisions, limit, budget, omitted, known_ids)
+    _pick_notes(cited_notes, notes, terms, limit, budget, omitted, known_ids, cited=True)
+    notes_reserve = min(notes_reserve, budget.remaining)
+    budget.remaining -= notes_reserve
+    decisions_reserve = min(decisions_reserve, budget.remaining)
+    budget.remaining -= decisions_reserve
+
+    # Layer 4: what the search finds.
+    related, related_total = await _select_related_tasks(
         session, principal, project_id, task_id, terms, limit, budget, omitted, known_ids
     )
+    _reference_known_tasks(roadmap, {t.id for t in related})
     linkable: list[tuple[TaskItem, TaskLocation]] = [(t, "related_tasks") for t in related]
     if task is not None:
         linkable.insert(0, (task, "task"))
@@ -1430,38 +1562,12 @@ async def prepare_project_context(
         omitted,
         known_ids,
     )
-    # Before decisions/rules/skills — which would otherwise drain the budget —
-    # but under its own ceiling, so the Roadmap can neither starve nor swamp them.
-    known_tasks: dict[uuid.UUID, TaskLocation] = {t.id: "related_tasks" for t in related}
-    if task is not None:
-        known_tasks[task.id] = "task"
-    roadmap = await select_roadmap(
-        session,
-        principal,
-        project_id,
-        task_id,
-        known_tasks,
-        limit,
-        budget.slice(int(available * ROADMAP_BUDGET_SHARE)),
-        terms,
-    )
-    for name, count in roadmap.omitted.items():
-        omitted[name] = omitted.get(name, 0) + count
-    decisions, decisions_total = await _select_decisions(
-        session,
-        principal,
-        project_id,
-        task_id,
-        terms,
-        limit,
-        budget,
-        omitted,
-        known_ids,
-        {f.id for f in foundational},
-    )
+    budget.remaining += decisions_reserve
+    _pick_decisions(found_decisions, decisions, limit, budget, omitted, known_ids)
     budget.remaining += notes_reserve
-    notes = _pick_notes(
+    _pick_notes(
         note_hits,
+        notes,
         terms,
         limit,
         budget.slice(int(available * NOTES_BUDGET_SHARE)),

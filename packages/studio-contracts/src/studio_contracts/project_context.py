@@ -35,9 +35,25 @@ Foundational decisions — the only section that does not depend on the objectiv
 * its summary is carried whole or not at all, never cut (half an instruction can
   say the opposite of the whole one); one that does not fit is flagged
   `truncated` and counted in `omitted_for_budget.foundational`;
-* the summaries leave at least `FOUNDATIONAL_REST_CHARS` (half of a budget below
-  twice that, never under `MIN_MAX_CHARS`) to every other section. The default
-  budget holds a full project and a full studio scope.
+* the summaries spend `max_chars` like every other text, up to
+  `FOUNDATIONAL_BUDGET_SHARE` of it, and leave at least `MIN_MAX_CHARS` to the other
+  sections. The default budget holds a full project and a full studio scope.
+
+Layers — the order in which `max_chars` is spent, the same for `studio_prepare_context`
+and `studio_start_work`:
+
+1. foundational decisions, then the project description;
+2. the requested task, then the roadmap step that holds it. With a `task_id`, a
+   roadmap that does not hold the task is only counted, never named;
+3. explicit references: the decisions (`DEC-NNNN`) and notes (slug) named by the
+   objective or by the task's title, texts, criteria and `source_references`. Each has
+   its entry (`why` `requested`, the citation as `matched_terms`), even beyond
+   `limit`, up to `MAX_LIMIT` per section; without room for its text it is `truncated` and
+   counted in `omitted_for_budget`. A superseded or refused decision, or a note that is
+   neither proposed nor validated, stays out even when cited. Then the decisions
+   linked to the task;
+4. what the search finds: tasks, AI work, decisions, notes, rules and skills. Decisions,
+   notes and definitions hold a reserve, so the layers above cannot take everything.
 
 Trust semantics (`trust`, additive) — set by the server from the state of the
 source, never from its text:
@@ -70,7 +86,7 @@ from studio_contracts.roadmaps import (
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
-DEFAULT_MAX_CHARS = 12_000
+DEFAULT_MAX_CHARS = 24_000
 MIN_MAX_CHARS = 1_000
 MAX_MAX_CHARS = 50_000
 ITEM_TEXT_CAP = 1_500
@@ -85,8 +101,8 @@ MAX_SOURCE_REFERENCES = 10
 LIBRARY_SCAN_CAP = 200
 MIN_TERM_LENGTH = 3
 MAX_MATCHED_TERMS_SHOWN = 5
-# Left to the other sections once foundational summaries are placed.
-FOUNDATIONAL_REST_CHARS = 2_000
+# Ceiling of the foundational summaries; what they leave goes to the other sections.
+FOUNDATIONAL_BUDGET_SHARE = 0.5
 FOUNDATIONAL_TITLE_CAP = 200
 ROADMAP_BUDGET_SHARE = 0.25
 AIWORK_BUDGET_SHARE = 0.15
@@ -97,6 +113,8 @@ TASK_LINKS_BUDGET_SHARE = 0.10
 # Vault notes (P07, DEC-0187 D6): own budget ceiling, summaries only, never bodies.
 NOTES_BUDGET_SHARE = 0.20
 NOTE_SUMMARY_CAP = 600
+# Decisions found by the search: reserved, not a ceiling, like the notes above.
+DECISIONS_BUDGET_SHARE = 0.15
 # Rules/skills (P03-budget): reserved, not a ceiling. Held back from every
 # earlier section and released for rules then skills, split in half.
 LIBRARY_BUDGET_SHARE = 0.25

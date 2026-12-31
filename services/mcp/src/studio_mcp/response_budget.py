@@ -98,6 +98,16 @@ def _evict_context(payload: dict[str, Any], context: dict[str, Any], section: st
     return True
 
 
+def _cited(item: dict[str, Any]) -> bool:
+    return (item.get("why") or {}).get("reason") == "requested"
+
+
+def _evict_searched(payload: dict[str, Any], context: dict[str, Any], section: str) -> bool:
+    """The last entry, unless the task or the objective names it: those come first."""
+    items = context.get(section) or []
+    return bool(items) and not _cited(items[-1]) and _evict_context(payload, context, section)
+
+
 def _evict_task_link(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     """Related tasks lose their links before the requested task does."""
     holders = [*reversed(context.get("related_tasks") or []), context.get("task")]
@@ -170,7 +180,10 @@ def _drop_metadata(payload: dict[str, Any], context: dict[str, Any]) -> bool:
     task: dict[str, Any] = context.get("task") or {}
     counters = [context.get("returned") or {}, context.get("additional_available") or {}]
     entries = [
-        entry for name in ("rules", "skills", "decisions") for entry in context.get(name) or []
+        entry
+        for name in ("rules", "skills", "decisions")
+        for entry in context.get(name) or []
+        if not _cited(entry)
     ]
     envelope = payload.get("task") or {}
     sync: dict[str, Any] = payload.get("sync") or {}
@@ -339,11 +352,11 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         # Echoes of the request and of the description: they go before the
         # entries, and long before the whole context would be lost.
         lambda: _evict_list(payload, context, "query_terms"),
+        lambda: _evict_searched(payload, context, "notes"),
+        spare_candidate,
+        lambda: _evict_searched(payload, context, "decisions"),
         task_item("source_references"),
         task_item("files"),
-        ctx("notes"),
-        spare_candidate,
-        ctx("decisions"),
         reference_roadmap,
         ctx("claims"),
         trim_sync_block(payload, payload.get("sync")),
@@ -352,6 +365,8 @@ def fit_start_work(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
         lambda: _shorten_longest(payload, context, 0),
         ctx("skills"),
         ctx("rules"),
+        ctx("notes"),
+        ctx("decisions"),
         lambda: _drop_context_key(payload, context, "roadmap"),
         lambda: _evict_list(payload, payload, "candidates"),
         *(

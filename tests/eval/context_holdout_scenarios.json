@@ -1,0 +1,455 @@
+{
+  "format": "studio.eval.context-scenarios/v1",
+  "bench": {
+    "description": "Corpus synthétique (aucun contenu réel) écrit après le choix des barres de sélection, pour les contrôler. Ne pas s'en servir pour les régler.",
+    "selection": {
+      "limit": 5,
+      "max_chars": 3000
+    },
+    "studio": {
+      "decisions": [],
+      "rules": [
+        {
+          "key": "photos-libres",
+          "title": "Droits des photos",
+          "text": "Une photo de randonneur n'est publiée qu'avec son accord écrit."
+        },
+        {
+          "key": "unites-metriques",
+          "title": "Distances et dénivelés",
+          "text": "Une distance se donne en kilomètres, un dénivelé en mètres."
+        },
+        {
+          "key": "contraste-soleil",
+          "title": "Lisible en plein soleil",
+          "text": "Le texte de la carte garde un contraste fort et une taille généreuse."
+        },
+        {
+          "key": "batterie",
+          "title": "Économie de batterie",
+          "text": "Le suivi de position ralentit quand le téléphone ne bouge plus."
+        },
+        {
+          "key": "messages-secours",
+          "title": "Messages de secours",
+          "text": "Un message d'alerte contient toujours la position et l'heure."
+        },
+        {
+          "key": "journal-versions",
+          "title": "Journal des versions",
+          "text": "Chaque livraison ajoute une ligne lisible par un visiteur."
+        }
+      ],
+      "skills": [
+        {
+          "key": "decoupe-tuiles",
+          "title": "Découper un fond de carte",
+          "text": "Produire les tuiles par niveau de zoom et contrôler leur poids."
+        },
+        {
+          "key": "import-traces",
+          "title": "Importer une trace GPX",
+          "text": "Lire le fichier, retirer les points aberrants et calculer le dénivelé."
+        },
+        {
+          "key": "essai-terrain",
+          "title": "Essai sur le terrain",
+          "text": "Marcher un sentier témoin et relever les écarts de position."
+        },
+        {
+          "key": "traduction-panneaux",
+          "title": "Traduire les panneaux",
+          "text": "Extraire les textes, les faire traduire puis vérifier leur longueur."
+        },
+        {
+          "key": "envoi-boutique",
+          "title": "Déposer sur la boutique",
+          "text": "Préparer les captures, la fiche et le paquet signé."
+        }
+      ],
+      "notes": []
+    },
+    "projects": [
+      {
+        "key": "sentiers",
+        "name": "Carnet de sentiers",
+        "description": "Application mobile de randonnée : cartes, traces, avis.",
+        "rules": [],
+        "skills": [],
+        "decisions": [
+          {
+            "key": "d-tuiles",
+            "readable_id": "DEC-9101",
+            "title": "Cartes embarquées par vallée",
+            "body": "Le visiteur télécharge une vallée entière avant de partir.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-position",
+            "readable_id": "DEC-9102",
+            "title": "Position relevée toutes les dix secondes",
+            "body": "Un relevé plus fréquent vide la batterie sans améliorer le tracé.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-avis",
+            "readable_id": "DEC-9103",
+            "title": "Avis modérés avant publication",
+            "body": "Un bénévole relit chaque commentaire laissé sur un sentier.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-secours",
+            "readable_id": "DEC-9104",
+            "title": "Alerte envoyée par SMS",
+            "body": "Le réseau de données manque souvent en montagne ; le SMS passe mieux.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-difficulte",
+            "readable_id": "DEC-9105",
+            "title": "Cotation en cinq niveaux",
+            "body": "La difficulté dépend du dénivelé, de la longueur et du terrain.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-compte",
+            "readable_id": "DEC-9106",
+            "title": "Aucun compte obligatoire",
+            "body": "Tout se consulte sans inscription ; seul un avis demande une adresse.",
+            "status": "accepted"
+          }
+        ],
+        "notes": [
+          {
+            "key": "n-derive",
+            "title": "Position qui saute en forêt",
+            "summary": "Ignorer un relevé dont la précision dépasse cinquante mètres.",
+            "anchors": []
+          },
+          {
+            "key": "n-tuiles-lourdes",
+            "title": "Tuiles trop lourdes au-delà du zoom quinze",
+            "summary": "Limiter la découpe des tuiles au zoom quinze et agrandir ensuite.",
+            "anchors": []
+          },
+          {
+            "key": "n-gpx-heure",
+            "title": "Traces GPX sans heure",
+            "summary": "Certains appareils omettent la date : calculer la durée depuis la distance.",
+            "anchors": []
+          },
+          {
+            "key": "n-captures",
+            "title": "Captures refusées par la boutique",
+            "summary": "La boutique exige des captures sans barre système.",
+            "anchors": []
+          }
+        ],
+        "tasks": [
+          {
+            "key": "t-hors-ligne",
+            "title": "Télécharger une vallée",
+            "description": "Garder la carte lisible sans réseau."
+          },
+          {
+            "key": "t-alerte",
+            "title": "Bouton d'alerte",
+            "description": "Envoyer un SMS avec la position."
+          },
+          {
+            "key": "t-gpx",
+            "title": "Importer une trace",
+            "description": "Accepter un fichier GPX venu d'une montre."
+          },
+          {
+            "key": "t-avis",
+            "title": "Laisser un avis",
+            "description": "Noter un sentier et décrire son état."
+          },
+          {
+            "key": "t-fiche",
+            "title": "Fiche de sentier",
+            "description": "Afficher longueur, dénivelé et difficulté."
+          }
+        ],
+        "ai_work": [
+          {
+            "key": "w-gpx",
+            "task": "t-gpx",
+            "summary": "Lecture des fichiers GPX faite ; reste le calcul du dénivelé.",
+            "age_days": 2
+          },
+          {
+            "key": "w-avis",
+            "task": "t-avis",
+            "summary": "Formulaire des avis dessiné ; reste la modération.",
+            "age_days": 4
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "h01",
+        "project": "sentiers",
+        "objective": "Réduire le poids des tuiles du fond de carte",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "decoupe-tuiles"
+          ],
+          "notes": [
+            "n-tuiles-lourdes"
+          ],
+          "decisions": [
+            "d-tuiles"
+          ],
+          "related_tasks": [
+            "t-hors-ligne"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-avis"
+          ]
+        }
+      },
+      {
+        "id": "h02",
+        "project": "sentiers",
+        "objective": "Lire une trace GPX enregistrée par une montre",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "import-traces"
+          ],
+          "notes": [
+            "n-gpx-heure"
+          ],
+          "related_tasks": [
+            "t-gpx"
+          ],
+          "ai_work": [
+            "w-gpx"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-secours"
+          ]
+        }
+      },
+      {
+        "id": "h03",
+        "project": "sentiers",
+        "objective": "Prévenir les secours quand un marcheur se blesse",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "messages-secours"
+          ],
+          "decisions": [
+            "d-secours"
+          ],
+          "related_tasks": [
+            "t-alerte"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "envoi-boutique"
+          ]
+        }
+      },
+      {
+        "id": "h04",
+        "project": "sentiers",
+        "objective": "Corriger la position qui dérive sous les arbres",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "notes": [
+            "n-derive"
+          ],
+          "skills": [
+            "essai-terrain"
+          ],
+          "decisions": [
+            "d-position"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-compte"
+          ]
+        }
+      },
+      {
+        "id": "h05",
+        "project": "sentiers",
+        "objective": "Le téléphone se décharge trop vite pendant la marche",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "batterie"
+          ],
+          "decisions": [
+            "d-position"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "traduction-panneaux"
+          ]
+        }
+      },
+      {
+        "id": "h06",
+        "project": "sentiers",
+        "objective": "Publier les photos jointes aux avis",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "photos-libres"
+          ],
+          "decisions": [
+            "d-avis"
+          ],
+          "related_tasks": [
+            "t-avis"
+          ],
+          "ai_work": [
+            "w-avis"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "decoupe-tuiles"
+          ]
+        }
+      },
+      {
+        "id": "h07",
+        "project": "sentiers",
+        "objective": "Afficher le dénivelé et la difficulté sur la fiche",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "unites-metriques"
+          ],
+          "decisions": [
+            "d-difficulte"
+          ],
+          "related_tasks": [
+            "t-fiche"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-secours"
+          ]
+        }
+      },
+      {
+        "id": "h08",
+        "project": "sentiers",
+        "objective": "Préparer le dépôt de la nouvelle version sur la boutique",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "journal-versions"
+          ],
+          "skills": [
+            "envoi-boutique"
+          ],
+          "notes": [
+            "n-captures"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-difficulte"
+          ]
+        }
+      },
+      {
+        "id": "h09",
+        "project": "sentiers",
+        "objective": "Proposer les panneaux en italien",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "traduction-panneaux"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-position"
+          ]
+        }
+      },
+      {
+        "id": "h10",
+        "project": "sentiers",
+        "objective": "Rendre la carte lisible au soleil",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "contraste-soleil"
+          ],
+          "decisions": [
+            "d-tuiles"
+          ],
+          "related_tasks": [
+            "t-hors-ligne"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-avis"
+          ]
+        }
+      }
+    ]
+  }
+}

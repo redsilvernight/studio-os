@@ -606,8 +606,8 @@ public de bootstrap, pas de secret d'environnement dedie.
 - POST /start-work (body `StartWorkRequest`, reponse `StartWorkResult`) +
   outil MCP `studio_start_work` (meme contrat, `idempotency_key` optionnel,
   DEC-0027/DEC-0046/DEC-0048 : pas de version dans le payload).
-  Les resumes des decisions fondatrices s'ajoutent a `max_chars`, qui reste
-  entier pour les autres sections.
+  Les resumes des decisions fondatrices comptent dans `max_chars` (defaut 24000), au
+  plus la moitie ; ordre des couches : `TECH/07_MCP_CONTRACT.md`.
   Composite en un appel (les services composes gardent leurs propres
   commits : ce n'est pas une transaction unique, un echec en cours converge
   au rejeu), sans nouvelle table ni nouvel evenement :
@@ -774,7 +774,7 @@ expose le champ via `CompletionEvidence` et relaie les avertissements ;
 
 ### Sync (C2, additif, DEC-0157)
 - GET /sync — point de resynchronisation unique : « Qu'est-ce qui a changé depuis mon dernier sync et qui concerne mon travail ? », en réponse compacte et bornée. Lecture seule sur les ressources métier ; écrit un curseur de session (distinct de `prepare_context`, qui reste en lecture seule, DEC-0080). Outil MCP `studio_sync` (même contrat, DEC-0046/DEC-0048 : pas de version dans le payload).
-  - Query params : `session_id` (UUID, optionnel — sinon `agent_id` + `task_id` requis), `ack` (curseur `seq` acquitté, optionnel — absent = début de session), `files` (liste de chemins déclarés, optionnel — filtre les claims recoupant ces fichiers), `limit` (défaut 50, max 200), `max_chars` (défaut 12000, max 50000 — budget de caractères partagé avec `prepare_context`).
+  - Query params : `session_id` (UUID, optionnel — sinon `agent_id` + `task_id` requis), `ack` (curseur `seq` acquitté, optionnel — absent = début de session), `files` (liste de chemins déclarés, optionnel — filtre les claims recoupant ces fichiers), `limit` (défaut 50, max 200), `max_chars` (défaut 24000, max 50000 — budget de caractères partagé avec `prepare_context`).
   - Réponse `SyncResult` : `next_cursor` (seq suivant à acquitter), `items` (éléments compacts avec `why` — raison déterministe de pertinence), `overflow` (compteurs par catégorie si débordement), `resync` (booléen — curseur trop ancien ou invalide, renvoi vers `prepare_context`).
   - Filtre déterministe expliqué (`why`) : ma tâche ; claims recoupant les miens ou mes fichiers déclarés ; tâches des étapes amont/aval ; `coordination.*` me ciblant ; décisions liées à ma tâche. Mes propres événements exclus.
   - Réponse bornée : `limit` + `max_chars` ; « rien de nouveau » tient en moins de 300 caractères ; aucune description de tâche ni texte long.

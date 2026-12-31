@@ -19,13 +19,15 @@ ROADMAP_SERVICE = ROOT / "services/api/src/studio_api/services/project_context_r
 
 
 def test_canonical_module_defines_budget_constants():
-    assert ctx.DEFAULT_MAX_CHARS == 12_000
+    assert ctx.DEFAULT_MAX_CHARS == 24_000
     assert (ctx.MIN_MAX_CHARS, ctx.MAX_MAX_CHARS) == (1_000, 50_000)
     assert ctx.ITEM_TEXT_CAP == 1_500
     assert ctx.MIN_TEXT_CHARS == 200
     assert ctx.ROADMAP_BUDGET_SHARE == 0.25
     assert ctx.AIWORK_BUDGET_SHARE == 0.15
     assert ctx.LIBRARY_BUDGET_SHARE == 0.25
+    assert ctx.FOUNDATIONAL_BUDGET_SHARE == 0.5
+    assert ctx.DECISIONS_BUDGET_SHARE == 0.15
     assert ctx.AIWORK_LIST_CAP == 10
     assert ctx.DEFAULT_LIMIT == 5 and ctx.MAX_LIMIT == 20
 

@@ -230,14 +230,14 @@
    "files": [
     {
      "path": "library/studio/rules/core.md",
-     "sha256": "9e495f890f701955c88b93bb7ee0a73709db6d48ed6544b5bff387604e8bc6d2"
+     "sha256": "5b9f54939e3740ecd81731e7cb99556aebea034dad41354894535bf8502b5f66"
     }
    ],
    "kind": "rule",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "cd6bed03aff3b8bf9927c16d3760364d7d3177306f157511f9ad58b5b3c0ecb6",
+   "sha256": "7e38d2dac456c14114752af1b5817fba647226bfbe647b0f0c6f454c5b67cb6c",
    "source": "library/studio/rules/core.md",
    "stable_key": "core",
    "status": "ready",
@@ -412,14 +412,14 @@
    "files": [
     {
      "path": "library/studio/skills/next/SKILL.md",
-     "sha256": "334e3630a96fba0a5f7c4d2d42980e066eb7bc9af9b8bf5022a0d4eaa5a9c007"
+     "sha256": "69beb574039a033f79673891e4d54504c71a9f719caa52696e98da965c3b772a"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "b4ce0f23289ba95a991f4cd90a40d6d3efce71a41dd422b6c3681d6e3ed4f562",
+   "sha256": "a07b84b03b48392976beaec005750dbc8ea7eaec8afabc30fe5131f6a8f73c8e",
    "source": "library/studio/skills/next",
    "stable_key": "next",
    "status": "ready",
