@@ -252,7 +252,7 @@ class Ranking:
             return (
                 cited,
                 await self._notes(session, principal, project_id, cited, hits, vault),
-                (total),
+                total,
                 unavailable,
             )
 

@@ -70,8 +70,8 @@
 **Ne pas intégrer la recherche par le sens maintenant, ni sur le VPS ni sur le
 poste. Garder la recherche lexicale.**
 
-- Sur le VPS : aucun des trois modèles ne tient S1. Le seul qui améliore la
-  sélection (Qwen3-Embedding-0.6B) échoue aussi à S2, S3 et S4.
+- Sur le VPS : aucun des trois modèles ne tient S1. Le seul qui tient S5 avec la
+  règle de réglage du protocole (Qwen3-Embedding-0.6B) échoue aussi à S2, S3 et S4.
 - La qualité justifie de rouvrir le sujet : Qwen3 en combiné sert 25 attendus sur
   30 dans `holdout`, contre 19 en lexical.
 - Sur le poste : faisable en puissance, pas en l'état dans l'architecture (voir
@@ -81,7 +81,9 @@ poste. Garder la recherche lexicale.**
 
 À rouvrir si l'une de ces conditions est remplie :
 
-1. un petit modèle multilingue tient S1 à S4 et S5 (non testé : absent du poste) ;
+1. un modèle plus léger tient S1 à S4 et S5 : petit modèle multilingue (non testé :
+   absent du poste), ou modèle proche de nomic avec un réglage qui accepte plus de
+   bruit, à fixer et à mesurer sur un nouveau jeu (voir « Lecture après coup ») ;
 2. les vecteurs des demandes peuvent être calculés ailleurs que sur le VPS
    (changement de contrat accepté, repli lexical pour les autres clients) ;
 3. S1 est relâché ou le VPS grossit nettement. Avec 4 cœurs de ce poste et un
@@ -103,7 +105,7 @@ Servis corrects / servis au total / attendus servis. Interdits servis :
 | nomic-embed-text | sens seul | 0,65 / 0,03 | 30/82, 30/75 | 82/119, 82/85 | 17/18, 17/30 |
 | nomic-embed-text | combiné | 0,75 / 0,03 | = lexical | = lexical | = lexical |
 
-- S5 est tenu par Qwen3 seul : +6 sur `holdout`, +10 sur s1, +2 sur couches.
+- Avec la règle de réglage du protocole, S5 est tenu par Qwen3 seul : +6 sur `holdout`, +10 sur s1, +2 sur couches.
 - Le sens seul perd des éléments que le lexical trouve : seul le combiné est à
   retenir.
 - Le combiné sert aussi plus d'éléments en trop (s1 : 49 contre 43 ; holdout : 9
@@ -113,7 +115,28 @@ Servis corrects / servis au total / attendus servis. Interdits servis :
   perdu, p < 0,001. Deux de ces jeux ont servi au réglage : ce chiffre est
   optimiste.
 - `holdout` seul : 5 scénarios gagnés, 0 perdu, p = 0,06 : **non concluant à lui seul**. Le seuil S5 est tenu et le protocole (trois jeux) dit « démontré », mais la preuve indépendante reste faible.
-- Pour bge-m3 et nomic, le réglage choisit des seuils qui n'ajoutent rien.
+- Pour bge-m3 et nomic, le réglage choisit des seuils qui n'ajoutent rien. Cette
+  égalité avec le lexical vient de la règle (corrects moins servis en trop), pas
+  d'une incapacité des modèles.
+- Le réglage écarte aussi, avant ce solde, toute valeur qui perd un correct sur un
+  jeu : précision du code, absente du protocole.
+
+### Lecture après coup (exploratoire, sans valeur de preuve)
+
+La relecture a rejoué le combiné avec d'autres seuils, `holdout` déjà connu. Servis
+corrects / servis au total, δ = 0,03 ; interdits inchangés ; « solde » = valeur que
+le réglage maximise sur s1 et couches.
+
+| Configuration | s1 | couches | holdout (sur 30) | Solde |
+|---|---|---|---|---|
+| lexical | 36/79 | 83/110 | 19/25 | 49 |
+| Qwen3, τ 0,55 (retenu) | 46/95 | 85/115 | 25/34 | 52 |
+| bge-m3, τ 0,55 | 38/84 | 84/118 | 24/31 | 42 |
+| nomic, τ 0,65 | 38/104 | 84/131 | 24/31 | 9 |
+
+bge-m3 et nomic trouvent donc aussi des éléments que le lexical manque, au prix de
+plus de bruit, surtout nomic. Le refus sur le VPS ne change pas : S1 échoue pour les
+trois.
 
 ## Résultats — coûts
 
@@ -179,7 +202,8 @@ devrait aussi distribuer et mettre à jour le moteur et le modèle.
   différemment (index texte à reconstruire) et l'utilisateur passe de l'UID 70 à
   999. Prévoir sauvegarde puis restauration (non testé ici) ;
 - mise à jour : suivre l'image, puis `ALTER EXTENSION vector UPDATE` ;
-- à aligner : `scripts/ops-evidence.ps1` et l'image PostgreSQL de la CI.
+- à aligner : `docker/docker-compose.yml`, `desktop/dev-server/docker-compose.yml`,
+  `compose.sandbox.yml`, `scripts/ops-evidence.ps1` et l'image PostgreSQL de la CI.
 
 ## Limites
 
@@ -189,14 +213,20 @@ devrait aussi distribuer et mettre à jour le moteur et le modèle.
   mesuré sur le VPS. Les latences VPS réelles seraient probablement pires, ce qui
   ne change pas les échecs.
 - D'autres processus du poste tournaient pendant les mesures. Une seule exécution
-  par configuration.
+  par configuration. La relecture, poste plus chargé et passes de 25 à 30 s, a trouvé
+  des p95 plus élevés (nomic 2503 ms, bge-m3 2278 ms sur 2 processeurs, Qwen3 22,7 s
+  sur 16 requêtes) : mêmes verdicts, mais valeurs à lire comme des ordres de grandeur.
+- Nombre de requêtes par mesure non relevé et sorties brutes non conservées : les
+  chiffres se rejouent, ils ne se retracent pas.
+- À 5 utilisateurs, les demandes longues vont toutes au même utilisateur.
 - Mémoire des autres services du VPS : estimée, non mesurée.
 - Jeux de qualité petits, écrits pour évaluer la recherche actuelle. τ et δ réglés
   sur 2 jeux ; `holdout` ne compte que 30 attendus.
 - Textes tronqués à 1 500 caractères. Corpus de coûts synthétique ; voisins mesurés
   sur vecteurs aléatoires, sans index approché.
 - Une seule quantification par modèle (Qwen3 Q8, bge-m3 F16). Une version plus
-  compacte réduirait la mémoire ; l'effet sur la qualité est inconnu.
+  compacte réduirait la mémoire et sans doute le temps de calcul, surtout pour
+  bge-m3 ; l'effet sur la qualité est inconnu.
 
 ## Téléchargements qui débloqueraient la suite (non faits)
 
