@@ -299,3 +299,100 @@ Obtenu sur s1 et couches seulement (`quality --tune-only`) :
 | lexical | — | 36/79 | 83/110 |
 | combiné, float32 | 0,88 / 0,01 | 37/81 | 83/111 |
 | combiné, int8 | 0,92 / 0,01 | 36/79 | 83/110 |
+
+### Verdict : abandon de s8
+
+Ni float32 ni int8 ne tient S5 sur le jeu neuf : +1 attendu servi au lieu de +3
+(float32), +0 (int8). float32 dépasse aussi S2. La recherche lexicale reste.
+
+### Qualité
+
+Corrects servis / servis au total (interdits servis). Attendus : 75, 85, 30, 30.
+
+| Jeu | lexical | float32, 0,88 / 0,01 | int8, 0,92 / 0,01 |
+|---|---|---|---|
+| **contrôle s8 (décide)** | 7/18 (0) | 8/19 (0) | 7/18 (0) |
+| s1 (réglage) | 36/79 (4) | 37/81 (4) | 36/79 (4) |
+| couches (réglage) | 83/110 (0) | 83/111 (0) | 83/110 (0) |
+| holdout s7 (exploratoire) | 19/25 (0) | 20/26 (0) | 19/25 (0) |
+
+- Rappel du jeu de contrôle : 23 % en lexical, 27 % en float32, 23 % en int8.
+  Servis en trop : 11, 11, 11.
+- float32 : 3 scénarios gagnés, 0 perdu sur les quatre jeux, p = 0,25, dont un jeu
+  de réglage et `holdout`. int8 : aucun changement.
+- Le jeu de contrôle reprend peu les mots des éléments attendus : le lexical y
+  est bien plus faible que sur `holdout` (7 contre 19). Ce cas favorise la
+  recherche par le sens, qui n'y apporte pourtant presque rien avec ces réglages.
+
+### Coûts
+
+« 1 » = un processeur logique (seuils), « 2 » = deux. Latences : médiane de 3
+passes de 60 s, 5 utilisateurs, 3 000 éléments, 280 à 290 requêtes par passe,
+charge de fond relevée entre 10 et 33 %.
+
+| Mesure | Seuil | float32 1 / 2 | int8 1 / 2 |
+|---|---|---|---|
+| S1 p95 total (ms) | 300 | 89 / 100 ✓ | 87 / 97 ✓ |
+| p95 des 3 passes (ms) | — | 87 à 92 / 82 à 109 | 69 à 97 / 86 à 105 |
+| p50 total (ms) | — | 45 / 63 | 47 / 64 |
+| S2 pic mémoire (Mio) | 800 | 1138 ✗ | 530 ✓ |
+| mémoire résidente sous charge (Mio) | — | 785 | 453 |
+| S3 indexation de 3 000 (min) | 30 | 2,7 / 2,4 ✓ | 1,6 / 1,6 ✓ |
+| S4 un élément ajouté p95 (s) | 2 | 0,09 / 0,08 ✓ | 0,05 / 0,05 ✓ |
+| indexation de 20 000 (min) | — | 18 / 16 | 11 / 11 |
+
+Le petit modèle lève l'obstacle de coût de s7 (int8 tient S1 à S4) ; il manque la
+qualité.
+
+### Sensibilité au réglage (exploratoire, sans valeur de preuve)
+
+Rejoué après lecture du jeu de contrôle. Corrects/servis (interdits).
+
+| Variante, τ / δ | s1 | couches | holdout | contrôle s8 |
+|---|---|---|---|---|
+| float32, 0,86 / 0,02 | 39/90 (4) | 83/122 (0) | 25/36 (0) | 10/23 (0) |
+| float32, 0,84 / 0,04 | 49/179 (9) | 85/195 (0) | 27/63 (0) | 14/53 (1) |
+| float32, 0,82 / 0,08 | 59/441 (27) | 85/341 (1) | 30/181 (6) | 21/158 (6) |
+| int8, 0,86 / 0,02 | 43/104 (4) | 84/137 (0) | 27/41 (0) | 9/25 (0) |
+| int8, 0,84 / 0,04 | 55/274 (17) | 85/241 (0) | 29/100 (1) | 18/80 (2) |
+
+- float32 à 0,86 / 0,02 tiendrait S5 (+3, aucun interdit ajouté). La règle de
+  réglage l'a écarté pour son bruit sur `couches` (12 servis de plus, aucun
+  correct de plus). Ce réglage, choisi après coup, ne compte pas, et float32
+  échoue à S2.
+- Aucun réglage essayé ne donne à int8, seule variante qui tient les coûts, S5 sur
+  le jeu de contrôle sans servir d'interdit.
+- Au-delà, les gains viennent avec des interdits et plusieurs fois plus
+  d'éléments servis.
+
+### Limites
+
+- PC (Ryzen 5 5500, Windows), pas le VPS : serveur ONNX natif avec affinité, sans
+  quota mémoire imposé ; seule la base est dans un conteneur borné.
+- Serveur de mesure écrit pour l'essai (Python et onnxruntime 1.32), pas
+  `llama-server` comme en s7. Le pic mémoire inclut le chargement ; des options
+  d'onnxruntime ou un autre moteur pourraient réduire float32 (non essayé).
+- Poste partagé avec d'autres travaux ; une seule passe d'indexation par
+  configuration, extrapolée d'une minute.
+- Jeu de contrôle petit (30 attendus), écrit par le même agent que la mesure : un
+  écart de deux éléments change le verdict d'un réglage.
+- Les requêtes et le corpus sont en français ; un seul petit modèle essayé.
+
+### Rejouer
+
+Base jetable comme ci-dessus ; `model.onnx` et `tokenizer.json` dans un même
+dossier.
+
+```bash
+# int8 : uv run --no-project --with onnxruntime --with onnx python -c "from \
+#   onnxruntime.quantization import quantize_dynamic as q, QuantType as t; \
+#   q('model.onnx', 'int8/model_int8.onnx', weight_type=t.QInt8)"
+#   puis copier tokenizer.json dans int8/
+bench() { uv run --all-packages --with psutil --with onnxruntime \
+  --with "tokenizers<1" python -m scripts.embeddings_bench "$@" \
+  --model e5-small --onnx <model.onnx>; }
+bench quality --tune-only                 # environ 9 min
+bench quality --setting 0.88,0.01         # environ 1 min (int8 : 0.92,0.01)
+bench index --cpus 0
+bench load --cpus 0 --corpus 3000
+```
