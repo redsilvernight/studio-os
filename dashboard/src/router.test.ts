@@ -153,6 +153,8 @@ describe("adresses et redirections (R2-adresses, DEC-0394)", () => {
     ["#/configuration/integrations?workspace=w1", "#/reglages/connexions-ia?workspace=w1"],
     ["#/configuration/application", "#/reglages/application"],
     ["#/configuration/project", "#/reglages/avance/projet"],
+    ["#/reglages/automatismes", "#/reglages/synchronisation/protections"],
+    ["#/configuration/hooks", "#/reglages/synchronisation/protections"],
     ["#/design-system", "#/reglages/avance/design-system"],
     ["#/workspaces", "#/reglages/dossiers"],
   ];

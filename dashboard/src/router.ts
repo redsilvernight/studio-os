@@ -32,7 +32,6 @@ export type Route =
   | { name: "configBindings" }
   | { name: "configProject"; tab: ProjectConfigTab }
   | { name: "sync"; page: "home" | "protections" | "project" | "tidy" | "pending"; id?: string }
-  | { name: "configHooks" }
   | { name: "configApplication" }
   | { name: "configIntegrations"; workspaceId?: string }
   | { name: "workspaces" }
@@ -140,7 +139,7 @@ export function parseRoute(hash: string): Route {
       }
       return notFound(hash);
     }
-    if (parts[1] === "hooks" && parts.length === 2) return { name: "configHooks" };
+    if (parts[1] === "hooks" && parts.length === 2) return { name: "sync", page: "protections" };
     if (parts[1] === "project" && parts.length <= 3) {
       const tab: ProjectConfigTab =
         parts[2] === "locks" || parts[2] === "overrides" ? parts[2] : "resources";

@@ -3,7 +3,7 @@
  * Tauri: a web build and a Desktop build differ only by which adapter answers.
  */
 import type { BridgeCommand, BridgeAnswer } from "./contracts";
-import type { OutboxLegacyStatus, PeerInfo } from "./generated/local-contracts.generated";
+import type { PeerInfo } from "./generated/local-contracts.generated";
 
 type PlatformMode = "web" | "desktop";
 
@@ -163,8 +163,5 @@ export interface Platform {
 /** Desktop only: 
 null on the web, where no session outlives the page. */
   readonly sessionVault: SessionVault | null;
-  /** Read-only legacy outbox status (Phase 1). `null` in web mode. */
-  outboxLegacyStatus(): Promise<OutboxLegacyStatus | null>;
 }
 
-export type { OutboxLegacyStatus };

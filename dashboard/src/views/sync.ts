@@ -544,7 +544,7 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
       return true;
     },
     install: async () => {
-      const applied = await applySkills(platform, false);
+      const applied = await applySkills(platform);
       // Un projet refusé n'arrête pas les autres : le premier refus est dit à la fin.
       const targets = (facts?.overview?.projects ?? []).filter((project) => (project.files ?? []).some((file) => isPendingInstall(file.state)));
       const answers: (Awaited<ReturnType<typeof installProject>> | Awaited<ReturnType<typeof applySkills>>)[] = [applied];

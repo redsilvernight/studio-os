@@ -14,7 +14,6 @@ import {
   getPlatform,
   type DesktopDiagnostics,
   type DesktopInfo,
-  type OutboxLegacyStatus,
   type Platform,
   type ServerOriginState,
   type UpdateStatus,
@@ -81,8 +80,6 @@ export interface DesktopSection {
   status: ShellStatus;
   /** Human next step for the derived status (`null`: nothing to do). */
   nextStep?: string | null;
-  /** Legacy outbox status (Phase 1 read-only). */
-  legacyOutbox: OutboxLegacyStatus | null;
 }
 
 export interface ApplicationFormState {
@@ -223,27 +220,11 @@ function healthRowsHtml(section: DesktopSection, info: DesktopInfo | null): stri
     (info ? row("Processus de l'assistant", esc(sidecarLabel(info))) : "") +
     (health
       ? row("Synchronisation (heartbeat)", `<span data-testid="health-heartbeat">${esc(conditionLabel(health.heartbeat))}</span>`) +
-        row("Rejeu de la file hors ligne", `<span data-testid="health-outbox">${esc(conditionLabel(health.outboxReplay))}</span>`) +
         row(
           "Surveillance Git",
           `<span data-testid="health-watchers">${health.gitWatchers.total === 0 ? "Aucun dépôt surveillé" : `${health.gitWatchers.healthy} / ${health.gitWatchers.total} en bonne santé`}</span>`,
         )
       : "")
-  );
-}
-
-function legacyOutboxHtml(section: DesktopSection): string {
-  const outbox = section.legacyOutbox;
-  if (!outbox) return "";
-  const counts = Object.entries(outbox.counts ?? {})
-    .map(([table, count]) => `${table}: ${count}`)
-    .join(", ") || "aucun";
-  return (
-    `<div data-testid="legacy-outbox-section"><h4>File d'attente héritée</h4><dl class="settings-refs">` +
-    row("État", esc(outbox.exists ? "Présente" : "Absente")) +
-    row(UI_LABEL.content, esc(outbox.has_queued_work ? "Travail en attente" : "Vide")) +
-    row("Détail par table", esc(counts)) +
-    `</dl><p class="settings-intro">Cette file date d'avant l'identité de cet appareil. Elle est en lecture seule.</p></div>`
   );
 }
 
@@ -351,7 +332,7 @@ function diagnosticsHtml(
             `<button class="ds-btn ds-btn--ghost" type="button" data-action="export-diagnostics" data-testid="export-diagnostics">Exporter un diagnostic</button>`
         : `<span class="meta">Non disponible : le diagnostic n'a pas pu être lu.</span>`,
     ) +
-    `</dl>${exported}${exportError}${legacyOutboxHtml(section)}` +
+    `</dl>${exported}${exportError}` +
     `</details>`
   );
 }
@@ -397,7 +378,6 @@ async function sectionOf(
   platform: Platform,
 ): Promise<DesktopSection> {
   const connection = shell.monitor.snapshot();
-  const legacyOutbox = await platform.outboxLegacyStatus().catch(() => null);
   const status = summarizeShellStatus({
     connection,
     daemon: shell.daemon,
@@ -413,7 +393,6 @@ async function sectionOf(
     daemonUpdateAdvised: shell.daemonAdvice === "update_daemon",
     status,
     nextStep: statusNextStep(status, connection, shell.daemon),
-    legacyOutbox,
   };
 }
 

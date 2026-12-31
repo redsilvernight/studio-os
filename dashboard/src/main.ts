@@ -249,9 +249,6 @@ async function renderRoute(
       else if (route.page === "pending") await (await load(() => import("./views/syncPending"))).renderSyncPending(staging);
       else await (await load(() => import("./views/sync"))).renderSyncHome(staging);
       break;
-    case "configHooks":
-      await (await load(() => import("./views/hooks"))).renderHooks(staging);
-      break;
     case "configProject":
       await (await load(() => import("./views/configuration"))).renderProjectConfig(staging, { client, authed }, route.tab);
       break;

@@ -64,7 +64,6 @@ function crumbs(route: Route): Crumb[] {
         ? [settings, ["Synchronisation"]]
         : [settings, ["Synchronisation", "#/reglages/synchronisation"], [labels[route.page]]];
     }
-    case "configHooks": return [settings, ["Automatismes"]];
     case "configApplication": return [settings, ["Application"]];
     case "configProject": return [settings, ["Réglages avancés du projet"]];
     case "inspector": return [settings, ["Inspecteur"]];

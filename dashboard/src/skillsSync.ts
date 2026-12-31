@@ -49,7 +49,9 @@ export function indicatorView(known: SyncFacts | null, unanswered = false): View
   // Un démon qui ne répond plus se voit : jamais l'ancien état présenté comme actuel.
   if (unanswered) return { state: "silent", level: "warn", label: "Synchronisation : pas de réponse" };
   if (known === null) return { state: "loading", level: "info", label: "Synchronisation…" };
-  const state = verdictOf(known);
+  const verdict = verdictOf(known);
+  // Un envoi refusé attend quelqu'un, même quand tout le reste est à jour.
+  const state = verdict === "ok" && (known.pending?.failed ?? 0) > 0 ? "settle" : verdict;
   const count = state === "decide" ? ` (${decisions(known).length})` : "";
   return { state, ...VIEWS[state], label: VIEWS[state].label + count };
 }

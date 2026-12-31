@@ -150,3 +150,9 @@ test("un seul indicateur en pied de barre mène à l'écran", async ({ page }) =
   await indicator.click();
   await expect(page.getByTestId("sync-hero")).toContainText("Votre avis est nécessaire");
 });
+
+test("l'ancienne adresse des automatismes ouvre les protections", async ({ page }) => {
+  await openDesktop(page, "#/reglages/automatismes", {}, false);
+  await expect(page).toHaveURL(/#\/reglages\/synchronisation\/protections$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Protections");
+});
