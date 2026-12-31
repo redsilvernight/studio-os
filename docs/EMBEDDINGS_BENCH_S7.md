@@ -289,3 +289,13 @@ condition 1 de DEC-0535.
   Latence répétée 3 fois, charge de fond du poste relevée avant chaque mesure ; S1
   se juge sur la médiane des 3 p95. S2 : pic mémoire du processus serveur.
 
+
+### Réglage figé (avant toute lecture des jeux de contrôle)
+
+Obtenu sur s1 et couches seulement (`quality --tune-only`) :
+
+| Variante | τ / δ | s1 (corrects/servis) | couches |
+|---|---|---|---|
+| lexical | — | 36/79 | 83/110 |
+| combiné, float32 | 0,88 / 0,01 | 37/81 | 83/111 |
+| combiné, int8 | 0,92 / 0,01 | 36/79 | 83/110 |

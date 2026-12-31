@@ -119,7 +119,7 @@ def _free_port() -> int:
 
 def serve(args: argparse.Namespace) -> None:
     """`/health` and `/v1/embeddings` over onnxruntime, one request at a time, as
-    `llama-server -np 1`. Needs `--with onnxruntime --with tokenizers`."""
+    `llama-server -np 1`. Needs `--with onnxruntime --with "tokenizers<1"`."""
     import psutil
 
     if args.cpus:
