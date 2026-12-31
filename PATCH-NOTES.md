@@ -6,7 +6,7 @@
 - Contexte par couches : décisions fondatrices, tâche, projet, puis bibliothèque ; chaque élément indique s'il est une consigne ou une donnée.
 - Tâches : cadre structuré (objectif, critères, fichiers, références, hors périmètre), repris par les étapes de roadmap.
 - `studio-client library migrate` : retire les copies gérées par Studi'OS devenues inutiles, avec aperçu et retour arrière.
-- Protections : un hook partagé ne s'exécute qu'après accord sur la machine.
+- Protections : l'accord avant l'exécution d'un hook partagé s'étend aux hooks de projet.
 
 ## Corrections
 
@@ -18,6 +18,7 @@
 - Migrations `0070` (décisions fondatrices) et `0071` (cadre de tâche), additives.
 - Mettez à jour l'application Desktop et `studio-client` ensemble, puis publiez le catalogue (`library_import.py platform`).
 - Ne validez une décision fondatrice qu'une fois tous les postes à jour.
+- Contexte : le budget par défaut passe de 12 000 à 24 000 caractères ; `max_chars` permet de le réduire.
 - `start_work` rejoué avec une clé d'idempotence d'avant la mise à jour répond `409` : utilisez une nouvelle clé.
 
 # Studio OS v0.21.0 — 29/12/2026
