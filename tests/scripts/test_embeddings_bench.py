@@ -1,8 +1,11 @@
 """Computation of the S7 embeddings bench: percentiles, rank fusion, selection."""
 
+import json
+from pathlib import Path
+
 import pytest
 
-from scripts.embeddings_bench import TUNING, _tune, percentile, rrf, select, sign_test
+from scripts.embeddings_bench import CONTROL, TUNING, _tune, percentile, rrf, select, sign_test
 
 
 def test_percentile_interpolates_between_ranks() -> None:
@@ -45,3 +48,42 @@ def test_sign_test() -> None:
     assert sign_test(0, 0) == 1.0
     assert sign_test(3, 3) == 1.0
     assert sign_test(6, 0) == pytest.approx(0.03125)
+
+
+def test_tune_weight_accepts_more_noise_and_a_tie_keeps_the_first_setting() -> None:
+    def scores(tp: int, returned: int) -> dict[str, dict[str, int]]:
+        return {"global": {"tp": tp, "returned": returned, "forbidden_returned": 0}}
+
+    runs = {
+        name: {
+            ("lexical", 0.0, 1.0): scores(10, 12),
+            ("hybrid", 0.9, 0.01): scores(11, 13),
+            ("hybrid", 0.8, 0.01): scores(14, 22),
+            ("hybrid", 0.7, 0.01): scores(15, 26),
+        }
+        for name in TUNING
+    }
+    assert _tune(runs, "hybrid") == ("hybrid", 0.9, 0.01)
+    assert _tune(runs, "hybrid", weight=4) == ("hybrid", 0.8, 0.01)
+
+
+def test_s8_control_set_keeps_the_size_of_the_holdout_and_known_keys() -> None:
+    root = Path(__file__).parents[2] / "tests/eval"
+    bench = json.loads((root / f"{CONTROL}.json").read_text(encoding="utf-8"))["bench"]
+    project = bench["projects"][0]
+    known = {
+        item["key"]
+        for part in (bench["studio"], project)
+        for rows in part.values()
+        if isinstance(rows, list)
+        for item in rows
+    }
+    named = [
+        key
+        for s in bench["scenarios"]
+        for field in ("expected", "forbidden")
+        for keys in s[field].values()
+        for key in keys
+    ]
+    assert set(named) <= known
+    assert sum(len(k) for s in bench["scenarios"] for k in s["expected"].values()) == 30

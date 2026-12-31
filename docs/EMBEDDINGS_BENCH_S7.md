@@ -255,3 +255,37 @@ $run load $opts --cpus 0 --corpus 3000
 $run search --cpus 0 --corpus 3000 --dim 1024   # --memory numpy avec un Python qui a NumPy
 docker rm -f -v s7-pg
 ```
+
+## Essai de multilingual-e5-small
+
+Dernier essai avant de garder ou d'abandonner l'étape s8 (recherche hybride),
+condition 1 de DEC-0535.
+
+### Protocole (écrit avant toute mesure de ce modèle)
+
+- Modèle : `multilingual-e5-small` en ONNX, float32 et int8 (quantification
+  dynamique d'onnxruntime). Préfixes `query: ` et `passage: `, moyenne des tokens,
+  norme L2, 384 dimensions, 512 tokens au plus. Textes coupés à 1 500 caractères,
+  comme en s7.
+- Seuils : S1 à S5 ci-dessus, inchangés. Une même variante (float32 ou int8) doit
+  les tenir tous pour « ouvre s8 » ; sinon « abandon de s8 ».
+- Fusion : celle de s7 (union lexical et sens, rangs réciproques, k = 60).
+- τ et δ : réglés sur s1 et couches seulement, pour chaque variante. Grille τ de
+  0,74 à 0,92 (pas de 0,02 ; les cosinus d'e5 sont hauts), δ dans 0,01, 0,02,
+  0,04, 0,08, 1. Ni interdit ajouté ni correct perdu, puis le plus grand
+  `4 × corrects − servis` : un correct vaut jusqu'à 3 servis inutiles. La règle de
+  s7 (`2 × corrects − servis`) avait retenu, pour deux modèles, des seuils qui
+  n'ajoutent rien (« Lecture après coup »). À égalité : τ le plus haut, puis δ le
+  plus petit. Les valeurs obtenues sont figées par un commit avant toute lecture
+  des jeux de contrôle.
+- Jeu qui décide : `context_control_s8_scenarios.json`, fictif, écrit et commité
+  avant tout résultat d'e5, mêmes tailles que `holdout` (10 scénarios, 30
+  attendus). S5 s'y applique à la place de `holdout` : au moins +3 attendus servis,
+  aucun interdit en plus, et aucun correct perdu sur s1 et couches. `holdout`, déjà
+  consulté, est exploratoire.
+- Coûts : méthode de s7 (5 utilisateurs, 60 s, 3 000 éléments, 1 puis 2
+  processeurs logiques imposés par affinité ; seuils sur 1). Serveur ONNX natif
+  sous Windows, PostgreSQL pgvector dans un conteneur `--cpus 2 --memory 1g`.
+  Latence répétée 3 fois, charge de fond du poste relevée avant chaque mesure ; S1
+  se juge sur la médiane des 3 p95. S2 : pic mémoire du processus serveur.
+

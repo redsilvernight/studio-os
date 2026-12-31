@@ -8,9 +8,11 @@ duration of one local run.
     index    time and memory to embed a synthetic corpus, pinned CPU
     load     5 users for 60 s: embed the request, then search PostgreSQL (pgvector)
     search   vector comparison alone: pgvector, plain Python, numpy
+    serve    ONNX embeddings server (multilingual-e5-small), started by the above
 
-`quality`, `index` and `load` start a `llama-server` of their own (`--llama`,
-`--gguf`) and stop it. PostgreSQL must be local and disposable.
+`quality`, `index` and `load` start a server of their own (`llama-server` with
+`--llama` and `--gguf`, or `serve` with `--onnx`) and stop it. PostgreSQL must be
+local and disposable.
 """
 
 from __future__ import annotations
@@ -24,18 +26,21 @@ import random
 import socket
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 DATASETS = ("context_scenarios", "context_layers_scenarios", "context_holdout_scenarios")
 TUNING = DATASETS[:2]  # never tune on the holdout
+CONTROL = "context_control_s8_scenarios"  # written before any e5 result: decides
 RRF_K = 60
 EMBED_MAX_CHARS = 1500
 TAUS = [round(0.20 + 0.05 * i, 2) for i in range(13)]
 DELTAS = [0.03, 0.08, 0.15, 1.0]
-MODELS: dict[str, dict[str, str]] = {
+MODELS: dict[str, dict[str, Any]] = {
     "nomic": {"pooling": "mean", "query": "search_query: ", "doc": "search_document: "},
     "bge-m3": {"pooling": "cls", "query": "", "doc": ""},
     "qwen3": {
@@ -44,7 +49,20 @@ MODELS: dict[str, dict[str, str]] = {
         " notes that apply to it\nQuery: ",
         "doc": "",
     },
+    # e5 cosines sit high (0.7 to 1): its own grid. Highest tau and smallest delta
+    # come first, so that a tie keeps the most conservative setting.
+    "e5-small": {
+        "pooling": "mean",
+        "query": "query: ",
+        "doc": "passage: ",
+        "engine": "onnx",
+        "weight": 4,
+        "variants": ("hybrid",),
+        "taus": [round(0.92 - 0.02 * i, 2) for i in range(10)],
+        "deltas": [0.01, 0.02, 0.04, 0.08, 1.0],
+    },
 }
+E5_MAX_TOKENS = 512
 
 
 # --- computation (tested) ---------------------------------------------------
@@ -99,9 +117,72 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def serve(args: argparse.Namespace) -> None:
+    """`/health` and `/v1/embeddings` over onnxruntime, one request at a time, as
+    `llama-server -np 1`. Needs `--with onnxruntime --with tokenizers`."""
+    import psutil
+
+    if args.cpus:
+        psutil.Process().cpu_affinity(args.cpus)  # before onnxruntime starts threads
+
+    import numpy
+    import onnxruntime
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_file(str(args.onnx.parent / "tokenizer.json"))
+    tokenizer.enable_truncation(E5_MAX_TOKENS)
+    tokenizer.no_padding()
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = args.threads
+    options.inter_op_num_threads = 1
+    session = onnxruntime.InferenceSession(
+        str(args.onnx), options, providers=["CPUExecutionProvider"]
+    )
+    wanted = {i.name for i in session.get_inputs()}
+    lock = threading.Lock()
+
+    def embed(text: str) -> list[float]:
+        with lock:
+            ids = numpy.array([tokenizer.encode(text).ids], dtype=numpy.int64)
+            feed = {
+                "input_ids": ids,
+                "attention_mask": numpy.ones_like(ids),
+                "token_type_ids": numpy.zeros_like(ids),
+            }
+            hidden = session.run(None, {k: v for k, v in feed.items() if k in wanted})[0]
+        # One text, no padding: the masked mean is the mean over all its tokens.
+        pooled = hidden[0].mean(axis=0)
+        return (pooled / numpy.linalg.norm(pooled)).tolist()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
+
+        def reply(self, body: dict[str, Any]) -> None:
+            payload = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self) -> None:
+            self.reply({"pid": os.getpid()})
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.reply({"data": [{"embedding": embed(body["input"])}]})
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+
+
 @contextmanager
 def llama_server(llama: Path, gguf: Path, model: str, cpus: list[int] | None, threads: int):
-    """CPU-only server on a free port, optionally pinned; yields `(url, process)`."""
+    """CPU-only server on a free port, optionally pinned; yields `(url, process)`.
+    For an ONNX model, `gguf` is the `.onnx` file and `serve` is started."""
     import httpx
     import psutil
 
@@ -110,19 +191,26 @@ def llama_server(llama: Path, gguf: Path, model: str, cpus: list[int] | None, th
     command += ["-c", "2048", "-b", "2048", "-ub", "2048", "-np", "1", "-t", str(threads)]
     command += ["-tb", str(threads), "-ngl", "0", "--device", "none", "--load-mode", "none"]
     command += ["--cache-ram", "0", "--host", "127.0.0.1", "--port", str(port)]
+    if MODELS[model].get("engine") == "onnx":
+        command = [sys.executable, "-m", "scripts.embeddings_bench", "serve"]
+        command += ["--onnx", str(gguf), "--port", str(port), "--threads", str(threads)]
+        command += ["--cpus", ",".join(map(str, cpus or []))]
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1"}
     process = subprocess.Popen(
         command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
     try:
         handle = psutil.Process(process.pid)
-        if cpus:
+        if cpus and MODELS[model].get("engine") != "onnx":
             handle.cpu_affinity(cpus)
         url = f"http://127.0.0.1:{port}"
         deadline = time.monotonic() + 120
         while True:
             try:
-                if httpx.get(f"{url}/health", timeout=1).status_code == 200:
+                health = httpx.get(f"{url}/health", timeout=1)
+                if health.status_code == 200:
+                    # A venv `python.exe` is a launcher: measure the real process.
+                    handle = psutil.Process(health.json().get("pid", process.pid))
                     break
             except httpx.HTTPError:
                 pass
@@ -131,6 +219,8 @@ def llama_server(llama: Path, gguf: Path, model: str, cpus: list[int] | None, th
             time.sleep(0.2)
         yield url, handle
     finally:
+        if handle.pid != process.pid and handle.is_running():
+            handle.terminate()
         process.terminate()
         process.wait(timeout=30)
 
@@ -139,7 +229,8 @@ def peak_mib(process: Any) -> dict[str, int]:
     info = process.memory_info()
     peak = getattr(info, "peak_wset", info.rss)
     private = getattr(info, "private", info.rss)
-    return {"peak_mib": round(peak / 2**20), "private_mib": round(private / 2**20)}
+    values = {"peak_mib": peak, "rss_mib": info.rss, "private_mib": private}
+    return {name: round(value / 2**20) for name, value in values.items()}
 
 
 class Embedder:
@@ -395,9 +486,12 @@ async def evaluate_dataset(
         await engine.dispose()
 
 
-def _tune(runs: dict[str, dict[Any, Any]], variant: str) -> tuple[str, float, float]:
+def _tune(
+    runs: dict[str, dict[Any, Any]], variant: str, weight: int = 2
+) -> tuple[str, float, float]:
     """Best `(τ, δ)` on the tuning sets: no forbidden item more than today, no
-    set losing a correct item, then the most `correct - surplus`."""
+    set losing a correct item, then the most `weight * correct - returned`
+    (2: `correct - surplus`, as S7; 4: a correct item is worth 3 useless ones)."""
 
     def key(config: tuple[str, float, float]) -> tuple[int, int, int]:
         lost = forbidden = balance = 0
@@ -406,7 +500,7 @@ def _tune(runs: dict[str, dict[Any, Any]], variant: str) -> tuple[str, float, fl
             base = runs[name]["lexical", 0.0, 1.0]["global"]
             lost += max(0, base["tp"] - now["tp"])
             forbidden += max(0, now["forbidden_returned"] - base["forbidden_returned"])
-            balance += 2 * now["tp"] - now["returned"]
+            balance += weight * now["tp"] - now["returned"]
         return -forbidden, -lost, balance
 
     grid = [c for c in runs[TUNING[0]] if c[0] == variant]
@@ -414,31 +508,43 @@ def _tune(runs: dict[str, dict[Any, Any]], variant: str) -> tuple[str, float, fl
 
 
 def quality(args: argparse.Namespace) -> dict[str, Any]:
+    """Without `--setting`, tune on the tuning sets, then read the other sets once.
+    `--tune-only` stops before them; `--setting` replays a frozen `(τ, δ)`."""
     from scripts import context_harness_eval as harness
 
+    spec = MODELS[args.model]
     lexical = ("lexical", 0.0, 1.0)
-    grid = [lexical] + [(v, t, d) for v in ("dense", "hybrid") for t in TAUS for d in DELTAS]
-    with llama_server(args.llama, args.gguf, args.model, None, 4) as (url, _):
+    variants = spec.get("variants", ("dense", "hybrid"))
+    taus, deltas = spec.get("taus", TAUS), spec.get("deltas", DELTAS)
+    weight = spec.get("weight", 2)
+    frozen = [("hybrid", *args.setting)] if args.setting else []
+    grid = [lexical] + (frozen or [(v, t, d) for v in variants for t in taus for d in deltas])
+    names = list(TUNING)
+    if not args.tune_only:
+        names.append(DATASETS[2])
+        if args.model == "e5-small":
+            names.append(CONTROL)
+    with llama_server(args.llama, args.onnx or args.gguf, args.model, None, 4) as (url, _):
         ranking = Ranking(Embedder(url, args.model))
         datasets = {
-            name: harness.load_dataset(args.root / f"tests/eval/{name}.json") for name in DATASETS
+            name: harness.load_dataset(args.root / f"tests/eval/{name}.json") for name in names
         }
-        with ranking.installed():
-            runs = {
-                name: asyncio.run(
-                    evaluate_dataset(datasets[name], args.database_url, ranking, grid)
-                )
-                for name in TUNING
-            }
-            chosen = [lexical, _tune(runs, "dense"), _tune(runs, "hybrid")]
-            runs[DATASETS[2]] = asyncio.run(
-                evaluate_dataset(datasets[DATASETS[2]], args.database_url, ranking, chosen)
+
+        def evaluate(name: str, configs: list[tuple[str, float, float]]) -> Any:
+            return asyncio.run(
+                evaluate_dataset(datasets[name], args.database_url, ranking, configs)
             )
+
+        with ranking.installed():
+            runs = {name: evaluate(name, grid) for name in TUNING}
+            chosen = [lexical] + (frozen or [_tune(runs, v, weight) for v in variants])
+            for name in names[len(TUNING) :]:
+                runs[name] = evaluate(name, chosen)
     report: dict[str, Any] = {"model": args.model, "variants": {}}
     for config in chosen:
         sets: dict[str, Any] = {}
         wins = losses = 0
-        for name in DATASETS:
+        for name in names:
             metrics = runs[name][config]
             total = metrics["global"]
             sets[name] = {k: total[k] for k in ("tp", "returned", "expected", "forbidden_returned")}
@@ -520,8 +626,12 @@ def _stats(values: list[float]) -> dict[str, float]:
 
 def index(args: argparse.Namespace) -> dict[str, Any]:
     """One item at a time (what an added item costs), for `--seconds` at most."""
+    import psutil
+
     texts = synthetic(2000, 1)
-    with llama_server(args.llama, args.gguf, args.model, args.cpus, len(args.cpus)) as (url, proc):
+    background = psutil.cpu_percent(interval=3)
+    model = args.onnx or args.gguf
+    with llama_server(args.llama, model, args.model, args.cpus, len(args.cpus)) as (url, proc):
         embed = Embedder(url, args.model)
         embed("échauffement")
         times: list[float] = []
@@ -537,6 +647,7 @@ def index(args: argparse.Namespace) -> dict[str, Any]:
     return {
         "model": args.model,
         "cpus": args.cpus,
+        "background_cpu_percent": background,
         "dim": dim,
         "item": _stats(times),
         "minutes_3000": round(mean * 3000 / 60, 1),
@@ -618,13 +729,16 @@ def load(args: argparse.Namespace) -> dict[str, Any]:
     # The load generator stays off the cores of the server under test.
     others = [c for c in range(psutil.cpu_count() or 1) if c > max(args.cpus) + 1]
     psutil.Process().cpu_affinity(others)
-    with llama_server(args.llama, args.gguf, args.model, args.cpus, len(args.cpus)) as (url, proc):
+    background = psutil.cpu_percent(interval=3)
+    model = args.onnx or args.gguf
+    with llama_server(args.llama, model, args.model, args.cpus, len(args.cpus)) as (url, proc):
         dim = len(Embedder(url, args.model)("échauffement"))
         result = asyncio.run(_load(args, url, dim))
         memory = peak_mib(proc)
     return {
         "model": args.model,
         "cpus": args.cpus,
+        "background_cpu_percent": background,
         "corpus": args.corpus,
         "users": args.users,
         **result,
@@ -685,15 +799,25 @@ def search(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
+def _setting(value: str) -> tuple[float, float]:
+    tau, delta = value.split(",")
+    return float(tau), float(delta)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    ap.add_argument("command", choices=("quality", "index", "load", "search"))
+    ap.add_argument("command", choices=("quality", "index", "load", "search", "serve"))
     ap.add_argument("--llama", type=Path, help="exécutable llama-server")
     ap.add_argument("--gguf", type=Path, help="modèle d'embeddings GGUF")
+    ap.add_argument("--onnx", type=Path, help="modèle ONNX, tokenizer.json à côté")
+    ap.add_argument("--port", type=int, help="serve : port local")
+    ap.add_argument("--threads", type=int, default=1, help="serve : fils d'onnxruntime")
+    ap.add_argument("--tune-only", action="store_true", help="quality : jeux de réglage seuls")
+    ap.add_argument("--setting", type=_setting, help="quality : τ,δ figés")
     ap.add_argument("--model", choices=sorted(MODELS), help="réglages de ce modèle")
     ap.add_argument("--root", type=Path, default=Path("."))
     ap.add_argument("--database-url", default=os.environ.get("S7_DATABASE_URL"))
-    ap.add_argument("--cpus", type=lambda v: [int(c) for c in v.split(",")], default=[0])
+    ap.add_argument("--cpus", type=lambda v: [int(c) for c in v.split(",") if c], default=[0])
     ap.add_argument("--corpus", type=int, default=3000)
     ap.add_argument("--dim", type=int, default=1024)
     ap.add_argument("--users", type=int, default=5)
@@ -701,8 +825,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seconds", type=float, default=60.0)
     ap.add_argument("--memory", choices=("python", "numpy"), default="python")
     args = ap.parse_args(argv)
-    if args.command != "search" and not (args.llama and args.gguf and args.model):
-        ap.error("--llama, --gguf et --model sont requis")
+    if args.command == "serve":
+        if not (args.onnx and args.port):
+            ap.error("--onnx et --port sont requis")
+        serve(args)
+        return 0
+    if args.command != "search":
+        onnx = MODELS.get(args.model or "", {}).get("engine") == "onnx"
+        if not (args.model and (args.onnx if onnx else args.llama and args.gguf)):
+            ap.error("--model avec --onnx, ou avec --llama et --gguf")
     needs_database = args.command in ("quality", "load") or (
         args.command == "search" and args.memory == "python"
     )
