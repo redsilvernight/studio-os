@@ -76,11 +76,24 @@ handoff de la tache), sans ack ; `sync` est `null` sans `task_id`.
 Budget de reponse (2026-10-31) : `max_chars` borne la reponse MCP serialisee
 complete (texte emis par le SDK, JSON `indent=2`, enveloppe, ids et
 metadonnees compris), plus seulement le texte libre de `prepared_context`.
-Au-dela, le serveur retire de facon deterministe, du moins prioritaire au plus
-prioritaire : `skills`, `rules`, `notes`, `roadmap_overview`, `ai_work`,
-`related_tasks`, `decisions`, `candidates`, `claims`, `roadmap`, items `sync`
-(curseur `next_cursor` abaisse sous tout evenement retire, `overflow`
-incremente), puis raccourcit les descriptions. Chaque unite retiree est
+Au-dela, le serveur retire de facon deterministe, dans cet ordre :
+1. `roadmap_overview`, `ai_work`, liens de taches, `related_tasks`,
+   `other_active_roadmaps`, `candidates` au-dela de trois ;
+2. extraits longs ramenes a 300 caracteres, puis `notes`, `skills`, `decisions` et
+   `rules` trouvees, une a une dans la section qui en a le plus, en gardant une entree
+   par section ; extraits ramenes a 80 ;
+3. `query_terms`, dernieres notes trouvees, `candidates` sauf un, dernieres decisions
+   trouvees, references et fichiers de la tache, detail de `roadmap`, `claims`, items
+   `sync` (curseur `next_cursor` abaisse sous tout evenement retire, `overflow`
+   incremente), criteres de la tache, extraits restants ;
+4. dernieres `skills` et `rules`, et `roadmap` sans `task_id` ;
+5. references explicites (`why.reason: requested`), la derniere de la section la plus
+   longue d'abord : la decision (`readable_id`) ou la note (slug) passe dans
+   `prepared_context.cited_left_out` (texte, additif, absent sans objet) ;
+6. `roadmap` de la tache, dernier candidat, `out_of_scope` et `objective`,
+   `cited_left_out`, puis les descriptions.
+Une reference explicite ne part donc jamais tant qu'il reste une rule, une skill, une
+note ou une decision trouvee par la recherche. Chaque unite retiree est
 comptee dans `trimmed_for_budget` (et, pour les sections de contexte, dans
 `prepared_context.omitted_for_budget` / `returned`). En dernier recours la
 reponse se reduit a `claimed`, `resumed`, `task{id,status,version}`,
@@ -790,8 +803,10 @@ Couches — ordre de dépense de `max_chars`, le même pour `studio_start_work` 
    `objective`, ou par le titre, les textes, les critères ou `source_references` de la
    tâche (pas `out_of_scope`). `why.reason` vaut `requested`, `matched_terms` porte la
    citation. Elles ont toujours leur entrée, même au-delà de `limit` (au plus 20 par
-   section) ; sans place pour le texte, l'entrée reste avec `truncated: true` et
-   `omitted_for_budget` la compte. Une décision remplacée ou refusée, une note ni
+   section ; les suivantes sont comptées dans `additional_available`), sauf dans une
+   réponse `studio_start_work` trop petite pour elles (`cited_left_out`) ; sans
+   place pour le texte, l'entrée reste avec `truncated: true` et `omitted_for_budget`
+   la compte. Une décision remplacée ou refusée, une note ni
    proposée ni validée restent exclues même citées. `trust` ne change pas : une
    décision proposée citée reste `data`. Viennent ensuite les décisions liées à la tâche ;
 4. recherche : tâches voisines, AI Work, décisions, notes, rules, skills. Décisions
@@ -802,10 +817,11 @@ Couches — ordre de dépense de `max_chars`, le même pour `studio_start_work` 
 Sans `files`, un appel avec `task_id` utilise les fichiers et références de la tâche,
 puis les fichiers modifiés de son dernier AI Work ; `files=[]` désactive cette déduction.
 
-Garanties : au plus `limit` éléments par catégorie ; texte libre coupé à
+Garanties : au plus `limit` éléments par catégorie, sauf les fondatrices (toutes) et
+les références explicites (20 décisions et 20 notes) ; texte libre coupé à
 1500 caractères par élément puis au budget `max_chars` (`truncated`,
-`omitted_for_budget`) ; ce qui existe sans être retourné est compté dans
-`additional_available`. Le budget compte des caractères, pas des tokens.
+`omitted_for_budget`), qui ne borne pas la réponse entière (ids, titres, enveloppe) ;
+ce qui existe sans être retourné est compté dans `additional_available`. Le budget compte des caractères, pas des tokens.
 Additif (P03-budget) : 25 % de `max_chars` sont réservés aux rules et
 skills (moitié chacune ; sous 1600, au moins 200 pour les rules, les skills
 n'ayant alors plus de garantie propre ; le reliquat

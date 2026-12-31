@@ -14,6 +14,7 @@ from studio_api.services import project_context, sync
 from studio_api.services import tasks as tasks_service
 from studio_contracts.start_work import StartWorkRequest
 from studio_contracts.tasks import TaskCreate
+from studio_mcp.response_budget import fit_start_work, rendered_chars
 from studio_mcp.server import create_server
 from studio_mcp.tools.start_work import studio_start_work
 
@@ -227,3 +228,144 @@ async def test_one_shared_word_brings_a_rule_but_not_a_skill(
 
     assert [rule["stable_key"] for rule in answer["rules"]] == ["one-word"]
     assert [skill["stable_key"] for skill in answer["skills"]] == ["two-words"]
+
+
+def test_a_long_run_without_separator_is_read_once() -> None:
+    """Quadratic, the slug pattern takes minutes on this text and blocks every request."""
+    text = f"{'a' * 200_000} see quartz-note-1, docs/a_b.md and DEC-0001 {'-a' * 1_000}"
+
+    decisions, slugs = project_context.citations(text, None)
+
+    assert decisions == ["DEC-0001"]
+    assert slugs[:2] == ["quartz-note-1", "docs/a_b"]
+
+
+async def test_start_work_keeps_every_reference_while_a_searched_item_is_left(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine, agent: AgentModel
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    for n in range(5):
+        await _foundational(db_session, machine, project, f"Principle {n}", summary="p" * 250)
+    for n in range(6):
+        for kind in (RULE, SKILL):
+            await _library(db_session, principal, kind, f"found-{n}", f"{OBJECTIVE} {'x' * 900}")
+    cited = [
+        await _decision(db_session, principal, project, f"Quartz {n}", "b" * 900, status="accepted")
+        for n in range(5)
+    ]
+    names = " ".join(row.readable_id for row in cited)
+    task = await _task(db_session, principal, project, OBJECTIVE, names)
+
+    async def served(max_chars: int) -> dict[str, Any]:
+        answer = await studio_start_work(
+            str(project.id), str(agent.id), auth_ctx, task_id=str(task.id), max_chars=max_chars
+        )
+        context: dict[str, Any] = answer["prepared_context"]
+        return context
+
+    context = await served(6_000)
+    assert [item["readable_id"] for item in context["decisions"]] == names.split()
+
+    context = await served(3_000)
+    kept = [item["readable_id"] for item in context["decisions"]]
+    assert 0 < len(kept) < 5
+    assert not context.get("rules") and not context.get("skills")
+    assert kept + context["cited_left_out"].split(", ") == names.split()
+    assert context["omitted_for_budget"]["decisions"] >= 5 - len(kept)
+
+
+@pytest.mark.parametrize("max_chars", [3_000, 6_000, 12_000, 24_000])
+def test_a_full_set_of_references_outlives_all_that_was_searched(max_chars: int) -> None:
+    def entries(count: int, reason: str, **texts: str) -> list[dict[str, Any]]:
+        why = {"reason": reason, "matched_terms": ["quartz"]}
+        return [
+            {"id": str(uuid.UUID(int=n)), "title": "Quartz ledger", "why": why, **texts}
+            for n in range(count)
+        ]
+
+    cited = {
+        "decisions": entries(20, "requested", body="b" * 900),
+        "notes": entries(20, "requested", summary="s" * 200),
+    }
+    for section, key in (("decisions", "readable_id"), ("notes", "slug")):
+        for n, item in enumerate(cited[section]):
+            item[key] = f"{section}-{n}"
+    names = {item.get("readable_id") or item["slug"] for rows in cited.values() for item in rows}
+    context = {
+        "decisions": [*cited["decisions"], *entries(3, "lexical", body="b" * 900)],
+        "notes": [*cited["notes"], *entries(3, "lexical", summary="s" * 200)],
+        "rules": entries(5, "lexical", text="r" * 900),
+        "skills": entries(5, "lexical", text="r" * 900),
+    }
+    found = list(context)
+    payload = {"task": {"id": "t"}, "prepared_context": context, "candidates": [], "sync": None}
+
+    fitted = fit_start_work(payload, max_chars)
+
+    assert rendered_chars(fitted) <= max_chars
+    after = fitted["prepared_context"]
+    served = [item for name in found for item in after.get(name) or []]
+    kept = {i.get("readable_id") or i["slug"] for i in served if i["why"]["reason"] == "requested"}
+    left_out = after.get("cited_left_out")
+    assert kept | set(left_out.split(", ") if left_out else []) == names
+    if left_out:
+        assert len(kept) == len(served)
+        assert sum(after["omitted_for_budget"][name] for name in cited) == 40 - len(kept) + 6
+
+
+async def test_references_beyond_the_cap_are_counted(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    before = await _prepare(auth_ctx, project, CITING)
+    cited = [
+        await _decision(db_session, principal, None, f"Quartz {n}", "b", status="accepted")
+        for n in range(contract.MAX_LIMIT + 2)
+    ]
+    notes = [
+        await _note(db_session, principal, project_id=project.id, title=f"Quartz {n}")
+        for n in range(contract.MAX_LIMIT + 3)
+    ]
+    names = [*(row.readable_id for row in cited), *(note.slug for note in notes)]
+    task = await _task(db_session, principal, project, CITING, " ".join(names))
+
+    answer = await _prepare(auth_ctx, project, CITING, task_id=str(task.id))
+
+    left = answer["additional_available"]
+    assert len(answer["decisions"]) == len(answer["notes"]) == contract.MAX_LIMIT
+    assert left["decisions"] == before["additional_available"]["decisions"] + 2
+    assert left["notes"] == 3
+
+
+async def test_a_cited_note_of_another_project_leaves_no_trace(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    other = await _project(db_session)
+    foreign = await _note(
+        db_session, principal, project_id=other.id, title="Quartz", summary="Hidden."
+    )
+
+    answer = await _prepare(auth_ctx, project, f"chore {foreign.slug}")
+
+    assert "notes" not in answer
+    for counters in ("returned", "additional_available", "omitted_for_budget"):
+        assert "notes" not in answer[counters]
+
+
+async def test_a_text_full_of_slugs_does_not_cost_the_vault(
+    auth_ctx: FakeContext, db_session: AsyncSession, machine: Machine
+) -> None:
+    principal = await _principal(db_session, machine)
+    project = await _project(db_session)
+    note = await _note(db_session, principal, project_id=project.id, title="Quartz")
+    # More names than PostgreSQL takes parameters.
+    text = " ".join([note.slug, *(f"a-{n}" for n in range(33_000))])
+    task = await _task(db_session, principal, project, CITING, text)
+
+    answer = await _prepare(auth_ctx, project, CITING, task_id=str(task.id))
+
+    assert [item["slug"] for item in answer["notes"]] == [note.slug]

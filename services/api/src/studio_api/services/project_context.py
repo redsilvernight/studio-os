@@ -185,7 +185,8 @@ __all__ = [
 _TOKEN_RE = re.compile(r"[^\W_]+")
 _SOURCE_RE = re.compile(r"^\s*(?:[-*]\s*)?sources?\s*:\s*(.+?)\s*$", re.IGNORECASE)
 _DECISION_ID_RE = re.compile(r"\bDEC-\d{4,}\b", re.IGNORECASE)
-_SLUG_RE = re.compile(r"[a-z0-9]+(?:[-_/][a-z0-9]+)+")
+# The lookbehind keeps it linear: one try per run, not one per character.
+_SLUG_RE = re.compile(r"(?<![a-z0-9])[a-z0-9]+(?:[-_/][a-z0-9]+)+")
 _STOPWORDS = frozenset(
     (
         # English
@@ -291,6 +292,10 @@ CONTEXT_MIN_SCORE = 3
 # costs more than one read for nothing.
 SKILL_MIN_SCORE = 2
 RULE_MIN_SCORE = 1
+# Names looked up per kind, each a query parameter (PostgreSQL takes 32 767).
+# shortcut: a reference named after that many others is not seen; look the names up
+# in batches if a task ever holds that many.
+MAX_CITATION_CANDIDATES = 2_000
 # Distinct objective terms a purely lexical vault note must carry in its title
 # or summary. Stricter than for decisions, where one title term is enough: among
 # notes, one shared word (« dashboard », « budget ») is noise. An objective with
@@ -375,7 +380,10 @@ def citations(objective: str, task: TaskModel | None) -> tuple[list[str], list[s
     decisions = [match.upper() for match in _DECISION_ID_RE.findall(text)]
     slugs = [reference.removesuffix(".md") for reference in references]
     slugs += _SLUG_RE.findall(text)
-    return list(dict.fromkeys(decisions)), list(dict.fromkeys(slugs))
+    return (
+        list(dict.fromkeys(decisions))[:MAX_CITATION_CANDIDATES],
+        list(dict.fromkeys(slugs))[:MAX_CITATION_CANDIDATES],
+    )
 
 
 def task_text(task: TaskModel) -> str:
@@ -759,14 +767,15 @@ async def _rank_decisions(
 
     rows = usable(await decisions_service.list_decisions(session, principal, project_id=project_id))
     by_id = {row.readable_id: row for row in rows}
-    if any(name not in by_id for name in cited):
+    if missing := [name for name in cited if name not in by_id]:
         # A studio decision applies to the project without being in its list.
-        everywhere = await decisions_service.list_decisions(session, principal)
-        by_id.update((row.readable_id, row) for row in usable(everywhere) if row.project_id is None)
-    named = [by_id[name] for name in cited if name in by_id][:MAX_LIMIT]
+        elsewhere = await decisions_service.list_decisions(session, principal, readable_ids=missing)
+        by_id.update((row.readable_id, row) for row in usable(elsewhere) if row.project_id is None)
+    every_named = [by_id[name] for name in cited if name in by_id]
+    named = every_named[:MAX_LIMIT]
     references = [(row, _why("requested", [row.readable_id])) for row in named]
     named_ids = {row.id for row in named}
-    total = len(rows) + sum(row.project_id is None for row in named)
+    total = len(rows) + sum(row.project_id is None for row in every_named)
 
     terms = focused_terms(terms, [f"{row.title} {row.body}" for row in rows])
     weights = _decision_term_weights(rows)
@@ -1294,7 +1303,8 @@ async def _rank_notes(
             mirrored = await _decision_mirrors(session, principal, [*cited, *found.items])
     except Exception:  # noqa: BLE001 - the vault is optional: whatever fails, the rest answers
         return [], [], 0, True
-    cited = [hit for hit in cited if hit.note.readable_id not in mirrored][:MAX_LIMIT]
+    every_cited = [hit for hit in cited if hit.note.readable_id not in mirrored]
+    cited = every_cited[:MAX_LIMIT]
     cited_ids = {hit.note.id for hit in cited}
     required = min(NOTES_MIN_MATCHED_TERMS, len(terms))
     readable = [
@@ -1311,7 +1321,7 @@ async def _rank_notes(
     # Not `found.total`: past the page read, nothing says whether a note passes
     # the threshold. shortcut: available notes are counted up to
     # VAULT_SEARCH_LIMIT_MAX; filter in `search_notes` if an exact total matters.
-    return cited, hits, len(cited) + len(hits), False
+    return cited, hits, len({hit.note.id for hit in [*every_cited, *hits]}), False
 
 
 def _pick_notes(
