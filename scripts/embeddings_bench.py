@@ -442,11 +442,17 @@ def quality(args: argparse.Namespace) -> dict[str, Any]:
             metrics = runs[name][config]
             total = metrics["global"]
             sets[name] = {k: total[k] for k in ("tp", "returned", "expected", "forbidden_returned")}
-            for now, base in zip(
-                metrics["scenarios"], runs[name][lexical]["scenarios"], strict=True
-            ):
-                wins += now["total"]["tp"] > base["total"]["tp"]
-                losses += now["total"]["tp"] < base["total"]["tp"]
+            pairs = [
+                (now["total"]["tp"], base["total"]["tp"])
+                for now, base in zip(
+                    metrics["scenarios"], runs[name][lexical]["scenarios"], strict=True
+                )
+            ]
+            won = sum(now > base for now, base in pairs)
+            lost = sum(now < base for now, base in pairs)
+            sets[name].update(wins=won, losses=lost)
+            wins += won
+            losses += lost
         report["variants"][config[0]] = {
             "tau": config[1],
             "delta": config[2],

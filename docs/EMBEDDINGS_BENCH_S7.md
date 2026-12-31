@@ -64,3 +64,164 @@
   trop, sans interdit ajouté). `holdout` n'est lu qu'une fois ces valeurs fixées.
 - Références lexicales à reproduire : s1 36/79 servis corrects, rappel 36/75 ;
   couches 83/110, rappel 83/85 ; holdout 19/25, rappel 19/30.
+
+## Recommandation (prête à devenir une décision)
+
+**Ne pas intégrer la recherche par le sens maintenant, ni sur le VPS ni sur le
+poste. Garder la recherche lexicale.**
+
+- Sur le VPS : aucun des trois modèles ne tient S1. Le seul qui améliore la
+  sélection (Qwen3-Embedding-0.6B) échoue aussi à S2, S3 et S4.
+- La qualité justifie de rouvrir le sujet : Qwen3 en combiné sert 25 attendus sur
+  30 dans `holdout`, contre 19 en lexical.
+- Sur le poste : faisable en puissance, pas en l'état dans l'architecture (voir
+  « Calcul sur le poste »).
+- `pgvector` n'est pas nécessaire à la taille d'un studio : ne pas changer l'image
+  PostgreSQL pour cela.
+
+À rouvrir si l'une de ces conditions est remplie :
+
+1. un petit modèle multilingue tient S1 à S4 et S5 (non testé : absent du poste) ;
+2. les vecteurs des demandes peuvent être calculés ailleurs que sur le VPS
+   (changement de contrat accepté, repli lexical pour les autres clients) ;
+3. S1 est relâché ou le VPS grossit nettement. Avec 4 cœurs de ce poste et un
+   seul utilisateur, le p95 de Qwen3 est déjà de 572 ms : un VPS à 4 vCPU ne
+   suffirait probablement pas pour Qwen3.
+
+## Résultats — qualité
+
+Servis corrects / servis au total / attendus servis. Interdits servis :
+4, 0, 0 en lexical ; inchangés en combiné ; 1, 0, 0 en sens seul.
+
+| Modèle | Variante | τ / δ | s1 (réglage) | couches (réglage) | holdout |
+|---|---|---|---|---|---|
+| actuel | lexical | — | 36/79, 36/75 | 83/110, 83/85 | 19/25, 19/30 |
+| Qwen3 0.6B | sens seul | 0,50 / 0,03 | 44/95, 44/75 | 84/113, 84/85 | 22/31, 22/30 |
+| Qwen3 0.6B | **combiné** | 0,55 / 0,03 | 46/95, 46/75 | 85/115, 85/85 | **25/34, 25/30** |
+| bge-m3 | sens seul | 0,50 / 0,08 | 37/83, 37/75 | 84/123, 84/85 | 19/24, 19/30 |
+| bge-m3 | combiné | 0,65 / 0,03 | = lexical | = lexical | = lexical |
+| nomic-embed-text | sens seul | 0,65 / 0,03 | 30/82, 30/75 | 82/119, 82/85 | 17/18, 17/30 |
+| nomic-embed-text | combiné | 0,75 / 0,03 | = lexical | = lexical | = lexical |
+
+- S5 est tenu par Qwen3 seul : +6 sur `holdout`, +10 sur s1, +2 sur couches.
+- Le sens seul perd des éléments que le lexical trouve : seul le combiné est à
+  retenir.
+- Le combiné sert aussi plus d'éléments en trop (s1 : 49 contre 43 ; holdout : 9
+  contre 6). La précision reste proche (holdout 74 % contre 76 %, s1 48 % contre
+  46 %).
+- Test des signes sur les trois jeux (Qwen3 combiné) : 16 scénarios gagnés, 0
+  perdu, p < 0,001. Deux de ces jeux ont servi au réglage : ce chiffre est
+  optimiste.
+- `holdout` seul : 5 scénarios gagnés, 0 perdu, p = 0,06 : **non concluant à lui seul**. Le seuil S5 est tenu et le protocole (trois jeux) dit « démontré », mais la preuve indépendante reste faible.
+- Pour bge-m3 et nomic, le réglage choisit des seuils qui n'ajoutent rien.
+
+## Résultats — coûts
+
+« 1 » = un processeur logique (passe prudente, celle des seuils), « 2 » = deux
+processeurs logiques d'un même cœur.
+
+| Mesure | Seuil | Qwen3 1 / 2 | bge-m3 1 / 2 | nomic 1 / 2 |
+|---|---|---|---|---|
+| S1 p95 total, 3 000, 5 utilisateurs (ms) | 300 | 4097 / 3767 ✗ | 1975 / 1023 ✗ | 1056 / 556 ✗ |
+| dont recherche pgvector p95 (ms) | — | 14 / 12 | 18 / 13 | 13 / 12 |
+| S2 pic mémoire (Mio) | 800 | 1079 ✗ | 1461 ✗ | 471 ✓ |
+| S3 indexation de 3 000 (min) | 30 | 91 / 81 ✗ | 72 / 41 ✗ | 41 ✗ / 21 ✓ |
+| S4 un élément ajouté p95 (s) | 2 | 2,75 / 2,44 ✗ | 2,44 ✗ / 1,35 ✓ | 1,37 / 0,71 ✓ |
+| indexation de 20 000 (h) | — | 10,1 / 9,0 | 8,0 / 4,6 | 4,6 / 2,4 |
+
+Les durées d'indexation sont extrapolées d'une minute de mesure, un élément à la
+fois (150 à 1 200 caractères).
+
+Corpus de 20 000, passe prudente, 5 utilisateurs : p95 total 5492 ms (Qwen3) et
+1084 ms (nomic), dont 69 et 64 ms de recherche.
+
+Comparaison seule, un appelant, un processeur, p95 en ms :
+
+| Éléments / dimension | Python sans extension | NumPy en mémoire | pgvector exact | Table pgvector |
+|---|---|---|---|---|
+| 3 000 / 1024 | 47 | 0,7 | 10 | 16 Mio |
+| 20 000 / 1024 | 399 | 5,6 | 80 | 107 Mio |
+| 3 000 / 768 | 40 | 0,7 | 13 | 12 Mio |
+| 20 000 / 768 | 296 | 5,1 | 63 | 80 Mio |
+
+Le coût est dans le calcul du vecteur, pas dans la comparaison. À 3 000 éléments,
+un calcul direct sans extension suffit. NumPy n'est pas une dépendance du projet
+(absent de `uv.lock`).
+
+## Calcul sur le poste (variante auditée après l'échec sur le VPS)
+
+Mesuré avec Qwen3 sur 4 cœurs physiques (`--cpus 0,2,4,6`), GPU désactivé :
+
+| Mesure | Résultat |
+|---|---|
+| p95 total, 3 000 éléments, 1 utilisateur | 572 ms (p50 211 ms) |
+| indexation de 3 000 / 20 000 | 23 min / 2,5 h |
+| un élément ajouté, p95 | 0,81 s |
+| pic mémoire | 1082 Mio |
+| à distribuer | modèle 610 Mio + moteur CPU llama.cpp 43 Mio |
+
+Obstacle principal : le contexte est préparé côté serveur (API et outil MCP
+`studio_prepare_context`). Un calcul sur le poste suppose que le client envoie le
+vecteur de la demande (changement de contrat), que les vecteurs des éléments
+soient calculés sur des postes puis stockés au serveur, et qu'un repli lexical
+serve les clients sans poste (agents distants, sessions cloud). L'application
+devrait aussi distribuer et mettre à jour le moteur et le modèle.
+
+## Si pgvector était adopté
+
+`postgres:16-alpine` ne contient pas l'extension. Passer à
+`pgvector/pgvector:pg16` (Debian, +227 Mo) implique :
+
+- sauvegarde : `pg_dump` écrit `CREATE EXTENSION vector` ;
+- restauration : testée, elle échoue sur `postgres:16-alpine` (« extension
+  "vector" is not available ») et réussit sur l'image pgvector ;
+- données existantes : ne pas réutiliser le volume tel quel. musl et glibc trient
+  différemment (index texte à reconstruire) et l'utilisateur passe de l'UID 70 à
+  999. Prévoir sauvegarde puis restauration (non testé ici) ;
+- mise à jour : suivre l'image, puis `ALTER EXTENSION vector UPDATE` ;
+- à aligner : `scripts/ops-evidence.ps1` et l'image PostgreSQL de la CI.
+
+## Limites
+
+- Modèle exécuté nativement sous Windows, pas dans un conteneur borné ; la base
+  et le modèle ne partagent pas le même quota de processeur.
+- Processeur Ryzen 5 5500, plus rapide qu'un vCPU de VPS : aucun facteur n'a été
+  mesuré sur le VPS. Les latences VPS réelles seraient probablement pires, ce qui
+  ne change pas les échecs.
+- D'autres processus du poste tournaient pendant les mesures. Une seule exécution
+  par configuration.
+- Mémoire des autres services du VPS : estimée, non mesurée.
+- Jeux de qualité petits, écrits pour évaluer la recherche actuelle. τ et δ réglés
+  sur 2 jeux ; `holdout` ne compte que 30 attendus.
+- Textes tronqués à 1 500 caractères. Corpus de coûts synthétique ; voisins mesurés
+  sur vecteurs aléatoires, sans index approché.
+- Une seule quantification par modèle (Qwen3 Q8, bge-m3 F16). Une version plus
+  compacte réduirait la mémoire ; l'effet sur la qualité est inconnu.
+
+## Téléchargements qui débloqueraient la suite (non faits)
+
+| Élément | Source officielle | Taille (approximative, non vérifiée) | Débloque |
+|---|---|---|---|
+| multilingual-e5-small (puis conversion GGUF) | huggingface.co/intfloat/multilingual-e5-small | environ 0,5 Go | un petit modèle multilingue face à S1–S5 |
+| image serveur llama.cpp Linux | ghcr.io/ggml-org/llama.cpp:server | quelques centaines de Mo | émulation dans un conteneur borné |
+
+`all-MiniLM-L6-v2` est en cache mais anglais seulement : écarté.
+
+## Rejouer
+
+Base jetable locale (jamais la production), puis, depuis la racine du dépôt :
+
+```bash
+docker run -d --name s7-pg --cpus 2 --memory 1g -e POSTGRES_USER=studio \
+  -e POSTGRES_PASSWORD=studio -e POSTGRES_DB=studio_os_test \
+  -p 127.0.0.1:55437:5432 pgvector/pgvector:pg16
+export S7_DATABASE_URL=postgresql+asyncpg://studio:studio@127.0.0.1:55437/studio_os_test
+(cd services/api && STUDIO_DATABASE_URL=$S7_DATABASE_URL uv run alembic upgrade head)
+run="uv run --all-packages --with psutil python -m scripts.embeddings_bench"
+opts="--model qwen3 --llama <llama-server> --gguf <modele.gguf>"
+$run quality $opts      # environ 10 à 18 min
+$run index $opts --cpus 0
+$run load $opts --cpus 0 --corpus 3000
+$run search --cpus 0 --corpus 3000 --dim 1024   # --memory numpy avec un Python qui a NumPy
+docker rm -f -v s7-pg
+```
