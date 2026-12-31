@@ -29,6 +29,7 @@
         "skills.publish",
         "skills.read",
         "skills.resolve",
+        "sync.manage",
         "workspace.config"
       ],
       "component_version": "0.1.0",

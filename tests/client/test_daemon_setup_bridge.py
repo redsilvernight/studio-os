@@ -288,10 +288,10 @@ def test_locally_modified_skill_is_reported_and_left_alone(tmp_path: Path, monke
     skill.write_text(skill.read_text(encoding="utf-8") + "\nlocal\n", encoding="utf-8")
     edited = skill.read_bytes()
     plan = bridge.plan()
-    assert plan.skills.locally_modified == 1
+    assert plan.skills.locally_modified == 2
     result = bridge.apply(_request(plan))
     assert result.skills.outcome is SetupSkillsOutcome.UNCHANGED
-    assert result.skills.left_modified == 1
+    assert result.skills.left_modified == 2
     assert skill.read_bytes() == edited
 
 

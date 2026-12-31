@@ -242,8 +242,12 @@ async function renderRoute(
     case "onboarding":
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());
       break;
-    case "configHooks":
-      await (await load(() => import("./views/hooks"))).renderHooks(staging);
+    case "sync":
+      if (route.page === "protections") await (await load(() => import("./views/syncProtections"))).renderSyncProtections(staging);
+      else if (route.page === "project") await (await load(() => import("./views/syncProject"))).renderSyncProject(staging, route.id ?? "");
+      else if (route.page === "tidy") await (await load(() => import("./views/syncTidy"))).renderSyncTidy(staging, route.id ?? "");
+      else if (route.page === "pending") await (await load(() => import("./views/syncPending"))).renderSyncPending(staging);
+      else await (await load(() => import("./views/sync"))).renderSyncHome(staging);
       break;
     case "configProject":
       await (await load(() => import("./views/configuration"))).renderProjectConfig(staging, { client, authed }, route.tab);
@@ -825,8 +829,7 @@ function mountShell(): void {
     studioPlan(),
   );
   paintShellStatus(document);
-  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken, async (kind, stableKey) =>
-    (await import("./skillsContent")).skillContentHref(createApiClient(resolveApiUrl(apiBaseUrl())), kind, stableKey)));
+  if (getPlatform().mode === "desktop") void import("./skillsSync").then((module) => module.mountSkillsSync(getPlatform(), hasToken));
   if (getPlatform().mode === "desktop") void import("./ignoredWorkspaces").then((module) => module.watchIgnoredWorkspaces(getPlatform()));
   paintUpdateBanner(document);
   wirePalette();

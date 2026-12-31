@@ -12,6 +12,7 @@ import { dsBadge, dsEmptyState, dsNotify, dsSectionHeader, dsSkeleton } from "..
 import { describeError, esc, fmtTime } from "../ui";
 import { formatRelative, sfx } from "../format";
 import type { StudioClient } from "../api";
+import { briefFieldNames } from "../taskBrief";
 import { DEFAULT_LAUNCH_TTL_SECONDS } from "../taskLaunchesApi";
 import type {
   AdmissionBatchItem,
@@ -52,6 +53,7 @@ const EXCLUSION_REASON_FR: Record<AdmissionExclusionReason, string> = {
   task_completed: "la tâche est déjà terminée",
   task_blocked: "la tâche est bloquée",
   task_abandoned: "la tâche est abandonnée",
+  task_incomplete: "la tâche est incomplète",
   review_pending: "une relecture est en attente",
   launch_active: "un lancement est déjà actif",
   task_claimed_elsewhere: "la tâche est réservée ailleurs",
@@ -220,13 +222,19 @@ function excludedItemHtml(exclusion: AdmissionExclusion): string {
     .join("");
   const waiting = (exclusion.waiting_on ?? []).map((key) => `<code class="mono">${esc(key)}</code>`).join(", ");
   const blocking = waiting === "" ? "" : `<p class="ds-list-sub">En attente de ${waiting}</p>`;
+  const missing = exclusion.missing_fields ?? [];
+  const incomplete = missing.length === 0
+    ? ""
+    : `<p class="ds-list-sub">Il manque ${esc(briefFieldNames(missing))}. <a href="#/taches/${esc(exclusion.task_id)}">Ouvrir la tâche</a></p>`;
   return `<li data-task-id="${esc(exclusion.task_id)}"><div><strong>${esc(title)}</strong> <code class="mono">${esc(exclusion.step_key)}</code></div>` +
-    `<ul class="admission-reasons">${reasons}</ul>${blocking}</li>`;
+    `<ul class="admission-reasons">${reasons}</ul>${blocking}${incomplete}</li>`;
 }
 
 function refusalItemHtml(refusal: AdmissionRefusal): string {
   const reasons = (refusal.exclusion_reasons ?? []).map((reason) => exclusionReasonLabel(reason)).join(", ");
-  const suffix = reasons === "" ? "" : ` (${esc(reasons)})`;
+  const missing = refusal.missing_fields ?? [];
+  const details = missing.length === 0 ? reasons : `${reasons} : ${briefFieldNames(missing)}`;
+  const suffix = details === "" ? "" : ` (${esc(details)})`;
   return `<li data-admission-refusal="${esc(refusal.reason)}">${esc(refusalReasonLabel(refusal.reason))}${suffix}</li>`;
 }
 

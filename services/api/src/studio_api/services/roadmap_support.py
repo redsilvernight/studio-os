@@ -788,15 +788,15 @@ def compute_diff(base: RoadmapDocument | None, proposal: RoadmapDocument) -> lis
                 DiffEntry(scope="dependency", key=key, change=DiffChange.REMOVED, fields=removed)
             )
 
-        old_plan = {item.hydration_key: item.title for item in old_step.tasks}
-        new_plan = {item.hydration_key: item.title for item in new_step.tasks}
+        old_plan = {item.hydration_key: item for item in old_step.tasks}
+        new_plan = {item.hydration_key: item for item in new_step.tasks}
         planned = (
             [f"+{item}" for item in sorted(set(new_plan) - set(old_plan))]
             + [f"-{item}" for item in sorted(set(old_plan) - set(new_plan))]
             + [
                 f"~{item}"
                 for item in sorted(set(old_plan) & set(new_plan))
-                if old_plan[item] != new_plan[item]
+                if old_plan[item].model_dump() != new_plan[item].model_dump()
             ]
         )
         if planned:

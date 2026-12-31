@@ -7,6 +7,8 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -15,7 +17,12 @@ from studio_client.context.library import LibraryContextItem
 from studio_client.daemon import skills_bridge
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.service import BridgeService, DaemonController
-from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ConflictError,
+    RateLimitError,
+    StudioApiError,
+)
 from studio_client.projection_backups import restore_projection_backup
 from studio_client.skill_sync import apply_skill_sync, plan_skill_sync
 from studio_client.tokens import MemoryTokenStore
@@ -69,12 +76,12 @@ def test_targeted_choices_preserve_other_skills_and_their_manifest(
             ],
         )
     )
-    assert len(result.backups) == 1
-    assert Path(result.backups[0]).read_text() == "Local delegate\n"
+    assert {Path(path).read_text() for path in result.backups} == {"Local delegate\n"}
     assert all("delegate" in path for path in result.written)
     assert set(result.conflicts) == {
-        ".agents/skills/graphify/SKILL.md",
-        ".agents/skills/studio-task/SKILL.md",
+        f"{harness}/skills/{key}/SKILL.md"
+        for harness in (".agents", ".claude")
+        for key in ("graphify", "studio-task")
     }
     after = _snapshot(home)
     for name, content in before.items():
@@ -109,7 +116,10 @@ def test_keep_only_does_not_write_skills_or_manifest(
     )
     assert result.written == result.backups == []
     assert _snapshot(home) == before
-    assert result.conflicts == [".agents/skills/delegate/SKILL.md"]
+    assert result.conflicts == [
+        ".agents/skills/delegate/SKILL.md",
+        ".claude/skills/delegate/SKILL.md",
+    ]
     assert controller.skills_status().last_successful_sync is None
 
 
@@ -273,7 +283,7 @@ def test_locally_modified_and_outdated_reported(tmp_path: Path, monkeypatch) -> 
     target.write_text(target.read_text(encoding="utf-8") + "\nlocal edit\n", encoding="utf-8")
     _patch_fetch(monkeypatch, [_projection(version=3)])
     result = _controller(tmp_path, home).skills_check()
-    assert result.locally_modified == 1 and not result.in_sync
+    assert result.locally_modified == 2 and not result.in_sync
 
     _patch_fetch(monkeypatch, [_projection(version=4)])
     result = _controller(tmp_path, home).skills_check()
@@ -304,9 +314,10 @@ def test_auxiliary_file_drift_is_reported_like_apply_sees_it(tmp_path: Path, mon
     aux = skill_dir / "refs" / "a.md"
     aux.write_text("local\n", encoding="utf-8")
     modified = controller.skills_check()
-    assert not modified.in_sync and modified.locally_modified == 1
+    assert not modified.in_sync and modified.locally_modified == 2
     assert _claude_state(modified) == "locally_modified"
 
+    (home / ".agents" / aux.relative_to(home / ".claude")).write_text("A\n", encoding="utf-8")
     aux.unlink()
     removed = controller.skills_check()
     assert not removed.in_sync and removed.missing == 1 and _claude_state(removed) == "missing"
@@ -524,9 +535,9 @@ def test_targeted_rule_choice_backs_up_and_keeps_other_definitions(
 
     rule_path = home / ".agents" / "rules" / "studio-protocol.md"
     assert "Library body" in rule_path.read_text(encoding="utf-8")
-    assert [Path(p).read_text() for p in result.backups] == ["Local edit\n"]
+    assert [Path(p).read_text() for p in result.backups] == ["Local edit\n"] * 2
     assert (home / ".claude" / "agents" / "reviewer.md").read_text() == "Local edit\n"
-    assert result.conflicts == [".claude/agents/reviewer.md"]
+    assert result.conflicts == [".agents/definitions/reviewer.md", ".claude/agents/reviewer.md"]
     manifest_after = json.loads(manifest_path.read_text())
     assert [row for row in manifest_after["items"] if row["kind"] == "agent"] == [
         row for row in manifest_before["items"] if row["kind"] == "agent"
@@ -821,7 +832,7 @@ def test_auxiliary_only_conflict_is_listed_and_resolvable(
     assert "refs/a.md" in preview.skills[0].diff
 
     result = _resolve(controller, "library", preview.skills[0].preview_hash)
-    assert result.conflicts == [] and len(result.backups) == 1
+    assert result.conflicts == [] and len(result.backups) == 2
     assert Path(result.backups[0]).read_text(encoding="utf-8") == "local\n"
     assert aux.read_text(encoding="utf-8") == "A\n"
     assert _claude_state(controller.skills_preview()) == "current"
@@ -941,6 +952,7 @@ def _refused(call) -> dict:
 def test_publish_is_refused_when_auxiliary_copies_differ(tmp_path: Path) -> None:
     home, _ = _aux_conflict_home(tmp_path)
     agents = home / ".agents" / "skills" / "studio-git-flow" / "refs" / "a.md"
+    agents.unlink()  # an editor that replaces the file breaks the link
     agents.write_text("agents copy\n", encoding="utf-8")
     assert _refused(lambda: _publish_draft(home, _multi())) == {
         "reason": "copies_differ",
@@ -957,9 +969,9 @@ def test_publish_is_refused_when_auxiliary_copies_differ(tmp_path: Path) -> None
 def test_publish_is_refused_when_main_copies_differ(tmp_path: Path, other: str) -> None:
     home, _ = _aux_conflict_home(tmp_path)
     for harness, text in ((".agents", other), (".claude", "my body\n")):
-        (home / harness / "skills" / "studio-git-flow" / "SKILL.md").write_text(
-            text, encoding="utf-8"
-        )
+        copy = home / harness / "skills" / "studio-git-flow" / "SKILL.md"
+        copy.unlink()
+        copy.write_text(text, encoding="utf-8")
     details = _refused(lambda: _publish_draft(home, _multi()))
     assert details["reason"] == "copies_differ"
     assert details["file"] == ".agents/skills/studio-git-flow/SKILL.md"
@@ -978,6 +990,7 @@ def test_unreadable_skill_file_is_named_and_does_not_block_the_others(
     apply_skill_sync(plan_skill_sync(home, projections))
     label = f".claude/skills/studio-git-flow/{name}"
     unreadable = home / label
+    unreadable.unlink()  # broken link: only this copy is unreadable
     unreadable.write_bytes(_LATIN1)
     (home / ".agents" / "skills" / "delegate" / "SKILL.md").unlink()
     _patch_fetch(monkeypatch, projections)
@@ -1037,6 +1050,7 @@ def test_unreadable_definition_is_named_and_restorable(
     rule = next(item for item in definitions if item.library_kind == "rule")
     label = f".claude/rules/{rule.stable_key}.md"
     target = home / label
+    target.unlink()  # broken link: only this copy is unreadable
     target.write_bytes(_LATIN1)
     _patch_fetch(monkeypatch, definitions)
     controller = _controller(tmp_path / "data", home)
@@ -1153,5 +1167,66 @@ def test_configure_disables_and_persists_the_setting(tmp_path: Path, monkeypatch
     assert status.state.value == "in_progress"
     assert skills_bridge.auto_sync_enabled(controller.config, tmp_path)
     assert runner._thread is not None
+    runner.stop()
     runner._thread.join(timeout=5)
     assert not runner._thread.is_alive()
+
+
+@pytest.mark.parametrize("race", [None, "before", "during"])
+def test_a_publication_activates_only_over_the_version_that_was_shown(race: str | None) -> None:
+    def row(version: int) -> LibraryResource:
+        return LibraryResource(
+            id=resource_id,
+            kind=LibraryKind.SKILL,
+            stable_key="studio-git-flow",
+            scope=LibraryScope.USER,
+            status=LibraryStatus.ACTIVE,
+            active_version=3,
+            version=version,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+
+    resource_id = uuid4()
+    calls: list[Any] = []
+
+    class FakeApi:
+        async def list_library_resources(self, **_: Any) -> list[Any]:
+            return []
+
+        async def batch_library_versions(self, _refs: Any) -> Any:
+            return SimpleNamespace(items=[])
+
+        async def get_library_resource(self, _id: Any) -> LibraryResource:
+            return row(6 if race == "before" else 5)
+
+        async def create_library_version(self, *_: Any, **__: Any) -> Any:
+            calls.append("draft")
+            return SimpleNamespace(version=4)
+
+        async def activate_library_version(self, _id: Any, payload: Any, **_: Any) -> None:
+            calls.append(payload.expected_resource_version)
+            if race == "during":
+                raise ConflictError(409, "version_conflict", "newer")
+
+    draft = skills_bridge.OverrideDraft(
+        kind="skill",
+        stable_key="studio-git-flow",
+        title="Studio Git Flow",
+        description=None,
+        text="my local body",
+        projection=_projection(),
+    )
+    publish = skills_bridge._publish_override(
+        FakeApi(),  # type: ignore[arg-type]
+        draft,
+        seen={LibraryScope.USER: row(5)},
+    )
+    if race is None:
+        asyncio.run(publish)
+    else:
+        with pytest.raises(LocalFeatureError) as refused:
+            asyncio.run(publish)
+        assert refused.value.error.details == {"reason": "preview_changed"}
+    # The new draft counts as one change of the version that was shown.
+    assert calls == ([] if race == "before" else ["draft", 6])

@@ -2,7 +2,7 @@
  * UI-8 — Decisions & Review : surface unifiée pour ce qui demande une action
  * (boîte de réception « À valider ») et l'historique des décisions durables.
  *
- * Deux onglets distincts :
+ * Trois onglets distincts :
  *   - "À traiter" : boîte de réception de la file d'attente agrégée
  *     (ai_work_review, decision_proposal, roadmap_proposal, resource_conflict,
  *     build_failure, pr_ready). Les six types partagent UNE structure de carte :
@@ -19,6 +19,7 @@
  *     + Idempotency-Key). La création ne demande aucun identifiant : projet et
  *     tâche se choisissent dans des sélecteurs avec recherche, le proposant
  *     est l'utilisateur courant.
+ *   - "Fondatrices" : décisions rappelées à chaque agent (`foundationalDecisions.ts`).
  *
  * Refus et retouches : « Refuser » (proposition de décision) et « Demander
  * une retouche » (travail IA) passent par une modale de confirmation
@@ -64,9 +65,21 @@ import {
 import { resolveReview } from "../reviewApi";
 import { agentLabel, projectLabel } from "../actorNames";
 import { formatRelative, plural } from "../format";
-import { describeError, esc, fmtTime, newUuid } from "../ui";
+import { describeError, esc, fmtTime, newUuid, userError } from "../ui";
 import { ACTION_LABEL, FALLBACK_LABEL, REVIEW_KIND_LABEL as REVIEW_KIND_LABEL_SOURCE, UI_LABEL } from "../language";
 import type { components } from "../openapi-schema";
+import {
+  changeFoundational,
+  fetchFoundational,
+  foundationalActionsHtml,
+  foundationalBadgeHtml,
+  foundationalDialog,
+  foundationalLossNotice,
+  foundationalPanelHtml,
+  DECISIONS_HISTORY_HREF,
+  type FoundationalAction,
+  type FoundationalRights,
+} from "./foundationalDecisions";
 
 type Decision = components["schemas"]["Decision"];
 type DecisionCreate = components["schemas"]["DecisionCreate"];
@@ -81,7 +94,11 @@ export interface DecisionsContext {
   projectId?: string;
   /** Revue d'un plan proposé (`can_provision`) ; absent : mêmes droits que les décisions. */
   canReviewPlan?: boolean;
+  /** Droits sur les décisions fondatrices ; absent : aucune action proposée. */
+  foundational?: FoundationalRights;
 }
+
+const NO_FOUNDATIONAL_RIGHTS: FoundationalRights = { canPropose: false, canValidate: false };
 
 export const REVIEW_KIND_LABEL: Record<ReviewQueueItem["kind"], string> = REVIEW_KIND_LABEL_SOURCE;
 
@@ -522,15 +539,24 @@ async function fetchReviewQueue(
 }
 
 /** Charge les décisions (global ou project-scopé). */
-async function fetchDecisions(
-  client: StudioClient,
-  projectId?: string,
-): Promise<Decision[]> {
-  const params: Record<string, string> = {};
-  if (projectId !== undefined) params.project_id = projectId;
-  const result = await client.GET("/api/v1/decisions", { params: { query: params } });
+async function fetchDecisions(client: StudioClient): Promise<Decision[]> {
+  const result = await client.GET("/api/v1/decisions");
   if (result.response.ok && result.data !== undefined) return result.data;
   throw new ApiError(parseErrorBody(result.response.status, result.error));
+}
+
+/** Fondatrices lues à part : leur échec ne touche que leur onglet. */
+interface FoundationalList {
+  decisions: Decision[];
+  error?: string;
+}
+
+async function loadFoundational(ctx: DecisionsContext): Promise<FoundationalList> {
+  try {
+    return { decisions: await fetchFoundational(ctx.client, ctx.projectId) };
+  } catch (error) {
+    return { decisions: [], error: describeError(error) };
+  }
 }
 
 /** Crée une décision avec Idempotency-Key. */
@@ -602,13 +628,13 @@ function decisionActionsHtml(decision: Decision, isAdmin: boolean): string {
   return (
     `<div class="decision-actions" role="group" aria-label="Actions pour cette décision">` +
     (canAccept
-      ? `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-decision-accept="${esc(decision.id)}"${disabled}>Accepter</button>`
+      ? `<button class="ds-btn ds-btn--sm ds-btn--primary" type="button" data-decision-accept="${esc(decision.id)}" aria-label="Accepter : ${esc(decision.title)}"${disabled}>Accepter</button>`
       : "") +
     (canRefuse
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-refuse="${esc(decision.id)}"${disabled}>Refuser</button>`
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-refuse="${esc(decision.id)}" aria-label="Refuser : ${esc(decision.title)}"${disabled}>Refuser</button>`
       : "") +
     (canSupersede
-      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}"${disabled}>Remplacer</button>`
+      ? `<button class="ds-btn ds-btn--sm" type="button" data-decision-supersede="${esc(decision.id)}" aria-label="Remplacer : ${esc(decision.title)}"${disabled}>Remplacer</button>`
       : "") +
     hint +
     `</div>`
@@ -702,10 +728,12 @@ export interface DecisionItemOptions {
   latest?: boolean;
   /** Lien projet dans la méta ; inutile dans l'espace d'un projet. */
   showProject?: boolean;
+  /** Droits sur les décisions fondatrices ; absent : aucune action proposée. */
+  foundational?: FoundationalRights;
 }
 
 export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boolean, options: DecisionItemOptions = {}): string {
-  const { latest = false, showProject = true } = options;
+  const { latest = false, showProject = true, foundational = NO_FOUNDATIONAL_RIGHTS } = options;
   const statusLabel = DECISION_STATUS_LABEL[decision.status] ?? decision.status;
   const statusTone = DECISION_STATUS_TONE[decision.status] ?? "neutral";
   const proposerLabel = PROPOSER_TYPE_LABEL[decision.proposed_by_type] ?? decision.proposed_by_type;
@@ -741,11 +769,11 @@ export function decisionHtml(decision: Decision, authed: boolean, isAdmin: boole
     (latest ? `<p class="decision-item-eyebrow">Dernière décision</p>` : "") +
     `<div class="decision-item-title-row">` +
     `<h3 class="decision-item-title">${esc(decision.title)}</h3>` +
-    `${dsBadge(statusLabel, statusTone)}` +
+    `<span class="decision-item-badges">${foundationalBadgeHtml(decision)}${dsBadge(statusLabel, statusTone)}</span>` +
     `</div>` +
     `<p class="decision-item-meta">${meta.join(`<span class="meta-sep" aria-hidden="true">·</span>`)}</p>` +
     `<div class="decision-item-body">${esc(decision.body)}</div>` +
-    (authed ? decisionActionsHtml(decision, isAdmin) : "") +
+    (authed ? decisionActionsHtml(decision, isAdmin) + foundationalActionsHtml(decision, foundational) : "") +
     `${techDetails}` +
     `</div>` +
     `</li>`;
@@ -813,9 +841,10 @@ export function decisionsHtml(
   projectId?: string,
   decisionsError?: string,
   view: DecisionsView = { filter: "all", page: 1 },
+  foundational?: FoundationalRights,
 ): string {
   const seeGlobal = projectId
-    ? `<a class="review-see-all" href="#/a-valider">Voir les décisions globales</a>`
+    ? `<a class="review-see-all" href="${DECISIONS_HISTORY_HREF}">Voir les décisions globales</a>`
     : "";
 
   if (decisionsError !== undefined) {
@@ -842,12 +871,13 @@ export function decisionsHtml(
   const filtered = sortDecisions(decisions).filter((d) => view.filter === "all" || d.status === view.filter);
   const paged = paginateDecisions(filtered, view.page);
   const rows = paged.items
-    .map((d, index) => decisionHtml(d, authed, isAdmin, { latest: paged.page === 1 && index === 0 && view.filter === "all", showProject: projectId === undefined }))
+    .map((d, index) => decisionHtml(d, authed, isAdmin, { latest: paged.page === 1 && index === 0 && view.filter === "all", showProject: projectId === undefined, foundational }))
     .join("");
   const list = filtered.length === 0
     ? dsEmptyState("Aucune décision à afficher", "Aucune décision ne correspond à ce filtre.")
     : `<ul class="ds-list decisions-list" role="list">${rows}</ul>`;
   return `<section class="decisions-section" aria-label="Historique des décisions">` +
+    `<h2 class="ds-sr-only">Historique des décisions</h2>` +
     `<div class="decisions-toolbar">${decisionsFiltersHtml(decisions, view.filter)}<span class="decisions-toolbar-end">${seeGlobal}${createBtn}</span></div>` +
     list + decisionsPagerHtml(paged.page, paged.pages) + `</section>`;
 }
@@ -968,16 +998,17 @@ export function createDecisionFormHtml(
     `<button class="ds-btn ds-btn--primary" type="submit" ${authed ? "" : "disabled"}>Créer la décision</button>` +
     `<button class="ds-btn" type="button" data-ds-close>Annuler</button>` +
     `</div>` +
-    `<div data-create-msg class="ds-list-sub" role="alert"></div>` +
+    `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
     `</form>`;
 }
 
 /** ------------------- RENDU PRINCIPAL ------------------- */
 
-export function decisionsTabsHtml(activeTab: "review" | "decisions"): string {
+export function decisionsTabsHtml(activeTab: "review" | "decisions" | "foundational"): string {
   return dsTabsHtml("decisions-main", [
     { id: "review", label: "À traiter", panel: '<div id="review-panel"></div>' },
     { id: "decisions", label: "Historique des décisions", panel: '<div id="decisions-panel"></div>' },
+    { id: "foundational", label: "Fondatrices", panel: '<div id="foundational-panel"></div>' },
   ], activeTab, UI_LABEL.toReview);
 }
 
@@ -1010,15 +1041,16 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   const projectId = ctx.projectId;
   root.innerHTML = decisionsPageHeader(projectId) + dsSkeleton(4);
 
-  const [reviewResult, decisionsResult, formLists] = await Promise.all([
+  const [reviewResult, decisionsResult, foundational, formLists] = await Promise.all([
     fetchReviewQueue(ctx.client, projectId).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
-    fetchDecisions(ctx.client, projectId).then(
+    fetchDecisions(ctx.client).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
+    loadFoundational(ctx),
     fetchDecisionFormLists(ctx.client),
   ]);
 
@@ -1029,18 +1061,22 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
   const identity = await fetchIdentity(ctx.client);
   const isAdmin = canWriteStudio(identity) && isStudioManager();
   ctx = { ...ctx, canReviewPlan: canWriteStudio(identity) && canProvisionStudio(identity) };
+  // Le serveur exige un compte connecté (pas un code d'accès) pour valider ou retirer.
+  ctx.foundational = {
+    canPropose: canWriteStudio(identity),
+    canValidate: isAdmin && decodeJwtSubject(getToken()) !== null,
+  };
 
   // Rendu initial avec onglets
   root.innerHTML =
     decisionsPageHeader(projectId, reviewError === undefined ? buildReviewCards(reviewQueue).length : undefined, true) +
-    decisionsTabsHtml("review") +
+    decisionsTabsHtml(projectId === undefined && location.hash === DECISIONS_HISTORY_HREF ? "decisions" : "review") +
     `<div id="decision-modal-host"></div>`;
 
   initDsTabs(root, "decisions-main");
 
   const reviewPanel = root.querySelector<HTMLElement>("#review-panel");
   const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");
-  const decisionModalHost = root.querySelector<HTMLElement>("#decision-modal-host");
 
   // Rendu de la boîte de réception « À valider »
   if (reviewPanel !== null) {
@@ -1049,21 +1085,10 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
 
   // Rendu Decisions
   if (decisionsPanel !== null) {
-    const proposer = decodeJwtSubject(getToken()) ?? "";
-    paintDecisions(root, decisionsPanel, ctx, decisions, isAdmin, decisionsError);
-    bindDecisionForm(root, ctx, proposer, isAdmin);
+    paintAllDecisions(root, ctx, decisions, foundational, isAdmin, decisionsError);
   }
 
-  // Créer la modale de création décision (cachée, injectée dans decisionModalHost)
-  if (decisionModalHost !== null && ctx.authed) {
-    const proposer = decodeJwtSubject(getToken()) ?? "";
-    decisionModalHost.innerHTML = dsModalHtml({
-      id: "create-decision-modal",
-      title: "Nouvelle décision",
-      body: createDecisionFormHtml(ctx.authed, projectId, proposer, formLists),
-      actions: [],
-    });
-  }
+  mountDecisionForm(root, ctx, formLists, isAdmin);
   const newDecision = root.querySelector<HTMLButtonElement>("#new-decision-btn");
   newDecision?.addEventListener("click", () => openDsDialog(root, "create-decision-modal", newDecision));
 }
@@ -1139,6 +1164,7 @@ function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: Decisions
         dsNotify("Travail IA approuvé.", "success");
         // Re-rendre la file « À valider » (le filtre courant est conservé)
         await refreshDecisionsAndReview(root, ctx, isAdmin);
+        releaseButtons(approveButtons, button, "Approuver");
       } catch (error) {
         dsNotify(describeError(error), "danger");
         button.textContent = "Approuver";
@@ -1159,6 +1185,7 @@ function bindReviewActions(root: HTMLElement, panel: HTMLElement, ctx: Decisions
         },
       }, async () => {
         await resolveReview(ctx.client, id, "changes_requested");
+      }, async () => {
         dsNotify("Travail IA renvoyé à l'agent.", "success");
         await refreshDecisionsAndReview(root, ctx, isAdmin);
       });
@@ -1175,18 +1202,20 @@ function bindPlanReviewButtons(root: HTMLElement, panel: HTMLElement, ctx: Decis
     button.addEventListener("click", () => {
       const decision = button.dataset.planReview as RoadmapReviewDecision;
       const { planProject = "", planRoadmap = "", planRevision = "" } = button.dataset;
-      const submit = async (comment?: string): Promise<void> => {
+      const review = async (comment?: string): Promise<void> => {
         const source = createApiRoadmapDataSource(ctx.client);
         const reviewed = planRevision === ""
           ? await source.reviewProposal(planProject, decision, comment, planRoadmap)
           : await source.reviewProposalRevision?.(planProject, Number(planRevision), decision, comment, planRoadmap);
         if (!reviewed) throw new Error("Cette proposition n'est plus en attente. Rechargez la page.");
+      };
+      const done = async (): Promise<void> => {
         dsNotify(decision === "approve" ? "Plan validé." : decision === "reject" ? "Proposition rejetée." : "Retouches demandées.", "success");
         await refreshDecisionsAndReview(root, ctx, isAdmin);
       };
       if (decision === "approve") {
         button.disabled = true;
-        void submit().catch((error: unknown) => {
+        void review().then(done).catch((error: unknown) => {
           dsNotify(describeError(error), "danger");
           button.disabled = false;
         });
@@ -1203,8 +1232,8 @@ function bindPlanReviewButtons(root: HTMLElement, panel: HTMLElement, ctx: Decis
         },
       }, async (reason) => {
         if (reason === "") throw new Error("Indiquez un motif.");
-        await submit(reason);
-      });
+        await review(reason);
+      }, done);
     });
   });
 }
@@ -1238,12 +1267,13 @@ function bindDecisionTransitionButtons(
           id: "decision-refuse-modal",
           title: "Refuser la proposition",
           body: {
-            effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).",
+            effect: `La proposition sera écartée et passera au statut « Refusée » (terminal). ${foundationalLossNotice(cachedDecision(root, id))}`.trim(),
             confirmLabel: "Confirmer le refus",
             reasonLabel: "Motif du refus (facultatif)",
           },
         }, async (reason) => {
           await refuseDecision(ctx.client, id, reason);
+        }, async () => {
           dsNotify("Décision refusée.", "success");
           await refreshDecisionsAndReview(root, ctx, isAdmin);
         });
@@ -1259,6 +1289,7 @@ function bindDecisionTransitionButtons(
           await acceptDecision(ctx.client, id);
           dsNotify("Décision acceptée.", "success");
           await refreshDecisionsAndReview(root, ctx, isAdmin);
+          releaseButtons(buttons, button, label);
         } catch (error) {
           dsNotify(describeError(error), "danger");
           button.textContent = label;
@@ -1267,6 +1298,15 @@ function bindDecisionTransitionButtons(
       })();
     });
   });
+}
+
+/**
+ * Écriture faite : si la liste n'a pas pu être repeinte, les boutons restent
+ * à l'écran. Tous redeviennent utilisables sauf celui dont l'action est faite.
+ */
+function releaseButtons(buttons: NodeListOf<HTMLButtonElement>, used: HTMLButtonElement, label: string): void {
+  used.textContent = label;
+  buttons.forEach((button) => (button.disabled = button === used));
 }
 
 /** ------------------- MODALE CONFIRMATION (refus, retouche) ------------------- */
@@ -1283,26 +1323,64 @@ export interface ConfirmDialogBody {
   confirmLabel: string;
   /** Présent : affiche un champ motif facultatif au libellé donné. */
   reasonLabel?: string;
+  /** Texte de départ du champ, qui devient alors obligatoire. */
+  reasonValue?: string;
 }
 
-/** Corps de la modale : effet réel, erreur d'annonce, actions. */
-export function confirmDialogBodyHtml(body: ConfirmDialogBody): string {
+/** Corps de la modale `id` : effet réel, erreur d'annonce, actions. */
+export function confirmDialogBodyHtml(id: string, body: ConfirmDialogBody): string {
   return `<form data-confirm-form>` +
     `<p>${esc(body.effect)}</p>` +
     (body.reasonLabel === undefined
       ? ""
-      : `<label class="ds-field-label" for="decision-confirm-reason">${esc(body.reasonLabel)}</label>` +
-        `<textarea class="ds-input" id="decision-confirm-reason" name="reason" rows="3" maxlength="500" data-confirm-reason></textarea>`) +
+      : `<label class="ds-field-label" for="${esc(id)}-reason">${esc(body.reasonLabel)}</label>` +
+        `<textarea class="ds-input" id="${esc(id)}-reason" name="reason" rows="3" maxlength="500" data-confirm-reason${body.reasonValue === undefined ? "" : " required"}>${esc(body.reasonValue)}</textarea>`) +
     `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
     `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit">${esc(body.confirmLabel)}</button></div></form>`;
 }
 
-/** Ouvre la modale de confirmation et exécute `onConfirm` une fois confirmée. */
+/**
+ * Envoie l'écriture d'une modale. Un échec d'écriture s'affiche dans la
+ * modale ; une réussite la ferme, puis `onDone` annonce et recharge.
+ * Si elle a été fermée pendant l'envoi, on ne touche ni à elle ni à une autre
+ * ouverte depuis : l'échec passe alors par une notification.
+ */
+async function submitDialog(
+  root: HTMLElement,
+  dialogId: string,
+  form: HTMLFormElement,
+  write: () => Promise<unknown>,
+  onDone: () => Promise<void>,
+): Promise<void> {
+  const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+  if (submit === null || submit.disabled) return;
+  const isOpen = (): boolean => form.isConnected && form.closest("[hidden]") === null;
+  submit.disabled = true;
+  try {
+    await write();
+  } catch (error) {
+    submit.disabled = false;
+    const notice = form.querySelector<HTMLElement>("[data-confirm-error]");
+    if (!isOpen() || notice === null) {
+      dsNotify(userError(error), "danger");
+      return;
+    }
+    notice.hidden = false;
+    notice.textContent = userError(error);
+    focusDsErrorBox(notice);
+    return;
+  }
+  if (isOpen()) closeDsDialog(root, dialogId);
+  await onDone();
+}
+
+/** Ouvre la modale de confirmation : `write` une fois confirmée, puis `onDone`. */
 function openConfirmDialog(
   root: HTMLElement,
   opener: HTMLElement,
   dialog: { id: string; title: string; body: ConfirmDialogBody },
-  onConfirm: (reason: string) => Promise<void>,
+  write: (reason: string) => Promise<void>,
+  onDone: () => Promise<void>,
 ): void {
   const host = root.querySelector<HTMLElement>("#decision-modal-host");
   if (host === null) return;
@@ -1310,35 +1388,20 @@ function openConfirmDialog(
   host.insertAdjacentHTML("beforeend", dsModalHtml({
     id: dialog.id,
     title: dialog.title,
-    body: confirmDialogBodyHtml(dialog.body),
+    body: confirmDialogBodyHtml(dialog.id, dialog.body),
   }));
   openDsDialog(root, dialog.id, opener);
   const form = host.querySelector<HTMLFormElement>(`#${CSS.escape(dialog.id)} [data-confirm-form]`);
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
-    const notice = form.querySelector<HTMLElement>("[data-confirm-error]");
-    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
-    if (submit !== null) submit.disabled = true;
-    void (async () => {
-      try {
-        const reason = form.querySelector<HTMLTextAreaElement>("[data-confirm-reason]")?.value.trim() ?? "";
-        await onConfirm(reason);
-        closeDsDialog(root, dialog.id);
-      } catch (error) {
-        if (notice !== null) {
-          notice.hidden = false;
-          notice.textContent = describeError(error);
-          focusDsErrorBox(notice);
-        }
-        if (submit !== null) submit.disabled = false;
-      }
-    })();
+    const reason = form.querySelector<HTMLTextAreaElement>("[data-confirm-reason]")?.value.trim() ?? "";
+    void submitDialog(root, dialog.id, form, () => write(reason), onDone);
   });
 }
 
 function openReplacementDialog(root: HTMLElement, ctx: DecisionsContext, isAdmin: boolean, decisionId: string, opener: HTMLElement): void {
-  const history = root.querySelector<HTMLElement>("#decisions-panel");
-  const decisions = history === null ? [] : decisionCache.get(history)?.decisions ?? [];
+  const decisions = cachedDecisions(root);
+  const loss = foundationalLossNotice(cachedDecision(root, decisionId));
   const candidates = decisions.filter((decision) => decision.id !== decisionId && decision.status === "accepted");
   const host = root.querySelector<HTMLElement>("#decision-modal-host");
   if (host === null) return;
@@ -1348,46 +1411,49 @@ function openReplacementDialog(root: HTMLElement, ctx: DecisionsContext, isAdmin
     title: "Remplacer une décision acceptée",
     body: `<form id="replace-decision-form">` +
       `<p class="ds-list-sub">Choisissez la décision acceptée qui la remplace. Le lien entre les deux décisions sera enregistré dans l'historique.</p>` +
+      (loss === "" ? "" : `<p>${esc(loss)}</p>`) +
       (candidates.length === 0 ? `<p>Aucune autre décision acceptée n'est disponible. Acceptez d'abord la décision de remplacement.</p>` :
         dsField("decision-replacement", "Décision de remplacement", `<select class="ds-select" id="FIELD" name="replacement" required><option value="">Choisir une décision…</option>${candidates.map((decision) => `<option value="${esc(decision.id)}">${esc(decision.readable_id)} · ${esc(decision.title)}</option>`).join("")}</select>`)) +
-      `<p class="ds-field-error" data-replacement-error role="alert" hidden></p>` +
+      `<p class="ds-field-error" data-confirm-error role="alert" hidden></p>` +
       `<div class="ds-dialog-actions"><button class="ds-btn" type="button" data-ds-close>Annuler</button><button class="ds-btn ds-btn--primary" type="submit"${candidates.length === 0 ? " disabled" : ""}>Confirmer le remplacement</button></div></form>`,
   }));
   openDsDialog(root, "replace-decision-modal", opener);
   const form = host.querySelector<HTMLFormElement>("#replace-decision-form");
-  form?.addEventListener("submit", async (event) => {
+  form?.addEventListener("submit", (event) => {
     event.preventDefault();
     const replacementId = String(new FormData(form).get("replacement") ?? "");
     if (!candidates.some((decision) => decision.id === replacementId)) return;
-    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
-    if (submit === null || submit.disabled) return;
-    submit.disabled = true;
-    try {
-      await supersedeDecision(ctx.client, decisionId, replacementId);
-      closeDsDialog(root, "replace-decision-modal");
+    void submitDialog(root, "replace-decision-modal", form, () => supersedeDecision(ctx.client, decisionId, replacementId), async () => {
       dsNotify("Décision remplacée ; lien de remplacement enregistré.", "success");
       await refreshDecisionsAndReview(root, ctx, isAdmin);
-    } catch (error) {
-      const notice = form.querySelector<HTMLElement>("[data-replacement-error]");
-      if (notice !== null) {
-        notice.hidden = false;
-        notice.textContent = describeError(error);
-        focusDsErrorBox(notice);
-      }
-      submit.disabled = false;
-    }
+    });
   });
 }
 
+/**
+ * Recharge après une écriture réussie : un échec ici n'est pas celui de l'action.
+ * `focus` : élément à refocaliser si la liste repeinte portait le focus.
+ */
 async function refreshDecisionsAndReview(
   root: HTMLElement,
   ctx: DecisionsContext,
   isAdmin: boolean,
+  focus?: string,
 ): Promise<void> {
-  const [reviewQueue, decisions] = await Promise.all([
-    fetchReviewQueue(ctx.client, ctx.projectId),
-    fetchDecisions(ctx.client, ctx.projectId),
-  ]);
+  let reviewQueue: ReviewQueue;
+  let decisions: Decision[];
+  let foundational: FoundationalList;
+  try {
+    [reviewQueue, decisions, foundational] = await Promise.all([
+      fetchReviewQueue(ctx.client, ctx.projectId),
+      fetchDecisions(ctx.client),
+      loadFoundational(ctx),
+    ]);
+  } catch {
+    dsNotify("Action enregistrée, liste non actualisée : rechargez la page.", "warning", 12000);
+    restoreFocus(root, focus);
+    return;
+  }
   const reviewPanel = root.querySelector<HTMLElement>("#review-panel");
   if (reviewPanel !== null) {
     renderReviewInbox(root, reviewPanel, ctx, isAdmin, reviewQueue, undefined, decisions);
@@ -1395,15 +1461,76 @@ async function refreshDecisionsAndReview(
   // Le sous-titre suit la file ; l'en-tête reste en place (son bouton est déjà branché).
   const subtitle = root.querySelector<HTMLElement>(".ds-page-header p");
   if (subtitle !== null && ctx.projectId === undefined) subtitle.textContent = pendingDescription(buildReviewCards(reviewQueue).length);
-  const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");
-  if (decisionsPanel !== null) {
-    paintDecisions(root, decisionsPanel, ctx, decisions, isAdmin);
+  paintAllDecisions(root, ctx, decisions, foundational, isAdmin);
+  restoreFocus(root, focus);
+}
+
+/** Focus perdu : `preferred` s'il est visible, sinon l'onglet actif. Ne le prend jamais à un autre élément. */
+function restoreFocus(root: HTMLElement, preferred?: string): void {
+  if (document.activeElement !== document.body) return;
+  if (preferred !== undefined) root.querySelector<HTMLElement>(preferred)?.focus();
+  if (document.activeElement !== document.body) return;
+  root.querySelector<HTMLElement>('[data-ds-tabs="decisions-main"] [role="tab"][aria-selected="true"]')?.focus();
+}
+
+/** Peint l'historique (limité au projet ouvert) et l'onglet des fondatrices, qui montre aussi le studio. */
+function paintAllDecisions(root: HTMLElement, ctx: DecisionsContext, decisions: Decision[], foundational: FoundationalList, isAdmin: boolean, error?: string): void {
+  const history = root.querySelector<HTMLElement>("#decisions-panel");
+  if (history !== null) {
+    const scoped = ctx.projectId === undefined ? decisions : decisions.filter((decision) => decision.project_id === ctx.projectId);
+    paintDecisions(root, history, ctx, scoped, isAdmin, error);
   }
+  const panel = root.querySelector<HTMLElement>("#foundational-panel");
+  if (panel === null) return;
+  panel.innerHTML = foundationalPanelHtml(foundational.decisions, ctx.foundational ?? NO_FOUNDATIONAL_RIGHTS, ctx.projectId, foundational.error);
+  bindFoundationalButtons(root, panel, ctx, isAdmin, foundational.decisions);
+  panel.querySelector("[data-foundational-pick]")?.addEventListener("click", () => {
+    const tab = root.querySelector<HTMLElement>("#decisions-main-tab-decisions");
+    tab?.click();
+    tab?.focus();
+  });
+}
+
+/** Proposer, valider ou retirer une fondatrice : toujours confirmé en modale. */
+function bindFoundationalButtons(root: HTMLElement, panel: HTMLElement, ctx: DecisionsContext, isAdmin: boolean, decisions: readonly Decision[]): void {
+  panel.querySelectorAll<HTMLButtonElement>("[data-foundational]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.dataset["foundational"] as FoundationalAction;
+      const decision = decisions.find((item) => item.id === button.dataset["foundationalId"]);
+      if (decision === undefined) return;
+      const dialog = foundationalDialog(action, decision);
+      openConfirmDialog(root, button, {
+        id: "foundational-modal",
+        title: dialog.title,
+        body: {
+          effect: dialog.effect,
+          confirmLabel: dialog.confirmLabel,
+          ...(dialog.summary === undefined ? {} : { reasonLabel: "Résumé rappelé aux agents (500 caractères au plus)", reasonValue: dialog.summary }),
+        },
+      }, async (summary) => {
+        if (dialog.summary !== undefined && summary === "") throw new Error("Écrivez un résumé.");
+        await changeFoundational(ctx.client, action, decision.id, summary);
+      }, async () => {
+        dsNotify(dialog.done, "success");
+        await refreshDecisionsAndReview(root, ctx, isAdmin, `#${panel.id} [data-foundational-id="${CSS.escape(decision.id)}"]`);
+      });
+    });
+  });
 }
 
 /** Filtre et page courants de l'historique : survivent aux re-rendus. */
 const decisionViews = new WeakMap<HTMLElement, DecisionsView>();
 const decisionCache = new WeakMap<HTMLElement, { decisions: Decision[]; error?: string }>();
+
+/** Décisions affichées dans l'historique, sans nouvel appel API. */
+function cachedDecisions(root: HTMLElement): Decision[] {
+  const history = root.querySelector<HTMLElement>("#decisions-panel");
+  return history === null ? [] : decisionCache.get(history)?.decisions ?? [];
+}
+
+function cachedDecision(root: HTMLElement, id: string): Decision | undefined {
+  return cachedDecisions(root).find((decision) => decision.id === id);
+}
 
 /** Peint l'historique et recâble ses actions, filtres et pagination. */
 function paintDecisions(
@@ -1417,8 +1544,9 @@ function paintDecisions(
   const view = decisionViews.get(panel) ?? { filter: "all" as DecisionFilter, page: 1 };
   decisionViews.set(panel, view);
   decisionCache.set(panel, { decisions, error });
-  panel.innerHTML = decisionsHtml(decisions, ctx.authed, isAdmin, ctx.projectId, error, view);
+  panel.innerHTML = decisionsHtml(decisions, ctx.authed, isAdmin, ctx.projectId, error, view, ctx.foundational);
   bindDecisionTransitionButtons(root, panel, ctx, isAdmin);
+  bindFoundationalButtons(root, panel, ctx, isAdmin, decisions);
 
   const createBtn = panel.querySelector<HTMLButtonElement>("#create-decision-btn");
   createBtn?.addEventListener("click", () => {
@@ -1463,16 +1591,20 @@ function wireDecisionSelectSearch(form: HTMLFormElement, searchId: string, selec
   });
 }
 
-function bindDecisionForm(
-  root: HTMLElement,
-  ctx: DecisionsContext,
-  proposerId: string,
-  isAdmin: boolean,
-): void {
-  // Soumission du formulaire dans la modale
-  const modalHost = root.querySelector<HTMLElement>("#decision-modal-host");
-  const form = modalHost?.querySelector<HTMLFormElement>("[data-create-decision]");
-  if (form === null || form === undefined) return;
+/** (Re)pose la modale de création, vierge et avec une clé d'idempotence neuve, puis la branche. */
+function mountDecisionForm(root: HTMLElement, ctx: DecisionsContext, lists: DecisionFormLists, isAdmin: boolean): void {
+  const host = root.querySelector<HTMLElement>("#decision-modal-host");
+  if (host === null) return;
+  const proposerId = decodeJwtSubject(getToken()) ?? "";
+  host.querySelector("#create-decision-modal")?.remove();
+  host.insertAdjacentHTML("beforeend", dsModalHtml({
+    id: "create-decision-modal",
+    title: "Nouvelle décision",
+    body: createDecisionFormHtml(ctx.authed, ctx.projectId, proposerId, lists),
+  }));
+  const form = host.querySelector<HTMLFormElement>("[data-create-decision]");
+  // Session sans compte : la modale explique pourquoi, sans formulaire.
+  if (form === null) return;
   wireDecisionSelectSearch(form, "decision-project-search", "project_id");
   wireDecisionSelectSearch(form, "decision-task-search", "task_id");
   // La liste des tâches suit le projet choisi (aucun filtre en global).
@@ -1493,58 +1625,32 @@ function bindDecisionForm(
   };
   projectSelect?.addEventListener("change", applyTaskScope);
   applyTaskScope();
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(form);
-    const msg = form.querySelector("[data-create-msg]");
-    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-
-    if (!isUuid(proposerId)) {
-      if (msg !== null) {
-        msg.textContent = "Création impossible : cette connexion n'est pas liée à un compte utilisateur.";
-        if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-      }
-      return;
-    }
-
-    if (submitBtn !== null) submitBtn.disabled = true;
-
     const project = ctx.projectId ?? String(data.get("project_id") ?? "").trim();
     const taskId = String(data.get("task_id") ?? "").trim();
-    const title = String(data.get("title") ?? "").trim();
-    const body = String(data.get("body") ?? "").trim();
-
-    try {
-      await createDecision(ctx.client, {
-        project_id: project === "" ? null : project,
-        task_id: taskId === "" ? null : taskId,
-        title,
-        body,
-        proposed_by_type: "user",
-        proposed_by_id: proposerId,
-      }, String(data.get("idempotency_key") ?? ""));
-
+    void submitDialog(root, "create-decision-modal", form, async () => {
+      try {
+        await createDecision(ctx.client, {
+          project_id: project === "" ? null : project,
+          task_id: taskId === "" ? null : taskId,
+          title: String(data.get("title") ?? "").trim(),
+          body: String(data.get("body") ?? "").trim(),
+          proposed_by_type: "user",
+          proposed_by_id: proposerId,
+        }, String(data.get("idempotency_key") ?? ""));
+      } catch (error) {
+        // Nouvelle tentative indépendante après un échec définitif : clé neuve,
+        // jamais réutilisée pour un corps potentiellement modifié.
+        const keyInput = form.querySelector<HTMLInputElement>('input[name="idempotency_key"]');
+        if (keyInput !== null) keyInput.value = generateIdempotencyKey();
+        throw error;
+      }
+    }, async () => {
       dsNotify("Décision créée.", "success");
-      closeDsDialog(root, "create-decision-modal");
-
-      // Recharger les décisions
-      const decisions = await fetchDecisions(ctx.client, ctx.projectId);
-      const newPanel = root.querySelector<HTMLElement>("#decisions-panel");
-      if (newPanel !== null) {
-        paintDecisions(root, newPanel, ctx, decisions, isAdmin);
-        // Le panneau est repeint : refocaliser l'action de création.
-        newPanel.querySelector<HTMLElement>("#create-decision-btn")?.focus();
-      }
-    } catch (error) {
-      // Nouvelle tentative indépendante après un échec définitif : clé neuve,
-      // jamais réutilisée pour un corps potentiellement modifié.
-      const keyInput = form.querySelector<HTMLInputElement>('input[name="idempotency_key"]');
-      if (keyInput !== null) keyInput.value = generateIdempotencyKey();
-      if (msg !== null) {
-        msg.textContent = describeError(error);
-        if (msg instanceof HTMLElement) focusDsErrorBox(msg);
-      }
-      if (submitBtn !== null) submitBtn.disabled = false;
-    }
+      mountDecisionForm(root, ctx, lists, isAdmin);
+      await refreshDecisionsAndReview(root, ctx, isAdmin, "#create-decision-btn");
+    });
   });
 }

@@ -36,13 +36,6 @@ import {
   type HarnessVerifyResult,
 } from "../harnessApi";
 import {
-  SKILL_STATE_LABELS,
-  SKILL_STATE_TONES,
-  SKILL_TARGET_LABELS,
-  checkSkills,
-  type SkillsCheckResult,
-} from "../skillsApi";
-import {
   MAX_CONCURRENT,
   MIN_CONCURRENT,
   clampConcurrent,
@@ -73,8 +66,6 @@ export interface IntegrationsView {
   confirmRestore?: string;
   /** The last connection check, for one harness. */
   verify?: HarnessVerifyResult;
-  /** Library skills on this machine (read-only); absent when the check is unavailable. */
-  skills?: SkillsCheckResult;
   /** Remote-launch settings of this machine; absent when unavailable. */
   launch?: LaunchSettingsView;
   /** Edits awaiting the owner's explicit confirmation; nothing is saved before it. */
@@ -217,33 +208,6 @@ function harnessHtml(status: HarnessStatus, view: IntegrationsView): string {
   );
 }
 
-export function skillsHtml(result: SkillsCheckResult): string {
-  const skills = result.skills ?? [];
-  const summary = result.in_sync
-    ? dsBadge("Synchronisés", "success")
-    : dsBadge("À resynchroniser", "warning");
-  const rows = skills
-    .map(
-      (skill) =>
-        `<li data-skill="${esc(skill.stable_key)}"><code class="mono">${esc(skill.stable_key)}</code> · v${skill.version} ` +
-        skill.targets
-          .map(
-            (target) =>
-              `<span data-target="${esc(target.harness)}">${esc(SKILL_TARGET_LABELS[target.harness])} : ${dsBadge(SKILL_STATE_LABELS[target.state], SKILL_STATE_TONES[target.state])}</span>`,
-          )
-          .join(" ") +
-        `</li>`,
-    )
-    .join("");
-  return (
-    `<section class="settings-domain" data-testid="skills" data-in-sync="${result.in_sync}">` +
-    `<h2>Skills de la bibliothèque sur cet ordinateur</h2>` +
-    `<p class="settings-intro">${summary} ${result.current} à jour · ${result.missing} absents · ${result.outdated} obsolètes · ${result.locally_modified} modifiés localement. Lecture seule : aucune skill n'est écrite depuis cette page.</p>` +
-    (skills.length === 0 ? "" : `<ul class="skills-list">${rows}</ul>`) +
-    `</section>`
-  );
-}
-
 export function launchSettingsHtml(view: LaunchSettingsView, draft?: LaunchSettings, notice?: string, error?: string): string {
   const shown = draft ?? view;
   const allowed = new Set(shown.allowed_harnesses ?? []);
@@ -297,7 +261,6 @@ export function integrationsHtml(harnesses: HarnessStatus[], view: IntegrationsV
     error +
     setupSectionHtml(view.setup, all) +
     `<div class="integrations-list">${list}</div></section>` +
-    (view.skills ? skillsHtml(view.skills) : "") +
     (view.launch ? launchSettingsHtml(view.launch, view.launchDraft, view.launchNotice, view.launchError) : "")
   );
 }
@@ -353,14 +316,7 @@ export async function renderIntegrations(
     bindMachineSettings();
     return;
   }
-  // Best effort: an unavailable check never hides the harness list.
-  const skills = await checkSkills(platform).catch(() => null);
-  const withSkills = {
-    ...launchView,
-    workspaceContext: contextHtml,
-    ...(skills?.ok ? { skills: skills.value } : {}),
-  };
-  root.innerHTML = integrationsHtml(detected.value.harnesses ?? [], withSkills);
+  root.innerHTML = integrationsHtml(detected.value.harnesses ?? [], { ...launchView, workspaceContext: contextHtml });
   bind(root, workspaceId, platform, view.plan, view.launchDraft);
   bindSetup(root, platform, view.setup, (next) => renderIntegrations(root, workspaceId, platform, next));
 }

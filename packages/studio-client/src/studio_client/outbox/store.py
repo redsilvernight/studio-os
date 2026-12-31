@@ -7,7 +7,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import UUID
+from typing import Any
+from uuid import UUID, uuid4
 
 from studio_contracts.events import EventCreate
 from studio_contracts.local.daemon_control import ReplayVerdict, decide_outbox_replay
@@ -479,6 +480,48 @@ class OutboxStore:
             "UPDATE multipart_uploads SET completed_parts_json = ? WHERE transfer_id = ?",
             (json.dumps(completed), transfer_id),
         )
+
+    def dead_letters(self, *, limit: int = 200) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT id, source_table, payload_json, error, failed_at FROM dead_letter "
+            "ORDER BY failed_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    def retry_dead_letter(self, dead_id: str, *, body: dict[str, Any] | None = None) -> bool:
+        """Puts a refused row back in its queue, due now. A corrected `body` is another
+        request for the server: it gets a new key."""
+        row = self._conn.execute(
+            "SELECT source_table, payload_json FROM dead_letter WHERE id = ?", (dead_id,)
+        ).fetchone()
+        if row is None:
+            return False
+        table = OutboxTable(row["source_table"])
+        known = [str(col["name"]) for col in self._conn.execute(f"PRAGMA table_info({table})")]
+        stored = json.loads(row["payload_json"])
+        values = {name: stored[name] for name in known if name in stored}
+        values |= {"attempt_count": 0, "next_attempt_at": _utcnow_iso(), "last_error": None}
+        if body is not None:
+            values |= {
+                "payload_json": json.dumps(body),
+                PRIMARY_KEY_COLUMN[table]: str(uuid4()),
+            }
+        self._conn.execute(
+            f"INSERT INTO {table.value} ({', '.join(values)}) "
+            f"VALUES ({', '.join('?' * len(values))})",
+            tuple(values.values()),
+        )
+        self.discard_dead_letter(dead_id)
+        return True
+
+    def discard_dead_letter(self, dead_id: str) -> bool:
+        cursor = self._conn.execute("DELETE FROM dead_letter WHERE id = ?", (dead_id,))
+        return cursor.rowcount > 0
+
+    def make_ready(self) -> None:
+        """Everything waiting is due now, whatever its backoff."""
+        for table in OutboxTable:
+            self._conn.execute(f"UPDATE {table.value} SET next_attempt_at = ?", (_utcnow_iso(),))
 
     def delete_multipart_upload(self, transfer_id: str) -> None:
         self._conn.execute("DELETE FROM multipart_uploads WHERE transfer_id = ?", (transfer_id,))

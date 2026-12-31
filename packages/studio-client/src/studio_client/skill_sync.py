@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import difflib
 import json
-import os
 import re
-import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -18,11 +15,26 @@ from uuid import UUID
 from studio_contracts.library import skill_file_path_error
 
 from studio_client.context.library import LibraryContextItem, LibraryContextProvider
-from studio_client.drift import SyncState, carries_library_provenance, classify_state
+from studio_client.drift import SyncState, carries_library_provenance, classify_state, hash_text
+from studio_client.linked_files import (
+    Change,
+    ManagedFile,
+    apply_files,
+    is_settled,
+    load_pending,
+    observe_state,
+    pair_files,
+    projection_lock,
+    read_local_file,
+    redirected,
+    source_path,
+    write_backup,
+)
 from studio_client.projection_backups import (
     ProjectionBackup,
     commit_projection_backup,
     prepare_projection_backup,
+    settle_projection_backup,
 )
 
 _STABLE_KEY_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,199}\Z")
@@ -46,6 +58,10 @@ class SkillSyncError(RuntimeError):
 
 class SkillSyncConflictError(SkillSyncError):
     """Raised when a synchronization would overwrite local content."""
+
+
+class SkillSyncBusyError(SkillSyncError):
+    """Another synchronization is writing the same home; try again later."""
 
 
 @dataclass(frozen=True)
@@ -104,8 +120,46 @@ class SkillSyncPlan:
     manifest_path: Path
     manifest_text: str
     retired: tuple[SkillTargetPlan, ...] = ()
+    """Managed copies no longer wanted: removed on apply, unless ``locally_modified``."""
     manifest_before: str | None = None
-    """Unmodified managed copies of deprecated skills, removed on apply."""
+
+    def files(self, *, overwrite: bool = False) -> list[ManagedFile]:
+        """The files a pass may write; a pair holding a local edit is left out."""
+        desired: list[tuple[SkillTargetPlan, str]] = []
+        for entry in self.entries:
+            # A same-key skill Studio OS never wrote: not even its auxiliary files.
+            foreign = not overwrite and any(
+                target.state == "locally_modified" and not target.managed
+                for target in entry.targets
+            )
+            desired.extend(
+                (target, _desired_text(entry, target))
+                for target in entry.all_files
+                if not foreign or target.harness == "opencode"
+            )
+        texts = {target.path: text for target, text in desired}
+        return pair_files(
+            self.home,
+            [target for target, _ in desired],
+            lambda target: texts[target.path],
+            overwrite=overwrite,
+        )
+
+    def removals(self) -> list[ManagedFile]:
+        """An edited name stays; the untouched one beside it still goes."""
+        wanted = [target for target in self.retired if target.state != "locally_modified"]
+        return pair_files(self.home, wanted, lambda _: None)
+
+    @property
+    def needs_apply(self) -> bool:
+        """Something to write, remove, link again or settle, conflicts aside."""
+        files = self.files()
+        writable = {path for item in files for path in item.paths}
+        return (
+            bool(self.removals())
+            or any(target.path in writable for target in (*self.missing, *self.outdated))
+            or not is_settled(files, load_pending(self.manifest_path), self.home)
+        )
 
     @property
     def current(self) -> tuple[SkillTargetPlan, ...]:
@@ -130,7 +184,12 @@ class SkillSyncPlan:
 
     @property
     def locally_modified(self) -> tuple[SkillTargetPlan, ...]:
-        return self._targets_with_state("locally_modified")
+        return (*self._targets_with_state("locally_modified"), *self.retired_conflicts)
+
+    @property
+    def retired_conflicts(self) -> tuple[SkillTargetPlan, ...]:
+        """Edited copies of what the Library retired: never removed, even on overwrite."""
+        return tuple(target for target in self.retired if target.state == "locally_modified")
 
     @property
     def unmanaged(self) -> tuple[SkillTargetPlan, ...]:
@@ -157,7 +216,10 @@ class SkillSyncResult:
     manifest_path: Path
     removed: tuple[Path, ...] = ()
     conflicts: tuple[Path, ...] = ()
-    """Locally modified targets left untouched (only when ``overwrite`` is False)."""
+    """Locally modified targets left untouched (only when ``overwrite`` is False), and
+    files refused because a parent folder is a symlink or a junction."""
+    retry: tuple[Path, ...] = ()
+    """Files in use, left for the next pass."""
 
 
 async def fetch_skill_projections(
@@ -180,6 +242,12 @@ async def fetch_skill_projections(
             key=lambda item: item.stable_key,
         )
     )
+
+
+def check_skill(projection: LibraryContextItem) -> None:
+    """Raise ``SkillSyncError`` when this skill cannot be written safely."""
+    _validate_projection(projection)
+    _validate_files(projection.files)
 
 
 def render_skill(projection: LibraryContextItem, *, allow_project: bool = False) -> str:
@@ -218,8 +286,8 @@ def plan_skill_sync(
 ) -> SkillSyncPlan:
     """Inspect global skill targets without changing the filesystem.
 
-    Deprecated projections are never projected; their unmodified managed copies
-    are listed in ``retired`` and removed on apply."""
+    Deprecated projections are never projected; their managed copies are listed in
+    ``retired`` and removed on apply, unless edited locally: those are conflicts."""
 
     root = Path(home).expanduser().resolve()
     manifest_path = root / ".studio-os" / "library-skills-manifest.json"
@@ -227,6 +295,7 @@ def plan_skill_sync(
     managed_hashes = _load_managed_hashes(manifest_path)
     opencode_hashes = _load_managed_hashes(manifest_path, target="opencode")
     managed_files = _load_managed_files(manifest_path)
+    pending = load_pending(manifest_path)
     entries: list[SkillPlanEntry] = []
     retired: list[SkillTargetPlan] = []
     seen: set[str] = set()
@@ -245,6 +314,7 @@ def plan_skill_sync(
                     projection.stable_key,
                     previous_files,
                     frozenset(),
+                    pending,
                     include_opencode=include_opencode,
                 )
             )
@@ -255,6 +325,7 @@ def plan_skill_sync(
                     rendered,
                     managed_hashes.get(projection.stable_key),
                     opencode_hashes.get(projection.stable_key) if include_opencode else None,
+                    pending,
                     include_opencode=include_opencode,
                 )
             )
@@ -267,6 +338,7 @@ def plan_skill_sync(
                 "agents",
                 rendered,
                 managed_hashes.get(projection.stable_key),
+                pending,
             ),
             _plan_target(
                 root,
@@ -274,6 +346,7 @@ def plan_skill_sync(
                 "claude",
                 rendered,
                 managed_hashes.get(projection.stable_key),
+                pending,
             ),
         )
         opencode = (
@@ -282,6 +355,7 @@ def plan_skill_sync(
                 projection.stable_key,
                 rendered,
                 opencode_hashes.get(projection.stable_key),
+                pending,
             )
             if include_opencode
             else None
@@ -291,6 +365,7 @@ def plan_skill_sync(
             projection.stable_key,
             projection.files,
             previous_files,
+            pending,
             include_opencode=include_opencode,
         )
         retired.extend(
@@ -299,6 +374,7 @@ def plan_skill_sync(
                 projection.stable_key,
                 previous_files,
                 frozenset(path for path, _ in projection.files),
+                pending,
                 include_opencode=include_opencode,
             )
         )
@@ -314,30 +390,26 @@ def plan_skill_sync(
             )
         )
 
-    manifest = {
+    previous = _previous_rows(manifest_before)
+    manifest: dict[str, Any] = {
         "schema_version": _MANIFEST_SCHEMA_VERSION,
         "skills": [
             {
                 "scope": entry.projection.scope,
                 "sha256": entry.sha256,
                 "stable_key": entry.projection.stable_key,
-                **({"target_sha256": {"opencode": entry.sha256}} if entry.opencode else {}),
+                **_opencode_hash(entry, previous),
                 **({"files": dict(entry.aux_hashes)} if entry.aux_hashes else {}),
                 "version": entry.projection.version,
                 "version_origin": entry.projection.version_origin,
             }
             for entry in entries
-        ],
+        ]
+        # Not in the answer is not retired: its files stay, so does their record.
+        + [row for key, row in previous.items() if key not in seen],
     }
-    manifest_text = (
-        json.dumps(
-            manifest,
-            ensure_ascii=False,
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n"
-    )
+    manifest["skills"].sort(key=lambda row: row["stable_key"])
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     return SkillSyncPlan(
         home=root,
         entries=tuple(entries),
@@ -371,6 +443,7 @@ def plan_skill_uninstall(
     managed_hashes = _load_managed_hashes(manifest_path)
     opencode_hashes = _load_managed_hashes(manifest_path, target="opencode")
     managed_files = _load_managed_files(manifest_path)
+    pending = load_pending(manifest_path)
     retired: list[SkillTargetPlan] = []
     for key in stable_keys:
         if key not in managed:
@@ -382,6 +455,7 @@ def plan_skill_uninstall(
                 None,
                 managed_hashes.get(key),
                 opencode_hashes.get(key),
+                pending,
                 include_opencode=include_opencode,
             )
         )
@@ -391,6 +465,7 @@ def plan_skill_uninstall(
                 key,
                 managed_files.get(key, {}),
                 frozenset(),
+                pending,
                 include_opencode=include_opencode,
             )
         )
@@ -400,7 +475,7 @@ def plan_skill_uninstall(
         entries=(),
         manifest_path=manifest_path,
         manifest_text=json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        retired=tuple(retired),
+        retired=tuple(target for target in retired if target.state != "locally_modified"),
         manifest_before=before,
     )
 
@@ -438,25 +513,29 @@ def file_diff(relative: str, current: str | None, desired: str, raw: bytes | Non
     return "".join(line if line.endswith("\n") else f"{line}\n" for line in lines)
 
 
-def read_local_file(path: Path) -> tuple[str | None, bytes | None, str]:
-    """`(text, raw, sha256)` of an existing file; `raw` is set only when it is not UTF-8."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        raw = path.read_bytes()
-        return None, raw, sha256(raw).hexdigest()
-    return text, None, _sha256(text)
-
-
 def apply_skill_sync(
     plan: SkillSyncPlan,
     *,
     overwrite: bool = False,
     selected_keys: set[str] | None = None,
     journal_sink: list[ProjectionBackup] | None = None,
+    changes: list[Change] | None = None,
 ) -> SkillSyncResult:
-    """Apply a plan atomically per file, backing up authorized overwrites."""
+    """Apply a plan atomically per file, backing up authorized overwrites.
 
+    ``changes`` receives what was really replaced, even when this call raises."""
+
+    with projection_lock(plan.home, SkillSyncBusyError):
+        return _apply_skill_sync(plan, overwrite, selected_keys, journal_sink, changes)
+
+
+def _apply_skill_sync(
+    plan: SkillSyncPlan,
+    overwrite: bool,
+    selected_keys: set[str] | None,
+    journal_sink: list[ProjectionBackup] | None,
+    changes: list[Change] | None,
+) -> SkillSyncResult:
     if selected_keys is not None:
         known = {entry.projection.stable_key for entry in plan.entries}
         if selected_keys - known:
@@ -488,19 +567,24 @@ def apply_skill_sync(
             manifest_text=json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         )
     conflicts = tuple(target for target in plan.locally_modified)
-    skipped = () if overwrite else conflicts
-    skipped_paths = {target.path for target in skipped}
+    skipped = plan.retired_conflicts if overwrite else conflicts
+    files = [
+        *plan.files(overwrite=overwrite),
+        *plan.removals(),
+    ]
     _verify_plan_is_fresh(plan)
-
-    desired: dict[Path, str | None] = {
-        target.path: _desired_text(entry, target)
-        for entry in plan.entries
-        for target in entry.all_files
-        if target.state != "current" and target.path not in skipped_paths
-    }
-    desired.update({target.path: None for target in plan.retired})
-    desired[plan.manifest_path] = plan.manifest_text
-    journal = prepare_projection_backup(plan.home, desired)
+    journal = prepare_projection_backup(
+        plan.home,
+        {
+            **{
+                path: item.text
+                for item in files
+                for path in item.paths
+                if redirected(plan.home, path) is None
+            },
+            plan.manifest_path: plan.manifest_text,
+        },
+    )
     _verify_plan_is_fresh(plan)
 
     backup_root: Path | None = None
@@ -521,33 +605,115 @@ def apply_skill_sync(
                     target.harness,
                     target.rel,
                 )
-                _atomic_write(backup_path, original)
+                write_backup(plan.home, backup_path, original, SkillSyncError)
                 backups.append(backup_path)
 
-    written: list[Path] = []
-    for entry in plan.entries:
-        for target in entry.all_files:
-            if target.state == "current" or target.path in skipped_paths:
-                continue
-            _atomic_write(target.path, _desired_text(entry, target))
-            written.append(target.path)
-    removed: list[Path] = []
-    for target in plan.retired:
-        target.path.unlink()
-        removed.append(target.path)
-        _prune_empty_dirs(target.path.parent, plan.home)
-    _atomic_write(plan.manifest_path, plan.manifest_text)
+    sources = frozenset(item.source for item in files)
+    outcome = apply_files(
+        plan.home,
+        plan.manifest_path,
+        files,
+        before=plan.manifest_before,
+        empty={"schema_version": _MANIFEST_SCHEMA_VERSION, "skills": []},
+        final=lambda unsettled: _final_manifest(plan, sources - unsettled),
+        changes=changes,
+    )
+    journal = settle_projection_backup(
+        journal,
+        (*outcome.written, *outcome.removed),
+        plan.manifest_path,
+        plan.manifest_before,
+        outcome.manifest_text,
+    )
     if journal_sink is None:
         commit_projection_backup(journal)
     elif journal is not None:
         journal_sink.append(journal)
     return SkillSyncResult(
-        written=tuple(written),
+        written=tuple(outcome.written),
         backups=tuple(backups),
         manifest_path=plan.manifest_path,
-        removed=tuple(removed),
-        conflicts=tuple(target.path for target in skipped),
+        removed=tuple(outcome.removed),
+        conflicts=tuple(dict.fromkeys((*(target.path for target in skipped), *outcome.refused))),
+        retry=tuple(outcome.retry),
     )
+
+
+def _previous_rows(manifest: str | None) -> dict[str, dict[str, Any]]:
+    try:
+        payload = json.loads(manifest) if manifest is not None else {}
+    except json.JSONDecodeError:
+        return {}
+    rows = payload.get("skills") if isinstance(payload, dict) else None
+    return {
+        row["stable_key"]: row
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and isinstance(row.get("stable_key"), str)
+    }
+
+
+def _opencode_hash(entry: SkillPlanEntry, previous: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The OpenCode copy keeps its own record when this pass does not handle it."""
+    if entry.opencode is not None:
+        return {"target_sha256": {"opencode": entry.sha256}}
+    row = previous.get(entry.projection.stable_key, {})
+    return {"target_sha256": row["target_sha256"]} if "target_sha256" in row else {}
+
+
+def _final_manifest(plan: SkillSyncPlan, settled: frozenset[Path]) -> dict[str, Any]:
+    """The planned manifest, keeping the previous record of each file left untouched."""
+    payload: dict[str, Any] = json.loads(plan.manifest_text)
+    previous = _previous_rows(plan.manifest_before)
+    entries = {entry.projection.stable_key: entry for entry in plan.entries}
+    left = [
+        t
+        for t in plan.retired
+        if t.state == "locally_modified" or not {t.path, source_path(plan.home, t.path)} & settled
+    ]
+    rows: list[dict[str, Any]] = []
+    for row in payload["skills"]:
+        key = row["stable_key"]
+        if (entry := entries.get(key)) is None:
+            rows.append(row)
+            continue
+        before = previous.get(key)
+        if entry.targets[0].path not in settled:
+            if before is None:
+                continue
+            row = {**row, **{k: before[k] for k in ("sha256", "version") if k in before}}
+        old_files = (before or {}).get("files")
+        files = dict(old_files) if isinstance(old_files, dict) else {}
+        kept = {
+            target.rel: files[target.rel]
+            for target in left
+            if target.rel in files and _skill_key(plan.home, target.path) == key
+        }
+        for target in entry.aux:
+            if target.harness != "agents" or target.rel is None:
+                continue
+            if target.path in settled:
+                kept[target.rel] = row["files"][target.rel]
+            elif target.rel in files:
+                kept[target.rel] = files[target.rel]
+        row = {k: v for k, v in row.items() if k != "files"} | ({"files": kept} if kept else {})
+        if entry.opencode is not None and entry.opencode.path not in settled:
+            row.pop("target_sha256", None)
+            if before is not None and "target_sha256" in before:
+                row["target_sha256"] = before["target_sha256"]
+        rows.append(row)
+    listed = {row["stable_key"] for row in payload["skills"]}
+    for target in left:
+        key = _skill_key(plan.home, target.path)
+        if key not in listed and key in previous:
+            rows.append(previous[key])
+            listed.add(key)
+    payload["skills"] = sorted(rows, key=lambda row: str(row["stable_key"]))
+    return payload
+
+
+def _skill_key(home: Path, path: Path) -> str:
+    parts = path.relative_to(home).parts
+    return parts[parts.index("skills") + 1]
 
 
 def _validate_projection(projection: LibraryContextItem, *, allow_project: bool = False) -> None:
@@ -602,6 +768,7 @@ def _plan_opencode_target(
     stable_key: str,
     rendered: str,
     managed_hash: str | None,
+    pending: Mapping[str, frozenset[str]],
 ) -> SkillTargetPlan:
     path = home.joinpath(*_OPENCODE_SKILLS_DIR, stable_key, "SKILL.md")
     if not path.exists():
@@ -623,6 +790,8 @@ def _plan_opencode_target(
     current_base, addendum = split_opencode_section(current)
     desired = render_opencode_skill(rendered, addendum)
     state = classify_state(current_base, rendered, managed_hash)
+    if state == "locally_modified" and current_hash in _pending_for(home, path, pending):
+        state = "outdated"
     if state == "current" and current != desired:
         state = "outdated"
     return SkillTargetPlan(
@@ -642,22 +811,48 @@ def _plan_target(
     harness: Literal["agents", "claude"],
     rendered: str,
     managed_hash: str | None,
+    pending: Mapping[str, frozenset[str]],
 ) -> SkillTargetPlan:
     path = home / f".{harness}" / "skills" / stable_key / "SKILL.md"
+    return _plan_file(home, harness, path, rendered, managed_hash, pending)
+
+
+def _plan_file(
+    home: Path,
+    harness: Literal["agents", "claude", "opencode"],
+    path: Path,
+    rendered: str,
+    managed_hash: str | None,
+    pending: Mapping[str, frozenset[str]],
+    rel: str | None = None,
+) -> SkillTargetPlan:
+    """One file of a skill; ``rel`` names an auxiliary file, else it is SKILL.md."""
+    desired = None if rel is None else rendered
+    through = redirected(home, path) is not None
     if not path.exists():
-        return SkillTargetPlan(harness, path, "missing", None, None)
+        state: SyncState = "locally_modified" if through else "missing"
+        return SkillTargetPlan(harness, path, state, None, None, desired, rel, managed=not through)
     if not path.is_file():
         raise SkillSyncError(f"skill target is not a regular file: {path}")
     current, raw, current_hash = read_local_file(path)
+    known = _pending_for(home, path, pending)
     return SkillTargetPlan(
         harness,
         path,
-        "locally_modified" if current is None else classify_state(current, rendered, managed_hash),
+        "locally_modified"
+        if through
+        else observe_state(current, current_hash, rendered, managed_hash, known),
         current,
         current_hash,
-        managed=_is_managed(current, managed_hash),
+        desired,
+        rel,
+        managed=not through and (current_hash in known or _is_managed(current, managed_hash)),
         raw=raw,
     )
+
+
+def _pending_for(home: Path, path: Path, pending: Mapping[str, frozenset[str]]) -> frozenset[str]:
+    return pending.get(source_path(home, path).relative_to(home).as_posix(), frozenset())
 
 
 def _plan_retired_targets(
@@ -666,10 +861,11 @@ def _plan_retired_targets(
     rendered: str | None,
     managed_hash: str | None,
     opencode_hash: str | None,
+    pending: Mapping[str, frozenset[str]],
     *,
     include_opencode: bool,
 ) -> list[SkillTargetPlan]:
-    """Managed, unmodified copies of a deprecated skill; anything else is left alone."""
+    """Managed copies of a deprecated skill, ``locally_modified`` when edited here."""
 
     paths: list[tuple[Literal["agents", "claude", "opencode"], Path, str | None]] = [
         ("agents", home / ".agents" / "skills" / stable_key / "SKILL.md", managed_hash),
@@ -685,17 +881,18 @@ def _plan_retired_targets(
         )
     retired: list[SkillTargetPlan] = []
     for harness, path, digest in paths:
-        if not path.is_file():
+        if not path.is_file() or redirected(home, path) is not None:
             continue
-        try:
-            current = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        current, raw, current_hash = read_local_file(path)
+        section = harness == "opencode" and split_opencode_section(current or "")[1] is not None
+        known = {digest, *_pending_for(home, path, pending)}
+        if not section and (current_hash in known or (current is not None and current == rendered)):
+            state: SyncState = "outdated"
+        elif digest is not None:
+            state = "locally_modified"
+        else:
             continue
-        if harness == "opencode" and split_opencode_section(current)[1] is not None:
-            continue
-        current_hash = _sha256(current)
-        if current == rendered or (digest is not None and current_hash == digest):
-            retired.append(SkillTargetPlan(harness, path, "outdated", current, current_hash))
+        retired.append(SkillTargetPlan(harness, path, state, current, current_hash, raw=raw))
     return retired
 
 
@@ -777,21 +974,12 @@ def _skill_dirs(
     return tuple(dirs)
 
 
-def _assert_no_symlink(home: Path, path: Path) -> None:
-    """Refuse to read or write through a symlink anywhere below the managed home."""
-
-    current = path
-    while current != home and current != current.parent:
-        if current.is_symlink():
-            raise SkillSyncError(f"refusing to follow a symlink: {current}")
-        current = current.parent
-
-
 def _plan_aux_targets(
     home: Path,
     stable_key: str,
     files: Sequence[tuple[str, str]],
     managed: dict[str, str],
+    pending: Mapping[str, frozenset[str]],
     *,
     include_opencode: bool,
 ) -> tuple[SkillTargetPlan, ...]:
@@ -799,28 +987,7 @@ def _plan_aux_targets(
     for harness, base in _skill_dirs(home, stable_key, include_opencode=include_opencode):
         for rel, text in files:
             path = base.joinpath(*rel.split("/"))
-            _assert_no_symlink(home, path)
-            if not path.exists():
-                targets.append(SkillTargetPlan(harness, path, "missing", None, None, text, rel))
-                continue
-            if not path.is_file():
-                raise SkillSyncError(f"skill file target is not a regular file: {path}")
-            current, raw, current_hash = read_local_file(path)
-            targets.append(
-                SkillTargetPlan(
-                    harness,
-                    path,
-                    "locally_modified"
-                    if current is None
-                    else classify_state(current, text, managed.get(rel)),
-                    current,
-                    current_hash,
-                    text,
-                    rel,
-                    managed=_is_managed(current, managed.get(rel)),
-                    raw=raw,
-                )
-            )
+            targets.append(_plan_file(home, harness, path, text, managed.get(rel), pending, rel))
     return tuple(targets)
 
 
@@ -835,10 +1002,11 @@ def _plan_removed_files(
     stable_key: str,
     managed: dict[str, str],
     keep: frozenset[str],
+    pending: Mapping[str, frozenset[str]],
     *,
     include_opencode: bool,
 ) -> list[SkillTargetPlan]:
-    """Managed, unmodified auxiliary files no longer wanted; modified ones are left alone."""
+    """Managed auxiliary files no longer wanted, ``locally_modified`` when edited here."""
 
     removed: list[SkillTargetPlan] = []
     for harness, base in _skill_dirs(home, stable_key, include_opencode=include_opencode):
@@ -846,30 +1014,15 @@ def _plan_removed_files(
             if rel in keep or skill_file_path_error(rel):
                 continue
             path = base.joinpath(*rel.split("/"))
-            if path.is_symlink() or not path.is_file():
+            if not path.is_file() or redirected(home, path) is not None:
                 continue
-            try:
-                current = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
-            if _sha256(current) == digest:
-                removed.append(
-                    SkillTargetPlan(harness, path, "outdated", current, digest, None, rel)
-                )
+            current, raw, current_hash = read_local_file(path)
+            ours = current_hash in {digest, *_pending_for(home, path, pending)}
+            state: SyncState = "outdated" if ours else "locally_modified"
+            removed.append(
+                SkillTargetPlan(harness, path, state, current, current_hash, None, rel, raw=raw)
+            )
     return removed
-
-
-def _prune_empty_dirs(directory: Path, home: Path) -> None:
-    """Remove now-empty directories up to, never including, a skills root."""
-
-    roots = {
-        home / ".agents" / "skills",
-        home / ".claude" / "skills",
-        home.joinpath(*_OPENCODE_SKILLS_DIR),
-    }
-    while directory != home and directory not in roots and not any(directory.iterdir()):
-        directory.rmdir()
-        directory = directory.parent
 
 
 def _load_managed_files(manifest_path: Path) -> dict[str, dict[str, str]]:
@@ -890,27 +1043,4 @@ def _load_managed_files(manifest_path: Path) -> dict[str, dict[str, str]]:
     return result
 
 
-def _atomic_write(path: Path, content: str | bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as stream:
-            temporary = Path(stream.name)
-            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
-
-
-def _sha256(text: str) -> str:
-    from studio_client.drift import hash_text
-
-    return hash_text(text)
+_sha256 = hash_text

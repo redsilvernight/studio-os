@@ -6,7 +6,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, 
 from studio_contracts.task_links import TaskLink, TaskLinkCreate, TaskLinkKind
 from studio_contracts.tasks import Task, TaskCreate, TaskStatus, TaskUpdate
 
-from studio_api.deps import CurrentPrincipal, DbSession
+from studio_api.deps import CurrentPrincipal, DbSession, TaskView
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
     IF_MATCH_VERSION_DESCRIPTION,
@@ -45,6 +45,7 @@ router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
 async def list_tasks(
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     project_id: UUID | None = Query(default=None),
     limit: int = Query(default=100, le=500),
     offset: int = Query(default=0),
@@ -67,10 +68,7 @@ async def list_tasks(
         claimed=claimed,
     )
     refs = await tasks_service.roadmap_refs(session, [t.id for t in tasks])
-    return [
-        Task.model_validate(t).model_copy(update={"roadmap_refs": refs.get(t.id, [])})
-        for t in tasks
-    ]
+    return [view_task(t).model_copy(update={"roadmap_refs": refs.get(t.id, [])}) for t in tasks]
 
 
 @router.post(
@@ -89,6 +87,7 @@ async def create_task(
     request: Request,
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     idempotency_key: str | None = Header(
         default=None, alias="Idempotency-Key", description=IDEMPOTENCY_KEY_DESCRIPTION
     ),
@@ -97,7 +96,7 @@ async def create_task(
     await ensure_optional_project_in_studio(session, principal, task_in.project_id, "write")
 
     async def _create() -> Task:
-        return Task.model_validate(await tasks_service.create_task(session, principal, task_in))
+        return view_task(await tasks_service.create_task(session, principal, task_in))
 
     return await idempotency_service.run_idempotent(
         session,
@@ -120,19 +119,21 @@ async def create_task(
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
 )
-async def get_task(task_id: UUID, session: DbSession, principal: CurrentPrincipal) -> Task:
+async def get_task(
+    task_id: UUID, session: DbSession, principal: CurrentPrincipal, view_task: TaskView
+) -> Task:
     task = await tasks_service.read_task(session, principal, task_id)
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
     refs = await tasks_service.roadmap_refs(session, [task.id])
-    return Task.model_validate(task).model_copy(update={"roadmap_refs": refs.get(task.id, [])})
+    return view_task(task).model_copy(update={"roadmap_refs": refs.get(task.id, [])})
 
 
 @router.patch(
     "/{task_id}",
     response_model=Task,
     description=(
-        "Update a task's title, description or status. Requires a writer "
+        "Update a task's title, description, brief or status. Requires a writer "
         "role and the current `If-Match-Version`; a stale version is "
         "rejected with the live server version instead of overwriting."
     ),
@@ -148,6 +149,7 @@ async def update_task(
     task_in: TaskUpdate,
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     if_match_version: int = Header(
         alias="If-Match-Version", description=IF_MATCH_VERSION_DESCRIPTION
     ),
@@ -156,7 +158,7 @@ async def update_task(
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
     task = await tasks_service.update_task(session, principal, task, task_in, if_match_version)
-    return Task.model_validate(task)
+    return view_task(task)
 
 
 @router.post(
@@ -185,6 +187,7 @@ async def claim_task(
     request: Request,
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     idempotency_key: str | None = Header(
         default=None, alias="Idempotency-Key", description=IDEMPOTENCY_KEY_DESCRIPTION
     ),
@@ -197,7 +200,7 @@ async def claim_task(
     await ensure_optional_project_in_studio(session, principal, task.project_id, "write")
 
     async def _claim() -> Task:
-        return Task.model_validate(
+        return view_task(
             await tasks_service.claim_task(
                 session, principal, task, principal.machine.id, agent_id=None
             )
@@ -235,6 +238,7 @@ async def release_task(
     task_id: UUID,
     session: DbSession,
     principal: CurrentPrincipal,
+    view_task: TaskView,
     if_match_version: int | None = Header(
         default=None, alias="If-Match-Version", description=IF_MATCH_VERSION_DESCRIPTION
     ),
@@ -243,7 +247,7 @@ async def release_task(
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
     task = await tasks_service.release_task(session, principal, task, if_match_version)
-    return Task.model_validate(task)
+    return view_task(task)
 
 
 @router.get(

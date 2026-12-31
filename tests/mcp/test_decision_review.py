@@ -188,6 +188,9 @@ async def test_step_update_without_done_closure_has_no_review_warning(
         notes="still working",
     )
     assert "error_code" not in noted, noted
+    assert noted["version"] == await _step_version(auth_ctx, roadmap_id, "S1")
+    assert (noted["notes"], noted["notes_truncated"]) == ("still working", False)
+    assert noted["criteria_checked"] == []
     assert "decision_review_warnings" not in noted
     assert noted["state"] != "done"
 

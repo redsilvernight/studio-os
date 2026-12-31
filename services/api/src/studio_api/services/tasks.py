@@ -9,7 +9,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.events import EventCreate, EventType
-from studio_contracts.tasks import TaskCreate, TaskRoadmapRef, TaskUpdate
+from studio_contracts.roadmaps import TaskBrief
+from studio_contracts.tasks import Task, TaskCreate, TaskRoadmapRef, TaskUpdate
 
 from studio_api.db.models.agent import AgentModel
 from studio_api.db.models.machine import MachineModel
@@ -32,11 +33,28 @@ from studio_api.services.authz import (
     project_visibility_clause,
 )
 
+BRIEF_FIELDS = tuple(TaskBrief.model_fields)
+# What an unattended agent cannot do without: the expected result and how to tell
+# it is reached. The other brief fields may be empty on purpose (no known file,
+# nothing to read, nothing excluded).
+LAUNCH_REQUIRED_FIELDS = ("objective", "acceptance_criteria")
+
 _STATUS_EVENT_TYPES: dict[str, EventType] = {
     "in_progress": EventType.TASK_STARTED,
     "blocked": EventType.TASK_BLOCKED,
     "completed": EventType.TASK_COMPLETED,
 }
+
+
+def missing_launch_fields(task: Task | TaskModel) -> list[str]:
+    """Single definition of "ready for an autonomous launch": empty = ready."""
+    return [name for name in LAUNCH_REQUIRED_FIELDS if not getattr(task, name)]
+
+
+def task_contract(source: object) -> Task:
+    """`Task` as every surface returns it, with its computed ready state."""
+    task = Task.model_validate(source)
+    return task.model_copy(update={"missing_launch_fields": missing_launch_fields(task)})
 
 
 async def list_tasks(
@@ -197,7 +215,10 @@ async def add_task(session: AsyncSession, principal: Principal, task_in: TaskCre
     await ensure_optional_project_in_studio(session, principal, task_in.project_id, "write")
     await ensure_project_in_studio(session, principal, task_in.project_id, "write")
     task = TaskModel(
-        project_id=task_in.project_id, title=task_in.title, description=task_in.description
+        project_id=task_in.project_id,
+        title=task_in.title,
+        description=task_in.description,
+        **{name: getattr(task_in, name) or None for name in BRIEF_FIELDS},
     )
     session.add(task)
     await session.flush()
@@ -239,6 +260,10 @@ async def update_task(
         task.title = task_in.title
     if task_in.description is not None:
         task.description = task_in.description
+    for name in BRIEF_FIELDS:
+        value = getattr(task_in, name)
+        if value is not None:
+            setattr(task, name, value or None)
     if task_in.status is not None:
         if task_in.status.value == "abandoned" and previous_status == "completed":
             raise HTTPException(

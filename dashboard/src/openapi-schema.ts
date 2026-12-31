@@ -787,7 +787,7 @@ export interface paths {
         head?: never;
         /**
          * Update Task
-         * @description Update a task's title, description or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.
+         * @description Update a task's title, description, brief or status. Requires a writer role and the current `If-Match-Version`; a stale version is rejected with the live server version instead of overwriting.
          */
         patch: operations["update_task_api_v1_tasks__task_id__patch"];
         trace?: never;
@@ -1281,7 +1281,7 @@ export interface paths {
         };
         /**
          * List Decisions
-         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`.
+         * @description List recorded decisions of the caller's accessible projects, plus global (project-less) decisions for a caller with at least one project, optionally filtered by project. A `project_id` the caller cannot access answers `403 forbidden`. `foundational=true` keeps the decisions proposed or validated as foundational; with `project_id`, those of the project plus those of its studio. `false` keeps the others.
          */
         get: operations["list_decisions_api_v1_decisions_get"];
         put?: never;
@@ -1350,6 +1350,66 @@ export interface paths {
          * @description Supersede a Decision (`proposed` or `accepted` -> `superseded`, terminal — no transition is ever allowed out of it). Admin role only. This is a state transition, not a creation: no `Idempotency-Key` — retrying after success answers `409 invalid_decision_transition`, never a duplicate transition. Optional body `superseded_by` names the replacing Decision (internal UUID): the two are linked by a `supersedes` edge, so the replacement and what it replaced stay traceable in both directions. Omit it (or omit the body) to supersede without naming a replacement — the transition then records nothing but the status change. Optional body `reason` (500 chars max) records why and is returned as `status_reason`.
          */
         post: operations["supersede_decision_api_v1_decisions__decision_id__supersede_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Foundational
+         * @description Propose a `proposed` or `accepted` Decision as foundational, with the short summary (500 chars max) agents would receive. Any writer of the Decision's scope, machine tokens included. Without effect on any context until validated; proposing again replaces the summary. No `Idempotency-Key`: repeating the call is harmless.
+         */
+        post: operations["propose_foundational_api_v1_decisions__decision_id__foundational_propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Foundational
+         * @description Make an `accepted` Decision foundational: `summary` is then carried first by every prepared context of its scope (its project, or every project of the studio when it has none). Studio `owner`/`admin` in a dashboard session only; a machine token gets `403 foundational_requires_user_session`. 10 per scope at most (`409 foundational_limit_reached`). A prior proposal is not required; on an already foundational Decision the call replaces the summary.
+         */
+        post: operations["validate_foundational_api_v1_decisions__decision_id__foundational_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/decisions/{decision_id}/foundational/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Foundational
+         * @description Take the foundational level away, proposed or validated: the Decision keeps its status and leaves every context's foundational section. Same rights as the validation.
+         */
+        post: operations["withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4172,13 +4232,15 @@ export interface components {
             reasons: components["schemas"]["AdmissionExclusionReason"][];
             /** Waiting On */
             waiting_on?: string[];
+            /** Missing Fields */
+            missing_fields?: string[];
         };
         /**
          * AdmissionExclusionReason
          * @description Deterministic, listed in this declaration order.
          * @enum {string}
          */
-        AdmissionExclusionReason: "roadmap_not_active" | "dependency_pending" | "task_data_missing" | "task_completed" | "task_blocked" | "task_abandoned" | "review_pending" | "launch_active" | "task_claimed_elsewhere" | "claims_held_elsewhere" | "no_eligible_machine";
+        AdmissionExclusionReason: "roadmap_not_active" | "dependency_pending" | "task_data_missing" | "task_completed" | "task_blocked" | "task_abandoned" | "task_incomplete" | "review_pending" | "launch_active" | "task_claimed_elsewhere" | "claims_held_elsewhere" | "no_eligible_machine";
         /**
          * Agent
          * @description Provenance identity owned by a user, or by one machine for legacy rows.
@@ -5028,6 +5090,12 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
         };
         /**
@@ -5512,6 +5580,13 @@ export interface components {
             created_at: string;
             /** Status Reason */
             status_reason?: string | null;
+            foundational_status?: components["schemas"]["FoundationalStatus"] | null;
+            /** Foundational Summary */
+            foundational_summary?: string | null;
+            /** Foundational Validated By */
+            foundational_validated_by?: string | null;
+            /** Foundational Validated At */
+            foundational_validated_at?: string | null;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -5530,6 +5605,16 @@ export interface components {
              * Format: uuid
              */
             proposed_by_id: string;
+        };
+        /**
+         * DecisionFoundational
+         * @description Body of the propose and validate transitions of the foundational level:
+         *     the text every prepared context of the scope will carry. Validation names it
+         *     again so that a human only ever validates the text he read.
+         */
+        DecisionFoundational: {
+            /** Summary */
+            summary: string;
         };
         DecisionItem: {
             [key: string]: unknown;
@@ -5954,6 +6039,52 @@ export interface components {
             /** Capture Errors */
             capture_errors?: components["schemas"]["SnapshotCaptureError"][];
         };
+        /**
+         * FoundationalItem
+         * @description A validated foundational decision: the text a human validated, not the
+         *     decision's body (read it through the decision or its note). No `why`: it is
+         *     there because it applies to the whole project or studio.
+         */
+        FoundationalItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Readable Id */
+            readable_id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "project" | "studio";
+            /** Title */
+            title: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+            /**
+             * Trust
+             * @default instruction
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
+        };
+        /**
+         * FoundationalStatus
+         * @description Level of a Decision injected in every prepared context of its scope.
+         *     `proposed` is a request waiting for a human and changes nothing;
+         *     `validated` only exists on an `accepted` Decision.
+         * @enum {string}
+         */
+        FoundationalStatus: "proposed" | "validated";
         /**
          * GitHubIntegration
          * @description Per-project GitHub wiring. At most one row per project in
@@ -6684,6 +6815,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
             why: components["schemas"]["Why"];
             /**
              * Agent Applies
@@ -7577,6 +7714,16 @@ export interface components {
          * @description A planned Task as read: `task_id` stays `None` until hydration links it.
          */
         PlannedTask: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /** Hydration Key */
             hydration_key: string;
             /** Title */
@@ -8050,6 +8197,12 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Trust
+             * @default data
+             * @enum {string}
+             */
+            trust: "instruction" | "data";
         };
         /**
          * ProjectRepository
@@ -9797,8 +9950,8 @@ export interface components {
          *     `objective` defaults server-side (task title, description and source
          *     references; without a task, the titles of the best candidates) when
          *     omitted. `files` follows the `prepare_context` bounds (at most 20 cleaned paths);
-         *     with a task and no `files`, they are deduced from its source references
-         *     and its latest AI work; `limit`/`max_chars` are passed
+         *     with a task and no `files`, they are deduced from its files, its source
+         *     references and its latest AI work; `limit`/`max_chars` are passed
          *     through to `prepare_context` unchanged.
          */
         StartWorkRequest: {
@@ -9827,7 +9980,7 @@ export interface components {
             limit: number;
             /**
              * Max Chars
-             * @default 12000
+             * @default 24000
              */
             max_chars: number;
         };
@@ -10286,6 +10439,16 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /**
              * Id
              * Format: uuid
@@ -10315,9 +10478,21 @@ export interface components {
              * @default []
              */
             roadmap_refs: components["schemas"]["TaskRoadmapRef"][];
+            /** Missing Launch Fields */
+            missing_launch_fields?: string[] | null;
         };
         /** TaskCreate */
         TaskCreate: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -10807,6 +10982,16 @@ export interface components {
          *     duplicated, even under a fresh `Idempotency-Key`.
          */
         TaskPlanItem: {
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             /** Hydration Key */
             hydration_key: string;
             /** Title */
@@ -10850,6 +11035,16 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+            /** Objective */
+            objective?: string | null;
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[] | null;
+            /** Files */
+            files?: string[] | null;
+            /** Source References */
+            source_references?: string[] | null;
+            /** Out Of Scope */
+            out_of_scope?: string | null;
             status?: components["schemas"]["TaskStatus"] | null;
             /** Reason */
             reason?: string | null;
@@ -15850,7 +16045,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
+            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16132,7 +16327,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
+            /** @description Task launch refused, nothing stored: unknown pair (`invalid_launch_transition` — only ALLOWED_TRANSITIONS pairs move, terminal states have no exit), a linked session that does not exist or belongs to another machine (`invalid_launch_session`), a task/project/machine mismatch (`task_project_mismatch`, `launch_machine_mismatch`), or a target machine not able to launch right now (`machine_capabilities_missing`, `machine_capabilities_stale`, `machine_offline`, `machine_not_opted_in`, `project_not_registered`), or a retry of a launch that is not terminal yet (`launch_not_terminal`). Replay key problem, no duplicate was created: either the same `Idempotency-Key` was reused with a different body (`idempotency_key_payload_mismatch` — resend the exact original body) or a previous creation with this key is still completing (`idempotency_key_in_progress` — retry identically after a short delay). The task does not say enough for an unattended agent (`task_incomplete`, nothing stored): `missing_fields` lists the empty fields among `objective` and `acceptance_criteria`. Fill them with `PATCH /tasks/{id}` and ask again. Admission refused by the project's approved `enforce` budget, nothing stored: the launch's reservation does not fit (`budget_refused`, `reason` in `budget_cost_exhausted`, `budget_tokens_exhausted`, `budget_slots_exhausted`). The guarantee is `admission_only`: actual usage is reported after the run. Replay refused, nothing created: the confirmed preview no longer matches what the server computes now (`replay_preview_stale`, with the current `preview_digest`), or the current preview is a refusal (`replay_refused`, with its `codes`). Read the preview again. Target machine not able to run a work profile, nothing stored: its latest capabilities report does not carry `launch_profiles: true` (`profile_unsupported_by_machine`) — only a machine whose daemon enforces profiles can admit a profiled launch. Drop `profile_key` to launch unprofiled on this machine. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17671,6 +17866,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: string | null;
+                foundational?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -18110,6 +18306,299 @@ export interface operations {
                      *     }
                      */
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    propose_foundational_api_v1_decisions__decision_id__foundational_propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionFoundational"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_foundational_api_v1_decisions__decision_id__foundational_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionFoundational"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_foundational_api_v1_decisions__decision_id__foundational_withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Foundational level refused, nothing stored: `invalid_foundational_transition` when the Decision's current state does not allow it, `foundational_limit_reached` (with `limit` and `scope`) when its scope already holds the maximum. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "foundational_limit_reached",
+                     *         "limit": 10,
+                     *         "scope": "project"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -29019,7 +29508,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons`, `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry. */
+            /** @description Roadmap admission batch refused, nothing stored: the recomputed plan moved since the confirmed dry-run (`admission_plan_changed`, with the fresh `plan`) or at least one item is refused (`admission_refused`, with every `refusals` entry: `duplicate_item`, `not_launchable` with its `exclusion_reasons` (and `missing_fields` for `task_incomplete`), `machine_not_eligible`, or `budget_refused` with its `budget`). Re-read the dry-run and retry. */
             409: {
                 headers: {
                     [name: string]: unknown;

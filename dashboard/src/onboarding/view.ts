@@ -138,6 +138,7 @@ export interface SessionData {
   error: string | null;
   notice: string | null;
   restartRequired: boolean;
+  enrollMode?: string;
 }
 
 async function probeServer(): Promise<{ ok: boolean; detail: string }> {
@@ -495,21 +496,27 @@ async function readAdoptableMachines(client: StudioClient): Promise<AdoptableMac
 /**
  * Choix « reprendre une machine » / « nouvelle machine ». Absent quand aucune
  * machine connue : le formulaire d'enrôlement garde alors son geste unique.
+ * Une seule machine au nom de cet ordinateur : elle est cochée d'avance, la
+ * personne valide toujours elle-même. Un choix déjà fait passe avant ce défaut.
  */
-function machineChoiceHtml(machines: AdoptableMachine[]): string {
+function machineChoiceHtml(machines: AdoptableMachine[], view: IdentityView | null, chosen?: string): string {
   if (machines.length === 0) return "";
+  const workstation = view?.workstation_name?.trim().slice(0, MAX_MACHINE_NAME);
+  const same = machines.filter((machine) => machine.name === workstation);
+  const suggested = same.length === 1 ? same[0] : undefined;
+  const adopted = chosen === "new" ? undefined : (machines.find((machine) => machine.id === chosen) ?? suggested);
   const options = machines
     .map(
       (machine) =>
-        `<label class="ds-radio"><input type="radio" name="enroll-mode" value="${esc(machine.id)}" />` +
+        `<label class="ds-radio"><input type="radio" name="enroll-mode" value="${esc(machine.id)}"${machine === adopted ? " checked" : ""} />` +
         `<span>Reprendre la machine « ${esc(machine.name)} »</span></label>`,
     )
     .join("");
   return (
     `<fieldset class="ds-fieldset" data-testid="enroll-machine-choice">` +
     `<legend>Cet appareil est-il déjà enregistré ?</legend>` +
-    `<p class="settings-intro">Une machine non révoquée de votre compte existe déjà : reprenez-la pour conserver son identifiant, ou créez une nouvelle machine.</p>` +
-    `<label class="ds-radio"><input type="radio" name="enroll-mode" value="new" checked />` +
+    `<p class="settings-intro">Une machine non révoquée de votre compte existe déjà : reprenez-la pour conserver son identifiant, ou créez une nouvelle machine. Si un autre ordinateur utilise la machine reprise, il devra être reconnecté.</p>` +
+    `<label class="ds-radio"><input type="radio" name="enroll-mode" value="new"${adopted ? "" : " checked"} />` +
     `<span>Créer une nouvelle machine</span></label>` +
     options +
     `</fieldset>`
@@ -544,7 +551,7 @@ async function paintVerification(
     : authed
       ? `<label class="settings-field">Nom de cet appareil` +
         `<input id="enroll-machine-name" name="machine_name" type="text" autocomplete="off" maxlength="${MAX_MACHINE_NAME}" value="${esc(defaultMachineName(view))}" /></label>` +
-        machineChoiceHtml(machines) +
+        machineChoiceHtml(machines, view, session.enrollMode) +
         `<div class="settings-actions" data-testid="enroll-machine"><button class="ds-btn ds-btn--primary" type="button" data-action="enroll">Enregistrer cet appareil</button></div>`
       : `<p class="settings-intro" data-testid="enroll-needs-login">Connectez-vous à l'étape « Connexion » pour enregistrer cet appareil.</p>`;
   const body =
@@ -566,6 +573,11 @@ async function paintVerification(
     });
   root.innerHTML = layout(session, step, "verification", body);
   session.notice = null;
+  root.querySelectorAll<HTMLInputElement>("input[name=enroll-mode]").forEach((input) =>
+    input.addEventListener("change", () => {
+      session.enrollMode = input.value;
+    }),
+  );
   root.querySelector<HTMLButtonElement>("[data-action=enroll]")?.addEventListener("click", (event) => {
     const token = getToken();
     if (view === null || token === null) return;

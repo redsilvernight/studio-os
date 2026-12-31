@@ -18,11 +18,10 @@ from studio_contracts.projects import (
     ResolveRepositoryRequest,
     ResolveRepositoryResponse,
 )
-from studio_contracts.tasks import Task
 
 from studio_api.db.models.project_membership import ProjectMembershipModel
 from studio_api.db.models.user import UserModel
-from studio_api.deps import CurrentPrincipal, DbSession, require_project_provisioner
+from studio_api.deps import CurrentPrincipal, DbSession, TaskView, require_project_provisioner
 from studio_api.openapi_meta import (
     IDEMPOTENCY_KEY_DESCRIPTION,
     RESP_401_UNAUTHORIZED,
@@ -217,7 +216,7 @@ async def get_project(
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
 )
 async def get_project_state(
-    project_id: UUID, session: DbSession, principal: CurrentPrincipal
+    project_id: UUID, session: DbSession, principal: CurrentPrincipal, view_task: TaskView
 ) -> ProjectState:
     await projects_service.get_project(session, principal, project_id)
     tasks = await projects_service.get_active_tasks(session, principal, project_id)
@@ -225,7 +224,7 @@ async def get_project_state(
 
     return ProjectState(
         project_id=project_id,
-        active_tasks=[Task.model_validate(t) for t in tasks],
+        active_tasks=[view_task(t) for t in tasks],
         active_claims=[ResourceClaim.model_validate(c) for c in claims],
         generated_at=datetime.now(UTC),
     )

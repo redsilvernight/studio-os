@@ -1,13 +1,13 @@
 # Bibliothèque studio
 
-Définitions communes à tous les utilisateurs de Studio OS, pensées pour un poste à **un seul agent IA** (Claude Code, Codex ou OpenCode, sans autre infrastructure). Source de référence republiable dans le scope `studio`.
+Définitions communes à tous les utilisateurs de Studio OS, pensées pour un poste à **un seul agent IA** (Claude Code, Codex ou OpenCode, sans autre infrastructure). Source de référence du catalogue `platform`, en lecture seule pour les studios.
 
 ## Contenu
 | Kind | Dossier | Clés |
 |---|---|---|
 | rule | `rules/` | `core`, `git-flow`, `studio-protocol` (source `.studio/studio-protocol.md`), `routing`, `memory`, `code-minimal` |
-| skill | `skills/<clé>/SKILL.md` | `next`, `phase`, `delegate`, `new-project`, `release`, `review-pr`, `roadmap-builder`, `workstation-setup` |
-| agent_definition | `agents/` | `reader`, `worker`, `verifier` |
+| skill | `skills/<clé>/SKILL.md` | `next`, `phase`, `delegate`, `new-project`, `release`, `review-pr`, `roadmap-builder`, `workstation-setup`, `studio-analyse`, `studio-context`, `studio-decision`, `studio-execution`, `studio-handoff`, `studio-library`, `studio-task`, `studio-transfer`, `studio-vault` |
+| agent_definition | `agents/` | `reader`, `worker`, `verifier`, `reviewer` |
 | workflow | `workflows/` | `task`, `hotfix`, `phase`, `new-project`, `release` |
 | hook | `hooks/` | `git-guard`, `session-start`, `stop-check` |
 
@@ -23,4 +23,4 @@ Markdown avec frontmatter YAML : `kind`, `stable_key`, `scope`, puis les champs 
 Le scope `user` masque le scope `studio` à `kind` + `stable_key` égaux (DEC-0065). Une infrastructure personnelle (mémoire externe, coprocesseur local, équipe d'agents) se décrit dans une bibliothèque `user` qui redéfinit seulement les clés à changer (`routing`, `memory`, `delegate`, hooks…), hors de ce dépôt.
 
 ## Publication
-`studio_publish_definition` par fichier (scope `studio`, droit administrateur), puis activation. Après publication : `studio-client skills sync`, `studio-client hooks-library sync --consent <clé>`, `studio-client adapters check`.
+`studio_publish_definition` refuse le scope `platform` (`platform_read_only`). Régénérer le paquet (`python scripts/library_packages.py build`), le commiter, puis, côté opérateur avec accès à la base : `uv run --all-packages python scripts/library_import.py platform` (une nouvelle version, activée aussitôt, par définition changée). Ensuite, sur chaque poste : `studio-client skills sync`, `studio-client hooks-library sync --consent <clé>`, `studio-client adapters check --project-id <id>`.

@@ -1,3 +1,26 @@
+# Studio OS v0.22.0 — 31/12/2026
+
+## Nouveautés
+
+- Synchronisation : un écran unique remplace les anciens, avec choix de version, restauration et envois en attente.
+- Contexte par couches : décisions fondatrices, tâche, projet, puis bibliothèque ; chaque élément indique s'il est une consigne ou une donnée.
+- Tâches : cadre structuré (objectif, critères, fichiers, références, hors périmètre), repris par les étapes de roadmap.
+- `studio-client library migrate` : retire les copies gérées par Studi'OS devenues inutiles, avec aperçu et retour arrière.
+- Protections : l'accord avant l'exécution d'un hook partagé s'étend aux hooks de projet.
+
+## Corrections
+
+- Une tâche sans objectif ou sans critères n'est plus lancée automatiquement (`409 task_incomplete`).
+- Les envois en attente sont conservés quand l'accès de la machine a expiré.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Migrations `0070` (décisions fondatrices) et `0071` (cadre de tâche), additives.
+- Mettez à jour l'application Desktop et `studio-client` ensemble, puis publiez le catalogue (`library_import.py platform`).
+- Ne validez une décision fondatrice qu'une fois tous les postes à jour.
+- Contexte : le budget par défaut passe de 12 000 à 24 000 caractères ; `max_chars` permet de le réduire.
+- `start_work` rejoué avec une clé d'idempotence d'avant la mise à jour répond `409` : utilisez une nouvelle clé.
+
 # Studio OS v0.21.0 — 29/12/2026
 
 ## Nouveautés

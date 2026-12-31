@@ -1,0 +1,455 @@
+{
+  "format": "studio.eval.context-scenarios/v1",
+  "bench": {
+    "description": "Jeu de contrôle S8, corpus fictif écrit avant tout résultat de multilingual-e5-small. Ne pas s'en servir pour régler.",
+    "selection": {
+      "limit": 5,
+      "max_chars": 3000
+    },
+    "studio": {
+      "decisions": [],
+      "rules": [
+        {
+          "key": "caution-rendue",
+          "title": "Restitution de la caution",
+          "text": "La caution est rendue dès que l'outil revient en bon état."
+        },
+        {
+          "key": "age-minimum",
+          "title": "Machines réservées aux adultes",
+          "text": "Un outil électrique n'est confié qu'à une personne majeure."
+        },
+        {
+          "key": "adresse-privee",
+          "title": "Adresses des membres",
+          "text": "Le domicile d'un membre n'est jamais montré aux autres."
+        },
+        {
+          "key": "gros-boutons",
+          "title": "Utilisable avec des gants",
+          "text": "Toute action du guichet se fait avec de grandes zones à toucher."
+        },
+        {
+          "key": "messages-courts",
+          "title": "Messages aux membres",
+          "text": "Un message envoyé tient en deux phrases et dit quoi faire."
+        },
+        {
+          "key": "montants-euros",
+          "title": "Montants affichés",
+          "text": "Une somme s'écrit en euros avec deux décimales."
+        }
+      ],
+      "skills": [
+        {
+          "key": "etiquettes-codes",
+          "title": "Imprimer des étiquettes",
+          "text": "Produire une planche de codes à coller sur chaque objet."
+        },
+        {
+          "key": "import-inventaire",
+          "title": "Reprendre un tableur d'inventaire",
+          "text": "Lire les lignes, repérer les doublons et créer les fiches."
+        },
+        {
+          "key": "revision-machines",
+          "title": "Contrôler une machine au retour",
+          "text": "Vérifier le câble, la sécurité et noter l'usure."
+        },
+        {
+          "key": "relance-retards",
+          "title": "Relancer les emprunteurs",
+          "text": "Lister les prêts dépassés et préparer un message poli."
+        },
+        {
+          "key": "bilan-annuel",
+          "title": "Préparer le bilan de l'association",
+          "text": "Compter les prêts, les membres et les dépenses de l'année."
+        }
+      ],
+      "notes": []
+    },
+    "projects": [
+      {
+        "key": "outils",
+        "name": "Outilthèque de quartier",
+        "description": "Application web de prêt d'outils entre voisins : catalogue, réservations, retours.",
+        "rules": [],
+        "skills": [],
+        "decisions": [
+          {
+            "key": "d-duree",
+            "readable_id": "DEC-9201",
+            "title": "Prêt d'une semaine renouvelable",
+            "body": "Un membre garde un outil sept jours, puis peut prolonger si personne ne l'attend.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-file",
+            "readable_id": "DEC-9202",
+            "title": "Liste d'attente par ordre d'arrivée",
+            "body": "Le premier inscrit reçoit l'objet dès son retour.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-caution",
+            "readable_id": "DEC-9203",
+            "title": "Chèque de garantie conservé au local",
+            "body": "Aucun paiement en ligne : le chèque n'est pas encaissé.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-casse",
+            "readable_id": "DEC-9204",
+            "title": "Réparation partagée en cas de panne normale",
+            "body": "L'association paie l'usure ; l'emprunteur paie une négligence.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-horaires",
+            "readable_id": "DEC-9205",
+            "title": "Retraits le mercredi et le samedi",
+            "body": "Le local n'ouvre que lorsqu'un bénévole tient la permanence.",
+            "status": "accepted"
+          },
+          {
+            "key": "d-connexion",
+            "readable_id": "DEC-9206",
+            "title": "Connexion par lien envoyé par courriel",
+            "body": "Aucun mot de passe à retenir pour les membres.",
+            "status": "accepted"
+          }
+        ],
+        "notes": [
+          {
+            "key": "n-douchette",
+            "title": "Lecteur de codes qui ajoute un retour à la ligne",
+            "summary": "Retirer les espaces et la fin de ligne avant de chercher l'objet.",
+            "anchors": []
+          },
+          {
+            "key": "n-doublons",
+            "title": "Même perceuse saisie deux fois",
+            "summary": "Comparer le numéro de série plutôt que le nom avant de créer une fiche.",
+            "anchors": []
+          },
+          {
+            "key": "n-batteries",
+            "title": "Batteries rendues vides",
+            "summary": "Une batterie stockée à plat s'abîme : la recharger dès son retour.",
+            "anchors": []
+          },
+          {
+            "key": "n-courriels",
+            "title": "Messages classés en indésirables",
+            "summary": "Envoyer depuis l'adresse de l'association avec un objet simple.",
+            "anchors": []
+          }
+        ],
+        "tasks": [
+          {
+            "key": "t-reservation",
+            "title": "Réserver un objet",
+            "description": "Choisir une date de retrait depuis le catalogue."
+          },
+          {
+            "key": "t-retour",
+            "title": "Enregistrer un retour",
+            "description": "Scanner l'objet et noter son état."
+          },
+          {
+            "key": "t-inventaire",
+            "title": "Reprendre l'ancien inventaire",
+            "description": "Importer le tableur tenu par les bénévoles."
+          },
+          {
+            "key": "t-rappels",
+            "title": "Rappels avant échéance",
+            "description": "Prévenir l'emprunteur la veille de la date prévue."
+          },
+          {
+            "key": "t-inscription",
+            "title": "Inscrire un nouveau membre",
+            "description": "Recueillir le nom, le courriel et l'accord sur la charte."
+          }
+        ],
+        "ai_work": [
+          {
+            "key": "w-inventaire",
+            "task": "t-inventaire",
+            "summary": "Lecture du tableur faite ; reste le repérage des doublons.",
+            "age_days": 2
+          },
+          {
+            "key": "w-retour",
+            "task": "t-retour",
+            "summary": "Écran de retour dessiné ; reste l'état de l'objet.",
+            "age_days": 4
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "c01",
+        "project": "outils",
+        "objective": "Coller un code sur chaque outil pour le scanner au guichet",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "etiquettes-codes"
+          ],
+          "notes": [
+            "n-douchette"
+          ],
+          "decisions": [
+            "d-horaires"
+          ],
+          "related_tasks": [
+            "t-retour"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-connexion"
+          ]
+        }
+      },
+      {
+        "id": "c02",
+        "project": "outils",
+        "objective": "Récupérer la liste des objets tenue dans un fichier Excel",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "import-inventaire"
+          ],
+          "notes": [
+            "n-doublons"
+          ],
+          "related_tasks": [
+            "t-inventaire"
+          ],
+          "ai_work": [
+            "w-inventaire"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-duree"
+          ]
+        }
+      },
+      {
+        "id": "c03",
+        "project": "outils",
+        "objective": "Avertir la personne la veille du jour où elle doit rapporter son emprunt",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "messages-courts"
+          ],
+          "decisions": [
+            "d-duree"
+          ],
+          "related_tasks": [
+            "t-rappels"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "etiquettes-codes"
+          ]
+        }
+      },
+      {
+        "id": "c04",
+        "project": "outils",
+        "objective": "Une ponceuse revient abîmée, que faire",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "revision-machines"
+          ],
+          "decisions": [
+            "d-casse"
+          ],
+          "notes": [
+            "n-batteries"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-connexion"
+          ]
+        }
+      },
+      {
+        "id": "c05",
+        "project": "outils",
+        "objective": "Empêcher un adolescent d'emprunter une tronçonneuse",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "age-minimum"
+          ],
+          "decisions": [
+            "d-casse"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "bilan-annuel"
+          ]
+        }
+      },
+      {
+        "id": "c06",
+        "project": "outils",
+        "objective": "Noter l'état de l'objet rapporté et rendre le chèque",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "caution-rendue"
+          ],
+          "decisions": [
+            "d-caution"
+          ],
+          "related_tasks": [
+            "t-retour"
+          ],
+          "ai_work": [
+            "w-retour"
+          ]
+        },
+        "forbidden": {
+          "skills": [
+            "import-inventaire"
+          ]
+        }
+      },
+      {
+        "id": "c07",
+        "project": "outils",
+        "objective": "Montrer combien coûte la garantie sur la fiche de l'article",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "montants-euros"
+          ],
+          "decisions": [
+            "d-caution"
+          ],
+          "related_tasks": [
+            "t-reservation"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-file"
+          ]
+        }
+      },
+      {
+        "id": "c08",
+        "project": "outils",
+        "objective": "Des abonnés ne reçoivent pas les relances de retard",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "messages-courts"
+          ],
+          "skills": [
+            "relance-retards"
+          ],
+          "notes": [
+            "n-courriels"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-horaires"
+          ]
+        }
+      },
+      {
+        "id": "c09",
+        "project": "outils",
+        "objective": "Présenter les chiffres de l'année à l'assemblée générale",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "skills": [
+            "bilan-annuel"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-caution"
+          ]
+        }
+      },
+      {
+        "id": "c10",
+        "project": "outils",
+        "objective": "Deux voisins veulent la même échelle le même week-end",
+        "task": null,
+        "files": [],
+        "tags": [
+          "recherche"
+        ],
+        "expected": {
+          "rules": [
+            "adresse-privee"
+          ],
+          "decisions": [
+            "d-file"
+          ],
+          "related_tasks": [
+            "t-reservation"
+          ]
+        },
+        "forbidden": {
+          "decisions": [
+            "d-connexion"
+          ]
+        }
+      }
+    ]
+  }
+}

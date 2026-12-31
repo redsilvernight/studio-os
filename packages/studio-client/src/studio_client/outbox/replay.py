@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -10,7 +11,12 @@ from studio_contracts.events import EventCreate, EventType
 from studio_contracts.local.identity import IdentityBinding
 
 from studio_client.api_client import StudioApiClient
-from studio_client.errors import ConflictError, ForbiddenError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ConflictError,
+    ForbiddenError,
+    StudioApiError,
+)
 from studio_client.outbox.models import OutboxTable, PendingRow
 from studio_client.outbox.store import (
     PROJECT_ACCESS_DENIED,
@@ -19,6 +25,7 @@ from studio_client.outbox.store import (
     transaction,
 )
 from studio_client.retry import RetryPolicy, is_retryable
+from studio_client.tokens import MissingMachineToken
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +58,9 @@ class ReplayOutcome:
     dead_lettered: int = 0
     stopped_on_transient_error: bool = False
     identity_mismatch: bool = False
+    access_expired: bool = False
+    """The machine credential was refused (401) or is absent: the pass stopped and
+    every row left, the refused one included, stays queued as it was."""
     project_access_denied: list[str] = field(default_factory=list)
     """Projects whose queued work was dead-lettered by a 403 from project
     isolation during this pass (deduplicated, `unknown` if not derivable)."""
@@ -110,7 +120,9 @@ class OutboxReplayer:
     attempt, so a later row is never sent before an earlier one that hasn't
     landed yet. A row that fails with a non-retryable business error is
     dead-lettered instead, and the pass continues past it: it is terminally
-    resolved, not stuck (`.claude/rules/offline-sync.md`)."""
+    resolved, not stuck (`.claude/rules/offline-sync.md`). A refused or absent
+    machine credential says nothing about the row: the pass stops without
+    touching it, and everything leaves after the reconnection."""
 
     def __init__(
         self,
@@ -124,8 +136,18 @@ class OutboxReplayer:
         self._client = client
         self._retry_policy = retry_policy
         self._active_binding = active_binding
+        self._lock = asyncio.Lock()
+        self.access_expired = False
+        """The last pass was refused for its credential, not for a row."""
 
     async def replay_ready(self, *, limit: int = 100) -> ReplayOutcome:
+        """One pass at a time: two together would send the same row twice."""
+        async with self._lock:
+            outcome = await self._replay_ready(limit=limit)
+            self.access_expired = outcome.access_expired
+            return outcome
+
+    async def _replay_ready(self, *, limit: int) -> ReplayOutcome:
         if self._active_binding is not None:
             try:
                 self._store.assert_identity(self._active_binding)
@@ -143,6 +165,10 @@ class OutboxReplayer:
         for _, table, row in ready:
             try:
                 await self._send(table, row)
+            except (AuthenticationError, MissingMachineToken):
+                outcome.access_expired = True
+                logger.warning("outbox replay paused: the machine credential is refused or absent")
+                break
             except StudioApiError as error:
                 if is_retryable(error):
                     with transaction(self._store.connection):

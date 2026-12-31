@@ -32,6 +32,11 @@ _ACTIVE_TASK_FIELDS = frozenset(
         "roadmap_refs",
     }
 )
+# On request only: a brief can hold twenty criteria, the list a hundred tasks.
+_SELECTABLE_TASK_FIELDS = _ACTIVE_TASK_FIELDS | {
+    *tasks_service.BRIEF_FIELDS,
+    "missing_launch_fields",
+}
 _MAX_ACTIVE_TASK_LIMIT = 100
 
 
@@ -56,11 +61,14 @@ def _task_response(task: TaskModel, *, verbose: bool) -> dict[str, Any]:
         "claimed_by_machine_id": (
             str(task.claimed_by_machine_id) if task.claimed_by_machine_id else None
         ),
+        **{name: value for name in tasks_service.BRIEF_FIELDS if (value := getattr(task, name))},
+        "missing_launch_fields": tasks_service.missing_launch_fields(task),
     }
 
 
 async def studio_get_task(task_id: str, ctx: Context) -> dict[str, Any]:
-    """Get one task by id (UUID string)."""
+    """Get one task by id (UUID string). `missing_launch_fields` lists the brief
+    fields an autonomous launch still requires (`[]` = ready to launch)."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(task_id, "task_id")
@@ -88,7 +96,10 @@ async def studio_get_active_tasks(
     filter by case-insensitive `title_prefix`, by `roadmap_id` (tasks linked
     to a step of that roadmap) or `linked` (true/false: linked or not to any
     roadmap step), and select response `fields` (`roadmap_refs` lists the
-    linked roadmap steps); `id` is always included."""
+    linked roadmap steps; `objective`, `acceptance_criteria`, `files`,
+    `source_references`, `out_of_scope` and `missing_launch_fields` (`[]` =
+    ready for an autonomous launch) come only when named here);
+    `id` is always included."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(project_id, "project_id")
@@ -106,7 +117,7 @@ async def studio_get_active_tasks(
                 "message": "title_prefix must not be empty",
             }
         selected_fields = _ACTIVE_TASK_FIELDS if fields is None else frozenset(fields) | {"id"}
-        unknown_fields = selected_fields - _ACTIVE_TASK_FIELDS
+        unknown_fields = selected_fields - _SELECTABLE_TASK_FIELDS
         if unknown_fields:
             return {
                 "error_code": "invalid_argument",
@@ -156,8 +167,16 @@ async def studio_create_task(
     ctx: Context,
     description: str | None = None,
     idempotency_key: str | None = None,
+    objective: str | None = None,
+    acceptance_criteria: list[str] | None = None,
+    files: list[str] | None = None,
+    source_references: list[str] | None = None,
+    out_of_scope: str | None = None,
 ) -> dict[str, Any]:
-    """Create a task on a project. `project_id` is a UUID string. Pass a
+    """Create a task on a project. `project_id` is a UUID string. Optional
+    brief: `objective` and `out_of_scope` (2000 characters each),
+    `acceptance_criteria` (20 of 500), `files` (20 paths) and
+    `source_references` (10 paths or links). Pass a
     caller-generated `idempotency_key` when this call might be retried
     (network timeout, transport error) — replaying the same key with the
     same arguments returns the original task instead of creating a second
@@ -168,22 +187,33 @@ async def studio_create_task(
         parsed = parse_uuid(project_id, "project_id")
         if isinstance(parsed, dict):
             return parsed
+        brief = {
+            "objective": objective,
+            "acceptance_criteria": acceptance_criteria,
+            "files": files,
+            "source_references": source_references,
+            "out_of_scope": out_of_scope,
+        }
+        task_in = TaskCreate.model_validate(
+            {"project_id": parsed, "title": title, "description": description, **brief}
+        )
         # Ahead of `run_idempotent_dict`'s replay short-circuit — see
         # `routers/tasks.py::create_task` for why (DEC-0036).
         tasks_service.authorize_create(principal, parsed)
         await ensure_optional_project_in_studio(session, principal, parsed, "write")
 
         async def _create() -> dict[str, Any]:
-            task = await tasks_service.create_task(
-                session,
-                principal,
-                TaskCreate(project_id=parsed, title=title, description=description),
-            )
+            task = await tasks_service.create_task(session, principal, task_in)
             return _task_response(task, verbose=True)
 
         request_hash = idempotency_service.hash_request(
             json.dumps(
-                {"project_id": project_id, "title": title, "description": description},
+                {
+                    "project_id": project_id,
+                    "title": title,
+                    "description": description,
+                    **{name: value for name, value in brief.items() if value is not None},
+                },
                 sort_keys=True,
             ).encode()
         )
@@ -207,8 +237,16 @@ async def studio_update_task(
     description: str | None = None,
     status: str | None = None,
     verbose: bool = True,
+    objective: str | None = None,
+    acceptance_criteria: list[str] | None = None,
+    files: list[str] | None = None,
+    source_references: list[str] | None = None,
+    out_of_scope: str | None = None,
 ) -> dict[str, Any]:
-    """Update a task's title/description/status. `expected_version` must match
+    """Update a task's title/description/status or its brief (`objective`,
+    `acceptance_criteria`, `files`, `source_references`, `out_of_scope`: an
+    omitted field is unchanged, `""` or `[]` clears it, a list replaces the
+    whole list). `expected_version` must match
     the task's current `version` (optimistic concurrency) — a mismatch returns
     `version_conflict` with the real server version, never a silent overwrite.
     `status="abandoned"` closes the task without delivery (refused from
@@ -226,7 +264,16 @@ async def studio_update_task(
             parsed_status = TaskStatus(status) if status is not None else None
         except ValueError:
             return {"error_code": "invalid_argument", "message": f"unknown status: {status!r}"}
-        task_in = TaskUpdate(title=title, description=description, status=parsed_status)
+        task_in = TaskUpdate(
+            title=title,
+            description=description,
+            status=parsed_status,
+            objective=objective,
+            acceptance_criteria=acceptance_criteria,
+            files=files,
+            source_references=source_references,
+            out_of_scope=out_of_scope,
+        )
         task = await tasks_service.update_task(session, principal, task, task_in, expected_version)
         return _task_response(task, verbose=verbose)
 

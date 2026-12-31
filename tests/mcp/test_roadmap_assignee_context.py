@@ -61,7 +61,7 @@ async def test_only_my_plans_are_detailed_once_one_is_attributed_to_me(
 
     held = await _prepare(auth_ctx, project, "the plan", task_id=str(tasks[1].id))
     assert held["roadmap"]["roadmap_id"] == str(theirs.id)
-    assert _detailed(held) == {str(theirs.id), str(mine.id)}
+    assert _detailed(held) == {str(theirs.id)}
 
 
 async def test_unattributed_plans_when_none_is_mine(

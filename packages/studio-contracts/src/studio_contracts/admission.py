@@ -37,6 +37,9 @@ class AdmissionExclusionReason(StrEnum):
     TASK_COMPLETED = "task_completed"
     TASK_BLOCKED = "task_blocked"
     TASK_ABANDONED = "task_abandoned"
+    TASK_INCOMPLETE = "task_incomplete"
+    """A required brief field is empty (`missing_fields`), unlike
+    `task_data_missing`: the linked task itself is absent."""
     REVIEW_PENDING = "review_pending"
     LAUNCH_ACTIVE = "launch_active"
     TASK_CLAIMED_ELSEWHERE = "task_claimed_elsewhere"
@@ -57,6 +60,7 @@ class AdmissionExclusion(ContractModel):
     title: str | None = None
     reasons: list[AdmissionExclusionReason] = Field(min_length=1)
     waiting_on: list[str] = Field(default_factory=list)
+    missing_fields: list[str] = Field(default_factory=list)
 
 
 class AdmissionDryRun(ContractModel):
@@ -111,6 +115,7 @@ class AdmissionRefusal(ContractModel):
     machine_id: UUID
     reason: AdmissionRefusalReason
     exclusion_reasons: list[AdmissionExclusionReason] = Field(default_factory=list)
+    missing_fields: list[str] = Field(default_factory=list)
     budget: dict[str, Any] | None = None
 
 

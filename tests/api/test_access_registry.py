@@ -28,6 +28,7 @@ from studio_api.main import app
 from studio_api.middleware import RateLimitMiddleware
 
 from tests.e2e.test_roadmaps_p10_e2e import _plan
+from tests.ready_task import READY_BRIEF
 
 pytestmark = pytest.mark.isolation
 
@@ -231,6 +232,21 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ("POST", "/api/v1/decisions/{decision_id}/supersede"): (
         Probe("/api/v1/decisions/{decision}/supersede", {}, expect="role"),
         Probe(f"/api/v1/decisions/{_UNKNOWN}/supersede", {}, expect="role"),
+    ),
+    ("POST", "/api/v1/decisions/{decision_id}/foundational/propose"): (
+        Probe("/api/v1/decisions/{decision}/foundational/propose", {"summary": "s"}),
+    ),
+    ("POST", "/api/v1/decisions/{decision_id}/foundational/validate"): (
+        Probe(
+            "/api/v1/decisions/{decision}/foundational/validate", {"summary": "s"}, expect="role"
+        ),
+        Probe(
+            f"/api/v1/decisions/{_UNKNOWN}/foundational/validate", {"summary": "s"}, expect="role"
+        ),
+    ),
+    ("POST", "/api/v1/decisions/{decision_id}/foundational/withdraw"): (
+        Probe("/api/v1/decisions/{decision}/foundational/withdraw", {}, expect="role"),
+        Probe(f"/api/v1/decisions/{_UNKNOWN}/foundational/withdraw", {}, expect="role"),
     ),
     ("POST", "/api/v1/vault/notes"): (
         Probe(
@@ -680,7 +696,11 @@ async def _build_world(
         client, outsider, "/api/v1/projects", {"slug": f"else-{slug}", "name": "E"}
     )
     me = (await client.get("/api/v1/machines/me", headers=member)).json()
-    task = (await _post(client, member, "/api/v1/tasks", {"project_id": pid, "title": "t"}))["id"]
+    task = (
+        await _post(
+            client, member, "/api/v1/tasks", {"project_id": pid, "title": "t", **READY_BRIEF}
+        )
+    )["id"]
     beat = await client.post(
         "/api/v1/heartbeats",
         json={

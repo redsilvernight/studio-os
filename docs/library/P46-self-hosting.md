@@ -19,10 +19,9 @@ les projections gérées contre la Library active.
 - Sur un poste déjà synchronisé, conserver les projections locales. Le client
   charge les définitions avant toute écriture de `bootstrap sync`. Les commandes
   de vérification qui consultent la Library pourront être reprises à son retour.
-- Sur un clone neuf, partir de [`.studio/studio-protocol.md`](../../.studio/studio-protocol.md)
-  et des règles versionnées sous [`.claude/rules/`](../../.claude/rules/).
-  Pour retrouver une règle historique précise, consulter
-  `git show 1d394baf:.agents/rules/<règle>.md`. Ces fichiers permettent de
+- Sur un clone neuf, partir de [`.studio/studio-protocol.md`](../../.studio/studio-protocol.md).
+  Les règles générées par la Library ne sont plus versionnées : lire leur dernière
+  copie, figée, par `git show 6ac84c99:.claude/rules/<règle>.md`. Ces fichiers permettent de
   poursuivre la lecture du code, l’édition et les tests locaux. Reprendre les
   opérations de suivi Studio OS et la génération des projections au retour du serveur.
 - Si la dernière synchronisation doit être annulée, lister ses sauvegardes

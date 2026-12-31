@@ -60,16 +60,17 @@ def _rank(
     """Stable sort: tasks reaching `CONTEXT_MIN_SCORE` on the objective (a named
     file counts as much as a title word) come first, best first; the others
     keep their tier order."""
-    documents = [f"{c.task.title} {c.task.description or ''}" for c in candidates]
+    documents = [f"{c.task.title} {project_context.task_text(c.task)}" for c in candidates]
     focused = project_context.focused_terms(list(terms), documents)
     names = {PurePosixPath(path.strip().replace("\\", "/")).name for path in files} - {""}
     ranked: list[tuple[int, CandidateTask]] = []
     for candidate, document in zip(candidates, documents, strict=True):
         value, matched = project_context.score(
-            focused, candidate.task.title, candidate.task.description or ""
+            focused, candidate.task.title, project_context.task_text(candidate.task)
         )
+        paths = " ".join([*(candidate.task.files or []), *(candidate.task.source_references or [])])
         value += project_context.CONTEXT_MIN_SCORE * sum(
-            re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", document) is not None
+            re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", f"{document} {paths}") is not None
             for name in names
         )
         if value < project_context.CONTEXT_MIN_SCORE:

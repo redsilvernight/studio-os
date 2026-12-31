@@ -57,6 +57,7 @@ pub const LOCAL_FEATURE_CAPABILITIES: &[&str] = &[
     "setup.plan",
     "setup.apply",
     "hooks.manage",
+    "sync.manage",
     "launch.settings",
 ];
 
@@ -173,6 +174,7 @@ mod tests {
         assert!(offered.contains(&json!("setup.plan")));
         assert!(offered.contains(&json!("setup.apply")));
         assert!(offered.contains(&json!("launch.settings")));
+        assert!(offered.contains(&json!("sync.manage")));
         assert!(offered.contains(&json!("workspace.config")));
     }
 

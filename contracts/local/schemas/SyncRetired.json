@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "description": "Retired by the Library, but edited here: kept, never removed.",
+  "properties": {
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Files",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "stable_key",
+    "files"
+  ],
+  "title": "SyncRetired",
+  "type": "object"
+}

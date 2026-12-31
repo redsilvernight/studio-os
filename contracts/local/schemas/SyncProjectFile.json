@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "SyncState": {
+      "enum": [
+        "current",
+        "missing",
+        "outdated",
+        "modified",
+        "unknown",
+        "unreadable",
+        "kept",
+        "retry",
+        "redirected",
+        "tracked",
+        "waiting"
+      ],
+      "title": "SyncState",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "checkouts": {
+      "items": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Checkouts",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent",
+        "hook",
+        "other"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/SyncState"
+    }
+  },
+  "required": [
+    "path",
+    "kind",
+    "state",
+    "checkouts"
+  ],
+  "title": "SyncProjectFile",
+  "type": "object"
+}

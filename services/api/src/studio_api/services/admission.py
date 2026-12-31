@@ -22,6 +22,7 @@ from studio_contracts.admission import (
     AdmissionBatchRequest,
     AdmissionBatchResult,
     AdmissionDryRun,
+    AdmissionExclusionReason,
     AdmissionRefusal,
     AdmissionRefusalReason,
 )
@@ -43,6 +44,7 @@ from studio_api.services import events as events_service
 from studio_api.services import launch_grants as grants_service
 from studio_api.services import roadmap_support
 from studio_api.services import task_launches as launches_service
+from studio_api.services import tasks as tasks_service
 from studio_api.services.admission_rules import (
     AdmissionSnapshot,
     StepFacts,
@@ -157,6 +159,9 @@ def _task_facts(
         launch_active=task_id in launch_active,
         review_pending=task_id in review_pending,
         live_claim_machine_ids=claims_by_task.get(task_id, frozenset()),
+        missing_fields=(
+            tuple(tasks_service.missing_launch_fields(task)) if task is not None else ()
+        ),
     )
 
 
@@ -258,6 +263,7 @@ def _refusal(
     reason: AdmissionRefusalReason,
     *,
     exclusion_reasons: list[Any] | None = None,
+    missing_fields: list[str] | None = None,
     budget: dict[str, Any] | None = None,
 ) -> AdmissionRefusal:
     return AdmissionRefusal(
@@ -265,6 +271,7 @@ def _refusal(
         machine_id=machine_id,
         reason=reason,
         exclusion_reasons=exclusion_reasons or [],
+        missing_fields=missing_fields or [],
         budget=budget,
     )
 
@@ -317,6 +324,7 @@ async def admit_batch(
                     item.machine_id,
                     AdmissionRefusalReason.NOT_LAUNCHABLE,
                     exclusion_reasons=None if exclusion is None else list(exclusion.reasons),
+                    missing_fields=None if exclusion is None else exclusion.missing_fields,
                 )
             )
             continue
@@ -352,17 +360,26 @@ async def admit_batch(
                 session, principal, roadmap.project_id, launch_in
             )
         except HTTPException as exc:
-            if (
-                exc.status_code == status.HTTP_409_CONFLICT
-                and isinstance(exc.detail, dict)
-                and exc.detail.get("error_code") == "budget_refused"
-            ):
+            detail: dict[str, Any] = exc.detail if isinstance(exc.detail, dict) else {}
+            if detail.get("error_code") == "task_incomplete":
+                # Emptied since the plan was computed above.
+                refusals.append(
+                    _refusal(
+                        item.task_id,
+                        item.machine_id,
+                        AdmissionRefusalReason.NOT_LAUNCHABLE,
+                        exclusion_reasons=[AdmissionExclusionReason.TASK_INCOMPLETE],
+                        missing_fields=detail["missing_fields"],
+                    )
+                )
+                continue
+            if detail.get("error_code") == "budget_refused":
                 refusals.append(
                     _refusal(
                         item.task_id,
                         item.machine_id,
                         AdmissionRefusalReason.BUDGET_REFUSED,
-                        budget=exc.detail,
+                        budget=detail,
                     )
                 )
                 continue

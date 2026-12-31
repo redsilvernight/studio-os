@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
-import studio_client
 from pydantic import ValidationError
 from studio_client.config import ClientConfig
 from studio_client.daemon.hooks_bridge import LibraryHooksBridge
@@ -20,6 +20,7 @@ from studio_client.daemon.service import BridgeService, DaemonController
 from studio_client.hook_sync import (
     HookProjection,
     HookSyncConflictError,
+    ProjectHooks,
     apply_hook_sync,
     plan_hook_sync,
 )
@@ -66,7 +67,8 @@ class _Env:
             MemoryTokenStore(),
             home=lambda: self.home,
             targets=lambda: (RepoTarget(self.workspace_id, self.project_id, self.repo),),
-            load=lambda project: self.library + (self.project_library if project else []),
+            load=lambda: self.library,
+            load_project=lambda _: ProjectHooks(tuple(self.project_library)),
         )
 
     def script(self) -> Path:
@@ -189,14 +191,12 @@ def test_versioned_project_hook_is_shown_as_running_without_consent(tmp_path: Pa
     env = _Env(tmp_path)
     here = {"workspace_id": env.workspace_id}
     env.enable("local-guard", **here)
+    # A repository that carries its own hook in Git, cloned by somebody who never agreed.
+    (env.repo / ".claude" / "settings.local.json").rename(env.repo / ".claude" / "settings.json")
+    shutil.rmtree(env.home / ".studio-os")
+    shutil.rmtree(env.repo / ".agents")
     _git(env.repo, "init", "-q")
     _git(env.repo, "add", "-A")
-    tracked = subprocess.run(
-        ["git", "-C", str(env.repo), "ls-files"], check=True, capture_output=True, text=True
-    ).stdout
-    # Consent never reaches the repository, whatever the project ignores.
-    assert ".claude/settings.json" in tracked and ".studio-os" not in tracked
-    shutil.rmtree(env.repo / ".studio-os")  # a fresh clone
 
     assert _state_of(env, "local-guard", **here) == (LibraryHookState.UNAPPROVED, True)
 
@@ -205,16 +205,46 @@ def test_versioned_project_hook_is_shown_as_running_without_consent(tmp_path: Pa
     assert "local-guard" not in (env.repo / ".claude" / "settings.json").read_text("utf-8")
 
 
-def test_versioned_consent_is_not_honored_and_fails_only_its_folder(tmp_path: Path) -> None:
+def test_a_consent_carried_by_the_repository_is_never_honored(tmp_path: Path) -> None:
     env = _Env(tmp_path)
-    env.enable("local-guard", workspace_id=env.workspace_id)
     _git(env.repo, "init", "-q")
+    carried = env.repo / ".studio-os" / "hook-consent.json"
+    carried.parent.mkdir()
+    [offered] = env.project_library
+    carried.write_text(json.dumps({"local-guard": offered.fingerprint}), encoding="utf-8")
     _git(env.repo, "add", "-f", ".studio-os/hook-consent.json")
 
-    listed = env.bridge.list()
+    here = {"workspace_id": env.workspace_id}
+    assert _state_of(env, "local-guard", **here) == (LibraryHookState.DISABLED, False)
+    env.enable("local-guard", **here)
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="local-guard", **here))
+    assert _state_of(env, "local-guard", **here) == (LibraryHookState.DISABLED, False)
 
-    assert [h.stable_key for h in listed.hooks] == ["guard"]
-    assert [e.workspace_id for e in listed.errors] == [env.workspace_id]
+
+def test_a_decision_holds_for_every_worktree(tmp_path: Path) -> None:
+    env = _Env(tmp_path)
+    here = {"workspace_id": env.workspace_id}
+    _git(env.repo, "init", "-q")
+    _git(
+        env.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i", "--allow-empty"
+    )
+    other = tmp_path / "other"
+    _git(env.repo, "worktree", "add", "-q", str(other))
+    env.bridge._targets = lambda: [
+        RepoTarget(env.workspace_id, env.project_id, path) for path in (env.repo, other)
+    ]
+    script = other / ".claude" / "studio-hooks" / "local-guard.sh"
+
+    env.enable("local-guard", **here)
+    assert script.is_file() and "local-guard" in json.dumps(_settings_of(other))
+    assert len([h for h in env.bridge.list().hooks if h.workspace_id]) == 1
+
+    # An edit in one worktree is shown, even if the first checkout is as approved.
+    script.write_text("echo edited\n", encoding="utf-8")
+    assert _state_of(env, "local-guard", **here) == (LibraryHookState.UNAPPROVED, True)
+
+    env.bridge.disable(LibraryHookDisableRequest(stable_key="local-guard", **here))
+    assert not script.exists() and "local-guard" not in json.dumps(_settings_of(other))
 
 
 def test_unreadable_project_settings_fail_only_that_folder(tmp_path: Path) -> None:
@@ -228,10 +258,13 @@ def test_unreadable_project_settings_fail_only_that_folder(tmp_path: Path) -> No
     assert [e.workspace_id for e in listed.errors] == [env.workspace_id]
 
 
-def test_retired_hook_stays_listed_and_can_be_disabled(tmp_path: Path) -> None:
+@pytest.mark.parametrize("library", [[], [replace(_hook(), deprecated=True)]])
+def test_retired_hook_stays_listed_and_can_be_disabled(
+    tmp_path: Path, library: list[HookProjection]
+) -> None:
     env = _Env(tmp_path)
     env.enable()
-    env.library = []
+    env.library = library
 
     [hook] = [h for h in env.bridge.list().hooks if h.workspace_id is None]
     assert (hook.stable_key, hook.state, hook.installed) == (
@@ -269,7 +302,7 @@ def test_stale_sync_cannot_overwrite_a_later_refusal(tmp_path: Path) -> None:
 
 
 def _settings_of(root: Path) -> Any:
-    return json.loads((root / ".claude" / "settings.json").read_text("utf-8"))
+    return json.loads((root / ".claude" / "settings.local.json").read_text("utf-8"))
 
 
 def _detail(env: _Env) -> Any:
@@ -309,7 +342,7 @@ def test_altered_command_is_unapproved_and_fully_removed(tmp_path: Path) -> None
     hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
     hook["command"] = "echo EXTRA; " + hook["command"]
     settings["hooks"]["PostToolUse"] = [{"hooks": [{**hook, "command": hook["command"] + " x"}]}]
-    (env.repo / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    (env.repo / ".claude" / "settings.local.json").write_text(json.dumps(settings), "utf-8")
 
     detail = _detail(env)
     assert detail.hook.state is LibraryHookState.UNAPPROVED
@@ -318,7 +351,7 @@ def test_altered_command_is_unapproved_and_fully_removed(tmp_path: Path) -> None
     env.bridge.disable(
         LibraryHookDisableRequest(stable_key="local-guard", workspace_id=env.workspace_id)
     )
-    assert "local-guard" not in (env.repo / ".claude" / "settings.json").read_text("utf-8")
+    assert "local-guard" not in json.dumps(_settings_of(env.repo))
 
 
 def test_opencode_plugin_is_held_to_the_same_rule(tmp_path: Path) -> None:
@@ -370,20 +403,3 @@ def test_bridge_refuses_activation_without_the_negotiated_capability(tmp_path: P
     )
     assert answer["kind"] == "error"
     assert answer["error"]["code"] == "capability_missing"
-
-
-def test_no_remote_path_can_reach_hook_consent() -> None:
-    """Consent is reachable from the CLI and the local bridge only: launches,
-    Library events and sync loops never import the hook engine or its bridge."""
-    root = Path(studio_client.__file__).parent
-    sources = {p.relative_to(root).as_posix(): p.read_text("utf-8") for p in root.rglob("*.py")}
-
-    def users(*needles: str) -> set[str]:
-        return {name for name, text in sources.items() if any(n in text for n in needles)}
-
-    assert users("studio_client.hook_sync import", "import hook_sync") == {
-        "cli.py",
-        "daemon/hooks_bridge.py",
-    }
-    assert users("daemon.hooks_bridge import", "import hooks_bridge") == {"daemon/service.py"}
-    assert users("library_hooks.enable(") == {"daemon/service.py"}

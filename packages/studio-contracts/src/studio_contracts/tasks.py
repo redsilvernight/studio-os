@@ -11,6 +11,18 @@ from studio_contracts.common import (
     VersionedModel,
     normalize_reason,
 )
+from studio_contracts.roadmaps import (
+    BriefCriteria,
+    BriefFiles,
+    BriefObjective,
+    BriefReferences,
+    BriefScope,
+    TaskBrief,
+)
+
+
+def _is_none(value: object) -> bool:
+    return value is None
 
 
 class TaskStatus(StrEnum):
@@ -35,7 +47,7 @@ class TaskRoadmapRef(ContractModel):
     roadmap_status: str
 
 
-class Task(VersionedModel):
+class Task(TaskBrief, VersionedModel):
     id: UUID
     readable_id: str | None = None
     project_id: UUID
@@ -48,9 +60,13 @@ class Task(VersionedModel):
     roadmap_refs: list[TaskRoadmapRef] = []
     """Filled on `GET /tasks` and `GET /tasks/{id}`; empty elsewhere and for
     a task linked to no roadmap step."""
+    missing_launch_fields: list[str] | None = Field(default=None, exclude_if=_is_none)
+    """Computed by the server, read-only: brief fields still empty that an
+    autonomous launch requires. `[]` = ready to launch; absent = not told
+    (a reader that does not know the brief). Never blocks manual work."""
 
 
-class TaskCreate(IdempotentCreate):
+class TaskCreate(TaskBrief, IdempotentCreate):
     project_id: UUID
     title: str
     description: str | None = None
@@ -59,6 +75,13 @@ class TaskCreate(IdempotentCreate):
 class TaskUpdate(ContractModel):
     title: str | None = None
     description: str | None = None
+    # Brief: omitted or `null` leaves the field unchanged, `""` / `[]` clears it.
+    # `null` never reaches the wire: a strict server without the brief refuses the key.
+    objective: BriefObjective | None = Field(default=None, exclude_if=_is_none)
+    acceptance_criteria: BriefCriteria | None = Field(default=None, exclude_if=_is_none)
+    files: BriefFiles | None = Field(default=None, exclude_if=_is_none)
+    source_references: BriefReferences | None = Field(default=None, exclude_if=_is_none)
+    out_of_scope: BriefScope | None = Field(default=None, exclude_if=_is_none)
     status: TaskStatus | None = None
     # Optional motive of the status change (e.g. why blocked); additive, 500 chars max.
     # Only valid together with `status`; replaces the previous reason.

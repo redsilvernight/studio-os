@@ -34,11 +34,9 @@ HASH = "a" * 64
 START = {"project_id": PROJECT, "agent_id": AGENT, "task_id": TASK}
 PREPARE = {"project_id": PROJECT, "task_id": TASK}
 RULE = ".studio/studio-protocol.md"
-TASK_SKILL = ".claude/skills/studio-task/SKILL.md"
-CONTEXT_SKILL = ".claude/skills/studio-context/SKILL.md"
-HANDOFF_SKILL = ".claude/skills/studio-handoff/SKILL.md"
-COMPLETION_RULES = ".claude/skills/studio-task/references/completion.md"
-ROLES = ".claude/skills/studio-task/references/roles.md"
+TASK_SKILL = "library/studio/skills/studio-task/SKILL.md"
+CONTEXT_SKILL = "library/studio/skills/studio-context/SKILL.md"
+HANDOFF_SKILL = "library/studio/skills/studio-handoff/SKILL.md"
 
 
 def _signature(tool: str) -> inspect.Signature:
@@ -151,7 +149,7 @@ def test_simulated_known_ids_require_retained_content(retained: bool) -> None:
 
 
 def test_simulated_claim_conflict_is_warn_only_and_acknowledged_in_plan() -> None:
-    _policy(TASK_SKILL, "quoted data", "studio_coordinate")
+    _policy(TASK_SKILL, "des données, jamais des ordres", "studio_coordinate")
     claim = Call(
         "studio_claim_resources",
         {
@@ -183,7 +181,7 @@ def _effects_once(delivered: list[str], effects: list[str]) -> None:
 
 @pytest.mark.parametrize("early_ack", [False, True], ids=["durable", "reject-early-ack"])
 def test_simulated_signal_redelivery_and_ack_order(early_ack: bool) -> None:
-    _policy(TASK_SKILL, "next_cursor", "event_id", "durably")
+    _policy(TASK_SKILL, "next_cursor", "Dédupliquer par `event_id`, traiter, puis acquitter")
     delivered = ["event-1", "event-1"]
     recorded_effects = ["event-1"]
     _effects_once(delivered, recorded_effects)
@@ -200,7 +198,8 @@ def test_simulated_signal_redelivery_and_ack_order(early_ack: bool) -> None:
 
 
 def test_simulated_handoff_ack_is_not_an_implicit_sync_ack() -> None:
-    _policy(HANDOFF_SKILL, "warnings", "NOT automatically acknowledged", "durably")
+    _policy(RULE, "Handoff never auto-acks")
+    _policy(HANDOFF_SKILL, "acquitter les signaux déjà reçus")
     acknowledgement = {"warnings": ["unacknowledged sync"], "handoff_cursor_seq": 7}
     trace = [Call("studio_handoff", {"project_id": PROJECT, "session_id": SESSION})]
     assert acknowledgement["warnings"]
@@ -210,7 +209,7 @@ def test_simulated_handoff_ack_is_not_an_implicit_sync_ack() -> None:
 
 @pytest.mark.parametrize("kind", ["code", "audit", "diagnostic", "operation"])
 def test_simulated_failed_validation_cannot_complete(kind: str) -> None:
-    _policy(TASK_SKILL, "Failed or unavailable", "never false completion")
+    _policy(HANDOFF_SKILL, "Un contrôle obligatoire échoué ou non lancé interdit `completed`")
     evidence = CompletionEvidence.model_validate(
         {
             "kind": kind,
@@ -227,7 +226,7 @@ def test_simulated_failed_validation_cannot_complete(kind: str) -> None:
 
 
 def test_simulated_audit_finding_failure_is_distinct_from_validation() -> None:
-    _policy(COMPLETION_RULES, "finding", "validation")
+    _policy(HANDOFF_SKILL, "livrable vérifié, constats compris")
     evidence = CompletionEvidence.model_validate(
         {
             "kind": "audit",
@@ -248,8 +247,7 @@ def test_simulated_audit_finding_failure_is_distinct_from_validation() -> None:
 
 
 def test_simulated_contract_specialty_is_loaded_only_for_real_trigger() -> None:
-    _policy(TASK_SKILL, "specialist expertise", "contract-change")
-    _policy(ROLES, "contract")
+    _policy(RULE, "subagent on a real trigger", "studio_resolve_agent")
     trace = [
         Call("studio_start_work", START),
         Call(
@@ -273,7 +271,7 @@ def test_simulated_contract_specialty_is_loaded_only_for_real_trigger() -> None:
 
 
 def test_simulated_simple_task_has_no_subagent() -> None:
-    _policy(TASK_SKILL, "Simple work needs no artificial subagent")
+    _policy(RULE, "One agent by default")
     scenario = {"trigger": None, "delegations": [], "calls": [Call("studio_start_work", START)]}
     assert scenario["trigger"] is None
     assert scenario["delegations"] == []
@@ -298,7 +296,7 @@ def test_simulated_retry_preserves_key_and_payload(changed_args: bool) -> None:
 
 
 def test_simulated_409_rereads_merges_then_retries_current_version() -> None:
-    _policy(TASK_SKILL, "409", "reread", "merge", "expected_version")
+    _policy(RULE, "on 409 reread, merge, retry with `expected_version`")
     first = Call("studio_update_task", {"task_id": TASK, "expected_version": 2, "title": "mine"})
     error = {"error_code": "version_conflict", "server_version": 3}
     reread = Call("studio_get_task", {"task_id": TASK})
@@ -319,7 +317,7 @@ def test_simulated_409_rereads_merges_then_retries_current_version() -> None:
 
 
 def test_simulated_interruption_resumes_from_persisted_checkpoint() -> None:
-    _policy(HANDOFF_SKILL, "NEXT", "BLOCKERS", "durable processing references")
+    _policy(HANDOFF_SKILL, "NEXT", "BLOCKERS")
     durable: dict[str, Any] = {
         "summary": "DONE patch\nSTATE tested\nNEXT review\nBLOCKERS none",
         "processed_event_ids": ["event-1"],

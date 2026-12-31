@@ -1,5 +1,6 @@
 {
   "additionalProperties": false,
+  "description": "`modified`: edited by somebody, replaced only on confirmation. `tracked`: followed\nby Git, never written; it must leave the index first.",
   "properties": {
     "path": {
       "title": "Path",
@@ -9,7 +10,8 @@
       "enum": [
         "absent",
         "obsolete",
-        "modified"
+        "modified",
+        "tracked"
       ],
       "title": "State",
       "type": "string"

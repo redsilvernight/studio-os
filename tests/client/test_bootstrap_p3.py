@@ -643,13 +643,13 @@ def test_skills_codex_openai_policy_only_for_flagged_skills(tmp_path: Path) -> N
     )
     _main(["bootstrap", "sync", "--repo-root", str(repo)])
 
-    policy = repo / ".codex" / "skills" / "alembic-migration" / "agents" / "openai.yaml"
+    policy = repo / ".agents" / "skills" / "alembic-migration" / "agents" / "openai.yaml"
     assert policy.read_text(encoding="utf-8") == CODEX_OPENAI_POLICY_TEXT
-    # No policy for unflagged skills, and never outside `.codex`.
-    assert not (repo / ".codex" / "skills" / "studio-task" / "agents" / "openai.yaml").exists()
+    # No policy for unflagged skills, and never outside `.agents`.
+    assert not (repo / ".agents" / "skills" / "studio-task" / "agents" / "openai.yaml").exists()
     assert not (repo / ".claude" / "skills" / "alembic-migration" / "agents").exists()
     # The flag itself stays verbatim in every harness SKILL.md.
-    for base in (".claude", ".codex"):
+    for base in (".claude", ".agents"):
         source = repo / base / "skills" / "alembic-migration" / "SKILL.md"
         assert "disable-model-invocation: true" in source.read_text(encoding="utf-8")
 

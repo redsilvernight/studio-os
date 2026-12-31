@@ -879,7 +879,7 @@ describe("decisionsTabsHtml", () => {
 
 describe("confirmation sans saisie (refus, retouche)", () => {
   it("confirmDialogBodyHtml : effet réel, erreur d'annonce, pas de popup native", () => {
-    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée.", confirmLabel: "Confirmer" });
+    const html = confirmDialogBodyHtml("refus", { effect: "La proposition sera écartée.", confirmLabel: "Confirmer" });
     expect(html).toContain("La proposition sera écartée.");
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain('name="reason"');
@@ -894,19 +894,20 @@ describe("confirmation sans saisie (refus, retouche)", () => {
   it("retouche IA : le bouton porte l'action, la modale annonce le renvoi à l'agent", () => {
     const actions = reviewCardActions(firstCard(aiWorkItem()), true, true);
     expect(actions.map((action) => action.label)).toEqual(["Approuver", "Demander une retouche"]);
-    expect(confirmDialogBodyHtml({ effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
+    expect(confirmDialogBodyHtml("refus", { effect: "Le travail sera marqué « modifications demandées » et renvoyé à l'agent.", confirmLabel: "Envoyer la retouche" })).toContain("Envoyer la retouche");
   });
 
   it("refus décision : libellé Refuser, effet réel = statut Refusée", () => {
     expect(DECISION_STATUS_LABEL.refused).toBe("Refusée");
-    const html = confirmDialogBodyHtml({ effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).", confirmLabel: "Confirmer le refus" });
+    const html = confirmDialogBodyHtml("refus", { effect: "La proposition sera écartée et passera au statut « Refusée » (terminal).", confirmLabel: "Confirmer le refus" });
     expect(html).toContain("Refusée");
     expect(html).not.toContain("<textarea");
   });
 
   it("refus décision : motif facultatif de 500 signes, libellé associé au champ", () => {
-    const html = confirmDialogBodyHtml({ effect: "x", confirmLabel: "Confirmer le refus", reasonLabel: "Motif du refus (facultatif)" });
-    expect(html).toContain('<label class="ds-field-label" for="decision-confirm-reason">Motif du refus (facultatif)</label>');
+    const html = confirmDialogBodyHtml("refus", { effect: "x", confirmLabel: "Confirmer le refus", reasonLabel: "Motif du refus (facultatif)" });
+    expect(html).toContain('<label class="ds-field-label" for="refus-reason">Motif du refus (facultatif)</label>');
+    expect(html).toContain('id="refus-reason"');
     expect(html).toContain('maxlength="500"');
     expect(html).toContain("data-confirm-reason");
     expect(html).not.toContain("required");

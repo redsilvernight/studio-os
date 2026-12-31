@@ -77,6 +77,49 @@ describe("openDsDialog / closeDsDialog", () => {
     expect(document.activeElement).toBe(stay);
   });
 
+  it("un groupe de boutons radio ne compte que pour un arrêt de Tab", () => {
+    document.querySelector("#field")!.outerHTML = `<input type="radio" name="g" id="r1" /><input type="radio" name="g" id="r2" />`;
+    document.querySelector("#stay")!.insertAdjacentHTML("afterend", `<input type="radio" name="h" id="h1" checked /><input type="radio" name="h" id="h2" />`);
+    openDsDialog(document, "dlg", null);
+    const stops = [...document.querySelectorAll<HTMLElement>("#dlg button, #dlg input")];
+    const last = stops.filter((node) => node.id !== "h2").at(-1)!;
+    const r2 = document.getElementById("r2") as HTMLInputElement;
+    // Aucun coché : le groupe est en tête, Maj+Tab boucle vers la fin au lieu de sortir.
+    r2.focus();
+    keydown(r2, "Tab", true);
+    expect(document.activeElement).toBe(last);
+    keydown(last, "Tab");
+    expect(document.activeElement).toBe(document.getElementById("r1"));
+    r2.checked = true;
+    last.focus();
+    keydown(last, "Tab");
+    expect(document.activeElement).toBe(r2);
+  });
+
+  it("garde le focus quand le bouton utilisé est désactivé pendant l'envoi", async () => {
+    openDsDialog(document, "dlg", document.getElementById("trigger"));
+    const stay = document.getElementById("stay") as HTMLButtonElement;
+    stay.focus();
+    stay.disabled = true;
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.getElementById("dlg-title")));
+    // Un autre champ en cours de saisie ne perd pas le focus.
+    const field = document.getElementById("field") as HTMLInputElement;
+    field.focus();
+    stay.disabled = false;
+    stay.disabled = true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("déclencheur repeint dans un onglet : le focus revient à l'onglet", () => {
+    document.body.insertAdjacentHTML("afterbegin", dsTabsHtml("t", [{ id: "a", label: "A", panel: `<button id="in-tab" type="button">Agir</button>` }]));
+    const trigger = document.getElementById("in-tab") as HTMLButtonElement;
+    openDsDialog(document, "dlg", trigger);
+    trigger.remove();
+    closeDsDialog(document, "dlg");
+    expect(document.activeElement).toBe(document.getElementById("t-tab-a"));
+  });
+
   it("Échap ferme sur chaque ouverture, sans recâblage", () => {
     const trigger = document.getElementById("trigger") as HTMLButtonElement;
     for (let i = 0; i < 3; i += 1) {
