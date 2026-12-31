@@ -1,48 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform";
-import type { BridgeAnswer } from "../platform/contracts";
 import { webPlatform } from "../platform/web";
 import { resetSkillsSyncForTests } from "../skillsSync";
 import { resetSyncFactsForTests } from "../syncFacts";
-import { fakeDesktop } from "../testSupport/fakeDesktop";
 import { PROJECT_ID, syncAnswers, syncHook, syncItem, syncProject, syncState, syncStatus, type SyncAnswers } from "../testSupport/syncFixtures";
+import { button, desktop, flush, openPage, press, root, type SyncCall } from "../testSupport/syncPage";
 import { renderSyncHome } from "./sync";
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10));
-type Call = [string, Record<string, unknown>];
-
-function desktop(answers: SyncAnswers, over: Partial<Platform> = {}): { platform: Platform; calls: Call[] } {
-  const calls: Call[] = [];
-  const platform = fakeDesktop({
-    request: async (command: string, payload: Record<string, unknown>) => {
-      calls.push([command, payload]);
-      const answer = answers[command] as { error?: string; details?: unknown } | undefined;
-      return (
-        answer === undefined || answer.error
-          ? { ok: false, error: { code: answer?.error ?? "not_supported", details: answer?.details } }
-          : { ok: true, response: { payload: answer } }
-      ) as unknown as BridgeAnswer;
-    },
-    ...over,
-  } as never);
-  return { platform, calls };
-}
-
-const root = (): HTMLElement => document.querySelector("main")!;
 const hero = (): string => root().querySelector('[data-testid="sync-hero"]')?.textContent ?? "";
-const button = (label: string, scope: ParentNode = document): HTMLButtonElement =>
-  [...scope.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.trim() === label)!;
-const press = async (label: string, scope?: ParentNode): Promise<void> => {
-  button(label, scope).click();
-  await flush();
-};
-async function open(over: Partial<SyncAnswers> = {}, platformOver: Partial<Platform> = {}): Promise<Call[]> {
-  const { platform, calls } = desktop(syncAnswers(over), platformOver);
-  await renderSyncHome(root(), platform);
-  await flush();
-  return calls;
-}
+const open = async (over?: Partial<SyncAnswers>, platformOver?: Partial<Platform>): Promise<SyncCall[]> => (await openPage(renderSyncHome, over, platformOver)).calls;
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="ds-toast-region"></div><main></main>';

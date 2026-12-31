@@ -123,7 +123,7 @@ export function hookState(hook: LibraryHookSummary, facts: SyncFacts): HookState
   if (hook.state === "missing") return "missing";
   if (hook.state === "unsupported") return "unsupported";
   if (hook.workspace_id && inactiveInProject(hook, facts)) return "inactive";
-  if (hook.state === "needs_reconsent") return refused ? "active" : "update";
+  if (hook.state === "needs_reconsent") return refused ? (hook.installed ? "active" : "refused") : "update";
   if (hook.state === "enabled") return "active";
   return refused ? "refused" : "new";
 }

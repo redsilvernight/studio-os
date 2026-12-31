@@ -1,6 +1,7 @@
 /** Briques des pages de synchronisation : carte, ligne, repli, et un rendu qui garde le focus. */
 import type { LocalError } from "../platform/generated/local-contracts.generated";
-import { dsBadge, dsPageHeader, dsSkeleton, type DsTone } from "../ds/ds";
+import { DESKTOP_DOWNLOAD_URL } from "../config";
+import { dsBadge, dsNotify, dsPageHeader, dsSkeleton, type DsTone } from "../ds/ds";
 import { syncErrorMessage } from "../syncApi";
 import { esc } from "../ui";
 import "./sync.css";
@@ -104,6 +105,27 @@ export const ERROR_ACTIONS: Action[] = [
 ];
 export const failure = (title: string, error: LocalError | null): string =>
   hero({ badge: ["Erreur", "danger"], title, body: syncErrorMessage(error), actions: ERROR_ACTIONS });
+
+/** Dans un navigateur, il n'y a pas d'ordinateur à montrer. */
+export const webOnly = (): string =>
+  hero({
+    title: "Ouvrez l'application sur votre ordinateur",
+    body: "La synchronisation concerne les fichiers d'un ordinateur. Un navigateur ne peut pas les voir.",
+    actions: [{ label: "Installer l'application", href: DESKTOP_DOWNLOAD_URL, external: true, variant: "primary" }],
+  });
+
+/** Un message prêt à envoyer : lisible et sélectionnable, même si la copie échoue. */
+export const messageHtml = (label: string, text: string): string =>
+  `<div class="sync-message"><p class="sync-muted">${esc(label)}</p><blockquote>${esc(text)}</blockquote>${action({ label: "Copier le message", act: "copy", arg: text, name: `Copier le message : ${label}` }, true)}</div>`;
+
+export async function copyMessage(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    dsNotify("Message copié.", "success");
+  } catch {
+    dsNotify("La copie n'a pas marché : sélectionnez le texte, puis copiez-le.", "warning");
+  }
+}
 
 /** Une différence ligne à ligne : le signe reste lisible sans la couleur. */
 export function diffHtml(diff: string, label: string): string {

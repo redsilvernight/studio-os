@@ -243,7 +243,8 @@ async function renderRoute(
       await (await load(() => import("./onboarding/view"))).renderOnboarding(staging, getPlatform());
       break;
     case "sync":
-      await (await load(() => import("./views/sync"))).renderSyncHome(staging);
+      if (route.page === "protections") await (await load(() => import("./views/syncProtections"))).renderSyncProtections(staging);
+      else await (await load(() => import("./views/sync"))).renderSyncHome(staging);
       break;
     case "configHooks":
       await (await load(() => import("./views/hooks"))).renderHooks(staging);

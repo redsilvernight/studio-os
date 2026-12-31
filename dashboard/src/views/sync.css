@@ -116,6 +116,13 @@
   border-color: var(--ds-warning-border);
   background: var(--ds-warning-soft);
 }
+.sync-message blockquote {
+  margin: var(--ds-space-2) 0;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft);
+}
 .sync-diff {
   margin: 0;
   max-height: 20rem;
@@ -140,6 +147,13 @@
 }
 .sync-dialog .ds-modal p {
   margin: 0 0 var(--ds-space-3);
+}
+.sync-dialog .ds-modal ul {
+  margin: 0 0 var(--ds-space-3);
+  padding-left: var(--ds-space-6);
+}
+.sync-dialog .sync-diff {
+  margin-bottom: var(--ds-space-3);
 }
 .sync-dialog details {
   margin-bottom: var(--ds-space-3);

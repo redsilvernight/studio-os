@@ -1,6 +1,6 @@
 /** Réglages › Synchronisation (S1) : l'état de cet ordinateur, ce qui attend une réponse, ce qui est installé. */
 import { apiBaseUrl, createApiClient } from "../api";
-import { DESKTOP_DOWNLOAD_URL, resolveApiUrl } from "../config";
+import { resolveApiUrl } from "../config";
 import { dsNotify } from "../ds/ds";
 import { getDesktopShell } from "../desktopShell";
 import { formatDateTime, formatRelative, plural } from "../format";
@@ -60,6 +60,7 @@ import {
   PROTECTIONS_HREF,
   rows,
   tidyHref,
+  webOnly,
   type Action,
   type Badge,
   type Row,
@@ -633,14 +634,7 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
   });
 
   if (platform.mode !== "desktop") {
-    page.paint(
-      HEADER() +
-        hero({
-          title: "Ouvrez l'application sur votre ordinateur",
-          body: "La synchronisation concerne les fichiers d'un ordinateur. Un navigateur ne peut pas les voir.",
-          actions: [{ label: "Installer l'application", href: DESKTOP_DOWNLOAD_URL, external: true, variant: "primary" }],
-        }),
-    );
+    page.paint(HEADER() + webOnly());
     return;
   }
   page.paint(HEADER() + loading("Vérification en cours…"));

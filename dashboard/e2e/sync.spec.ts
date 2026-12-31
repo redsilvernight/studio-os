@@ -23,10 +23,35 @@ const DECIDE: Partial<SyncAnswers> = {
   },
 };
 
+const PROTECTIONS = `${HOME}/protections`;
+const hooks = (...list: ReturnType<typeof syncHook>[]): Partial<SyncAnswers> => ({ "library_hooks.list": { hooks: list, errors: [], checked_at: AT } });
+const script = (body: string) => ({ os: "windows", interpreter: "pwsh", body }) as const;
+const GUARD = syncHook("gardien", { title: "Gardien des branches", mode: "blocking", timeout_seconds: 10 });
+const NEW = syncHook("secrets", { title: "Repérer les mots de passe", state: "disabled", installed: false, approved_version: null, mode: "blocking", timeout_seconds: 10 });
+const CHANGED = syncHook("gardien", { title: "Gardien des branches", state: "unapproved", mode: "blocking", timeout_seconds: 10 });
+const SETUP = {
+  "setup.plan": { harnesses: [{ harness: "codex", detected: true }], hooks: [{ item_id: "guard", harness: "claude_code", kind: "guard", state: "current", managed: true }] },
+};
+
 const SCREENS: [string, string, Partial<SyncAnswers>, string][] = [
   ["s1-ok", HOME, {}, "Tout est à jour"],
   ["s1-dec", HOME, DECIDE, "Votre avis est nécessaire"],
   ["s1-pause", HOME, { "sync.overview": { error: "secret_revoked" } as never }, "La synchronisation est en pause"],
+  ["s3-n", PROTECTIONS, { ...hooks(GUARD), ...SETUP }, "1 protection active"],
+  ["s3-new", PROTECTIONS, hooks(NEW, syncHook("notes", { title: "Rappel de compte-rendu", state: "needs_reconsent" }), GUARD), "À décider"],
+  [
+    "s3-place",
+    PROTECTIONS,
+    {
+      ...hooks(CHANGED, syncHook("absente", { title: "Vérifier la fin des tâches", state: "missing", installed: false })),
+      "library_hooks.get": {
+        hook: CHANGED,
+        approved: { version: 2, trigger: "pre_tool", mode: "blocking", timeout_seconds: 10, source: script("lire\nexit 2") },
+        installed_source: script("lire\nexit 0"),
+      },
+    },
+    "Une protection a été changée sans votre accord",
+  ],
 ];
 
 for (const [name, route, answers, title] of SCREENS)
@@ -35,7 +60,7 @@ for (const [name, route, answers, title] of SCREENS)
       test(`${name} · ${width} px · ${dark ? "sombre" : "clair"}`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await openDesktop(page, route, answers, dark);
-        await expect(page.getByTestId("sync-hero")).toContainText(title);
+        await expect(page.locator("main").getByText(title).first()).toBeVisible();
         await page.locator("main details").evaluateAll((folds) => folds.forEach((fold) => ((fold as HTMLDetailsElement).open = true)));
         await audit(page, `${name}-${width}${dark ? "-sombre" : ""}`);
       });
@@ -56,6 +81,22 @@ test("S1 au clavier : la fenêtre prend le focus, le garde, le rend, et Échap n
   await expect(stop).toBeFocused();
   expect(await desktopCalls(page, "skills.configure")).toEqual([]);
 });
+
+for (const dark of [false, true])
+  test(`S3 : fenêtre d'accord · ${dark ? "sombre" : "clair"}`, async ({ page }) => {
+    await openDesktop(page, PROTECTIONS, { ...hooks(NEW), "library_hooks.get": { hook: NEW, source: script("lire\u202E\nexit 2") } }, dark);
+    const examine = page.getByRole("button", { name: "Examiner : Repérer les mots de passe" });
+    await examine.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Autoriser cette protection ?" });
+    await expect(dialog.getByRole("heading")).toBeFocused();
+    await expect(dialog.getByTestId("hidden-chars")).toContainText("1 caractère invisible");
+    expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+    if (process.env.SYNC_CAPTURES) await page.screenshot({ path: `${process.env.SYNC_CAPTURES}/fenetre-accord${dark ? "-sombre" : ""}.png` });
+    await page.keyboard.press("Escape");
+    await expect(examine).toBeFocused();
+    expect(await desktopCalls(page, "library_hooks.enable")).toEqual([]);
+  });
 
 test("un seul indicateur en pied de barre mène à l'écran", async ({ page }) => {
   await openDesktop(page, "#/aide", DECIDE);
