@@ -495,13 +495,18 @@ async function readAdoptableMachines(client: StudioClient): Promise<AdoptableMac
 /**
  * Choix « reprendre une machine » / « nouvelle machine ». Absent quand aucune
  * machine connue : le formulaire d'enrôlement garde alors son geste unique.
+ * Une seule machine au nom de cet ordinateur : elle est cochée d'avance, la
+ * personne valide toujours elle-même.
  */
-function machineChoiceHtml(machines: AdoptableMachine[]): string {
+function machineChoiceHtml(machines: AdoptableMachine[], view: IdentityView | null): string {
   if (machines.length === 0) return "";
+  const workstation = view?.workstation_name?.trim().slice(0, MAX_MACHINE_NAME);
+  const same = machines.filter((machine) => machine.name === workstation);
+  const adopted = same.length === 1 ? same[0] : undefined;
   const options = machines
     .map(
       (machine) =>
-        `<label class="ds-radio"><input type="radio" name="enroll-mode" value="${esc(machine.id)}" />` +
+        `<label class="ds-radio"><input type="radio" name="enroll-mode" value="${esc(machine.id)}"${machine === adopted ? " checked" : ""} />` +
         `<span>Reprendre la machine « ${esc(machine.name)} »</span></label>`,
     )
     .join("");
@@ -509,7 +514,7 @@ function machineChoiceHtml(machines: AdoptableMachine[]): string {
     `<fieldset class="ds-fieldset" data-testid="enroll-machine-choice">` +
     `<legend>Cet appareil est-il déjà enregistré ?</legend>` +
     `<p class="settings-intro">Une machine non révoquée de votre compte existe déjà : reprenez-la pour conserver son identifiant, ou créez une nouvelle machine.</p>` +
-    `<label class="ds-radio"><input type="radio" name="enroll-mode" value="new" checked />` +
+    `<label class="ds-radio"><input type="radio" name="enroll-mode" value="new"${adopted ? "" : " checked"} />` +
     `<span>Créer une nouvelle machine</span></label>` +
     options +
     `</fieldset>`
@@ -544,7 +549,7 @@ async function paintVerification(
     : authed
       ? `<label class="settings-field">Nom de cet appareil` +
         `<input id="enroll-machine-name" name="machine_name" type="text" autocomplete="off" maxlength="${MAX_MACHINE_NAME}" value="${esc(defaultMachineName(view))}" /></label>` +
-        machineChoiceHtml(machines) +
+        machineChoiceHtml(machines, view) +
         `<div class="settings-actions" data-testid="enroll-machine"><button class="ds-btn ds-btn--primary" type="button" data-action="enroll">Enregistrer cet appareil</button></div>`
       : `<p class="settings-intro" data-testid="enroll-needs-login">Connectez-vous à l'étape « Connexion » pour enregistrer cet appareil.</p>`;
   const body =

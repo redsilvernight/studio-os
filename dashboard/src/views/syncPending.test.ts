@@ -93,7 +93,8 @@ test("supprimer un envoi demande un accord", async () => {
 
 test("autre compte, et anciens envois effacés seulement après le mot", async () => {
   const { calls } = await open({ other_accounts: 4, legacy: 7 });
-  expect(text()).toContain("4 envois appartiennent à un autre compte");
+  expect(text()).toContain("4 envois appartiennent à un autre compte ou à une ancienne machine");
+  expect(text()).toContain("S'ils viennent d'une ancienne machine, changer de compte ne suffit pas.");
   await press("Enregistrer dans un fichier");
   await press("Supprimer…");
   type("input", "suppr");
@@ -122,7 +123,7 @@ const toast = (): string => document.getElementById("ds-toast-region")!.textCont
 test("un accès refusé demande la reconnexion, sans dire l'envoi refusé", async () => {
   const { calls, answers } = await open(REFUSED);
   expect(text()).toContain("Cet ordinateur doit être reconnecté");
-  expect(text()).toContain("vos envois sont gardés ici");
+  expect(text()).toContain("Vos envois sont gardés ici. Ils partiront si vous reprenez la même machine.");
   expect(text()).not.toMatch(/Le studio l'a refusé|Envoi en cours|transmis normalement/);
   await press("Réessayer d'envoyer");
   expect(toast()).toContain("Rien n'est parti : reconnectez cet ordinateur");

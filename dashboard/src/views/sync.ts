@@ -5,7 +5,7 @@ import { dsNotify } from "../ds/ds";
 import { getDesktopShell } from "../desktopShell";
 import { formatDateTime, formatRelative, plural } from "../format";
 import { HARNESS_DISPLAY_NAMES } from "../harnessApi";
-import { libraryKindHref, type LibraryKind } from "../libraryFormat";
+import { libraryKindHref } from "../libraryFormat";
 import { getPlatform, type Platform } from "../platform";
 import type { SyncBackup, SyncItem, SyncOverview, SyncProject } from "../platform/generated/local-contracts.generated";
 import { previewSetup } from "../setupApi";
@@ -333,7 +333,7 @@ function itemRow(item: SyncItem, failed: boolean): Row {
       ...(item.origin === "user" && item.replaces
         ? [
             { label: `Revenir à la version ${REPLACED[item.replaces]}`, act: "revert", arg },
-            { label: "Fusionner dans Connaissances", href: libraryKindHref(item.kind as LibraryKind) },
+            { label: "Fusionner dans Connaissances", href: libraryKindHref(item.kind === "agent" ? "agent_definition" : item.kind) },
           ]
         : []),
     ],

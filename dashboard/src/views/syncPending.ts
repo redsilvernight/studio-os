@@ -85,7 +85,7 @@ export function pendingHtml(pending: SyncPending, offline: boolean): string {
     : pending.access_expired
       ? banner(
           "Cet ordinateur doit être reconnecté",
-          "Le studio refuse son accès : il a expiré ou il a été retiré. Rien n'est perdu : vos envois sont gardés ici et partiront après la reconnexion.",
+          "Le studio refuse son accès : il a expiré ou il a été retiré. Vos envois sont gardés ici. Ils partiront si vous reprenez la même machine.",
           [
             { label: "Se reconnecter", act: "reconnect-device", variant: "primary" },
             { label: "Réessayer d'envoyer", act: "send" },
@@ -113,8 +113,8 @@ export function pendingHtml(pending: SyncPending, offline: boolean): string {
     (more > 0 ? `<p class="sync-muted">Et ${plural(more, "autre envoi, affiché", "autres envois, affichés")} quand ceux-ci seront partis.</p>` : "") +
     (others
       ? banner(
-          `${plural(others, "envoi appartient", "envois appartiennent")} à un autre compte`,
-          "Le compte ouvert ici ne peut pas les transmettre. Reconnectez-vous avec le compte qui les a écrits.",
+          `${plural(others, "envoi appartient", "envois appartiennent")} à un autre compte ou à une ancienne machine`,
+          "Ils sont gardés ici, mais ne partent pas. S'ils viennent d'un autre compte, reconnectez-vous avec lui. S'ils viennent d'une ancienne machine, changer de compte ne suffit pas.",
           [{ label: "Changer de compte", act: "reconnect" }],
         )
       : "") +

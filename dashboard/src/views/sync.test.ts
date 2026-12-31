@@ -52,6 +52,12 @@ describe("Réglages › Synchronisation", () => {
     expect(links[0]!.closest("[data-fold]")!.getAttribute("data-fold")).toBe("user");
   });
 
+  it("ouvre les profils d'agent pour fusionner un agent", async () => {
+    await open({ "sync.overview": syncState({ items: [syncItem("relecteur", { kind: "agent", origin: "user", replaces: "studio" })] }) });
+    const link = [...root().querySelectorAll("a")].find((item) => item.textContent === "Fusionner dans Connaissances");
+    expect(link!.getAttribute("href")).toBe("#/connaissances/savoir-faire/agent-definitions");
+  });
+
   it("vérifie à la demande", async () => {
     const calls = await open({ "skills.check": syncStatus() });
     await press("Vérifier maintenant");
