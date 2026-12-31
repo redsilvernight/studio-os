@@ -34,8 +34,8 @@ export const syncResolve = (
   previewHash: string,
 ): Outcome<SyncChangeResult> =>
   call(platform, "sync.resolve", { target, choice, preview_hash: previewHash, confirmed: true });
-export const syncRevert = (platform: Platform, kind: Kind, stableKey: string): Outcome<SyncChangeResult> =>
-  call(platform, "sync.revert", { kind, stable_key: stableKey, confirmed: true });
+export const syncRevert = (platform: Platform, kind: Kind, stableKey: string, previewHash: string): Outcome<SyncChangeResult> =>
+  call(platform, "sync.revert", { kind, stable_key: stableKey, preview_hash: previewHash, confirmed: true });
 export const syncRestore = (platform: Platform, backupId: string): Outcome<SyncChangeResult> =>
   call(platform, "sync.restore", { backup_id: backupId, confirmed: true });
 export const migrationPreview = (platform: Platform, workspaceId: string): Outcome<SyncMigrationPreview> =>
@@ -60,7 +60,9 @@ const REASONS: Record<string, string> = {
   refused: "Cette action n'est plus possible : l'élément a changé depuis. Vérifiez de nouveau, puis recommencez.",
   preview_changed: "Quelque chose a changé depuis l'affichage. Rien n'a été modifié : relisez, puis recommencez.",
   copies_differ: "Vos copies de cet élément sont différentes entre elles. Rendez-les identiques, puis recommencez. Rien n'a été modifié.",
-  file_not_utf8: "Un de vos fichiers n'est pas au format UTF-8. Réenregistrez-le dans ce format, puis recommencez. Rien n'a été modifié.",
+  file_not_utf8: "L'application n'arrive pas à lire le texte d'un de vos fichiers. Ouvrez-le dans votre éditeur, réenregistrez-le en texte simple, puis recommencez. Rien n'a été modifié.",
+  project_paused:
+    "Les mises à jour de ce projet sont en pause. Rien n'a été publié ni modifié : reprenez-les depuis la page du projet, puis recommencez.",
   content_too_long: "Votre version est trop longue pour être publiée. Raccourcissez-la, puis recommencez. Rien n'a été modifié.",
   changed_since: "Des fichiers ont été modifiés depuis cette copie de sécurité. Rien n'a été restauré, pour ne pas écraser ce travail.",
   migration_refused: "L'opération s'est arrêtée avant la fin. Les fichiers déjà changés ont une copie de sécurité : relisez l'aperçu, à jour, puis recommencez.",
@@ -81,6 +83,9 @@ export const KIND_LABELS: Record<string, string> = {
   hook: "Protection",
   other: "Fichier",
 };
+
+/** Refus d'un projet en pause : la reprise se fait depuis sa page. */
+export const isPaused = (error: LocalError): boolean => error.details?.["reason"] === "project_paused";
 
 /** Un état qui demande une réponse de la personne. */
 export const needsChoice = (state: SyncState): boolean =>

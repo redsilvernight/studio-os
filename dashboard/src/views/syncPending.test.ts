@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from "vitest";
 import type { SyncPending, SyncSending } from "../platform/generated/local-contracts.generated";
-import { resetSyncFactsForTests } from "../syncFacts";
-import { button, dialog, openPage, press, root, sent } from "../testSupport/syncPage";
+import { forgetSyncFacts } from "../syncFacts";
+import { button, dialog, openPage, press, root, sent, shiftTabStaysInDialog } from "../testSupport/syncPage";
 import { renderSyncPending } from "./syncPending";
 
 beforeEach(() => {
-  document.body.innerHTML = "<main></main>";
-  resetSyncFactsForTests();
+  document.body.innerHTML = '<div id="ds-toast-region"></div><main></main>';
+  forgetSyncFacts();
 });
 const sending = (over: Partial<SyncSending>): SyncSending => ({
   id: "n1", kind: "note", label: "note", title: "Idées", content: "clé : abc", created_at: "2026-10-05T10:00:00Z", status: "failed", reason: "secret", ...over,
@@ -59,11 +59,19 @@ test("une note refusée pour un mot de passe ne repart pas sans correction", asy
 test("un conflit de note : rien de coché d'avance, puis le choix part", async () => {
   const { calls } = await open({ failed: 1, sendings: [sending({ reason: "conflict" })] });
   await press("Choisir");
+  expect(dialog().querySelector("pre")!.getAttribute("role")).toBe("region");
+  expect(dialog().querySelector("pre")!.getAttribute("aria-label")).toBe("Mon texte");
   expect(dialog().querySelector("input:checked")).toBeNull();
   expect(button("Valider", dialog()).disabled).toBe(true);
   dialog().querySelector<HTMLInputElement>("input[value=mine]")!.click();
   await press("Valider", dialog());
   expect(sent(calls, "sync.pending_action")).toEqual([{ action: "retry", id: "n1", confirmed: true }]);
+});
+
+test("le choix d'une note sans texte garde le focus depuis un bouton radio", async () => {
+  await open({ failed: 1, sendings: [sending({ reason: "conflict", content: null })] });
+  await press("Choisir");
+  expect(shiftTabStaysInDialog()).toBe(true);
 });
 
 test("supprimer un envoi demande un accord", async () => {
@@ -86,4 +94,16 @@ test("autre compte, et anciens envois effacés seulement après le mot", async (
   type("input", "Supprimer");
   await press("Supprimer définitivement", dialog());
   expect(sent(calls, "sync.legacy_action")).toEqual([{ action: "export" }, { action: "discard", confirmation: "Supprimer" }]);
+});
+
+test("un long envoi se poursuit en arrière-plan, et la page le dit", async () => {
+  const event = sending({ id: "e", kind: "event", label: "x", status: "waiting", reason: null });
+  const { answers } = await open({ waiting: 1, sendings: [event] });
+  const underway = { sendings: [event], waiting: 1, failed: 0, sending: true };
+  answers["sync.pending"] = underway;
+  answers["sync.pending_action"] = underway;
+  await press("Envoyer maintenant");
+  expect(text()).toContain("Le reste part en arrière-plan");
+  expect(button("Envoyer maintenant")).toBeUndefined();
+  expect(document.getElementById("ds-toast-region")!.textContent).toContain("le reste part en arrière-plan");
 });

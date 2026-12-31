@@ -7,12 +7,14 @@ import { listAllLibraryResources, listLibraryLocks } from "../libraryApi";
 import { libraryKindHref } from "../libraryFormat";
 import { getPlatform, type Platform } from "../platform";
 import type { SyncProject, SyncProjectItem } from "../platform/generated/local-contracts.generated";
+import { checkSkills } from "../skillsApi";
 import { showSyncFacts } from "../skillsSync";
 import { isPendingInstall, KIND_LABELS, syncErrorMessage } from "../syncApi";
 import {
   fileTarget,
   HOOK_TO_DECIDE,
   hookState,
+  isOldCheck,
   loadSyncFacts,
   pausedCheckouts,
   projectElement,
@@ -34,6 +36,7 @@ import {
   hero,
   loading,
   mountPage,
+  plainWords,
   PROTECTIONS_HREF,
   rows,
   subHeader,
@@ -79,7 +82,7 @@ function banners({ facts, project }: View): string {
       ),
     );
   else if (project.error)
-    out.push(banner("Ce projet n'a pas pu être vérifié", project.error, [{ label: "Réessayer", act: "reload", variant: "primary" }], "danger"));
+    out.push(banner("Ce projet n'a pas pu être vérifié", plainWords(project.error), [{ label: "Réessayer", act: "reload", variant: "primary" }], "danger"));
 
   for (const checkout of (project.checkouts ?? []).filter((item) => item.protected === false))
     out.push(
@@ -178,21 +181,29 @@ function locksHtml(locks: Lock[] | null): string {
     : card("Versions fixées", rows(locks.map((lock) => ({ title: lock.title, sub: `Version ${lock.version}`, badges: [["Version fixée", "neutral"]], actions: [settle] }))), { intro });
 }
 
-export function projectHtml(view: View): string {
+export function projectHtml(view: View, now = Date.now()): string {
   const { facts, project, path, expert } = view;
   const alerts = banners(view);
   const asked = questions(project);
   const checkouts = project.checkouts ?? [];
   const items = project.items ?? [];
-  const waiting = (project.files ?? []).some((file) => isPendingInstall(file.state));
+  const waiting = (project.files ?? []).some((file) => isPendingInstall(file.state) || file.state === "retry");
+  const checked = facts.overview!.checked_at;
   const calm = !alerts && !asked.length;
   return (
     (calm && !waiting
-      ? hero({
-          badge: ["À jour", "success"],
-          title: "Ce projet est à jour",
-          body: `${plural(checkouts.length, "dossier vérifié", "dossiers vérifiés")} ${formatRelative(facts.overview!.checked_at, Date.now()) ?? ""}. Vous n'avez rien à faire.`,
-        })
+      ? isOldCheck(checked, now)
+        ? hero({
+            badge: ["À vérifier", "warning"],
+            title: "La dernière vérification est ancienne",
+            body: `Faite ${formatRelative(checked, now)} : ce projet a pu changer depuis.`,
+            actions: [{ label: "Vérifier maintenant", act: "check", variant: "primary" }],
+          })
+        : hero({
+            badge: ["À jour", "success"],
+            title: "Ce projet est à jour",
+            body: `${plural(checkouts.length, "dossier vérifié", "dossiers vérifiés")} ${formatRelative(checked, now) ?? ""}. Vous n'avez rien à faire.`,
+          })
       : "") +
     (waiting && !pausedCheckouts(project).length
       ? banner("Des fichiers attendent leur installation", "Ils arrivent seuls à la prochaine vérification.", [{ label: "Installer maintenant", act: "install" }], "info")
@@ -269,6 +280,12 @@ export async function renderSyncProject(root: HTMLElement, workspaceId: string, 
 
   const page = mountPage(root, {
     reload: () => reload(),
+    check: async () => {
+      const checked = await checkSkills(platform);
+      await reload();
+      if (checked.ok) dsNotify("Vérification terminée.", "success");
+      else dsNotify(syncErrorMessage(checked.error), "danger");
+    },
     copy: copyMessage,
     install: async (arg) => {
       if (!view) return;

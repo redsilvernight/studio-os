@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform";
 import { webPlatform } from "../platform/web";
 import { resetSkillsSyncForTests } from "../skillsSync";
-import { resetSyncFactsForTests } from "../syncFacts";
+import { forgetSyncFacts } from "../syncFacts";
 import { PROJECT_ID, syncAnswers, syncHook, syncItem, syncProject, syncState, syncStatus, type SyncAnswers } from "../testSupport/syncFixtures";
-import { button, desktop, flush, openPage, press, root, type SyncCall } from "../testSupport/syncPage";
+import { button, desktop, dialog, flush, openPage, press, root, shiftTabStaysInDialog, type SyncCall } from "../testSupport/syncPage";
 import { renderSyncHome } from "./sync";
 
 const hero = (): string => root().querySelector('[data-testid="sync-hero"]')?.textContent ?? "";
@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   resetSkillsSyncForTests();
-  resetSyncFactsForTests();
+  forgetSyncFacts();
   vi.restoreAllMocks();
 });
 
@@ -88,10 +88,54 @@ describe("Réglages › Synchronisation", () => {
       "skills.apply": {},
       "project_projections.apply": { workspace_id: PROJECT_ID },
     });
-    expect(hero()).toContain("1 nouveauté attend.");
-    await press("Installer une fois la nouveauté");
+    expect(hero()).toContain("2 nouveautés attendent.");
+    await press("Installer une fois les 2 nouveautés");
     expect(calls.find(([command]) => command === "skills.apply")).toBeDefined();
     expect(calls.find(([command]) => command === "project_projections.apply")?.[1]).toMatchObject({ workspace_id: PROJECT_ID });
+  });
+
+  it("un projet annulé n'est pas annoncé comme installé", async () => {
+    const calls = await open({
+      "sync.overview": syncState({
+        auto_sync: false,
+        projects: [
+          syncProject({
+            files: [
+              { path: ".claude/rules/x.md", kind: "rule", state: "missing", checkouts: ["boutique"] },
+              { path: ".claude/settings.local.json", kind: "hook", state: "modified", checkouts: ["boutique"] },
+            ],
+          }),
+        ],
+      }),
+      "skills.apply": {},
+    });
+    await press("Installer une fois la nouveauté");
+    await press("Annuler", dialog());
+    expect(calls.some(([command]) => command === "project_projections.apply")).toBe(false);
+    expect(document.getElementById("ds-toast-region")!.textContent).toContain("Rien n'a été installé dans « Boutique »");
+    expect(document.getElementById("ds-toast-region")!.textContent).not.toContain("Installation terminée");
+  });
+
+  it("plusieurs points à régler sont listés, chacun avec son lien", async () => {
+    await open({
+      "sync.overview": syncState({ projects: [syncProject({ missing: true, checkouts: [], items: [], files: [] })] }),
+      "library_hooks.list": { error: "internal_error" } as never,
+    });
+    expect(hero()).toContain("2 points à régler");
+    const links = [...root().querySelectorAll('[data-testid="sync-settle"] a')].map((link) => link.getAttribute("href"));
+    expect(links).toEqual([`#/reglages/synchronisation/projets/${PROJECT_ID}`, "#/reglages/synchronisation/protections"]);
+  });
+
+  it("le repli Projets ne dit pas « À jour » pour un projet sans protection", async () => {
+    await open({ "sync.overview": syncState({ projects: [syncProject({ checkouts: [{ name: "menu", main: false, protected: false }] })] }) });
+    const fold = root().querySelector('[data-fold="projects"]')!;
+    expect(fold.textContent).toContain("Sans protection");
+    expect(fold.querySelector("summary")!.textContent).toContain("À voir");
+  });
+
+  it("dit que les réponses gardées sur l'ordinateur étaient illisibles", async () => {
+    await open({ "sync.overview": syncState({ notices: ["Vos choix enregistrés sont illisibles."] }) });
+    expect(root().textContent).toContain("Vos choix enregistrés sont illisibles.");
   });
 
   it("arrêter la synchronisation demande confirmation", async () => {
@@ -118,10 +162,30 @@ describe("Réglages › Synchronisation", () => {
   });
 
   it("revient à la version du studio pour un remplacement personnel", async () => {
-    const calls = await open({ "sync.revert": { files: [] } });
+    const calls = await open({ "sync.revert": { files: [] }, "sync.compare": { state: "current", title: "Ton", preview_hash: "c".repeat(64) } });
     await press("Revenir à la version du studio");
     await press("Revenir à la version du studio", document.querySelector<HTMLElement>('[role="dialog"]')!);
-    expect(calls.find(([command]) => command === "sync.revert")?.[1]).toMatchObject({ kind: "skill", stable_key: "ton" });
+    expect(calls.find(([command]) => command === "sync.revert")?.[1]).toMatchObject({ kind: "skill", stable_key: "ton", preview_hash: "c".repeat(64) });
+  });
+
+  it("ne revient pas à la version commune si la vôtre a changé pendant la lecture", async () => {
+    const calls = await open({
+      "sync.revert": { error: "invalid_request", details: { reason: "preview_changed" } } as never,
+      "sync.compare": { state: "current", title: "Ton", preview_hash: "c".repeat(64) },
+    });
+    const read = (): number => calls.filter(([command]) => command === "sync.overview").length;
+    const before = read();
+    await press("Revenir à la version du studio");
+    await press("Revenir à la version du studio", dialog());
+    expect(document.getElementById("ds-toast-region")!.textContent).not.toContain("La version commune est de retour");
+    expect(read()).toBeGreaterThan(before);
+  });
+
+  it("la fenêtre de restauration garde le focus depuis un bouton radio", async () => {
+    const backup = (backup_id: string) => ({ backup_id, created_at: "2026-10-05T10:00:00Z", files: ["skills/relire/SKILL.md"] });
+    await open({ "sync.overview": syncState({ backups: [backup("b1"), backup("b2")] }) });
+    await press("Restaurer…");
+    expect(shiftTabStaysInDialog()).toBe(true);
   });
 
   it("annonce ce que le studio a retiré", async () => {

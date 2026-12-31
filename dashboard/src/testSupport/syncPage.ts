@@ -32,6 +32,14 @@ export const press = async (label: string, scope?: ParentNode): Promise<void> =>
   button(label, scope).click();
   await flush();
 };
+/** Maj+Tab depuis le deuxième bouton radio, aucun n'étant coché : vrai si la fenêtre garde le focus. */
+export function shiftTabStaysInDialog(): boolean {
+  const radio = dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!;
+  radio.focus();
+  const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+  radio.dispatchEvent(event);
+  return event.defaultPrevented && dialog().contains(document.activeElement) && document.activeElement !== radio;
+}
 export const sent = (calls: SyncCall[], command: string): Record<string, unknown>[] =>
   calls.filter(([name]) => name === command).map(([, payload]) => payload);
 

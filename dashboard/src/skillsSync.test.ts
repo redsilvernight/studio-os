@@ -4,7 +4,7 @@ import type { Platform } from "./platform";
 import type { BridgeAnswer } from "./platform/contracts";
 import { webPlatform } from "./platform/web";
 import { mountSkillsSync, notificationKey, resetSkillsSyncForTests } from "./skillsSync";
-import { resetSyncFactsForTests } from "./syncFacts";
+import { forgetSyncFacts } from "./syncFacts";
 import { fakeDesktop } from "./testSupport/fakeDesktop";
 import { syncAnswers, syncItem, syncState, syncStatus, type SyncAnswers } from "./testSupport/syncFixtures";
 
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   resetSkillsSyncForTests();
-  resetSyncFactsForTests();
+  forgetSyncFacts();
   vi.useRealTimers();
 });
 
@@ -61,6 +61,17 @@ describe("indicateur de synchronisation", () => {
     mountSkillsSync(desktop(() => syncAnswers({ "sync.pending": pending })).platform);
     await flush();
     expect(indicator().textContent).toBe("À régler");
+  });
+
+  it("à une nouvelle connexion, n'affiche pas l'état lu par le compte précédent", async () => {
+    mountSkillsSync(desktop(() => syncAnswers()).platform);
+    await flush();
+    document.body.innerHTML = '<div id="ds-toast-region"></div><div class="app-me"><span id="connection-status"></span></div>';
+    const { platform } = desktop(() => syncAnswers());
+    platform.request = (() => new Promise(() => undefined)) as never;
+    mountSkillsSync(platform);
+    await flush();
+    expect(indicator().textContent).not.toBe("Tout est synchronisé");
   });
 
   it("montre une réponse refusée au lieu de garder l'ancien état", async () => {

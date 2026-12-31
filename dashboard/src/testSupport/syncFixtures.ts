@@ -10,7 +10,8 @@ import type {
   SyncProject,
 } from "../platform/generated/local-contracts.generated";
 
-const AT = "2026-10-05T10:00:00Z";
+/** Contrôle récent : au-delà d'un jour, les écrans disent qu'il est ancien. */
+const AT = new Date(Date.now() - 5 * 60_000).toISOString();
 export const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 
 export const syncItem = (stable_key: string, over: Partial<SyncItem> = {}): SyncItem => ({

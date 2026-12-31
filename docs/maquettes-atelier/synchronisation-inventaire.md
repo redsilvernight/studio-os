@@ -1,6 +1,6 @@
 # Synchronisation : inventaire des fonctions et écrans cibles (l8)
 
-Référence : DEC-0528. Maquette : `synchronisation.html`. **En attente de validation du propriétaire**, avant l9.
+Référence : DEC-0528. Maquette : `synchronisation.html`. Maquette validée par le propriétaire ; écrans livrés en l9.
 
 Relevé fait dans le code de la branche, au commit `6fdac5e3`. Chaque ligne donne sa source. Les lignes 94 à 98, ajoutées à la relecture, sont rangées dans leur groupe. « À créer » : la fonction est décidée par DEC-0528 mais n’est pas encore codée ; la source citée est alors le code à étendre.
 

@@ -3,12 +3,12 @@ import type { Platform } from "../platform";
 import type { SyncComparison, SyncProject, SyncResolveRequest, SyncTarget } from "../platform/generated/local-contracts.generated";
 import { dsNotify } from "../ds/ds";
 import { activeStudioRole } from "../studioStore";
-import { applyProject, isStale, needsChoice, syncCompare, syncErrorMessage, syncResolve } from "../syncApi";
+import { applyProject, isPaused, isStale, needsChoice, syncCompare, syncErrorMessage, syncResolve } from "../syncApi";
 import { projectElement } from "../syncFacts";
 import { esc } from "../ui";
 import { canManageTeam } from "./settings";
 import { syncConfirm, syncDialog, type SyncDialogAction } from "./syncDialogs";
-import { diffHtml } from "./syncParts";
+import { diffHtml, plainWords, projectHref } from "./syncParts";
 
 type Choice = SyncResolveRequest["choice"];
 type Option = readonly [value: Choice, label: string, hint: string];
@@ -56,7 +56,13 @@ function choiceOptions(seen: SyncComparison, context: ChoiceContext): Option[] {
       ["shared", `Installer celui ${owner(context)}`, "Votre fichier est d'abord gardé dans les copies de sécurité."],
     ];
   const mine: Option[] = seen.publishable
-    ? [["mine", "Garder la mienne, pour moi seul", "Utilisée par vous seul, dans tous vos projets. Un administrateur du studio peut la consulter."]]
+    ? [
+        [
+          "mine",
+          "Garder la mienne, pour moi seul",
+          `Utilisée par vous seul, dans tous vos projets${context.project ? ", à la place de la version de ce projet" : ""}. Un administrateur du studio peut la consulter.`,
+        ],
+      ]
     : [];
   return [shared, ...mine, KEEP_HERE];
 }
@@ -69,7 +75,7 @@ function body(seen: SyncComparison, context: ChoiceContext, options: Option[], c
       : "") +
     `<p>${esc(intro(seen, context))}</p>` +
     (seen.state === "unreadable"
-      ? `<div class="sync-banner sync-banner--info"><strong>Pour comparer les deux</strong><p>Dans votre éditeur, réenregistrez le fichier au format UTF-8, puis vérifiez de nouveau.</p></div>`
+      ? `<div class="sync-banner sync-banner--info"><strong>Pour comparer les deux</strong><p>Ouvrez le fichier dans votre éditeur, réenregistrez-le en texte simple, puis vérifiez de nouveau.</p></div>`
       : "") +
     (seen.copies_differ
       ? `<p class="sync-muted">Les copies de ce fichier ne sont pas identiques. Pour publier la vôtre, rendez-les d'abord identiques.</p>`
@@ -137,11 +143,16 @@ export async function chooseVersion(platform: Platform, target: SyncTarget, cont
       dsNotify(
         [
           left ? "Votre choix est enregistré, mais une copie du fichier a changé entre-temps et reste à décider." : "Votre choix est appliqué.",
-          ...(done.value.notices ?? []),
+          ...(done.value.notices ?? []).map(plainWords),
         ].join(" "),
         left ? "warning" : "success",
       );
       return true;
+    }
+    if (isPaused(done.error) && target.workspace_id) {
+      const open = await syncConfirm("Les mises à jour de ce projet sont en pause", `<p>${esc(syncErrorMessage(done.error))}</p>`, "Ouvrir le projet", { cancel: "Fermer" });
+      if (open) location.hash = projectHref(target.workspace_id);
+      return false;
     }
     if (!isStale(done.error)) {
       dsNotify(syncErrorMessage(done.error), "danger");

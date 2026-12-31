@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryHookDetail, LibraryHookSummary, LibraryHooksListResult } from "../platform/generated/local-contracts.generated";
 import { resetSkillsSyncForTests } from "../skillsSync";
-import { resetSyncFactsForTests } from "../syncFacts";
+import { forgetSyncFacts } from "../syncFacts";
 import { PROJECT_ID, syncHook, syncProject, syncState, type SyncAnswers } from "../testSupport/syncFixtures";
 import { dialog, openPage, press, root, sent } from "../testSupport/syncPage";
 import { lineDiff, renderSyncProtections } from "./syncProtections";
@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   resetSkillsSyncForTests();
-  resetSyncFactsForTests();
+  forgetSyncFacts();
 });
 
 describe("Réglages › Synchronisation › Protections", () => {

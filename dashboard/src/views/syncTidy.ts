@@ -56,21 +56,22 @@ const stepRows = (steps: readonly SyncMigrationStep[]): string =>
   rows(steps.map((step) => ({ title: step.path, sub: [step.folder ? `« ${step.folder} »` : "Votre compte sur cet ordinateur", step.reason ? plainWords(step.reason) : ""].filter(Boolean).join(" · ") })));
 
 const files = (count: number): string => plural(count, "fichier");
+const agreed = (list: readonly unknown[], one: string, many = `${one}s`): string => (list.length > 1 ? many : one);
 
 function changesHtml(preview: SyncMigrationPreview): string {
   const { leaving, placed, account, kept } = groups(preview.steps ?? []);
   const lines: (Row | false)[] = [
-    leaving.length > 0 && { title: files(leaving.length), sub: "À retirer du projet : le studio les fournit déjà, pour tous vos projets.", badges: [["Retirés du projet", "info"]] },
-    placed.length > 0 && { title: files(placed.length), sub: "À mettre en place dans le projet, sans partage avec son code.", badges: [["Rangés", "info"]] },
+    leaving.length > 0 && { title: files(leaving.length), sub: `À retirer du projet : le studio ${agreed(leaving, "le")} fournit déjà, pour tous vos projets.`, badges: [[`${agreed(leaving, "Retiré")} du projet`, "info"]] },
+    placed.length > 0 && { title: files(placed.length), sub: "À mettre en place dans le projet, sans partage avec son code.", badges: [[agreed(placed, "Rangé"), "info"]] },
     account.length > 0 && { title: files(account.length), sub: "À mettre à jour sur votre compte, pour tous vos projets.", badges: [["Sur l'ordinateur", "info"]] },
-    kept.length > 0 && { title: files(kept.length), sub: "Écrits à la main, modifiés ou inconnus : rien ne bouge.", badges: [["Inchangés", "neutral"]] },
+    kept.length > 0 && { title: files(kept.length), sub: agreed(kept, "Écrit à la main, modifié ou inconnu : rien ne bouge.", "Écrits à la main, modifiés ou inconnus : rien ne bouge."), badges: [[agreed(kept, "Inchangé"), "neutral"]] },
   ];
   const listed = [...leaving, ...placed, ...account];
   return card(
     "Ce qui change",
     rows(lines.filter((line): line is Row => line !== false)) +
       `<div class="sync-actions"><button type="button" class="ds-btn ds-btn--primary" data-act="apply" data-arg="">Appliquer…</button><a class="ds-btn" href="${SYNC_HREF}">Plus tard</a></div>` +
-      `<details><summary>Voir la liste des ${files(preview.writes)}</summary>${stepRows(listed)}</details>` +
+      `<details><summary>${preview.writes > 1 ? `Voir la liste des ${files(preview.writes)}` : "Voir le fichier"}</summary>${stepRows(listed)}</details>` +
       (kept.length ? `<details><summary>Voir ce qui ne change pas</summary>${stepRows(kept)}</details>` : ""),
     {
       intro:
@@ -85,10 +86,10 @@ function trackedHtml(preview: SyncMigrationPreview): string {
   if (!tracked.length) return "";
   const list = tracked.map((step) => step.path);
   return card(
-    `Encore partagés avec le code du projet · ${files(list.length)}`,
+    `${agreed(list, "Encore partagé", "Encore partagés")} avec le code du projet · ${files(list.length)}`,
     messageHtml(
       "Demande à envoyer à votre IA ou à la personne qui gère le code",
-      `Dans ce projet, retire ces fichiers de Studi'OS du suivi Git en les gardant sur le disque (git rm --cached), puis enregistre et partage ce changement avec l'équipe : ${list.join(", ")}`,
+      `Dans ce projet, retire ${agreed(list, "ce fichier", "ces fichiers")} de Studi'OS du suivi Git en ${agreed(list, "le")} gardant sur le disque (git rm --cached), puis enregistre et partage ce changement avec l'équipe : ${list.join(", ")}`,
     ) + `<p class="sync-muted">Quand c'est fait, revenez ici : l'aperçu se mettra à jour.</p>`,
     { intro: "L'application ne retire jamais un fichier partagé avec l'équipe. Tant qu'il l'est, il ne se met plus à jour seul." },
   );
@@ -183,13 +184,16 @@ export async function renderSyncTidy(root: HTMLElement, workspaceId: string, pla
         "Appliquer",
       );
       if (!sure) return;
-      paint(running("Étape 2 sur 3 · Installation en cours", "Vous pouvez quitter cette page. Les protections restent actives."));
+      run("Étape 2 sur 3 · Installation en cours", "Les protections restent actives.");
       const answer = await migrationApply(platform, workspaceId, preview.fingerprint);
       if (answer.ok) {
         const partial = Boolean(answer.value.left?.length || answer.value.notices?.length);
         await reload({ kind: partial ? "part" : "done", result: answer.value });
         dsNotify(partial ? "Le rangement n'est pas complet." : "Les fichiers sont rangés.", partial ? "warning" : "success");
-      } else await reload({ kind: "stopped", message: isStale(answer.error) ? "La liste a changé depuis l'affichage. Relisez-la, puis recommencez." : syncErrorMessage(answer.error) });
+      } else {
+        await reload({ kind: "stopped", message: isStale(answer.error) ? "La liste a changé depuis l'affichage. Relisez-la, puis recommencez." : syncErrorMessage(answer.error) });
+        dsNotify("Le rangement s'est arrêté : lisez le message en haut de la page.", "danger");
+      }
     },
     undo: async () => {
       const sure = await syncConfirm(
@@ -199,11 +203,18 @@ export async function renderSyncTidy(root: HTMLElement, workspaceId: string, pla
         "Remettre comme avant",
       );
       if (!sure) return;
-      paint(running("Remise en place en cours", "Vous pouvez quitter cette page."));
+      run("Remise en place en cours");
       const answer = await migrationUndo(platform, workspaceId);
       await reload(answer.ok ? { kind: "back", result: answer.value } : { kind: "stopped", message: syncErrorMessage(answer.error) });
+      if (answer.ok) dsNotify("Les fichiers sont remis comme avant.", "success");
+      else dsNotify("La remise en place s'est arrêtée : lisez le message en haut de la page.", "danger");
     },
   });
+  /** L'assistant ne traite qu'une demande à la fois : les pages voisines attendent la fin. */
+  const run = (title: string, text = ""): void => {
+    paint(card(title, `<div class="ds-progress"><progress aria-label="${esc(title)}"></progress></div><p class="sync-muted">${esc(`${text} Vous pouvez quitter cette page ; les autres écrans de synchronisation attendront la fin pour s'afficher.`.trim())}</p>`));
+    page.wait(title);
+  };
 
   async function reload(outcome: Outcome | null): Promise<void> {
     const facts = await loadSyncFacts(platform);
@@ -228,6 +239,3 @@ export async function renderSyncTidy(root: HTMLElement, workspaceId: string, pla
   paint(loading("Préparation de l'aperçu…"));
   void reload(null);
 }
-
-const running = (title: string, text: string): string =>
-  card(title, `<div class="ds-progress" role="status"><progress aria-label="${esc(title)}"></progress></div><p class="sync-muted">${esc(text)}</p>`);

@@ -46,6 +46,7 @@ export type Verdict =
   | "retry"
   | "stopped"
   | "running"
+  | "stale"
   | "ok";
 
 const EXPIRED = new Set(["secret_absent", "secret_revoked"]);
@@ -60,7 +61,8 @@ const quiet = <T>(asked: Promise<HarnessOutcome<T>>): Promise<HarnessOutcome<T> 
 
 /** Hors ligne, la bibliothèque ne répond pas : l'écran montre le dernier état lu. */
 let lastOverview: SyncOverview | null = null;
-export const resetSyncFactsForTests = (): void => void (lastOverview = null);
+/** Un autre compte ne doit pas voir ce que le précédent avait lu. */
+export const forgetSyncFacts = (): void => void (lastOverview = null);
 
 const listHooks = (platform: Platform): Promise<HarnessOutcome<LibraryHooksListResult>> =>
   call(platform, "library_hooks.list", {});
@@ -199,24 +201,76 @@ export const fileTarget = (project: SyncProject, file: SyncProjectFile): SyncTar
   path: file.path,
 });
 
-export const awaitingInstall = (facts: SyncFacts): number =>
-  (facts.overview?.items ?? []).filter((item) => isPendingInstall(item.state)).length;
-export const toRetry = (facts: SyncFacts): number =>
-  (facts.overview?.items ?? []).filter((item) => item.state === "retry").length;
-const redirected = (facts: SyncFacts): boolean =>
-  (facts.overview?.items ?? []).some((item) => item.state === "redirected");
+/** Les éléments d'un projet dans l'un de ces états ; un projet en pause n'installe rien, il est à régler. */
+const projectCount = (facts: SyncFacts, test: (state: SyncProjectFile["state"]) => boolean): number =>
+  (facts.overview?.projects ?? [])
+    .filter((project) => pausedCheckouts(project).length === 0)
+    .reduce((sum, project) => sum + new Set((project.files ?? []).filter((file) => test(file.state)).map((file) => `${file.kind}:${projectElement(file.path)}`)).size, 0);
+const isRetry = (state: SyncProjectFile["state"]): boolean => state === "retry";
 
-export function verdictOf(facts: SyncFacts): Verdict {
+export const awaitingInstall = (facts: SyncFacts): number =>
+  (facts.overview?.items ?? []).filter((item) => isPendingInstall(item.state)).length + projectCount(facts, isPendingInstall);
+export const toRetry = (facts: SyncFacts): number =>
+  (facts.overview?.items ?? []).filter((item) => isRetry(item.state)).length + projectCount(facts, isRetry);
+
+/** Un point que la synchronisation ne réglera pas seule, et l'endroit où le régler. */
+export interface Unsettled {
+  title: string;
+  text: string;
+  /** Le projet concerné, ou la page voisine. */
+  place?: SyncProject | "protections" | "pending";
+}
+
+function projectTrouble(project: SyncProject): Unsettled[] {
+  if (project.missing) return [{ title: `Le dossier de « ${project.name} » est introuvable`, text: "Il a été déplacé, renommé, ou son disque est débranché.", place: project }];
+  const found: Unsettled[] = [];
+  if (project.error) found.push({ title: `« ${project.name} » n'a pas pu être vérifié`, text: "L'application ne sait pas si ses fichiers sont à jour.", place: project });
+  if ((project.checkouts ?? []).some((checkout) => checkout.protected === false))
+    found.push({ title: `« ${project.name} » n'a pas toutes ses protections`, text: "N'y lancez pas d'IA avant de les avoir installées.", place: project });
+  if (pausedCheckouts(project).length)
+    found.push({ title: `Les mises à jour de « ${project.name} » sont en pause`, text: "Rien ne s'y installe tant que vous ne les reprenez pas.", place: project });
+  return found;
+}
+
+const redirected = (facts: SyncFacts): boolean => (facts.overview?.items ?? []).some((item) => item.state === "redirected");
+
+export function toSettle(facts: SyncFacts): Unsettled[] {
+  const { overview, hooks, pending } = facts;
+  const refused = pending?.failed ?? 0;
+  return [
+    ...(redirected(facts)
+      ? [{ title: "Un dossier mène ailleurs", text: "Un des dossiers de vos outils IA est un raccourci vers un autre endroit du disque. Pour ne rien abîmer, l'application n'y écrit pas. Remplacez-le par un vrai dossier, puis vérifiez." }]
+      : []),
+    ...(overview?.projects ?? []).flatMap(projectTrouble),
+    ...(hooks === null || (hooks.errors ?? []).length
+      ? [{ title: "Les protections n'ont pas pu être vérifiées", text: "L'application ne sait pas si elles sont toutes en place.", place: "protections" as const }]
+      : []),
+    ...(pending === null ? [{ title: "Les envois n'ont pas pu être lus", text: "Votre travail reste sur cet ordinateur.", place: "pending" as const }] : []),
+    ...(refused ? [{ title: refused > 1 ? `${refused} envois ont été refusés` : "1 envoi a été refusé", text: "Votre travail reste sur cet ordinateur et attend votre réponse.", place: "pending" as const }] : []),
+    ...((overview?.invalid ?? []).length
+      ? [{ title: "Des éléments de la bibliothèque sont illisibles", text: `Ils n'ont pas été installés : ${overview!.invalid!.join(", ")}. Un administrateur du studio doit les corriger dans Connaissances.` }]
+      : []),
+  ];
+}
+
+const OLD_MS = 24 * 60 * 60 * 1000;
+/** Un contrôle de plus d'un jour ne prouve plus que tout est à jour. */
+export const isOldCheck = (checked: string | null | undefined, now: number): boolean =>
+  checked != null && now - Date.parse(checked) > OLD_MS;
+export const lastCheck = (facts: SyncFacts): string | undefined => facts.status?.last_check ?? facts.overview?.checked_at;
+
+export function verdictOf(facts: SyncFacts, now = Date.now()): Verdict {
   if (facts.outdatedApp) return "update";
   if (facts.assistantStopped || facts.sessionExpired) return "paused";
   if (facts.offline) return "offline";
   if (facts.overview === null) return "failed";
   if (redirected(facts)) return "settle";
   if (decisions(facts).length > 0) return "decide";
+  if (facts.overview.auto_sync && facts.status?.state === "not_synced") return "failed";
+  if (toSettle(facts).length > 0) return "settle";
   if (toRetry(facts) > 0) return "retry";
   if (!facts.overview.auto_sync) return "stopped";
-  if (facts.status?.state === "in_progress") return "running";
-  if (facts.status?.state === "not_synced") return "failed";
   // Un message sans nouvelle version refusée : la passe suivante s'en charge.
-  return awaitingInstall(facts) > 0 ? "running" : "ok";
+  if (facts.status?.state === "in_progress" || awaitingInstall(facts) > 0) return "running";
+  return isOldCheck(lastCheck(facts), now) ? "stale" : "ok";
 }

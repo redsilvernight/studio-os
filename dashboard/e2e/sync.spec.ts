@@ -2,10 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, type SyncAnswers } from "../src/testSupport/syncFixtures";
 import type { SyncSending } from "../src/platform/generated/local-contracts.generated";
-import { audit, desktopCalls, openDesktop } from "./support/syncDesktop";
+import { audit, auditDialog, desktopCalls, openDesktop, releaseAnswer, setAnswer } from "./support/syncDesktop";
 
 const HOME = "#/reglages/synchronisation";
-const AT = "2026-10-05T10:00:00Z";
+const AT = new Date().toISOString();
 const DECIDE: Partial<SyncAnswers> = {
   "sync.overview": syncState({
     items: [
@@ -140,6 +140,63 @@ for (const dark of [false, true])
     await page.keyboard.press("Escape");
     await expect(examine).toBeFocused();
     expect(await desktopCalls(page, "library_hooks.enable")).toEqual([]);
+  });
+
+const COMPARED = { state: "modified", title: "Relire un texte", diff: "-la mienne\n+celle du studio", publishable: true, preview_hash: "a".repeat(64) };
+const backup = (backup_id: string) => ({ backup_id, created_at: AT, files: ["skills/relire/SKILL.md"] });
+const CONFLICT = { waiting: 0, failed: 1, sendings: [sending("b", { reason: "conflict", title: "Idées de décor", content: "Mon texte" })] };
+/** Nom, page, réponses, bouton qui ouvre la fenêtre. */
+const WINDOWS: [string, string, Partial<SyncAnswers>, string][] = [
+  ["s2-choix", HOME, { "sync.overview": syncState({ items: [syncItem("relire", { title: "Relire un texte", state: "modified" })] }), "sync.compare": COMPARED }, "Choisir"],
+  ["s2-sans-difference", HOME, { "sync.overview": syncState({ items: [syncItem("relire", { title: "Relire un texte", state: "modified" })] }), "sync.compare": { ...COMPARED, diff: "" } }, "Choisir"],
+  ["s1-restauration", HOME, { "sync.overview": syncState({ backups: [backup("b1"), backup("b2")] }) }, "Restaurer…"],
+  ["s6-conflit", PENDING, { "sync.pending": CONFLICT }, "Choisir"],
+];
+for (const [name, route, answers, open] of WINDOWS)
+  for (const width of [1280, 390])
+    for (const dark of [false, true])
+      test(`fenêtre ${name} · ${width} px · ${dark ? "sombre" : "clair"}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openDesktop(page, route, answers, dark);
+        await page.locator("main h1").waitFor();
+        await page.locator("main [data-act]").first().waitFor();
+        await page.locator("main details").evaluateAll((folds) => folds.forEach((fold) => ((fold as HTMLDetailsElement).open = true)));
+        const opener = page.locator("main button", { hasText: open }).first();
+        await opener.focus();
+        await page.keyboard.press("Enter");
+        await auditDialog(page, `${name}-${width}${dark ? "-sombre" : ""}`);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toBeHidden();
+        await expect(opener).toBeFocused();
+      });
+
+for (const dark of [false, true])
+  test(`S5 au clavier : en cours, terminé, puis en erreur · ${dark ? "sombre" : "clair"}`, async ({ page }) => {
+    const suffix = dark ? "-sombre" : "";
+    const EMPTY = syncPreview({ steps: [], writes: 0, total: 0, entry_files: [], undo_available: true });
+    await openDesktop(page, `${PROJECT}/rangement`, { "sync.migration_preview": syncPreview() }, dark);
+    const live = page.locator('main p[role="status"]');
+    await setAnswer(page, "sync.migration_apply", { files: ["a", "b", "c"], left: [], notices: [] }, true);
+    await page.getByRole("button", { name: "Appliquer…" }).focus();
+    await page.keyboard.press("Enter");
+    await auditDialog(page, `s5-accord${suffix}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Appliquer", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(live).toHaveText("Étape 2 sur 3 · Installation en cours");
+    await audit(page, `s5-cours${suffix}`);
+    await setAnswer(page, "sync.migration_preview", EMPTY);
+    await releaseAnswer(page);
+    await expect(page.getByRole("heading", { name: "Les fichiers sont rangés" })).toBeVisible();
+    await expect(live).toHaveText("");
+    await audit(page, `s5-fini${suffix}`);
+    await setAnswer(page, "sync.migration_undo", { error: "internal_error" });
+    await page.getByRole("button", { name: "Remettre comme avant…" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").getByRole("button", { name: "Remettre comme avant", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#ds-toast-region")).toContainText("La remise en place s'est arrêtée");
+    await expect(page.locator("main")).toContainText("L'opération s'est arrêtée");
+    await audit(page, `s5-erreur${suffix}`);
   });
 
 test("un seul indicateur en pied de barre mène à l'écran", async ({ page }) => {

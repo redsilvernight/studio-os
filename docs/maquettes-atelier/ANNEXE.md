@@ -24,8 +24,8 @@ P1 à P3 et P6 remplacent la fiche 23 (plusieurs plans actifs, tâches prévues 
 ## Console opérateur (console.html)
 C0 connexion et MFA · C1 tableau de bord · C2 studios et suspension · C3 usage · C4 facturation · C5 demandes break-glass. Bandeau permanent « aucun contenu client » ; aucune vue de contenu.
 
-## Synchronisation (synchronisation.html) — en attente de validation
-S1 synchronisation (nouvel onglet des Réglages) · S2 choisir une version · S3 protections · S4 un projet · S5 ranger les fichiers de Studi’OS (migration) · S6 envois. Modèle : DEC-0528. Rattachement de chaque fonction existante : `synchronisation-inventaire.md`.
+## Synchronisation (synchronisation.html)
+S1 synchronisation (nouvel onglet des Réglages) · S2 choisir une version · S3 protections · S4 un projet · S5 ranger les fichiers de Studi’OS (migration) · S6 envois. Modèle : DEC-0528. Validée par le propriétaire. Rattachement de chaque fonction existante : `synchronisation-inventaire.md`.
 
 ## Contrastes
 `contrastes.html` : 21 paires de tokens, clair et sombre, toutes conformes AA (texte ≥ 4,5 ; non-texte ≥ 3). Jeton `--bdf` ajouté pour les bordures de champ.

@@ -7,7 +7,7 @@ import { dsNotify } from "./ds/ds";
 import { sfx } from "./format";
 import type { Platform } from "./platform";
 import { getSkillsSyncStatus, type SkillsSyncStatus } from "./skillsApi";
-import { decisions, loadSyncFacts, verdictOf, type SyncFacts, type Verdict } from "./syncFacts";
+import { decisions, forgetSyncFacts, loadSyncFacts, verdictOf, type SyncFacts, type Verdict } from "./syncFacts";
 import { esc } from "./ui";
 
 const SCREEN = "#/reglages/synchronisation";
@@ -39,6 +39,7 @@ const VIEWS: Record<Verdict, Omit<View, "state">> = {
   settle: { level: "warn", label: "À régler" },
   paused: { level: "warn", label: "Synchronisation en pause" },
   retry: { level: "warn", label: "À réessayer" },
+  stale: { level: "warn", label: "À vérifier" },
   stopped: { level: "warn", label: "Synchronisation arrêtée" },
   offline: { level: "warn", label: "Hors ligne" },
   update: { level: "warn", label: "Application à mettre à jour" },
@@ -49,9 +50,7 @@ function indicatorView(known: SyncFacts | null, unanswered = false): View {
   // Un démon qui ne répond plus se voit : jamais l'ancien état présenté comme actuel.
   if (unanswered) return { state: "silent", level: "warn", label: "Synchronisation : pas de réponse" };
   if (known === null) return { state: "loading", level: "info", label: "Synchronisation…" };
-  const verdict = verdictOf(known);
-  // Un envoi refusé attend quelqu'un, même quand tout le reste est à jour.
-  const state = verdict === "ok" && (known.pending?.failed ?? 0) > 0 ? "settle" : verdict;
+  const state = verdictOf(known);
   const count = state === "decide" ? ` (${decisions(known).length})` : "";
   return { state, ...VIEWS[state], label: VIEWS[state].label + count };
 }
@@ -120,6 +119,11 @@ async function refresh(platform: Platform): Promise<void> {
 /** Monte l'indicateur sous la pastille de connexion (Desktop, compte connecté). */
 export function mountSkillsSync(platform: Platform, isSignedIn: () => boolean = () => true): void {
   signedIn = isSignedIn;
+  // Une coquille neuve suit une connexion : rien de ce que le compte précédent avait lu ne reste.
+  if (document.getElementById("skills-sync") === null) {
+    facts = null;
+    forgetSyncFacts();
+  }
   if (platform.mode !== "desktop" || !signedIn()) return;
   const anchor = document.getElementById("connection-status");
   if (anchor === null || document.getElementById("skills-sync") !== null) return;

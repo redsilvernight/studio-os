@@ -79,16 +79,18 @@ export function pendingHtml(pending: SyncPending, offline: boolean): string {
   const legacy = pending.legacy ?? 0;
   const head = offline
     ? banner("Hors ligne", "Votre travail est gardé sur cet ordinateur. Il partira seul, dans l'ordre, au retour de la connexion.", [], "info")
-    : pending.waiting
-      ? banner(
-          "Envoi en cours",
-          `${plural(pending.waiting, "envoi part", "envois partent")} tout seuls.`.replace("part tout seuls", "part tout seul"),
-          [{ label: "Envoyer maintenant", act: "send" }],
-          "info",
-        )
-      : pending.failed || others || legacy
-        ? ""
-        : hero({ badge: ["À jour", "success"], title: "Tout est transmis", body: "Le studio a reçu tout le travail de cet ordinateur. Vous n'avez rien à faire." });
+    : pending.sending
+      ? banner("Envoi en cours", "Le reste part en arrière-plan. Vous pouvez quitter cette page.", [{ label: "Actualiser", act: "reload" }], "info")
+      : pending.waiting
+        ? banner(
+            "Envoi en cours",
+            `${plural(pending.waiting, "envoi part", "envois partent")} tout seuls.`.replace("part tout seuls", "part tout seul"),
+            [{ label: "Envoyer maintenant", act: "send" }],
+            "info",
+          )
+        : pending.failed || others || legacy
+          ? ""
+          : hero({ badge: ["À jour", "success"], title: "Tout est transmis", body: "Le studio a reçu tout le travail de cet ordinateur. Vous n'avez rien à faire." });
   return (
     head +
     (failed.length
@@ -124,7 +126,7 @@ export async function renderSyncPending(root: HTMLElement, platform: Platform = 
   const act = async (request: Omit<SyncPendingActionRequest, "confirmed">, done: string): Promise<void> => {
     const answer = await pendingAction(platform, request);
     await reload();
-    if (answer.ok) dsNotify(done, "success");
+    if (answer.ok) dsNotify(answer.value.sending && request.action !== "discard" ? "Envoi en cours : le reste part en arrière-plan." : done, "success");
     else dsNotify(syncErrorMessage(answer.error), "danger");
   };
 
@@ -158,7 +160,7 @@ export async function renderSyncPending(root: HTMLElement, platform: Platform = 
         title: "Quel texte garder ?",
         body:
           `<p>Quelqu'un a modifié la note « ${esc(item.title ?? item.label)} » pendant que vous étiez hors ligne.</p>` +
-          (item.content ? `<details><summary>Relire mon texte</summary><pre class="sync-diff mono" tabindex="0">${esc(item.content)}</pre></details>` : "") +
+          (item.content ? `<details><summary>Relire mon texte</summary><pre class="sync-diff mono" tabindex="0" role="region" aria-label="Mon texte">${esc(item.content)}</pre></details>` : "") +
           `<fieldset class="sync-options"><legend>Votre choix</legend>` +
           `<label class="sync-option"><input type="radio" name="keep" value="theirs"><span>Garder le texte du studio<span>Le vôtre n'est pas envoyé, et il est supprimé de cet ordinateur.</span></span></label>` +
           `<label class="sync-option"><input type="radio" name="keep" value="mine"><span>Envoyer le mien<span>Il devient la nouvelle version ; l'ancienne reste dans l'historique.</span></span></label></fieldset>`,

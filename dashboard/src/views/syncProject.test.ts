@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { button, dialog, openPage, press, root, sent } from "../testSupport/syncPage";
 import { PROJECT_ID, syncHook, syncProject, syncState } from "../testSupport/syncFixtures";
-import { resetSyncFactsForTests } from "../syncFacts";
+import { forgetSyncFacts } from "../syncFacts";
 import type { SyncProject } from "../platform/generated/local-contracts.generated";
 import { renderSyncProject } from "./syncProject";
 
@@ -11,7 +11,7 @@ vi.mock("../libraryApi", async (load) => ({ ...(await load<object>()), listLibra
 
 beforeEach(() => {
   document.body.innerHTML = "<main></main>";
-  resetSyncFactsForTests();
+  forgetSyncFacts();
   library.locks.mockResolvedValue([]);
   library.resources.mockResolvedValue([]);
 });
@@ -103,4 +103,13 @@ test("projet inconnu, dossier introuvable, chemin à copier", async () => {
   document.body.innerHTML = "<main></main>";
   await open({}, { "workspace.list": { items: [{ workspace_id: PROJECT_ID, config: { roots: { workspace_root: "D:/boutique" } } }] } });
   expect(button("Copier le chemin à ouvrir").dataset["arg"]).toBe("D:/boutique");
+});
+
+test("un contrôle ancien n'est pas une preuve : la page propose de vérifier", async () => {
+  const checked_at = new Date(Date.now() - 87 * 24 * 60 * 60 * 1000).toISOString();
+  const { calls } = await open({}, { "sync.overview": syncState({ checked_at, projects: [syncProject(PLAIN)] }), "skills.check": {} });
+  expect(text()).toContain("La dernière vérification est ancienne");
+  expect(text()).not.toContain("Vous n'avez rien à faire");
+  await press("Vérifier maintenant");
+  expect(sent(calls, "skills.check")).toHaveLength(1);
 });

@@ -9,6 +9,28 @@
   margin: 0;
   min-width: 0;
 }
+.sync-page [aria-busy="true"] {
+  border-style: dashed;
+  cursor: progress;
+}
+.sync-wait {
+  position: sticky;
+  bottom: var(--ds-space-4);
+  width: fit-content;
+  margin: var(--ds-space-4) 0 0;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-md);
+}
+/* Vide, elle reste dans la page pour les lecteurs d'écran : jamais `display: none`. */
+.sync-wait:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
 .sync-back a {
   display: inline-flex;
   align-items: center;

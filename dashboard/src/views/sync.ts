@@ -14,9 +14,11 @@ import { showSyncFacts } from "../skillsSync";
 import { getActiveStudio } from "../studioStore";
 import {
   isPendingInstall,
+  isStale,
   KIND_LABELS,
   needsChoice,
   setAutoLink,
+  syncCompare,
   syncErrorMessage,
   syncRestore,
   syncRevert,
@@ -28,15 +30,18 @@ import {
   hookState,
   HOOK_TO_DECIDE,
   itemTarget,
+  lastCheck,
   loadSyncFacts,
   pausedCheckouts,
   projectElement,
   projectQuestions,
   toRetry,
+  toSettle,
   trackedCount,
   verdictOf,
   type Decision,
   type SyncFacts,
+  type Unsettled,
   type Verdict,
 } from "../syncFacts";
 import { esc } from "../ui";
@@ -48,6 +53,7 @@ import { syncConfirm, syncDialog } from "./syncDialogs";
 import {
   action,
   banner,
+  bullets,
   card,
   failure,
   fold,
@@ -55,6 +61,7 @@ import {
   loading,
   mountPage,
   PENDING_HREF,
+  plainWords,
   projectHref,
   PROTECTIONS_HREF,
   rows,
@@ -84,7 +91,8 @@ const tools = (item: SyncItem): string => [...new Set((item.tools ?? []).map((to
 function heroHtml(verdict: Verdict, facts: SyncFacts, now: number): string {
   const waiting = facts.pending?.waiting ?? 0;
   const news = awaitingInstall(facts);
-  const checked = formatRelative(facts.status?.last_check ?? facts.overview?.checked_at, now);
+  const checked = formatRelative(lastCheck(facts), now);
+  const unsettled = toSettle(facts);
   switch (verdict) {
     case "update":
       return hero({
@@ -123,17 +131,28 @@ function heroHtml(verdict: Verdict, facts: SyncFacts, now: number): string {
       return hero({
         badge: [`${plural(count, "chose")} à décider`, "danger"],
         title: "Votre avis est nécessaire",
-        body: "Le reste est à jour. Rien ne change tant que vous n'avez pas choisi.",
+        body: `${unsettled.length || news || toRetry(facts) ? "" : "Le reste est à jour. "}Rien ne change tant que vous n'avez pas choisi.`,
         actions: [CHECK],
       });
     }
-    case "settle":
-      return hero({
-        badge: ["À régler", "warning"],
-        title: "Un dossier mène ailleurs",
-        body: "Un des dossiers de vos outils IA est un raccourci vers un autre endroit du disque. Pour ne rien abîmer, l'application n'y écrit pas. Remplacez-le par un vrai dossier, puis vérifiez.",
-        actions: [{ ...CHECK, label: "Vérifier de nouveau", variant: "primary" }],
-      });
+    case "settle": {
+      const again: Action = { ...CHECK, label: "Vérifier de nouveau" };
+      const [only] = unsettled;
+      const place = only && unsettledAction(only);
+      return only && unsettled.length === 1
+        ? hero({
+            badge: ["À régler", "warning"],
+            title: only.title,
+            body: only.text,
+            actions: place ? [{ ...place, variant: "primary" }, again] : [{ ...again, variant: "primary" }],
+          })
+        : hero({
+            badge: [`${unsettled.length} points à régler`, "warning"],
+            title: "La synchronisation n'est pas complète",
+            body: "Ce qui est installé fonctionne toujours. Les points ci-dessous ne se régleront pas seuls.",
+            actions: [again],
+          });
+    }
     case "retry": {
       const count = toRetry(facts);
       return hero({
@@ -161,6 +180,13 @@ function heroHtml(verdict: Verdict, facts: SyncFacts, now: number): string {
         body: news ? `${things(news)} à installer. Vous n'avez rien à faire.` : "Vous n'avez rien à faire.",
         actions: [CHECK],
       });
+    case "stale":
+      return hero({
+        badge: ["À vérifier", "warning"],
+        title: "La dernière vérification est ancienne",
+        body: `Faite ${checked} : des nouveautés ont pu arriver depuis.`,
+        actions: [{ ...CHECK, variant: "primary" }],
+      });
     case "ok":
       return hero({
         badge: ["À jour", "success"],
@@ -169,6 +195,28 @@ function heroHtml(verdict: Verdict, facts: SyncFacts, now: number): string {
         actions: [CHECK],
       });
   }
+}
+
+function unsettledAction({ place }: Unsettled): Action | null {
+  if (place === undefined) return null;
+  if (place === "protections") return { label: "Voir les protections", href: PROTECTIONS_HREF };
+  if (place === "pending") return { label: "Voir les envois", href: PENDING_HREF };
+  return { label: "Ouvrir le projet", href: projectHref(place.workspace_id) };
+}
+
+/** Un seul point est déjà dit en tête de page : la liste ne sert qu'à partir de deux, ou sous un autre verdict. */
+function unsettledHtml(list: Unsettled[], verdict: Verdict): string {
+  if (list.length === 0 || (verdict === "settle" && list.length === 1)) return "";
+  return card(
+    "À régler",
+    rows(
+      list.map((entry) => {
+        const place = unsettledAction(entry);
+        return { title: entry.title, sub: entry.text, ...(place ? { actions: [place] } : {}) };
+      }),
+    ),
+    { testid: "sync-settle" },
+  );
 }
 
 function pauseHtml(facts: SyncFacts): string {
@@ -300,27 +348,24 @@ function groupBadge(items: readonly SyncItem[]): Badge {
   return ["À jour", "success"];
 }
 
-function projectRow(project: SyncProject): Row {
+function projectBadge(project: SyncProject): Badge {
+  if (project.missing) return ["Dossier introuvable", "danger"];
+  if (project.error) return ["À vérifier", "warning"];
+  if ((project.checkouts ?? []).some((checkout) => checkout.protected === false)) return ["Sans protection", "danger"];
   const decide = projectQuestions(project).length;
-  const tidy = trackedCount(project);
+  if (decide) return [`${decide} à décider`, "danger"];
+  if (trackedCount(project)) return ["À ranger", "warning"];
+  if (pausedCheckouts(project).length) return ["En pause", "warning"];
+  if ((project.files ?? []).some((file) => isPendingInstall(file.state) || file.state === "retry")) return ["En attente", "warning"];
+  return ["À jour", "success"];
+}
+
+function projectRow(project: SyncProject): Row {
   const copies = (project.checkouts ?? []).filter((checkout) => !checkout.main).length;
-  const badges: Badge[] = project.missing
-    ? [["Dossier introuvable", "danger"]]
-    : project.error
-      ? [["À vérifier", "warning"]]
-      : decide
-        ? [[`${decide} à décider`, "danger"]]
-        : tidy
-          ? [["À ranger", "warning"]]
-          : pausedCheckouts(project).length
-            ? [["En pause", "warning"]]
-            : (project.files ?? []).some((file) => isPendingInstall(file.state) || file.state === "retry")
-              ? [["En attente", "warning"]]
-              : [["À jour", "success"]];
   return {
     title: project.name,
     sub: `${elements((project.items ?? []).length)} · dossier principal${copies ? ` et ${plural(copies, "copie")} de travail` : ""}`,
-    badges,
+    badges: [projectBadge(project)],
     actions: [{ label: "Ouvrir", href: projectHref(project.workspace_id) }],
   };
 }
@@ -345,9 +390,7 @@ function installedHtml(overview: SyncOverview, facts: SyncFacts): string {
       fold(`Projets · ${projects.length}`, rows(projects.map(projectRow)), {
         id: "projects",
         intro: "Dans le dossier de chaque projet, et seulement là.",
-        badge: projects.some((project) => project.missing || project.error || projectQuestions(project).length || trackedCount(project))
-          ? ["À voir", "warning"]
-          : ["À jour", "success"],
+        badge: projects.every((project) => projectBadge(project)[1] === "success") ? ["À jour", "success"] : ["À voir", "warning"],
       }),
     );
   if ((overview.invalid ?? []).length)
@@ -461,8 +504,9 @@ function settingsHtml(overview: SyncOverview): string {
 /* -- Page ----------------------------------------------------------------------- */
 
 export function syncHtml(facts: SyncFacts, detected: readonly string[] | null, now: number): string {
-  const verdict = verdictOf(facts);
+  const verdict = verdictOf(facts, now);
   const overview = facts.overview;
+  const readable = overview !== null && verdict !== "update" && verdict !== "paused" && verdict !== "offline";
   const empty = overview !== null && detected?.length === 0 && (overview.items ?? []).length === 0 && verdict === "ok";
   if (empty)
     return hero({
@@ -473,7 +517,9 @@ export function syncHtml(facts: SyncFacts, detected: readonly string[] | null, n
   return [
     heroHtml(verdict, facts, now),
     verdict === "paused" ? pauseHtml(facts) : "",
-    overview && verdict !== "update" && verdict !== "paused" && verdict !== "offline" ? decisionsHtml(decisions(facts)) : "",
+    readable ? decisionsHtml(decisions(facts)) : "",
+    readable ? unsettledHtml(toSettle(facts), verdict) : "",
+    overview?.notices?.length ? card("À savoir", bullets(overview.notices)) : "",
     overview ? changesHtml(overview, now) : "",
     overview ? settingsHtml(overview) : "",
     overview ? installedHtml(overview, facts) : "",
@@ -506,7 +552,7 @@ async function restore(platform: Platform, backups: readonly SyncBackup[]): Prom
   });
   if (answer?.action !== "yes" || !answer.value) return false;
   const done = await syncRestore(platform, answer.value);
-  if (done.ok) dsNotify(["Copie de sécurité restaurée.", ...(done.value.notices ?? [])].join(" "), "success");
+  if (done.ok) dsNotify(["Copie de sécurité restaurée.", ...(done.value.notices ?? []).map(plainWords)].join(" "), "success");
   else dsNotify(syncErrorMessage(done.error), "danger");
   return done.ok;
 }
@@ -546,12 +592,20 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
     install: async () => {
       const applied = await applySkills(platform);
       // Un projet refusé n'arrête pas les autres : le premier refus est dit à la fin.
-      const targets = (facts?.overview?.projects ?? []).filter((project) => (project.files ?? []).some((file) => isPendingInstall(file.state)));
-      const answers: (Awaited<ReturnType<typeof installProject>> | Awaited<ReturnType<typeof applySkills>>)[] = [applied];
-      for (const project of targets) answers.push(await installProject(platform, project)); // une fenêtre à la fois
+      const targets = (facts?.overview?.projects ?? []).filter(
+        (project) => !pausedCheckouts(project).length && (project.files ?? []).some((file) => isPendingInstall(file.state) || file.state === "retry"),
+      );
+      const answers: Awaited<ReturnType<typeof installProject | typeof applySkills>>[] = [applied];
+      const skipped: string[] = [];
+      for (const project of targets) {
+        const answer = await installProject(platform, project); // une fenêtre à la fois
+        if (answer === null) skipped.push(`« ${project.name} »`);
+        else answers.push(answer);
+      }
       await reload();
       const refused = answers.find((answer) => answer?.ok === false);
       if (refused) report(refused, "");
+      else if (skipped.length) dsNotify(`Rien n'a été installé dans ${skipped.join(", ")} : vous avez annulé. Le reste est installé.`, "info");
       else dsNotify(facts && toRetry(facts) ? "Un fichier est encore ouvert : l'application réessaiera." : "Installation terminée.", "success");
     },
     start: () => setAuto(true),
@@ -587,12 +641,16 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
       const item = findItem(arg);
       if (!item) return;
       const version = `la version ${REPLACED[item.replaces ?? "studio"]}`;
+      const seen = await syncCompare(platform, itemTarget(item));
+      if (!seen.ok) return void report(seen, "");
       const sure = await syncConfirm(
         `Revenir à ${version} ?`,
         `<p>« ${esc(itemTitle(item))} » suivra de nouveau ${esc(version)}, dans tous vos projets. Votre version personnelle est gardée dans les copies de sécurité.</p>`,
         `Revenir à ${version}`,
       );
-      if (sure && report(await syncRevert(platform, item.kind, item.stable_key), "La version commune est de retour.")) await reload();
+      if (!sure) return;
+      const done = await syncRevert(platform, item.kind, item.stable_key, seen.value.preview_hash);
+      if (report(done, "La version commune est de retour.") || (!done.ok && isStale(done.error))) await reload();
     },
     content: async (arg) => {
       const item = findItem(arg);

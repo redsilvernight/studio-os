@@ -820,6 +820,7 @@ summary:focus-visible,
 .ds-progress progress {
   width: 100%;
   height: 10px;
+  accent-color: var(--ds-action);
 }
 .ds-progress-label {
   font-size: var(--ds-text-sm);

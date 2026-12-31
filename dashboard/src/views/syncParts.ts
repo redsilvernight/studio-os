@@ -135,6 +135,7 @@ const PLAIN: [RegExp, string][] = [
   [/\bhooks\b/g, "protections"],
   [/\bhook\b/g, "protection"],
   [/\bworktree\b/g, "copie de travail"],
+  [/\bverrouillée\b/g, "fixée"],
   [/\bposte\b/g, "ordinateur"],
   [/\b[Ll]e ordinateur\b/g, "l'ordinateur"],
   [/\bdu ordinateur\b/g, "de l'ordinateur"],
@@ -158,9 +159,22 @@ export function diffHtml(diff: string, label: string): string {
 
 export type Handlers = Record<string, (arg: string, button: HTMLElement) => unknown>;
 
+const foldKey = (item: HTMLDetailsElement): string => item.dataset["fold"] ?? item.querySelector("summary")?.textContent ?? "";
+
+/** Ce qui permet de retrouver le même bouton, lien ou repli après un nouveau rendu. */
+function focusKey(node: HTMLElement): string {
+  if (node.dataset["act"] !== undefined) return `act|${node.dataset["act"]}|${node.dataset["arg"] ?? ""}`;
+  if (node.tagName === "SUMMARY") return `fold|${foldKey(node.parentElement as HTMLDetailsElement)}`;
+  return `${node.tagName}|${node.getAttribute("href") ?? ""}|${node.getAttribute("aria-label") ?? node.textContent}`;
+}
+
+const WAIT_TICK_MS = 300;
+
 export interface Page {
   /** Remplace le contenu ; le focus et les replis ouverts restent où ils étaient. */
   paint(html: string): void;
+  /** Annonce une attente que la page montre déjà, à la place de « Un instant… ». */
+  wait(text: string): void;
   /** Faux dès que la personne a quitté la page. */
   alive(): boolean;
 }
@@ -169,18 +183,35 @@ export interface Page {
 export function mountPage(root: HTMLElement, handlers: Handlers): Page {
   const area = document.createElement("div");
   area.className = "sync-page";
-  root.replaceChildren(area);
+  // Présente et vide avant toute annonce, et hors de la zone repeinte : sinon un lecteur d'écran n'en dit rien.
+  const live = document.createElement("p");
+  live.className = "sync-wait";
+  live.setAttribute("role", "status");
+  root.replaceChildren(area, live);
+  let waiting = "";
+  // Une fenêtre ouverte attend la personne, pas l'inverse.
+  const tell = (): void => {
+    const text = document.querySelector(".sync-dialog") ? "" : waiting;
+    if (live.textContent !== text) live.textContent = text;
+  };
   let busy = false;
   let seen = false;
   area.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-act]");
     const handler = button && handlers[button.dataset["act"] ?? ""];
-    if (!button || !handler || busy) return;
+    if (!button || !handler) return;
+    if (busy) return tell();
     busy = true;
+    waiting = "Un instant…";
+    live.className = "sync-wait";
+    const ticking = setInterval(tell, WAIT_TICK_MS);
     button.setAttribute("aria-busy", "true");
     button.setAttribute("aria-disabled", "true");
     void Promise.resolve(handler(button.dataset["arg"] ?? "", button)).finally(() => {
       busy = false;
+      clearInterval(ticking);
+      waiting = "";
+      tell();
       button.removeAttribute("aria-busy");
       button.removeAttribute("aria-disabled");
     });
@@ -190,17 +221,19 @@ export function mountPage(root: HTMLElement, handlers: Handlers): Page {
       if (area.isConnected) seen = true; // la page est préparée hors écran, puis affichée
       return area.isConnected || !seen;
     },
+    wait(text) {
+      waiting = text;
+      live.className = "ds-sr-only";
+      tell();
+    },
     paint(html) {
       const active = area.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-      const opened = new Map([...area.querySelectorAll<HTMLDetailsElement>("[data-fold]")].map((item) => [item.dataset["fold"], item.open]));
+      const key = active && focusKey(active);
+      const opened = new Map([...area.querySelectorAll("details")].map((item) => [foldKey(item), item.open]));
       area.innerHTML = html;
-      for (const item of area.querySelectorAll<HTMLDetailsElement>("[data-fold]")) {
-        item.open = opened.get(item.dataset["fold"]) ?? item.open;
-      }
+      for (const item of area.querySelectorAll("details")) item.open = opened.get(foldKey(item)) ?? item.open;
       if (active === null) return;
-      const same = [...area.querySelectorAll<HTMLElement>("[data-act]")].find(
-        (item) => item.dataset["act"] === active.dataset["act"] && item.dataset["arg"] === active.dataset["arg"],
-      );
+      const same = [...area.querySelectorAll<HTMLElement>("[data-act], a[href], summary, [tabindex]")].find((item) => focusKey(item) === key);
       const title = area.querySelector<HTMLElement>("h1");
       title?.setAttribute("tabindex", "-1");
       (same ?? title)?.focus();
