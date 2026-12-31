@@ -39,6 +39,18 @@ describe("roadmap document import/export", () => {
     ]);
   });
 
+  it("keeps the brief of a planned task and drops its empty fields", () => {
+    const task = { hydration_key: "t", title: "T", description: null };
+    const plan = (extra: object): string =>
+      JSON.stringify({ title: "P", phases: [{ key: "p", title: "P", steps: [{ key: "s", title: "S", tasks: [{ ...task, ...extra }] }] }] });
+    const read = (extra: object): unknown => parseRoadmapDocument(plan(extra)).phases[0]?.steps[0]?.tasks[0];
+    const brief = { objective: "O", acceptance_criteria: ["C"], files: ["f"], source_references: ["r"], out_of_scope: "H" };
+    expect(read(brief)).toEqual({ ...task, ...brief });
+    expect(read({ objective: null, files: [] })).toEqual(task);
+    expect(() => read({ files: Array(21).fill("f") })).toThrow(RoadmapDocumentError);
+    expect(() => read({ objective: "x".repeat(2_001) })).toThrow(RoadmapDocumentError);
+  });
+
   it("fills P1 defaults while keeping the canonical serialized shape", () => {
     const parsed = parseRoadmapDocument('{"title":"Minimal"}');
     expect(parsed).toEqual({

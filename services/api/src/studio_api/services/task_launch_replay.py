@@ -157,6 +157,7 @@ async def _admission(
             settings,
             datetime.now(UTC),
         )
+        launches_service.ensure_task_ready(task)
     except HTTPException as refused:
         detail: dict[str, Any] = refused.detail if isinstance(refused.detail, dict) else {}
         subject = str(detail.get("error_code") or refused.status_code)

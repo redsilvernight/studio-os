@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "SyncMigrationStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "create",
+            "replace",
+            "link",
+            "remove",
+            "update",
+            "keep",
+            "duplicate",
+            "report"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "folder": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder"
+        },
+        "path": {
+          "maxLength": 2000,
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "action"
+      ],
+      "title": "SyncMigrationStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "entry_files": {
+      "default": [],
+      "items": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Entry Files",
+      "type": "array"
+    },
+    "findings": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Findings",
+      "type": "array"
+    },
+    "fingerprint": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "steps": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SyncMigrationStep"
+      },
+      "maxItems": 2000,
+      "title": "Steps",
+      "type": "array"
+    },
+    "total": {
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+    },
+    "undo_available": {
+      "default": false,
+      "title": "Undo Available",
+      "type": "boolean"
+    },
+    "writes": {
+      "minimum": 0,
+      "title": "Writes",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "fingerprint",
+    "total",
+    "writes"
+  ],
+  "title": "SyncMigrationPreview",
+  "type": "object"
+}

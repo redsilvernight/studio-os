@@ -25,7 +25,7 @@ import shutil
 import subprocess
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -43,11 +43,11 @@ from studio_client.hooks import (
     render_guard,
     render_hook,
 )
+from studio_client.linked_files import write_backup
 from studio_client.opencode_plugin import plugin_target, render_plugin
 from studio_client.skill_sync import (
     SkillSyncPlan,
     SkillSyncResult,
-    SkillTargetPlan,
     apply_skill_sync,
 )
 
@@ -495,7 +495,8 @@ def apply_hooks(
                 results.append(ItemResult(item.item_id, "skipped"))
                 continue
             try:
-                _atomic_write(backup_root / f"{item.item_id.replace(':', '_')}.bak", live or "")
+                name = f"{item.item_id.replace(':', '_')}.bak"
+                write_backup(plan.home, backup_root / name, live or "", OSError)
             except OSError:
                 results.append(ItemResult(item.item_id, "failed"))
                 continue
@@ -510,40 +511,10 @@ def apply_hooks(
     return SetupHooksResult(items=tuple(results), backup_root=backup_root if used_backup else None)
 
 
-def skills_without_conflicts(plan: SkillSyncPlan) -> SkillSyncPlan:
-    """A copy of ``plan`` that leaves every locally modified target alone: it is
-    never overwritten from the Desktop, only reported."""
-    entries = tuple(
-        replace(
-            entry,
-            targets=(
-                _keep(entry.targets[0]),
-                _keep(entry.targets[1]),
-            ),
-            opencode=_keep(entry.opencode) if entry.opencode is not None else None,
-            aux=tuple(_keep(target) for target in entry.aux),
-        )
-        for entry in plan.entries
-    )
-    return replace(plan, entries=entries)
-
-
-def _keep(target: SkillTargetPlan) -> SkillTargetPlan:
-    return replace(target, state="current") if target.state == "locally_modified" else target
-
-
-def skills_pending(plan: SkillSyncPlan) -> int:
-    """Targets a conflict-free apply would change (missing, outdated or retired)."""
-    return len(plan.missing) + len(plan.outdated) + len(plan.retired)
-
-
 def apply_skills(plan: SkillSyncPlan) -> SkillSyncResult | None:
     """Sync missing/outdated skills; ``None`` when there is nothing to write, so a
-    second run performs zero writes (``apply_skill_sync`` always rewrites the manifest)."""
-    safe = skills_without_conflicts(plan)
-    if skills_pending(safe) == 0:
-        return None
-    return apply_skill_sync(safe)
+    second run performs zero writes. A locally modified skill is only reported."""
+    return apply_skill_sync(plan) if plan.needs_apply else None
 
 
 __all__ = [
@@ -559,6 +530,4 @@ __all__ = [
     "detected_harnesses",
     "plan_fingerprint",
     "plan_hooks",
-    "skills_pending",
-    "skills_without_conflicts",
 ]

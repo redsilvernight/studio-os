@@ -5,7 +5,6 @@ import { webPlatform } from "./web";
 export type {
   DesktopDiagnostics,
   DesktopInfo,
-  OutboxLegacyStatus,
   PickResult,
   Platform,
   ServerOriginRefusal,

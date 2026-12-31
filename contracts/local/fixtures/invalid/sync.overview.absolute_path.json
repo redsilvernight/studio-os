@@ -1,0 +1,81 @@
+{
+  "data": {
+    "auto_link": false,
+    "auto_sync": true,
+    "backups": [
+      {
+        "backup_id": "library-0001",
+        "created_at": "2026-01-15T12:00:00Z",
+        "files": [
+          "C:/Users/a/SKILL.md"
+        ],
+        "project": null
+      }
+    ],
+    "changes": [],
+    "checked_at": "2026-01-15T12:00:00Z",
+    "hook_refusals": [],
+    "invalid": [],
+    "items": [
+      {
+        "description": null,
+        "kind": "skill",
+        "mode": "link",
+        "origin": "studio",
+        "replaces": null,
+        "stable_key": "code-review",
+        "state": "modified",
+        "title": "Relire une PR",
+        "tools": [
+          "agents",
+          "claude"
+        ],
+        "version": 4
+      }
+    ],
+    "notices": [],
+    "projects": [
+      {
+        "checkouts": [
+          {
+            "current": false,
+            "main": true,
+            "name": "jeu",
+            "paused": false,
+            "protected": true
+          }
+        ],
+        "error": null,
+        "files": [
+          {
+            "checkouts": [
+              "jeu"
+            ],
+            "kind": "rule",
+            "path": ".agents/rules/style.md",
+            "state": "missing"
+          }
+        ],
+        "ignored": [
+          ".agents/rules/style.md"
+        ],
+        "items": [
+          {
+            "installed_as": "release-projet",
+            "kind": "skill",
+            "replaces_common": true,
+            "stable_key": "release"
+          }
+        ],
+        "missing": false,
+        "name": "jeu",
+        "notices": [],
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "workspace_id": "11111111-1111-4111-8111-111111111111"
+      }
+    ],
+    "retired": []
+  },
+  "model": "SyncOverview",
+  "reason": "a backup never names a path of the machine"
+}

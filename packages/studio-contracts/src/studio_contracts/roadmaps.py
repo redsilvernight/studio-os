@@ -22,12 +22,13 @@ bumps `ROADMAP_FORMAT` (`studio.roadmap/v2`) and goes through reconciliation.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from studio_contracts.common import ContractModel, IdempotentCreate, VersionedModel
 
@@ -49,6 +50,10 @@ MAX_NOTES = 4000
 MAX_COMMENT = 2000
 MAX_CRITERIA = 20
 MAX_CRITERION_LENGTH = 500
+MAX_TASK_FILES = 20
+MAX_TASK_REFERENCES = 10
+MAX_TASK_PATH_LENGTH = 500
+MAX_OUT_OF_SCOPE = 2000
 MAX_PHASES = 30
 MAX_STEPS_PER_PHASE = 50
 MAX_STEPS = 300
@@ -273,7 +278,50 @@ def write_allowed(status: RoadmapStatus, kind: WriteKind) -> bool:
 
 
 # --- neutral document (P1.1, P1.4, P1.5, P1.6) --------------------------------
-class TaskPlanItem(ContractModel):
+def _strip_text(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _strip_items(value: Any) -> Any:
+    """One line per entry, as forms edit them: line breaks become a space,
+    surrounding blanks are stripped, blank entries dropped."""
+    if not isinstance(value, list):
+        return value
+    lines = (re.sub(r"[\r\n]+", " ", item) if isinstance(item, str) else item for item in value)
+    return [item for item in map(_strip_text, lines) if item != ""]
+
+
+BriefPath = Annotated[str, Field(min_length=1, max_length=MAX_TASK_PATH_LENGTH)]
+BriefObjective = Annotated[str, BeforeValidator(_strip_text), Field(max_length=MAX_OBJECTIVE)]
+BriefScope = Annotated[str, BeforeValidator(_strip_text), Field(max_length=MAX_OUT_OF_SCOPE)]
+BriefCriteria = Annotated[
+    list[Criterion], BeforeValidator(_strip_items), Field(max_length=MAX_CRITERIA)
+]
+BriefFiles = Annotated[
+    list[BriefPath], BeforeValidator(_strip_items), Field(max_length=MAX_TASK_FILES)
+]
+BriefReferences = Annotated[
+    list[BriefPath], BeforeValidator(_strip_items), Field(max_length=MAX_TASK_REFERENCES)
+]
+
+
+class TaskBrief(ContractModel):
+    """Structured brief of a unit of work, shared by a Task and its plan item.
+    Every field is optional and absent from the wire when empty: a strict
+    reader pinned to the previous contract keeps reading tasks without one."""
+
+    objective: BriefObjective | None = Field(default=None, exclude_if=lambda value: not value)
+    acceptance_criteria: BriefCriteria | None = Field(
+        default=None, exclude_if=lambda value: not value
+    )
+    files: BriefFiles | None = Field(default=None, exclude_if=lambda value: not value)
+    source_references: BriefReferences | None = Field(
+        default=None, exclude_if=lambda value: not value
+    )
+    out_of_scope: BriefScope | None = Field(default=None, exclude_if=lambda value: not value)
+
+
+class TaskPlanItem(TaskBrief):
     """A Task the step *would* create at hydration. `hydration_key` is unique
     within its step and is what makes hydration replay-safe: a step already
     linked to a Task with the same `hydration_key` is `reused`, never

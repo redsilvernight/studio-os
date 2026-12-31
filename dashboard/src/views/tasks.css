@@ -334,6 +334,12 @@
   letter-spacing: 0.04em;
 }
 
+.task-detail-objective {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .task-detail-next {
   background: var(--ds-action-soft);
   border: 1px solid var(--ds-border);
@@ -614,6 +620,17 @@
 }
 
 /* « Confier à un agent » : réglages avancés et expertise repliés. */
+.task-launch-missing {
+  display: grid;
+  justify-items: start;
+  gap: var(--ds-space-2);
+  margin-bottom: var(--ds-space-3);
+}
+
+.task-launch-missing > p {
+  margin: 0;
+}
+
 .task-launch-form {
   display: grid;
   gap: var(--ds-space-3);

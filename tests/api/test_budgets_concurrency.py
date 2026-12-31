@@ -26,6 +26,7 @@ from studio_api.services import task_launches as launches_service
 
 from tests.api.test_claims_concurrency import _warm_pool, real_client, real_engine
 from tests.api.test_task_launches import _caps, _heartbeat
+from tests.ready_task import READY_BRIEF
 
 __all__ = ["real_client", "real_engine"]
 
@@ -64,7 +65,9 @@ async def world(real_engine: AsyncEngine, real_client: AsyncClient) -> AsyncIter
     assert project.status_code == 201, project.text
     project_id = project.json()["id"]
     task = await real_client.post(
-        "/api/v1/tasks", json={"project_id": project_id, "title": "t"}, headers=headers
+        "/api/v1/tasks",
+        json={"project_id": project_id, "title": "t", **READY_BRIEF},
+        headers=headers,
     )
     assert task.status_code == 201, task.text
     await _heartbeat(real_client, headers, str(machine.id), _caps(project_id))

@@ -116,11 +116,17 @@ async def _context(
     project: ProjectModel,
     agent: AgentModel,
     task_id: str,
+    **options: Any,
 ) -> dict[str, Any]:
     response = await client.post(
         "/api/v1/start-work",
         headers=headers,
-        json={"project_id": str(project.id), "task_id": task_id, "agent_id": str(agent.id)},
+        json={
+            "project_id": str(project.id),
+            "task_id": task_id,
+            "agent_id": str(agent.id),
+            **options,
+        },
     )
     assert response.status_code == 200, response.text
     return response.json()["prepared_context"]  # type: ignore[no-any-return]
@@ -207,7 +213,7 @@ async def test_context_links_are_capped_budgeted_and_referenced(
         other = await _task(client, auth_headers, project, f"{index} " + "wording " * 20)
         assert (await _link(client, auth_headers, other["id"], heavy["id"])).status_code == 201
 
-    starved = await _context(client, auth_headers, project, agent, heavy["id"])
+    starved = await _context(client, auth_headers, project, agent, heavy["id"], max_chars=12_000)
     omitted = starved["omitted_for_budget"]["task_links"]
     assert omitted >= 1
     assert len(starved["task"].get("links", [])) == 10 - omitted

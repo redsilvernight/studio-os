@@ -237,9 +237,15 @@
   margin: 0;
   font-weight: 600;
   font-size: var(--ds-text-base);
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.decision-item-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
 }
 
 .decision-item--latest .decision-item-title {
@@ -490,5 +496,73 @@
 
 [data-ui-mode="expert"] .review-card details.ds-tech,
 [data-ui-mode="expert"] .review-hero details.ds-tech {
+  display: block;
+}
+
+/* Décisions fondatrices : une section par portée, le résumé rappelé en avant */
+.foundational {
+  display: grid;
+  gap: var(--ds-space-8);
+}
+
+.foundational-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.foundational-intro p {
+  margin: 0;
+}
+
+.foundational-scope {
+  display: grid;
+  gap: var(--ds-space-4);
+  min-width: 0;
+}
+
+.foundational-scope > * {
+  margin: 0;
+}
+
+.foundational-scope .ds-progress {
+  max-width: 320px;
+  accent-color: var(--ds-action);
+}
+
+.foundational-summary {
+  margin: 0 0 var(--ds-space-4);
+  max-width: 78ch;
+  font-size: var(--ds-text-base);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.foundational-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-3);
+}
+
+.foundational-body {
+  margin-top: var(--ds-space-3);
+}
+
+.foundational-body summary {
+  padding-block: var(--ds-space-2);
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  color: var(--ds-text-muted);
+}
+
+.foundational-item details.ds-tech {
+  display: none;
+}
+
+[data-ui-mode="expert"] .foundational-item details.ds-tech {
   display: block;
 }

@@ -1,5 +1,5 @@
-"""A project of an empty studio projects the platform catalog: its agents and
-the rules no agent binds."""
+"""A project of an empty studio copies nothing of the platform catalog in its repository:
+the home provides it (DEC-0528)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import library_import as li  # noqa: E402
 
 
-async def test_empty_studio_project_projects_the_platform_catalog(
+async def test_the_platform_catalog_stays_in_the_home(
     client: AsyncClient,
     db_session: AsyncSession,
     admin_machine: tuple[MachineModel, str],
@@ -51,8 +51,7 @@ async def test_empty_studio_project_projects_the_platform_catalog(
         for kind in ("agent", "rule")
     }
     assert keys["agent"] and keys["rule"]
-    assert keys["agent"] <= set(bundle.agents)
-    assert keys["rule"] - {"studio-protocol"} <= set(bundle.rules)
-    assert bundle.protocol
-    written = set(_by_path(plan_files(tmp_path, _manifest(), bundle)))
-    assert {".claude/agents/reader.md", ".claude/rules/core.md"} <= written
+    shared = {(kind.removesuffix("_definition"), key) for kind, key in bundle.shared}
+    assert {(kind, key) for kind, names in keys.items() for key in names} <= shared
+    assert not (bundle.agents or bundle.rules or bundle.skills)
+    assert not _by_path(plan_files(tmp_path, _manifest(), bundle))

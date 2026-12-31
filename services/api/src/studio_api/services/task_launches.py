@@ -269,6 +269,17 @@ async def get_target_machine(session: AsyncSession, machine_id: uuid.UUID) -> Ma
     return await session.get(MachineModel, machine_id)
 
 
+def ensure_task_ready(task: TaskModel) -> None:
+    """`409 task_incomplete` with `missing_fields`: an unattended agent never
+    starts from a task that does not say what is expected."""
+    missing = tasks_service.missing_launch_fields(task)
+    if missing:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"error_code": "task_incomplete", "missing_fields": missing},
+        )
+
+
 async def stage_launch(
     session: AsyncSession,
     principal: Principal,
@@ -288,6 +299,10 @@ async def stage_launch(
     for this one. Returns the launch and its staged event;
     the caller commits, refreshes both and publishes the event.
 
+    Every autonomous launch is created here, so this is where an incomplete
+    task is refused. The task is judged when it is admitted, not again when the
+    machine picks the launch up.
+
     The attempt is created with the work-profile pin of its profile
     (DEC-0198): a retry inherits `profile_key` and recomputes the pin, so a
     Library version bump between two attempts shows up as a different digest
@@ -300,6 +315,10 @@ async def stage_launch(
         text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
         {"key": f"machine-slots:{launch_in.machine_id}"},
     )
+    task = await session.get(TaskModel, launch_in.task_id, populate_existing=True)
+    if task is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
+    ensure_task_ready(task)
     now = datetime.now(UTC)
     admission = await budgets_service.decide_admission(session, project_id, now)
     authorize_production_request(principal, launch_in)

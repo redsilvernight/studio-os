@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.decisions import DecisionCreate, DecisionStatus
+from studio_contracts.decisions import (
+    FOUNDATIONAL_MAX_PER_SCOPE,
+    DecisionCreate,
+    DecisionStatus,
+    FoundationalStatus,
+)
 from studio_contracts.events import EventCreate, EventType
 
 from studio_api.db.models.decision import DecisionModel
@@ -61,18 +67,56 @@ def invalid_decision_transition(current: str, target: str) -> HTTPException:
 
 
 async def list_decisions(
-    session: AsyncSession, principal: Principal, project_id: uuid.UUID | None = None
+    session: AsyncSession,
+    principal: Principal,
+    project_id: uuid.UUID | None = None,
+    foundational: bool | None = None,
+    readable_ids: Sequence[str] | None = None,
 ) -> list[DecisionModel]:
-    """Unfiltered: the accessible projects' decisions plus the global
-    (project-less) ones, the latter only for a Principal with at least one
-    project (DEC-0103 §4/§7). Always bounded by the active studio (DEC-0382)."""
+    """Unfiltered, unless `readable_ids` names the wanted ones: the accessible
+    projects' decisions plus the global (project-less) ones, the latter only for a
+    Principal with at least one project (DEC-0103 §4/§7). Always bounded by the
+    active studio (DEC-0382).
+    `foundational=True` keeps the proposed and validated ones; a project's then
+    include its studio's, which apply to it too."""
     stmt = select(DecisionModel).where(studio_clause(principal, DecisionModel.studio_id))
+    if readable_ids is not None:
+        stmt = stmt.where(DecisionModel.readable_id.in_(readable_ids))
+    if foundational is not None:
+        level = DecisionModel.foundational_status
+        stmt = stmt.where(level.is_not(None) if foundational else level.is_(None))
     if project_id is not None:
         await ensure_project_in_studio(session, principal, project_id)
-        stmt = stmt.where(DecisionModel.project_id == project_id)
+        in_project = DecisionModel.project_id == project_id
+        stmt = stmt.where(
+            or_(in_project, DecisionModel.project_id.is_(None)) if foundational else in_project
+        )
     elif (visible := project_visibility_clause(principal, DecisionModel.project_id)) is not None:
         stmt = stmt.where(visible)
     result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def list_foundational(
+    session: AsyncSession, principal: Principal, project_id: uuid.UUID
+) -> list[DecisionModel]:
+    """The validated foundational decisions that apply to one project: the
+    studio's own (project-less) then the project's, oldest validation first."""
+    await ensure_project_in_studio(session, principal, project_id)
+    result = await session.execute(
+        select(DecisionModel)
+        .where(
+            studio_clause(principal, DecisionModel.studio_id),
+            or_(DecisionModel.project_id == project_id, DecisionModel.project_id.is_(None)),
+            DecisionModel.status == DecisionStatus.ACCEPTED.value,
+            DecisionModel.foundational_status == FoundationalStatus.VALIDATED.value,
+        )
+        .order_by(
+            DecisionModel.project_id.is_not(None),
+            DecisionModel.foundational_validated_at,
+            DecisionModel.id,
+        )
+    )
     return list(result.scalars().all())
 
 
@@ -220,6 +264,9 @@ async def _transition_decision(
     current = DecisionStatus(decision.status)
     if current not in _ALLOWED_TRANSITIONS[target]:
         raise invalid_decision_transition(decision.status, target.value)
+    if decision.foundational_status == FoundationalStatus.VALIDATED:
+        # Superseding it takes it out of every context: a withdrawal in disguise.
+        _ensure_human_manager(principal, target.value)
     replacement = (
         await _replacement(session, principal, decision_id, superseded_by)
         if superseded_by is not None
@@ -227,6 +274,8 @@ async def _transition_decision(
     )
     decision.status = target.value
     decision.status_reason = (reason or "").strip() or None
+    if target is not DecisionStatus.ACCEPTED:
+        _clear_foundational(decision)
     note = await decision_vault.sync_status(session, decision, principal.user.id)
     if replacement is not None:
         await decision_vault.link_supersedes(session, note, replacement, principal.user.id)
@@ -261,3 +310,119 @@ async def supersede_decision(
     return await _transition_decision(
         session, principal, decision_id, DecisionStatus.SUPERSEDED, superseded_by, reason
     )
+
+
+def _ensure_human_manager(principal: Principal, action: str) -> None:
+    """Foundational decisions steer every agent of their scope: only a studio
+    `owner`/`admin` signed in to the dashboard decides, never a machine token
+    (nor MCP, which only knows machine tokens), whoever owns the machine."""
+    if not is_studio_manager(principal):
+        raise forbidden("decision", action)
+    if not principal.human_authenticated:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "foundational_requires_user_session", "action": action},
+        )
+
+
+def _clear_foundational(decision: DecisionModel) -> None:
+    decision.foundational_status = None
+    decision.foundational_summary = None
+    decision.foundational_validated_by = None
+    decision.foundational_validated_at = None
+
+
+def _invalid_foundational(message: str) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        detail={"error_code": "invalid_foundational_transition", "message": message},
+    )
+
+
+async def _lock_for_foundational(
+    session: AsyncSession, principal: Principal, decision_id: uuid.UUID
+) -> DecisionModel:
+    decision = await _lock_decision(session, principal, decision_id)
+    _ensure_decision_scope(principal, decision.project_id, "write")
+    await ensure_optional_project_in_studio(session, principal, decision.project_id, "write")
+    return decision
+
+
+async def propose_foundational(
+    session: AsyncSession, principal: Principal, decision_id: uuid.UUID, summary: str
+) -> DecisionModel:
+    """Ask for the foundational level; open to every writer, agents included,
+    and without any effect on a context until a human validates it."""
+    ensure_can_write(principal, "decision")
+    decision_vault.reject_secrets("", summary)
+    decision = await _lock_for_foundational(session, principal, decision_id)
+    if decision.status not in (DecisionStatus.PROPOSED, DecisionStatus.ACCEPTED):
+        raise _invalid_foundational(f"a {decision.status} decision cannot be foundational")
+    if decision.foundational_status == FoundationalStatus.VALIDATED:
+        raise _invalid_foundational("this decision is already foundational")
+    decision.foundational_status = FoundationalStatus.PROPOSED.value
+    decision.foundational_summary = summary
+    await session.commit()
+    await session.refresh(decision)
+    return decision
+
+
+async def validate_foundational(
+    session: AsyncSession, principal: Principal, decision_id: uuid.UUID, summary: str
+) -> DecisionModel:
+    """Make an `accepted` Decision foundational with exactly `summary`, whether
+    or not it was proposed before; on an already foundational one, replace its
+    summary. The advisory lock serializes the validations of one scope, so the
+    ceiling holds under concurrency."""
+    ensure_can_write(principal, "decision")
+    _ensure_human_manager(principal, "validate_foundational")
+    decision_vault.reject_secrets("", summary)
+    decision = await _lock_for_foundational(session, principal, decision_id)
+    if decision.status != DecisionStatus.ACCEPTED:
+        raise _invalid_foundational("only an accepted decision can be foundational")
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+        {"key": f"foundational:{decision.studio_id}:{decision.project_id}"},
+    )
+    others = await session.scalar(
+        select(func.count())
+        .select_from(DecisionModel)
+        .where(
+            DecisionModel.studio_id == decision.studio_id,
+            DecisionModel.project_id.is_not_distinct_from(decision.project_id),
+            DecisionModel.foundational_status == FoundationalStatus.VALIDATED.value,
+            DecisionModel.id != decision.id,
+        )
+    )
+    if (others or 0) >= FOUNDATIONAL_MAX_PER_SCOPE:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "error_code": "foundational_limit_reached",
+                "limit": FOUNDATIONAL_MAX_PER_SCOPE,
+                "scope": "project" if decision.project_id else "studio",
+            },
+        )
+    decision.foundational_status = FoundationalStatus.VALIDATED.value
+    decision.foundational_summary = summary
+    decision.foundational_validated_by = principal.user.id
+    decision.foundational_validated_at = datetime.now(UTC)
+    await session.commit()
+    await session.refresh(decision)
+    return decision
+
+
+async def withdraw_foundational(
+    session: AsyncSession, principal: Principal, decision_id: uuid.UUID
+) -> DecisionModel:
+    """Back to an ordinary Decision, its status untouched: turns a proposal down
+    or takes a validated one out of every context."""
+    ensure_can_write(principal, "decision")
+    _ensure_human_manager(principal, "withdraw_foundational")
+    decision = await _lock_for_foundational(session, principal, decision_id)
+    if decision.foundational_status is None:
+        raise _invalid_foundational("this decision is not foundational")
+    _clear_foundational(decision)
+    await session.commit()
+    await session.refresh(decision)
+    return decision

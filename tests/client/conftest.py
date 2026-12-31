@@ -27,6 +27,7 @@ from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
 from studio_api.storage.provider import get_storage
 from studio_client.config import ClientConfig
+from studio_client.daemon.runtime import DaemonRuntime
 from studio_client.tokens import MemoryTokenStore
 
 TEST_DATABASE_URL = os.environ.get(
@@ -55,6 +56,12 @@ def _clean_client_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("STUDIO_CLIENT_KNOWLEDGE_SOURCE_ROOT", raising=False)
     monkeypatch.delenv("STUDIO_CLIENT_KNOWLEDGE_SCOPE_ALLOW", raising=False)
     monkeypatch.setenv("STUDIO_CLIENT_CONFIG_FILE", str(tmp_path / "unused-config.toml"))
+    # What the machine keeps about a repository goes to the home: never the real one.
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path / "unused-home"))
+    # A running daemon keeps its home up to date: never the developer's real one.
+    defaults = DaemonRuntime.__init__.__kwdefaults__
+    monkeypatch.setitem(defaults, "skills_home", lambda: tmp_path / "unused-home")
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")

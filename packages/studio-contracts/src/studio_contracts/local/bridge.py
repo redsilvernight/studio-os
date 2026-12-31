@@ -92,7 +92,6 @@ from studio_contracts.local.machine_setup import (
     SetupPlan,
     SetupPlanRequest,
 )
-from studio_contracts.local.outbox import OutboxLegacyStatus
 from studio_contracts.local.project_projections import (
     ProjectProjectionsApplyRequest,
     ProjectProjectionsApplyResult,
@@ -113,6 +112,26 @@ from studio_contracts.local.skills import (
     SkillsPreviewRequest,
     SkillsPreviewResult,
     SkillsSyncStatus,
+)
+from studio_contracts.local.sync import (
+    SyncAutoLinkRequest,
+    SyncChangeResult,
+    SyncCompareRequest,
+    SyncComparison,
+    SyncHookDecisionRequest,
+    SyncLegacyActionRequest,
+    SyncMigrationApplyRequest,
+    SyncMigrationPreview,
+    SyncMigrationPreviewRequest,
+    SyncMigrationUndoRequest,
+    SyncOverview,
+    SyncOverviewRequest,
+    SyncPending,
+    SyncPendingActionRequest,
+    SyncPendingRequest,
+    SyncResolveRequest,
+    SyncRestoreRequest,
+    SyncRevertRequest,
 )
 from studio_contracts.local.workspace import (
     DetectedRepositoryListResult,
@@ -215,7 +234,19 @@ class BridgeCommand(StrEnum):
     LIBRARY_HOOKS_DISABLE = "library_hooks.disable"
     LAUNCH_GET_SETTINGS = "launch.get_settings"
     LAUNCH_SAVE_SETTINGS = "launch.save_settings"
-    OUTBOX_LEGACY_STATUS = "outbox.legacy_status"
+    SYNC_OVERVIEW = "sync.overview"
+    SYNC_COMPARE = "sync.compare"
+    SYNC_RESOLVE = "sync.resolve"
+    SYNC_REVERT = "sync.revert"
+    SYNC_RESTORE = "sync.restore"
+    SYNC_MIGRATION_PREVIEW = "sync.migration_preview"
+    SYNC_MIGRATION_APPLY = "sync.migration_apply"
+    SYNC_MIGRATION_UNDO = "sync.migration_undo"
+    SYNC_PENDING = "sync.pending"
+    SYNC_PENDING_ACTION = "sync.pending_action"
+    SYNC_LEGACY_ACTION = "sync.legacy_action"
+    SYNC_AUTO_LINK = "sync.auto_link"
+    SYNC_HOOK_DECISION = "sync.hook_decision"
     PUBLICATION_PREVIEW = "publication.preview"
     PUBLICATION_PUBLISH = "publication.publish"
 
@@ -541,10 +572,101 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             mutating=True,
         ),
         _spec(
-            BridgeCommand.OUTBOX_LEGACY_STATUS,
-            EmptyPayload,
-            OutboxLegacyStatus,
-            "daemon.health",
+            BridgeCommand.SYNC_OVERVIEW,
+            SyncOverviewRequest,
+            SyncOverview,
+            "sync.manage",
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_COMPARE,
+            SyncCompareRequest,
+            SyncComparison,
+            "sync.manage",
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_RESOLVE,
+            SyncResolveRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_REVERT,
+            SyncRevertRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_RESTORE,
+            SyncRestoreRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_MIGRATION_PREVIEW,
+            SyncMigrationPreviewRequest,
+            SyncMigrationPreview,
+            "sync.manage",
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_MIGRATION_APPLY,
+            SyncMigrationApplyRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_MIGRATION_UNDO,
+            SyncMigrationUndoRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_PENDING,
+            SyncPendingRequest,
+            SyncPending,
+            "sync.manage",
+        ),
+        _spec(
+            BridgeCommand.SYNC_PENDING_ACTION,
+            SyncPendingActionRequest,
+            SyncPending,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
+        ),
+        _spec(
+            BridgeCommand.SYNC_LEGACY_ACTION,
+            SyncLegacyActionRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.SYNC_AUTO_LINK,
+            SyncAutoLinkRequest,
+            SyncAutoLinkRequest,
+            "sync.manage",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.SYNC_HOOK_DECISION,
+            SyncHookDecisionRequest,
+            SyncChangeResult,
+            "sync.manage",
+            mutating=True,
+            timeout_ms=LONG_TIMEOUT_MS,
         ),
         _spec(
             BridgeCommand.PUBLICATION_PREVIEW,

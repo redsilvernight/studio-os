@@ -320,11 +320,9 @@ class SetupBridge:
             return SetupSkillsResult(
                 outcome=SetupSkillsOutcome.UNCHANGED, left_modified=left_modified
             )
-        expected = {
-            target.path: entry.rendered for entry in plan.entries for target in entry.targets
-        }
+        expected = {path: item.text for item in plan.files() for path in item.paths}
         confirmed = all(_read_equals(path, expected.get(path)) for path in result.written)
-        if not confirmed or not result.written:
+        if not confirmed or result.retry:
             return SetupSkillsResult(outcome=SetupSkillsOutcome.FAILED, left_modified=left_modified)
         return SetupSkillsResult(
             outcome=SetupSkillsOutcome.SYNCED,

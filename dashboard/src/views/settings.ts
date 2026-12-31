@@ -19,6 +19,7 @@ export type SettingsSection =
   | "team"
   | "machines"
   | "engines"
+  | "sync"
   | "application"
   | "subscription"
   | "usage"
@@ -61,6 +62,7 @@ export function settingsTabs(
     { id: "team", label: "Équipe et accès", href: "#/reglages/equipe-acces", restricted: teamRestricted },
     { id: "machines", label: "Appareils", href: "#/reglages/appareils" },
     { id: "engines", label: "Moteurs IA", href: "#/reglages/moteurs" },
+    { id: "sync", label: "Synchronisation", href: "#/reglages/synchronisation" },
     { id: "application", label: "Application", href: "#/reglages/application" },
     { id: "subscription", label: "Abonnement", href: "#/abonnement", restricted: subscriptionRestricted },
     { id: "usage", label: "Usage", href: "#/reglages/usage" },

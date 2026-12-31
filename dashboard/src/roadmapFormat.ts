@@ -8,6 +8,7 @@ import type {
   RoadmapPhase,
   RoadmapStep,
 } from "./roadmapTypes";
+import { BRIEF_FIELDS, filledBrief, type TaskBrief } from "./taskBrief";
 
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SECRET_KEY_PATTERN = /(password|secret|token|credential|api[-_]?key|private[-_]?key|authorization|path|local[-_]?path)/i;
@@ -15,7 +16,7 @@ const PRIVATE_PATH_PATTERN = /(?:file:\/\/|(?:^|[\s"'])(?:[A-Za-z]:[\\/]|\/(?:ho
 const ROOT_FIELDS = ["format", "title", "objective", "context", "metadata", "phases", "exported_at", "revision_no"] as const;
 const PHASE_FIELDS = ["key", "title", "objective", "steps"] as const;
 const STEP_FIELDS = ["key", "title", "objective", "context", "instructions", "acceptance_criteria", "notes", "metadata", "depends_on", "tasks"] as const;
-const TASK_FIELDS = ["hydration_key", "title", "description"] as const;
+const TASK_FIELDS = ["hydration_key", "title", "description", ...BRIEF_FIELDS.map((field) => field.key)] as const;
 
 /** Libellés lisibles des champs obligatoires, pour les messages du mode Simple. */
 const FIELD_LABELS: Record<string, string> = {
@@ -140,6 +141,17 @@ function stringList(value: unknown, path: string, maxItems: number, itemMax: num
   return value.map((item, index) => text(item, `${path}[${index}]`, itemMax) as string);
 }
 
+function parseBrief(source: Record<string, unknown>, path: string): TaskBrief {
+  return filledBrief(Object.fromEntries(
+    BRIEF_FIELDS.map(({ key: name, max, items }) => [
+      name,
+      items === undefined
+        ? text(source[name] ?? null, `${path}.${name}`, max, true)
+        : stringList(source[name] ?? [], `${path}.${name}`, items, max),
+    ]),
+  ));
+}
+
 function parseTask(value: unknown, path: string): RoadmapDocumentTask {
   const source = record(value, path);
   exact(source, TASK_FIELDS, ["hydration_key", "title"], path);
@@ -147,6 +159,7 @@ function parseTask(value: unknown, path: string): RoadmapDocumentTask {
     hydration_key: key(source.hydration_key, `${path}.hydration_key`),
     title: text(source.title, `${path}.title`, 200) as string,
     description: text(source.description ?? null, `${path}.description`, 4_000, true),
+    ...parseBrief(source, path),
   };
 }
 
@@ -333,6 +346,7 @@ export function roadmapToDocument(roadmap: Roadmap): RoadmapDocument {
           hydration_key: task.hydration_key,
           title: task.title,
           description: task.description,
+          ...filledBrief(task),
         })),
       })),
     })),

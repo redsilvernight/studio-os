@@ -16,8 +16,6 @@ import type {
   SetupItemPlan,
   SetupItemState,
   SetupPlan,
-  SetupSkillsOutcome,
-  SetupUnavailableReason,
 } from "./platform/generated/local-contracts.generated";
 import { call, type HarnessOutcome } from "./harnessApi";
 
@@ -31,14 +29,14 @@ export function applySetup(
   platform: Platform,
   plan: SetupPlan,
   overwriteItems: string[],
-  syncSkills: boolean,
 ): Promise<HarnessOutcome<SetupApplyResult>> {
   return call(platform, "setup.apply", {
     plan_id: plan.plan_id,
     plan_hash: plan.plan_hash,
     confirmed: true,
     overwrite_items: overwriteItems,
-    sync_skills: syncSkills,
+    // Le savoir-faire suit son propre chemin : Réglages › Synchronisation.
+    sync_skills: false,
   });
 }
 
@@ -74,21 +72,6 @@ export const ITEM_OUTCOME_TONES: Record<SetupItemOutcome, "success" | "neutral" 
   failed: "danger",
 };
 
-export const SKILLS_UNAVAILABLE_LABELS: Record<SetupUnavailableReason, string> = {
-  not_signed_in: "Cet appareil n'est pas connecté à Studi'OS.",
-  credential_rejected: "L'accès de cet appareil a été refusé : reconnectez-le.",
-  library_unreachable: "La bibliothèque Studi'OS est injoignable.",
-  invalid_skill: "Une skill de la bibliothèque est invalide.",
-};
-
-export const SKILLS_OUTCOME_LABELS: Record<SetupSkillsOutcome, string> = {
-  synced: "Synchronisées et relues",
-  unchanged: "Déjà à jour, rien écrit",
-  skipped: "Non synchronisées",
-  unavailable: "Indisponible, rien écrit",
-  failed: "Échec, non confirmé",
-};
-
 export const ADAPTERS_STATE_LABELS: Record<SetupAdaptersState, string> = {
   checked: "Vérifiés",
   not_applicable: "Aucun dossier avec des définitions canoniques",
@@ -113,6 +96,5 @@ export function setupErrorMessage(error: LocalError | null | undefined): string 
 
 /** Y a-t-il quelque chose à écrire ? Sinon une seconde exécution n'écrit rien. */
 export function hasPendingWork(plan: SetupPlan): boolean {
-  const skillsPending = plan.skills.state === "checked" && ((plan.skills.missing ?? 0) > 0 || (plan.skills.outdated ?? 0) > 0);
-  return (plan.hooks ?? []).some((item) => item.state !== "current") || skillsPending;
+  return (plan.hooks ?? []).some((item) => item.state !== "current");
 }

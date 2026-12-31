@@ -11,13 +11,14 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import logging
 import os
 import re
-import subprocess
 import sys
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -25,9 +26,31 @@ from uuid import UUID
 from pydantic import ValidationError
 from studio_contracts.library import HookContent, HookEvent, HookMode, HookOs, HookScript, HookShell
 
-from studio_client.context.library import LibraryContextProvider
-from studio_client.drift import SyncState, classify_state, hash_text
-from studio_client.skill_sync import _STABLE_KEY_RE, _WINDOWS_RESERVED_NAMES, _atomic_write
+from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
+from studio_client.drift import SyncState, hash_text
+from studio_client.linked_files import (
+    ManagedFile,
+    Outcome,
+    apply_files,
+    atomic_write,
+    is_settled,
+    load_pending,
+    observe_state,
+    pair_files,
+    projection_lock,
+    source_path,
+    sweep_temporaries,
+    write_backup,
+)
+from studio_client.repo_git import (
+    SETTINGS_PATH,
+    LocalState,
+    TrackedFiles,
+    local_state,
+    refresh_exclude,
+    tracked_files,
+)
+from studio_client.skill_sync import _STABLE_KEY_RE, _WINDOWS_RESERVED_NAMES
 
 HookStatus = Literal["installed", "needs_consent", "disabled", "no_variant"]
 TargetState = SyncState | Literal["obsolete"]
@@ -35,30 +58,23 @@ TargetRole = Literal["script", "claude_settings", "opencode_plugin"]
 
 _MANIFEST_SCHEMA_VERSION = 1
 _MANIFEST_RELATIVE = (".studio-os", "library-hooks-manifest.json")
+_EMPTY_MANIFEST: dict[str, Any] = {
+    "hooks": [],
+    "opencode_plugin_sha256": None,
+    "schema_version": _MANIFEST_SCHEMA_VERSION,
+}
 _CONSENT_RELATIVE = (".studio", "hook-consent.json")
 _DISABLED_RELATIVE = (".studio", "hook-disabled.json")
 # Content of each consented hook, so a later change can be shown against it.
 _APPROVED_RELATIVE = (".studio", "hook-approved.json")
-# Project mode: consent stays per machine, under the Git-ignored `.studio-os/`
-# (a project's `.studio/` is versioned).
-_PROJECT_CONSENT_RELATIVE = (".studio-os", "hook-consent.json")
-_PROJECT_DISABLED_RELATIVE = (".studio-os", "hook-disabled.json")
-_PROJECT_APPROVED_RELATIVE = (".studio-os", "hook-approved.json")
-# Makes the project's `.studio-os/` hook state Git-ignored whatever the checkout says.
-_PROJECT_IGNORE_RELATIVE = (".studio-os", ".gitignore")
-_PROJECT_IGNORED = (
-    ".gitignore",
-    "backups/",
-    "hook-approved.json",
-    "hook-consent.json",
-    "hook-disabled.json",
-    "hooks.lock",
-    "library-hooks-manifest.json",
-)
-_LOCK_RELATIVE = (".studio-os", "hooks.lock")
-# Versioned project settings must not embed a machine path.
+# Project mode keeps the same three files in `LocalState.shared`: every worktree reads them,
+# and nothing a clone or an archive brings can stand for one.
+_LOGGER = logging.getLogger("studio_client.hook_sync")
+_LOCK_NAME = "hooks.lock"
+# The project command is the one of the versioned settings: found in both files, it runs once.
 _CLAUDE_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
 _CLAUDE_SETTINGS_RELATIVE = (".claude", "settings.json")
+_PROJECT_SETTINGS_RELATIVE = tuple(SETTINGS_PATH.split("/"))
 _CLAUDE_SCRIPTS_RELATIVE = (".claude", "studio-hooks")
 _OPENCODE_PLUGIN_RELATIVE = (".config", "opencode", "plugin", "studio-hooks.js")
 
@@ -119,10 +135,20 @@ class HookProjection:
     scope: str
     title: str
     content: HookContent
+    deprecated: bool = False
+    """The Library says so explicitly: the only thing that retires an installed hook."""
 
     @property
     def fingerprint(self) -> str:
         return hook_fingerprint(self.content)
+
+
+@dataclass(frozen=True)
+class ProjectHooks:
+    """The hooks one project adds to those of the home."""
+
+    projections: tuple[HookProjection, ...] = ()
+    notices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -160,11 +186,20 @@ class HookSyncPlan:
     removed: tuple[str, ...]
     files: tuple[HookFileTarget, ...]
     manifest_path: Path
-    manifest_text: str
+    manifest: dict[str, Any]
+    """Rows once every file is written; the engine adds its own journal keys."""
     state_files: tuple[tuple[Path, str | None, str], ...]
     manifest_previous: str | None = None
     retained: tuple[str, ...] = ()
     """Keys awaiting a new consent whose previously installed version still runs."""
+    absent: tuple[str, ...] = ()
+    """Installed keys the Library answer does not mention: left as they are, reported."""
+    user_home: Path | None = None
+    """Project mode: the home that holds the decisions about the checkout ``home``."""
+
+    @property
+    def project(self) -> bool:
+        return self.user_home is not None
 
     @property
     def pending(self) -> tuple[HookFileTarget, ...]:
@@ -180,9 +215,22 @@ class HookSyncPlan:
 
     @property
     def is_current(self) -> bool:
-        manifest_current = _read_text(self.manifest_path) == self.manifest_text
+        recorded = _load_json(self.manifest_path) or _EMPTY_MANIFEST
+        manifest_current = all(recorded.get(key) == self.manifest[key] for key in self.manifest)
         states_current = all(current == desired for _, current, desired in self.state_files)
-        return not self.pending and manifest_current and states_current
+        settled = is_settled(self.script_files(), load_pending(self.manifest_path), self.home)
+        return not self.pending and manifest_current and states_current and settled
+
+    def script_files(self, forced: Collection[Path] = ()) -> list[ManagedFile]:
+        """Scripts to write or remove, an edited one only when its source is ``forced``."""
+        scripts = [
+            replace(target, state="outdated")
+            if source_path(self.home, target.path) in forced
+            else target
+            for target in self.files
+            if target.role == "script"
+        ]
+        return pair_files(self.home, scripts, lambda target: target.desired_text)
 
 
 @dataclass(frozen=True)
@@ -193,6 +241,10 @@ class HookSyncResult:
     manifest_path: Path
     conflicts: tuple[Path, ...] = ()
     """Locally modified targets left untouched (only when ``overwrite`` is False)."""
+    retry: tuple[Path, ...] = ()
+    """Files in use: the next synchronization finishes them."""
+    absent: tuple[str, ...] = ()
+    """Installed hooks the Library answer does not mention, left as they are."""
 
 
 @dataclass(frozen=True)
@@ -222,11 +274,13 @@ class HookLocalState:
     """Text of an OpenCode plugin that is not what Studi'OS generates."""
 
 
-def read_hook_state(home: Path | str, *, project: bool = False) -> HookLocalState:
+def read_hook_state(home: Path | str, *, user_home: Path | None = None) -> HookLocalState:
+    """``user_home`` as in :func:`plan_hook_sync`."""
     root = Path(home).expanduser().resolve()
-    if project:
-        _refuse_versioned_state(root)
-    manifest = _load_manifest(root.joinpath(*_MANIFEST_RELATIVE))
+    project = user_home is not None
+    local = local_state(root, user_home) if user_home is not None else None
+    consent_path, disabled_path, approved_path = _state_paths(root, local)
+    manifest = _load_manifest(_manifest_path(root, local))
     # OpenCode only loads the plugin of the home, never of a checkout.
     plugin = None if project else _read_text(root.joinpath(*_OPENCODE_PLUGIN_RELATIVE))
     plugin_rows = _plugin_rows(plugin)
@@ -234,19 +288,27 @@ def read_hook_state(home: Path | str, *, project: bool = False) -> HookLocalStat
         (), list(plugin_rows.values())
     )
     return HookLocalState(
-        consents=_load_consents(
-            root.joinpath(*(_PROJECT_CONSENT_RELATIVE if project else _CONSENT_RELATIVE))
-        ),
-        disabled=_load_disabled(
-            root.joinpath(*(_PROJECT_DISABLED_RELATIVE if project else _DISABLED_RELATIVE))
-        ),
-        approved=_load_approved(
-            root.joinpath(*(_PROJECT_APPROVED_RELATIVE if project else _APPROVED_RELATIVE))
-        ),
+        consents=_load_consents(consent_path),
+        disabled=_load_disabled(disabled_path),
+        approved=_load_approved(approved_path),
         rows={row["stable_key"]: row for row in manifest["hooks"]},
-        active=_active_hooks(root, plugin_rows),
+        active=_active_hooks(root, plugin_rows, project),
         plugin_altered=plugin if altered else None,
     )
+
+
+def _manifest_path(root: Path, local: LocalState | None) -> Path:
+    return root.joinpath(*_MANIFEST_RELATIVE) if local is None else local.hooks_manifest
+
+
+def _state_paths(root: Path, local: LocalState | None) -> tuple[Path, Path, Path]:
+    """Where the consents, the refusals and the approved contents of ``root`` are kept."""
+    names = (_CONSENT_RELATIVE, _DISABLED_RELATIVE, _APPROVED_RELATIVE)
+    if local is not None:
+        consent, disabled, approved = (local.shared / name for _, name in names)
+    else:
+        consent, disabled, approved = (root.joinpath(*parts) for parts in names)
+    return consent, disabled, approved
 
 
 def _plugin_rows(text: str | None) -> dict[str, dict[str, Any]]:
@@ -259,9 +321,14 @@ def _plugin_rows(text: str | None) -> dict[str, dict[str, Any]]:
         return {}
 
 
-def _active_hooks(root: Path, plugin_rows: dict[str, dict[str, Any]]) -> dict[str, ActiveHook]:
-    settings = _load_json(root.joinpath(*_CLAUDE_SETTINGS_RELATIVE))
-    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+def _active_hooks(
+    root: Path, plugin_rows: dict[str, dict[str, Any]], project: bool = False
+) -> dict[str, ActiveHook]:
+    groups_by_file = []
+    for parts in (*([_PROJECT_SETTINGS_RELATIVE] if project else []), _CLAUDE_SETTINGS_RELATIVE):
+        settings = _load_json(root.joinpath(*parts))
+        hooks = settings.get("hooks") if isinstance(settings, dict) else None
+        groups_by_file.append(hooks if isinstance(hooks, dict) else {})
     occurrences: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     scripts: dict[str, Path] = {}
 
@@ -276,14 +343,20 @@ def _active_hooks(root: Path, plugin_rows: dict[str, dict[str, Any]]) -> dict[st
                 scripts.setdefault(key, path)
         return keys
 
-    for event, groups in hooks.items() if isinstance(hooks, dict) else ():
-        for group in groups if isinstance(groups, list) else ():
-            inner = group.get("hooks") if isinstance(group, dict) else None
-            for hook in inner if isinstance(inner, list) else ():
-                command = hook.get("command") if isinstance(hook, dict) else None
-                if isinstance(command, str):
+    for hooks in groups_by_file:
+        # The same entry in both project files runs once: it counts once.
+        before = {key: list(found) for key, found in occurrences.items()}
+        for event, groups in hooks.items():
+            for group in groups if isinstance(groups, list) else ():
+                inner = group.get("hooks") if isinstance(group, dict) else None
+                for hook in inner if isinstance(inner, list) else ():
+                    command = hook.get("command") if isinstance(hook, dict) else None
+                    if not isinstance(command, str):
+                        continue
+                    found = (event, {**group, "hooks": [hook]})
                     for key in dict.fromkeys(referenced(command)):
-                        occurrences.setdefault(key, []).append((event, {**group, "hooks": [hook]}))
+                        if found not in before.get(key, ()):
+                            occurrences.setdefault(key, []).append(found)
     for row in plugin_rows.values():
         argv = row.get("argv")
         if isinstance(argv, list):
@@ -343,37 +416,6 @@ def match_approved(
     return "match"
 
 
-def _refuse_versioned_state(root: Path) -> None:
-    """A consent committed to the repository is not this user's consent."""
-
-    relatives = [
-        "/".join(parts)
-        for parts in (_PROJECT_CONSENT_RELATIVE, _PROJECT_APPROVED_RELATIVE)
-        if root.joinpath(*parts).is_file()
-    ]
-    if not relatives:
-        return
-    try:
-        listed = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "--", *relatives],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-            env={**os.environ, "LC_ALL": "C"},
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise HookSyncError("cannot check that the local hook consent is not versioned") from exc
-    if listed.returncode != 0 and "not a git repository" not in listed.stderr:
-        raise HookSyncError("cannot check that the local hook consent is not versioned")
-    tracked = listed.stdout.strip()
-    if tracked:
-        raise HookSyncError(
-            f"hook consent is versioned in Git ({tracked}); remove it from the repository"
-        )
-
-
 def hook_fingerprint(content: HookContent) -> str:
     """sha256 of the canonical JSON of a hook content (consent key)."""
 
@@ -386,37 +428,56 @@ def hook_fingerprint(content: HookContent) -> str:
     return hash_text(canonical)
 
 
+def hook_projection(row: LibraryEffectiveVersion) -> HookProjection:
+    """The hook of one Library row; ``HookSyncError`` when its content is unusable."""
+    try:
+        content = HookContent.model_validate(dict(row.version_row.content))
+    except ValidationError as exc:
+        raise HookSyncError(
+            f"library hook/{row.resource.stable_key} v{row.version} violates studio.library.hook/v1"
+        ) from exc
+    projection = HookProjection(
+        stable_key=row.resource.stable_key,
+        version=row.version,
+        version_origin=row.version_origin,
+        scope=str(row.resource.scope),
+        title=row.version_row.title,
+        content=content,
+        deprecated=str(getattr(row.resource, "status", "active")) == "deprecated",
+    )
+    _validate_projection(projection)
+    return projection
+
+
 async def fetch_hook_projections(
     api: Any,
     project_id: UUID | None,
     limit: int = 500,
+    *,
+    invalid: list[str] | None = None,
 ) -> tuple[HookProjection, ...]:
-    """Fetch effective active hooks; deprecated or draft rows are absent."""
+    """Fetch effective active hooks, and the deprecated ones marked as such.
+
+    A faulty hook raises, unless ``invalid`` is given: its key goes there and the others
+    are returned."""
 
     rows = await LibraryContextProvider(api).fetch_effective_versions(
         project_id, kind="hook", limit=limit
     )
     projections: list[HookProjection] = []
     for row in rows:
-        if str(getattr(row.resource, "status", "active")) != "active":
+        status = str(getattr(row.resource, "status", "active"))
+        if status not in ("active", "deprecated"):
             continue
         try:
-            content = HookContent.model_validate(dict(row.version_row.content))
-        except ValidationError as exc:
-            raise HookSyncError(
-                f"library hook/{row.resource.stable_key} v{row.version} "
-                "violates studio.library.hook/v1"
-            ) from exc
-        projections.append(
-            HookProjection(
-                stable_key=row.resource.stable_key,
-                version=row.version,
-                version_origin=row.version_origin,
-                scope=str(row.resource.scope),
-                title=row.version_row.title,
-                content=content,
-            )
-        )
+            projection = hook_projection(row)
+        except HookSyncError as exc:
+            if invalid is None:
+                raise
+            _LOGGER.warning("hook left out: %s", exc)
+            invalid.append(row.resource.stable_key)
+        else:
+            projections.append(projection)
     return tuple(sorted(projections, key=lambda item: item.stable_key))
 
 
@@ -445,29 +506,37 @@ def plan_hook_sync(
     consent: Iterable[str] = (),
     disable: Iterable[str] = (),
     os_name: HookOs | None = None,
-    project: bool = False,
+    user_home: Path | None = None,
 ) -> HookSyncPlan:
     """Inspect hook targets and local consent without changing the filesystem.
 
-    ``project=True`` targets a project checkout instead of the user home:
-    commands go through ``$CLAUDE_PROJECT_DIR`` so the versioned
-    ``.claude/settings.json`` stays machine-neutral, consent lives under the
-    Git-ignored ``.studio-os/``, and OpenCode is reported as not supported.
+    ``user_home`` makes ``home`` a project checkout: the entries go to
+    ``.claude/settings.local.json``, the decisions are read in the home of the user,
+    OpenCode is reported as not supported. A hook whose consent is unknown
+    here, or that the settings Git follows still call, stays. A script Git follows is
+    written only for a hook named in ``consent`` or ``disable``.
+
+    An installed hook goes away when its projection is ``deprecated`` or its key is in
+    ``disable``. One that is merely absent (unreadable version, partial answer) stays.
     """
 
     root = Path(home).expanduser().resolve()
     target_os = os_name or current_hook_os()
     by_key: dict[str, HookProjection] = {}
+    deprecated: set[str] = set()
     for projection in sorted(projections, key=lambda item: item.stable_key):
         _validate_projection(projection)
-        if projection.stable_key in by_key:
+        if projection.stable_key in by_key or projection.stable_key in deprecated:
             raise HookSyncError(f"duplicate hook stable_key: {projection.stable_key!r}")
-        by_key[projection.stable_key] = projection
+        if projection.deprecated:
+            deprecated.add(projection.stable_key)
+        else:
+            by_key[projection.stable_key] = projection
 
-    consent_path = root.joinpath(*(_PROJECT_CONSENT_RELATIVE if project else _CONSENT_RELATIVE))
-    disabled_path = root.joinpath(*(_PROJECT_DISABLED_RELATIVE if project else _DISABLED_RELATIVE))
-    if project:
-        _refuse_versioned_state(root)
+    project = user_home is not None
+    local = local_state(root, user_home) if user_home is not None else None
+    consent_path, disabled_path, approved_path = _state_paths(root, local)
+    tracked = tracked_files(root) if project else TrackedFiles()
     consent, disable = tuple(consent), tuple(disable)
     consents = _load_consents(consent_path)
     disabled = _load_disabled(disabled_path)
@@ -480,7 +549,6 @@ def plan_hook_sync(
         disabled.add(key)
         consents.pop(key, None)
 
-    approved_path = root.joinpath(*(_PROJECT_APPROVED_RELATIVE if project else _APPROVED_RELATIVE))
     approved = {k: v for k, v in _load_approved(approved_path).items() if k in consents}
     for key, projection in by_key.items():
         if consents.get(key) == projection.fingerprint:
@@ -490,7 +558,7 @@ def plan_hook_sync(
                 "version": projection.version,
             }
 
-    manifest_path = root.joinpath(*_MANIFEST_RELATIVE)
+    manifest_path = _manifest_path(root, local)
     manifest_previous = _read_text(manifest_path)
     manifest = _load_manifest(manifest_path)
     previous_rows = {row["stable_key"]: row for row in manifest["hooks"]}
@@ -500,79 +568,143 @@ def plan_hook_sync(
         for projection in by_key.values()
     ]
     installed = [entry for entry in entries if entry.status == "installed"]
-    installed_keys = {entry.projection.stable_key for entry in installed}
     # A changed hook awaiting a new approval keeps running its approved content:
     # its script, command and plugin entry stay until it is approved or disabled.
-    retained = [
-        previous_rows[entry.projection.stable_key]
-        for entry in entries
-        if entry.status == "needs_consent"
-        and entry.projection.stable_key in consents
-        and entry.projection.stable_key in previous_rows
-    ]
-    retained_keys = {row["stable_key"] for row in retained}
+    retained: list[dict[str, Any]] = []
+    retained_keys: set[str] = set()
+    for entry in entries:
+        key = entry.projection.stable_key
+        if entry.status != "needs_consent" or not (project or key in consents):
+            continue
+        before = _approved_projection(entry.projection, approved.get(key), consents.get(key))
+        kept = before and _plan_entry(root, before, consents, disabled, target_os, project)
+        if kept and kept.status == "installed":
+            installed.append(kept)
+        elif key in previous_rows:  # no usable approval record: leave it as it is
+            retained.append(previous_rows[key])
+        else:
+            continue
+        retained_keys.add(key)
+    installed.sort(key=lambda entry: entry.projection.stable_key)
+    if project:  # the settings Git follows still call these: their script stays with them
+        deprecated -= _active_hooks(root, {}).keys()
+    absent = previous_rows.keys() - by_key.keys() - deprecated - disabled
+    retained.extend(previous_rows[key] for key in sorted(absent))
+    retained_keys |= absent
     removed = tuple(
-        sorted(key for key in previous_rows if key not in installed_keys | retained_keys)
+        sorted(previous_rows.keys() - {e.projection.stable_key for e in installed} - retained_keys)
     )
+
+    pending = load_pending(manifest_path)
+    managed_hashes: dict[Path, set[str]] = {}
+
+    def names(script: Path) -> tuple[Path, ...]:
+        """The script is one file with two names, except where Git follows it."""
+        if script.relative_to(root).as_posix() in tracked:
+            return (script,)
+        return (source_path(root, script), script)
+
+    for row in previous_rows.values():
+        script_path = _resolve_managed(root, row.get("script"))
+        for path in names(script_path) if script_path is not None else ():
+            managed_hashes.setdefault(path, set()).add(str(row.get("sha256")))
+
+    def known(path: Path) -> set[str]:
+        journal = pending.get(names(path)[0].relative_to(root).as_posix(), frozenset())
+        return managed_hashes.get(path, set()) | journal
 
     files: list[HookFileTarget] = []
     desired_scripts: set[Path] = set()
     for row in retained:
-        kept = _resolve_managed(root, row.get("script"))
-        if kept is not None:
-            desired_scripts.add(kept)
+        script_path = _resolve_managed(root, row.get("script"))
+        if script_path is not None:
+            desired_scripts.update(names(script_path))
     for entry in installed:
         assert entry.script is not None and entry.script_path is not None
-        previous = previous_rows.get(entry.projection.stable_key)
-        desired_scripts.add(entry.script_path)
-        managed_hash = (
-            previous.get("sha256")
-            if previous and _resolve_managed(root, previous.get("script")) == entry.script_path
-            else None
-        )
-        files.append(
-            _plan_file(
-                "script",
-                entry.script_path,
-                _render_script(entry.script),
-                managed_hash if isinstance(managed_hash, str) else None,
-            )
-        )
-    obsolete = [_resolve_managed(root, row.get("script")) for row in previous_rows.values()]
+        for path in names(entry.script_path):
+            desired_scripts.add(path)
+            files.append(_plan_file("script", path, _render_script(entry.script), known(path)))
+    obsolete = {path: False for path in managed_hashes}
     # Disabling also removes a script that came without a manifest (versioned files).
-    obsolete += [
-        root.joinpath(*_CLAUDE_SCRIPTS_RELATIVE, f"{key}.{extension}")
+    obsolete |= {
+        path: True
         for key in disable
         if _STABLE_KEY_RE.fullmatch(key)
         for extension in sorted(set(_SHELL_EXTENSIONS.values()))
+        for path in names(root.joinpath(*_CLAUDE_SCRIPTS_RELATIVE, f"{key}.{extension}"))
+    }
+    for path, asked in obsolete.items():
+        if path not in desired_scripts and path.is_file():
+            files.append(_plan_deletion("script", path, None if asked else known(path)))
+
+    named = set(consent) | set(disable)
+    files = [
+        replace(target, state="locally_modified")
+        if target.state != "current"
+        and target.path.stem not in named
+        and target.path.relative_to(root).as_posix() in tracked
+        else target
+        for target in files
     ]
-    for old_path in dict.fromkeys(obsolete):
-        if old_path is not None and old_path not in desired_scripts and old_path.is_file():
-            files.append(_plan_deletion("script", old_path))
 
     managed_commands = {
         str(row["command"])
         for key, row in previous_rows.items()
-        if key not in retained_keys and isinstance(row.get("command"), str)
+        if row not in retained and isinstance(row.get("command"), str)
     } | {entry.command for entry in installed if entry.command}
-    named = set(consent) | set(disable)
     active = _active_hooks(
-        root, _plugin_rows(_read_text(root.joinpath(*_OPENCODE_PLUGIN_RELATIVE)))
+        root, _plugin_rows(_read_text(root.joinpath(*_OPENCODE_PLUGIN_RELATIVE))), project
     )
     managed_commands |= {
         str(group["hooks"][0]["command"])
         for key in named & active.keys()
         for _, group in active[key].occurrences
     }
-    settings_target = _plan_claude_settings(root, installed, managed_commands)
+    # Nothing is added next to, or on top of, a script or a command edited by hand:
+    # that takes an explicit agreement (``consent``).
+    edited = {t.path for t in files if t.state == "locally_modified"}
+    untouched: set[str] = set()
+    for entry in installed:
+        key = entry.projection.stable_key
+        found = active[key].occurrences if key in active else ()
+        if key not in named and (
+            any(group["hooks"][0]["command"] not in managed_commands for _, group in found)
+            or (not found and entry.script_path in edited)
+        ):
+            untouched.add(key)
+    managed_commands -= {e.command for e in installed if e.projection.stable_key in untouched}
+    settings_target = _plan_claude_settings(
+        root,
+        [e for e in installed if e.projection.stable_key not in untouched],
+        managed_commands,
+        _PROJECT_SETTINGS_RELATIVE if project else _CLAUDE_SETTINGS_RELATIVE,
+    )
     if settings_target is not None:
+        if settings_target.state != "current" and SETTINGS_PATH in tracked:
+            raise HookSyncError(f"{SETTINGS_PATH} is followed by Git: it is left alone")
         files.append(settings_target)
+    if project:
+        # Read even without a refusal: an unreadable file may already run a hook. A refusal
+        # also stops the entry the repository carries in its own settings.
+        refused = {
+            str(group["hooks"][0]["command"])
+            for key in set(disable) & active.keys()
+            for _, group in active[key].occurrences
+        }
+        versioned = _plan_claude_settings(root, [], refused, _CLAUDE_SETTINGS_RELATIVE)
+        if versioned is not None and versioned.state != "current":
+            files.append(versioned)
 
     plugin_path = root.joinpath(*_OPENCODE_PLUGIN_RELATIVE)
-    opencode_entries = [entry for entry in installed if entry.opencode_event is not None]
+    opencode_entries = [
+        entry
+        for entry in installed
+        if entry.opencode_event is not None
+        and (entry.projection.stable_key not in untouched or entry.projection.stable_key in active)
+    ]
     plugin_hash = manifest.get("opencode_plugin_sha256")
     plugin_text: str | None = None
-    kept_plugin = _retained_plugin_rows(root, retained, approved, plugin_path, plugin_hash)
+    kept_plugin = _retained_plugin_rows(retained, plugin_path, plugin_hash)
     if opencode_entries or kept_plugin:
         plugin_text = render_opencode_plugin(opencode_entries, kept_plugin)
         files.append(
@@ -580,40 +712,35 @@ def plan_hook_sync(
                 "opencode_plugin",
                 plugin_path,
                 plugin_text,
-                plugin_hash if isinstance(plugin_hash, str) else None,
+                {plugin_hash, *pending.get("/".join(_OPENCODE_PLUGIN_RELATIVE), ())},
             )
         )
     elif plugin_path.is_file() and (
         isinstance(plugin_hash, str)
         or any(key in (_read_text(plugin_path) or "") for key in disable)
     ):
-        files.append(_plan_deletion("opencode_plugin", plugin_path))
+        files.append(
+            _plan_deletion("opencode_plugin", plugin_path, None if disable else {str(plugin_hash)})
+        )
 
-    manifest_text = _render_manifest(root, installed, plugin_text, retained)
+    manifest_payload = _manifest_payload(root, installed, plugin_text, retained)
     state_files = (
         (consent_path, _read_text(consent_path), _render_json(dict(sorted(consents.items())))),
         (disabled_path, _read_text(disabled_path), _render_json(sorted(disabled))),
         (approved_path, _read_text(approved_path), _render_json(approved)),
     )
-    ignore: tuple[tuple[Path, str | None, str], ...] = ()
-    if project:
-        ignore_path = root.joinpath(*_PROJECT_IGNORE_RELATIVE)
-        ignored = _read_text(ignore_path)
-        lines = (ignored or "").splitlines()
-        lines += [name for name in _PROJECT_IGNORED if name not in lines]
-        ignore = ((ignore_path, ignored, "".join(f"{line}\n" for line in lines)),)
     return HookSyncPlan(
         home=root,
         entries=tuple(entries),
         removed=removed,
         files=tuple(files),
         manifest_path=manifest_path,
-        manifest_text=manifest_text,
+        manifest=manifest_payload,
         manifest_previous=manifest_previous,
-        retained=tuple(sorted(retained_keys)),
-        # The ignore rules are written first, before any consent reaches the disk.
-        state_files=ignore
-        + tuple(
+        retained=tuple(sorted(retained_keys - absent)),
+        absent=tuple(sorted(absent)),
+        user_home=user_home,
+        state_files=tuple(
             (path, current, desired)
             for path, current, desired in state_files
             if current is not None or desired.strip() not in {"{}", "[]"}
@@ -657,101 +784,240 @@ def apply_hook_sync(
     ``result.conflicts``.
     """
 
-    skipped = (
-        ()
-        if overwrite
-        else tuple(t for t in plan.locally_modified if t.path not in overwrite_paths)
-    )
-    from studio_client.daemon.runtime import InstanceLock
-
-    lock = InstanceLock(plan.home.joinpath(*_LOCK_RELATIVE))
-    if not lock.acquire():
-        raise HookSyncConflictError("another hook synchronization is running")
-    try:
+    forced = {
+        source_path(plan.home, target.path)
+        for target in plan.locally_modified
+        if overwrite or target.path in overwrite_paths
+    }
+    if plan.user_home is None:
+        with projection_lock(plan.home, HookSyncConflictError, _LOCK_NAME):
+            _verify_plan_is_fresh(plan)
+            return _write_plan(plan, forced)
+    # Shared with the other generated files of every worktree of this repository.
+    with projection_lock(local_state(plan.home, plan.user_home).shared, HookSyncConflictError):
         _verify_plan_is_fresh(plan)
-        return _write_plan(plan, skipped)
-    finally:
-        lock.release()
-
-
-def _write_plan(plan: HookSyncPlan, skipped: tuple[HookFileTarget, ...]) -> HookSyncResult:
-    skipped_paths = {target.path for target in skipped}
-
-    backups: list[Path] = []
-    backup_root = (
-        plan.home
-        / ".studio-os"
-        / "backups"
-        / "hooks"
-        / datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
-    )
-    for target in plan.pending:
-        if target.path in skipped_paths:
-            continue
-        needs_backup = target.current_text is not None and (
-            target.role == "claude_settings" or target.state in {"locally_modified", "obsolete"}
+        sweep_temporaries(plan.home, [target.path for target in plan.files])
+        scripts = [t.path for t in plan.files if t.role == "script" and t.desired_text is not None]
+        refresh_exclude(
+            plan.home, plan.user_home, [path.relative_to(plan.home).as_posix() for path in scripts]
         )
-        if needs_backup:
-            assert target.current_text is not None
-            backup_path = backup_root / target.path.relative_to(plan.home)
-            _atomic_write(backup_path, target.current_text)
-            backups.append(backup_path)
+        try:
+            return _write_plan(plan, forced)
+        finally:
+            refresh_exclude(plan.home, plan.user_home)
 
-    written: list[Path] = []
-    deleted: list[Path] = []
+
+def manages_hooks(home: Path) -> bool:
+    """This machine approved or installed at least one hook in this root."""
+    known = (_CONSENT_RELATIVE, _MANIFEST_RELATIVE)
+    return any(home.joinpath(*parts).is_file() for parts in known)
+
+
+def refresh_approved_hooks(
+    home: Path | str, projections: Sequence[HookProjection]
+) -> HookSyncResult | None:
+    """The unattended pass over the home: repairs, updates and retires what this machine
+    already approved. It takes no consent, so it can never grant one.
+
+    ``None`` when there is nothing to do nor to report."""
+    root = Path(home).expanduser().resolve()
+    if not manages_hooks(root):
+        return None
+    plan = plan_hook_sync(root, projections)
+    if plan.absent:
+        _LOGGER.warning("hooks absent from the Library answer, left as is: %s", plan.absent)
+    if not plan.is_current:
+        return replace(apply_hook_sync(plan), absent=plan.absent)
+    if plan.absent:
+        return HookSyncResult((), (), (), plan.manifest_path, absent=plan.absent)
+    return None
+
+
+def plan_project_hooks(
+    root: Path,
+    hooks: ProjectHooks,
+    *,
+    home: Path,
+    consent: Iterable[str] = (),
+    disable: Iterable[str] = (),
+) -> tuple[HookSyncPlan, tuple[str, ...]]:
+    """The hooks of one checkout, and what they need from their owner in plain words.
+
+    A shared hook this machine already runs keeps its key: the project one of the same key
+    is not installed next to it, unless it was approved here before."""
+    root = root.resolve()
+    decided = _load_consents(_state_paths(root, local_state(root, home))[0])
+    shared = {
+        str(row["stable_key"])
+        for row in _load_manifest(home.joinpath(*_MANIFEST_RELATIVE))["hooks"]
+        if row.get("scope") != "user"
+    } - decided.keys()
+    plan = plan_hook_sync(
+        root,
+        [item for item in hooks.projections if item.deprecated or item.stable_key not in shared],
+        consent=consent,
+        disable=disable,
+        user_home=home,
+    )
+    notices = list(hooks.notices)
+    for item in hooks.projections:
+        if item.stable_key in shared and not item.deprecated:
+            notices.append(
+                f"Protection du projet inactive : « {item.stable_key} » est déjà installée "
+                "pour tout le poste."
+            )
+    waiting = [entry.projection.stable_key for entry in plan.needs_consent]
+    if waiting:
+        notices.append(f"Protections du projet à approuver : {', '.join(sorted(waiting))}.")
+    gone = sorted(set(plan.absent) - shared)
+    if gone:
+        notices.append(
+            f"Protections gardées, car la bibliothèque ne les a pas listées : {', '.join(gone)}."
+        )
+    unsupported = [e.projection.stable_key for e in plan.entries if e.status == "no_variant"]
+    if unsupported:
+        notices.append(
+            f"Protections sans version pour ce système : {', '.join(sorted(unsupported))}."
+        )
+    return plan, tuple(notices)
+
+
+def _write_plan(plan: HookSyncPlan, forced: Collection[Path]) -> HookSyncResult:
+    home = plan.home
+    scripts = plan.script_files(forced)
+    merged = [
+        ManagedFile(
+            target.path,
+            target.desired_text,
+            seen=frozenset([target.current_sha256] if target.current_sha256 else ()),
+        )
+        for target in plan.pending
+        if target.role != "script" and (target.state != "locally_modified" or target.path in forced)
+    ]
+    # What runs always has its script: scripts first, then what calls them; a script
+    # is only removed once nothing calls it any more.
+    writes = [item for item in (*scripts, *merged) if item.text is not None]
+    removals = [item for item in (*merged, *scripts) if item.text is None]
+    touched = {path for item in (*writes, *removals) for path in item.paths}
+
+    base = home if plan.user_home is None else plan.user_home.resolve()
+    if plan.user_home is not None:
+        backup_root = local_state(home, plan.user_home).new_backup()
+    else:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
+        backup_root = home / ".studio-os" / "backups" / "hooks" / stamp
+    backups: dict[Path, Path] = {}
     for target in plan.pending:
-        if target.path in skipped_paths:
-            continue
-        if target.desired_text is None:
-            target.path.unlink()
-            deleted.append(target.path)
-        else:
-            _atomic_write(target.path, target.desired_text)
-            written.append(target.path)
+        if (
+            target.path in touched
+            and target.current_text is not None
+            and (target.role == "claude_settings" or target.state != "outdated")
+        ):
+            backups[target.path] = backup_root / target.path.relative_to(home)
+            write_backup(base, backups[target.path], target.current_text, HookSyncError)
+
+    # The decision first: an interrupted installation is then finished by the next pass.
     for path, current, desired in plan.state_files:
         if current != desired:
-            _atomic_write(path, desired)
-    _atomic_write(plan.manifest_path, plan.manifest_text)
+            atomic_write(path, desired)
+
+    settings = {target.path for target in plan.files if target.role == "claude_settings"}
+    previous = _load_manifest(plan.manifest_path)
+    outcome = Outcome(manifest_text=plan.manifest_previous or "")
+    unsettled: set[Path] = set()
+    for batch in (writes, removals):
+        if batch is removals and settings & unsettled:
+            unsettled.update(item.source for item in removals)
+            break
+        held = {*unsettled, *(item.source for item in removals if batch is writes)}
+        done = apply_files(
+            home,
+            plan.manifest_path,
+            batch,
+            before=outcome.manifest_text or None,
+            empty=_EMPTY_MANIFEST,
+            final=partial(_settled_manifest, plan, previous, held),
+        )
+        unsettled |= done.unsettled
+        outcome.written += done.written
+        outcome.removed += done.removed
+        outcome.refused += done.refused
+        outcome.retry += done.retry
+        outcome.manifest_text = done.manifest_text
+
+    changed = {*outcome.written, *outcome.removed}
+    for original, backup in backups.items():
+        if original not in changed:
+            backup.unlink()
+    left = [t.path for t in plan.locally_modified if t.path not in changed]
     return HookSyncResult(
-        written=tuple(written),
-        deleted=tuple(deleted),
-        backups=tuple(backups),
+        written=tuple(outcome.written),
+        deleted=tuple(outcome.removed),
+        backups=tuple(backup for original, backup in backups.items() if original in changed),
         manifest_path=plan.manifest_path,
-        conflicts=tuple(target.path for target in skipped),
+        conflicts=tuple(dict.fromkeys([*left, *outcome.refused])),
+        retry=tuple(outcome.retry),
     )
+
+
+def _settled_manifest(
+    plan: HookSyncPlan, previous: dict[str, Any], held: Collection[Path], failed: Collection[Path]
+) -> dict[str, Any]:
+    """The planned rows, except what is still recorded for the files left as they were."""
+    unsettled = {*held, *failed}
+    home = plan.home
+    before = {row["stable_key"]: row for row in previous["hooks"]}
+    settings_failed = any(t.role == "claude_settings" and t.path in unsettled for t in plan.files)
+    edited = {t.path for t in plan.locally_modified}
+
+    def stays(row: dict[str, Any], blocked: Collection[Path]) -> bool:
+        script = _resolve_managed(home, row.get("script"))
+        return script is not None and (script in blocked or source_path(home, script) in blocked)
+
+    rows = []
+    for row in plan.manifest["hooks"]:
+        old = before.pop(row["stable_key"], None)
+        if old is not None and old.get("script") == row["script"]:
+            if stays(row, {*unsettled, *edited}):
+                row = row | {k: old.get(k) for k in ("fingerprint", "sha256", "version")}
+            if settings_failed:
+                row = row | {"command": old.get("command")}
+        rows.append(row)
+    # A retired hook no longer runs, but its edited script stays known: a visible conflict.
+    rows += [row for row in before.values() if settings_failed or stays(row, {*unsettled, *edited})]
+    plugin = home.joinpath(*_OPENCODE_PLUGIN_RELATIVE)
+    kept = previous if plugin in {*unsettled, *edited} else plan.manifest
+    return {
+        **plan.manifest,
+        "hooks": sorted(rows, key=lambda row: str(row["stable_key"])),
+        "opencode_plugin_sha256": kept["opencode_plugin_sha256"],
+    }
+
+
+def _approved_projection(
+    projection: HookProjection, record: dict[str, Any] | None, consent: str | None
+) -> HookProjection | None:
+    """The content approved on this machine, when its record matches the consent."""
+    try:
+        before = replace(
+            projection,
+            content=HookContent.model_validate((record or {})["content"]),
+            version=int((record or {})["version"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return before if before.fingerprint == consent else None
 
 
 def _retained_plugin_rows(
-    root: Path,
-    retained: Sequence[dict[str, Any]],
-    approved: dict[str, dict[str, Any]],
-    plugin_path: Path,
-    plugin_hash: object,
+    retained: Sequence[dict[str, Any]], plugin_path: Path, plugin_hash: object
 ) -> list[dict[str, Any]]:
-    """Plugin entries of the hooks kept at their approved content: rebuilt from
-    the approval record, or read back from the plugin while it is unmodified."""
-
+    """Plugin entries of the hooks left as they are, read back while it is unmodified."""
     current = _read_text(plugin_path)
-    previous: dict[str, dict[str, Any]] = {}
-    if current is not None and hash_text(current) == plugin_hash:
-        previous = _plugin_rows(current)
-    rows: list[dict[str, Any]] = []
-    for row in retained:
-        key = row["stable_key"]
-        event = row.get("opencode_event")
-        path = _resolve_managed(root, row.get("script"))
-        if event is None or path is None:
-            continue
-        try:
-            content = HookContent.model_validate(approved[key]["content"])
-        except (KeyError, ValidationError):
-            content = None
-        script = None if content is None else select_script(content, current_hook_os())
-        if content is not None and script is not None:
-            rows.append(_plugin_row(key, content, script.shell, path, event))
-        elif key in previous:
-            rows.append(previous[key])
-    return rows
+    if current is None or hash_text(current) != plugin_hash:
+        return []
+    rows = _plugin_rows(current)
+    return [rows[row["stable_key"]] for row in retained if row["stable_key"] in rows]
 
 
 def _plugin_row(
@@ -973,8 +1239,9 @@ def _plan_claude_settings(
     root: Path,
     installed: Sequence[HookPlanEntry],
     managed_commands: set[str],
+    relative: Sequence[str],
 ) -> HookFileTarget | None:
-    path = root.joinpath(*_CLAUDE_SETTINGS_RELATIVE)
+    path = root.joinpath(*relative)
     current_text = _read_text(path)
     if current_text is None:
         settings: dict[str, Any] = {}
@@ -1012,32 +1279,36 @@ def _plan_file(
     role: TargetRole,
     path: Path,
     desired: str,
-    managed_hash: str | None,
+    managed: Collection[object],
 ) -> HookFileTarget:
     if path.exists() and not path.is_file():
         raise HookSyncError(f"hook target is not a regular file: {path}")
     current = _read_text(path)
-    state = classify_state(current, desired, managed_hash)
-    return HookFileTarget(
-        role, path, state, current, None if current is None else hash_text(current), desired
-    )
+    if current is None:
+        return HookFileTarget(role, path, "missing", None, None, desired)
+    digest = hash_text(current)
+    state = observe_state(current, digest, desired, None, (str(item) for item in managed))
+    return HookFileTarget(role, path, state, current, digest, desired)
 
 
-def _plan_deletion(role: TargetRole, path: Path) -> HookFileTarget:
-    current = _read_text(path)
-    return HookFileTarget(
-        role, path, "obsolete", current, None if current is None else hash_text(current), None
-    )
+def _plan_deletion(
+    role: TargetRole, path: Path, managed: Collection[str] | None = None
+) -> HookFileTarget:
+    """``managed`` lists the only contents that may go; ``None`` removes any, backed up."""
+    current = _read_text(path) or ""
+    digest = hash_text(current)
+    state: TargetState = "obsolete" if managed is None or digest in managed else "locally_modified"
+    return HookFileTarget(role, path, state, current, digest, None)
 
 
-def _render_manifest(
+def _manifest_payload(
     root: Path,
     installed: Sequence[HookPlanEntry],
     plugin_text: str | None,
     retained: Sequence[dict[str, Any]] = (),
-) -> str:
+) -> dict[str, Any]:
     rows = list(retained)
-    for entry in sorted(installed, key=lambda item: item.projection.stable_key):
+    for entry in installed:
         assert entry.script is not None and entry.script_path is not None
         rows.append(
             {
@@ -1053,17 +1324,15 @@ def _render_manifest(
                 "version_origin": entry.projection.version_origin,
             }
         )
-    return _render_json(
-        {
-            "hooks": sorted(rows, key=lambda row: row["stable_key"]),
-            "opencode_plugin_sha256": None if plugin_text is None else hash_text(plugin_text),
-            "schema_version": _MANIFEST_SCHEMA_VERSION,
-        }
-    )
+    return {
+        "hooks": sorted(rows, key=lambda row: str(row["stable_key"])),
+        "opencode_plugin_sha256": None if plugin_text is None else hash_text(plugin_text),
+        "schema_version": _MANIFEST_SCHEMA_VERSION,
+    }
 
 
 def _load_manifest(path: Path) -> dict[str, Any]:
-    empty: dict[str, Any] = {"hooks": [], "opencode_plugin_sha256": None}
+    empty = dict(_EMPTY_MANIFEST)
     payload = _load_json(path)
     if not isinstance(payload, dict) or payload.get("schema_version") != _MANIFEST_SCHEMA_VERSION:
         return empty
@@ -1118,11 +1387,8 @@ def _resolve_managed(root: Path, relative: object) -> Path | None:
 
     if not isinstance(relative, str):
         return None
-    scripts_dir = root.joinpath(*_CLAUDE_SCRIPTS_RELATIVE)
-    candidate = (root / relative).resolve()
-    if candidate.parent != scripts_dir:
-        return None
-    return candidate
+    candidate = Path(os.path.normpath(root / relative))
+    return candidate if candidate.parent == root.joinpath(*_CLAUDE_SCRIPTS_RELATIVE) else None
 
 
 def _validate_projection(projection: HookProjection) -> None:

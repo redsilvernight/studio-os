@@ -154,9 +154,12 @@ class LibraryContextProvider:
         limit: int = 100,
         kinds: tuple[str, ...] = TEXTUAL_LIBRARY_KINDS,
         stable_keys: dict[str, set[str]] | None = None,
+        include_user: bool = True,
     ) -> LibraryFetchResult:
         wanted = set(kinds)
         resources = await without_foreign_user_rows(self._api, await self._list_all(limit=limit))
+        if not include_user:
+            resources = [row for row in resources if str(row.scope) != "user"]
         locks = (
             await self._api.list_library_locks(project_id=project_id)
             if project_id is not None
@@ -211,10 +214,12 @@ class LibraryContextProvider:
         kind: str,
         limit: int = 100,
         stable_keys: set[str] | None = None,
+        include_user: bool = True,
     ) -> list[LibraryEffectiveVersion]:
         """Effective (shadowed, lock-aware) raw versions of one structured
         kind, for local projections that need the full content rather than
-        injectable text (e.g. `hook`)."""
+        injectable text (e.g. `hook`). `include_user=False` answers for the
+        project alone, whatever the caller overrides."""
         resources = await without_foreign_user_rows(
             self._api, await self._list_all(kind=kind, limit=limit)
         )
@@ -229,6 +234,7 @@ class LibraryContextProvider:
             for resource in resources
             if str(resource.kind) == kind
             and (stable_keys is None or resource.stable_key in stable_keys)
+            and (include_user or str(resource.scope) != "user")
         ]
         visible = [r for r in selected if self._is_applicable(r, project_id)]
         rows: list[LibraryEffectiveVersion] = []

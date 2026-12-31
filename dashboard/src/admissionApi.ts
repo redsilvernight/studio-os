@@ -30,6 +30,7 @@ export interface AdmissionRefusal {
   machine_id: string;
   reason: AdmissionRefusalReason;
   exclusion_reasons?: AdmissionExclusionReason[];
+  missing_fields?: string[];
   budget?: Record<string, unknown> | null;
 }
 

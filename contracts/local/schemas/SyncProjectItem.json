@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "installed_as": {
+      "anyOf": [
+        {
+          "maxLength": 210,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Installed As"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "replaces_common": {
+      "default": false,
+      "title": "Replaces Common",
+      "type": "boolean"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "stable_key"
+  ],
+  "title": "SyncProjectItem",
+  "type": "object"
+}

@@ -1,0 +1,233 @@
+{
+  "$defs": {
+    "SyncCheckout": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "default": true,
+          "title": "Current",
+          "type": "boolean"
+        },
+        "main": {
+          "title": "Main",
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "paused": {
+          "default": false,
+          "title": "Paused",
+          "type": "boolean"
+        },
+        "protected": {
+          "default": true,
+          "title": "Protected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "main"
+      ],
+      "title": "SyncCheckout",
+      "type": "object"
+    },
+    "SyncProjectFile": {
+      "additionalProperties": false,
+      "properties": {
+        "checkouts": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Checkouts",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "skill",
+            "rule",
+            "agent",
+            "hook",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SyncState"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "state",
+        "checkouts"
+      ],
+      "title": "SyncProjectFile",
+      "type": "object"
+    },
+    "SyncProjectItem": {
+      "additionalProperties": false,
+      "properties": {
+        "installed_as": {
+          "anyOf": [
+            {
+              "maxLength": 210,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Installed As"
+        },
+        "kind": {
+          "enum": [
+            "skill",
+            "rule",
+            "agent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "replaces_common": {
+          "default": false,
+          "title": "Replaces Common",
+          "type": "boolean"
+        },
+        "stable_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Stable Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stable_key"
+      ],
+      "title": "SyncProjectItem",
+      "type": "object"
+    },
+    "SyncState": {
+      "enum": [
+        "current",
+        "missing",
+        "outdated",
+        "modified",
+        "unknown",
+        "unreadable",
+        "kept",
+        "retry",
+        "redirected",
+        "tracked",
+        "waiting"
+      ],
+      "title": "SyncState",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "checkouts": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SyncCheckout"
+      },
+      "maxItems": 64,
+      "title": "Checkouts",
+      "type": "array"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SyncProjectFile"
+      },
+      "maxItems": 500,
+      "title": "Files",
+      "type": "array"
+    },
+    "ignored": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Ignored",
+      "type": "array"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SyncProjectItem"
+      },
+      "maxItems": 500,
+      "title": "Items",
+      "type": "array"
+    },
+    "missing": {
+      "default": false,
+      "title": "Missing",
+      "type": "boolean"
+    },
+    "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "notices": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Notices",
+      "type": "array"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "project_id",
+    "name"
+  ],
+  "title": "SyncProject",
+  "type": "object"
+}

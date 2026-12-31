@@ -116,6 +116,8 @@ def test_cli_wire_mcp_needs_a_registered_workspace(
 ) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     monkeypatch.setenv("STUDIO_CLIENT_API_BASE_URL", "https://studio.example")
     monkeypatch.setattr(cli, "_projection_bundle", lambda args, config: sample_bundle())
     common = ["--repo-root", str(repo), "--registry-dir", str(tmp_path / "registry")]

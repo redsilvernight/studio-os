@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -277,14 +278,17 @@ def test_apply_skips_drift_without_overwrite_and_applies_others(tmp_path: Path) 
     agents = _target(tmp_path, "agents")
     agents.parent.mkdir(parents=True)
     agents.write_text("keep me\n", encoding="utf-8")
-    plan = plan_skill_sync(tmp_path, [_projection()])
+    plan = plan_skill_sync(tmp_path, [_projection(), _projection("delegate")])
 
     result = apply_skill_sync(plan)
 
     assert agents.read_text(encoding="utf-8") == "keep me\n"
     assert result.conflicts == (agents,)
-    assert _target(tmp_path, "claude").is_file()
-    assert plan.manifest_path.is_file()
+    # Both names of one file: writing only the other one would make two versions.
+    assert not _target(tmp_path, "claude").exists()
+    assert _target(tmp_path, "claude", "delegate").is_file()
+    rows = json.loads(plan.manifest_path.read_text(encoding="utf-8"))["skills"]
+    assert [row["stable_key"] for row in rows] == ["delegate"]
 
 
 def test_apply_overwrite_backs_up_both_harnesses_and_writes_manifest(
@@ -312,7 +316,9 @@ def test_apply_overwrite_backs_up_both_harnesses_and_writes_manifest(
         encoding="utf-8"
     ) == "claude local\n"
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert os.path.samefile(agents, claude)
     assert manifest == {
+        "placement": {".claude/skills/studio-git-flow/SKILL.md": "link"},
         "schema_version": 1,
         "skills": [
             {
@@ -384,7 +390,8 @@ def test_user_projection_preview_and_local_edits_are_protected(tmp_path: Path) -
     result = apply_skill_sync(updated)
     assert edited in result.conflicts
     assert edited.read_text(encoding="utf-8") == "Local edit\n"
-    assert "Updated adaptation" in _target(tmp_path, "agents").read_text(encoding="utf-8")
+    assert _target(tmp_path, "agents").read_text(encoding="utf-8") == "Local edit\n"
+    assert "Updated adaptation" in _opencode(tmp_path).read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio
@@ -474,13 +481,15 @@ def test_deprecated_skill_is_never_projected(tmp_path: Path) -> None:
 def test_deprecated_managed_copies_are_removed_but_local_edits_kept(tmp_path: Path) -> None:
     apply_skill_sync(plan_skill_sync(tmp_path, [_projection("studio-old")], include_opencode=True))
     edited = _target(tmp_path, "claude", "studio-old")
+    edited.unlink()  # an editor that replaces the file breaks the link
     edited.write_text("local notes\n", encoding="utf-8")
 
     plan = plan_skill_sync(
         tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
     )
-    assert sorted(target.harness for target in plan.retired) == ["agents", "opencode"]
-    result = apply_skill_sync(plan)
+    assert [target.path for target in plan.locally_modified] == [edited]
+    result = apply_skill_sync(plan, overwrite=True)
+    assert result.conflicts == (edited,)
 
     assert set(result.removed) == {
         _target(tmp_path, "agents", "studio-old"),
@@ -489,13 +498,12 @@ def test_deprecated_managed_copies_are_removed_but_local_edits_kept(tmp_path: Pa
     assert not _target(tmp_path, "agents", "studio-old").parent.exists()
     assert not _opencode(tmp_path, "studio-old").exists()
     assert edited.read_text(encoding="utf-8") == "local notes\n"
-    assert "studio-old" not in result.manifest_path.read_text(encoding="utf-8")
-    assert (
-        plan_skill_sync(
-            tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
-        ).retired
-        == ()
+    # Still known, so the conflict stays visible at the next pass; nothing left to do.
+    assert "studio-old" in result.manifest_path.read_text(encoding="utf-8")
+    again = plan_skill_sync(
+        tmp_path, [_projection("studio-old", deprecated=True)], include_opencode=True
     )
+    assert again.locally_modified == again.retired and not again.needs_apply
 
 
 def test_cli_check_is_read_only_and_nonzero_when_projection_is_missing(
@@ -677,6 +685,35 @@ async def test_revert_override_projects_common_and_is_restorable(
     assert "common body" in target.read_text(encoding="utf-8")
     restore_projection_backup(tmp_path)
     assert "my body" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["server", "edited"])
+async def test_revert_override_loses_no_text_when_it_stops(tmp_path: Path, failure: str) -> None:
+    from studio_client.daemon.skills_bridge import fetch_library_projections, plan_library_sync
+
+    api, mine = _override_api()
+    skill_plan, _ = plan_library_sync(tmp_path, await fetch_library_projections(api, None))
+    apply_skill_sync(skill_plan)
+    target = tmp_path / ".agents/skills/studio-git-flow/SKILL.md"
+    before = target.read_text(encoding="utf-8")
+    written: list[str] = []
+
+    async def refused(*_: Any, **__: Any) -> None:
+        written.append(target.read_text(encoding="utf-8"))
+        raise RuntimeError("server unreachable")
+
+    api.deprecate_library_resource = refused  # type: ignore[method-assign]
+    seen = {target: "another content"} if failure == "edited" else None
+    with pytest.raises(Exception, match="server unreachable|changed since preview"):
+        await revert_override(
+            api, tmp_path, "skill", "studio-git-flow", include_opencode=False, seen=seen
+        )
+
+    assert target.read_text(encoding="utf-8") == before
+    # The common version is on disk before the server drops the personal one.
+    assert ["common body" in text for text in written] == ([True] if failure == "server" else [])
+    assert mine.status != "deprecated"
 
 
 @pytest.mark.asyncio

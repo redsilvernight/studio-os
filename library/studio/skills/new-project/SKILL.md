@@ -9,25 +9,27 @@ description: "De l'idée au dépôt suivi : alignement, roadmap validée, initia
 
 Amener un projet neuf (jeu, web, service, outil) de l'idée à un dépôt suivi. Action externe = accord explicite (rule `core`). Appels : skill `studio-task`. Branches : rule `git-flow`.
 
-Prérequis : Studio OS connecté, rôle écrivain, projet pas encore suivi.
+Prérequis : Studio OS connecté, rôle écrivain, projet pas encore suivi, profil MCP `admin` (`X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`).
 
 ## 1. Alignement
-Une seule salve de questions courtes : but, cible, stack, canal de release, contraintes. Rien créer avant les réponses.
+Une seule salve de questions courtes : but, cible, stack, canal de release, contraintes, hors périmètre, documents de référence. Rien créer avant les réponses.
 
 ## 2. Brouillon de roadmap
-Skill `roadmap-builder` : document `studio.roadmap/v1` montré dans le chat, sans appel d'outil (pas encore de `project_id`). Chaque étape porte au moins une tâche planifiée. Valider avec l'utilisateur.
+Skill `roadmap-builder` : document `studio.roadmap/v1` montré dans le chat, sans appel d'outil (pas encore de `project_id`). Chaque étape porte au moins une tâche planifiée, tous champs remplis ; ce qui manque se demande ici. Valider avec l'utilisateur.
 
 ## 3. Initialisation
-1. `studio_preview_project_initialization(plan)` : `project` (`slug`, `name`), ressources et liaisons connues. Présenter créé, réutilisé, sauté.
+1. `studio_preview_project_initialization(plan)` : `project` (`slug`, `name`), ressources et liaisons connues ; pas de `tasks` (champs exigés absents de ce plan) ni de `roadmap` (point 4). Présenter créé, réutilisé, sauté.
 2. Accord, puis `studio_apply_project_initialization(plan, idempotency_key)` → `project_id`.
 
 ## 4. Proposition et tâches
 1. `studio_propose_roadmap(project_id, document, summary, submit=true, idempotency_key)`. Approbation et activation humaines.
 2. La validation (approbation ou activation) crée les tâches des étapes. Rattrapage seulement, si une étape a des tâches planifiées mais `linked_task_ids` vide : `studio_preview_roadmap_hydration`, accord, `studio_apply_roadmap_hydration(roadmap_id, expected_version, idempotency_key)`.
+3. Contrôler que toutes les tâches sont prêtes (`missing_launch_fields` vide, skill `roadmap-builder`).
 
-## 5. RELEASE et décision
+## 5. RELEASE et décisions
 1. `RELEASE.md` à la racine : cible, canal, checks, repli (modèle du skill `release`).
 2. `studio_add_decision(title, body, project_id, idempotency_key)` référençant `RELEASE.md`.
+3. Choix d'alignement qui contraignent tout le projet (stack, cible, contrainte non négociable) : une décision chacun ; suggérer les fondatrices, qu'un humain valide (skill `studio-decision`).
 
 ## 6. Dépôt
 1. `git init -b master`, `.gitignore`, `README.md`, premier commit ; `dev` depuis `master`.

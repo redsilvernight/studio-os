@@ -16,19 +16,17 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.project_context import MAX_FILES, MAX_PATH_CHARS, OBJECTIVE_MAX_CHARS
+from studio_contracts.project_context import OBJECTIVE_MAX_CHARS
 from studio_contracts.sessions import WorkSession, WorkSessionCreate
 from studio_contracts.start_work import (
     StartWorkCandidate,
     StartWorkRequest,
     StartWorkResult,
 )
-from studio_contracts.tasks import Task, TaskStatus
+from studio_contracts.tasks import TaskStatus
 
 from studio_api.db.models.agent import AgentModel
-from studio_api.db.models.task import TaskModel
 from studio_api.db.models.work_session import WorkSessionModel
-from studio_api.services import ai_work as ai_work_service
 from studio_api.services import candidates as candidates_service
 from studio_api.services import project_context as context_service
 from studio_api.services import sessions as sessions_service
@@ -65,25 +63,6 @@ async def authorize_start_work(
         task = await tasks_service.get_task(session, request.task_id)
         if task is None or task.project_id != request.project_id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
-
-
-async def _task_files(session: AsyncSession, principal: Principal, task: TaskModel) -> list[str]:
-    """Files a task points at, used when the caller names none: its source
-    references, then what its latest AI work with changed files touched.
-    Deduplicated and cut to the `files` bounds."""
-    works = await ai_work_service.list_ai_work(
-        session, principal, project_id=task.project_id, task_id=task.id
-    )
-    latest = max(
-        (work for work in works if work.changed_files),
-        key=lambda work: (work.started_at, str(work.id)),
-        default=None,
-    )
-    paths = context_service.source_references(task.description)
-    if latest is not None:
-        paths += latest.changed_files
-    usable = [path.strip() for path in paths if 0 < len(path.strip()) <= MAX_PATH_CHARS]
-    return list(dict.fromkeys(usable))[:MAX_FILES]
 
 
 def _session_contract(work_session: WorkSessionModel, settings: Settings) -> WorkSession:
@@ -123,7 +102,7 @@ async def start_work(
         )
         files = request.files
         if files is None:
-            files = await _task_files(session, principal, claimed)
+            files = await context_service.task_files(session, principal, claimed)
         context = await context_service.prepare_project_context(
             session,
             principal,
@@ -148,7 +127,7 @@ async def start_work(
             max_chars=request.max_chars,
         )
         return StartWorkResult(
-            task=Task.model_validate(claimed),
+            task=tasks_service.task_contract(claimed),
             session=_session_contract(work_session, settings),
             claimed=True,
             resumed=resumed,

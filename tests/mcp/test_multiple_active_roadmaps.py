@@ -62,7 +62,10 @@ async def test_the_roadmap_of_the_requested_task_is_primary(
     assert payload["roadmap"]["roadmap_id"] == str(mine.id)
     assert payload["roadmap"]["why"] == {"reason": "linked_to_task", "matched_terms": []}
     assert "other_active_roadmaps" not in payload  # unrelated to the objective
-    assert len(payload["roadmap_overview"]["others"]) == 3
+    # Counted, never named.
+    assert payload["roadmap_overview"]["others"] == []
+    assert payload["roadmap_overview"]["counts"] == {"active": 4}
+    assert payload["additional_available"]["roadmaps"] == 3
 
 
 async def test_only_the_relevant_roadmap_is_detailed(
@@ -84,7 +87,7 @@ async def test_only_the_relevant_roadmap_is_detailed(
 
     held = await _prepare(auth_ctx, project, "Corriger le cache", task_id=str(task.id))
     assert detailed(held) == [str(library.id)]
-    assert referenced(held) == {str(atelier.id)}
+    assert str(atelier.id) not in str(held) and "Refonte Atelier" not in str(held)
 
     by_terms = await _prepare(auth_ctx, project, "écrans de l'atelier")
     assert detailed(by_terms) == [str(atelier.id)]
@@ -92,7 +95,7 @@ async def test_only_the_relevant_roadmap_is_detailed(
     assert referenced(by_terms) == {str(library.id)}
 
     both = await _prepare(auth_ctx, project, "atelier", task_id=str(task.id))
-    assert detailed(both) == [str(library.id), str(atelier.id)]
+    assert detailed(both) == [str(library.id)]  # a shared word is not a link
 
     unrelated = await _prepare(auth_ctx, project, "sujet sans rapport")
     assert "roadmap" not in unrelated

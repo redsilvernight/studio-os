@@ -415,7 +415,11 @@ depuis les appels authentifies rattaches (pas de heartbeat) ; `status` et
 nullable — une decision peut etre globale), `task_id` (FK Task, nullable),
 `title`, `body`, `status` (`proposed|accepted|superseded|refused`),
 `proposed_by_type` (`user|agent|system`), `proposed_by_id`, `created_at`.
-Append-only.
+Append-only. Niveau fondateur (migration 0070, additif, colonnes nullables) :
+`foundational_status` (`proposed|validated`, NULL = ordinaire),
+`foundational_summary` (<=500), `foundational_validated_by` (User),
+`foundational_validated_at`. Plafond de 10 `validated` par
+`(studio, project_id)`, tenu par le service sous verrou consultatif.
 
 ## VaultNote
 Vault serveur a deux portees (contrat `studio_contracts.vault`, additif : le
@@ -451,6 +455,10 @@ Colonne `decisions.status_reason` (texte, nullable, migration 0064) : motif
 facultatif du refus (`supersede`), NULL sinon.
 Colonnes `tasks.status_reason` et `ai_work_logs.status_reason` (texte, nullable,
 migration 0065) : motif facultatif du dernier changement de statut, NULL sinon.
+Colonnes `tasks.objective`, `tasks.out_of_scope` (texte) et `tasks.acceptance_criteria`,
+`tasks.files`, `tasks.source_references` (JSONB, liste de textes), toutes nullable
+(migration 0071, sans remplissage) : cadre de la tache, NULL quand le champ est vide.
+`missing_launch_fields` (`TECH/02`) en est deduit a la lecture : aucune colonne.
 
 Le `readable_id` DEC reste fourni par la sequence `decisions_readable_id_seq`,
 commune aux tables `decisions` et `vault_notes` : aucune collision possible.

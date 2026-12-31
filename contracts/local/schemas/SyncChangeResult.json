@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "files": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Files",
+      "type": "array"
+    },
+    "left": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Left",
+      "type": "array"
+    },
+    "notices": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Notices",
+      "type": "array"
+    }
+  },
+  "title": "SyncChangeResult",
+  "type": "object"
+}

@@ -1,3 +1,5 @@
+import type { TaskBrief } from "./taskBrief";
+
 export type RoadmapStatus = "draft" | "proposed" | "active" | "completed" | "archived";
 
 type RoadmapMetadataValue = string | number | boolean | null;
@@ -28,7 +30,7 @@ interface RoadmapProvenance {
   at: string;
 }
 
-export interface RoadmapDocumentTask {
+export interface RoadmapDocumentTask extends TaskBrief {
   hydration_key: string;
   title: string;
   description: string | null;
