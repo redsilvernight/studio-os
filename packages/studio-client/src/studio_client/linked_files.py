@@ -241,6 +241,13 @@ def redirected(home: Path, path: Path) -> Path | None:
     return None
 
 
+def write_backup(home: Path, path: Path, content: str | bytes, error: type[Exception]) -> None:
+    """Copy what is about to be replaced; never through a link, which could lead anywhere."""
+    if (link := redirected(home, path)) is not None:
+        raise error(f"{link} passe par un lien : aucune sauvegarde possible, rien n'est remplacé.")
+    atomic_write(path, content)
+
+
 def is_linked(source: Path, link: Path) -> bool:
     try:
         return os.path.samefile(source, link)

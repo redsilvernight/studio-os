@@ -40,6 +40,7 @@ from studio_client.linked_files import (
     projection_lock,
     source_path,
     sweep_temporaries,
+    write_backup,
 )
 from studio_client.repo_git import (
     SETTINGS_PATH,
@@ -899,6 +900,7 @@ def _write_plan(plan: HookSyncPlan, forced: Collection[Path]) -> HookSyncResult:
     removals = [item for item in (*merged, *scripts) if item.text is None]
     touched = {path for item in (*writes, *removals) for path in item.paths}
 
+    base = home if plan.user_home is None else plan.user_home.resolve()
     if plan.user_home is not None:
         backup_root = local_state(home, plan.user_home).new_backup()
     else:
@@ -912,7 +914,7 @@ def _write_plan(plan: HookSyncPlan, forced: Collection[Path]) -> HookSyncResult:
             and (target.role == "claude_settings" or target.state != "outdated")
         ):
             backups[target.path] = backup_root / target.path.relative_to(home)
-            atomic_write(backups[target.path], target.current_text)
+            write_backup(base, backups[target.path], target.current_text, HookSyncError)
 
     # The decision first: an interrupted installation is then finished by the next pass.
     for path, current, desired in plan.state_files:

@@ -106,6 +106,7 @@ from studio_client.linked_files import (
     redirected,
     source_path,
     undo_changes,
+    write_backup,
 )
 from studio_client.projection_backups import (
     ProjectionBackup,
@@ -735,7 +736,7 @@ def _apply_definition_sync(
                     / target.harness
                     / f"definition{target.path.suffix}"
                 )
-                atomic_write(backup_path, original)
+                write_backup(plan.home, backup_path, original, SkillSyncError)
                 backups.append(backup_path)
 
     sources = frozenset(item.source for item in files)
