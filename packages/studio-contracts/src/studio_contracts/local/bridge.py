@@ -92,7 +92,6 @@ from studio_contracts.local.machine_setup import (
     SetupPlan,
     SetupPlanRequest,
 )
-from studio_contracts.local.outbox import OutboxLegacyStatus
 from studio_contracts.local.project_projections import (
     ProjectProjectionsApplyRequest,
     ProjectProjectionsApplyResult,
@@ -235,7 +234,6 @@ class BridgeCommand(StrEnum):
     LIBRARY_HOOKS_DISABLE = "library_hooks.disable"
     LAUNCH_GET_SETTINGS = "launch.get_settings"
     LAUNCH_SAVE_SETTINGS = "launch.save_settings"
-    OUTBOX_LEGACY_STATUS = "outbox.legacy_status"
     SYNC_OVERVIEW = "sync.overview"
     SYNC_COMPARE = "sync.compare"
     SYNC_RESOLVE = "sync.resolve"
@@ -572,12 +570,6 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             LaunchSettingsView,
             "launch.settings",
             mutating=True,
-        ),
-        _spec(
-            BridgeCommand.OUTBOX_LEGACY_STATUS,
-            EmptyPayload,
-            OutboxLegacyStatus,
-            "daemon.health",
         ),
         _spec(
             BridgeCommand.SYNC_OVERVIEW,

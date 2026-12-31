@@ -11,7 +11,7 @@ import logging
 import threading
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -38,7 +38,7 @@ from studio_client.repo_git import (
     tracked_files,
     worktrees,
 )
-from studio_client.repo_projection import apply_repo, plan_repo
+from studio_client.repo_projection import _element, apply_repo, plan_repo
 from studio_client.tokens import TokenStore
 
 _LOGGER = logging.getLogger("studio_client.daemon.project_projections")
@@ -130,15 +130,34 @@ def sync_checkout(
     overwrite: Iterable[str] = (),
     resume: bool = False,
     kept: Mapping[str, str] = {},
+    only: Mapping[str, str | None] | None = None,
 ) -> CheckoutReport:
     """Bring one checkout to its project layer. `overwrite` names the edited files whose
     owner agreed to lose the edit, `resume` ends the pause a rollback left, `kept` the
-    edits they keep, by path, and the hash of the version they keep them over. It never
+    edits they keep, by path, and the hash of the version they keep them over. `only`
+    writes nothing but these edited files, each while it still has the hash that was
+    shown, and the other copies of their element; the rest is only reported. It never
     approves a hook."""
     root = root.resolve()
     chosen = set(overwrite)
     report = CheckoutReport()
     plan = plan_repo(root, bundle, home=home)
+    part = plan
+    if only is not None:
+        named = {item.path.relative_to(root).as_posix(): item for item in plan.files}
+        chosen = {
+            name
+            for name, seen in only.items()
+            if name in named and named[name].current_sha256 == seen
+        }
+        elements = {_element(name) for name in chosen} - {None}
+        chosen |= {
+            name
+            for name, item in named.items()
+            if item.state != "locally_modified" and _element(name) in elements
+        }
+        write = write and bool(chosen)
+        part = replace(plan, files=tuple(named[name] for name in sorted(chosen)))
     accepted = {
         name
         for item in plan.files
@@ -159,23 +178,25 @@ def sync_checkout(
         elif write:  # Nothing left that could undo the rollback, nor to confirm.
             paused.unlink(missing_ok=True)
     if write:
-        result = apply_repo(plan, overwrite=chosen)
+        result = apply_repo(part, overwrite=chosen)
         report.written += [*result.written, *result.removed]
         report.files |= dict.fromkeys(result.modified, "modified")
         report.files |= dict.fromkeys(result.tracked, "tracked")
         report.notices += result.notices
         report.settled = not result.retry and not plan.paths("waiting")
-    else:
+    if not write or only is not None:
         for item in plan.files:
-            if item.state in _STATES:
-                report.files[item.path.relative_to(root).as_posix()] = _STATES[item.state]
+            name = item.path.relative_to(root).as_posix()
+            if item.state in _STATES and not (write and name in chosen):
+                report.files[name] = _STATES[item.state]
+    if not write:
         report.notices += plan.notices
 
     # Read after the files above: both share the settings of the checkout.
     hooks, notices = plan_project_hooks(root, bundle.hooks, home=home)
     report.notices += notices
     left = {target.path: target.state for target in hooks.pending}
-    if write and not hooks.is_current:
+    if write and only is None and not hooks.is_current:
         followed = tracked_files(root)
         agreed = [
             path
@@ -261,11 +282,12 @@ def apply_project_update(
     workspace_id: UUID,
     *,
     home: Path,
-    only: Sequence[str] | None = None,
+    only: Mapping[Path, Mapping[str, str | None]] | None = None,
 ) -> ProjectProjectionsApplyResult:
     """Write the pending files of one workspace after its owner's confirmation. Only the
-    edited files that were shown are replaced, after a backup; `only` names them when the
-    owner answered for these alone, and then a pause stays."""
+    edited files that were shown are replaced, after a backup. When the owner answered for
+    some of them alone, `only` gives these, by checkout, with the hash that was shown:
+    nothing else is written, and a pause stays."""
     checkouts = [item for item in targets if item.workspace_id == workspace_id]
     if not checkouts:
         raise ValueError("unknown workspace repository")
@@ -284,9 +306,10 @@ def apply_project_update(
             bundle,
             home=home,
             write=True,
-            overwrite=shown if only is None else only,
+            overwrite=shown if only is None else (),
             resume=only is None,
             kept=load_decisions(data_root).kept_files.get(str(workspace_id), {}),
+            only=only,
         )
         remaining = [item for item in updates if item.workspace_id != workspace_id]
         if report.files or report.notices:
@@ -312,6 +335,7 @@ def _sync_workspace(
     overwrite: Sequence[str] = (),
     resume: bool = False,
     kept: Mapping[str, str] = {},
+    only: Mapping[Path, Mapping[str, str | None]] | None = None,
 ) -> CheckoutReport:
     total = CheckoutReport()
     for checkout in checkouts:
@@ -325,6 +349,7 @@ def _sync_workspace(
                 overwrite=overwrite,
                 resume=resume,
                 kept=kept,
+                only=None if only is None else only.get(checkout.repo_path, {}),
             )
         except Exception as exc:  # noqa: BLE001 - what one repository holds stops only itself.
             _LOGGER.warning("%s not synchronized (%s)", name, type(exc).__name__, exc_info=True)

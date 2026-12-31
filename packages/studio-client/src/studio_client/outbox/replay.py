@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -124,8 +125,14 @@ class OutboxReplayer:
         self._client = client
         self._retry_policy = retry_policy
         self._active_binding = active_binding
+        self._lock = asyncio.Lock()
 
     async def replay_ready(self, *, limit: int = 100) -> ReplayOutcome:
+        """One pass at a time: two together would send the same row twice."""
+        async with self._lock:
+            return await self._replay_ready(limit=limit)
+
+    async def _replay_ready(self, *, limit: int) -> ReplayOutcome:
         if self._active_binding is not None:
             try:
                 self._store.assert_identity(self._active_binding)

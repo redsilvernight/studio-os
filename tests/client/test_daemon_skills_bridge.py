@@ -7,6 +7,8 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -15,7 +17,12 @@ from studio_client.context.library import LibraryContextItem
 from studio_client.daemon import skills_bridge
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.service import BridgeService, DaemonController
-from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ConflictError,
+    RateLimitError,
+    StudioApiError,
+)
 from studio_client.projection_backups import restore_projection_backup
 from studio_client.skill_sync import apply_skill_sync, plan_skill_sync
 from studio_client.tokens import MemoryTokenStore
@@ -1163,3 +1170,63 @@ def test_configure_disables_and_persists_the_setting(tmp_path: Path, monkeypatch
     runner.stop()
     runner._thread.join(timeout=5)
     assert not runner._thread.is_alive()
+
+
+@pytest.mark.parametrize("race", [None, "before", "during"])
+def test_a_publication_activates_only_over_the_version_that_was_shown(race: str | None) -> None:
+    def row(version: int) -> LibraryResource:
+        return LibraryResource(
+            id=resource_id,
+            kind=LibraryKind.SKILL,
+            stable_key="studio-git-flow",
+            scope=LibraryScope.USER,
+            status=LibraryStatus.ACTIVE,
+            active_version=3,
+            version=version,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+
+    resource_id = uuid4()
+    calls: list[Any] = []
+
+    class FakeApi:
+        async def list_library_resources(self, **_: Any) -> list[Any]:
+            return []
+
+        async def batch_library_versions(self, _refs: Any) -> Any:
+            return SimpleNamespace(items=[])
+
+        async def get_library_resource(self, _id: Any) -> LibraryResource:
+            return row(6 if race == "before" else 5)
+
+        async def create_library_version(self, *_: Any, **__: Any) -> Any:
+            calls.append("draft")
+            return SimpleNamespace(version=4)
+
+        async def activate_library_version(self, _id: Any, payload: Any, **_: Any) -> None:
+            calls.append(payload.expected_resource_version)
+            if race == "during":
+                raise ConflictError(409, "version_conflict", "newer")
+
+    draft = skills_bridge.OverrideDraft(
+        kind="skill",
+        stable_key="studio-git-flow",
+        title="Studio Git Flow",
+        description=None,
+        text="my local body",
+        projection=_projection(),
+    )
+    publish = skills_bridge._publish_override(
+        FakeApi(),  # type: ignore[arg-type]
+        draft,
+        seen={LibraryScope.USER: row(5)},
+    )
+    if race is None:
+        asyncio.run(publish)
+    else:
+        with pytest.raises(LocalFeatureError) as refused:
+            asyncio.run(publish)
+        assert refused.value.error.details == {"reason": "preview_changed"}
+    # The new draft counts as one change of the version that was shown.
+    assert calls == ([] if race == "before" else ["draft", 6])

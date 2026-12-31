@@ -100,7 +100,6 @@ from studio_contracts.local.machine_setup import (
     SetupPlan,
     SetupPlanRequest,
 )
-from studio_contracts.local.outbox import OutboxLegacyStatus
 from studio_contracts.local.project_projections import (
     ProjectProjectionsApplyRequest,
     ProjectProjectionsApplyResult,
@@ -278,7 +277,6 @@ SERVED = frozenset(
         BridgeCommand.LIBRARY_HOOKS_DISABLE,
         BridgeCommand.LAUNCH_GET_SETTINGS,
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
-        BridgeCommand.OUTBOX_LEGACY_STATUS,
         *_SYNC_COMMANDS,
     }
 )
@@ -599,18 +597,6 @@ class DaemonController:
 
     def save_launch_settings(self, request: LaunchSettingsSaveRequest) -> LaunchSettingsView:
         return save_launch_settings(self.config, self.data_root, request)
-
-    def outbox_legacy_status(self) -> OutboxLegacyStatus:
-        from studio_contracts.local.outbox import LegacyOutboxTable
-
-        from studio_client.outbox.legacy import inspect_legacy_outbox
-
-        report = inspect_legacy_outbox()
-        return OutboxLegacyStatus(
-            exists=report.exists,
-            has_queued_work=report.has_queued_work,
-            counts={LegacyOutboxTable(k): v for k, v in report.counts.items()},
-        )
 
     def identity_view(self) -> IdentityView:
         profile = self._profile()
@@ -1141,11 +1127,6 @@ class BridgeService:
             return self.controller.save_launch_settings(
                 LaunchSettingsSaveRequest.model_validate(request.payload)
             )
-        if request.command is BridgeCommand.OUTBOX_LEGACY_STATUS:
-            from studio_contracts.local.bridge import EmptyPayload
-
-            EmptyPayload.model_validate(request.payload)
-            return self.controller.outbox_legacy_status()
         if request.command in _SYNC_COMMANDS:
             return self._sync(request)
         if request.command in _WORKSPACE_COMMANDS:

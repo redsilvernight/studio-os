@@ -446,9 +446,6 @@ _.LANGUAGE_UNSUPPORTED  # studio_contracts/local/common.py
 _.ENABLE_FEATURE  # studio_contracts/local/handshake.py
 _.PROCESS_ENVIRONMENT  # studio_contracts/local/identity.py
 _.PLUGIN  # studio_contracts/local/machine_setup.py
-_.PENDING_MARKERS  # studio_contracts/local/outbox.py
-_.DEAD_LETTER  # studio_contracts/local/outbox.py
-_.MULTIPART_UPLOADS  # studio_contracts/local/outbox.py
 _.PATHS  # studio_contracts/local/publication.py
 _.VAULT_CONTENT  # studio_contracts/local/publication.py
 _.INDEXES  # studio_contracts/local/publication.py

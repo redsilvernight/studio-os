@@ -7,6 +7,7 @@ import os
 import sys
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import Future
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
@@ -370,6 +371,7 @@ class DaemonRuntime:
         self._stop_event: asyncio.Event | None = None
         self._stop_requested = False
         self._auto_sync_runner: Any = None
+        self._sending: Future[Any] | None = None
         self._checkout_heads: dict[Path, str | None] | None = None
         self._project_retry_at = 0.0
 
@@ -483,16 +485,22 @@ class DaemonRuntime:
             if not Path(path).is_dir()
         ]
 
-    def send_now(self, *, timeout_seconds: float = 60) -> bool:
-        """Replays what is due, without waiting for the next pass."""
+    @property
+    def sending(self) -> bool:
+        """A pass asked by `send_now` still runs."""
+        return self._sending is not None and not self._sending.done()
+
+    def send_now(self, *, timeout_seconds: float = 8) -> bool:
+        """Replays what is due, without waiting for the next pass. Past the timeout, well
+        under the one of the Desktop, the pass goes on in the background (`sending`)."""
         if self._loop is None or self._replayer is None:
             return False
-        future = asyncio.run_coroutine_threadsafe(self._replayer.replay_ready(), self._loop)
+        self._sending = asyncio.run_coroutine_threadsafe(self._replayer.replay_ready(), self._loop)
         try:
-            future.result(timeout=timeout_seconds)
+            self._sending.result(timeout=timeout_seconds)
         except Exception:  # noqa: BLE001 - what is not sent stays queued.
-            future.cancel()
-            _LOGGER.warning("outbox not sent on request", exc_info=True)
+            if not self.sending:
+                _LOGGER.warning("outbox not sent on request", exc_info=True)
             return False
         return True
 

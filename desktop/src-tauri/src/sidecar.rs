@@ -23,7 +23,7 @@ pub const ALLOW_INSECURE_ORIGIN_ENV: &str = "STUDIO_DESKTOP_ALLOW_INSECURE_ORIGI
 pub const AUTOSTART_ENV: &str = "STUDIO_DAEMON_AUTOSTART";
 pub const CHANNEL_ENV: &str = "STUDIO_CLIENT_CHANNEL";
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);
-/// Tidying or restoring rewrites many files: killing the daemon halfway would leave them half done.
+/// These rewrite files or publish: killing the daemon halfway would leave the work half done.
 const REWRITE_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
@@ -38,7 +38,15 @@ fn patience(command: &str) -> Duration {
         "sync.migration_preview"
         | "sync.migration_apply"
         | "sync.migration_undo"
-        | "sync.restore" => REWRITE_TIMEOUT,
+        | "sync.restore"
+        | "sync.resolve"
+        | "sync.revert"
+        | "sync.pending_action"
+        | "sync.legacy_action"
+        | "sync.hook_decision"
+        | "sync.auto_link"
+        | "skills.apply"
+        | "project_projections.apply" => REWRITE_TIMEOUT,
         _ => EXCHANGE_TIMEOUT,
     }
 }
@@ -512,10 +520,20 @@ mod tests {
     }
 
     #[test]
-    fn only_file_rewrites_get_the_long_timeout() {
-        assert_eq!(patience("sync.migration_apply"), REWRITE_TIMEOUT);
-        assert_eq!(patience("sync.restore"), REWRITE_TIMEOUT);
-        assert_eq!(patience("sync.overview"), EXCHANGE_TIMEOUT);
+    fn what_writes_or_publishes_gets_the_long_timeout() {
+        let quick = ["sync.overview", "sync.compare", "sync.pending"];
+        for command in crate::allowlist::SERVED_BY_DAEMON {
+            if command.starts_with("sync.") {
+                let expected = if quick.contains(command) {
+                    EXCHANGE_TIMEOUT
+                } else {
+                    REWRITE_TIMEOUT
+                };
+                assert_eq!(patience(command), expected, "{command}");
+            }
+        }
+        assert_eq!(patience("skills.apply"), REWRITE_TIMEOUT);
+        assert_eq!(patience("project_projections.apply"), REWRITE_TIMEOUT);
     }
 
     #[test]

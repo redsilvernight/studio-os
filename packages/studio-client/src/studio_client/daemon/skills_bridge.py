@@ -15,7 +15,7 @@ import threading
 import time
 import tomllib
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -78,7 +78,12 @@ from studio_client.drift import (
     hash_text,
     load_managed_hashes,
 )
-from studio_client.errors import AuthenticationError, RateLimitError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ConflictError,
+    RateLimitError,
+    StudioApiError,
+)
 from studio_client.hook_sync import (
     HookProjection,
     HookSyncConflictError,
@@ -365,6 +370,7 @@ async def fetch_library_projections(
     project_id: Any,
     limit: int = 500,
     selection: dict[str, set[str]] | None = None,
+    include_user: bool = True,
 ) -> tuple[LibraryContextItem, ...]:
     provider = LibraryContextProvider(api)
     textual = await provider.fetch(
@@ -372,6 +378,7 @@ async def fetch_library_projections(
         limit=limit,
         kinds=("rule", "skill"),
         stable_keys=selection,
+        include_user=include_user,
     )
     items = [item for item in textual.items if item.scope in _GLOBAL_SCOPES]
 
@@ -380,6 +387,7 @@ async def fetch_library_projections(
         kind="agent_definition",
         limit=limit,
         stable_keys=(selection or {}).get("agent_definition"),
+        include_user=include_user,
     ):
         status = str(getattr(row.resource, "status", "active"))
         if status not in {"active", "deprecated"}:
@@ -761,22 +769,7 @@ def _apply_definition_sync(
     )
 
 
-async def revert_override(
-    api: Any,
-    home: Path,
-    library_kind: str,
-    stable_key: str,
-    *,
-    include_opencode: bool = True,
-    limit: int = 500,
-) -> SkillSyncResult:
-    """Drop the caller's User override of one skill, rule or agent definition and
-    re-project the common version.
-
-    The override is deprecated, never deleted (it stays in the owner's history);
-    the local files are rewritten through the journaled sync, so
-    ``library restore`` brings the override text back."""
-
+async def _own_override(api: Any, library_kind: str, stable_key: str, limit: int) -> Any:
     rows = await api.list_library_resources(kind=library_kind, limit=limit)
     live = await without_foreign_user_rows(
         api, [r for r in rows if r.stable_key == stable_key and str(r.status) == "active"]
@@ -786,32 +779,111 @@ async def revert_override(
         raise SkillSyncError("no active user override for this item")
     if all(str(r.scope) == "user" for r in live):
         raise SkillSyncError("no common version to return to")
+    return override
+
+
+async def drop_override(
+    api: Any, library_kind: str, stable_key: str, *, limit: int = 500, override: Any = None
+) -> None:
+    """Deprecate the caller's User override, never delete it; the local files are left alone."""
+    override = override or await _own_override(api, library_kind, stable_key, limit)
     await api.deprecate_library_resource(
         override.id,
         LibraryDeprecate(expected_resource_version=override.version),
         idempotency_key=f"revert-override-{override.id}-{override.version}",
     )
-    projections, _ = _set_invalid_aside(await fetch_library_projections(api, None, limit=limit))
+
+
+async def revert_override(
+    api: Any,
+    home: Path,
+    library_kind: str,
+    stable_key: str,
+    *,
+    include_opencode: bool = True,
+    limit: int = 500,
+    seen: Mapping[Path, str | None] | None = None,
+) -> SkillSyncResult:
+    """Drop the caller's User override of one skill, rule or agent definition and
+    re-project the common version.
+
+    The override is deprecated, never deleted (it stays in the owner's history). The local
+    files are rewritten first, through the journaled sync, so ``library restore`` brings
+    the override text back; they return to what they were when the server refuses. ``seen``
+    holds the hashes that were shown: another content stops everything."""
+
+    override = await _own_override(api, library_kind, stable_key, limit)
+    projections, _ = _set_invalid_aside(
+        await fetch_library_projections(api, None, limit=limit, include_user=False)
+    )
+    if not any(
+        (i.library_kind, i.stable_key, i.deprecated) == (library_kind, stable_key, False)
+        for i in projections
+    ):
+        raise SkillSyncError("no common version to return to")
     journals: list[ProjectionBackup] = []
-    if library_kind == "skill":
-        skills = [i for i in projections if i.library_kind == "skill"]
-        result = apply_skill_sync(
-            plan_skill_sync(home, skills, include_opencode=include_opencode),
-            overwrite=True,
-            selected_keys={stable_key},
-            journal_sink=journals,
-        )
-    else:
-        definitions = [i for i in projections if i.library_kind in _DEFINITION_KINDS]
-        result = apply_definition_sync(
-            plan_definition_sync(home, definitions),
-            overwrite=True,
-            selected={(_manifest_kind(library_kind), stable_key)},
-            journal_sink=journals,
-        )
+    changes: list[Change] = []
+    try:
+        if library_kind == "skill":
+            skills = [i for i in projections if i.library_kind == "skill"]
+            plan = plan_skill_sync(home, skills, include_opencode=include_opencode)
+            _check_unchanged(seen, content_hashes(plan.entries))
+            result = apply_skill_sync(
+                plan,
+                overwrite=True,
+                selected_keys={stable_key},
+                journal_sink=journals,
+                changes=changes,
+            )
+        else:
+            definitions = [i for i in projections if i.library_kind in _DEFINITION_KINDS]
+            definition_plan = plan_definition_sync(home, definitions)
+            _check_unchanged(seen, content_hashes(definition_plan.entries))
+            result = apply_definition_sync(
+                definition_plan,
+                overwrite=True,
+                selected={(_manifest_kind(library_kind), stable_key)},
+                journal_sink=journals,
+                changes=changes,
+            )
+        await drop_override(api, library_kind, stable_key, override=override)
+    except Exception:
+        _undo_after_failure(home, changes)
+        raise
     for journal in journals:
         commit_projection_backup(journal)
     return result
+
+
+def content_hashes(
+    entries: Iterable[SkillPlanEntry | DefinitionPlanEntry],
+) -> dict[Path, str | None]:
+    """What the files of these elements hold on this machine, by path."""
+    return {
+        target.path: target.current_sha256
+        for entry in entries
+        for target in (entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets)
+    }
+
+
+def _check_unchanged(
+    before: Mapping[Path, str | None] | None, after: Mapping[Path, str | None]
+) -> None:
+    """A file saved since it was read keeps its text: nothing is written over it."""
+    if before is not None and any(
+        before[path] != after[path] for path in before.keys() & after.keys()
+    ):
+        raise preview_changed()
+
+
+def preview_changed() -> LocalFeatureError:
+    return _error(
+        LocalErrorCode.INVALID_REQUEST,
+        "Skill versions changed since preview; compare them again before applying.",
+        ComponentId.DAEMON,
+        retryable=False,
+        details={"reason": "preview_changed"},
+    )
 
 
 def _set_invalid_aside(
@@ -1355,11 +1427,28 @@ async def _base_version_content(
     return dict(detail.content) if detail is not None else None
 
 
+async def published_rows(
+    client: StudioApiClient, kind: str, stable_key: str, project_id: UUID | None = None
+) -> dict[LibraryScope, LibraryResource]:
+    """The rows a publication of this element may replace, as they are now."""
+    owners: dict[LibraryScope, UUID | None] = dict.fromkeys(
+        (LibraryScope.USER, LibraryScope.STUDIO)
+    )
+    if project_id is not None:
+        owners[LibraryScope.PROJECT] = project_id
+    found = {
+        scope: await _find_library_resource(client, _PUBLISH_KINDS[kind], stable_key, scope, owner)
+        for scope, owner in owners.items()
+    }
+    return {scope: row for scope, row in found.items() if row is not None}
+
+
 async def _publish_override(
     client: StudioApiClient,
     draft: OverrideDraft,
     scope: LibraryScope = LibraryScope.USER,
     project_id: UUID | None = None,
+    seen: Mapping[LibraryScope, LibraryResource] | None = None,
 ) -> None:
     """Publish the local content as the active version of `scope`, the caller's own by default.
 
@@ -1368,10 +1457,15 @@ async def _publish_override(
     activation). The row stays private: only its owner's machines receive it;
     an admin can still read it but never projects nor publishes over it. For the studio
     or a project, the server checks the right to publish. `project_id` names the project
-    whose version was edited: it is the base, before the studio one."""
+    whose version was edited: it is the base, before the studio one. `seen` holds the rows
+    that were shown (`published_rows`): the server refuses to activate over a newer one."""
     kind = _PUBLISH_KINDS[draft.kind]
     owner = project_id if scope is LibraryScope.PROJECT else None
-    mine = await _find_library_resource(client, kind, draft.stable_key, scope, owner)
+    mine = (
+        seen.get(scope)
+        if seen is not None
+        else await _find_library_resource(client, kind, draft.stable_key, scope, owner)
+    )
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
     if common is None or common.active_version <= 0:
         # A never-activated studio draft is no base: the platform one applies.
@@ -1409,13 +1503,15 @@ async def _publish_override(
             ),
             idempotency_key=str(uuid4()),
         )
-        version = 1
+        version, expected = 1, mine.version
     else:
-        current = await client.get_library_resource(mine.id)
-        if current.active_version > 0 and await _base_version_content(client, current) == content:
+        expected = mine.version
+        if (await client.get_library_resource(mine.id)).version != mine.version:
+            raise preview_changed()  # Told before a draft nobody asked for is left there.
+        if mine.active_version > 0 and await _base_version_content(client, mine) == content:
             return
         created = await client.create_library_version(
-            current.id,
+            mine.id,
             LibraryVersionCreate(
                 title=draft.title,
                 description=draft.description,
@@ -1425,14 +1521,16 @@ async def _publish_override(
             idempotency_key=str(uuid4()),
         )
         version = created.version
-        mine = current
-    current = await client.get_library_resource(mine.id)
-    if current.active_version != version:
-        await client.activate_library_version(
-            current.id,
-            LibraryActivate(version=version, expected_resource_version=current.version),
-            idempotency_key=str(uuid4()),
-        )
+        expected += 1  # The new draft counts as one change of the resource.
+    if mine.active_version != version:
+        try:
+            await client.activate_library_version(
+                mine.id,
+                LibraryActivate(version=version, expected_resource_version=expected),
+                idempotency_key=str(uuid4()),
+            )
+        except ConflictError as exc:
+            raise preview_changed() from exc
 
 
 async def _publish_overrides(
@@ -1595,18 +1693,13 @@ def apply_skills(
                 else definition_hashes.get((resolution.kind.value, resolution.stable_key))
             )
             if expected is None or resolution.preview_hash != expected:
-                raise _error(
-                    LocalErrorCode.INVALID_REQUEST,
-                    "Skill versions changed since preview; compare them again before applying.",
-                    ComponentId.DAEMON,
-                    retryable=False,
-                    details={"reason": "preview_changed"},
-                )
+                raise preview_changed()
         if any(resolution.choice == "publish" for resolution in request.resolutions):
             # `publish` writes the local content as the caller's own version
             # first, then the plan is re-read so the applied content and the
             # recorded sync base are the version that now shadows the common.
             drafts = override_drafts(plan, definitions, request.resolutions)
+            before = content_hashes((*plan.entries, *definitions.entries))
             _run_fetch(
                 config,
                 token_store,
@@ -1618,6 +1711,7 @@ def apply_skills(
                 root,
                 _selection_from_resolutions(request.resolutions),
             )
+            _check_unchanged(before, content_hashes((*plan.entries, *definitions.entries)))
         library_choices = [r for r in request.resolutions if r.choice in {"library", "publish"}]
         selected_keys = {r.stable_key for r in library_choices if r.kind is SkillLibraryKind.SKILL}
         selected_definitions = {

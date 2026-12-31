@@ -25,6 +25,7 @@ from studio_client.hook_sync import ProjectHooks
 from studio_client.outbox.models import OutboxTable
 from studio_client.outbox.store import OutboxStore, connect, transaction
 from studio_client.projection_source import ProjectionBundle
+from studio_client.repo_git import local_state
 from studio_client.repo_projection import sync_repo
 from studio_client.tokens import MemoryTokenStore
 from studio_contracts.library import LibraryScope
@@ -37,6 +38,7 @@ from studio_contracts.local.sync import (
     SyncPendingActionRequest,
     SyncResolveRequest,
     SyncRestoreRequest,
+    SyncRevertRequest,
     SyncState,
     SyncTarget,
 )
@@ -57,6 +59,14 @@ class _Client:
     """The only server calls left once the Library reads are replaced."""
 
     note = {"version": 7}
+    rows: list[Any] = [
+        SimpleNamespace(
+            id=UUID(int=1), stable_key="canon", scope="studio", version=2, active_version=2
+        ),
+        SimpleNamespace(
+            id=UUID(int=2), stable_key="mine", scope="user", version=1, active_version=1
+        ),
+    ]
 
     def __init__(self, *_: object) -> None: ...
 
@@ -65,11 +75,11 @@ class _Client:
 
     async def __aexit__(self, *_: object) -> None: ...
 
-    async def list_library_resources(self, *, kind: str, limit: int) -> list[Any]:
-        return [
-            SimpleNamespace(stable_key="canon", scope=LibraryScope.STUDIO, active_version=2),
-            SimpleNamespace(stable_key="mine", scope=LibraryScope.USER, active_version=1),
-        ]
+    async def get_own_machine(self) -> Any:
+        return SimpleNamespace(owner_user_id=None)
+
+    async def list_library_resources(self, *, scope: str | None = None, **_: object) -> list[Any]:
+        return [row for row in self.rows if scope is None or row.scope == scope]
 
     async def _request(self, *_: object) -> Any:
         return SimpleNamespace(json=lambda: self.note)
@@ -93,6 +103,8 @@ class _Env:
         self.bundle = ProjectionBundle(rules={"projet": ([], "Règle du projet.")})
         self.target = RepoTarget(uuid4(), uuid4(), self.repo)
         self.published: list[tuple[str, str, str, UUID | None]] = []
+        self.dropped: list[str] = []
+        self.meanwhile: Callable[[], None] = lambda: None  # During a publication.
         self.runtime: Any = None
         tokens = MemoryTokenStore()
         tokens.set_token(ORIGIN, "tok")
@@ -119,15 +131,24 @@ class _Env:
             return [replace(item(name, kind, text), scope="project")]
 
         async def publish(
-            _client: object, draft: Any, scope: Any = LibraryScope.USER, project: Any = None
+            _client: object, draft: Any, scope: Any, project: Any = None, seen: Any = None
         ) -> None:
-            self.published.append((draft.stable_key, draft.text, scope.value, project))
-            self.items = [
-                replace(row, text=draft.text, version=row.version + 1)
-                if row.stable_key == draft.stable_key
-                else row
-                for row in self.items
-            ]
+            """What the server answers afterwards: the local text, a personal version taking
+            the place of the one of the project."""
+            key = draft.stable_key
+            self.published.append((key, draft.text, scope.value, project))
+            self.meanwhile()
+            if scope is LibraryScope.PROJECT:
+                self.bundle = replace(self.bundle, rules={key: ([], draft.text)})
+                return
+            old = next((row for row in self.items if row.stable_key == key), item(key, "rule", ""))
+            new = replace(old, text=draft.text, version=old.version + 1, scope=scope.value)
+            self.items = [row for row in self.items if row.stable_key != key] + [new]
+            if project is not None:
+                self.bundle = replace(self.bundle, rules={})
+
+        async def drop(_client: object, _kind: str, key: str, **_: object) -> None:
+            self.dropped.append(key)
 
         monkeypatch.setattr(sync_bridge, "StudioApiClient", _Client)
         monkeypatch.setattr(skills_bridge, "StudioApiClient", _Client)
@@ -142,6 +163,7 @@ class _Env:
         monkeypatch.setattr(project_projections, "fetch_projection_bundle", bundle)
         monkeypatch.setattr(sync_bridge, "_project_items_of", project_items)
         monkeypatch.setattr(skills_bridge, "_publish_override", publish)
+        monkeypatch.setattr(skills_bridge, "drop_override", drop)
         self.config, self.tokens = config, tokens
         self.bridge = SyncBridge(
             config,
@@ -222,12 +244,10 @@ def test_the_overview_follows_the_files_and_names_no_path_of_the_machine(env: _E
 def test_an_element_of_several_layers_is_listed_once_with_what_it_hides(
     env: _Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def listed(_client: object, *, kind: str, limit: int) -> list[Any]:
-        scopes = (LibraryScope.PLATFORM, LibraryScope.STUDIO)
-        rows = [SimpleNamespace(stable_key="canon", scope=s, active_version=2) for s in scopes]
-        return [*rows, SimpleNamespace(stable_key="play", scope=scopes[0], active_version=1)]
-
-    monkeypatch.setattr(_Client, "list_library_resources", listed)
+    scopes = (LibraryScope.PLATFORM, LibraryScope.STUDIO)
+    rows = [SimpleNamespace(stable_key="canon", scope=s, active_version=2) for s in scopes]
+    rows.append(SimpleNamespace(stable_key="play", scope=scopes[0], active_version=1))
+    monkeypatch.setattr(_Client, "rows", rows)
     seen = [("canon", "studio", "platform"), ("play", "studio", "platform")]
     assert sorted((r.stable_key, r.origin, r.replaces) for r in env.bridge.overview().items) == seen
     env.items = [replace(row, scope="user") for row in env.items]
@@ -270,6 +290,135 @@ def test_the_local_text_is_published_then_applied(env: _Env, choice: str, scope:
         ("canon", "ma version", scope)
     ]
     assert env.state("canon") is SyncState.CURRENT
+
+
+@pytest.mark.parametrize("choice", ["mine", "studio"])
+def test_a_text_saved_during_the_publication_stays(env: _Env, choice: str) -> None:
+    env.install()
+    path = env.home / ".agents/rules/canon.md"
+    _edit(path)
+    env.meanwhile = lambda: _edit(path, "écrit pendant l'envoi\n")
+    assert _reason(lambda: env.resolve(CANON, choice)) == "preview_changed"
+    assert path.read_text(encoding="utf-8") == "écrit pendant l'envoi\n"
+
+
+@pytest.mark.parametrize("choice", ["shared", "mine", "project"])
+def test_a_project_text_saved_during_the_answer_stays(
+    env: _Env, choice: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.install()
+    path = env.repo / RULE
+    _edit(path)
+    env.meanwhile = lambda: _edit(path, "écrit pendant l'envoi\n")
+    if choice == "shared":
+        fetch = project_projections.fetch_projection_bundle
+
+        async def slow(*args: Any) -> ProjectionBundle:
+            env.meanwhile()
+            return await fetch(*args)
+
+        monkeypatch.setattr(project_projections, "fetch_projection_bundle", slow)
+    assert _reason(lambda: env.resolve(env.file(), choice)) == "preview_changed"
+    assert path.read_text(encoding="utf-8") == "écrit pendant l'envoi\n"
+
+
+def test_a_version_published_since_the_comparison_stops_the_choice(
+    env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.install()
+    _edit(env.home / ".agents/rules/canon.md")
+    seen = env.bridge.compare(CANON)
+    canon = SimpleNamespace(**{**vars(_Client.rows[0]), "version": 3})
+    monkeypatch.setattr(_Client, "rows", [canon])
+    request = SyncResolveRequest(
+        target=CANON, choice="studio", preview_hash=seen.preview_hash, confirmed=True
+    )
+    assert _reason(lambda: env.bridge.resolve(request)) == "preview_changed"
+    assert env.published == []
+
+
+def test_publishing_for_the_studio_retires_the_personal_version(
+    env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine = SimpleNamespace(
+        **{**vars(_Client.rows[0]), "id": UUID(int=3), "scope": "user", "owner_user_id": None}
+    )
+    monkeypatch.setattr(_Client, "rows", [*_Client.rows, mine])
+    env.items[0] = replace(env.items[0], scope="user")
+    env.install()
+    _edit(env.home / ".agents/rules/canon.md")
+    env.resolve(CANON, "studio")
+    assert env.dropped == ["canon"] and env.published[0][2] == "studio"
+
+
+def test_a_return_to_the_common_version_needs_a_fresh_comparison(
+    env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.install()
+    called: list[Any] = []
+
+    async def revert(*_: object, seen: Any = None) -> Any:
+        called.append(seen)
+        return SimpleNamespace(written=())
+
+    monkeypatch.setattr(skills_bridge, "revert_override", revert)
+    path = env.home / ".agents/rules/canon.md"
+    shown = env.bridge.compare(CANON).preview_hash
+    request = SyncRevertRequest(kind="rule", stable_key="canon", preview_hash=shown, confirmed=True)
+    _edit(path)
+    assert _reason(lambda: env.bridge.revert(request)) == "preview_changed"
+    assert called == []
+    shown = env.bridge.compare(CANON).preview_hash
+    env.bridge.revert(request.model_copy(update={"preview_hash": shown}))
+    assert path in called[0]
+
+
+def test_unreadable_answers_are_set_aside_and_told(env: _Env) -> None:
+    env.install()
+    env.data.mkdir(exist_ok=True)
+    kept = env.data / "sync-decisions.json"
+    kept.write_text('{"kept_items": {"rule:x', encoding="utf-8")
+    assert "illisibles" in env.bridge.overview().notices[0]
+    assert kept.read_text(encoding="utf-8").startswith('{"kept_items"')
+    _edit(env.home / ".agents/rules/canon.md")
+    env.resolve(CANON, "here")
+    [aside] = env.data.glob("sync-decisions.illisible-*.json")
+    assert aside.read_text(encoding="utf-8") == '{"kept_items": {"rule:x'
+    assert aside.name in env.bridge.overview().notices[0]
+    assert env.state("canon") is SyncState.KEPT
+
+
+@pytest.mark.parametrize("choice", ["shared", "mine", "project"])
+def test_a_paused_project_refuses_before_anything_is_published(env: _Env, choice: str) -> None:
+    env.install()
+    path = env.repo / RULE
+    _edit(path)
+    paused = local_state(env.repo, env.home).paused
+    paused.parent.mkdir(parents=True, exist_ok=True)
+    paused.touch()
+    assert _reason(lambda: env.resolve(env.file(), choice)) == "project_paused"
+    assert env.published == [] and paused.is_file()
+    assert path.read_text(encoding="utf-8") == "ma version\n"
+
+
+@pytest.mark.parametrize("choice", ["here", "shared", "project"])
+def test_a_choice_writes_no_other_file_of_the_project(env: _Env, choice: str) -> None:
+    env.install()
+    _edit(env.repo / RULE)
+    env.bundle = replace(env.bundle, rules={**env.bundle.rules, "autre": ([], "Autre règle.")})
+    env.resolve(env.file(), choice)
+    assert not (env.repo / ".agents/rules/autre.md").exists()
+    waiting = project_projections.project_projections_status(env.data).updates
+    if choice != "project":  # There the fake server only knows the published rule.
+        assert ".agents/rules/autre.md" in [row.path for row in waiting[0].files]
+
+
+def test_mine_in_a_project_reaches_the_account_before_leaving_the_project(env: _Env) -> None:
+    env.install()
+    _edit(env.repo / RULE)
+    env.resolve(env.file(), "mine")
+    assert not (env.repo / RULE).exists()
+    assert "ma version" in (env.home / RULE).read_text(encoding="utf-8")
 
 
 def test_a_choice_on_an_older_comparison_is_refused(env: _Env) -> None:
@@ -329,12 +478,10 @@ def test_a_project_conflict_offers_the_same_choices(env: _Env, choice: str) -> N
     seen = env.bridge.compare(env.file())
     assert seen.publishable and "ma version" in seen.diff
     assert env.bridge.overview().projects[0].files[0].state is SyncState.MODIFIED
-    if choice in ("mine", "project"):
-        # What the server answers once it is published: the local text.
-        env.bundle = replace(env.bundle, rules={"projet": ([], "Règle du projet.")})
     env.resolve(env.file(), choice)
     kept = choice == "here"
-    assert ("ma version" in path.read_text(encoding="utf-8")) is kept
+    if choice != "mine":
+        assert ("ma version" in path.read_text(encoding="utf-8")) is (choice != "shared")
     scopes = {"mine": ["user"], "project": ["project"]}.get(choice, [])
     assert [row[2] for row in env.published] == scopes
     assert all(row[3] == env.target.project_id for row in env.published)
@@ -399,9 +546,10 @@ def test_a_refused_note_is_corrected_and_a_conflict_takes_the_server_version(
                 OutboxTable.MUTATIONS, key, error or f"vault_version_conflict note={note}"
             )
     env.runtime = SimpleNamespace(
-        outbox_path=path, send_now=lambda: True, missing_repositories=lambda: []
+        outbox_path=path, send_now=lambda: True, sending=True, missing_repositories=lambda: []
     )
     monkeypatch.setattr(sync_bridge, "inspect_legacy_outbox", lambda: SimpleNamespace(counts={}))
+    assert env.bridge.pending().sending
     failed = {row.reason: row for row in env.bridge.pending().sendings}
     assert failed["secret"].content == "clé"
     assert failed["conflict"].note_id == UUID(note)

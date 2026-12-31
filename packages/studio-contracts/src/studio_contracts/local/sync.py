@@ -149,6 +149,8 @@ class SyncOverview(LocalContractModel):
     backups: list[SyncBackup] = Field(default=[], max_length=20)
     hook_refusals: list[SyncHookRefusal] = Field(default=[], max_length=500)
     changes: list[SyncChange] = Field(default=[], max_length=20)
+    # What the owner must know about this machine, in plain words.
+    notices: list[SyncText] = Field(default=[], max_length=20)
     auto_sync: bool
     auto_link: bool
     checked_at: UtcDatetime
@@ -209,6 +211,8 @@ class SyncRevertRequest(LocalContractModel):
 
     kind: SyncKind
     stable_key: str = Field(min_length=1, max_length=200)
+    # From `sync.compare`: files or versions changed since then stop the return.
+    preview_hash: Sha256Hex
     confirmed: Literal[True]
 
 
@@ -284,6 +288,8 @@ class SyncPending(LocalContractModel):
     sendings: list[SyncSending] = Field(default=[], max_length=200)
     waiting: int = Field(ge=0)
     failed: int = Field(ge=0)
+    # A pass asked from the screen still runs in the background.
+    sending: bool = False
     # Queues bound to another account or machine: kept, never sent from this one.
     other_accounts: int = Field(default=0, ge=0)
     legacy: int = Field(default=0, ge=0)

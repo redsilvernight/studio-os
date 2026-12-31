@@ -688,6 +688,35 @@ async def test_revert_override_projects_common_and_is_restorable(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["server", "edited"])
+async def test_revert_override_loses_no_text_when_it_stops(tmp_path: Path, failure: str) -> None:
+    from studio_client.daemon.skills_bridge import fetch_library_projections, plan_library_sync
+
+    api, mine = _override_api()
+    skill_plan, _ = plan_library_sync(tmp_path, await fetch_library_projections(api, None))
+    apply_skill_sync(skill_plan)
+    target = tmp_path / ".agents/skills/studio-git-flow/SKILL.md"
+    before = target.read_text(encoding="utf-8")
+    written: list[str] = []
+
+    async def refused(*_: Any, **__: Any) -> None:
+        written.append(target.read_text(encoding="utf-8"))
+        raise RuntimeError("server unreachable")
+
+    api.deprecate_library_resource = refused  # type: ignore[method-assign]
+    seen = {target: "another content"} if failure == "edited" else None
+    with pytest.raises(Exception, match="server unreachable|changed since preview"):
+        await revert_override(
+            api, tmp_path, "skill", "studio-git-flow", include_opencode=False, seen=seen
+        )
+
+    assert target.read_text(encoding="utf-8") == before
+    # The common version is on disk before the server drops the personal one.
+    assert ["common body" in text for text in written] == ([True] if failure == "server" else [])
+    assert mine.status != "deprecated"
+
+
+@pytest.mark.asyncio
 async def test_revert_override_refuses_without_override_or_common(tmp_path: Path) -> None:
     api, mine = _override_api()
     only_common = _FakeApi([r for r in api.resources if r is not mine], api.versions)

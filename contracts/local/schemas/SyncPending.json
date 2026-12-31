@@ -145,6 +145,11 @@
       "title": "Other Accounts",
       "type": "integer"
     },
+    "sending": {
+      "default": false,
+      "title": "Sending",
+      "type": "boolean"
+    },
     "sendings": {
       "default": [],
       "items": {

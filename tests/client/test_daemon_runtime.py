@@ -16,6 +16,7 @@ from studio_client.outbox import (
     OutboxReplayer,
     OutboxStore,
     OutboxTable,
+    ReplayOutcome,
     connect,
     partitioned_outbox_path,
     transaction,
@@ -312,3 +313,32 @@ async def test_health_reports_project_isolation_dead_letters(
     finally:
         runtime.request_stop()
         await wait_until_stopped(task)
+
+
+@pytest.mark.asyncio
+async def test_sending_on_request_answers_before_a_long_pass_ends(tmp_path: Path) -> None:
+    release, running, most = asyncio.Event(), 0, 0
+
+    class SlowReplayer(OutboxReplayer):
+        async def _replay_ready(self, *, limit: int) -> ReplayOutcome:
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            await release.wait()
+            running -= 1
+            return ReplayOutcome()
+
+    store = OutboxStore(connect(tmp_path / "outbox.sqlite3"))
+    policy = RetryPolicy(max_attempts=3, backoff_initial=0.01, backoff_max=0.1)
+    runtime = DaemonRuntime(config())
+    runtime._loop = asyncio.get_running_loop()
+    runtime._replayer = SlowReplayer(store, AsyncMock(), policy)
+    regular = asyncio.create_task(runtime._replayer.replay_ready())
+    assert not await asyncio.to_thread(runtime.send_now, timeout_seconds=0.05)
+    assert runtime.sending
+    release.set()
+    await regular
+    await asyncio.wrap_future(runtime._sending)
+    assert not runtime.sending and most == 1
+    # The Desktop gives up after 20 s.
+    assert DaemonRuntime.send_now.__kwdefaults__["timeout_seconds"] < 15

@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from studio_contracts.library import LibraryScope
+from studio_contracts.library import LibraryResource, LibraryScope
 from studio_contracts.local.common import ComponentId, LocalErrorCode
 from studio_contracts.local.skills import (
     SkillLibraryKind,
     SkillResolution,
     SkillsApplyRequest,
+    SkillsApplyResult,
     SkillsConfigureRequest,
     SkillSyncStatusState,
 )
@@ -75,6 +76,7 @@ from studio_client.daemon.runtime import DaemonRuntime
 from studio_client.daemon.sync_decisions import (
     RETIRED,
     change_decisions,
+    decisions_notice,
     home_element,
     load_decisions,
     retired_key,
@@ -157,6 +159,7 @@ _ORDER = (
 )
 
 type _Entry = SkillPlanEntry | library.DefinitionPlanEntry
+type _Rows = Mapping[LibraryScope, LibraryResource]
 
 
 @dataclass(frozen=True)
@@ -278,6 +281,7 @@ class SyncBridge:
                 for key, fingerprint in decisions.refused_hooks.items()
             ],
             changes=[SyncChange.model_validate(row.model_dump()) for row in decisions.recent],
+            notices=[notice] if (notice := decisions_notice(self._data_root)) else [],
             auto_sync=library.auto_sync_enabled(self._config, self._data_root),
             auto_link=read_consent(self._data_root) is not None,
             checked_at=datetime.now(UTC),
@@ -404,7 +408,7 @@ class SyncBridge:
             diff=self._plain(diff)[:_MAX_DIFF],
             copies_differ=reason == "copies_differ",
             publishable=reason is None and row.state in (SyncState.MODIFIED, SyncState.UNKNOWN),
-            preview_hash=_entry_hash(entry),
+            preview_hash=_shown_hash(_entry_hash(entry), self._rows(entry)),
         )
 
     def resolve(self, request: SyncResolveRequest) -> SyncChangeResult:
@@ -428,7 +432,8 @@ class SyncBridge:
                 ),
             )
             return self._settled(files)
-        if _entry_hash(entry) != request.preview_hash:
+        rows = self._rows(entry)
+        if _shown_hash(_entry_hash(entry), rows) != request.preview_hash:
             raise _changed()
         kind = SkillLibraryKind(library._manifest_kind(entry.projection.library_kind))
         key = entry.projection.stable_key
@@ -441,32 +446,54 @@ class SyncBridge:
             )
             return self._settled([item.path for item in _files(entry)])
 
-        choice: Literal["library", "publish"] = "publish" if request.choice == "mine" else "library"
-        if request.choice == "studio":
-            self._publish_studio(entry)
-            entry = self._entry(target) or entry
-        applied = library.apply_skills(
-            self._config,
-            self._token_store,
-            SkillsApplyRequest(
-                confirm=True,
-                resolutions=[
-                    SkillResolution(
-                        kind=kind, stable_key=key, choice=choice, preview_hash=_entry_hash(entry)
-                    )
-                ],
-            ),
-            home=home,
-            data_root=self._data_root,
-        )
+        if request.choice in ("mine", "studio"):
+            before = library.content_hashes([entry])
+            scope = LibraryScope.USER if request.choice == "mine" else LibraryScope.STUDIO
+            self._publish(entry, scope, rows)
+            entry = self._entry(target)
+            if entry is None:
+                raise _changed()
+            # A text saved during the publication is in no version: it stays.
+            library._check_unchanged(before, library.content_hashes([entry]))
+        applied = self._install(entry)
         change_decisions(self._data_root, lambda kept: _forget(kept.kept_items, name))
         return SyncChangeResult(
             files=[self._plain(path) for path in applied.written][:500],
             left=[self._plain(path) for path in applied.conflicts][:500],
         )
 
-    def _publish_studio(self, entry: _Entry) -> None:
-        home = self._home()
+    def _install(self, entry: _Entry) -> SkillsApplyResult:
+        """The version of the Library over the files of `entry`, as they were just read."""
+        return library.apply_skills(
+            self._config,
+            self._token_store,
+            SkillsApplyRequest(
+                confirm=True,
+                resolutions=[
+                    SkillResolution(
+                        kind=SkillLibraryKind(
+                            library._manifest_kind(entry.projection.library_kind)
+                        ),
+                        stable_key=entry.projection.stable_key,
+                        choice="library",
+                        preview_hash=_entry_hash(entry),
+                    )
+                ],
+            ),
+            home=self._home(),
+            data_root=self._data_root,
+        )
+
+    def _rows(self, entry: _Entry) -> _Rows:
+        kind = library._manifest_kind(entry.projection.library_kind)
+        return cast(
+            "_Rows",
+            self._read(
+                lambda client: library.published_rows(client, kind, entry.projection.stable_key)
+            ),
+        )
+
+    def _publish(self, entry: _Entry, scope: LibraryScope, rows: _Rows) -> None:
         kind = library._manifest_kind(entry.projection.library_kind)
         [draft] = library.override_drafts(
             *self._plan([entry.projection]),
@@ -481,25 +508,37 @@ class SyncBridge:
         )
 
         async def publish(client: StudioApiClient) -> None:
-            await library._publish_override(client, draft, LibraryScope.STUDIO)
-            if entry.projection.scope == "user":
+            await library._publish_override(client, draft, scope, seen=rows)
+            if scope is LibraryScope.STUDIO and LibraryScope.USER in rows:
                 # The personal version would keep hiding the one just published.
-                await library.revert_override(
-                    client, home, entry.projection.library_kind, entry.projection.stable_key
+                await library.drop_override(
+                    client,
+                    entry.projection.library_kind,
+                    entry.projection.stable_key,
+                    override=rows[LibraryScope.USER],
                 )
 
         self._read(publish)
 
     def revert(self, request: SyncRevertRequest) -> SyncChangeResult:
-        kind = "agent_definition" if request.kind == "agent" else request.kind
-        try:
-            result = self._read(
-                lambda client: library.revert_override(
-                    client, self._home(), kind, request.stable_key
+        entry = self._entry(SyncTarget(kind=request.kind, stable_key=request.stable_key))
+        if (
+            entry is None
+            or _shown_hash(_entry_hash(entry), self._rows(entry)) != request.preview_hash
+        ):
+            raise _changed()
+        seen = library.content_hashes([entry])
+        kind = entry.projection.library_kind
+
+        async def drop(client: StudioApiClient) -> Any:
+            try:
+                return await library.revert_override(
+                    client, self._home(), kind, request.stable_key, seen=seen
                 )
-            )
-        except SkillSyncError as exc:
-            raise _refused(str(exc)) from exc
+            except SkillSyncError as exc:
+                raise _refused(str(exc)) from exc
+
+        result = self._read(drop)
         return SyncChangeResult(files=[self._plain(str(path)) for path in result.written][:500])
 
     def _plan(self, items: Sequence[LibraryContextItem]) -> tuple[Any, Any]:
@@ -587,7 +626,7 @@ class SyncBridge:
 
     # -- One choice, in a project -------------------------------------------------
 
-    def _edited(self, target: SyncTarget) -> tuple[ProjectionBundle, UUID, list[_Edited]]:
+    def _edited(self, target: SyncTarget) -> tuple[UUID, list[_Edited]]:
         checkouts = self._checkouts(target.workspace_id)
         path = target.path or ""
         if _file_kind(path) == "hook" or path.count("/") < 2:
@@ -606,17 +645,12 @@ class SyncBridge:
                     found.append(_Edited(root, name, item))
         if not found:
             raise _changed()
-        return bundle, project_id, found
+        return project_id, found
 
     def _compare_project(self, target: SyncTarget) -> SyncComparison:
-        _, project_id, edited = self._edited(target)
+        project_id, edited = self._edited(target)
         unreadable = any(read_local_file(item.file.path)[0] is None for item in edited)
-        reason: str | None = None
-        draft = None
-        try:
-            draft = self._project_draft(project_id, edited)
-        except LocalFeatureError as exc:
-            reason = str(exc.error.details.get("reason", "other"))
+        draft, rows, reason = self._publishable(project_id, edited)
         chunks: dict[str, None] = {}
         for item in edited:
             chunks[_diff(item.name, item.file.path, item.file.text or "")] = None
@@ -633,19 +667,41 @@ class SyncBridge:
             diff=self._plain("".join(chunks))[:_MAX_DIFF],
             copies_differ=reason == "copies_differ",
             publishable=draft is not None,
-            preview_hash=_edited_hash(edited),
+            preview_hash=_shown_hash(_edited_hash(edited), rows),
         )
+
+    def _publishable(
+        self, project_id: UUID, edited: Sequence[_Edited]
+    ) -> tuple[library.OverrideDraft | None, _Rows, str | None]:
+        """What would be published, over which rows, or why nothing can be."""
+        try:
+            draft = self._project_draft(project_id, edited)
+        except LocalFeatureError as exc:
+            if exc.error.code is not LocalErrorCode.INVALID_REQUEST:  # No answer of the server.
+                raise
+            return None, {}, str(exc.error.details.get("reason", "other"))
+        rows = self._read(
+            lambda client: library.published_rows(client, draft.kind, draft.stable_key, project_id)
+        )
+        return draft, rows, None
 
     def _resolve_project(self, request: SyncResolveRequest) -> SyncChangeResult:
         workspace_id = request.target.workspace_id
         assert workspace_id is not None
         if request.choice == "studio":
             raise _refused("A project file is published for its project.")
-        _, project_id, edited = self._edited(request.target)
-        if _edited_hash(edited) != request.preview_hash:
+        project_id, edited = self._edited(request.target)
+        draft, rows, _ = self._publishable(project_id, edited)
+        if _shown_hash(_edited_hash(edited), rows) != request.preview_hash:
             raise _changed()
+        home = self._home()
+        if request.choice != "here" and any(
+            local_state(root, home).paused.is_file() for root in {item.root for item in edited}
+        ):
+            raise _refused("The updates of this project are paused.", "project_paused")
         names = sorted({item.name for item in edited})
-        only: list[str] = []
+        only: dict[Path, dict[str, str | None]] = {}
+        notices: list[str] = []
         if request.choice == "here":
             wanted = {item.name: hash_text(item.file.text or "") for item in edited}
             change_decisions(
@@ -654,12 +710,16 @@ class SyncBridge:
             )
         else:
             if request.choice != "shared":
-                draft = self._project_draft(project_id, edited)
+                if draft is None:
+                    draft = self._project_draft(project_id, edited)  # Raises the reason.
                 scope = LibraryScope.USER if request.choice == "mine" else LibraryScope.PROJECT
                 self._read(
-                    lambda client: library._publish_override(client, draft, scope, project_id)
+                    lambda client: library._publish_override(client, draft, scope, project_id, rows)
                 )
-            only = names
+                if scope is LibraryScope.USER:
+                    notices = self._install_personal(draft)
+            for item in edited:
+                only.setdefault(item.root, {})[item.name] = item.file.current_sha256
             change_decisions(
                 self._data_root,
                 lambda kept: _forget(kept.kept_files.get(str(workspace_id), {}), *names),
@@ -670,21 +730,34 @@ class SyncBridge:
             self._targets(),
             self._data_root,
             workspace_id,
-            home=self._home(),
+            home=home,
             only=only,
         )
-        left = [
+        updates = [
             item
             for item in project_projections_status(self._data_root).updates
             if item.workspace_id == workspace_id
         ]
-        return SyncChangeResult(
-            files=applied.written[:500],
-            left=[
-                item.path for update in left for item in update.files if item.state == "modified"
-            ],
-            notices=[self._plain(notice) for update in left for notice in update.notices][:50],
+        left = [item.path for row in updates for item in row.files if item.state == "modified"]
+        if only and set(names) & set(left):
+            raise _changed()  # Saved again meanwhile: that text stays.
+        notices += [self._plain(notice) for row in updates for notice in row.notices]
+        return SyncChangeResult(files=applied.written[:500], left=left, notices=notices[:50])
+
+    def _install_personal(self, draft: library.OverrideDraft) -> list[str]:
+        """The project gives way to a personal version: the account must hold it first."""
+        entry = self._entry(
+            SyncTarget(kind=cast("SyncKind", draft.kind), stable_key=draft.stable_key)
         )
+        if entry is None:
+            raise _changed()
+        if any(item.state == "locally_modified" for item in _files(entry)):
+            return [
+                f"« {draft.title} » : la copie de votre compte est aussi modifiée. "
+                "Choisissez sa version dans « Mon compte »."
+            ]
+        self._install(entry)
+        return []
 
     def _project_draft(self, project_id: UUID, edited: Sequence[_Edited]) -> library.OverrideDraft:
         """The edited files of one element as a new version of it."""
@@ -891,6 +964,7 @@ class SyncBridge:
 
     def pending(self) -> SyncPending:
         path = self._outbox()
+        runtime = self._runtime()
         sendings: list[SyncSending] = []
         waiting = 0
         if path.exists():
@@ -924,6 +998,7 @@ class SyncBridge:
             sendings=sendings[:200],
             waiting=waiting,
             failed=sum(item.status == "failed" for item in sendings),
+            sending=runtime is not None and runtime.sending,
             other_accounts=self._other_accounts(path),
             legacy=sum(legacy.counts.values()),
         )
@@ -1100,6 +1175,14 @@ def _entry_hash(entry: _Entry) -> str:
     if isinstance(entry, SkillPlanEntry):
         return library._preview_hash(entry)
     return library._definition_preview_hash(entry)
+
+
+def _shown_hash(files: str, rows: _Rows) -> str:
+    """The files and the versions a choice was made on."""
+    versions = [
+        (scope.value, str(row.id), row.version, row.active_version) for scope, row in rows.items()
+    ]
+    return _digest([files, versions])
 
 
 def _edited_hash(edited: Sequence[_Edited]) -> str:

@@ -16,6 +16,11 @@
       "title": "Kind",
       "type": "string"
     },
+    "preview_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
     "stable_key": {
       "maxLength": 200,
       "minLength": 1,
@@ -26,6 +31,7 @@
   "required": [
     "kind",
     "stable_key",
+    "preview_hash",
     "confirmed"
   ],
   "title": "SyncRevertRequest",

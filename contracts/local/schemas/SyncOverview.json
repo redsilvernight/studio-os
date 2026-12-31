@@ -562,6 +562,16 @@
       "title": "Items",
       "type": "array"
     },
+    "notices": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Notices",
+      "type": "array"
+    },
     "projects": {
       "default": [],
       "items": {
