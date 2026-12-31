@@ -76,6 +76,19 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "launch.get_settings",
     "launch.save_settings",
     "outbox.legacy_status",
+    "sync.overview",
+    "sync.compare",
+    "sync.resolve",
+    "sync.revert",
+    "sync.restore",
+    "sync.migration_preview",
+    "sync.migration_apply",
+    "sync.migration_undo",
+    "sync.pending",
+    "sync.pending_action",
+    "sync.legacy_action",
+    "sync.auto_link",
+    "sync.hook_decision",
 ];
 
 #[derive(Debug, Clone, Deserialize)]

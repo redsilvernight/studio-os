@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from studio_contracts.library import LibraryKind
 from studio_contracts.local.identity import ProfileRef
@@ -26,18 +26,24 @@ from studio_workspaces.daemon_config import WatchPlan
 from studio_workspaces.watch_source import WorkspaceWatchEntry
 
 from studio_client import bootstrap
+from studio_client.api_client import StudioApiClient
 from studio_client.canonical import PROTOCOL_PATH, render_claude_md_block_from
 from studio_client.context.library import LibraryContextItem
 from studio_client.daemon.project_projections import RepoTarget, repo_targets
 from studio_client.daemon.skills_bridge import (
+    _SKILL_LIMIT,
     DefinitionSyncPlan,
+    _set_invalid_aside,
     apply_definition_sync,
+    fetch_library_projections,
     plan_library_sync,
 )
 from studio_client.drift import hash_text
+from studio_client.errors import StudioApiError
 from studio_client.hook_sync import (
     HookProjection,
     HookSyncError,
+    fetch_hook_projections,
     plan_hook_sync,
     plan_project_hooks,
 )
@@ -53,7 +59,11 @@ from studio_client.linked_files import (
     projection_lock,
     redirected,
 )
-from studio_client.projection_source import PROTOCOL_RULE_KEY, ProjectionBundle
+from studio_client.projection_source import (
+    PROTOCOL_RULE_KEY,
+    ProjectionBundle,
+    fetch_projection_bundle,
+)
 from studio_client.repo_git import (
     EXCLUDE_BEGIN,
     SETTINGS_PATH,
@@ -194,6 +204,41 @@ def registered_checkouts(
         )
     gone = [Path(path) for entry in entries for path in entry.plan.repo_paths]
     return repo_targets(entries), [path for path in gone if not path.is_dir()]
+
+
+async def prepare_migration(
+    client: StudioApiClient,
+    home: Path,
+    targets: Sequence[RepoTarget],
+    reports: Iterable[tuple[Path, str]] = (),
+) -> Callable[[], MigrationPlan]:
+    """Reads the Library once; the result recomputes the list from the disk at each call."""
+    items, invalid = _set_invalid_aside(
+        await fetch_library_projections(client, None, limit=_SKILL_LIMIT)
+    )
+    hooks = await fetch_hook_projections(client, None, invalid=invalid)
+    bundles: dict[UUID, ProjectionBundle] = {}
+    unread: dict[UUID, str] = {}
+    for project_id in dict.fromkeys(target.project_id for target in targets):
+        try:
+            bundles[project_id] = await fetch_projection_bundle(client, project_id)
+        except StudioApiError as exc:
+            unread[project_id] = exc.error_code or exc.message
+    told = [
+        *reports,
+        *((home, f"version invalide dans la Library, laissée de côté : {k}") for k in invalid),
+        *(
+            (target.repo_path, f"projet non lu sur le serveur : {unread[target.project_id]}")
+            for target in targets
+            if target.project_id in unread
+        ),
+    ]
+    checkouts = [
+        Checkout(target.repo_path, bundles[target.project_id])
+        for target in targets
+        if target.project_id in bundles
+    ]
+    return lambda: plan_migration(home, items, checkouts, hooks=hooks, reports=told)
 
 
 def plan_migration(
@@ -697,6 +742,15 @@ def _save_journal(directory: Path, journal: Mapping[str, Any]) -> None:
     atomic_write(directory / "journal.json", text)
 
 
+def latest_migration(home: Path) -> tuple[Path, dict[str, Any]] | None:
+    """The folder and the journal of the latest migration not undone yet."""
+    for path in sorted(home.joinpath(*_BACKUPS).glob("*/journal.json"), reverse=True):
+        journal = json.loads(path.read_text(encoding="utf-8"))
+        if journal["status"] != "rolled_back":
+            return path.parent, journal
+    return None
+
+
 def rollback_migration(home: Path) -> RollbackResult:
     """Undo the latest migration not undone yet; run again for the one before.
 
@@ -704,12 +758,7 @@ def rollback_migration(home: Path) -> RollbackResult:
     one we wrote belongs to somebody: it stays."""
     home = home.resolve()
     with projection_lock(home, MigrationError, name="migration.lock"):
-        found = None
-        for path in sorted(home.joinpath(*_BACKUPS).glob("*/journal.json"), reverse=True):
-            journal = json.loads(path.read_text(encoding="utf-8"))
-            if journal["status"] != "rolled_back":
-                found = path.parent, journal
-                break
+        found = latest_migration(home)
         if found is None:
             raise MigrationError("Aucune migration à annuler.")
         directory, journal = found

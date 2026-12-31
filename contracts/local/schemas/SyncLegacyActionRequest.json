@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "description": "`discard` needs the word its owner typed.",
+  "properties": {
+    "action": {
+      "enum": [
+        "export",
+        "discard"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "confirmation": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmation"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "SyncLegacyActionRequest",
+  "type": "object"
+}

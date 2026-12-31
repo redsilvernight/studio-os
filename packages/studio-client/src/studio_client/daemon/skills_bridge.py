@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from studio_contracts.library import (
     RULE_SKILL_TEXT_MAX_LENGTH,
@@ -63,6 +63,7 @@ from studio_client.context.library import (
     without_foreign_user_rows,
 )
 from studio_client.daemon.local_features import LocalFeatureError
+from studio_client.daemon.sync_decisions import RETIRED, load_decisions, retired_key
 from studio_client.drift import (
     SyncState,
     dump_manifest_v2,
@@ -1316,11 +1317,16 @@ async def _find_library_resource(
     kind: LibraryKind,
     stable_key: str,
     scope: LibraryScope,
+    project_id: UUID | None = None,
 ) -> LibraryResource | None:
     offset = 0
     while True:
         page = await client.list_library_resources(
-            kind=kind.value, scope=scope.value, limit=_SKILL_LIMIT, offset=offset
+            kind=kind.value,
+            scope=scope.value,
+            project_id=project_id,
+            limit=_SKILL_LIMIT,
+            offset=offset,
         )
         matches = [r for r in page if r.stable_key == stable_key]
         own: list[LibraryResource] = await without_foreign_user_rows(client, matches)
@@ -1341,14 +1347,23 @@ async def _base_version_content(
     return dict(detail.content) if detail is not None else None
 
 
-async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> None:
-    """Publish the local content as the caller's `user`-scope version, active.
+async def _publish_override(
+    client: StudioApiClient,
+    draft: OverrideDraft,
+    scope: LibraryScope = LibraryScope.USER,
+    project_id: UUID | None = None,
+) -> None:
+    """Publish the local content as the active version of `scope`, the caller's own by default.
 
     Reuses the existing override publication surface (create resource with
     `derived_from`, or a new version of the caller's own override, then
     activation). The row stays private: only its owner's machines receive it;
-    an admin can still read it but never projects nor publishes over it."""
+    an admin can still read it but never projects nor publishes over it. For the studio
+    or a project, the server checks the right to publish. `project_id` names the project
+    whose version was edited: it is the base, before the studio one."""
     kind = _PUBLISH_KINDS[draft.kind]
+    owner = project_id if scope is LibraryScope.PROJECT else None
+    mine = await _find_library_resource(client, kind, draft.stable_key, scope, owner)
     common = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.STUDIO)
     if common is None or common.active_version <= 0:
         # A never-activated studio draft is no base: the platform one applies.
@@ -1356,19 +1371,29 @@ async def _publish_override(client: StudioApiClient, draft: OverrideDraft) -> No
             await _find_library_resource(client, kind, draft.stable_key, LibraryScope.PLATFORM)
             or common
         )
-    content = _override_content(draft, await _base_version_content(client, common))
+    base = common
+    if scope is LibraryScope.STUDIO and mine is not None and mine.active_version > 0:
+        base = mine
+    elif project_id is not None:
+        edited = await _find_library_resource(
+            client, kind, draft.stable_key, LibraryScope.PROJECT, project_id
+        )
+        if edited is not None and edited.active_version > 0:
+            base = edited
+    content = _override_content(draft, await _base_version_content(client, base))
     derived_from = (
         LibraryVersionRef(resource_id=common.id, version=common.active_version)
-        if common is not None and common.active_version > 0
+        # The server only follows the common version behind a personal one.
+        if scope is LibraryScope.USER and common is not None and common.active_version > 0
         else None
     )
-    mine = await _find_library_resource(client, kind, draft.stable_key, LibraryScope.USER)
     if mine is None:
         mine = await client.create_library_resource(
             LibraryResourceCreate(
                 kind=kind,
                 stable_key=draft.stable_key,
-                scope=LibraryScope.USER,
+                scope=scope,
+                project_id=owner,
                 title=draft.title,
                 description=draft.description,
                 content=content,
@@ -1816,6 +1841,35 @@ def configure_skills(
     )
 
 
+def desired_hash(entry: SkillPlanEntry | DefinitionPlanEntry) -> str:
+    """What the Library wants for one element, auxiliary files included."""
+    aux = entry.aux_hashes if isinstance(entry, SkillPlanEntry) else ()
+    return sha256(json.dumps([entry.sha256, *sorted(aux)]).encode("utf-8")).hexdigest()
+
+
+def kept_paths(data_root: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPlan]) -> set[Path]:
+    """The edited files their owner keeps on this machine until the next version."""
+    kept = load_decisions(data_root).kept_items
+    if not kept:
+        return set()
+    paths = {
+        target.path
+        for plan in plans
+        for entry in plan.entries
+        if kept.get(
+            f"{_manifest_kind(entry.projection.library_kind)}:{entry.projection.stable_key}"
+        )
+        == desired_hash(entry)
+        for target in (entry.all_files if isinstance(entry, SkillPlanEntry) else entry.all_targets)
+    }
+    return paths | {
+        target.path
+        for plan in plans
+        for target in plan.retired_conflicts
+        if kept.get(retired_key(plan.home, target.path)) == RETIRED
+    }
+
+
 class _AutoSyncRunner:
     """Keeps the home up to date from one background thread while the daemon runs:
     at startup, when asked by ``start`` and periodically. Never delays the daemon."""
@@ -1932,7 +1986,13 @@ class _AutoSyncRunner:
         projections, invalid = _set_invalid_aside(_fetch_projections(self.config, self.token_store))
         skill_plan, definition_plan = plan_library_sync(self.home, projections)
         plans = (skill_plan, definition_plan)
-        conflicts = [target.path for plan in plans for target in plan.locally_modified]
+        kept = kept_paths(self.data_root, plans)
+        conflicts = [
+            target.path
+            for plan in plans
+            for target in plan.locally_modified
+            if target.path not in kept
+        ]
         written: list[Path] = []
         retry: list[Path] = []
         if any(plan.needs_apply for plan in plans):
@@ -1961,7 +2021,9 @@ class _AutoSyncRunner:
             for result in results:
                 written.extend(result.written)
                 retry.extend(result.retry)
-                conflicts.extend(path for path in result.conflicts if path not in conflicts)
+                conflicts.extend(
+                    path for path in result.conflicts if path not in conflicts and path not in kept
+                )
         hook_retry, hook_conflicts, message = self._refresh_hooks(invalid)
         retry.extend(hook_retry)
         conflicts.extend(hook_conflicts)

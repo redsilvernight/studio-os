@@ -9,7 +9,7 @@ import asyncio
 import json
 import logging
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -26,6 +26,8 @@ from studio_contracts.local.project_projections import (
 
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
+from studio_client.daemon.sync_decisions import load_decisions
+from studio_client.drift import hash_text
 from studio_client.errors import AuthenticationError, StudioApiError
 from studio_client.hook_sync import apply_hook_sync, plan_project_hooks
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
@@ -127,14 +129,23 @@ def sync_checkout(
     write: bool = True,
     overwrite: Iterable[str] = (),
     resume: bool = False,
+    kept: Mapping[str, str] = {},
 ) -> CheckoutReport:
     """Bring one checkout to its project layer. `overwrite` names the edited files whose
-    owner agreed to lose the edit, `resume` ends the pause a rollback left. It never
+    owner agreed to lose the edit, `resume` ends the pause a rollback left, `kept` the
+    edits they keep, by path, and the hash of the version they keep them over. It never
     approves a hook."""
     root = root.resolve()
     chosen = set(overwrite)
     report = CheckoutReport()
     plan = plan_repo(root, bundle, home=home)
+    accepted = {
+        name
+        for item in plan.files
+        if item.state == "locally_modified"
+        and (name := item.path.relative_to(root).as_posix()) not in chosen
+        and kept.get(name) == hash_text(item.text or "")
+    }
     paused = plan.state.paused
     if resume:
         paused.unlink(missing_ok=True)
@@ -178,6 +189,8 @@ def sync_checkout(
         report.settled = report.settled and not applied.retry
         left = dict.fromkeys(applied.conflicts, "locally_modified")
     report.files |= {path.relative_to(root).as_posix(): _STATES[s] for path, s in left.items()}
+    for name in accepted:
+        report.files.pop(name, None)
     return report
 
 
@@ -224,7 +237,13 @@ def sync_projects(
                     kept.append(updates[workspace_id])
                 continue
             checkouts = [item for item in targets if item.workspace_id == workspace_id]
-            report = _sync_workspace(checkouts, bundle, home=home, write=write)
+            report = _sync_workspace(
+                checkouts,
+                bundle,
+                home=home,
+                write=write,
+                kept=load_decisions(data_root).kept_files.get(str(workspace_id), {}),
+            )
             settled = settled and report.settled
             if report.files or report.notices:
                 kept.append(_update(main, report))
@@ -242,9 +261,11 @@ def apply_project_update(
     workspace_id: UUID,
     *,
     home: Path,
+    only: Sequence[str] | None = None,
 ) -> ProjectProjectionsApplyResult:
     """Write the pending files of one workspace after its owner's confirmation. Only the
-    edited files that were shown are replaced, after a backup."""
+    edited files that were shown are replaced, after a backup; `only` names them when the
+    owner answered for these alone, and then a pause stays."""
     checkouts = [item for item in targets if item.workspace_id == workspace_id]
     if not checkouts:
         raise ValueError("unknown workspace repository")
@@ -259,7 +280,13 @@ def apply_project_update(
             if item.state == "modified"
         ]
         report = _sync_workspace(
-            checkouts, bundle, home=home, write=True, overwrite=shown, resume=True
+            checkouts,
+            bundle,
+            home=home,
+            write=True,
+            overwrite=shown if only is None else only,
+            resume=only is None,
+            kept=load_decisions(data_root).kept_files.get(str(workspace_id), {}),
         )
         remaining = [item for item in updates if item.workspace_id != workspace_id]
         if report.files or report.notices:
@@ -284,6 +311,7 @@ def _sync_workspace(
     write: bool,
     overwrite: Sequence[str] = (),
     resume: bool = False,
+    kept: Mapping[str, str] = {},
 ) -> CheckoutReport:
     total = CheckoutReport()
     for checkout in checkouts:
@@ -296,6 +324,7 @@ def _sync_workspace(
                 write=write,
                 overwrite=overwrite,
                 resume=resume,
+                kept=kept,
             )
         except Exception as exc:  # noqa: BLE001 - what one repository holds stops only itself.
             _LOGGER.warning("%s not synchronized (%s)", name, type(exc).__name__, exc_info=True)

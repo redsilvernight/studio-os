@@ -474,6 +474,28 @@ class DaemonRuntime:
     def project_repo_targets(self) -> list[RepoTarget]:
         return repo_targets(self._workspace_inputs)
 
+    def missing_repositories(self) -> list[RepoTarget]:
+        """Registered project folders that were moved or deleted."""
+        return [
+            RepoTarget(watch.workspace_id, watch.project_id, Path(path))
+            for watch in self._workspace_inputs
+            for path in watch.plan.repo_paths
+            if not Path(path).is_dir()
+        ]
+
+    def send_now(self, *, timeout_seconds: float = 60) -> bool:
+        """Replays what is due, without waiting for the next pass."""
+        if self._loop is None or self._replayer is None:
+            return False
+        future = asyncio.run_coroutine_threadsafe(self._replayer.replay_ready(), self._loop)
+        try:
+            future.result(timeout=timeout_seconds)
+        except Exception:  # noqa: BLE001 - what is not sent stays queued.
+            future.cancel()
+            _LOGGER.warning("outbox not sent on request", exc_info=True)
+            return False
+        return True
+
     def _on_library_change(self) -> None:
         """The home and the project checkouts are updated without asking; without automatic
         synchronization, the update is only announced."""

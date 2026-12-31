@@ -460,10 +460,10 @@ def test_a_server_error_lists_no_removal(
     def run(_: object, call: object) -> object:
         return asyncio.run(call(None))  # type: ignore[operator]
 
-    bridge = "studio_client.daemon.skills_bridge.fetch_library_projections"
+    bridge = "studio_client.migration.fetch_library_projections"
     monkeypatch.setattr(bridge, error if failing == "poste" else answer)
-    monkeypatch.setattr("studio_client.hook_sync.fetch_hook_projections", answer)
-    monkeypatch.setattr("studio_client.projection_source.fetch_projection_bundle", error)
+    monkeypatch.setattr("studio_client.migration.fetch_hook_projections", answer)
+    monkeypatch.setattr("studio_client.migration.fetch_projection_bundle", error)
     target = RepoTarget(uuid4(), uuid4(), repo.resolve())
     monkeypatch.setattr(migration, "registered_checkouts", lambda *_: ([target], []))
     monkeypatch.setattr(cli, "_run", run)

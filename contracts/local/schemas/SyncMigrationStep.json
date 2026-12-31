@@ -1,0 +1,50 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "create",
+        "replace",
+        "link",
+        "remove",
+        "update",
+        "keep",
+        "duplicate",
+        "report"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "folder": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder"
+    },
+    "path": {
+      "maxLength": 2000,
+      "title": "Path",
+      "type": "string"
+    },
+    "reason": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "action"
+  ],
+  "title": "SyncMigrationStep",
+  "type": "object"
+}

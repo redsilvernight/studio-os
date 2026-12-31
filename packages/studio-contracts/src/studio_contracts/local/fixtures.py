@@ -149,6 +149,19 @@ from studio_contracts.local.skills import (
     SkillSyncState,
     SkillTargetState,
 )
+from studio_contracts.local.sync import (
+    SyncBackup,
+    SyncCheckout,
+    SyncItem,
+    SyncOverview,
+    SyncPendingActionRequest,
+    SyncProject,
+    SyncProjectFile,
+    SyncProjectItem,
+    SyncResolveRequest,
+    SyncState,
+    SyncTarget,
+)
 from studio_contracts.local.workspace import (
     CodeGraphConfig,
     DetectedRepositoryListResult,
@@ -221,6 +234,7 @@ DESKTOP_CAPABILITIES = [
     "skills.publish",
     "skills.read",
     "skills.resolve",
+    "sync.manage",
     "workspace.config",
 ]
 REQUIRED_CAPABILITIES = ["daemon.control", "identity.view", "workspace.config"]
@@ -1712,6 +1726,77 @@ def build_fixtures() -> list[LocalFixture]:
         }
     )
 
+    overview = SyncOverview(
+        items=[
+            SyncItem(
+                kind="skill",
+                stable_key="code-review",
+                title="Relire une PR",
+                origin="studio",
+                version=4,
+                state=SyncState.MODIFIED,
+                tools=["agents", "claude"],
+                mode="link",
+            )
+        ],
+        projects=[
+            SyncProject(
+                workspace_id=WORKSPACE_ID,
+                project_id=PROJECT_ID,
+                name="jeu",
+                items=[
+                    SyncProjectItem(
+                        kind="skill",
+                        stable_key="release",
+                        installed_as="release-projet",
+                        replaces_common=True,
+                    )
+                ],
+                checkouts=[SyncCheckout(name="jeu", main=True, current=False)],
+                files=[
+                    SyncProjectFile(
+                        path=".agents/rules/style.md",
+                        kind="rule",
+                        state=SyncState.MISSING,
+                        checkouts=["jeu"],
+                    )
+                ],
+                ignored=[".agents/rules/style.md"],
+            )
+        ],
+        backups=[
+            SyncBackup(
+                backup_id="library-0001",
+                created_at=NOW,
+                files=[".agents/skills/code-review/SKILL.md"],
+            )
+        ],
+        auto_sync=True,
+        auto_link=False,
+        checked_at=NOW,
+    )
+    fixtures["sync.overview"] = overview
+    fixtures["sync.resolve_request"] = SyncResolveRequest(
+        target=SyncTarget(kind="skill", stable_key="code-review"),
+        choice="here",
+        preview_hash="a" * 64,
+        confirmed=True,
+    )
+    fixtures["sync.pending_retry"] = SyncPendingActionRequest(
+        action="retry", id="dead-0001", content="Texte corrigé.", confirmed=True
+    )
+    fixtures["bridge.request.sync_overview"] = _bridge_request("sync.overview", {})
+    fixtures["bridge.response.sync_overview"] = BridgeResponse.model_validate(
+        {
+            "message_id": "res-0004",
+            "correlation_id": CORRELATION,
+            "sent_at": NOW,
+            "request_id": "req-0001",
+            "command": "sync.overview",
+            "payload": _dump(overview),
+        }
+    )
+
     return [LocalFixture(name, model) for name, model in sorted(fixtures.items())]
 
 
@@ -2083,5 +2168,23 @@ def build_invalid_fixtures() -> list[InvalidFixture]:
                 lambda data: data["counts"].__setitem__("sessions", 2),
             ),
             "only known legacy outbox tables are reported",
+        ),
+        InvalidFixture(
+            "sync.resolve_request.two_targets",
+            "SyncResolveRequest",
+            _with(
+                "sync.resolve_request",
+                lambda data: data["target"].__setitem__("path", ".agents/rules/style.md"),
+            ),
+            "a target is one element of the home or one file of a project",
+        ),
+        InvalidFixture(
+            "sync.overview.absolute_path",
+            "SyncOverview",
+            _with(
+                "sync.overview",
+                lambda data: data["backups"][0].__setitem__("files", ["C:/Users/a/SKILL.md"]),
+            ),
+            "a backup never names a path of the machine",
         ),
     ]

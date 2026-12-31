@@ -204,6 +204,16 @@
       "model": "OutboxLegacyStatus",
       "name": "outbox.legacy_status.unknown_table",
       "reason": "only known legacy outbox tables are reported"
+    },
+    {
+      "model": "SyncResolveRequest",
+      "name": "sync.resolve_request.two_targets",
+      "reason": "a target is one element of the home or one file of a project"
+    },
+    {
+      "model": "SyncOverview",
+      "name": "sync.overview.absolute_path",
+      "reason": "a backup never names a path of the machine"
     }
   ],
   "models": [
@@ -351,6 +361,35 @@
     "SkillsPreviewRequest",
     "SkillsPreviewResult",
     "SkillsSyncStatus",
+    "SyncAutoLinkRequest",
+    "SyncBackup",
+    "SyncChangeResult",
+    "SyncCheckout",
+    "SyncCompareRequest",
+    "SyncComparison",
+    "SyncHookDecisionRequest",
+    "SyncHookRefusal",
+    "SyncItem",
+    "SyncLegacyActionRequest",
+    "SyncMigrationApplyRequest",
+    "SyncMigrationPreview",
+    "SyncMigrationPreviewRequest",
+    "SyncMigrationStep",
+    "SyncMigrationUndoRequest",
+    "SyncOverview",
+    "SyncOverviewRequest",
+    "SyncPending",
+    "SyncPendingActionRequest",
+    "SyncPendingRequest",
+    "SyncProject",
+    "SyncProjectFile",
+    "SyncProjectItem",
+    "SyncResolveRequest",
+    "SyncRestoreRequest",
+    "SyncRetired",
+    "SyncRevertRequest",
+    "SyncSending",
+    "SyncTarget",
     "WatcherConfig",
     "WorkspaceConfirmRootsRequest",
     "WorkspaceConfirmRootsResult",
@@ -402,12 +441,20 @@
       "name": "bridge.request.outbox_legacy_status"
     },
     {
+      "model": "BridgeRequest",
+      "name": "bridge.request.sync_overview"
+    },
+    {
       "model": "BridgeResponse",
       "name": "bridge.response.knowledge_search"
     },
     {
       "model": "BridgeResponse",
       "name": "bridge.response.outbox_legacy_status"
+    },
+    {
+      "model": "BridgeResponse",
+      "name": "bridge.response.sync_overview"
     },
     {
       "model": "CodeGraphStatus",
@@ -768,6 +815,18 @@
     {
       "model": "SkillsCheckResult",
       "name": "skills.check.result"
+    },
+    {
+      "model": "SyncOverview",
+      "name": "sync.overview"
+    },
+    {
+      "model": "SyncPendingActionRequest",
+      "name": "sync.pending_retry"
+    },
+    {
+      "model": "SyncResolveRequest",
+      "name": "sync.resolve_request"
     },
     {
       "model": "LocalWorkspaceConfig",

@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "SyncState": {
+      "enum": [
+        "current",
+        "missing",
+        "outdated",
+        "modified",
+        "unknown",
+        "unreadable",
+        "kept",
+        "retry",
+        "redirected",
+        "tracked",
+        "waiting"
+      ],
+      "title": "SyncState",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One skill, rule or agent of the account home.",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "link",
+            "copy"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mode"
+    },
+    "origin": {
+      "enum": [
+        "platform",
+        "studio",
+        "user"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "replaces_common": {
+      "default": false,
+      "title": "Replaces Common",
+      "type": "boolean"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/SyncState"
+    },
+    "title": {
+      "maxLength": 2000,
+      "title": "Title",
+      "type": "string"
+    },
+    "tools": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Tools",
+      "type": "array"
+    },
+    "version": {
+      "minimum": 0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "stable_key",
+    "title",
+    "origin",
+    "version",
+    "state"
+  ],
+  "title": "SyncItem",
+  "type": "object"
+}

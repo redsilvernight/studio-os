@@ -1,0 +1,82 @@
+{
+  "$defs": {
+    "SyncState": {
+      "enum": [
+        "current",
+        "missing",
+        "outdated",
+        "modified",
+        "unknown",
+        "unreadable",
+        "kept",
+        "retry",
+        "redirected",
+        "tracked",
+        "waiting"
+      ],
+      "title": "SyncState",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "copies_differ": {
+      "default": false,
+      "title": "Copies Differ",
+      "type": "boolean"
+    },
+    "diff": {
+      "default": "",
+      "maxLength": 400000,
+      "title": "Diff",
+      "type": "string"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Files",
+      "type": "array"
+    },
+    "preview_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "publishable": {
+      "default": false,
+      "title": "Publishable",
+      "type": "boolean"
+    },
+    "state": {
+      "$ref": "#/$defs/SyncState"
+    },
+    "title": {
+      "maxLength": 2000,
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
+    }
+  },
+  "required": [
+    "state",
+    "title",
+    "preview_hash"
+  ],
+  "title": "SyncComparison",
+  "type": "object"
+}
