@@ -58,7 +58,12 @@ function crumbs(route: Route): Crumb[] {
     case "configRuntime": return [settings, engines, ["Moteur"]];
     case "configBindings": return [settings, engines, ["Affectations"]];
     case "configIntegrations": return [settings, ["Connexions IA"]];
-    case "configHooks": return [settings, ["Automatismes"]];
+    case "sync": {
+      const labels = { home: "", protections: "Protections", project: "Projet", tidy: "Rangement", pending: "Envois" };
+      return route.page === "home"
+        ? [settings, ["Synchronisation"]]
+        : [settings, ["Synchronisation", "#/reglages/synchronisation"], [labels[route.page]]];
+    }
     case "configApplication": return [settings, ["Application"]];
     case "configProject": return [settings, ["Réglages avancés du projet"]];
     case "inspector": return [settings, ["Inspecteur"]];

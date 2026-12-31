@@ -7,6 +7,7 @@ import os
 import sys
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import Future
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
@@ -370,6 +371,7 @@ class DaemonRuntime:
         self._stop_event: asyncio.Event | None = None
         self._stop_requested = False
         self._auto_sync_runner: Any = None
+        self._sending: Future[Any] | None = None
         self._checkout_heads: dict[Path, str | None] | None = None
         self._project_retry_at = 0.0
 
@@ -473,6 +475,42 @@ class DaemonRuntime:
 
     def project_repo_targets(self) -> list[RepoTarget]:
         return repo_targets(self._workspace_inputs)
+
+    def missing_repositories(self) -> list[RepoTarget]:
+        """Registered project folders that were moved or deleted."""
+        return [
+            RepoTarget(watch.workspace_id, watch.project_id, Path(path))
+            for watch in self._workspace_inputs
+            for path in watch.plan.repo_paths
+            if not Path(path).is_dir()
+        ]
+
+    @property
+    def sending(self) -> bool:
+        """A pass asked by `send_now` still runs."""
+        return self._sending is not None and not self._sending.done()
+
+    @property
+    def access_expired(self) -> bool:
+        """The studio refuses this machine: nothing leaves before a reconnection."""
+        return (self._replayer is not None and self._replayer.access_expired) or (
+            self._heartbeat is not None
+            and isinstance(self._heartbeat.last_error, AuthenticationError)
+        )
+
+    def send_now(self, *, timeout_seconds: float = 8) -> bool:
+        """Replays what is due, without waiting for the next pass. Past the timeout, well
+        under the one of the Desktop, the pass goes on in the background (`sending`)."""
+        if self._loop is None or self._replayer is None:
+            return False
+        self._sending = asyncio.run_coroutine_threadsafe(self._replayer.replay_ready(), self._loop)
+        try:
+            self._sending.result(timeout=timeout_seconds)
+        except Exception:  # noqa: BLE001 - what is not sent stays queued.
+            if not self.sending:
+                _LOGGER.warning("outbox not sent on request", exc_info=True)
+            return False
+        return True
 
     def _on_library_change(self) -> None:
         """The home and the project checkouts are updated without asking; without automatic

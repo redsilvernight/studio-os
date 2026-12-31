@@ -1,6 +1,6 @@
 {
   "data": {
-    "command": "outbox.legacy_status",
+    "command": "sync.overview",
     "correlation_id": "corr-0001",
     "deadline_ms": null,
     "kind": "request",

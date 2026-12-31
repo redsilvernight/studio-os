@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "description": "Drop the personal version of one element and return to the common one.",
+  "properties": {
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    },
+    "kind": {
+      "enum": [
+        "skill",
+        "rule",
+        "agent"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "preview_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "stable_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Stable Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "stable_key",
+    "preview_hash",
+    "confirmed"
+  ],
+  "title": "SyncRevertRequest",
+  "type": "object"
+}

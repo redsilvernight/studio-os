@@ -154,9 +154,12 @@ class LibraryContextProvider:
         limit: int = 100,
         kinds: tuple[str, ...] = TEXTUAL_LIBRARY_KINDS,
         stable_keys: dict[str, set[str]] | None = None,
+        include_user: bool = True,
     ) -> LibraryFetchResult:
         wanted = set(kinds)
         resources = await without_foreign_user_rows(self._api, await self._list_all(limit=limit))
+        if not include_user:
+            resources = [row for row in resources if str(row.scope) != "user"]
         locks = (
             await self._api.list_library_locks(project_id=project_id)
             if project_id is not None

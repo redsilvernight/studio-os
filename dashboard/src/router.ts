@@ -31,7 +31,7 @@ export type Route =
   | { name: "configRuntime"; id: string }
   | { name: "configBindings" }
   | { name: "configProject"; tab: ProjectConfigTab }
-  | { name: "configHooks" }
+  | { name: "sync"; page: "home" | "protections" | "project" | "tidy" | "pending"; id?: string }
   | { name: "configApplication" }
   | { name: "configIntegrations"; workspaceId?: string }
   | { name: "workspaces" }
@@ -129,7 +129,17 @@ export function parseRoute(hash: string): Route {
     if (parts[1] === "integrations" && parts.length === 3 && parts[2] !== undefined) {
       return { name: "configIntegrations", workspaceId: decode(parts[2]) };
     }
-    if (parts[1] === "hooks" && parts.length === 2) return { name: "configHooks" };
+    if (parts[1] === "sync") {
+      if (parts.length === 2) return { name: "sync", page: "home" };
+      if (parts.length === 3 && parts[2] === "protections") return { name: "sync", page: "protections" };
+      if (parts.length === 3 && parts[2] === "envois") return { name: "sync", page: "pending" };
+      if (parts[2] === "projets" && parts[3] !== undefined) {
+        if (parts.length === 4) return { name: "sync", page: "project", id: decode(parts[3]) };
+        if (parts.length === 5 && parts[4] === "rangement") return { name: "sync", page: "tidy", id: decode(parts[3]) };
+      }
+      return notFound(hash);
+    }
+    if (parts[1] === "hooks" && parts.length === 2) return { name: "sync", page: "protections" };
     if (parts[1] === "project" && parts.length <= 3) {
       const tab: ProjectConfigTab =
         parts[2] === "locks" || parts[2] === "overrides" ? parts[2] : "resources";

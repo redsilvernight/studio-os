@@ -390,6 +390,11 @@ class LibraryHooksBridge:
                 )
         return self._result(hook, results)
 
+    def restore(self, stable_key: str, workspace_id: UUID | None) -> None:
+        """Puts back the script its owner approved. Consents to nothing."""
+        with self._lock:
+            self._apply_all(self._scopes(workspace_id), stable_key)
+
     def _apply_all(
         self,
         scopes: Sequence[_Scope],

@@ -350,10 +350,22 @@ let dsLastTab: HTMLElement | null = null;
 const DS_FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
+/** Tab n'entre qu'une fois dans un groupe de boutons radio : par le bouton coché, sinon par le premier. */
+function dsTabStop(overlay: Element, node: Element | null): Element | null {
+  if (!(node instanceof HTMLInputElement) || node.type !== "radio" || node.name === "") return node;
+  const group = [...overlay.querySelectorAll<HTMLInputElement>('input[type="radio"]:not([disabled])')].filter(
+    (radio) => radio.name === node.name && radio.form === node.form,
+  );
+  return group.find((radio) => radio.checked) ?? group[0] ?? node;
+}
+
 /** Éléments atteignables au clavier dans un dialogue ouvert. */
 function dsDialogFocusables(overlay: Element): HTMLElement[] {
   return [...overlay.querySelectorAll<HTMLElement>(DS_FOCUSABLE)].filter(
-    (node) => node.closest("[hidden]") === null,
+    (node) =>
+      node.closest("[hidden]") === null &&
+      (node.tagName === "SUMMARY" || node.closest("details:not([open])") === null) &&
+      dsTabStop(overlay, node) === node,
   );
 }
 
@@ -380,7 +392,7 @@ function wireDsDialog(root: ParentNode, dialogId: string): void {
     }
     const first = items[0] as HTMLElement;
     const last = items[items.length - 1] as HTMLElement;
-    const active = overlay.ownerDocument.activeElement;
+    const active = dsTabStop(overlay, overlay.ownerDocument.activeElement);
     if (event.shiftKey && (active === first || active === overlay.querySelector("h2") || !overlay.contains(active))) {
       event.preventDefault();
       last.focus();

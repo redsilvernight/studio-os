@@ -196,14 +196,14 @@
       "reason": "publication requires explicit confirmation"
     },
     {
-      "model": "OutboxLegacyStatus",
-      "name": "outbox.legacy_status.flag_mismatch",
-      "reason": "has_queued_work must reflect the counts"
+      "model": "SyncResolveRequest",
+      "name": "sync.resolve_request.two_targets",
+      "reason": "a target is one element of the home or one file of a project"
     },
     {
-      "model": "OutboxLegacyStatus",
-      "name": "outbox.legacy_status.unknown_table",
-      "reason": "only known legacy outbox tables are reported"
+      "model": "SyncOverview",
+      "name": "sync.overview.absolute_path",
+      "reason": "a backup never names a path of the machine"
     }
   ],
   "models": [
@@ -303,7 +303,6 @@
     "LocalWorkspaceConfig",
     "MachineIdentity",
     "OptionalComponentStatus",
-    "OutboxLegacyStatus",
     "OutboxSummary",
     "PeerInfo",
     "PendingProjectionFile",
@@ -351,6 +350,36 @@
     "SkillsPreviewRequest",
     "SkillsPreviewResult",
     "SkillsSyncStatus",
+    "SyncAutoLinkRequest",
+    "SyncBackup",
+    "SyncChange",
+    "SyncChangeResult",
+    "SyncCheckout",
+    "SyncCompareRequest",
+    "SyncComparison",
+    "SyncHookDecisionRequest",
+    "SyncHookRefusal",
+    "SyncItem",
+    "SyncLegacyActionRequest",
+    "SyncMigrationApplyRequest",
+    "SyncMigrationPreview",
+    "SyncMigrationPreviewRequest",
+    "SyncMigrationStep",
+    "SyncMigrationUndoRequest",
+    "SyncOverview",
+    "SyncOverviewRequest",
+    "SyncPending",
+    "SyncPendingActionRequest",
+    "SyncPendingRequest",
+    "SyncProject",
+    "SyncProjectFile",
+    "SyncProjectItem",
+    "SyncResolveRequest",
+    "SyncRestoreRequest",
+    "SyncRetired",
+    "SyncRevertRequest",
+    "SyncSending",
+    "SyncTarget",
     "WatcherConfig",
     "WorkspaceConfirmRootsRequest",
     "WorkspaceConfirmRootsResult",
@@ -399,7 +428,7 @@
     },
     {
       "model": "BridgeRequest",
-      "name": "bridge.request.outbox_legacy_status"
+      "name": "bridge.request.sync_overview"
     },
     {
       "model": "BridgeResponse",
@@ -407,7 +436,7 @@
     },
     {
       "model": "BridgeResponse",
-      "name": "bridge.response.outbox_legacy_status"
+      "name": "bridge.response.sync_overview"
     },
     {
       "model": "CodeGraphStatus",
@@ -690,18 +719,6 @@
       "name": "launch.settings.view"
     },
     {
-      "model": "OutboxLegacyStatus",
-      "name": "outbox.legacy_status.absent"
-    },
-    {
-      "model": "OutboxLegacyStatus",
-      "name": "outbox.legacy_status.empty"
-    },
-    {
-      "model": "OutboxLegacyStatus",
-      "name": "outbox.legacy_status.with_work"
-    },
-    {
       "model": "PublicationPlan",
       "name": "publication.plan.preview"
     },
@@ -768,6 +785,18 @@
     {
       "model": "SkillsCheckResult",
       "name": "skills.check.result"
+    },
+    {
+      "model": "SyncOverview",
+      "name": "sync.overview"
+    },
+    {
+      "model": "SyncPendingActionRequest",
+      "name": "sync.pending_retry"
+    },
+    {
+      "model": "SyncResolveRequest",
+      "name": "sync.resolve_request"
     },
     {
       "model": "LocalWorkspaceConfig",

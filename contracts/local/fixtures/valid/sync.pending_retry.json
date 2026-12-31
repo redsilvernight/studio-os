@@ -1,0 +1,10 @@
+{
+  "data": {
+    "action": "retry",
+    "confirmed": true,
+    "content": "Texte corrigé.",
+    "id": "dead-0001",
+    "title": null
+  },
+  "model": "SyncPendingActionRequest"
+}

@@ -114,7 +114,7 @@ fn handle_request(sidecar: &Sidecar, request: Value) -> Value {
             )
         }
     };
-    match sidecar.exchange(&line) {
+    match sidecar.exchange(&valid.command, &line) {
         Ok(answer) => match serde_json::from_str::<Value>(&answer) {
             Ok(parsed) => match bridge::check_peer_answer(&valid, &parsed) {
                 Ok(()) => parsed,

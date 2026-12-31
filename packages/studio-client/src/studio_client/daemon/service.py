@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import httpx
 from pydantic import ValidationError
 from studio_contracts.local.bridge import (
+    BRIDGE_COMMANDS,
     BridgeCommand,
     BridgeErrorMessage,
     BridgeRequest,
@@ -99,7 +100,6 @@ from studio_contracts.local.machine_setup import (
     SetupPlan,
     SetupPlanRequest,
 )
-from studio_contracts.local.outbox import OutboxLegacyStatus
 from studio_contracts.local.project_projections import (
     ProjectProjectionsApplyRequest,
     ProjectProjectionsApplyResult,
@@ -114,6 +114,21 @@ from studio_contracts.local.skills import (
     SkillsPreviewRequest,
     SkillsPreviewResult,
     SkillsSyncStatus,
+)
+from studio_contracts.local.sync import (
+    SyncAutoLinkRequest,
+    SyncCompareRequest,
+    SyncHookDecisionRequest,
+    SyncLegacyActionRequest,
+    SyncMigrationApplyRequest,
+    SyncMigrationPreviewRequest,
+    SyncMigrationUndoRequest,
+    SyncOverviewRequest,
+    SyncPendingActionRequest,
+    SyncPendingRequest,
+    SyncResolveRequest,
+    SyncRestoreRequest,
+    SyncRevertRequest,
 )
 from studio_contracts.local.workspace import (
     WorkspaceConfirmRootsRequest,
@@ -162,6 +177,7 @@ from studio_client.daemon.skills_bridge import (
     preview_skills,
     skills_status,
 )
+from studio_client.daemon.sync_bridge import SyncBridge
 from studio_client.data_format import DataFormatError, ensure_data_format
 from studio_client.harness.credentials import workstation_name
 from studio_client.outbox import OutboxIdentityError
@@ -201,6 +217,9 @@ def _workspace_error(exc: WorkspaceStoreError) -> LocalError:
     )
 
 
+_SYNC_COMMANDS = frozenset(
+    command for command in BridgeCommand if command.value.startswith("sync.")
+)
 SERVED = frozenset(
     {
         BridgeCommand.RUNTIME_HANDSHAKE,
@@ -258,7 +277,7 @@ SERVED = frozenset(
         BridgeCommand.LIBRARY_HOOKS_DISABLE,
         BridgeCommand.LAUNCH_GET_SETTINGS,
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
-        BridgeCommand.OUTBOX_LEGACY_STATUS,
+        *_SYNC_COMMANDS,
     }
 )
 _LOCAL_FEATURE_COMMANDS = frozenset(
@@ -349,6 +368,15 @@ class DaemonController:
             targets=self._project_repo_targets,
         )
         self._runtime: DaemonRuntime | None = None
+        self.sync = SyncBridge(
+            config,
+            self._token_store,
+            home=skills_home,
+            data_root=self.data_root,
+            targets=self._project_repo_targets,
+            runtime=lambda: self._runtime,
+            hooks=self.library_hooks,
+        )
         self._thread: threading.Thread | None = None
         self._failure: BaseException | None = None
         self._lock = threading.RLock()
@@ -387,7 +415,7 @@ class DaemonController:
                         code=LocalErrorCode.IDENTITY_MISMATCH,
                         message=(
                             "A legacy outbox holds queued work without an identity. "
-                            "Review it in the Dashboard (Settings › Application › Legacy outbox)."
+                            "Review it in the Dashboard (Réglages › Synchronisation › Envois)."
                         ),
                         component=ComponentId.DAEMON,
                         retryable=False,
@@ -569,18 +597,6 @@ class DaemonController:
 
     def save_launch_settings(self, request: LaunchSettingsSaveRequest) -> LaunchSettingsView:
         return save_launch_settings(self.config, self.data_root, request)
-
-    def outbox_legacy_status(self) -> OutboxLegacyStatus:
-        from studio_contracts.local.outbox import LegacyOutboxTable
-
-        from studio_client.outbox.legacy import inspect_legacy_outbox
-
-        report = inspect_legacy_outbox()
-        return OutboxLegacyStatus(
-            exists=report.exists,
-            has_queued_work=report.has_queued_work,
-            counts={LegacyOutboxTable(k): v for k, v in report.counts.items()},
-        )
 
     def identity_view(self) -> IdentityView:
         profile = self._profile()
@@ -1027,6 +1043,7 @@ class BridgeService:
                             "setup.plan",
                             "setup.apply",
                             "hooks.manage",
+                            "sync.manage",
                             "launch.settings",
                             *(
                                 WORKSPACE_CAPABILITIES
@@ -1110,16 +1127,45 @@ class BridgeService:
             return self.controller.save_launch_settings(
                 LaunchSettingsSaveRequest.model_validate(request.payload)
             )
-        if request.command is BridgeCommand.OUTBOX_LEGACY_STATUS:
-            from studio_contracts.local.bridge import EmptyPayload
-
-            EmptyPayload.model_validate(request.payload)
-            return self.controller.outbox_legacy_status()
+        if request.command in _SYNC_COMMANDS:
+            return self._sync(request)
         if request.command in _WORKSPACE_COMMANDS:
             return self._workspace(request)
         if request.command in _LOCAL_FEATURE_COMMANDS:
             return self._local_feature(request)
         return self.controller.control(DaemonControlRequest.model_validate(request.payload))
+
+    def _sync(self, request: BridgeRequest) -> LocalContractModel:
+        sync = self.controller.sync
+        payload = BRIDGE_COMMANDS[request.command].request.model_validate(request.payload)
+        match payload:
+            case SyncOverviewRequest():
+                return sync.overview()
+            case SyncCompareRequest():
+                return sync.compare(payload.target)
+            case SyncResolveRequest():
+                return sync.resolve(payload)
+            case SyncRevertRequest():
+                return sync.revert(payload)
+            case SyncRestoreRequest():
+                return sync.restore(payload)
+            case SyncMigrationPreviewRequest():
+                return sync.migration_preview(payload.workspace_id)
+            case SyncMigrationApplyRequest():
+                return sync.migration_apply(payload)
+            case SyncMigrationUndoRequest():
+                return sync.migration_undo(payload)
+            case SyncPendingRequest():
+                return sync.pending()
+            case SyncPendingActionRequest():
+                return sync.pending_action(payload)
+            case SyncLegacyActionRequest():
+                return sync.legacy_action(payload)
+            case SyncAutoLinkRequest():
+                return sync.auto_link(payload)
+            case SyncHookDecisionRequest():
+                return sync.hook_decision(payload)
+        raise AssertionError(request.command)
 
     def _workspace(self, request: BridgeRequest) -> LocalContractModel:
         bridge = self.controller.workspace_bridge

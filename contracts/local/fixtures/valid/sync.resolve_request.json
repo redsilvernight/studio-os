@@ -1,0 +1,14 @@
+{
+  "data": {
+    "choice": "here",
+    "confirmed": true,
+    "preview_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "target": {
+      "kind": "skill",
+      "path": null,
+      "stable_key": "code-review",
+      "workspace_id": null
+    }
+  },
+  "model": "SyncResolveRequest"
+}

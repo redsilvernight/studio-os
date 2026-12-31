@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "SyncTarget": {
+      "additionalProperties": false,
+      "description": "An element of the account home, or a file of a project.",
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "skill",
+                "rule",
+                "agent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "stable_key": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stable Key"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace Id"
+        }
+      },
+      "title": "SyncTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The owner's choice, bound to what was shown to them.\n\n`shared` takes the common version, `mine` publishes the local content for its owner\nonly, `here` keeps the file on this machine until the next version, `studio` and\n`project` publish it for everybody (the server checks the right).",
+  "properties": {
+    "choice": {
+      "enum": [
+        "shared",
+        "mine",
+        "here",
+        "studio",
+        "project"
+      ],
+      "title": "Choice",
+      "type": "string"
+    },
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    },
+    "preview_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "target": {
+      "$ref": "#/$defs/SyncTarget"
+    }
+  },
+  "required": [
+    "target",
+    "choice",
+    "preview_hash",
+    "confirmed"
+  ],
+  "title": "SyncResolveRequest",
+  "type": "object"
+}

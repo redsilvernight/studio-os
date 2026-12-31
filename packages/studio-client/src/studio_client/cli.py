@@ -1579,21 +1579,12 @@ def _library_migrate(args: argparse.Namespace, config: ClientConfig | None) -> N
     from studio_contracts.local.identity import ProfileRef
 
     from studio_client.bootstrap import BootstrapError
-    from studio_client.daemon.skills_bridge import (
-        _SKILL_LIMIT,
-        _set_invalid_aside,
-        fetch_library_projections,
-    )
-    from studio_client.hook_sync import fetch_hook_projections
     from studio_client.migration import (
-        Checkout,
         MigrationError,
-        MigrationPlan,
         apply_migration,
-        plan_migration,
+        prepare_migration,
         registered_checkouts,
     )
-    from studio_client.projection_source import fetch_projection_bundle
     from studio_client.skill_sync import SkillSyncError
 
     assert config is not None  # Library fetch needs the API configuration.
@@ -1609,35 +1600,7 @@ def _library_migrate(args: argparse.Namespace, config: ClientConfig | None) -> N
     reports += [(path, "écarté par --skip-repo") for path in sorted(skipped)]
     targets = [target for target in targets if target.repo_path not in skipped]
 
-    async def fetch(client: StudioApiClient) -> Any:
-        items, invalid = _set_invalid_aside(
-            await fetch_library_projections(client, None, limit=_SKILL_LIMIT)
-        )
-        hooks = await fetch_hook_projections(client, None, invalid=invalid)
-        bundles = {}
-        for project_id in dict.fromkeys(target.project_id for target in targets):
-            try:
-                bundles[project_id] = await fetch_projection_bundle(client, project_id)
-            except StudioApiError as exc:
-                unread[project_id] = exc.error_code or exc.message
-        return items, hooks, invalid, bundles
-
-    unread: dict[UUID, str] = {}
-    items, hooks, invalid, bundles = _run(config, fetch)
-    reports += [(home, f"version invalide dans la Library, laissée de côté : {k}") for k in invalid]
-    reports += [
-        (target.repo_path, f"projet non lu sur le serveur : {unread[target.project_id]}")
-        for target in targets
-        if target.project_id in unread
-    ]
-    checkouts = [
-        Checkout(target.repo_path, bundles[target.project_id])
-        for target in targets
-        if target.project_id in bundles
-    ]
-
-    def plan() -> MigrationPlan:
-        return plan_migration(home, items, checkouts, hooks=hooks, reports=reports)
+    plan = _run(config, lambda client: prepare_migration(client, home, targets, reports))
 
     try:
         if args.confirm is None:

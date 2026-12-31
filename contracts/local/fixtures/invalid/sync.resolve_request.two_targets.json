@@ -1,0 +1,15 @@
+{
+  "data": {
+    "choice": "here",
+    "confirmed": true,
+    "preview_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "target": {
+      "kind": "skill",
+      "path": ".agents/rules/style.md",
+      "stable_key": "code-review",
+      "workspace_id": null
+    }
+  },
+  "model": "SyncResolveRequest",
+  "reason": "a target is one element of the home or one file of a project"
+}

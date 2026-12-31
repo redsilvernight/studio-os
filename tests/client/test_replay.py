@@ -7,6 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+import pytest
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.outbox import OutboxReplayer, OutboxStore, OutboxTable, connect, transaction
@@ -392,3 +393,56 @@ async def test_role_403_is_not_reported_as_project_isolation(tmp_path: Path) -> 
     assert outcome.dead_lettered == 1
     assert outcome.project_access_denied == []
     assert store.project_access_denied_since(since) == (0, [])
+
+
+@pytest.mark.parametrize("absent", [False, True])
+async def test_a_refused_machine_keeps_every_row_until_the_reconnection(
+    tmp_path: Path, absent: bool
+) -> None:
+    store = _store(tmp_path / "outbox.sqlite3")
+    with transaction(store.connection):
+        for key in ("k1", "k2"):
+            store.enqueue_mutation(key, "task.create", "POST", "/api/v1/tasks", {"title": key})
+        # The row put back by « Réessayer » is no different.
+        store.move_to_dead_letter(OutboxTable.MUTATIONS, "k1", "refused")
+        store.retry_dead_letter("k1")
+    answer, sent = 401, []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.headers["Idempotency-Key"])
+        return httpx.Response(answer, json={"detail": "invalid or revoked machine token"})
+
+    tokens = MemoryTokenStore()
+    if not absent:
+        tokens.set_token("http://test", "revoked")
+    transport = httpx.MockTransport(handler)
+    async with StudioApiClient(_config(), tokens, transport=transport) as client:
+        replayer = OutboxReplayer(store, client, RetryPolicy(max_attempts=1))
+        outcome = await replayer.replay_ready()
+        assert outcome.access_expired and replayer.access_expired
+        assert len(sent) == (0 if absent else 1)
+        assert store.dead_letters() == []
+        rows = store.list_pending(OutboxTable.MUTATIONS)
+        assert [(row.id, row.attempt_count) for row in rows] == [("k1", 0), ("k2", 0)]
+
+        tokens.set_token("http://test", "new")
+        answer, sent = 200, []
+        assert (await replayer.replay_ready()).succeeded == 2
+    assert sent == ["k1", "k2"]
+    assert not replayer.access_expired and store.pending_count() == 0
+
+
+async def test_a_forbidden_row_fails_alone(tmp_path: Path) -> None:
+    store = _store(tmp_path / "outbox.sqlite3")
+    with transaction(store.connection):
+        for key in ("k1", "k2"):
+            store.enqueue_mutation(key, "task.create", "POST", "/api/v1/tasks", {"title": key})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403 if request.headers["Idempotency-Key"] == "k1" else 200, json={})
+
+    async with _client(handler) as client:
+        replayer = OutboxReplayer(store, client, RetryPolicy(max_attempts=1))
+        outcome = await replayer.replay_ready()
+    assert (outcome.succeeded, outcome.access_expired) == (1, False)
+    assert [row["id"] for row in store.dead_letters()] == ["k1"]

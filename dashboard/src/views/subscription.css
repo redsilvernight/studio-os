@@ -55,6 +55,5 @@
 .sub-faq dt:first-child { margin-top: 0; }
 .sub-faq dd { margin: 0; color: var(--ds-text-muted); }
 .sub-banner { display: grid; gap: var(--ds-space-1); justify-items: start; margin-bottom: var(--ds-space-3); max-width: 920px; }
-.sub-page .ds-btn, .sub-banner .ds-btn, #sub-confirm .ds-btn { font-family: inherit; }
 .sub-member summary { margin-top: var(--ds-space-3); }
 .sub-member[open] > :not(summary) { margin-top: var(--ds-space-3); }
