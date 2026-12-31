@@ -278,6 +278,31 @@ describe("A5 — enregistrement de l'appareil sans admin (DEC-0130)", () => {
     expect(calls.some((c) => c.command === "identity.enroll")).toBe(false);
   });
 
+  it.each(["recheck", "enroll"])("garde le choix « nouvelle machine » après %s", async (action) => {
+    api.GET.mockImplementation(async (path: string) => ({
+      response: { ok: true },
+      data: path === "/api/v1/machines" ? [{ id: MACHINE, display_name: "PC-ATELIER" }] : [],
+    }));
+    const { platform, calls } = enrollingDesktop({
+      status: () => "absent",
+      workstation: "PC-ATELIER",
+      enroll: () => refused("server_unreachable"),
+    });
+    const root = mount();
+    await renderOnboarding(root, platform, verification());
+    root.querySelector<HTMLInputElement>("input[name=enroll-mode][value=new]")!.click();
+    const before = root.querySelector("[data-testid=enroll-machine-choice]");
+    root.querySelector<HTMLButtonElement>(`[data-action=${action}]`)!.click();
+    await tick(20);
+    expect(root.querySelector("[data-testid=enroll-machine-choice]")).not.toBe(before);
+    expect(root.querySelector<HTMLInputElement>("input[name=enroll-mode]:checked")!.value).toBe("new");
+    root.querySelector<HTMLButtonElement>("[data-action=enroll]")!.click();
+    await tick(20);
+    const enrolls = calls.filter((c) => c.command === "identity.enroll");
+    expect(enrolls).toHaveLength(action === "enroll" ? 2 : 1);
+    expect(enrolls.every((c) => !("adopt_machine_id" in c.payload))).toBe(true);
+  });
+
   it("sans machine connue, l'enrôlement garde son unique geste", async () => {
     api.GET.mockResolvedValue({ response: { ok: true }, data: [] });
     const { platform } = enrollingDesktop({ status: () => "absent" });
