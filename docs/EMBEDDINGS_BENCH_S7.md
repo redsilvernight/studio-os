@@ -84,6 +84,7 @@ poste. Garder la recherche lexicale.**
 1. un modèle plus léger tient S1 à S4 et S5 : petit modèle multilingue (non testé :
    absent du poste), ou modèle proche de nomic avec un réglage qui accepte plus de
    bruit, à fixer et à mesurer sur un nouveau jeu (voir « Lecture après coup ») ;
+   un petit modèle a été essayé depuis (voir « Essai de multilingual-e5-small ») ;
 2. les vecteurs des demandes peuvent être calculés ailleurs que sur le VPS
    (changement de contrat accepté, repli lexical pour les autres clients) ;
 3. S1 est relâché ou le VPS grossit nettement. Avec 4 cœurs de ce poste et un
@@ -237,6 +238,9 @@ devrait aussi distribuer et mettre à jour le moteur et le modèle.
 
 `all-MiniLM-L6-v2` est en cache mais anglais seulement : écarté.
 
+multilingual-e5-small a été téléchargé et essayé depuis, en ONNX : voir « Essai de
+multilingual-e5-small ».
+
 ## Rejouer
 
 Base jetable locale (jamais la production), puis, depuis la racine du dépôt :
@@ -283,6 +287,8 @@ condition 1 de DEC-0535.
   attendus). S5 s'y applique à la place de `holdout` : au moins +3 attendus servis,
   aucun interdit en plus, et aucun correct perdu sur s1 et couches. `holdout`, déjà
   consulté, est exploratoire.
+- Précision ajoutée à la review : « aucun interdit en plus » garde le sens de s7
+  (S5), il vaut pour tous les jeux, réglage compris.
 - Coûts : méthode de s7 (5 utilisateurs, 60 s, 3 000 éléments, 1 puis 2
   processeurs logiques imposés par affinité ; seuils sur 1). Serveur ONNX natif
   sous Windows, PostgreSQL pgvector dans un conteneur `--cpus 2 --memory 1g`.
@@ -341,8 +347,12 @@ charge de fond relevée entre 10 et 33 %.
 | S4 un élément ajouté p95 (s) | 2 | 0,09 / 0,08 ✓ | 0,05 / 0,05 ✓ |
 | indexation de 20 000 (min) | — | 18 / 16 | 11 / 11 |
 
-Le petit modèle lève l'obstacle de coût de s7 (int8 tient S1 à S4) ; il manque la
-qualité.
+S1 sort plus lent à 2 processeurs qu'à 1 : bruit de mesure probable (les p95 des
+passes se recouvrent). Le p50 est aussi plus haut ; la cause n'a pas été cherchée.
+
+Le petit modèle lève l'obstacle de coût de s7 (int8 tient S1 à S4) ; au réglage
+figé, il manque la qualité. Des réglages plus larges trouvent plus d'attendus, au
+prix du bruit et d'interdits (voir ci-dessous).
 
 ### Sensibilité au réglage (exploratoire, sans valeur de preuve)
 
@@ -355,15 +365,25 @@ Rejoué après lecture du jeu de contrôle. Corrects/servis (interdits).
 | float32, 0,82 / 0,08 | 59/441 (27) | 85/341 (1) | 30/181 (6) | 21/158 (6) |
 | int8, 0,86 / 0,02 | 43/104 (4) | 84/137 (0) | 27/41 (0) | 9/25 (0) |
 | int8, 0,84 / 0,04 | 55/274 (17) | 85/241 (0) | 29/100 (1) | 18/80 (2) |
+| int8, 0,84 / 0,01 (review) | 55/214 (12) | 85/181 (0) | 29/67 (0) | 18/60 (0) |
+| int8, 0,85 / 0,01 (review, hors grille) | 46/141 (6) | 85/157 (0) | 27/50 (0) | 16/38 (0) |
+| int8, 0,855 / 0,01 (review, hors grille) | 44/114 (5) | 84/140 (0) | 27/44 (0) | 13/28 (0) |
+| lexical, pour comparaison | 36/79 (4) | 83/110 (0) | 19/25 (0) | 7/18 (0) |
+
+Les lignes « review » ont été rejouées après coup par le relecteur, sur un int8
+requantifié avec la commande de « Rejouer ».
 
 - float32 à 0,86 / 0,02 tiendrait S5 (+3, aucun interdit ajouté). La règle de
   réglage l'a écarté pour son bruit sur `couches` (12 servis de plus, aucun
   correct de plus). Ce réglage, choisi après coup, ne compte pas, et float32
   échoue à S2.
-- Aucun réglage essayé ne donne à int8, seule variante qui tient les coûts, S5 sur
-  le jeu de contrôle sans servir d'interdit.
-- Au-delà, les gains viennent avec des interdits et plusieurs fois plus
-  d'éléments servis.
+- int8, seule variante qui tient les coûts, trouve nettement plus d'attendus avec
+  des réglages plus larges : à 0,84 / 0,01, 0,85 / 0,01 et 0,855 / 0,01, le jeu de
+  contrôle passe de 7 à 18, 16 et 13 sans interdit. Le prix : bien plus de bruit
+  (servis en trop : 42, 22 et 15 au lieu de 11) et des interdits en plus sur s1
+  (+8, +2, +1). Aucun de ces réglages ne tient donc S5 en entier.
+- Ces lectures, faites après coup, ne changent pas le verdict, qui suit le réglage
+  figé. C'est la piste à reprendre, sur un jeu neuf, si le sujet est rouvert.
 
 ### Limites
 
@@ -376,6 +396,9 @@ Rejoué après lecture du jeu de contrôle. Corrects/servis (interdits).
   configuration, extrapolée d'une minute.
 - Jeu de contrôle petit (30 attendus), écrit par le même agent que la mesure : un
   écart de deux éléments change le verdict d'un réglage.
+- Attendus discutables dans le jeu de contrôle : `adresse-privee` (c10),
+  `d-horaires` (c01), `d-casse` (c05), `n-batteries` (c04). Ils baissent le rappel
+  atteignable, et « presque rien » (« Qualité ») est à lire avec cette réserve.
 - Les requêtes et le corpus sont en français ; un seul petit modèle essayé.
 
 ### Rejouer
