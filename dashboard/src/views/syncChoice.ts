@@ -1,9 +1,10 @@
 /** « Quelle version garder ? » : la même fenêtre pour un élément du compte et un fichier de projet. */
 import type { Platform } from "../platform";
-import type { SyncComparison, SyncResolveRequest, SyncTarget } from "../platform/generated/local-contracts.generated";
+import type { SyncComparison, SyncProject, SyncResolveRequest, SyncTarget } from "../platform/generated/local-contracts.generated";
 import { dsNotify } from "../ds/ds";
 import { activeStudioRole } from "../studioStore";
-import { isStale, syncCompare, syncErrorMessage, syncResolve } from "../syncApi";
+import { applyProject, isStale, needsChoice, syncCompare, syncErrorMessage, syncResolve } from "../syncApi";
+import { projectElement } from "../syncFacts";
 import { esc } from "../ui";
 import { canManageTeam } from "./settings";
 import { syncConfirm, syncDialog, type SyncDialogAction } from "./syncDialogs";
@@ -148,4 +149,21 @@ export async function chooseVersion(platform: Platform, target: SyncTarget, cont
     }
     changed = true;
   }
+}
+
+/**
+ * Installe ce qui attend dans un projet. Le daemon y remplace aussi les fichiers modifiés
+ * (copie de sécurité faite) : la personne les voit et accepte avant. `null` = abandon.
+ */
+export async function installProject(platform: Platform, project: SyncProject): Promise<Awaited<ReturnType<typeof applyProject>> | null> {
+  const edited = [...new Set((project.files ?? []).filter((file) => needsChoice(file.state)).map((file) => projectElement(file.path)))];
+  const sure =
+    edited.length === 0 ||
+    (await syncConfirm(
+      `Remplacer aussi vos changements dans « ${project.name} » ?`,
+      `<p>L'installation remet la version du projet à la place de ces éléments, modifiés dans ce dossier :</p><ul>${edited.map((name) => `<li>${esc(name)}</li>`).join("")}</ul>` +
+        `<p>Une copie de sécurité est faite. Pour garder votre version, annulez, puis choisissez une version pour chacun.</p>`,
+      "Remplacer et installer",
+    ));
+  return sure ? applyProject(platform, project.workspace_id) : null;
 }

@@ -13,7 +13,6 @@ import { skillContentHref } from "../skillsContent";
 import { showSyncFacts } from "../skillsSync";
 import { getActiveStudio } from "../studioStore";
 import {
-  applyProject,
   isPendingInstall,
   KIND_LABELS,
   needsChoice,
@@ -44,7 +43,7 @@ import { esc } from "../ui";
 import { loadUiMode } from "../uiMode";
 import { installUpdateOnce, updateErrorMessage } from "../updateInstaller";
 import { settingsPageHeader } from "./settings";
-import { chooseVersion } from "./syncChoice";
+import { chooseVersion, installProject } from "./syncChoice";
 import { syncConfirm, syncDialog } from "./syncDialogs";
 import {
   action,
@@ -548,9 +547,10 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
       const applied = await applySkills(platform, false);
       // Un projet refusé n'arrête pas les autres : le premier refus est dit à la fin.
       const targets = (facts?.overview?.projects ?? []).filter((project) => (project.files ?? []).some((file) => isPendingInstall(file.state)));
-      const answers = [applied, ...(await Promise.all(targets.map((project) => applyProject(platform, project.workspace_id))))];
+      const answers: (Awaited<ReturnType<typeof installProject>> | Awaited<ReturnType<typeof applySkills>>)[] = [applied];
+      for (const project of targets) answers.push(await installProject(platform, project)); // une fenêtre à la fois
       await reload();
-      const refused = answers.find((answer) => !answer.ok);
+      const refused = answers.find((answer) => answer?.ok === false);
       if (refused) report(refused, "");
       else dsNotify(facts && toRetry(facts) ? "Un fichier est encore ouvert : l'application réessaiera." : "Installation terminée.", "success");
     },

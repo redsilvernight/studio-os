@@ -4,6 +4,7 @@ import type {
   LibraryHookSummary,
   SkillsSyncStatus,
   SyncItem,
+  SyncMigrationPreview,
   SyncOverview,
   SyncPending,
   SyncProject,
@@ -79,6 +80,23 @@ export const syncState = (over: Partial<SyncOverview> = {}): SyncOverview => ({
   projects: [syncProject()],
   backups: [{ backup_id: "b1", created_at: AT, files: ["skills/relire/SKILL.md"] }],
   changes: [],
+  ...over,
+});
+
+export const syncPreview = (over: Partial<SyncMigrationPreview> = {}): SyncMigrationPreview => ({
+  fingerprint: "a".repeat(64),
+  steps: [
+    { folder: "boutique", path: ".agents/skills/relire/SKILL.md", action: "create" },
+    { folder: "boutique", path: ".claude/skills/relire", action: "remove", reason: "fourni par le poste" },
+    { folder: null, path: ".claude/rules/core.md", action: "replace" },
+    { folder: "boutique", path: ".claude/rules/maison.md", action: "keep", reason: "modifié, ou jamais écrit par Studi'OS" },
+    { folder: "boutique", path: ".claude/rules/git-flow.md", action: "keep", reason: "suivi par Git : il doit d'abord sortir de l'index" },
+  ],
+  total: 5,
+  writes: 3,
+  entry_files: ["AGENTS.md"],
+  findings: [],
+  undo_available: false,
   ...over,
 });
 

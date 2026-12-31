@@ -116,6 +116,19 @@
   border-color: var(--ds-warning-border);
   background: var(--ds-warning-soft);
 }
+.sync-notes {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding-left: var(--ds-space-5);
+}
+.sync-notes li,
+.sync-message blockquote {
+  overflow-wrap: anywhere;
+}
+.sync-page .ds-progress progress {
+  width: 100%;
+}
 .sync-message blockquote {
   margin: var(--ds-space-2) 0;
   padding: var(--ds-space-3);

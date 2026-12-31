@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { syncHook, syncItem, syncProject, syncState, type SyncAnswers } from "../src/testSupport/syncFixtures";
+import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, type SyncAnswers } from "../src/testSupport/syncFixtures";
 import { audit, desktopCalls, openDesktop } from "./support/syncDesktop";
 
 const HOME = "#/reglages/synchronisation";
@@ -24,6 +24,8 @@ const DECIDE: Partial<SyncAnswers> = {
 };
 
 const PROTECTIONS = `${HOME}/protections`;
+const PROJECT = `${HOME}/projets/${PROJECT_ID}`;
+const project = (over: Parameters<typeof syncProject>[0]): Partial<SyncAnswers> => ({ "sync.overview": syncState({ projects: [syncProject(over)] }) });
 const hooks = (...list: ReturnType<typeof syncHook>[]): Partial<SyncAnswers> => ({ "library_hooks.list": { hooks: list, errors: [], checked_at: AT } });
 const script = (body: string) => ({ os: "windows", interpreter: "pwsh", body }) as const;
 const GUARD = syncHook("gardien", { title: "Gardien des branches", mode: "blocking", timeout_seconds: 10 });
@@ -52,6 +54,24 @@ const SCREENS: [string, string, Partial<SyncAnswers>, string][] = [
     },
     "Une protection a été changée sans votre accord",
   ],
+  ["s4-n", PROJECT, project({ items: [{ kind: "rule", stable_key: "conventions" }] }), "Ce projet est à jour"],
+  [
+    "s4-tout",
+    PROJECT,
+    project({
+      checkouts: [{ name: "boutique", main: true, protected: true, paused: true }, { name: "menu", main: false, protected: false }],
+      files: [
+        { path: ".claude/rules/conventions.md", kind: "rule", state: "modified", checkouts: ["boutique"] },
+        { path: ".claude/rules/core.md", kind: "rule", state: "tracked", checkouts: ["boutique"] },
+      ],
+      notices: ["Les remplacements du projet ne valent que pour une session ouverte à la racine du dépôt."],
+    }),
+    "Dans ce projet, tapez /relire-boutique",
+  ],
+  ["s4-vide", PROJECT, { "sync.overview": syncState({ projects: [] }) }, "Aucun projet suivi sur cet ordinateur"],
+  ["s4-err", PROJECT, project({ missing: true, checkouts: [], items: [], files: [] }), "Le dossier principal est introuvable"],
+  ["s5-prev", `${PROJECT}/rangement`, { "sync.migration_preview": syncPreview({ findings: ["docs/notes.md, ligne 4 : chemin propre à un ordinateur"], undo_available: true }) }, "Ce qui change"],
+  ["s5-vide", `${PROJECT}/rangement`, { "sync.migration_preview": syncPreview({ steps: [], writes: 0, total: 0, entry_files: [] }) }, "Les fichiers de ce projet sont déjà rangés"],
 ];
 
 for (const [name, route, answers, title] of SCREENS)

@@ -63,7 +63,7 @@ const REASONS: Record<string, string> = {
   file_not_utf8: "Un de vos fichiers n'est pas au format UTF-8. Réenregistrez-le dans ce format, puis recommencez. Rien n'a été modifié.",
   content_too_long: "Votre version est trop longue pour être publiée. Raccourcissez-la, puis recommencez. Rien n'a été modifié.",
   changed_since: "Des fichiers ont été modifiés depuis cette copie de sécurité. Rien n'a été restauré, pour ne pas écraser ce travail.",
-  migration_refused: "Le rangement n'a pas pu se faire. Rien n'a été retiré. Vérifiez de nouveau l'aperçu.",
+  migration_refused: "L'opération s'est arrêtée avant la fin. Les fichiers déjà changés ont une copie de sécurité : relisez l'aperçu, à jour, puis recommencez.",
 };
 
 export function syncErrorMessage(error: LocalError | null | undefined): string {

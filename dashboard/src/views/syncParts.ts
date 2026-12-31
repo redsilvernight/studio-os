@@ -121,11 +121,31 @@ export const messageHtml = (label: string, text: string): string =>
 export async function copyMessage(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    dsNotify("Message copié.", "success");
+    dsNotify("Copié.", "success");
   } catch {
     dsNotify("La copie n'a pas marché : sélectionnez le texte, puis copiez-le.", "warning");
   }
 }
+
+const PLAIN: [RegExp, string][] = [
+  [/\b[Cc]e dépôt\b/g, "ce projet"],
+  [/\b(le|du|au) dépôt\b/g, "$1 projet"],
+  [/\bskills\b/g, "savoir-faire"],
+  [/\bskill\b/g, "savoir-faire"],
+  [/\bhooks\b/g, "protections"],
+  [/\bhook\b/g, "protection"],
+  [/\bworktree\b/g, "copie de travail"],
+  [/\bposte\b/g, "ordinateur"],
+  [/\b[Ll]e ordinateur\b/g, "l'ordinateur"],
+  [/\bdu ordinateur\b/g, "de l'ordinateur"],
+  [/\bLibrary\b/g, "bibliothèque"],
+];
+/** Les messages du daemon parlent de dépôt, de poste et de skill : mêmes faits, mots de l'écran. */
+export const plainWords = (text: string): string => {
+  const plain = PLAIN.reduce((out, [from, to]) => out.replace(from, to), text);
+  return /^[^\s]*[/.]/.test(plain) ? plain : plain.charAt(0).toUpperCase() + plain.slice(1); // un chemin reste tel quel
+};
+export const bullets = (texts: readonly string[]): string => `<ul class="sync-notes">${texts.map((text) => `<li>${esc(plainWords(text))}</li>`).join("")}</ul>`;
 
 /** Une différence ligne à ligne : le signe reste lisible sans la couleur. */
 export function diffHtml(diff: string, label: string): string {
