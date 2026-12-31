@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -240,13 +241,15 @@ def test_symlinked_directory_is_refused(tmp_path: Path) -> None:
     outside.mkdir()
     home = tmp_path / "home"
     (home / ".agents/skills/multi").mkdir(parents=True)
-    try:
-        os.symlink(outside, home / ".agents/skills/multi/references", target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks not permitted on this host")
-    with pytest.raises(SkillSyncError):
-        plan_skill_sync(home, [_item("multi", {"references/a.md": "x"})])
+    link = home / ".agents/skills/multi/references"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], check=True)
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+    result = apply_skill_sync(plan_skill_sync(home, [_item("multi", {"references/a.md": "x"})]))
+    assert result.conflicts == (link / "a.md",)
     assert not list(outside.iterdir())
+    assert (home / ".agents/skills/multi/SKILL.md").is_file()
 
 
 def test_uninstall_reinstall_and_other_skills_untouched(tmp_path: Path) -> None:

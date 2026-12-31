@@ -658,7 +658,7 @@ def test_the_daemon_syncs_moved_checkouts_and_retries_incomplete_passes(
     monkeypatch.setattr(runtime, "sync_projects", sync)
     monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
     daemon = runtime.DaemonRuntime(
-        ClientConfig(profile_id="main", machine_id=uuid.uuid4()),
+        ClientConfig(api_base_url="http://test", profile_id="main", machine_id=uuid.uuid4()),
         data_root=machine.data,
         token_store=MemoryTokenStore(),
         skills_home=lambda: machine.home,
