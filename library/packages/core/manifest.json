@@ -386,14 +386,14 @@
    "files": [
     {
      "path": "library/studio/skills/new-project/SKILL.md",
-     "sha256": "7b852c4dfa3d0789f5a33e8b72461289066730c1ac7b8ade23d716f6497b8762"
+     "sha256": "05c987a9968286c6647312acee9da31616a6e9fc9605b8bd973b08f37beff6f3"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "9ba617d45c1d5df0d5173749711f1a1b778a97f2f3b005b6a1e6588d7e11c005",
+   "sha256": "369d5444071ca9d500954498858649b2fa5ebef7c97eb3d61f4bc75af39b92fb",
    "source": "library/studio/skills/new-project",
    "stable_key": "new-project",
    "status": "ready",
@@ -412,14 +412,14 @@
    "files": [
     {
      "path": "library/studio/skills/next/SKILL.md",
-     "sha256": "69beb574039a033f79673891e4d54504c71a9f719caa52696e98da965c3b772a"
+     "sha256": "bcbdd0547cfb2cebbb14233daa4562ce6cbe89c39075190fe8ccb6cc8305eae1"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "a07b84b03b48392976beaec005750dbc8ea7eaec8afabc30fe5131f6a8f73c8e",
+   "sha256": "3732d1417a8b3e96e1d7b6f3bb491025ec5a9b49459d2276acd3168782df562f",
    "source": "library/studio/skills/next",
    "stable_key": "next",
    "status": "ready",
@@ -438,14 +438,14 @@
    "files": [
     {
      "path": "library/studio/skills/phase/SKILL.md",
-     "sha256": "af12159d5e6c53fad6994a11e052b150b7838ccbe55991e49708b48999c1b2ca"
+     "sha256": "74f87be179be9b39774fea5d18dd736ec1ddaf523e551560c74a0addae4e5a51"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "1f94783906b9f78daaf910bfa429676b4428ac7089b3fabc9cffaa5443a64fc8",
+   "sha256": "13345140dcd289e9b2f9a9ff61a18f730c522e709e528b50842fed834bad0682",
    "source": "library/studio/skills/phase",
    "stable_key": "phase",
    "status": "ready",
@@ -516,14 +516,14 @@
    "files": [
     {
      "path": "library/studio/skills/roadmap-builder/SKILL.md",
-     "sha256": "a81ccdf84fb5a925cfb807bda3e3db74d4de86732289855620845a13df875c45"
+     "sha256": "515345fd965209d5b5e5a7f6292daa6f49005f50d39679d71275fdbc76bf2a44"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "35586c3547a3453a9f19f10f31c655290c3768b13ddb325c43ed1f2189024fdd",
+   "sha256": "2b7e97ea27c6e4aba5257ca10f7c96f9a8d316b72b1336c47eaee68520a042c9",
    "source": "library/studio/skills/roadmap-builder",
    "stable_key": "roadmap-builder",
    "status": "ready",
@@ -568,14 +568,14 @@
    "files": [
     {
      "path": "library/studio/skills/studio-context/SKILL.md",
-     "sha256": "ff975ec59868c63f5f350ec17e7b8c10a7a820574351c807287276b286ae61d3"
+     "sha256": "fe03c26fb9e1467c21a8ae2c52601a2f048d77755001dc53c75b05589864954c"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "7d75957d86883567a66bd9613dc5fba37f6fa17def66ee39aeef9e1e873c8b1f",
+   "sha256": "9112707de6eaf8e63dfb1084b942b94db13811abb9b52b29363e601b6222a071",
    "source": "library/studio/skills/studio-context",
    "stable_key": "studio-context",
    "status": "ready",
@@ -594,14 +594,14 @@
    "files": [
     {
      "path": "library/studio/skills/studio-decision/SKILL.md",
-     "sha256": "5360382194bfcc961f6a67165780f7570bd521b60bc607f3fa20321ad6c4da6e"
+     "sha256": "99a7efda8322cadf0ba446a876bc85127a0fd2394b788732a00bbb9f72777f75"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "fb488200bd2f24174e9eb0f1afb1e7b3466ea957dc6752a95cf47b08bfa8485d",
+   "sha256": "c7c2ff039dd60b457f822c56054418bccab46e059bcf0cea5c457f89096234e5",
    "source": "library/studio/skills/studio-decision",
    "stable_key": "studio-decision",
    "status": "ready",
@@ -698,14 +698,14 @@
    "files": [
     {
      "path": "library/studio/skills/studio-task/SKILL.md",
-     "sha256": "3a7d58c1cc86e80c57e9a278c093aa3f9eb172e4bc10f01d8d474e1a8a622c08"
+     "sha256": "d70977e6ec92a7a0d532d96742bf862dade9bae19c595c0f928ee87219e33611"
     }
    ],
    "kind": "skill",
    "owner": "studio",
    "requires_consent": false,
    "scope": "studio",
-   "sha256": "6fd026defe57349df333486603fa8266d9723975d9986c40bfe60d36871b1625",
+   "sha256": "bf5783b7836b2779acdb364dda3f01c86a3df66485e418cf9eca3c54a326205f",
    "source": "library/studio/skills/studio-task",
    "stable_key": "studio-task",
    "status": "ready",

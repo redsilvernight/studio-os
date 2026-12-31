@@ -11,11 +11,13 @@ Les outils du profil `admin` restent appelables, mais n'apparaissent pas dans la
 | Réservation de fichiers ou dossiers | `studio_claim_resources`, `studio_release_resource`, `studio_get_resource_claims` | skills `studio-task`, `studio-context` | session |
 | Synchronisation, signaux | `studio_sync`, `studio_coordinate` | skill `studio-task` | session |
 | Création, modification, lien de tâches | `studio_create_task`, `studio_update_task`, `studio_link_tasks` | skill `studio-task` | session |
+| Tâche complète et transmissible (`missing_launch_fields`) | `studio_create_task`, `studio_update_task`, `studio_propose_roadmap` | skills `studio-task`, `roadmap-builder`, `new-project` | session, admin pour la roadmap |
 | Clôture, preuve, passage de relais | `studio_handoff` | skill `studio-handoff` | session |
 | Relecture humaine | `ai_work_status="review_requested"`, `studio_get_ai_work` | skill `studio-handoff` | session |
 | File de revue du studio | `studio_get_review_queue` | skill `studio-context` | admin |
 | Review de code avant fusion | agent `reviewer`, `gh` | rule `git-flow`, skill `review-pr` | sans outil |
 | Décisions | `studio_add_decision`, `studio_accept_decision`, `studio_refuse_decision`, `studio_supersede_decision` | skill `studio-decision` | session |
+| Décision fondatrice | écran Décisions du dashboard (proposer, valider), `studio_get_decisions` (lire) | skills `studio-decision`, `studio-context` | session (lecture) |
 | Savoir durable | `studio_vault_search`, `studio_vault_read`, `studio_vault_write` | skill `studio-vault`, rule `memory` | session |
 | Avancement d'une roadmap | `studio_get_roadmap`, `studio_update_roadmap_step`, `studio_transition_roadmap` | skills `phase`, `next` | admin |
 | Création d'une roadmap | `studio_propose_roadmap`, `studio_*_roadmap_hydration` | skill `roadmap-builder` | admin |

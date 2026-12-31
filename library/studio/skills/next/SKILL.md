@@ -33,11 +33,11 @@ Cible : 1 `studio_start_work`, 1 `studio_claim_resources`, ≤ 2 `studio_sync`, 
 13. Tâche liée à une étape de roadmap, avant le handoff (outils du profil MCP `admin` : `X-Studio-Tool-Profile: admin` ou `STUDIO_MCP_TOOL_PROFILE=admin`) :
     - Lire l'étape par `studio_get_roadmap(project_id)` : `version`, `criteria_checked`, `notes`. Étape absente ou `notes_truncated=true` : relire une fois avec `max_chars=20000`.
     - Citer pour chaque critère tenu sa preuve (commande et résultat, fichier), puis un seul `studio_update_roadmap_step(roadmap_id, step_key, expected_version, criteria_checked, notes)`, avec `expected_version` = `version` de l'étape.
-    - `criteria_checked` et `notes` remplacent l'existant : envoyer les index déjà cochés plus les nouveaux (à partir de 0), et le texte lu plus l'ajout. Notes encore coupées : ne pas envoyer `notes`, mettre les preuves dans le handoff.
+    - `criteria_checked` et `notes` remplacent l'existant : envoyer les index déjà cochés plus les nouveaux (à partir de 0), et le texte lu plus l'ajout. `notes` ≤ 4000 car. : condenser l'ancien texte, le détail va dans le handoff. Notes encore coupées : ne pas envoyer `notes`, mettre les preuves dans le handoff.
     - `version_conflict` : relire l'étape, fusionner, réessayer ; jamais avec la seule `server_version`.
     - Étape ou valeurs illisibles (étape absente de la réponse, serveur plus ancien) : ne pas cocher, le signaler dans le handoff.
     - Jamais de critère sans preuve ni `state_override` (clôture d'étape : skill `phase`).
-14. Un seul `studio_handoff` en `completed`, avec `completion` (skill `studio-handoff`), après merge, validation et nettoyage.
+14. Un seul `studio_handoff` en `completed`, avec `completion` (skill `studio-handoff`), après merge, validation et nettoyage. Dernière tâche ouverte d'une étape dont un critère reste sans preuve : point 15, car la clore passe l'étape à `done`.
 15. Non terminé : `studio_handoff(blocked|in_progress, coordination_text)` ; cocher quand même les critères prouvés.
 16. Décision durable : `studio_add_decision`. Savoir durable : rule `memory`.
 

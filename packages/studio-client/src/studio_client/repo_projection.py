@@ -7,7 +7,7 @@ follows, or that somebody edited, is reported and left alone."""
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -103,13 +103,21 @@ def repo_manifest(root: Path) -> BootstrapManifest:
 
 
 def plan_repo(
-    root: Path, bundle: ProjectionBundle, *, home: Path | None = None, adopt: bool = False
+    root: Path,
+    bundle: ProjectionBundle,
+    *,
+    home: Path | None = None,
+    adopt: bool = False,
+    at_home: Callable[[Path], bool] = Path.is_file,
 ) -> RepoPlan:
     """Compare the repository with its project layer; writes nothing.
 
     `adopt` takes the journals of former synchronizations as proof of what we wrote. They
     are in the repository, so somebody else may have written them: only an explicit
-    synchronization reads them, and never when Git follows them."""
+    synchronization reads them, and never when Git follows them.
+
+    `at_home` says whether the home holds a file: a migration answers for the home it is
+    about to write."""
     root = root.resolve()
     home = (home or Path.home()).resolve()
     state = local_state(root, home)
@@ -158,7 +166,7 @@ def plan_repo(
         if item.state == "obsolete" and item.current_sha256 and _element(path) in bundle.invalid:
             files.append(replace(item, state="waiting"))
             continue
-        absent_at_home = _missing_at_home(path, bundle, home)
+        absent_at_home = _missing_at_home(path, bundle, home, at_home)
         if item.state == "obsolete" and item.current_sha256 and absent_at_home is not None:
             waiting.add(absent_at_home)
             item = replace(item, state="waiting")
@@ -313,16 +321,32 @@ def _managed_settings(payload: Mapping[str, Any]) -> dict[str, list[str]]:
     }
 
 
-def _plan_settings(plan: RepoPlan, old: dict[str, list[str]]) -> _SettingsChange:
+def settings_change(plan: RepoPlan) -> bool:
+    """Whether the settings change once the files of the plan are written."""
+    after = {
+        item.path: item.text is not None
+        for item in plan.files
+        if item.state in {"missing", "obsolete"}
+    }
+    old = _managed_settings(_payload(plan.state.manifest))
+    change = _plan_settings(plan, old, lambda path: after.get(path, path.is_file()))
+    return change.after != change.before
+
+
+def _plan_settings(
+    plan: RepoPlan,
+    old: dict[str, list[str]],
+    present: Callable[[Path], bool] = Path.is_file,
+) -> _SettingsChange:
     """Our entries of `settings.local.json` equal to the overrides, and only ours.
 
     The home element is switched off only once the project one is really there."""
     rules, skills_dir = plan.root / ".claude" / "rules", plan.root / ".claude" / "skills"
-    excludes = [path for path in plan.excludes if (rules / Path(path).name).is_file()]
+    excludes = [path for path in plan.excludes if present(rules / Path(path).name)]
     skills_off = [
         key
         for key in plan.skills_off
-        if (skills_dir / f"{key}{PROJECT_SKILL_SUFFIX}" / "SKILL.md").is_file()
+        if present(skills_dir / f"{key}{PROJECT_SKILL_SUFFIX}" / "SKILL.md")
     ]
     if not old and not excludes and not skills_off:
         return _SettingsChange({}, {}, {})
@@ -460,7 +484,9 @@ def _element(path: str) -> tuple[str, str] | None:
     return kind.value, name if group == "skills" else name.rsplit(".", 1)[0]
 
 
-def _missing_at_home(path: str, bundle: ProjectionBundle, home: Path) -> str | None:
+def _missing_at_home(
+    path: str, bundle: ProjectionBundle, home: Path, at_home: Callable[[Path], bool]
+) -> str | None:
     """The name of a shared element the harness would not find in the home yet.
 
     Removing the repository copy first would leave the session without it."""
@@ -479,7 +505,7 @@ def _missing_at_home(path: str, bundle: ProjectionBundle, home: Path) -> str | N
     else:
         claude = {"definitions": "agents"}.get(group, group)
         found = home / ".claude" / claude / suffix
-    return None if found.is_file() else key
+    return None if at_home(found) else key
 
 
 def _shared_copies(root: Path, bundle: ProjectionBundle) -> Iterable[str]:
