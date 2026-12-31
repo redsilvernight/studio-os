@@ -299,7 +299,7 @@ Features : catalogue produit de `studio_discover_capabilities` (19). Couverture 
 | Roadmaps | roadmap-builder, phase, studio-workflow | couverte | — |
 | Sessions et contexte | studio-task, studio-context, studio-handoff, studio-protocol | couverte | — |
 | Vault | rule memory seule | partiel | **nouveau skill `studio-vault`** |
-| Décisions | studio-decision | couverte, sauf « décisions fondatrices » (pas encore dans le produit) | compléter après s3 |
+| Décisions | studio-decision | couverte, décisions fondatrices comprises | — |
 | Coordination | studio-task, next | couverte | — |
 | Bibliothèque IA | studio-context (lecture) ; publication citée par la seule rule personnelle workstation | manque | **nouveau skill `studio-library`** (découvrir, personnaliser, publier) |
 | Packs métier | studio-library | couverte (lecture seule) | — |

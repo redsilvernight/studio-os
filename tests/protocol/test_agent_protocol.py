@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from studio_contracts.roadmaps import TaskBrief
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -200,6 +201,13 @@ def test_decision_skill_uses_resolve_primitives() -> None:
     assert "studio_add_decision" in text
     assert "studio_accept_decision" in text
     assert "studio_supersede_decision" in text
+
+
+@pytest.mark.parametrize("name", ["studio-task", "roadmap-builder"])
+def test_skills_that_write_tasks_require_every_brief_field(name: str) -> None:
+    text = _read(ROOT / f"library/studio/skills/{name}/SKILL.md")
+    for field in ("description", *TaskBrief.model_fields, "missing_launch_fields"):
+        assert f"`{field}`" in text, f"{name} missing {field}"
 
 
 def test_task_skill_starts_once_and_closes_through_the_handoff_skill() -> None:

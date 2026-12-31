@@ -22,7 +22,9 @@ Demande en lecture seule (audit, observation) : skill `studio-context`, aucune �
 
 ## Gérer les tâches
 - Créer (`studio_create_task`) seulement un résultat vérifiable qui mérite son propre suivi ; jamais la tâche d'une étape de roadmap (la validation de la roadmap la crée).
-- Modifier : `studio_update_task(task_id, expected_version, title|description|status)`.
+- Une tâche doit suffire seule à une session neuve, sans ce chat. Remplir `description` (contexte, actions, commande de validation), `objective`, `acceptance_criteria` (vérifiables), `files` (chemins relatifs au dépôt), `source_references` et `out_of_scope`. Information absente : la demander, ne pas l'inventer ; champ sans objet : l'écrire (« Aucune »).
+- La réponse rend `missing_launch_fields` : non vide = la tâche ne peut pas être lancée, la compléter. Il ne contrôle que `objective` et `acceptance_criteria`. Serveur plus ancien qui refuse ces champs : les écrire en sections dans `description`.
+- Modifier : `studio_update_task(task_id, expected_version, …)`, mêmes champs et `status` : omis = inchangé, liste envoyée = liste remplacée, `""` ou `[]` = effacé.
 - Relier deux tâches d'un projet : `studio_link_tasks(kind="follows"|"related")`.
 
 ## Règles d'écriture
