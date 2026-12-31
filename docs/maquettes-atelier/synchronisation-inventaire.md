@@ -53,7 +53,7 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | 18 | Revenir à la version commune | `sc/daemon/skills_bridge.py:592` revert_override<br>`sc/cli.py:2218` | CLI `skills revert` | **S1**, portée Personnel, « Revenir à la version du studio » |
 | 19 | Contenu illisible (fichier non texte) | `ui/skillsSync.ts:88` unreadablePaths | Fenêtre « Synchronisation du savoir-faire » | **S2**, « Prendre celle du studio » ou « Garder la mienne sur cet ordinateur » seulement, avec le conseil de réenregistrer en UTF-8 |
 | 20 | Fichier non géré au même emplacement | `sc/skill_sync.py:212` plan_skill_sync | Fenêtre « Synchronisation du savoir-faire » | **S2**, variante « fichier inconnu » |
-| 21 | Fusionner une version personnalisée avec la nouvelle version | `sc/library_merge.py:9` merge_texts<br>`api/library.py:206` get_library_merge_preview<br>`api/library.py:235` apply_library_merge<br>`ui/views/libraryMerge.ts:298` renderLibraryMerge | Connaissances › fiche d’un contenu | Inchangé : Connaissances ; lien depuis S1 si une nouvelle base existe |
+| 21 | Fusionner une version personnalisée avec la nouvelle version | `sc/library_merge.py:9` merge_texts<br>`api/library.py:206` get_library_merge_preview<br>`api/library.py:235` apply_library_merge<br>`ui/views/libraryMerge.ts:298` renderLibraryMerge | Connaissances › fiche d’un contenu | Inchangé : Connaissances. **S1**, portée Personnel : « Fusionner dans Connaissances » sur toute version qui remplace celle du studio ou de Studi’OS. Écart : le lien ouvre la liste, pas la fiche, et reste affiché sans nouvelle version de départ ; `sync.overview` ne donne ni l’une ni l’autre, ni les versions de projet |
 | 22 | Copie de sécurité avant remplacement | `sc/skill_sync.py:748` _backup_path<br>`sc/projection_backups.py:65` prepare_projection_backup<br>`sc/daemon/skills_bridge.py:1272` _restore_after_failure | aucun | **S1**, « Réglages et sauvegardes » |
 | 23 | Restaurer une sauvegarde du poste | `sc/projection_backups.py:104` list_projection_backups<br>`sc/projection_backups.py:112` restore_projection_backup | CLI `library restore` | **S1**, fenêtre « Restaurer une sauvegarde » |
 
@@ -125,7 +125,7 @@ Préfixes : `sc/` = `packages/studio-client/src/studio_client/` ; `api/` = `serv
 | N° | Fonction | Source | Écran actuel | Écran cible |
 |---|---|---|---|---|
 | 66 | Aperçu des fichiers qui changent, et contrôle avant départ | `sc/bootstrap.py:225` plan_files<br>`sc/hook_sync.py:441` plan_hook_sync | aucun (à créer, l4) | **S5**, étape 1 |
-| 67 | Installer, vérifier, puis retirer l’ancien réglage | `sc/hook_sync.py:918` merge_claude_hooks<br>`sc/hook_sync.py:650` apply_hook_sync | aucun (à créer, l4) | **S5**, étape 2 ; avancement par dossier |
+| 67 | Installer, vérifier, puis retirer l’ancien réglage | `sc/hook_sync.py:918` merge_claude_hooks<br>`sc/hook_sync.py:650` apply_hook_sync | aucun (à créer, l4) | **S5**, étape 2. Écart : l’étape en cours est dite en texte, sans avancement par dossier (la commande ne le transmet pas) |
 | 68 | Vérifier chaque copie de travail avant de la dire terminée | `sc/adapters_check.py:20` check_adapters | aucun (à créer, l4) | **S5**, étape 3 |
 | 69 | Retour arrière | `sc/bootstrap.py:515` rollback<br>`sc/projection_backups.py:112` restore_projection_backup | aucun (à créer, l4) | **S5**, « Remettre comme avant » |
 

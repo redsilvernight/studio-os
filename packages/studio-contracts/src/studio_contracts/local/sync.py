@@ -290,6 +290,8 @@ class SyncPending(LocalContractModel):
     failed: int = Field(ge=0)
     # A pass asked from the screen still runs in the background.
     sending: bool = False
+    # The studio refuses this machine: everything waits for a reconnection.
+    access_expired: bool = False
     # Queues bound to another account or machine: kept, never sent from this one.
     other_accounts: int = Field(default=0, ge=0)
     legacy: int = Field(default=0, ge=0)

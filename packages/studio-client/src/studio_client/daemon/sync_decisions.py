@@ -73,7 +73,8 @@ def decisions_notice(data_root: Path) -> str | None:
     except (OSError, ValueError):
         return (
             "Vos choix de synchronisation enregistrés sur cet ordinateur sont illisibles : "
-            "les questions déjà réglées peuvent revenir. Le fichier n'est pas effacé."
+            f"les questions déjà réglées peuvent revenir. Le fichier « {FILE_NAME} » n'est pas "
+            f"effacé ; il se trouve dans le dossier « {data_root} »."
         )
     names = sorted(path.name for path in data_root.glob(f"{_SET_ASIDE}*.json"))
     if not names:
@@ -81,7 +82,7 @@ def decisions_notice(data_root: Path) -> str | None:
     return (
         "Vos anciens choix de synchronisation étaient illisibles : les questions déjà réglées "
         f"peuvent revenir. L'ancien fichier est gardé sous le nom « {names[-1]} » ; "
-        "supprimez-le pour ne plus voir ce message."
+        f"supprimez-le pour ne plus voir ce message. Il se trouve dans le dossier « {data_root} »."
     )
 
 

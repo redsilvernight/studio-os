@@ -999,6 +999,7 @@ class SyncBridge:
             waiting=waiting,
             failed=sum(item.status == "failed" for item in sendings),
             sending=runtime is not None and runtime.sending,
+            access_expired=runtime is not None and runtime.access_expired,
             other_accounts=self._other_accounts(path),
             legacy=sum(legacy.counts.values()),
         )

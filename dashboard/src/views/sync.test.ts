@@ -39,6 +39,19 @@ describe("Réglages › Synchronisation", () => {
     expect(text).not.toContain("À décider");
   });
 
+  it("dit une seule fois que des éléments sont illisibles", async () => {
+    await open({ "sync.overview": syncState({ invalid: ["skill:casse"] }) });
+    expect(root().textContent!.split("Des éléments de la bibliothèque sont illisibles")).toHaveLength(2);
+    expect(root().textContent).toContain("skill:casse");
+  });
+
+  it("mène à la fusion depuis une version personnelle, et seulement elle", async () => {
+    await open();
+    const links = [...root().querySelectorAll("a")].filter((link) => link.textContent === "Fusionner dans Connaissances");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["#/connaissances/savoir-faire/skills"]);
+    expect(links[0]!.closest("[data-fold]")!.getAttribute("data-fold")).toBe("user");
+  });
+
   it("vérifie à la demande", async () => {
     const calls = await open({ "skills.check": syncStatus() });
     await press("Vérifier maintenant");

@@ -379,12 +379,14 @@ def test_unreadable_answers_are_set_aside_and_told(env: _Env) -> None:
     kept = env.data / "sync-decisions.json"
     kept.write_text('{"kept_items": {"rule:x', encoding="utf-8")
     assert "illisibles" in env.bridge.overview().notices[0]
+    assert f"« {env.data} »" in env.bridge.overview().notices[0]
     assert kept.read_text(encoding="utf-8").startswith('{"kept_items"')
     _edit(env.home / ".agents/rules/canon.md")
     env.resolve(CANON, "here")
     [aside] = env.data.glob("sync-decisions.illisible-*.json")
     assert aside.read_text(encoding="utf-8") == '{"kept_items": {"rule:x'
     assert aside.name in env.bridge.overview().notices[0]
+    assert f"« {env.data} »" in env.bridge.overview().notices[0]
     assert env.state("canon") is SyncState.KEPT
 
 
@@ -546,10 +548,14 @@ def test_a_refused_note_is_corrected_and_a_conflict_takes_the_server_version(
                 OutboxTable.MUTATIONS, key, error or f"vault_version_conflict note={note}"
             )
     env.runtime = SimpleNamespace(
-        outbox_path=path, send_now=lambda: True, sending=True, missing_repositories=lambda: []
+        outbox_path=path,
+        send_now=lambda: True,
+        sending=True,
+        access_expired=True,
+        missing_repositories=lambda: [],
     )
     monkeypatch.setattr(sync_bridge, "inspect_legacy_outbox", lambda: SimpleNamespace(counts={}))
-    assert env.bridge.pending().sending
+    assert env.bridge.pending().sending and env.bridge.pending().access_expired
     failed = {row.reason: row for row in env.bridge.pending().sendings}
     assert failed["secret"].content == "clé"
     assert failed["conflict"].note_id == UUID(note)

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, type SyncAnswers } from "../src/testSupport/syncFixtures";
+import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, syncStatus, type SyncAnswers } from "../src/testSupport/syncFixtures";
 import type { SyncSending } from "../src/platform/generated/local-contracts.generated";
 import { audit, auditDialog, desktopCalls, openDesktop, releaseAnswer, setAnswer } from "./support/syncDesktop";
 
@@ -213,3 +213,22 @@ test("l'ancienne adresse des automatismes ouvre les protections", async ({ page 
   await expect(page).toHaveURL(/#\/reglages\/synchronisation\/protections$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Protections");
 });
+
+for (const width of [390, 900])
+  test(`« Un instant… » reste visible au-dessus de la barre du bas à ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await openDesktop(page, HOME, DECIDE);
+    const check = page.getByRole("button", { name: "Vérifier maintenant" });
+    await expect(check).toBeVisible();
+    await setAnswer(page, "skills.check", syncStatus(), true);
+    await check.click();
+    const live = page.locator('main p[role="status"]');
+    await expect(live).toHaveText("Un instant…");
+    const seen = await live.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      return [box.top + 2, box.bottom - 2].map((y) => document.elementFromPoint(x, y) === node);
+    });
+    expect(seen).toEqual([true, true]);
+    await releaseAnswer(page);
+  });

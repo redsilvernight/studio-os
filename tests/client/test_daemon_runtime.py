@@ -4,6 +4,7 @@ import asyncio
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ import pytest
 import studio_client.daemon.runtime as runtime_module
 from studio_client.config import ClientConfig
 from studio_client.daemon.runtime import DaemonRuntime, InstanceLock, server_origin
+from studio_client.errors import AuthenticationError
 from studio_client.outbox import (
     OutboxIdentityError,
     OutboxReplayer,
@@ -342,3 +344,14 @@ async def test_sending_on_request_answers_before_a_long_pass_ends(tmp_path: Path
     assert not runtime.sending and most == 1
     # The Desktop gives up after 20 s.
     assert DaemonRuntime.send_now.__kwdefaults__["timeout_seconds"] < 15
+
+
+def test_a_refused_machine_is_told_by_the_heartbeat_or_by_the_queue() -> None:
+    runtime = DaemonRuntime(config())
+    assert not runtime.access_expired
+    runtime._heartbeat = SimpleNamespace(last_error=AuthenticationError(401, None, "refused"))
+    assert runtime.access_expired
+    runtime._heartbeat = SimpleNamespace(last_error=None)
+    assert not runtime.access_expired
+    runtime._replayer = SimpleNamespace(access_expired=True)
+    assert runtime.access_expired

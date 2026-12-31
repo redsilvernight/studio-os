@@ -1,5 +1,9 @@
 /** Fenêtres de la synchronisation : une seule mécanique, réponse lue avant la fermeture. */
+import { getDesktopShell } from "../desktopShell";
 import { dsModalHtml, openDsDialog } from "../ds/ds";
+import { forgetLocalIdentity } from "../localIdentity";
+import { saveOnboardingState } from "../onboarding/state";
+import type { Platform } from "../platform";
 
 export interface SyncDialogAction {
   id: string;
@@ -74,4 +78,23 @@ export async function syncConfirm(
     ],
   });
   return answer?.action === "yes";
+}
+
+/**
+ * Session refusée : l'écran de connexion. Ordinateur refusé : une session valide n'y change
+ * rien, il doit être enregistré à nouveau par l'assistant.
+ */
+export async function reconnect(platform: Platform): Promise<void> {
+  const shell = getDesktopShell();
+  if (shell?.hooks && shell.monitor.snapshot().state === "auth_expired") return shell.hooks.authExpired();
+  const sure = await syncConfirm(
+    "Reconnecter cet ordinateur ?",
+    `<p>Le studio ne reconnaît plus cet ordinateur. L'assistant de connexion va s'ouvrir pour l'enregistrer à nouveau.</p>` +
+      `<p>S'il propose de reprendre la machine qui porte le nom de cet ordinateur, choisissez-la : vos envois en attente partiront. Avec une nouvelle machine, ils resteraient ici sans partir.</p>`,
+    "Se reconnecter",
+  );
+  if (!sure) return;
+  await forgetLocalIdentity(platform);
+  saveOnboardingState({ schema: 1, status: "in_progress", current: "verification" });
+  location.hash = "#/bienvenue";
 }

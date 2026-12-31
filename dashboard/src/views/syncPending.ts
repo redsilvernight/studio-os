@@ -8,7 +8,7 @@ import { showSyncFacts } from "../skillsSync";
 import { legacyAction, pendingAction, syncErrorMessage, syncPending } from "../syncApi";
 import { loadSyncFacts } from "../syncFacts";
 import { esc } from "../ui";
-import { syncConfirm, syncDialog } from "./syncDialogs";
+import { reconnect, syncConfirm, syncDialog } from "./syncDialogs";
 import {
   banner,
   card,
@@ -25,6 +25,9 @@ import {
 
 /** Mot attendu par le daemon avant d'effacer d'anciens envois. */
 const LEGACY_WORD = "supprimer";
+
+/** L'accès de l'ordinateur est refusé, pas l'envoi. */
+const ACCESS_REFUSED = new Set(["secret_absent", "secret_revoked"]);
 
 /** Le daemon ne connaît que le type technique d'un envoi : l'écran dit ce que c'est. */
 export const sendingTitle = (item: SyncSending): string => {
@@ -79,26 +82,35 @@ export function pendingHtml(pending: SyncPending, offline: boolean): string {
   const legacy = pending.legacy ?? 0;
   const head = offline
     ? banner("Hors ligne", "Votre travail est gardé sur cet ordinateur. Il partira seul, dans l'ordre, au retour de la connexion.", [], "info")
-    : pending.sending
-      ? banner("Envoi en cours", "Le reste part en arrière-plan. Vous pouvez quitter cette page.", [{ label: "Actualiser", act: "reload" }], "info")
-      : pending.waiting
-        ? banner(
-            "Envoi en cours",
-            `${plural(pending.waiting, "envoi part", "envois partent")} tout seuls.`.replace("part tout seuls", "part tout seul"),
-            [{ label: "Envoyer maintenant", act: "send" }],
-            "info",
-          )
-        : pending.failed || others || legacy
-          ? ""
-          : hero({ badge: ["À jour", "success"], title: "Tout est transmis", body: "Le studio a reçu tout le travail de cet ordinateur. Vous n'avez rien à faire." });
+    : pending.access_expired
+      ? banner(
+          "Cet ordinateur doit être reconnecté",
+          "Le studio refuse son accès : il a expiré ou il a été retiré. Rien n'est perdu : vos envois sont gardés ici et partiront après la reconnexion.",
+          [
+            { label: "Se reconnecter", act: "reconnect-device", variant: "primary" },
+            { label: "Réessayer d'envoyer", act: "send" },
+          ],
+        )
+      : pending.sending
+        ? banner("Envoi en cours", "Le reste part en arrière-plan. Vous pouvez quitter cette page.", [{ label: "Actualiser", act: "reload" }], "info")
+        : pending.waiting
+          ? banner(
+              "Envoi en cours",
+              `${plural(pending.waiting, "envoi part", "envois partent")} tout seuls.`.replace("part tout seuls", "part tout seul"),
+              [{ label: "Envoyer maintenant", act: "send" }],
+              "info",
+            )
+          : pending.failed || others || legacy
+            ? ""
+            : hero({ badge: ["À jour", "success"], title: "Tout est transmis", body: "Le studio a reçu tout le travail de cet ordinateur. Vous n'avez rien à faire." });
   return (
     head +
     (failed.length
-      ? card(`À régler · ${pending.failed}`, rows(failed.map(failedRow)) + `<p class="sync-muted">Le reste est transmis normalement : ces envois ne bloquent rien.</p>`)
+      ? card(`À régler · ${pending.failed}`, rows(failed.map(failedRow)) + (pending.access_expired ? "" : `<p class="sync-muted">Le reste est transmis normalement : ces envois ne bloquent rien.</p>`))
       : "") +
     (waiting.length ? card(`En attente · ${waiting.length}`, rows(waiting.map(waitingRow))) : "") +
     (uploads.length ? card("Fichiers", rows(uploads.map(waitingRow))) : "") +
-    (more > 0 ? `<p class="sync-muted">Et ${plural(more, "autre envoi", "autres envois")}, affichés quand ceux-ci seront partis.</p>` : "") +
+    (more > 0 ? `<p class="sync-muted">Et ${plural(more, "autre envoi, affiché", "autres envois, affichés")} quand ceux-ci seront partis.</p>` : "") +
     (others
       ? banner(
           `${plural(others, "envoi appartient", "envois appartiennent")} à un autre compte`,
@@ -126,7 +138,10 @@ export async function renderSyncPending(root: HTMLElement, platform: Platform = 
   const act = async (request: Omit<SyncPendingActionRequest, "confirmed">, done: string): Promise<void> => {
     const answer = await pendingAction(platform, request);
     await reload();
-    if (answer.ok) dsNotify(answer.value.sending && request.action !== "discard" ? "Envoi en cours : le reste part en arrière-plan." : done, "success");
+    const refused = answer.ok ? answer.value.access_expired && request.action !== "discard" : ACCESS_REFUSED.has(answer.error.code);
+    if (refused)
+      dsNotify("Rien n'est parti : reconnectez cet ordinateur. Vos envois sont gardés.", "warning");
+    else if (answer.ok) dsNotify(answer.value.sending && request.action !== "discard" ? "Envoi en cours : le reste part en arrière-plan." : done, "success");
     else dsNotify(syncErrorMessage(answer.error), "danger");
   };
 
@@ -139,6 +154,7 @@ export async function renderSyncPending(root: HTMLElement, platform: Platform = 
       if (shell?.hooks) shell.hooks.authExpired();
       else dsNotify("Déconnectez-vous, puis reconnectez-vous avec l'autre compte.", "warning");
     },
+    "reconnect-device": () => reconnect(platform),
     restart: async () => {
       if (!(await platform.restartDesktop())) dsNotify("L'application n'a pas pu redémarrer seule : fermez-la, puis rouvrez-la.", "danger");
     },

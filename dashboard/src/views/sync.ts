@@ -5,6 +5,7 @@ import { dsNotify } from "../ds/ds";
 import { getDesktopShell } from "../desktopShell";
 import { formatDateTime, formatRelative, plural } from "../format";
 import { HARNESS_DISPLAY_NAMES } from "../harnessApi";
+import { libraryKindHref, type LibraryKind } from "../libraryFormat";
 import { getPlatform, type Platform } from "../platform";
 import type { SyncBackup, SyncItem, SyncOverview, SyncProject } from "../platform/generated/local-contracts.generated";
 import { previewSetup } from "../setupApi";
@@ -49,7 +50,7 @@ import { loadUiMode } from "../uiMode";
 import { installUpdateOnce, updateErrorMessage } from "../updateInstaller";
 import { settingsPageHeader } from "./settings";
 import { chooseVersion, installProject } from "./syncChoice";
-import { syncConfirm, syncDialog } from "./syncDialogs";
+import { reconnect, syncConfirm, syncDialog } from "./syncDialogs";
 import {
   action,
   banner,
@@ -329,7 +330,12 @@ function itemRow(item: SyncItem, failed: boolean): Row {
     badges: [...(state ? [state] : []), ...(item.mode === "copy" ? [["Copie", "neutral"] as const] : [])],
     actions: [
       { label: "Voir le contenu", act: "content", arg },
-      ...(item.origin === "user" && item.replaces ? [{ label: `Revenir à la version ${REPLACED[item.replaces]}`, act: "revert", arg }] : []),
+      ...(item.origin === "user" && item.replaces
+        ? [
+            { label: `Revenir à la version ${REPLACED[item.replaces]}`, act: "revert", arg },
+            { label: "Fusionner dans Connaissances", href: libraryKindHref(item.kind as LibraryKind) },
+          ]
+        : []),
     ],
     ...(loadUiMode() === "expert" ? { mono: `${item.stable_key} · version ${item.version}` } : {}),
   };
@@ -392,13 +398,6 @@ function installedHtml(overview: SyncOverview, facts: SyncFacts): string {
         intro: "Dans le dossier de chaque projet, et seulement là.",
         badge: projects.every((project) => projectBadge(project)[1] === "success") ? ["À jour", "success"] : ["À voir", "warning"],
       }),
-    );
-  if ((overview.invalid ?? []).length)
-    body.push(
-      banner(
-        "Des éléments de la bibliothèque sont illisibles",
-        `Ils n'ont pas été installés : ${(overview.invalid ?? []).join(", ")}. Un administrateur du studio doit les corriger dans Connaissances.`,
-      ),
     );
   if (items.some((item) => item.mode === "copy"))
     body.push(
@@ -677,11 +676,7 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
     restart: async () => {
       if (!(await platform.restartDesktop())) dsNotify("L'application n'a pas pu redémarrer seule : fermez-la, puis rouvrez-la.", "danger");
     },
-    reconnect: async () => {
-      const shell = getDesktopShell();
-      if (shell?.hooks) shell.hooks.authExpired();
-      else dsNotify("Déconnectez-vous, puis reconnectez-vous avec votre compte.", "warning");
-    },
+    reconnect: () => reconnect(platform),
     update: async () => {
       const found = await platform.checkForUpdate();
       if (found.ok && found.status.state === "available") {

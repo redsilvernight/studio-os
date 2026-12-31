@@ -24,6 +24,12 @@
   background: var(--ds-surface);
   box-shadow: var(--ds-shadow-md);
 }
+/* Au-dessus de la barre du bas, qui la couvrirait. */
+@media (max-width: 900px) {
+  .sync-wait {
+    bottom: calc(var(--app-tabbar-h) + var(--ds-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+}
 /* Vide, elle reste dans la page pour les lecteurs d'écran : jamais `display: none`. */
 .sync-wait:empty {
   margin: 0;
