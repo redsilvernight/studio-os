@@ -164,4 +164,3 @@ export interface Platform {
 null on the web, where no session outlives the page. */
   readonly sessionVault: SessionVault | null;
 }
-
