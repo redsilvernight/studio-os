@@ -22,6 +22,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -157,14 +158,21 @@ def _execute(
         output, _ = process.communicate(given, timeout=timeout)
         return process.returncode, output or ""
     except subprocess.TimeoutExpired:
-        if sys.platform == "win32":
-            tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
-            subprocess.run(tree, capture_output=True, check=False)
-        else:
-            os.killpg(process.pid, 9)
-        process.kill()
+        _kill(process)
         output, _ = process.communicate()
         return None, output or ""
+    except BaseException:  # the bench itself is being stopped
+        _kill(process)
+        raise
+
+
+def _kill(process: subprocess.Popen[str]) -> None:
+    if sys.platform == "win32":
+        tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+        subprocess.run(tree, capture_output=True, check=False)
+    else:
+        os.killpg(process.pid, 9)
+    process.kill()
 
 
 @dataclass(frozen=True)
@@ -408,7 +416,7 @@ def _ask(space: Workspace, command: list[str]) -> dict[str, Any]:
 
 
 def play(
-    case: Case, repos: Mapping[str, str], definitions: Path, model: str, kept: Path
+    case: Case, repos: Mapping[str, str], definitions: Path, model: str, kept: Path, data: Path
 ) -> dict[str, Any]:
     """One attempt, counted before it starts and measured after. Without a result
     (crash, time over) its ceiling stays in the account, and its cost is unknown."""
@@ -418,7 +426,7 @@ def play(
     with workspace(case, repos, definitions) as space:
         session, now = str(uuid.uuid4()), datetime.now(UTC)
         expense = f"bench-{session}"
-        with open_account(default_config_path().parent) as store:
+        with open_account(data) as store:
             estimate = Decimal(str(case.data["max_usd"]))
             refusal = start_expense(store, expense, ExpenseKind.TEST, now, estimate)
         if refusal is not None:
@@ -426,7 +434,7 @@ def play(
         result = _ask(space, claude_command(executable, case, model, session))
         cost = result.get("total_cost_usd")
         if cost is not None:
-            with open_account(default_config_path().parent) as store:
+            with open_account(data) as store:
                 record_expense(store, expense, ExpenseKind.TEST, now, Decimal(str(cost)))
         if result.get("terminal_reason") == "api_error":
             raise BenchError(f"Claude Code could not work: {result.get('result')}")
@@ -631,7 +639,7 @@ def _play_all(
         attempts: dict[str, Any] = {}
         for case in cases:
             kept = target / f"pass-{number}" / case.id
-            attempts[case.id] = play(case, repos, definitions, report["model"], kept)
+            attempts[case.id] = play(case, repos, definitions, report["model"], kept, root.parent)
             print(f"pass {number} {case.id}: {json.dumps(attempts[case.id])}", flush=True)
         report["passes"].append(attempts)
         _write(target / "report.json", report)  # a later failure keeps the complete passes
@@ -731,6 +739,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     command.add_argument("--final", action="store_true", help="play the reserved cases too")
     command = commands.add_parser("evaluate")
     command.add_argument("--studio", required=True)
+    command.add_argument("--data-root", type=Path, help="the folder of the client that asks")
     command.add_argument("--plan", action="store_true", help="only what it would cost")
     command.add_argument("--model", default=MODEL)
     command.add_argument("--source", type=Path, default=Path.home() / ".claude")
@@ -753,6 +762,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             run(args, root)
         elif args.command == "evaluate":
+            # Stopped with the daemon: the child in progress stops too.
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+            if args.data_root is not None:
+                root = args.data_root / root.name
             print(json.dumps(evaluate(args, root)))
         elif args.command == "check-cases":
             repos, failed = _read(root / "repos.json"), False

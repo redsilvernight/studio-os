@@ -1,14 +1,16 @@
 """The analyst: from one anomaly of the detector to one tested suggestion (P03, DEC-0537).
 
 The model has no tool at all. This module chooses what it reads, controls what it
-answers, has the bench test it, then deposits it: an instruction hidden in a transcript
-can at worst change a text, which the controls below, the bench and a human then read.
+answers, has the bench test it, then deposits it. An instruction hidden in a transcript
+can at worst change a text. Nobody has read that text when the bench plays it, in an agent
+that writes and runs code: see the limits in docs/IMPROVEMENT_ANALYST.md.
 Protocol and limits: docs/IMPROVEMENT_ANALYST.md.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import math
@@ -20,7 +22,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -31,6 +33,7 @@ from studio_contracts.improvements import (
     ImprovementAction,
     ImprovementCreate,
     ImprovementEvidence,
+    ImprovementState,
     is_protected,
     private_path,
 )
@@ -46,7 +49,6 @@ from studio_client.daemon.launch_runner import kill_tree
 from studio_client.errors import StudioApiError
 from studio_client.harness.probe import launch_environment
 from studio_client.outbox import OutboxStore
-from studio_client.retry import is_retryable
 from studio_client.usage.local.base import BilledTokens, as_state, parse_timestamp
 from studio_client.usage.local.improvement_account import (
     MIN_GAIN_RATIO,
@@ -76,11 +78,24 @@ _BENCH_TIMEOUT = 4 * 3600
 _CHARS_PER_TOKEN = 3
 """Low, so that the cost of an added text is never underestimated."""
 _COPIED_CHARS = 60
+_TITLE_CHARS, _SUMMARY_CHARS = 200, 2500
+"""The program adds its proof to the summary: together they fit the contract."""
 _TEXT_KINDS = (LibraryKind.RULE, LibraryKind.SKILL)
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 _RAN_KEY = "improvement.analyst.ran"
 _PENDING_KEY = "improvement.analyst.pending"
 _DONE_PREFIX = "improvement.analyst.done"
+_OPEN = frozenset(
+    {
+        ImprovementState.PROPOSED,
+        ImprovementState.DEFERRED,
+        ImprovementState.APPROVED,
+        ImprovementState.APPLIED,
+        ImprovementState.FAILED,
+    }
+)
+_FINAL_REFUSALS = frozenset({400, 404, 409, 413, 422})
+"""Any other answer (sign-in, client to update, server down) can be repaired."""
 # What the bench says of a change that lost nothing: a human may still want it.
 _ACCEPTABLE = frozenset(
     {
@@ -135,11 +150,13 @@ class Processes:
         except OSError as error:
             raise Unavailable("not_executable") from error
         self._running = process
+        if self.stopped:  # asked while the child was starting
+            _end(process)
         try:
             output, _ = process.communicate(given, timeout=timeout)
             return process.returncode, output
         except subprocess.TimeoutExpired:
-            kill_tree(process)
+            _end(process)
             output, _ = process.communicate()
             return None, output
         finally:
@@ -148,7 +165,18 @@ class Processes:
     def stop(self) -> None:
         self.stopped = True
         if (process := self._running) is not None:
-            kill_tree(process)
+            _end(process)
+
+
+def _end(process: subprocess.Popen[str]) -> None:
+    """Outside Windows the bench starts Claude Code in a session of its own, which only
+    the bench can stop: it is asked first."""
+    if sys.platform != "win32":
+        process.terminate()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=10)
+    if process.poll() is None:
+        kill_tree(process)
 
 
 # --- The model ------------------------------------------------------------------------
@@ -183,6 +211,7 @@ def answer_command(executable: str, session: str, role: Path, schema: object) ->
 def read_answer(output: str) -> Answer:
     """The structured answer, unless the model was given more than nothing."""
     content = cost = None
+    isolated = False
     for line in output.splitlines():
         try:
             document = as_state(json.loads(line))
@@ -192,11 +221,14 @@ def read_answer(output: str) -> Answer:
             tools = set(document.get("tools", ())) - {"StructuredOutput"}
             if tools or document.get("mcp_servers"):
                 raise Unavailable("wrong_isolation")
+            isolated = True
         elif document.get("type") == "result":
             found = document.get("structured_output")
             content = found if isinstance(found, dict) else None
             raw = document.get("total_cost_usd")
             cost = None if raw is None else Decimal(str(raw))
+    if content is not None and not isolated:
+        raise Unavailable("wrong_isolation")
     return Answer(content, cost)
 
 
@@ -207,6 +239,7 @@ class Bench:
     """The bench of a Studio OS checkout: `repos.json` names it, as for its cases."""
 
     def __init__(self, data_root: Path, processes: Processes) -> None:
+        self._data_root = data_root
         self._folder = data_root / "improvement-bench"
         self._processes = processes
 
@@ -233,7 +266,8 @@ class Bench:
         python = next((path for path in found if path.is_file()), None)
         if python is None:
             raise Unavailable("no_bench")
-        argv = [str(python), "-m", "scripts.improvement_bench", "evaluate", "--studio", studio]
+        argv = [str(python), "-m", "scripts.improvement_bench", "evaluate"]
+        argv += ["--studio", studio, "--data-root", str(self._data_root)]
         env = launch_environment(os.environ) | {"PYTHONUTF8": "1"}
         code, output = self._processes.run([*argv, *options], checkout, env, _BENCH_TIMEOUT, given)
         try:
@@ -275,8 +309,8 @@ DIAGNOSIS = _object(
     explanation=_TEXT,
 )
 WRITING = _object(
-    title=_TEXT,
-    summary=_TEXT,
+    title=_TEXT | {"description": "Une ligne, 150 caractères au plus."},
+    summary=_TEXT | {"description": "2000 caractères au plus."},
     risk={"type": "string", "enum": ["low", "medium", "high"]},
     edits={"type": "array", "items": _object(old=_TEXT, new=_TEXT)},
 )
@@ -322,21 +356,22 @@ def _squeezed(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def control_texts(texts: Sequence[str], base: str, passages: object) -> None:
-    """Nothing private, nothing copied from a transcript (contract, section 5). The
-    server controls the paths and the secrets again."""
+def control_texts(texts: Sequence[str], base: str, private: object) -> None:
+    """No private path, nothing copied from a transcript or from a personal definition
+    (contract, section 5). The server controls the paths and the secrets again."""
     known = set(base.splitlines())
     lines = [line for text in texts for line in text.splitlines() if line not in known]
     if any(private_path(line) for line in lines):
         raise Rejected("private_path")
     # Read back from JSON, so that an escaped line break does not hide a copy.
-    source = _squeezed("\n".join(_strings(passages)))
-    for line in map(_squeezed, lines):
+    source = _squeezed("\n".join(_strings(private)))
+    # The lines together too: a copy may be cut into short ones.
+    for line in map(_squeezed, [*lines, "\n".join(lines)]):
         starts = range(max(0, len(line) - _COPIED_CHARS) + 1)
         if len(line) >= _COPIED_CHARS and any(
             line[i : i + _COPIED_CHARS] in source for i in starts
         ):
-            raise Rejected("copied_from_transcript")
+            raise Rejected("copied_from_private_text")
 
 
 def _strings(value: object) -> Iterable[str]:
@@ -404,6 +439,7 @@ class ImprovementAnalyst:
         is_busy: Callable[[], bool],
         executable: Callable[[], str],
         transcripts: Path | None = None,
+        definitions: Path | None = None,
         bench: Bench | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -414,6 +450,7 @@ class ImprovementAnalyst:
         self._is_busy = is_busy
         self._executable = executable
         self._transcripts = transcripts or Path.home() / ".claude" / "projects"
+        self._definitions = definitions or Path.home() / ".claude"
         self._processes = Processes()
         self._bench = bench or Bench(data_root, self._processes)
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -434,9 +471,10 @@ class ImprovementAnalyst:
             return
         self._store.set_sync_state(_RAN_KEY, {"at": now.isoformat()})
         try:
-            if await self._deposit_pending():
-                return
-            await self._analyse_one(now)
+            if as_state(self._store.get_sync_state(_PENDING_KEY)).get("suggestion"):
+                await self._deposit_pending()  # one that still waits is never replaced
+            else:
+                await self._analyse_one(now)
         except Unavailable as reason:
             logger.info("improvement analysis not available: %s", reason)
         except Rejected as reason:
@@ -461,9 +499,17 @@ class ImprovementAnalyst:
     async def _analyse_one(self, now: datetime) -> None:
         role = self._bench.role()
         answers = 2 * MAX_ANSWER_USD
+        opened: dict[str, set[str]] = {}
         for anomaly in self._candidates(now):
             if anomaly.avoidable < MIN_GAIN_RATIO * answers:
                 return  # the next ones are worth even less
+            if anomaly.studio not in opened:
+                api = self._client.for_studio(UUID(anomaly.studio))
+                opened[anomaly.studio] = {
+                    known.cause for known in await api.list_improvements() if known.state in _OPEN
+                }
+            if anomaly.cause in opened[anomaly.studio]:
+                continue  # somebody has it to decide, or its effect is being measured
             try:
                 estimate = answers + await asyncio.to_thread(self._bench.plan, anomaly.studio)
             except Unavailable:
@@ -491,8 +537,9 @@ class ImprovementAnalyst:
             outcome = f"rejected:{reason}"
         except Unavailable as reason:
             outcome, pause = f"unavailable:{reason}", _RETRY
-        except (StudioApiError, ValidationError) as error:
+        except Exception as error:  # noqa: BLE001 - whatever it is, not paid again tomorrow
             outcome, pause = f"unavailable:{type(error).__name__}", _RETRY
+            logger.warning("improvement analysis interrupted", exc_info=True)
         key = f"{_DONE_PREFIX}.{anomaly.studio}"
         done = as_state(self._store.get_sync_state(key))
         done[anomaly.cause] = {"until": (now + pause).isoformat(), "outcome": outcome}
@@ -505,7 +552,11 @@ class ImprovementAnalyst:
         session = str(uuid4())
         exclude_session(self._store, "claude-code", session)
         given = json.dumps(question, ensure_ascii=False)
-        with tempfile.TemporaryDirectory(prefix="imp-analyst-") as folder:
+        costs.append(None)  # until it is known
+        # A process still closing may hold the folder on Windows: not worth the answer.
+        with tempfile.TemporaryDirectory(
+            prefix="imp-analyst-", ignore_cleanup_errors=True
+        ) as folder:
             path = Path(folder) / "role.md"
             path.write_text(role, encoding="utf-8")
             command = answer_command(self._executable(), session, path, schema)
@@ -517,7 +568,6 @@ class ImprovementAnalyst:
                 _ANSWER_TIMEOUT,
                 given,
             )
-        costs.append(None)  # until it is known
         answer = read_answer(output)
         costs[-1] = answer.cost_usd
         if answer.content is None:
@@ -549,7 +599,7 @@ class ImprovementAnalyst:
                         "kind": target.kind.value,
                         "stable_key": target.stable_key,
                         "title": target.row.version_row.title if target.row else "",
-                        "editable": _editable(target.row, target.kind) if target.row else True,
+                        "editable": self._changeable(target),
                         "text": target.text if target.kind is LibraryKind.RULE else None,
                     }
                     for target in library
@@ -578,8 +628,15 @@ class ImprovementAnalyst:
                 with open_account(self._data_root) as account:
                     total = sum(known, Decimal(0))
                     record_expense(account, expense, ExpenseKind.ANALYSIS, now, total)
+        if len(writing["title"]) > _TITLE_CHARS or len(writing["summary"]) > _SUMMARY_CHARS:
+            raise Rejected("text_too_long")
         text = new_text(target, writing["edits"])
-        control_texts([writing["title"], writing["summary"], text], target.text, passages)
+        private: list[object] = [passages]
+        if target.row is not None and target.row.resource.scope is not LibraryScope.USER:
+            private += self._personal(library)
+        elif target.row is None and anomaly.project is not None:
+            private += self._personal(library)
+        control_texts([writing["title"], writing["summary"], text], target.text, private)
         since = (now - WINDOW).date()
         growth = growth_cost(
             len(text) - len(target.text),
@@ -590,6 +647,8 @@ class ImprovementAnalyst:
         )
         if anomaly.avoidable - growth < MIN_GAIN_RATIO * estimate:
             raise Rejected("text_costs_too_much")
+        # Whatever the contract refuses is known before the bench is paid for.
+        draft = self._suggestion(anomaly, target, text, writing)
         change = {
             "kind": target.kind.value,
             "stable_key": target.stable_key,
@@ -601,7 +660,15 @@ class ImprovementAnalyst:
             raise Rejected(f"bench_{report.get('reason')}")
         spent = report.get("spent_usd")
         whole = None if spent is None or None in costs else sum(known) + Decimal(str(spent))
-        suggestion = self._suggestion(anomaly, target, text, writing, report, whole, now.date())
+        if whole is not None:  # the contract has four decimals: never less than the cost
+            whole = whole.quantize(Decimal("0.0001"), ROUND_UP)
+        told = f"{draft.summary}\n\n{proof(anomaly.data, report, now.date())}"
+        try:
+            suggestion = ImprovementCreate.model_validate(
+                draft.model_dump() | {"summary": told, "spent_usd": whole}
+            )
+        except ValidationError as error:
+            raise Rejected("invalid_suggestion") from error
         self._store.set_sync_state(
             _PENDING_KEY,
             {"studio": anomaly.studio, "suggestion": suggestion.model_dump(mode="json")},
@@ -628,6 +695,29 @@ class ImprovementAnalyst:
             if row.resource.status is LibraryStatus.ACTIVE
         ]
 
+    def _personal(self, library: Sequence[Target]) -> list[str]:
+        return [
+            target.text
+            for target in library
+            if target.row is not None and target.row.resource.scope is LibraryScope.USER
+        ]
+
+    def _changeable(self, target: Target) -> bool:
+        """The bench plays what is installed here: a definition absent, or different from
+        its library version, could not be tested."""
+        if target.row is None or not _editable(target.row, target.kind):
+            return False
+        try:
+            installed = self._installed(target).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            return False
+        return "\n".join(target.text.splitlines()).strip() in installed
+
+    def _installed(self, target: Target) -> Path:
+        if target.kind is LibraryKind.RULE:
+            return self._definitions / "rules" / f"{target.stable_key}.md"
+        return self._definitions / "skills" / target.stable_key / "SKILL.md"
+
     def _target(self, diagnosis: Mapping[str, Any], library: Sequence[Target]) -> Target:
         kind, key = LibraryKind(diagnosis["kind"]), str(diagnosis["stable_key"])
         if is_protected(kind, key):
@@ -636,10 +726,17 @@ class ImprovementAnalyst:
         if known is not None:
             if known.row is None or not _editable(known.row, kind):
                 raise Rejected("protected_definition")
+            if not self._changeable(known):
+                raise Rejected("not_testable_here")
             return known
         if not _KEY.fullmatch(key):
             raise Rejected("invalid_key")
-        return Target(kind, key, None)
+        if kind is not LibraryKind.RULE:  # a skill also needs what says when to load it
+            raise Rejected("new_skill")
+        target = Target(kind, key, None)
+        if self._installed(target).exists():
+            raise Rejected("not_testable_here")
+        return target
 
     def _suggestion(
         self,
@@ -647,9 +744,6 @@ class ImprovementAnalyst:
         target: Target,
         text: str,
         writing: Mapping[str, Any],
-        report: Mapping[str, Any],
-        spent: Decimal | None,
-        today: date,
     ) -> ImprovementCreate:
         """An existing text changes where it lives; a new one stays in the only project
         concerned, otherwise with the person whose sessions prove it."""
@@ -671,7 +765,7 @@ class ImprovementAnalyst:
                 project_id=project,
                 cause=anomaly.cause,
                 title=writing["title"],
-                summary=f"{writing['summary'].strip()}\n\n{proof(anomaly.data, report, today)}",
+                summary=writing["summary"].strip(),
                 risk=writing["risk"],
                 change=DefinitionWrite(
                     action=(
@@ -695,7 +789,6 @@ class ImprovementAnalyst:
                     avoidable_usd=anomaly.avoidable,
                 ),
                 # No low estimate of the gain: the bench does not replay this cause.
-                spent_usd=spent,
             )
         except ValidationError as error:
             raise Rejected("invalid_suggestion") from error
@@ -707,14 +800,20 @@ class ImprovementAnalyst:
         pending = as_state(self._store.get_sync_state(_PENDING_KEY))
         if not pending.get("suggestion"):
             return False
-        suggestion = ImprovementCreate.model_validate(pending["suggestion"])
+        try:
+            suggestion = ImprovementCreate.model_validate(pending["suggestion"])
+        except ValidationError as error:  # kept by another version of the client
+            self._store.set_sync_state(_PENDING_KEY, {})
+            raise Rejected("unreadable_pending") from error
         try:
             await self._client.for_studio(UUID(pending["studio"])).deposit_improvement(suggestion)
         except StudioApiError as error:
-            if is_retryable(error):
+            if error.status_code not in _FINAL_REFUSALS:
                 return False
             self._store.set_sync_state(_PENDING_KEY, {})
             raise Rejected(f"server_{error.error_code or error.status_code}") from error
+        except ValidationError:  # accepted, in the words of a newer server
+            logger.info("improvement suggestion deposited, answer not understood")
         self._store.set_sync_state(_PENDING_KEY, {})
         return True
 

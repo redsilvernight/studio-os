@@ -176,7 +176,7 @@ def test_an_attempt_is_counted_before_it_starts_then_at_its_real_cost(
         return {"total_cost_usd": 0.5, "subtype": "success", "permission_denials": [{}]}
 
     monkeypatch.setattr(bench, "_ask", ask)
-    played = bench.play(*attempt, "m", tmp_path / "kept")
+    played = bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
     assert (played["cost_usd"], played["checks"], played["refused_calls"]) == (
         0.5,
         {"code": True},
@@ -190,7 +190,7 @@ def test_without_a_result_the_ceiling_stays_counted_and_the_cost_is_unknown(
     tmp_path: Path, attempt: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(bench, "_ask", lambda *_: {})
-    assert bench.play(*attempt, "m", tmp_path / "kept")["cost_usd"] is None
+    assert bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")["cost_usd"] is None
     assert _spent(tmp_path) == ("2.00", 0)
 
 
@@ -199,7 +199,7 @@ def test_an_exhausted_account_stops_the_bench(tmp_path: Path, attempt: Any) -> N
         now, kind = bench.datetime.now(bench.UTC), account.ExpenseKind.TEST
         assert account.start_expense(store, "before", kind, now, bench.Decimal(34)) is None
     with pytest.raises(bench.BenchError, match="refuses"):
-        bench.play(*attempt, "m", tmp_path / "kept")
+        bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
 
 
 def _init(*tools: str, servers: tuple[str, ...] = ()) -> str:
@@ -237,7 +237,7 @@ def test_a_harness_that_cannot_work_is_not_a_failed_attempt(
     answer = {"terminal_reason": "api_error", "total_cost_usd": 0, "result": "login expired"}
     monkeypatch.setattr(bench, "_ask", lambda *_: answer)
     with pytest.raises(bench.BenchError, match="login expired"):
-        bench.play(*attempt, "m", tmp_path / "kept")
+        bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
     assert not (tmp_path / "kept").exists()
 
 
@@ -449,7 +449,10 @@ def test_a_trial_reuses_the_passes_of_the_same_definitions(
     case = _case(tmp_path / "cases")
     played: list[str] = []
 
-    def play(case: bench.Case, repos: Any, definitions: Path, model: str, kept: Path) -> Any:
+    def play(
+        case: bench.Case, repos: Any, definitions: Path, model: str, kept: Path, data: Path
+    ) -> Any:
+        assert data == tmp_path  # the account of the client that asks
         played.append((definitions / "rules" / "code.md").read_text(encoding="utf-8"))
         return {"cost_usd": 1.0 + len(played) % 2 / 10, "checks": {"code": True}}
 

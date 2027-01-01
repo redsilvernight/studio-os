@@ -34,7 +34,12 @@ from studio_contracts.decisions import Decision
 from studio_contracts.discovery import DiscoveryIntent, ProductDiscovery
 from studio_contracts.events import EventCreate, EventEnvelope
 from studio_contracts.handoff import HandoffRequest, HandoffResult
-from studio_contracts.improvements import Improvement, ImprovementCreate, TaskProfile
+from studio_contracts.improvements import (
+    Improvement,
+    ImprovementCreate,
+    ImprovementSummary,
+    TaskProfile,
+)
 from studio_contracts.library import (
     DependencyUpdates,
     LibraryActivate,
@@ -442,6 +447,12 @@ class StudioApiClient:
             extra_headers={"X-Studio-Id": str(studio_id)},
         )
         return [TaskProfile.model_validate(item) for item in response.json()]
+
+    async def list_improvements(self) -> list[ImprovementSummary]:
+        """The newest ones the caller may read."""
+        # shortcut: one page, to follow once a studio has more than 100 recent suggestions
+        response = await self._request("GET", "/api/v1/improvements", params={"limit": 100})
+        return [ImprovementSummary.model_validate(item) for item in response.json()["items"]]
 
     async def deposit_improvement(self, suggestion: ImprovementCreate) -> Improvement:
         """Safe to repeat: the same change for the same cause completes the open one."""

@@ -16,9 +16,9 @@ Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `
 ## Déroulement, une fois par jour au plus
 
 1. Rien ne démarre sans accord, si une session a écrit depuis 30 minutes ou si un lancement est en cours.
-2. Une suggestion déjà payée que le serveur n'a pas pu recevoir est d'abord renvoyée.
+2. Une suggestion déjà payée que le serveur n'a pas pu recevoir est d'abord renvoyée ; ce jour-là, rien d'autre ne démarre.
 3. L'anomalie la plus coûteuse est retenue si son coût évitable vaut au moins **3 fois le coût prévu** :
-   2 USD pour les questions, plus les passages du banc au dernier prix mesuré. Le compte peut encore refuser.
+   2 USD pour les questions, plus les passages du banc au dernier prix mesuré. Une cause qui a déjà une suggestion ouverte est passée. Le compte peut encore refuser.
 4. Le code lit des extraits bornés (24 000 caractères, 8 sessions) des seules sessions de l'anomalie qui
    appartiennent toujours au seul studio visé.
 5. Première question : diagnostic. `no_action` si la tâche est seulement plus grosse, si la cause est déjà
@@ -34,9 +34,9 @@ Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne 
 
 | Risque | Protection |
 |---|---|
-| Consigne cachée dans un transcript | le modèle n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée |
+| Consigne cachée dans un transcript | le modèle qui la lit n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée. Le texte proposé est ensuite joué au banc avant toute lecture humaine : voir les limites |
 | Définition protégée ou `platform` | refusée avant le banc, puis par le serveur |
-| Extrait recopié, chemin privé | refusé si 60 caractères d'une ligne ajoutée viennent d'un extrait |
+| Extrait ou règle personnelle recopiés, chemin privé | refusé si 60 caractères ajoutés viennent d'un extrait, ou d'une définition `user` quand la suggestion vise plus large |
 | Autre studio | transcript jamais ouvert ; `X-Studio-Id` dans chaque requête |
 | Règle qui coûte plus qu'elle ne rapporte | le texte ajouté est compté à chaque appel des 30 derniers jours ; le gain net doit encore valoir 3 fois le coût |
 | Écriture dans la bibliothèque | le client ne fait que lire la bibliothèque et déposer |
@@ -54,9 +54,14 @@ dans la portée personnelle.
 
 ## Limites
 
+- **Exécution de code sans relecture.** Le banc charge le texte proposé dans un agent qui modifie un clone et lance
+  ses contrôles, donc du code, avec les droits de la session (voir `benchmarks/improvement/README.md`). Un extrait
+  piégé qui tromperait les deux modèles de suite pourrait donc faire exécuter quelque chose sur le poste. Ce risque
+  est à accepter ou à fermer (bac à sable, ou accord humain avant le banc) avant d'autoriser l'analyste.
 - Le banc rejoue des tâches générales : il montre que le changement n'abîme rien, pas qu'il supprime la cause.
   Le gain attendu reste donc « inconnu » ; seul le coût évitable observé est cité.
-- Règles et skills seulement. Hook, agent, réglage local et PR de dépôt ne sont pas proposés.
-- Une définition installée différente de sa version de bibliothèque ne peut pas être testée.
+- Règles et skills seulement, et un nouveau texte est toujours une règle. Hook, agent, réglage local et PR de dépôt ne sont pas proposés.
+- Une définition absente du poste (portée projet) ou différente de sa version de bibliothèque ne peut pas être testée.
+- Le coût d'un texte ajouté ne compte que les sessions du studio visé.
 - Transcripts Claude Code seulement.
 - Un studio sans cas de banc n'a pas d'analyse.
