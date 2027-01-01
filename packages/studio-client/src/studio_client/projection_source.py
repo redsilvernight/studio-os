@@ -19,7 +19,11 @@ from uuid import UUID
 from studio_contracts.library import LibraryKind, LibraryScope, LibraryStatus
 from studio_contracts.resolution import ResolvedAgentDefinition, ResolvedRule, ResolvedSkill
 
-from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
+from studio_client.context.library import (
+    LibraryContextProvider,
+    LibraryEffectiveVersion,
+    LibraryReads,
+)
 from studio_client.errors import NotFoundError
 from studio_client.hook_sync import HookProjection, HookSyncError, ProjectHooks, hook_projection
 
@@ -64,11 +68,17 @@ class _Layer:
     """What the Library retires explicitly: the only reason to remove an installed hook."""
 
 
-async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> ProjectionBundle:
-    """The elements `project_id` adds to the home of this machine's owner."""
+async def fetch_projection_bundle(
+    client: Any, project_id: UUID | None, reads: LibraryReads | None = None
+) -> ProjectionBundle:
+    """The elements `project_id` adds to the home of this machine's owner.
+
+    A pass over several projects gives the same `reads`, naming them all, to each: the
+    Library is then read once, not once per project."""
     if project_id is None:
         return ProjectionBundle()
-    provider = LibraryContextProvider(client)
+    reads = reads if reads is not None else LibraryReads()
+    provider = LibraryContextProvider(client, reads)
     notices: list[str] = []
     layers = {
         kind: await _layer(provider, project_id, kind, notices)
@@ -144,14 +154,17 @@ async def fetch_projection_bundle(client: Any, project_id: UUID | None) -> Proje
         shared=frozenset((kind.value, key) for kind, layer in layers.items() for key in layer.home),
         invalid=frozenset(invalid),
         notices=tuple(notices),
-        hooks=await fetch_project_hooks(client, project_id),
+        hooks=await fetch_project_hooks(client, project_id, reads),
     )
 
 
-async def fetch_project_hooks(client: Any, project_id: UUID) -> ProjectHooks:
+async def fetch_project_hooks(
+    client: Any, project_id: UUID, reads: LibraryReads | None = None
+) -> ProjectHooks:
     """The hooks `project_id` adds; an unusable one is reported and skipped, never fatal."""
     notices: list[str] = []
-    layer = await _layer(LibraryContextProvider(client), project_id, LibraryKind.HOOK, notices)
+    provider = LibraryContextProvider(client, reads if reads is not None else LibraryReads())
+    layer = await _layer(provider, project_id, LibraryKind.HOOK, notices)
     projections: list[HookProjection] = []
     for row in (*layer.project, *layer.deprecated):
         try:

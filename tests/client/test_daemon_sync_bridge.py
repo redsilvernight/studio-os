@@ -61,10 +61,21 @@ class _Client:
     note = {"version": 7}
     rows: list[Any] = [
         SimpleNamespace(
-            id=UUID(int=1), stable_key="canon", scope="studio", version=2, active_version=2
+            id=UUID(int=1),
+            kind="rule",
+            stable_key="canon",
+            scope="studio",
+            version=2,
+            active_version=2,
         ),
         SimpleNamespace(
-            id=UUID(int=2), stable_key="mine", scope="user", version=1, active_version=1
+            id=UUID(int=2),
+            kind="rule",
+            stable_key="mine",
+            scope="user",
+            owner_user_id=None,
+            version=1,
+            active_version=1,
         ),
     ]
 
@@ -245,8 +256,10 @@ def test_an_element_of_several_layers_is_listed_once_with_what_it_hides(
     env: _Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scopes = (LibraryScope.PLATFORM, LibraryScope.STUDIO)
-    rows = [SimpleNamespace(stable_key="canon", scope=s, active_version=2) for s in scopes]
-    rows.append(SimpleNamespace(stable_key="play", scope=scopes[0], active_version=1))
+    rows = [
+        SimpleNamespace(kind="rule", stable_key="canon", scope=s, active_version=2) for s in scopes
+    ]
+    rows.append(SimpleNamespace(kind="skill", stable_key="play", scope=scopes[0], active_version=1))
     monkeypatch.setattr(_Client, "rows", rows)
     seen = [("canon", "studio", "platform"), ("play", "studio", "platform")]
     assert sorted((r.stable_key, r.origin, r.replaces) for r in env.bridge.overview().items) == seen

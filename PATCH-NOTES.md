@@ -1,3 +1,15 @@
+# Studio OS v0.22.1 — 01/01/2027
+
+## Corrections
+
+- Synchronisation : la bibliothèque et ses versions sont lues une seule fois par passe, pour tous les projets. Avec 7 projets sur un serveur de test local : 24 requêtes au lieu de 231, aucun refus `429`, 5 s au lieu de 80 s.
+- Le heartbeat et la vérification des adaptateurs ne relisent plus la bibliothèque pour chaque projet.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Correctif côté poste : mettez à jour l'application Desktop. Ni migration, ni changement de contrat.
+- Serveur : `STUDIO_RATE_LIMIT_BURST` doit valoir 60 (valeur par défaut) ou être absent de `docker/.env`.
+
 # Studio OS v0.22.0 — 31/12/2026
 
 ## Nouveautés
