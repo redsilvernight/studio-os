@@ -23,8 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from studio_contracts.improvements import (
     IMPROVEMENT_MAX_BYTES,
+    DefinitionComparison,
     DefinitionRef,
     DefinitionRetirement,
+    DefinitionText,
     DefinitionWrite,
     Improvement,
     ImprovementAction,
@@ -56,6 +58,8 @@ from studio_api.db.models.library import (
 )
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.studio import StudioMembershipModel
+from studio_api.db.models.user import UserModel
+from studio_api.services import improvement_audience
 from studio_api.services import improvement_guards as guards
 from studio_api.services import library as library_service
 from studio_api.services.authz import (
@@ -223,24 +227,44 @@ async def _detail(
     session: AsyncSession, principal: Principal, row: ImprovementModel
 ) -> Improvement:
     now = datetime.now(UTC)
-    approvals = await session.scalars(
-        select(ImprovementApprovalModel)
-        .where(ImprovementApprovalModel.improvement_id == row.id)
-        .order_by(ImprovementApprovalModel.approved_at)
-    )
+    approvals = (
+        await session.execute(
+            select(ImprovementApprovalModel, UserModel.display_name)
+            .join(UserModel, UserModel.id == ImprovementApprovalModel.user_id)
+            .where(ImprovementApprovalModel.improvement_id == row.id)
+            .order_by(ImprovementApprovalModel.approved_at)
+        )
+    ).all()
     review = None
     if row.change is not None and _state(row, now) in UNDECIDED_STATES:
         inspected = await _inspect(session, principal, row, _CHANGE.validate_python(row.change))
+        members, machines = await improvement_audience.affected(session, row)
+        valid = {approval.user_id for approval, _ in approvals}
+        possible: dict[uuid.UUID, str] = {}
+        if row.scope == LibraryScope.STUDIO.value:
+            managers = await improvement_audience.manager_names(session, row.studio_id)
+            valid &= managers.keys()
+            possible = {user: name for user, name in managers.items() if user not in valid}
         review = ImprovementReview(
             warning_terms=sorted(inspected.warnings),
             affected_definitions=inspected.affected,
             base_changed=inspected.base_changed,
             refusal=inspected.refusal,
+            comparisons=inspected.comparisons,
+            affected_members=members,
+            affected_machines=machines,
+            missing_approvals=max(0, _approvals_required(row) - len(valid)),
+            possible_approvers=list(possible.values()),
         )
     return Improvement(
         **_summary_fields(row, now),
         change=row.change,  # type: ignore[arg-type]
-        approvals=[ImprovementApproval.model_validate(approval) for approval in approvals],
+        approvals=[
+            ImprovementApproval(
+                user_id=approval.user_id, name=name, approved_at=approval.approved_at
+            )
+            for approval, name in approvals
+        ],
         approvals_required=_approvals_required(row),
         review=review,
     )
@@ -255,6 +279,7 @@ class _Inspection:
     base_changed: bool = False
     warnings: set[str] = field(default_factory=set)
     affected: list[DefinitionRef] = field(default_factory=list)
+    comparisons: list[DefinitionComparison] = field(default_factory=list)
 
 
 async def _inspect(
@@ -395,6 +420,17 @@ def _is_target(row: ImprovementModel, resource: LibraryResourceModel) -> bool:
     )
 
 
+def _text(definition: guards.Definition | None) -> DefinitionText | None:
+    if definition is None:
+        return None
+    return DefinitionText(
+        title=definition.title,
+        description=definition.description,
+        content=dict(definition.content),
+        dependencies=sorted(f"{kind}:{key}" for kind, key in definition.dependencies),
+    )
+
+
 async def _inspect_definition(
     session: AsyncSession,
     principal: Principal,
@@ -445,6 +481,9 @@ async def _inspect_definition(
             )
             for resource, _ in wider
         ]
+    result.comparisons = [
+        DefinitionComparison(before=_text(old), after=_text(new)) for old, new in moves
+    ]
     for old, new in moves:
         result.refusal = result.refusal or guards.definition_refusal(change.kind, old, new)
         result.warnings |= guards.warning_terms(old, new)

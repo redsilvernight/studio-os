@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AuthIdentity } from "../identityApi";
+import type { Improvement, ImprovementAccountView } from "../improvementsApi";
+import * as studioStore from "../studioStore";
+import { accountHtml, cardHtml, detailHtml, usd } from "./suggestions";
+
+const me = { user_id: "u1", role: "developer" } as AuthIdentity;
+const row = (extra: Partial<Improvement> = {}): Improvement =>
+  ({
+    id: "i1", version: 1, scope: "user", state: "proposed", action: "delete_definition", cause: "c", title: "<b>Titre</b>", summary: "S", risk: "low",
+    evidence: { window_days: 30, occurrences: 3, sessions: 2, avoidable_usd: null }, spent_usd: null, expected_gain_usd_30d: null, repayment_days: null,
+    change: { action: "delete_definition", kind: "rule", stable_key: "k", base_version: 1 }, approvals: [], approvals_required: 1,
+    review: { warning_terms: [], affected_definitions: [], base_changed: false, refusal: null, comparisons: [], affected_members: 1, affected_machines: 0, missing_approvals: 1, possible_approvers: [] },
+    ...extra,
+  }) as Improvement;
+const dom = (html: string): HTMLElement => {
+  document.body.innerHTML = html;
+  return document.body;
+};
+const acts = (html: string): string[] => [...dom(html).querySelectorAll<HTMLElement>("[data-sugg-act]:not([disabled])")].map((node) => node.dataset["suggAct"] ?? "");
+
+beforeEach(() => {
+  vi.spyOn(studioStore, "activeStudioRole").mockReturnValue("member");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+describe("suggestions", () => {
+  it("un montant inconnu n'est jamais zéro", () => {
+    expect(usd(null)).toBe("inconnu");
+    expect(usd("0")).toBe("0,00 $");
+  });
+
+  it("échappe les textes reçus", () => {
+    expect(dom(cardHtml(row())).querySelector("h3 b")).toBeNull();
+  });
+
+  it("offre les décisions de l'état, et rien une fois validée", () => {
+    expect(acts(detailHtml(row(), me))).toEqual(["approve", "edit", "refuse", "defer", "share"]);
+    expect(acts(detailHtml(row({ state: "deferred" }), me))).toEqual(["reopen", "edit", "refuse", "defer", "share"]);
+    expect(acts(detailHtml(row({ state: "approved" }), me))).toEqual([]);
+  });
+
+  it("bloque l'accord, pas les autres décisions, si la base a changé", () => {
+    const html = detailHtml(row({ review: { ...row().review!, base_changed: true } }), me);
+    expect(acts(html)).not.toContain("approve");
+    expect(acts(html)).toContain("refuse");
+    expect(html).toContain("Validation impossible");
+  });
+
+  it("un lecteur et un simple membre du studio ne décident pas", () => {
+    expect(acts(detailHtml(row(), { ...me, role: "readonly" } as AuthIdentity))).toEqual([]);
+    expect(acts(detailHtml(row({ scope: "studio" }), me))).toEqual([]);
+    vi.mocked(studioStore.activeStudioRole).mockReturnValue("admin");
+    expect(acts(detailHtml(row({ scope: "studio" }), me))).toEqual(["approve", "edit", "refuse", "defer"]);
+  });
+
+  it("le compte distingue studio, abonnement et arrêt à lever", () => {
+    const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0" };
+    expect(accountHtml(totals, null)).toContain("8,45 $, plus 1 coût inconnu");
+    expect(accountHtml(totals, null)).toContain("Studi'OS Desktop");
+    const account = { periods: [], laboratory_usd: "0", analyses_blocked_by: "stopped" } as unknown as ImprovementAccountView;
+    expect(dom(accountHtml(totals, account)).querySelector("[data-sugg-resume]")).not.toBeNull();
+    expect(dom(accountHtml(totals, { ...account, analyses_blocked_by: "daily_limit" })).querySelector("[data-sugg-resume]")).toBeNull();
+  });
+});

@@ -5897,6 +5897,14 @@ export interface components {
             /** Superseded By */
             superseded_by?: string | null;
         };
+        /**
+         * DefinitionComparison
+         * @description Effective definition before and after, for the people concerned.
+         */
+        DefinitionComparison: {
+            before?: components["schemas"]["DefinitionText"] | null;
+            after?: components["schemas"]["DefinitionText"] | null;
+        };
         /** DefinitionRef */
         DefinitionRef: {
             scope: components["schemas"]["LibraryScope"];
@@ -5919,6 +5927,22 @@ export interface components {
             stable_key: string;
             /** Base Version */
             base_version: number;
+        };
+        /** DefinitionText */
+        DefinitionText: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /**
+             * Dependencies
+             * @default []
+             */
+            dependencies: string[];
         };
         /**
          * DefinitionWrite
@@ -6774,6 +6798,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Name */
+            name: string;
             /**
              * Approved At
              * Format: date-time
@@ -6894,6 +6920,31 @@ export interface components {
             base_changed: boolean;
             /** Refusal */
             refusal?: string | null;
+            /**
+             * Comparisons
+             * @default []
+             */
+            comparisons: components["schemas"]["DefinitionComparison"][];
+            /**
+             * Affected Members
+             * @default 0
+             */
+            affected_members: number;
+            /**
+             * Affected Machines
+             * @default 0
+             */
+            affected_machines: number;
+            /**
+             * Missing Approvals
+             * @default 0
+             */
+            missing_approvals: number;
+            /**
+             * Possible Approvers
+             * @default []
+             */
+            possible_approvers: string[];
         };
         /**
          * ImprovementRisk

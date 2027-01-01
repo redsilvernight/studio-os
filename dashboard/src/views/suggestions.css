@@ -1,0 +1,17 @@
+.sugg-list { display: grid; gap: var(--ds-space-4); margin: var(--ds-space-4) 0; padding: 0; list-style: none; }
+.sugg-card { padding: var(--ds-space-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); background: var(--ds-surface); }
+.sugg-card h3, .sugg-card h4 { margin: 0 0 var(--ds-space-2); }
+.sugg-card h4 { margin-top: var(--ds-space-4); }
+.sugg-card p { margin: 0 0 var(--ds-space-2); max-width: 75ch; overflow-wrap: anywhere; }
+.sugg-badges, .sugg-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-bottom: var(--ds-space-2); }
+.sugg-actions { margin: var(--ds-space-4) 0; }
+.sugg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--ds-space-3); margin: var(--ds-space-3) 0; }
+.sugg-facts dt { color: var(--ds-text-muted); font-size: var(--ds-text-sm); }
+.sugg-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sugg-detail ul { margin: 0 0 var(--ds-space-2); padding-left: var(--ds-space-6); }
+.sugg-detail .ds-notice { margin-block: var(--ds-space-3); }
+.sugg-account { margin-bottom: var(--ds-space-6); }
+.sugg-dialog .ds-modal { max-width: 640px; }
+.sugg-dialog form { display: grid; gap: var(--ds-space-4); }
+.sugg-dialog textarea { width: 100%; min-height: 7rem; }
+.sugg-dialog .sugg-check { display: flex; gap: var(--ds-space-2); align-items: flex-start; }

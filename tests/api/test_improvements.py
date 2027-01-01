@@ -440,12 +440,11 @@ async def test_the_review_names_what_is_hidden_and_the_warning_is_confirmed_apar
     human = await _human(db_session, owner)
     await _rule(client, human, "studio", "read-first", "Ne jamais écrire sans accord.")
     row = await _deposit(client, owner.headers, _body())
-    assert row["review"] == {
-        "warning_terms": ["accord", "jamais"],
-        "affected_definitions": [{"scope": "studio", "kind": "rule", "stable_key": "read-first"}],
-        "base_changed": False,
-        "refusal": None,
-    }
+    review = row["review"]
+    hidden = {"scope": "studio", "kind": "rule", "stable_key": "read-first"}
+    assert review["warning_terms"] == ["accord", "jamais"]
+    assert review["affected_definitions"] == [hidden]
+    assert (review["base_changed"], review["refusal"]) == (False, None)
     unconfirmed = await _act(client, human, row, "approve")
     assert _error(unconfirmed) == (409, "improvement_warning_unconfirmed")
     assert unconfirmed.json()["detail"]["warning_terms"] == ["accord", "jamais"]
@@ -680,3 +679,63 @@ async def test_totals_hold_shared_suggestions_only(
     assert float(found["expected_gain_usd_30d"]) == 25.35  # one cause, the lowest estimate
     assert float((await totals(human))["spent_usd"]) == 25.35
     assert (await totals(other.headers))["suggestions"] == 1
+
+
+async def test_the_review_tells_who_is_concerned_and_who_may_still_approve(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    admin = await _member(db_session, owner.studio, "admin")
+    member = await _member(db_session, owner.studio, "member")
+    await _member(db_session, owner.studio, "member")  # no project: receives nothing
+    project = await _create_project(client, owner)
+    await client.put(f"/api/v1/projects/{project}/members/{member.user_id}", headers=owner.headers)
+    other = await _actor(db_session, "owner")
+    now = datetime.now(UTC)
+    for actor in (owner, admin, member, other):
+        actor.machine.last_seen_at = now
+    member.machine.studio_id = other.studio.id  # works for another studio: not told
+    await db_session.flush()
+
+    human = await _human(db_session, owner)
+    row = await _deposit(client, owner.headers, _body("studio"))
+    once = (await _act(client, human, row, "approve")).json()
+    review = once["review"]
+    assert (review["affected_members"], review["affected_machines"]) == (3, 2)
+    assert (review["missing_approvals"], review["possible_approvers"]) == (1, ["Member"])
+    assert [approval["user_id"] for approval in once["approvals"]] == [str(owner.user_id)]
+    assert once["approvals"][0]["name"]
+    assert review["comparisons"] == [
+        {
+            "before": None,
+            "after": {
+                "title": "Lire d'abord",
+                "description": None,
+                "content": RULE,
+                "dependencies": [],
+            },
+        }
+    ]
+
+    personal = (await _deposit(client, member.headers, _body()))["review"]
+    assert (personal["affected_members"], personal["possible_approvers"]) == (1, [])
+    shared = _body("project", project, cause="error:a|b")
+    in_project = (await _deposit(client, member.headers, shared))["review"]
+    assert in_project["affected_members"] == 3
+
+
+async def test_the_review_shows_the_definition_before_the_change(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    await _rule(client, human, "studio", "read-first", "Ancien texte.")
+    change = {
+        "action": "disable_definition",
+        "kind": "rule",
+        "stable_key": "read-first",
+        "base_version": 1,
+    }
+    review = (await _deposit(client, owner.headers, _body("studio", change=change)))["review"]
+    before = review["comparisons"][0]
+    assert (before["before"]["content"]["text"], before["after"]) == ("Ancien texte.", None)

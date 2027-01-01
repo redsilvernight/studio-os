@@ -182,6 +182,9 @@ async function renderRoute(
     case "decisions":
       await (await load(() => import("./views/decisionsV2"))).renderDecisionsV2(staging, { client, authed });
       break;
+    case "suggestions":
+      await (await load(() => import("./views/suggestions"))).renderSuggestions(staging, { client, authed, platform: getPlatform() });
+      break;
     case "transfers":
       await (await load(() => import("./views/transfers"))).renderTransfers(staging, { client, authed });
       break;

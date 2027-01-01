@@ -40,6 +40,7 @@ function crumbs(route: Route): Crumb[] {
       if (tab === undefined) return [home, ["Projet"]];
       return [home, ["Projet", base], [tab]];
     }
+    case "suggestions": return [["À valider", "#/a-valider"], ["Suggestions"]];
     case "task": return [["Tâches", "#/taches"], ["Tâche"]];
     case "agent": return [["Équipe IA", "#/equipe-ia"], ["Agent"]];
     case "vaultDetail": return [notes, ["Note"]];

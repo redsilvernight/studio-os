@@ -372,6 +372,7 @@ class ImprovementReopen(ContractModel):
 
 class ImprovementApproval(ContractModel):
     user_id: UUID
+    name: str
     approved_at: datetime
 
 
@@ -379,6 +380,20 @@ class DefinitionRef(ContractModel):
     scope: LibraryScope
     kind: LibraryKind
     stable_key: str
+
+
+class DefinitionText(ContractModel):
+    title: str
+    description: str | None = None
+    content: dict[str, object]
+    dependencies: list[str] = []
+
+
+class DefinitionComparison(ContractModel):
+    """Effective definition before and after, for the people concerned."""
+
+    before: DefinitionText | None = None
+    after: DefinitionText | None = None
 
 
 class ImprovementReview(ContractModel):
@@ -391,6 +406,16 @@ class ImprovementReview(ContractModel):
     base_changed: bool = False
     refusal: str | None = None
     """Why an approval would be refused now: the definitions moved since."""
+    comparisons: list[DefinitionComparison] = []
+    """Empty for a local setting and for a repository change, which is a diff."""
+    affected_members: int = 0
+    """People of this studio who would receive the change."""
+    affected_machines: int = 0
+    """Their connected workstations in this studio."""
+    missing_approvals: int = 0
+    """An approver who lost the role no longer counts."""
+    possible_approvers: list[str] = []
+    """Studio scope: the managers who have not approved yet."""
 
 
 class ImprovementSummary(VersionedModel):

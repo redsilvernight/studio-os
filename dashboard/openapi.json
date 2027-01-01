@@ -27632,6 +27632,34 @@
     "title": "DecisionSupersede",
     "description": "Body of the supersede transition. Every field is optional: an absent or\nempty body keeps the historical behavior (the Decision is simply\nsuperseded, no replacement recorded). `superseded_by` names the replacing\nDecision and is what the `supersedes` link is made of \u2014 a claim about\nintent, never a validity gate on the transition."
    },
+   "DefinitionComparison": {
+    "properties": {
+     "before": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DefinitionText"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "after": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DefinitionText"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "DefinitionComparison",
+    "description": "Effective definition before and after, for the people concerned."
+   },
    "DefinitionRef": {
     "properties": {
      "scope": {
@@ -27689,6 +27717,45 @@
     ],
     "title": "DefinitionRetirement",
     "description": "Only the version reference: the reader computes the diff."
+   },
+   "DefinitionText": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "content": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Content"
+     },
+     "dependencies": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Dependencies",
+      "default": []
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "title",
+     "content"
+    ],
+    "title": "DefinitionText"
    },
    "DefinitionWrite": {
     "properties": {
@@ -29623,6 +29690,10 @@
       "format": "uuid",
       "title": "User Id"
      },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
      "approved_at": {
       "type": "string",
       "format": "date-time",
@@ -29633,6 +29704,7 @@
     "type": "object",
     "required": [
      "user_id",
+     "name",
      "approved_at"
     ],
     "title": "ImprovementApproval"
@@ -29998,6 +30070,37 @@
        }
       ],
       "title": "Refusal"
+     },
+     "comparisons": {
+      "items": {
+       "$ref": "#/components/schemas/DefinitionComparison"
+      },
+      "type": "array",
+      "title": "Comparisons",
+      "default": []
+     },
+     "affected_members": {
+      "type": "integer",
+      "title": "Affected Members",
+      "default": 0
+     },
+     "affected_machines": {
+      "type": "integer",
+      "title": "Affected Machines",
+      "default": 0
+     },
+     "missing_approvals": {
+      "type": "integer",
+      "title": "Missing Approvals",
+      "default": 0
+     },
+     "possible_approvers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Possible Approvers",
+      "default": []
      }
     },
     "additionalProperties": false,

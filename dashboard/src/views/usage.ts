@@ -422,7 +422,7 @@ function projectSectionHtml(periodId: string, controls: string, body: string): s
   return (
     `<section data-usage aria-label="Consommation">` +
     `<div class="ds-section-header"><h2>Consommation</h2>${segHtml("usage-period", "Période", USAGE_PERIODS, periodId)}</div>` +
-    `<p class="ds-list-sub">Ce que le travail des agents a coûté et duré.</p>` +
+    `<p class="ds-list-sub">Ce que le travail des agents a coûté et duré. <a href="#/a-valider/suggestions">Voir ce que les suggestions d'amélioration coûtent et rapportent</a></p>` +
     `${controls}<div data-usage-body aria-live="polite">${body}</div><div data-usage-subscriptions></div></section>`
   );
 }
