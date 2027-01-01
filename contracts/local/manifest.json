@@ -176,6 +176,11 @@
       "reason": "saving the launch opt-in requires explicit confirmation"
     },
     {
+      "model": "ImprovementResumeRequest",
+      "name": "improvement.resume_unconfirmed",
+      "reason": "starting the analyses again requires explicit confirmation"
+    },
+    {
       "model": "LaunchSettingsView",
       "name": "launch.settings.duplicate_harness",
       "reason": "a harness is allowed at most once"
@@ -267,6 +272,10 @@
     "IdentityView",
     "IgnoredWorkspaceListResult",
     "IgnoredWorkspaceView",
+    "ImprovementAccountRequest",
+    "ImprovementAccountView",
+    "ImprovementPeriod",
+    "ImprovementResumeRequest",
     "IndexInfo",
     "IndexLocation",
     "KnowledgeConfig",
@@ -665,6 +674,14 @@
     {
       "model": "IdentityView",
       "name": "identity.view.wrong_profile"
+    },
+    {
+      "model": "ImprovementAccountView",
+      "name": "improvement.account.stopped"
+    },
+    {
+      "model": "ImprovementResumeRequest",
+      "name": "improvement.resume_request"
     },
     {
       "model": "KnowledgeInitVaultRequest",

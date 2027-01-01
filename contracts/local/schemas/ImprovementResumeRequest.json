@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "The owner starts the analyses again after a stop.",
+  "properties": {
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "confirmed"
+  ],
+  "title": "ImprovementResumeRequest",
+  "type": "object"
+}

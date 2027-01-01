@@ -75,6 +75,8 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "library_hooks.disable",
     "launch.get_settings",
     "launch.save_settings",
+    "improvement.get_account",
+    "improvement.resume",
     "sync.overview",
     "sync.compare",
     "sync.resolve",
@@ -139,8 +141,8 @@ mod tests {
     fn allowlist_matches_p1_export() {
         assert_eq!(
             all_commands().len(),
-            70,
-            "studio.local/v1 exports 70 commands"
+            72,
+            "studio.local/v1 exports 72 commands"
         );
         assert!(lookup("runtime.handshake").is_some());
         assert!(lookup("daemon.status").is_some());

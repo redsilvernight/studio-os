@@ -59,6 +59,7 @@ pub const LOCAL_FEATURE_CAPABILITIES: &[&str] = &[
     "hooks.manage",
     "sync.manage",
     "launch.settings",
+    "improvement.account",
 ];
 
 /// Additive P11 capability (workspace configuration, served by the daemon
@@ -174,6 +175,7 @@ mod tests {
         assert!(offered.contains(&json!("setup.plan")));
         assert!(offered.contains(&json!("setup.apply")));
         assert!(offered.contains(&json!("launch.settings")));
+        assert!(offered.contains(&json!("improvement.account")));
         assert!(offered.contains(&json!("sync.manage")));
         assert!(offered.contains(&json!("workspace.config")));
     }

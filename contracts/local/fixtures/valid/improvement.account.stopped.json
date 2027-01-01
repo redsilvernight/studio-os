@@ -1,0 +1,22 @@
+{
+  "data": {
+    "analyses_blocked_by": "stopped",
+    "laboratory_usd": "3.20",
+    "periods": [
+      {
+        "balance_usd": "-8.45",
+        "ended_at": "2026-02-14T12:00:00Z",
+        "envelope_usd": "35.00",
+        "human_minutes": 12,
+        "proven_gain_usd": "0.00",
+        "spent_usd": "8.45",
+        "started_at": "2026-01-15T12:00:00Z",
+        "unknown_costs": 1
+      }
+    ],
+    "quality_envelope_usd": null,
+    "quality_spent_usd": "0.00",
+    "unknown_costs_apart": 0
+  },
+  "model": "ImprovementAccountView"
+}

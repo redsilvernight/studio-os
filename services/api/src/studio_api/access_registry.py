@@ -191,6 +191,7 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     # suggestion answers 404 to whoever cannot read it, like a private one.
     ("GET", "/api/v1/improvements"): _P,
     ("POST", "/api/v1/improvements"): _P,
+    ("GET", "/api/v1/improvements/totals"): _P,
     ("GET", "/api/v1/improvements/{improvement_id}"): "own",
     ("PATCH", "/api/v1/improvements/{improvement_id}"): "own",
     ("POST", "/api/v1/improvements/{improvement_id}/approve"): "own",

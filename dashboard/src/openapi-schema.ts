@@ -1476,6 +1476,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/improvements/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Improvement Totals
+         * @description Cost and expected gain of the project and studio suggestions the caller may read. An unknown cost is counted apart, never as zero; two suggestions on one cause, even in two projects, count one gain. Nothing about personal suggestions or the budget of a subscription.
+         */
+        get: operations["improvement_totals_api_v1_improvements_totals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/improvements": {
         parameters: {
             query?: never;
@@ -6717,6 +6737,8 @@ export interface components {
             spent_usd?: string | null;
             /** Expected Gain Usd 30D */
             expected_gain_usd_30d?: string | null;
+            /** Repayment Days */
+            repayment_days?: number | null;
             /** State Reason */
             state_reason?: string | null;
             /** Deferred Until */
@@ -6919,6 +6941,8 @@ export interface components {
             spent_usd?: string | null;
             /** Expected Gain Usd 30D */
             expected_gain_usd_30d?: string | null;
+            /** Repayment Days */
+            repayment_days?: number | null;
             /** State Reason */
             state_reason?: string | null;
             /** Deferred Until */
@@ -6928,6 +6952,21 @@ export interface components {
              * Format: date-time
              */
             state_changed_at: string;
+        };
+        /**
+         * ImprovementTotals
+         * @description The shared suggestions the caller may read, in the active studio. The
+         *     budget of a subscription and its personal suggestions are never in it.
+         */
+        ImprovementTotals: {
+            /** Suggestions */
+            suggestions: number;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Unknown Costs */
+            unknown_costs: number;
+            /** Expected Gain Usd 30D */
+            expected_gain_usd_30d: string;
         };
         /**
          * ImprovementUpdate
@@ -19443,6 +19482,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    improvement_totals_api_v1_improvements_totals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImprovementTotals"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
                 };
             };
         };

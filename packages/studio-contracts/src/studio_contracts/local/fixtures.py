@@ -101,6 +101,12 @@ from studio_contracts.local.identity import (
     SecretStore,
     partition_key,
 )
+from studio_contracts.local.improvement_account import (
+    ImprovementAccountView,
+    ImprovementPeriod,
+    ImprovementResumeRequest,
+    SpendingRefusal,
+)
 from studio_contracts.local.knowledge import (
     KnowledgeDocumentRef,
     KnowledgeInitVaultRequest,
@@ -223,6 +229,7 @@ DESKTOP_CAPABILITIES = [
     "knowledge.init",
     "knowledge.read",
     "launch.settings",
+    "improvement.account",
     "publication.plan",
     "publication.publish",
     "hooks.manage",
@@ -1620,6 +1627,27 @@ def build_fixtures() -> list[LocalFixture]:
         opt_in=True, max_concurrent=2, allowed_harnesses=["harness-a"], confirmed=True
     )
 
+    fixtures["improvement.account.stopped"] = ImprovementAccountView(
+        periods=[
+            ImprovementPeriod(
+                started_at=NOW,
+                ended_at=NOW + timedelta(days=30),
+                envelope_usd="35.00",
+                spent_usd="8.45",
+                unknown_costs=1,
+                proven_gain_usd="0.00",
+                balance_usd="-8.45",
+                human_minutes=12,
+            )
+        ],
+        analyses_blocked_by=SpendingRefusal.STOPPED,
+        quality_spent_usd="0.00",
+        quality_envelope_usd=None,
+        laboratory_usd="3.20",
+        unknown_costs_apart=0,
+    )
+    fixtures["improvement.resume_request"] = ImprovementResumeRequest(confirmed=True)
+
     fixtures["publication.plan.preview"] = _publication_plan()
     fixtures["publication.result.published"] = PublicationResult(
         plan_id="pub-0001", outcome=PublicationOutcome.PUBLISHED, published_at=NOW
@@ -2094,6 +2122,12 @@ def build_invalid_fixtures() -> list[InvalidFixture]:
             "LaunchSettingsSaveRequest",
             _with("launch.settings.save_request", add_field("confirmed", False)),
             "saving the launch opt-in requires explicit confirmation",
+        ),
+        InvalidFixture(
+            "improvement.resume_unconfirmed",
+            "ImprovementResumeRequest",
+            _with("improvement.resume_request", add_field("confirmed", False)),
+            "starting the analyses again requires explicit confirmation",
         ),
         InvalidFixture(
             "launch.settings.duplicate_harness",

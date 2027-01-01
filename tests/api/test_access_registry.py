@@ -230,6 +230,9 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
         Probe("/api/v1/improvements", expect="filtered"),
     ),
     ("POST", "/api/v1/improvements"): (Probe("/api/v1/improvements", IMPROVEMENT),),
+    ("GET", "/api/v1/improvements/totals"): (
+        Probe("/api/v1/improvements/totals", expect="filtered"),
+    ),
     ("GET", "/api/v1/decisions"): (
         Probe("/api/v1/decisions?project_id={pid}"),
         Probe("/api/v1/decisions", expect="filtered"),

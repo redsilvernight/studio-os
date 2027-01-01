@@ -78,6 +78,10 @@ const MODELS = [
   "LaunchSettings",
   "LaunchSettingsView",
   "LaunchSettingsSaveRequest",
+  "ImprovementAccountRequest",
+  "ImprovementPeriod",
+  "ImprovementAccountView",
+  "ImprovementResumeRequest",
 ];
 
 // Line endings are not content: a Windows checkout may hold CRLF where the

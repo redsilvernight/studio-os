@@ -406,9 +406,24 @@ class ImprovementSummary(VersionedModel):
     evidence: ImprovementEvidence | None = None
     spent_usd: Decimal | None = None
     expected_gain_usd_30d: Decimal | None = None
+    repayment_days: int | None = None
+    """Days of the expected gain that pay back `spent_usd`. `None`: one of the
+    two is unknown, or nothing is expected."""
     state_reason: str | None = None
     deferred_until: datetime | None = None
     state_changed_at: datetime
+
+
+class ImprovementTotals(ContractModel):
+    """The shared suggestions the caller may read, in the active studio. The
+    budget of a subscription and its personal suggestions are never in it."""
+
+    suggestions: int
+    spent_usd: Decimal
+    """Known costs only: read it with `unknown_costs`."""
+    unknown_costs: int
+    expected_gain_usd_30d: Decimal
+    """Open suggestions, the lowest estimate once per cause."""
 
 
 class Improvement(ImprovementSummary):

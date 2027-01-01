@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, NoReturn
 
 from fastapi import HTTPException, status
@@ -110,7 +111,7 @@ def _forbidden_change(reason: str, **extra: Any) -> NoReturn:
 # --- Visibility -------------------------------------------------------------------
 
 
-def _visible(principal: Principal) -> ColumnElement[bool]:
+def visible(principal: Principal) -> ColumnElement[bool]:
     """Section 1: no studio role and no operator right opens a personal one."""
     clauses = [
         and_(
@@ -130,9 +131,7 @@ def _visible(principal: Principal) -> ColumnElement[bool]:
 async def _get(
     session: AsyncSession, principal: Principal, improvement_id: uuid.UUID, lock: bool = False
 ) -> ImprovementModel:
-    stmt = select(ImprovementModel).where(
-        ImprovementModel.id == improvement_id, _visible(principal)
-    )
+    stmt = select(ImprovementModel).where(ImprovementModel.id == improvement_id, visible(principal))
     if lock:
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     row = (await session.execute(stmt)).scalar_one_or_none()
@@ -165,12 +164,19 @@ def _in_state(state: ImprovementState, now: datetime) -> ColumnElement[bool]:
     return stored
 
 
+def _repayment_days(spent_usd: Decimal | None, gain_usd_30d: Decimal | None) -> int | None:
+    if spent_usd is None or gain_usd_30d is None or gain_usd_30d <= 0:
+        return None
+    return int((30 * spent_usd / gain_usd_30d).to_integral_value(ROUND_CEILING))
+
+
 def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
     state = _state(row, now)
-    names = ImprovementSummary.model_fields.keys() - {"state", "deferred_until"}
+    names = ImprovementSummary.model_fields.keys() - {"state", "deferred_until", "repayment_days"}
     return {
         **{name: getattr(row, name) for name in names},
         "state": state,
+        "repayment_days": _repayment_days(row.spent_usd, row.expected_gain_usd_30d),
         "deferred_until": row.deferred_until if state is ImprovementState.DEFERRED else None,
     }
 
@@ -187,7 +193,7 @@ async def list_improvements(
 ) -> tuple[list[ImprovementSummary], int]:
     """Newest first, without the change itself: a page stays small."""
     now = datetime.now(UTC)
-    where = [_visible(principal)]
+    where = [visible(principal)]
     if scope is not None:
         where.append(ImprovementModel.scope == scope.value)
     if project_id is not None:

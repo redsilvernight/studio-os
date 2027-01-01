@@ -59,6 +59,11 @@ from studio_contracts.local.identity import (
     IdentityForgetResult,
     IdentityView,
 )
+from studio_contracts.local.improvement_account import (
+    ImprovementAccountRequest,
+    ImprovementAccountView,
+    ImprovementResumeRequest,
+)
 from studio_contracts.local.knowledge import (
     KnowledgeDocument,
     KnowledgeGetDocumentRequest,
@@ -234,6 +239,8 @@ class BridgeCommand(StrEnum):
     LIBRARY_HOOKS_DISABLE = "library_hooks.disable"
     LAUNCH_GET_SETTINGS = "launch.get_settings"
     LAUNCH_SAVE_SETTINGS = "launch.save_settings"
+    IMPROVEMENT_GET_ACCOUNT = "improvement.get_account"
+    IMPROVEMENT_RESUME = "improvement.resume"
     SYNC_OVERVIEW = "sync.overview"
     SYNC_COMPARE = "sync.compare"
     SYNC_RESOLVE = "sync.resolve"
@@ -569,6 +576,19 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
             LaunchSettingsSaveRequest,
             LaunchSettingsView,
             "launch.settings",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.IMPROVEMENT_GET_ACCOUNT,
+            ImprovementAccountRequest,
+            ImprovementAccountView,
+            "improvement.account",
+        ),
+        _spec(
+            BridgeCommand.IMPROVEMENT_RESUME,
+            ImprovementResumeRequest,
+            ImprovementAccountView,
+            "improvement.account",
             mutating=True,
         ),
         _spec(
