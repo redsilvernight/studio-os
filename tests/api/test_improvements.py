@@ -675,6 +675,7 @@ async def test_totals_hold_shared_suggestions_only(
 
     found = await totals(member.headers)
     assert (found["suggestions"], found["unknown_costs"]) == (3, 1)
+    assert found["unknown_gains"] == 0
     assert float(found["spent_usd"]) == 16.9
     assert float(found["expected_gain_usd_30d"]) == 25.35  # one cause, the lowest estimate
     assert float((await totals(human))["spent_usd"]) == 25.35
@@ -739,3 +740,25 @@ async def test_the_review_shows_the_definition_before_the_change(
     review = (await _deposit(client, owner.headers, _body("studio", change=change)))["review"]
     before = review["comparisons"][0]
     assert (before["before"]["content"]["text"], before["after"]) == ("Ancien texte.", None)
+
+
+async def test_the_review_shows_pinned_versions_and_reads_through_invisible_characters(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    await _rule(client, human, "studio", "base", "Base.")
+    change = {
+        "action": "create_definition",
+        "kind": "skill",
+        "stable_key": "read-first",
+        "title": "Lire",
+        "content": {
+            "content_schema": "studio.library.skill/v1",
+            "text": "Ne ja\u200bmais lire.",
+        },
+        "dependencies": [{"kind": "rule", "stable_key": "base", "version": 1}],
+    }
+    review = (await _deposit(client, owner.headers, _body("studio", change=change)))["review"]
+    assert review["comparisons"][0]["after"]["dependencies"] == ["rule:base v1"]
+    assert "jamais" in review["warning_terms"]

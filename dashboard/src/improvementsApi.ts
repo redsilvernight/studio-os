@@ -35,7 +35,7 @@ async function unwrap<T>(promise: Promise<{ data?: T; error?: unknown; response:
 
 export async function listImprovements(
   client: StudioClient,
-  query: { scope: ImprovementScope; state?: ImprovementState; offset?: number },
+  query: { scope: ImprovementScope; state?: ImprovementState; offset?: number; limit?: number },
 ): Promise<ImprovementPage> {
   const page = await unwrap(client.GET("/api/v1/improvements", { params: { query: { limit: PAGE_SIZE, ...query } } }));
   return { items: page.items, total: page.total ?? page.items.length };

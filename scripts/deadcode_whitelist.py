@@ -570,6 +570,7 @@ _.possible_approvers  # studio_contracts/improvements.py
 # (GET /improvements/totals, GET /improvements, pont local).
 _.repayment_days  # studio_contracts/improvements.py
 _.suggestions  # studio_contracts/improvements.py
+_.unknown_gains  # studio_contracts/improvements.py
 _.unknown_costs  # studio_contracts/improvements.py, studio_contracts/local/improvement_account.py
 _.envelope_usd  # studio_contracts/local/improvement_account.py
 _.proven_gain_usd  # studio_contracts/local/improvement_account.py

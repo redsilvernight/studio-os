@@ -83,7 +83,7 @@ async function open(page: Page, server: Server): Promise<void> {
     const [id, action] = url.pathname.replace(/^.*\/improvements\/?/, "").split("/");
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
     server.calls.push({ method: request.method(), path: url.pathname, body });
-    if (id === "totals") return json(200, { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "4.99" });
+    if (id === "totals") return json(200, { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, unknown_gains: 0, expected_gain_usd_30d: "4.99" });
     const other = request.headers()["x-studio-id"] === B;
     if (!id) {
       await server.gate;
@@ -179,7 +179,7 @@ test("modifier, reporter, remettre à décider, proposer au studio", async ({ pa
   await mine.getByRole("button", { name: "Voir le détail" }).click();
 
   await mine.getByRole("button", { name: "Modifier" }).click();
-  await page.getByLabel("Contenu : text").fill("Lire.\nPuis modifier.");
+  await page.getByLabel("Contenu : Texte").fill("Lire.\nPuis modifier.");
   await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
   await expect(status(page)).toHaveText("Suggestion modifiée. Elle reste à valider.");
   const edit = server.calls.find((call) => call.method === "PATCH");
@@ -222,6 +222,59 @@ test("mot sensible : la case est exigée ; conflit : rien n'est forcé", async (
   await mine.getByRole("button", { name: "Refuser" }).click();
   await page.keyboard.press("Escape");
   await expect(mine.getByRole("button", { name: "Refuser" })).toBeFocused();
+});
+
+test("partage : tout ce qui part est montré, et la description s'efface", async ({ page }) => {
+  const row = suggestion(1, "user");
+  const change = { ...row.change, description: "NOTE-PERSO", content: { ...content("Toujours lire."), extra: { note: "STRUCT-PERSO" } } } as Improvement["change"];
+  const server: Server = { rows: [{ ...row, change }], calls: [] };
+  await open(page, server);
+  await page.route(/\/api\/v1\/library(\?|$)/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await card(page, "user").getByRole("button", { name: "Voir le détail" }).click();
+  await card(page, "user").getByRole("button", { name: "Proposer au studio" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("STRUCT-PERSO");
+  await expect(dialog).toContainText("error:Edit|file_not_read_first");
+  await expect(dialog.getByLabel(/Description de la définition/)).toHaveValue("NOTE-PERSO");
+  await dialog.getByLabel(/Description de la définition/).fill("");
+  await dialog.getByRole("button", { name: "Proposer au studio" }).click();
+  await expect(status(page)).toContainText("Proposée au studio.");
+  expect(JSON.stringify(server.calls.find((call) => call.path.endsWith("/share"))?.body)).not.toContain("NOTE-PERSO");
+});
+
+test("le compteur suit une décision prise dans l'historique", async ({ page }) => {
+  await open(page, { rows: [suggestion(1, "user")], calls: [] });
+  await page.locator("#suggestions-panel-user").getByRole("radio", { name: "Toutes, avec l'historique" }).check();
+  await card(page, "user").getByRole("button", { name: "Voir le détail" }).click();
+  await card(page, "user").getByRole("button", { name: "Valider" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Valider" }).click();
+  await expect(page.getByRole("tab", { name: /^Pour moi \(0\)\s*à décider$/ })).toBeVisible();
+});
+
+test("modifier : un conflit garde la saisie ; base changée, seuls les textes se modifient", async ({ page }) => {
+  const row = suggestion(1, "user");
+  const server: Server = { rows: [row], calls: [], conflict: "version_conflict" };
+  await open(page, server);
+  const mine = card(page, "user");
+  await mine.getByRole("button", { name: "Voir le détail" }).click();
+  await mine.getByRole("button", { name: "Modifier" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Contenu : Texte").fill("LONG TRAVAIL");
+  server.rows[0] = { ...row, review: { ...row.review!, base_changed: true } };
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Rien n'a été enregistré");
+  await expect(dialog.getByLabel("Contenu : Texte")).toHaveValue("LONG TRAVAIL");
+  await expect(mine.getByRole("button", { name: "Valider" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(mine.getByRole("heading", { level: 3 })).toBeFocused();
+
+  await mine.getByRole("button", { name: "Modifier" }).click();
+  await expect(dialog.getByLabel("Contenu : Texte")).toHaveCount(0);
+  await dialog.getByLabel("Constat").fill("Plus clair.");
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(status(page)).toContainText("Suggestion modifiée.");
+  const edits = server.calls.filter((call) => call.method === "PATCH");
+  expect(edits[1]?.body).not.toHaveProperty("change");
 });
 
 test("chargement, vide, erreur puis nouvel essai", async ({ page }) => {

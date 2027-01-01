@@ -30300,6 +30300,10 @@
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
       "title": "Expected Gain Usd 30D"
+     },
+     "unknown_gains": {
+      "type": "integer",
+      "title": "Unknown Gains"
      }
     },
     "additionalProperties": false,
@@ -30308,7 +30312,8 @@
      "suggestions",
      "spent_usd",
      "unknown_costs",
-     "expected_gain_usd_30d"
+     "expected_gain_usd_30d",
+     "unknown_gains"
     ],
     "title": "ImprovementTotals",
     "description": "The shared suggestions the caller may read, in the active studio. The\nbudget of a subscription and its personal suggestions are never in it."

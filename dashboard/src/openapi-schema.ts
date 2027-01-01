@@ -7018,6 +7018,8 @@ export interface components {
             unknown_costs: number;
             /** Expected Gain Usd 30D */
             expected_gain_usd_30d: string;
+            /** Unknown Gains */
+            unknown_gains: number;
         };
         /**
          * ImprovementUpdate

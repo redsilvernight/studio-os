@@ -1202,7 +1202,7 @@ personne reste cachee a l'owner, a l'admin et a l'operateur.
   `offset`. Page de resumes, sans le changement.
 - GET /improvements/totals — cout et gain attendu des suggestions `project` et
   `studio` que l'appelant peut lire. Un cout inconnu est compte a part, jamais
-  comme zero ; deux suggestions sur la meme cause comptent un seul gain, le plus
+  comme zero, un gain inconnu aussi (`unknown_gains`) ; deux suggestions sur la meme cause comptent un seul gain, le plus
   bas. Rien sur le budget de l'abonnement ni sur les suggestions personnelles.
 - POST /improvements — depot, ouvert aux agents. `201` creee, `200` deja
   ouverte a l'identique : seules les preuves et les montants sont mis a jour,

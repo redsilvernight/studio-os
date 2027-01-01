@@ -54,7 +54,7 @@ import { listAllLibraryResources } from "../libraryApi";
 import type { Platform } from "../platform";
 import { esc, userError } from "../ui";
 import { diffHtml } from "./syncParts";
-import { lineDiff } from "./syncProtections";
+import { lineDiff, showHidden } from "./syncProtections";
 import "./suggestions.css";
 
 export interface SuggestionsContext {
@@ -149,6 +149,12 @@ export function usd(amount: string | number | null | undefined): string {
     : `${Number(amount).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 }
 
+/** Une somme partielle dit ce qui lui manque ; sans rien de connu, elle est inconnue. */
+function known(amount: string, unknown: number, one: string, many: string): string {
+  if (unknown === 0) return usd(amount);
+  return Number(amount) === 0 ? `inconnu (${plural(unknown, one, many)})` : `${usd(amount)}, plus ${plural(unknown, one, many)}`;
+}
+
 function repayment(row: ImprovementSummary): string {
   const days = row.repayment_days;
   if (days === null || days === undefined) return "inconnu";
@@ -160,6 +166,23 @@ const facts = (rows: [label: string, value: string][]): string =>
 
 const bullets = (texts: string[]): string => `<ul>${texts.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>`;
 
+/** Un texte reçu : les caractères invisibles y sont montrés. */
+const received = (value: string): string => showHidden(esc(value));
+
+const CONTENT: Record<string, string> = {
+  text: "Texte",
+  applies_to: "S'applique à",
+  files: "Fichiers joints",
+  summary: "Résumé",
+  intended_use: "Usage prévu",
+  instructions: "Consignes",
+  triggers: "Déclencheurs",
+  edit_policy: "Droit de modifier",
+  tools: "Outils",
+};
+const contentLabel = (key: string): string => CONTENT[key] ?? key;
+const pinText = (pin: { kind: string; stable_key: string; version: number }): string => `${pin.kind}:${pin.stable_key} v${pin.version}`;
+
 /** Tout ce que la définition contient, en lignes comparables. */
 function definitionText(definition: DefinitionText | null | undefined): string {
   if (definition === null || definition === undefined) return "";
@@ -168,25 +191,27 @@ function definitionText(definition: DefinitionText | null | undefined): string {
   if (definition.dependencies?.length) head.push(`Dépend de : ${definition.dependencies.join(", ")}`);
   const body = Object.entries(definition.content)
     .filter(([key]) => key !== "content_schema")
-    .map(([key, value]) => `${key} :\n${typeof value === "string" ? value : JSON.stringify(value, null, 2)}`);
+    .map(([key, value]) => `${contentLabel(key)} :\n${typeof value === "string" ? value : JSON.stringify(value, null, 2)}`);
   return [...head, ...body].join("\n");
 }
 
 function comparisonHtml(row: Improvement): string {
   const change = row.change;
   if (change === null || change === undefined) return "<p>Le détail n'est gardé que 12 mois après la fin d'une suggestion.</p>";
-  if (change.action === "repository_pr") return diffHtml(change.diff, "Changements du dépôt");
+  if (change.action === "repository_pr") return showHidden(diffHtml(change.diff, "Changements du dépôt"));
   if (change.action === "local_setting") {
-    return `<p>Automatisme <strong>${esc(change.hook_key)}</strong> : ${change.setting === "disable" ? "actif → désactivé" : "actif → restreint"}.</p>`;
+    return `<p>Automatisme <strong>${received(change.hook_key)}</strong> : ${change.setting === "disable" ? "actif → désactivé" : "actif → restreint"}.</p>`;
   }
   const shown = row.review?.comparisons ?? [];
   const pairs = shown.length > 0 || !("content" in change)
     ? shown.map(({ before, after }) => [definitionText(before), definitionText(after)] as const)
-    : [["", definitionText({ ...change, dependencies: (change.dependencies ?? []).map((pin) => `${pin.kind}:${pin.stable_key}`) })] as const];
-  const title = `<p>${esc(KIND[change.kind])} <strong>${esc(change.stable_key)}</strong></p>`;
+    : [["", definitionText({ ...change, dependencies: (change.dependencies ?? []).map(pinText) })] as const];
+  const compared = shown.length > 0 || change.action === "create_definition";
+  const title = `<p>${esc(KIND[change.kind])} <strong>${received(change.stable_key)}</strong></p>`;
   return title + pairs.map(([before, after]) => {
+    if (!compared) return `<p>Le texte d'avant n'est plus comparé ici. Texte proposé :</p>${showHidden(diffHtml(after, "Texte proposé"))}`;
     const note = before === "" ? "Avant : rien." : after === "" ? "Après : plus rien." : "";
-    return (note === "" ? "" : `<p>${note}</p>`) + diffHtml(lineDiff(before, after), "Avant (lignes -) et après (lignes +)");
+    return (note === "" ? "" : `<p>${note}</p>`) + showHidden(diffHtml(lineDiff(before, after), "Avant (lignes -) et après (lignes +)"));
   }).join("");
 }
 
@@ -223,15 +248,16 @@ function approvalsHtml(row: Improvement): string {
   const given = (row.approvals ?? []).map((approval) => `${approval.name} a validé le ${formatDateTime(approval.approved_at)}`);
   const missing = row.review?.missing_approvals ?? 0;
   const possible = row.review?.possible_approvers ?? [];
+  const lost = missing > 0 && given.length > (row.approvals_required ?? 1) - missing;
   const wait = missing === 0
     ? ""
     : `<p><strong>${missing === 1 ? "Il manque 1 accord" : `Il manque ${missing} accords`}</strong>${possible.length === 0 ? "." : ` parmi : ${esc(possible.join(", "))}.`}</p>`;
-  return `<h4>Accords</h4>${given.length === 0 ? "<p>Personne n'a encore validé.</p>" : bullets(given)}${wait}`;
+  return `<h4>Accords</h4>${given.length === 0 ? "<p>Personne n'a encore validé.</p>" : bullets(given)}${lost ? "<p>L'accord d'une personne qui n'est plus responsable du studio ne compte plus.</p>" : ""}${wait}`;
 }
 
 /** Empêche un accord aujourd'hui ; les autres décisions restent possibles. */
 function blocker(row: Improvement): string {
-  if (row.review?.base_changed) return "La définition a changé depuis cette suggestion : la valider écraserait ce travail. Refusez-la si elle n'est plus utile.";
+  if (row.review?.base_changed) return "La définition a changé depuis cette suggestion : la valider écraserait ce travail. Reportez-la, ou refusez-la si elle n'est plus utile.";
   if (row.review?.refusal) return "Ce changement touche maintenant une zone protégée : il ne peut plus être validé.";
   return "";
 }
@@ -241,6 +267,7 @@ const button = (act: string, label: string, variant = "", disabled = false): str
 
 function actionsHtml(row: Improvement, identity: AuthIdentity | null): string {
   if (!["proposed", "deferred", "failed"].includes(row.state)) return "";
+  if (identity === null) return "<p>Vos droits n'ont pas pu être lus. Rechargez la page pour décider.</p>";
   if (!canWriteStudio(identity) || (row.scope === "studio" && !isStudioManager())) {
     return `<p>${row.scope === "studio" ? "Seuls les propriétaires et administrateurs du studio décident." : "Votre accès est en lecture seule."}</p>`;
   }
@@ -286,10 +313,10 @@ export function cardHtml(row: ImprovementSummary): string {
   const [risk, riskTone] = RISK[row.risk];
   const when = row.state === "deferred" && row.deferred_until ? `<p>Revient le ${esc(formatDateTime(row.deferred_until))}.</p>` : "";
   return (
-    `<li class="sugg-card" data-sugg="${esc(row.id)}"><h3 id="sugg-${esc(row.id)}" tabindex="-1">${esc(row.title)}</h3>` +
+    `<li class="sugg-card" data-sugg="${esc(row.id)}"><h3 id="sugg-${esc(row.id)}" tabindex="-1">${received(row.title)}</h3>` +
     `<div class="sugg-badges">${dsBadge(state, stateTone)}${dsBadge(risk, riskTone)}${row.project_id ? dsBadge(projectLabel(row.project_id)) : ""}</div>` +
-    `<p>${esc(row.summary)}</p>${when}` +
-    (row.state_reason ? `<p>Motif : ${esc(row.state_reason)}</p>` : "") +
+    `<p>${received(row.summary)}</p>${when}` +
+    (row.state_reason ? `<p>Motif : ${received(row.state_reason)}</p>` : "") +
     facts([
       ["Action", ACTION[row.action]],
       ["Gain attendu sur 30 jours", usd(row.expected_gain_usd_30d)],
@@ -309,8 +336,8 @@ export function accountHtml(totals: ImprovementTotals | null, account: Improveme
     ? "<p>Le compte du studio n'a pas pu être lu.</p>"
     : facts([
         ["Suggestions partagées", String(totals.suggestions)],
-        ["Dépensé pour elles", `${usd(totals.spent_usd)}${unknown === 0 ? "" : `, plus ${plural(unknown, "coût inconnu", "coûts inconnus")}`}`],
-        ["Gain attendu sur 30 jours", usd(totals.expected_gain_usd_30d)],
+        ["Dépensé pour elles", known(totals.spent_usd, unknown, "coût inconnu", "coûts inconnus")],
+        ["Gain attendu sur 30 jours", known(totals.expected_gain_usd_30d, totals.unknown_gains, "gain inconnu", "gains inconnus")],
       ]);
   let own = "<p>Le compte de votre abonnement reste sur votre poste : ouvrez cet écran dans l'application Studi'OS Desktop pour le lire.</p>";
   if (account !== null) {
@@ -321,7 +348,7 @@ export function accountHtml(totals: ImprovementTotals | null, account: Improveme
         ? "<p>Aucune dépense pour le moment.</p>"
         : facts([
             ["Période en cours", `jusqu'au ${formatDateTime(period.ended_at)}`],
-            ["Dépensé", `${usd(period.spent_usd)} sur ${usd(period.envelope_usd)}${period.unknown_costs === 0 ? "" : `, plus ${plural(period.unknown_costs, "coût inconnu", "coûts inconnus")}`}`],
+            ["Dépensé", `${known(period.spent_usd, period.unknown_costs, "coût inconnu", "coûts inconnus")}, sur ${usd(period.envelope_usd)}`],
             ["Gain prouvé", usd(period.proven_gain_usd)],
             ["Solde", usd(period.balance_usd)],
             ["Votre temps", `${period.human_minutes} min, non converties en argent`],
@@ -349,6 +376,8 @@ interface Form {
   body: string;
   /** Rejette : le message s'affiche dans la fenêtre, la saisie reste. */
   send(data: FormData): Promise<void>;
+  /** Le bouton d'origine a disparu pendant la saisie : où rendre le focus. */
+  lost?(): void;
 }
 
 let dialogs = 0;
@@ -372,7 +401,9 @@ function openForm(root: HTMLElement, trigger: HTMLElement, form: Form): void {
   const box = host.querySelector<HTMLElement>('[role="alert"]') as HTMLElement;
   const submit = host.querySelector<HTMLButtonElement>('[type="submit"]') as HTMLButtonElement;
   new MutationObserver(() => {
-    if (overlay.hidden) host.remove();
+    if (!overlay.hidden) return;
+    host.remove();
+    if (!trigger.isConnected) form.lost?.();
   }).observe(overlay, { attributes: true, attributeFilter: ["hidden"] });
   const complain = (message: string): void => {
     box.textContent = message;
@@ -399,18 +430,36 @@ function openForm(root: HTMLElement, trigger: HTMLElement, form: Form): void {
   openDsDialog(root, id, trigger);
 }
 
-const field = (name: string, label: string, value: string, options: { long?: boolean; hint?: string; missing?: string } = {}): string => {
-  const shared = `id="FIELD" name="${esc(name)}" required data-missing="${esc(options.missing ?? `Remplissez « ${label} ».`)}"`;
+const field = (name: string, label: string, value: string, options: { long?: boolean; hint?: string; missing?: string; optional?: boolean } = {}): string => {
+  const required = options.optional ? "" : ` required data-missing="${esc(options.missing ?? `Remplissez « ${label} ».`)}"`;
+  const shared = `id="FIELD" name="${esc(name)}"${required}`;
   const control = options.long ? `<textarea ${shared}>\n${esc(value)}</textarea>` : `<input type="text" ${shared} value="${esc(value)}">`;
   return dsField(`sugg-field-${name.replace(/[^a-z0-9]/gi, "-")}`, label, control, options.hint);
 };
 
+/** Ce qui part sans champ de saisie : montré tel quel, jamais envoyé en silence. */
+function fixedHtml(change: Change): string {
+  if (!("kind" in change)) return "";
+  const rest = "content" in change ? Object.entries(change.content).filter(([key, value]) => key !== "content_schema" && typeof value !== "string") : [];
+  const lines = [
+    `${KIND[change.kind]} : ${change.stable_key}`,
+    ...("content" in change ? (change.dependencies ?? []).map((pin) => `Dépend de : ${pinText(pin)}`) : []),
+    ...rest.map(([key, value]) => `${contentLabel(key)} : ${JSON.stringify(value, null, 2)}`),
+  ];
+  return `<div><p><strong>Aussi dans cette définition, non modifiable ici</strong></p><pre class="sync-diff mono" tabindex="0" role="region" aria-label="Autres valeurs de la définition">${received(lines.join("\n"))}</pre></div>`;
+}
+
 /** Les textes de la définition ; une valeur structurée reste telle quelle. */
 function contentFields(change: Change): string {
   if (change.action === "repository_pr") return field("diff", "Changements du dépôt (diff)", change.diff, { long: true });
-  if (!("content" in change)) return "";
+  if (!("content" in change)) return fixedHtml(change);
   const texts = Object.entries(change.content).filter(([key, value]) => key !== "content_schema" && typeof value === "string");
-  return field("definition", "Titre de la définition", change.title) + texts.map(([key, value]) => field(`content.${key}`, `Contenu : ${key}`, String(value), { long: true })).join("");
+  return (
+    field("definition", "Titre de la définition", change.title) +
+    field("description", "Description de la définition (facultative)", change.description ?? "", { long: true, optional: true }) +
+    texts.map(([key, value]) => field(`content.${key}`, `Contenu : ${contentLabel(key)}`, String(value), { long: true, optional: value === "" })).join("") +
+    fixedHtml(change)
+  );
 }
 
 // Un formulaire envoie des fins de ligne CRLF : une définition et un diff sont en LF.
@@ -422,7 +471,8 @@ function editedChange(change: Change, data: FormData): Change {
   const content = Object.fromEntries(
     Object.entries(change.content).map(([key, value]) => [key, data.has(`content.${key}`) ? text(data, `content.${key}`) : value]),
   );
-  return { ...change, title: text(data, "definition"), content };
+  const description = text(data, "description");
+  return { ...change, title: text(data, "definition"), description: description || null, content };
 }
 
 /** La même définition peut ne pas exister au studio, ou à une autre version. */
@@ -430,6 +480,9 @@ async function studioChange(client: StudioClient, change: Change): Promise<Chang
   if (!("kind" in change)) throw new Error("Cette suggestion ne peut pas être partagée.");
   const key = change.stable_key.toLowerCase();
   const target = (await listAllLibraryResources(client, { kind: change.kind, scope: "studio" })).find((item) => item.stable_key.toLowerCase() === key);
+  if (target !== undefined && (target.status !== "active" || !target.active_version)) {
+    throw new Error("Le studio a déjà cette définition, mais elle n'est pas active. Un responsable doit d'abord la publier ou la réactiver.");
+  }
   if ("content" in change) {
     const { base_version: _personal, ...rest } = change;
     return target === undefined
@@ -499,11 +552,16 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
     const shown = more ? (pages[scope]?.items ?? []) : [];
     if (!more) list.innerHTML = dsSkeleton(3);
     try {
-      const page = await listImprovements(client, { scope, ...(pending ? { state: "proposed" as const } : {}), offset: shown.length });
+      const [page, toDecide] = await Promise.all([
+        listImprovements(client, { scope, ...(pending ? { state: "proposed" as const } : {}), offset: shown.length }),
+        // L'historique ne dit pas combien il reste à décider.
+        pending || more ? null : listImprovements(client, { scope, state: "proposed", limit: 1 }),
+      ]);
       if (run !== runs[scope]) return;
       const fresh = page.items.filter((item) => shown.every((known) => known.id !== item.id));
       pages[scope] = { items: [...shown, ...fresh], total: page.total };
       if (pending) count(scope, page.total);
+      else if (toDecide !== null) count(scope, toDecide.total);
       const rest = page.total - shown.length - page.items.length;
       const next = rest > 0 && page.items.length > 0 ? `<button class="ds-btn" type="button" data-sugg-more>Voir les suivantes (${rest})</button>` : "";
       if (more) {
@@ -540,11 +598,16 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
     }
   };
 
-  /** Après une décision, ou quand quelqu'un d'autre a décidé entre-temps. */
-  const refresh = async (scope: ImprovementScope, id: string, message: string, tone: "success" | "warning" = "success"): Promise<void> => {
+  /** Relit la carte sous une fenêtre encore ouverte, sans prendre le focus. */
+  const reread = async (scope: ImprovementScope, id: string): Promise<void> => {
     await load(scope);
     const card = cardOf(id);
     if (card !== null) await openDetail(card);
+  };
+
+  /** Après une décision, ou quand quelqu'un d'autre a décidé entre-temps. */
+  const refresh = async (scope: ImprovementScope, id: string, message: string, tone: "success" | "warning" = "success"): Promise<void> => {
+    await reread(scope, id);
     say(message, tone);
   };
 
@@ -565,6 +628,10 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         next = await call(data);
       } catch (error) {
         if (!(error instanceof ApiError) || !STALE_CODES.has(error.errorCode ?? "")) throw error;
+        if (name === "edit") {
+          void reread(scope, row.id);
+          throw new Error("Cette suggestion a changé entre-temps. Rien n'a été enregistré. Copiez votre texte, fermez cette fenêtre, puis rouvrez « Modifier ».");
+        }
         void refresh(scope, row.id, "Cette suggestion a changé pendant votre lecture. Rien n'a été enregistré : relisez-la.", "warning");
         return;
       }
@@ -612,16 +679,19 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
       });
     } else if (name === "edit" && row.change) {
       const change = row.change;
+      const moved = row.review?.base_changed === true;
       openForm(root, trigger, {
         title: "Modifier cette suggestion",
         submit: "Enregistrer",
+        lost: () => (cardOf(row.id)?.querySelector("h3") ?? root.querySelector<HTMLElement>(`#suggestions-tab-${scope}`))?.focus(),
         body:
-          field("title", "Titre", row.title) + field("summary", "Constat", row.summary, { long: true }) + contentFields(change) +
+          field("title", "Titre", row.title) + field("summary", "Constat", row.summary, { long: true }) +
+          (moved ? "<p>La définition a changé depuis cette suggestion : seuls ces deux textes restent modifiables.</p>" : contentFields(change)) +
           (row.scope === "studio" ? "<p>Les accords déjà donnés seront annulés.</p>" : ""),
         send: decide(
           (data) => {
-            const edited = editedChange(change, data);
-            const same = JSON.stringify(edited) === JSON.stringify(change);
+            const edited = moved ? change : editedChange(change, data);
+            const same = moved || JSON.stringify(edited) === JSON.stringify({ ...change, ...("content" in change ? { description: change.description || null } : {}) });
             return editImprovement(client, row, { title: text(data, "title"), summary: text(data, "summary"), ...(same ? {} : { change: edited }) });
           },
           () => "Suggestion modifiée. Elle reste à valider.",
@@ -634,6 +704,7 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         submit: "Proposer au studio",
         body:
           "<p>Une nouvelle suggestion sera créée, lisible par le studio. Relisez chaque texte et retirez ce qui est personnel. La vôtre ne change pas.</p>" +
+          `<p>Partent aussi : la cause (${received(row.cause)}), les compteurs de la preuve, le risque, le coût et le gain.</p>` +
           field("title", "Titre", row.title) + field("summary", "Constat", row.summary, { long: true }) + contentFields(change),
         send: async (data) => {
           const body: ImprovementCreate = {

@@ -448,7 +448,8 @@ class ImprovementTotals(ContractModel):
     """Known costs only: read it with `unknown_costs`."""
     unknown_costs: int
     expected_gain_usd_30d: Decimal
-    """Open suggestions, the lowest estimate once per cause."""
+    """Open suggestions, the lowest estimate once per cause. Known gains only."""
+    unknown_gains: int
 
 
 class Improvement(ImprovementSummary):

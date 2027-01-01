@@ -58,9 +58,25 @@ describe("suggestions", () => {
     expect(acts(detailHtml(row({ scope: "studio" }), me))).toEqual(["approve", "edit", "refuse", "defer"]);
   });
 
+  it("des droits illisibles ne sont pas une lecture seule", () => {
+    expect(detailHtml(row(), null)).toContain("Vos droits n'ont pas pu être lus");
+  });
+
+  it("une version déjà décidée ne passe pas pour une création", () => {
+    const change = { action: "new_definition_version", kind: "rule", stable_key: "k", base_version: 3, title: "T", content: { text: "Lire\u202e." }, dependencies: [{ kind: "skill", stable_key: "s", version: 2 }] };
+    const html = detailHtml(row({ state: "approved", review: null, change: change as unknown as Improvement["change"] }), me);
+    expect(html).not.toContain("Avant : rien.");
+    expect(html).toContain("skill:s v2");
+    expect(html).toContain("<mark>⟨U+202E⟩</mark>");
+    const created = { ...change, action: "create_definition", base_version: null };
+    expect(detailHtml(row({ state: "approved", review: null, change: created as unknown as Improvement["change"] }), me)).toContain("Avant : rien.");
+  });
+
   it("le compte distingue studio, abonnement et arrêt à lever", () => {
-    const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0" };
+    const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0", unknown_gains: 2 };
     expect(accountHtml(totals, null)).toContain("8,45 $, plus 1 coût inconnu");
+    expect(accountHtml(totals, null)).toContain("inconnu (2 gains inconnus)");
+    expect(accountHtml({ ...totals, spent_usd: "0" }, null)).toContain("inconnu (1 coût inconnu)");
     expect(accountHtml(totals, null)).toContain("Studi'OS Desktop");
     const account = { periods: [], laboratory_usd: "0", analyses_blocked_by: "stopped" } as unknown as ImprovementAccountView;
     expect(dom(accountHtml(totals, account)).querySelector("[data-sugg-resume]")).not.toBeNull();

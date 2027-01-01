@@ -367,6 +367,7 @@ async def _definitions(
                 LibraryResourceLinkModel.from_version_id,
                 LibraryResourceModel.kind,
                 LibraryResourceModel.stable_key,
+                LibraryResourceLinkModel.to_version,
             )
             .join(
                 LibraryResourceModel,
@@ -385,7 +386,12 @@ async def _definitions(
                 description=version.description,
                 content=version.content,
                 dependencies=frozenset(
-                    (link_kind, key) for origin, link_kind, key in links if origin == version.id
+                    (link_kind, key) for origin, link_kind, key, _ in links if origin == version.id
+                ),
+                pins=tuple(
+                    f"{link_kind}:{key} v{pinned}"
+                    for origin, link_kind, key, pinned in links
+                    if origin == version.id
                 ),
             ),
         )
@@ -427,7 +433,7 @@ def _text(definition: guards.Definition | None) -> DefinitionText | None:
         title=definition.title,
         description=definition.description,
         content=dict(definition.content),
-        dependencies=sorted(f"{kind}:{key}" for kind, key in definition.dependencies),
+        dependencies=sorted(definition.pins),
     )
 
 
@@ -457,6 +463,9 @@ async def _inspect_definition(
             description=change.description,
             content=change.content,
             dependencies=frozenset((pin.kind.value, pin.stable_key) for pin in change.dependencies),
+            pins=tuple(
+                f"{pin.kind.value}:{pin.stable_key} v{pin.version}" for pin in change.dependencies
+            ),
         )
         if isinstance(change, DefinitionWrite)
         else None
