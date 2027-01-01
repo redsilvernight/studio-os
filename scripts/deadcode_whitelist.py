@@ -537,3 +537,8 @@ _.publishable  # studio_contracts/local/sync.py
 _.entry_files  # studio_contracts/local/sync.py
 _.undo_available  # studio_contracts/local/sync.py
 _.other_accounts  # studio_contracts/local/sync.py
+
+# Signaux locaux (DEC-0537) : lus par le détecteur, marqués par les lanceurs
+# d'analyse et de banc. A retirer d'ici quand ces étapes les appellent.
+_.exclude_session  # studio_client/usage/local/signals.py
+_.studio_signals  # studio_client/usage/local/signals.py

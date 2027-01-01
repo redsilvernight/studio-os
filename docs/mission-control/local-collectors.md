@@ -86,7 +86,8 @@ elles valent `null`, jamais zéro. Règles : `docs/IMPROVEMENT_CONTRACT.md`, sec
 
 - Une session commencée avant la version 1.1.0 du lecteur n'a pas de signaux, et ses
   sous-agents déjà écrits ne sont pas ajoutés : le passé enregistré n'est pas réécrit.
-- Une correction retenue est perdue si le transcript disparaît avant son envoi. Un
+- Une correction retenue est perdue si le transcript disparaît avant son envoi, ou si
+  le daemon reste arrêté plus longtemps que la fenêtre de rétro-lecture. Un
   transcript déplacé sans son dossier `subagents/` perd la suite de ses sous-agents.
 - Session = fichier de transcript (Claude, Codex) ou base OpenCode ; la lecture est
   incrémentale (offset par fichier, 8 Mio max par scan et par fichier, 4 fichiers en
