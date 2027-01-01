@@ -287,6 +287,41 @@ async def test_a_session_is_kept_only_when_it_belongs_to_one_known_studio(bench:
     assert studio_signals(bench.store, STUDIO_2) == []
 
 
+async def test_a_copied_line_still_tells_which_studio_was_touched(bench: Bench) -> None:
+    copied = [_reply("m1", 1, bench.other), _reply("m2", 2, bench.repo)]
+    _write(bench.main("s1"), *copied)
+    _write(bench.main("s2"), *copied, _reply("m3", 3, bench.repo))
+    await bench.scan()
+    await bench.learn(project=STUDIO, other=STUDIO_2)
+    assert studio_signals(bench.store, STUDIO) == []
+
+
+async def test_a_claim_alone_tells_which_studio_was_touched(bench: Bench) -> None:
+    foreign = _claim("t1", TASK, OTHER)
+    _write(bench.main("s1"), _reply("m1", 1, bench.repo))
+    _write(bench.sub(), _reply("a1", 2, bench.repo, foreign))
+    # The claim comes on a second line of a response already counted.
+    _write(bench.main("s2"), _reply("m2", 1, bench.repo), _reply("m2", 1, bench.repo, foreign))
+    await bench.scan()
+    await bench.learn(project=STUDIO, other=STUDIO_2)
+    assert studio_signals(bench.store, STUDIO) == []
+    assert bench.latest() == {None: 300}
+
+
+async def test_a_clock_set_back_does_not_hold_a_correction(bench: Bench) -> None:
+    _write(bench.main(), _reply("m1", 1, bench.repo))
+    await bench.scan()
+    _write(bench.main(), _reply("m2", 2, bench.repo))
+    await bench.scan(minutes=-60)
+    assert bench.latest() == {None: 200}
+
+
+@pytest.mark.parametrize("harness", ["codex", "opencode"])
+def test_a_harness_that_cannot_honour_the_exclusion_refuses_it(bench: Bench, harness: str) -> None:
+    with pytest.raises(ValueError, match=harness):
+        exclude_session(bench.store, harness, "s1")
+
+
 async def test_an_excluded_session_reaches_neither_ledger_nor_signals(bench: Bench) -> None:
     exclude_session(bench.store, "claude-code", "s1")
     _write(bench.main(), _reply("m1", 1, bench.repo))

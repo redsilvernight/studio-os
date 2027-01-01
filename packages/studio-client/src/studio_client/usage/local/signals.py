@@ -232,7 +232,12 @@ def record_signal(
 def exclude_session(store: OutboxStore, harness: str, native_id: str) -> None:
     """Keep a session of the improvement system (analyst, bench, laboratory),
     subagents included, out of the shared ledger and of the signals. Its
-    launcher calls this before the session starts."""
+    launcher calls this before the session starts.
+
+    Claude Code only: an OpenCode store is read as one session, and a Codex
+    transcript is named after the start, so the mark would silently miss."""
+    if harness != "claude-code":
+        raise ValueError(f"a {harness} session cannot be excluded")
     store.set_sync_state(f"{_EXCLUDED_PREFIX}.{harness}.{native_id}", {"excluded": True})
 
 

@@ -206,8 +206,14 @@ class LocalUsageScanner:
         if current is not None and not claims:
             claims.append([datetime.min.replace(tzinfo=UTC).isoformat(), *_claim_ids(current)])
         unattributed = 0
+        # Every project seen counts here, even through a copied line or a
+        # subagent's claim: it decides which studio may see the session.
+        touched = set(signals["projects"]) if signals is not None else set()
         for emission in item.emissions:
             if isinstance(emission, TaskClaim):
+                touched.add(str(emission.project_id))
+                if emission.delegated:
+                    continue
                 current = emission
                 if not claims or claims[-1][1:] != _claim_ids(emission):
                     claims = [*claims, [emission.ts.isoformat(), *_claim_ids(emission)]]
@@ -219,10 +225,11 @@ class LocalUsageScanner:
                 if signals is None:
                     continue
                 source = source and f"{emission.kind}:{source}"
-            if not counted.first(emission.ts, source):
-                continue
             workspace = project_for_path(emission.cwd, roots)
             project = claim.project_id if claim is not None else workspace
+            touched |= {str(found) for found in (project, workspace) if found is not None}
+            if not counted.first(emission.ts, source):
+                continue
             if project is None:
                 unattributed += isinstance(emission, UsageEvent)
                 continue
@@ -231,8 +238,6 @@ class LocalUsageScanner:
                 _accumulate(buckets, bucket_id, item, project, claim, emission)
             if signals is not None:
                 record_signal(signals["buckets"], project, claim, emission, friction=friction)
-                touched = {str(found) for found in (project, workspace) if found is not None}
-                signals["projects"] = sorted({*signals["projects"], *touched})
         new_state: dict[str, object] = {
             "reader": item.reader_state,
             "claim": (
@@ -244,8 +249,10 @@ class LocalUsageScanner:
             "claims": claims,
         }
         if signals is not None:
-            new_state["signals"] = signals
-        unsent = any(b.get("sent_hash") != _digest(b) for b in buckets.values())
+            new_state["signals"] = {**signals, "projects": sorted(touched)}
+        unsent = any(
+            isinstance(b, dict) and b.get("sent_hash") != _digest(b) for b in buckets.values()
+        )
         if new_state == state and not unsent and self._store.get_sync_state(key) is not None:
             return 0, 0, unattributed
         with transaction(self._store.connection):
@@ -266,8 +273,10 @@ class LocalUsageScanner:
             version = bucket.get("version")
             version = version if isinstance(version, int) else 0
             sent_at = _parse_iso(bucket.get("sent_at"))
-            if version and sent_at is not None and self._clock() - sent_at < _CORRECTION_GAP:
-                continue
+            if version and sent_at is not None:
+                # A clock set back gives a negative age: send rather than wait for it.
+                if timedelta(0) <= self._clock() - sent_at < _CORRECTION_GAP:
+                    continue
             provenance = UsageProvenance(
                 collector=item.reader.collector_id,
                 collector_version=item.reader.collector_version,

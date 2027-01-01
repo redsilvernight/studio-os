@@ -77,13 +77,17 @@ elles valent `null`, jamais zéro. Règles : `docs/IMPROVEMENT_CONTRACT.md`, sec
 - `studio_signals(store, studio_id)` ne rend que les sessions propres à ce studio. Un
   projet au studio inconnu, ou deux studios touchés, écartent toute la session.
 - `exclude_session(...)` tient une session d'analyse, de banc ou de laboratoire hors du
-  registre et des signaux ; son lanceur l'appelle avant de démarrer.
+  registre et des signaux ; son lanceur l'appelle avant de démarrer. Claude Code
+  seulement : pour Codex et OpenCode, l'appel lève une erreur.
+- `human_messages` ne compte que les messages dont l'auteur humain est écrit dans le
+  transcript. `skills` compte aussi les commandes intégrées (`/clear`, `/model`).
 
 ## Limites assumées
 
 - Une session commencée avant la version 1.1.0 du lecteur n'a pas de signaux, et ses
   sous-agents déjà écrits ne sont pas ajoutés : le passé enregistré n'est pas réécrit.
-
+- Une correction retenue est perdue si le transcript disparaît avant son envoi. Un
+  transcript déplacé sans son dossier `subagents/` perd la suite de ses sous-agents.
 - Session = fichier de transcript (Claude, Codex) ou base OpenCode ; la lecture est
   incrémentale (offset par fichier, 8 Mio max par scan et par fichier, 4 fichiers en
   parallèle) et bornée aux stockages modifiés dans la fenêtre de rétro-lecture.

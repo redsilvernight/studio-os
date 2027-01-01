@@ -25,7 +25,6 @@ from studio_client.usage.local.base import (
     Emission,
     EmissionSink,
     LocalSession,
-    TaskClaim,
     UsageEvent,
     as_state,
     claim_from_arguments,
@@ -40,14 +39,13 @@ from studio_client.usage.local.signals import read_friction
 
 
 class _Delegated:
-    """Sink of a subagent: its work is marked, its task claims are ignored."""
+    """Sink of a subagent: everything it emits is marked as such."""
 
     def __init__(self, emit: EmissionSink) -> None:
         self._emit = emit
 
     def emit(self, item: Emission) -> None:
-        if not isinstance(item, TaskClaim):
-            self._emit.emit(replace(item, delegated=True))
+        self._emit.emit(replace(item, delegated=True))
 
 
 class ClaudeCodeLocalReader:

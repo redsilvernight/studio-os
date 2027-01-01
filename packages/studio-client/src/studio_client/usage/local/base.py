@@ -107,6 +107,8 @@ class TaskClaim:
     ts: datetime
     project_id: UUID
     task_id: UUID
+    delegated: bool = False
+    """Made by a subagent: the session keeps its own task."""
 
 
 @dataclass(frozen=True)
