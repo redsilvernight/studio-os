@@ -29925,6 +29925,17 @@
       "type": "boolean",
       "title": "Base Changed",
       "default": false
+     },
+     "refusal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refusal"
      }
     },
     "additionalProperties": false,

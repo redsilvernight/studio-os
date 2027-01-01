@@ -61,8 +61,9 @@ async def test_0073_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
             assert dict(await conn.fetchrow("SELECT * FROM tasks")) == before
             await conn.execute(
                 "INSERT INTO improvements (id, version, studio_id, scope, project_id, state, cause,"
-                " action, title, summary, risk, dedup_key, change_hash, managers_seen) VALUES"
-                " ($1, 1, $2, 'project', $3, 'proposed', 'c', 'a', 't', 's', 'low', 'k', 'h',"
+                " action, title, summary, risk, dedup_key, change_hash, deposited_hash,"
+                " managers_seen) VALUES"
+                " ($1, 1, $2, 'project', $3, 'proposed', 'c', 'a', 't', 's', 'low', 'k', 'h', 'h',"
                 " '{}')",
                 uuid.uuid4(),
                 INTERNAL_STUDIO_ID,

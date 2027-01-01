@@ -389,6 +389,8 @@ class ImprovementReview(ContractModel):
     affected_definitions: list[DefinitionRef] = []
     """Hidden by the creation, or visible again after the retirement."""
     base_changed: bool = False
+    refusal: str | None = None
+    """Why an approval would be refused now: the definitions moved since."""
 
 
 class ImprovementSummary(VersionedModel):

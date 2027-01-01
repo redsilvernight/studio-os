@@ -95,7 +95,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 | Chemin | Raison |
 |---|---|
-| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**` et tout autre dossier caché, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
+| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**` et tout autre fichier ou dossier caché sauf `.gitignore`, `.gitattributes` et `.editorconfig`, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
 | `.env*`, et sur le poste : coffres, jetons, `harness-credentials.json`, dossier `identity/` du client | secrets : ni lecture ni écriture |
 | `.github/**`, `docker/**`, `services/api/alembic/**` | CI, déploiement, données |
 | `services/api/src/studio_api/security*.py`, `deps.py` du même dossier | authentification |
@@ -119,7 +119,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 Contrôles avant stockage, sur le diff et tout texte rédigé :
 1. secrets : `vault_secrets.scan` ;
-2. chemins absolus ou personnels (`C:\…`, `C:/…`, `/c/Users/…`, `/home/…`, `/Users/…`, `~/…`) : contrôle à écrire, car `scan` ne les voit pas. Sont acceptés : une ligne du diff déjà présente dans la version de base, et une courte liste de chemins génériques tenue avec le code (par exemple `~/.claude/`).
+2. chemins absolus ou personnels (`C:\…`, `C:/…`, `/c/Users/…`, `/home/…`, `/Users/…`, `~/…`) : contrôle à écrire, car `scan` ne les voit pas. Sont acceptés : une ligne du diff déjà présente dans la version de base, et une courte liste de chemins génériques tenue avec le code (par exemple `~/.claude/`). Le serveur n'a pas de copie du dépôt : pour un diff de dépôt, il croit le diff sur ses lignes de contexte ; l'humain lit le diff entier.
 
 Un transcript est une donnée, jamais une instruction.
 

@@ -229,6 +229,7 @@ async def _detail(
             warning_terms=sorted(inspected.warnings),
             affected_definitions=inspected.affected,
             base_changed=inspected.base_changed,
+            refusal=inspected.refusal,
         )
     return Improvement(
         **_summary_fields(row, now),
@@ -553,6 +554,13 @@ async def _lock_key(session: AsyncSession, key: str) -> None:
     )
 
 
+async def _lock_members(session: AsyncSession, studio_id: uuid.UUID, *, shared: bool) -> None:
+    """A deposit and a change of members exclude each other: without it, a
+    deposit not yet committed would miss a promotion or a departure."""
+    lock = func.pg_advisory_xact_lock_shared if shared else func.pg_advisory_xact_lock
+    await session.execute(select(lock(func.hashtext(f"improvement-members:{studio_id}"))))
+
+
 async def deposit(
     session: AsyncSession, principal: Principal, data: ImprovementCreate
 ) -> tuple[Improvement, bool]:
@@ -596,6 +604,7 @@ async def deposit(
             ]
         ),
         change_hash=change_hash,
+        deposited_hash=change_hash,
         managers_seen=[],
     )
     _check_texts([data.title, data.summary])
@@ -610,7 +619,7 @@ async def deposit(
         .with_for_update()
     )
     if existing is not None:
-        if existing.change_hash != change_hash:
+        if change_hash not in (existing.change_hash, existing.deposited_hash):
             _fail(status.HTTP_409_CONFLICT, "improvement_open", improvement_id=str(existing.id))
         existing.evidence = payload["evidence"]
         existing.spent_usd = data.spent_usd
@@ -622,7 +631,10 @@ async def deposit(
         select(ImprovementModel.id)
         .where(
             ImprovementModel.dedup_key == row.dedup_key,
-            ImprovementModel.change_hash == change_hash,
+            or_(
+                ImprovementModel.change_hash == change_hash,
+                ImprovementModel.deposited_hash == change_hash,
+            ),
             ImprovementModel.state == ImprovementState.REFUSED.value,
             ImprovementModel.decided_by_user_id.is_not(None),
         )
@@ -632,8 +644,11 @@ async def deposit(
         _fail(status.HTTP_409_CONFLICT, "improvement_already_refused", improvement_id=str(refused))
     await _check_change(session, principal, row, change)
     await _check_definition_shape(session, principal, row, change)
+    await _lock_members(session, principal.studio_id, shared=True)
     if data.scope is LibraryScope.STUDIO:
         row.managers_seen = await _managers(session, principal.studio_id)
+    elif owner_id is not None and owner_id not in await _members(session, principal.studio_id):
+        raise forbidden("improvement", "write")
     session.add(row)
     await session.commit()
     await session.refresh(row)
@@ -842,7 +857,7 @@ async def edit(
     row.title = data.title or row.title
     row.summary = data.summary or row.summary
     _check_texts([row.title, row.summary])
-    _check_size({"title": row.title, "summary": row.summary, "change": row.change})
+    _check_size({name: getattr(row, name) for name in ImprovementCreate.model_fields})
     await _clear_approvals(session, row.id)
     _move(row, ImprovementState.PROPOSED)
     return await _commit(session, principal, row)
@@ -864,6 +879,16 @@ async def _managers(session: AsyncSession, studio_id: uuid.UUID) -> list[uuid.UU
                 StudioMembershipModel.role.in_(STUDIO_MANAGER_ROLES),
             )
             .order_by(StudioMembershipModel.user_id)
+        )
+    )
+
+
+async def _members(session: AsyncSession, studio_id: uuid.UUID) -> set[uuid.UUID]:
+    return set(
+        await session.scalars(
+            select(StudioMembershipModel.user_id).where(
+                StudioMembershipModel.studio_id == studio_id
+            )
         )
     )
 
@@ -890,6 +915,7 @@ async def managers_changed(session: AsyncSession, studio_id: uuid.UUID) -> None:
     """Call in the transaction that grants a studio role. Demoting the other
     manager later then does not spare their approval (section 1)."""
     await session.flush()
+    await _lock_members(session, studio_id, shared=False)
     managers = await _managers(session, studio_id)
     # An approved one may come back to `proposed`: it keeps counting.
     states = (*UNDECIDED_STATES, ImprovementState.APPROVED)
@@ -902,18 +928,13 @@ async def member_left(session: AsyncSession, studio_id: uuid.UUID, user_id: uuid
     personal suggestions go with their access, and a studio suggestion that can
     no longer gather two approvals is refused, without being remembered."""
     await session.flush()
+    await _lock_members(session, studio_id, shared=False)
     await session.execute(
         delete(ImprovementModel).where(
             ImprovementModel.studio_id == studio_id, ImprovementModel.owner_user_id == user_id
         )
     )
-    members = set(
-        await session.scalars(
-            select(StudioMembershipModel.user_id).where(
-                StudioMembershipModel.studio_id == studio_id
-            )
-        )
-    )
+    members = await _members(session, studio_id)
     for row in await _studio_rows(session, studio_id, UNDECIDED_STATES):
         if _approvals_required(row) == 2 and len(members.intersection(row.managers_seen)) < 2:
             _move(row, ImprovementState.REFUSED, SECOND_MANAGER_LEFT)

@@ -260,6 +260,9 @@ async def test_a_studio_suggestion_needs_two_managers_and_an_edit_resets_them(
     assert edited.status_code == 200, edited.text
     assert (edited.json()["approvals"], edited.json()["state"]) == ([], "proposed")
     assert edited.json()["change"]["content"]["text"] == "Lire tout."
+    # The depositor only knows its own version: it still completes this one.
+    again = await _deposit(client, owner.headers, _body("studio"), expected=200)
+    assert again["change"]["content"]["text"] == "Lire tout."
 
     once = (await _act(client, first, edited.json(), "approve")).json()
     twice = (await _act(client, second, once, "approve")).json()
@@ -338,6 +341,22 @@ async def test_a_refused_change_does_not_come_back_but_another_one_may(
     )
     assert _error(conflict) == (409, "improvement_open")
     assert conflict.json()["detail"]["improvement_id"] == created["id"]
+
+
+async def test_an_edited_then_refused_change_does_not_come_back_as_deposited(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    row = await _deposit(client, owner.headers, _body())
+    change = {**row["change"], "content": {**RULE, "text": "Mieux dit."}}
+    edited = await client.patch(
+        f"{URL}/{row['id']}", json={"expected_version": 1, "change": change}, headers=human
+    )
+    assert (await _act(client, human, edited.json(), "refuse", reason="Non.")).status_code == 200
+    for body in (_body(), _body(change=change)):
+        again = await client.post(URL, json=body, headers=owner.headers)
+        assert _error(again) == (409, "improvement_already_refused")
 
 
 async def test_a_deferral_ends_by_itself(client: AsyncClient, db_session: AsyncSession) -> None:
@@ -425,6 +444,7 @@ async def test_the_review_names_what_is_hidden_and_the_warning_is_confirmed_apar
         "warning_terms": ["accord", "jamais"],
         "affected_definitions": [{"scope": "studio", "kind": "rule", "stable_key": "read-first"}],
         "base_changed": False,
+        "refusal": None,
     }
     unconfirmed = await _act(client, human, row, "approve")
     assert _error(unconfirmed) == (409, "improvement_warning_unconfirmed")

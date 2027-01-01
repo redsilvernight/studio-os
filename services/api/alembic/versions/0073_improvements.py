@@ -53,6 +53,7 @@ def upgrade() -> None:
         sa.Column("expected_gain_usd_30d", sa.Numeric(12, 4), nullable=True),
         sa.Column("dedup_key", sa.String(64), nullable=False),
         sa.Column("change_hash", sa.String(64), nullable=False),
+        sa.Column("deposited_hash", sa.String(64), nullable=False),
         sa.Column("managers_seen", ARRAY(_UUID), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=_NOW, nullable=False),

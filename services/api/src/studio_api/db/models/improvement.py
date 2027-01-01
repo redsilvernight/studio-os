@@ -78,6 +78,8 @@ class ImprovementModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, VersionMi
     expected_gain_usd_30d: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), default=None)
     dedup_key: Mapped[str] = mapped_column(sa.String(64))
     change_hash: Mapped[str] = mapped_column(sa.String(64))
+    deposited_hash: Mapped[str] = mapped_column(sa.String(64))
+    """The change before any human edit: its depositor still recognises it."""
     managers_seen: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(PGUUID(as_uuid=True)), default=list
     )

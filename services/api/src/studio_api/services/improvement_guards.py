@@ -55,7 +55,10 @@ class Definition:
 
 
 def is_protected(kind: LibraryKind, stable_key: str) -> bool:
-    return stable_key.casefold() in PROTECTED_KEYS.get(kind, frozenset())
+    """`reviewer_` or `improvement.analyst` may be written to the file of the
+    protected key: only letters and digits are compared."""
+    name = re.sub(r"[^a-z0-9]+", "-", stable_key.casefold()).strip("-")
+    return name in PROTECTED_KEYS.get(kind, frozenset())
 
 
 def definition_refusal(
@@ -164,7 +167,9 @@ class InvalidDiff(ValueError):
 class RepositoryDiff:
     paths: frozenset[str]
     added: list[str]
-    """Lines the diff adds, minus those it only moves."""
+    """Lines the diff adds, minus those it only moves, and the texts after `@@`.
+    The server has no copy of the repository: nothing proves that a context line
+    comes from the base. The human reads the whole diff."""
 
 
 def parse_diff(diff: str) -> RepositoryDiff:
@@ -196,6 +201,8 @@ def parse_diff(diff: str) -> RepositoryDiff:
             if not paths:
                 raise InvalidDiff("hunk without a file")
             old, new = (1 if count is None else int(count) for count in hunk.groups())
+            if after := line[hunk.end() :].strip():
+                added.append(after)
         elif git := _GIT_LINE.match(line):
             paths.update(git.groups())
         elif path := _PATH_LINE.match(line):
@@ -214,20 +221,19 @@ def parse_diff(diff: str) -> RepositoryDiff:
     return RepositoryDiff(frozenset(paths), [line for line in added if line not in known])
 
 
-# Every harness keeps its definitions in such a folder, whatever its name.
-_HIDDEN_FOLDER = r"(^|/)\.[^/]+/"
+# Harness definitions and settings, CI, secrets: whatever the name of the tool.
+_HIDDEN = r"(^|/)\.(?!(gitignore|gitattributes|editorconfig)$)"
 _API = r"^services/api/src/studio_api/"
 _FORBIDDEN_PATHS = re.compile(
     "|".join(
         (
-            _HIDDEN_FOLDER,
+            _HIDDEN,
             r"^(library|docker|benchmarks/improvement|services/api/alembic)(/|$)",
-            r"(^|/)(claude|agents|release)\.md$",
-            r"(^|/)\.env[^/]*(/|$)",
+            r"(^|/)(claude|agents|release)(\.[^/]+)?\.md$",
             r"(^|/)(harness-credentials\.json|hook_sync\.py)$",
             _API + r"(security[^/]*|deps)\.py$",
             _API + r"services/(authz|library|decisions|vault_secrets|runtime_bindings)\.py$",
-            r"^(services|packages)/(.*/)?improvement[^/]*(/|$)",
+            r"^(services|packages|tests)/(.*/)?(test_)?improvement[^/]*(/|$)",
             r"^scripts/improvement_baseline\.py$",
             r"^docs/improvement_[^/]*\.md$",
         )
@@ -255,9 +261,10 @@ def path_refusal(path: str) -> str | None:
 # --- Private content --------------------------------------------------------------
 
 _PRIVATE_PATH = re.compile(
-    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])\S"  # C:\… C:/…
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+\S"  # C:\… C:/… and C:\\… in code
     r"|(?<![\w.:/\\])\\\\[\w.-]+\\\w"  # \\server\share
-    r"|(?<![\w.}/])/(?:mnt/)?[A-Za-z]/(?:users|home|dev|program files)\b"  # /c/Users/…
+    r"|(?<![\w.}/])/(?:mnt/)?[A-Za-z]/\w"  # /c/Users/…
+    r"|\bfile:/+\S"
     r"|(?<![\w.}/])/(?:home|users|root)/\w"
     r"|(?<![\w/])~[\\/]\S",
     re.IGNORECASE,

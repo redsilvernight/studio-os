@@ -6870,6 +6870,8 @@ export interface components {
              * @default false
              */
             base_changed: boolean;
+            /** Refusal */
+            refusal?: string | null;
         };
         /**
          * ImprovementRisk

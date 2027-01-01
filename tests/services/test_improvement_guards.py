@@ -65,6 +65,12 @@ def test_protected_keys_ignore_the_case() -> None:
     assert not guards.is_protected(LibraryKind.SKILL, "core")
 
 
+@pytest.mark.parametrize("key", ["reviewer_", "-reviewer", "verifier.", "improvement.analyst"])
+def test_punctuation_does_not_hide_a_protected_key(key: str) -> None:
+    assert guards.is_protected(LibraryKind.AGENT_DEFINITION, key)
+    assert not guards.is_protected(LibraryKind.AGENT_DEFINITION, f"my-{key}")
+
+
 def test_warning_terms_come_from_changed_lines_only() -> None:
     old = definition(text="Toujours valider.\nLire le fichier.")
     assert guards.warning_terms(old, definition(text="Toujours valider.\nLire tout.")) == set()
@@ -101,7 +107,9 @@ def test_a_diff_names_every_file_it_touches() -> None:
     )
     parsed = guards.parse_diff(patch("README.md", "++ b/CLAUDE.md") + renamed)
     assert parsed.paths == {"README.md", "src/a.py", "src/b.py"}
-    assert parsed.added == ["++ b/CLAUDE.md"]
+    assert parsed.added == ["def f():", "++ b/CLAUDE.md"]
+    titled = patch("README.md", "x").replace(" @@ def f():\n", " @@ C:/Users/me\n")
+    assert "C:/Users/me" in guards.parse_diff(titled).added
 
 
 @pytest.mark.parametrize(
@@ -136,6 +144,10 @@ def test_an_unreadable_diff_is_refused(diff: str) -> None:
         "app/.env",
         ".github/workflows/ci.yml",
         "dashboard/.opencode/agent/x.md",
+        ".mcp.json",
+        ".gitlab-ci.yml",
+        "CLAUDE.local.md",
+        "tests/api/test_improvements.py",
         "docker/Dockerfile",
         "services/api/alembic/versions/1.py",
         "services/api/src/studio_api/security_log.py",
@@ -177,6 +189,9 @@ def test_ordinary_paths(path: str) -> None:
         "~/notes.md",
         r"\\nas\share",
         "~/.claude/projects/secret-client/x",
+        r'path = "C:\\Users\\me"',
+        "cd /e/Work/client-x",
+        "file:///srv/me/x",
     ],
 )
 def test_private_paths(text: str) -> None:
@@ -191,6 +206,7 @@ def test_private_paths(text: str) -> None:
         "src/home/x.py",
         "a/b",
         "ratio: 1/2",
+        "GET /api/v1/improvements",
     ],
 )
 def test_generic_texts(text: str) -> None:
