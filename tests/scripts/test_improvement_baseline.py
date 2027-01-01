@@ -93,13 +93,13 @@ def test_errors_are_reduced_to_closed_causes_counted_once() -> None:
 def test_unknown_model_is_reported_not_priced_at_zero() -> None:
     item = _read([_reply("m", "2026-12-10T10:00:00Z")])
     item.calls["m"].model = "modele-inconnu"
-    assert ib.cost_of(item.calls.values(), ib.PUBLIC_PRICE_TABLE) == (0, 1)
+    assert ib.cost_of(item.calls.values(), ib.BUNDLED_PRICE_TABLE) == (0, 1)
 
 
 def test_coverage_separates_present_absent_and_unattributed() -> None:
     sessions = [_read([_reply("m" + n, "2026-12-10T10:00:00Z")], n) for n in ("s1", "s2", "s3")]
     ledger = [_entry("s1", 115, "task"), _entry("s2", 50, None)]
-    result = ib.coverage(sessions, ledger, ib.PUBLIC_PRICE_TABLE)
+    result = ib.coverage(sessions, ledger, ib.BUNDLED_PRICE_TABLE)
     assert (result["present"], result["absent"], result["present_without_task"]) == (2, 1, 1)
     assert result["sessions_within_5pct"] == 1
     assert result["absent_cost"] == 0.0
@@ -111,7 +111,7 @@ def test_coverage_separates_present_absent_and_unattributed() -> None:
 def test_task_cost_uses_public_rates_and_counts_unknown_models_apart() -> None:
     # Sonnet 5.6 : 1 M de tokens écrits pour une heure = 2 x 2 USD.
     rows = [_entry("s", n, t) for t, n in (("a", 10**6), ("b", 10**6), ("c", 5 * 10**6))]
-    result = ib.task_costs([*rows, _entry("s", 1, "d", "inconnu")], ib.PUBLIC_PRICE_TABLE)
+    result = ib.task_costs([*rows, _entry("s", 1, "d", "inconnu")], ib.BUNDLED_PRICE_TABLE)
     assert (result["tasks"], result["median"], result["over_2x_median"]) == (3, 4.0, 1)
     assert result["excess_over_2x_median"] == 12.0
     assert result["entries_without_cost"] == 1
@@ -125,7 +125,7 @@ def test_opus_5_6_has_its_own_rate_and_hour_writes_cost_twice_the_input() -> Non
         "cache_read_input_tokens": 10**6,
         "cache_creation": {"ephemeral_1h_input_tokens": 10**6},
     }
-    cost, unknown = ib.cost_of(_read(docs).calls.values(), ib.PUBLIC_PRICE_TABLE)
+    cost, unknown = ib.cost_of(_read(docs).calls.values(), ib.BUNDLED_PRICE_TABLE)
     assert (float(cost), unknown) == (8.2, 0)
 
 
@@ -134,7 +134,7 @@ def test_report_never_carries_conversation_text() -> None:
         _reply("m", "2026-12-10T10:00:00Z", content=[{"type": "text", "text": SECRET}], cwd=SECRET),
         _error("t", SECRET),
     ]
-    report = ib.build_report([_read(docs, SECRET)], ib.PUBLIC_PRICE_TABLE, [])
+    report = ib.build_report([_read(docs, SECRET)], ib.BUNDLED_PRICE_TABLE, [])
     assert SECRET not in json.dumps(report, ensure_ascii=False)
 
 

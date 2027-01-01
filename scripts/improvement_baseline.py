@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import statistics
 import sys
 import time as clock
@@ -34,42 +33,13 @@ import httpx
 from studio_client.config import ClientConfig
 from studio_client.tokens import origin_of, resolve_token
 from studio_client.usage.local.base import BilledTokens, parse_timestamp, safe_counter
-from studio_client.usage.local.pricing import BUNDLED_PRICE_TABLE, ModelRate, PriceTable
+from studio_client.usage.local.pricing import BUNDLED_PRICE_TABLE, PriceTable
+from studio_client.usage.local.signals import error_cause
 
 COLLECTOR = "studio-local-claude-code"
 PAGE = 500
 MAX_WAITS = 4
 MILLION = Decimal(1_000_000)
-
-# Tarifs publics lus le 2027-01-01 (platform.claude.com/docs/en/about-claude/pricing).
-# La grille embarquée n'a pas de ligne 5.6 et applique le prix d'Opus 5 et de Sonnet 5.
-PUBLIC_PRICE_TABLE = PriceTable(
-    price_list_id="public-usd-2027-01-01",
-    effective_from=datetime(2027, 1, 1, tzinfo=UTC),
-    rates=(
-        ("claude-opus-5-6", ModelRate(Decimal(4), Decimal(20), Decimal("0.2"), Decimal(5))),
-        ("claude-sonnet-5-6", ModelRate(Decimal(2), Decimal(10), Decimal("0.1"), Decimal("2.5"))),
-        *BUNDLED_PRICE_TABLE.rates,
-    ),
-)
-
-# Liste fermée, première règle qui correspond. L'ordre compte.
-ERROR_CAUSES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("auto_mode_hook_changed_call", re.compile(r"no verdict.*hook changed this call", re.S)),
-    ("auto_mode_other_call", re.compile(r"no verdict.*another call in this respon", re.S)),
-    ("auto_mode_no_verdict", re.compile(r"classifier gave no verdict")),
-    ("permission_denied", re.compile(r"Permission for this action was denied|user doesn't want")),
-    ("file_not_read_first", re.compile(r"File has not been read yet|modified since read")),
-    ("invalid_tool_input", re.compile(r"InputValidationError|failed to deserialize parameters")),
-    ("shell_syntax", re.compile(r"unexpected EOF|syntax error|ParserError")),
-    ("timeout", re.compile(r"timed out|timeout", re.I)),
-    ("not_found", re.compile(r"not found|No such file|cannot find|does not exist", re.I)),
-    ("command_failed", re.compile(r"^\s*Exit code \d+")),
-)
-
-
-def error_cause(text: str) -> str:
-    return next((name for name, pattern in ERROR_CAUSES if pattern.search(text)), "other")
 
 
 @dataclass
@@ -468,7 +438,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("la fenêtre doit contenir uniquement des jours UTC terminés")
     ledger = None if args.offline else fetch_ledger(args.since, args.until)
     report = build_report(
-        load_transcripts(args.root, args.since, args.until), PUBLIC_PRICE_TABLE, ledger
+        load_transcripts(args.root, args.since, args.until), BUNDLED_PRICE_TABLE, ledger
     )
     json.dump(report, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")

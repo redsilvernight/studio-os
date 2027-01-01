@@ -19,7 +19,7 @@ par la file outbox existante — le serveur et le dashboard n'ont pas changé.
 
 | Harnais | Source lue | Jetons | Coût |
 |---|---|---|---|
-| Claude Code | `~/.claude/projects/*/*.jsonl` (`usage` par message assistant) | mesurés | estimé (grille USD, équivalent API) |
+| Claude Code | `~/.claude/projects/*/*.jsonl` et leurs `<session>/subagents/` (`usage` par message assistant) | mesurés | estimé (grille USD, équivalent API) |
 | Codex | `~/.codex/sessions/AAAA/MM/JJ/*.jsonl` (`token_usage_record`) | mesurés | estimé (grille USD, équivalent API) |
 | OpenCode | `~/.local/share/opencode/opencode.db` (`message` assistant) | mesurés | estimé (grille USD, équivalent API) |
 
@@ -50,9 +50,14 @@ workspace enregistré, rien n'est envoyé (compté `unattributed`).
   sortie + réflexion) ; Codex fournit un `input_tokens` inclusif, le lecteur
   soustrait les sous-ensembles cache avant de compter.
 - Le coût est une **estimation USD équivalent API** (DEC-0361 ; couverture `estimated`, base `api_equivalent`, jamais présentée comme
-  un montant exact ni comme la facture d'un abonnement) calculée sur une grille datée (liste centrale en vigueur pour le projet, `GET /api/v1/usage/price-lists/effective`, mise en cache sous `<data_root>/pricing-cache/` ; hors ligne ou sans liste publiée : cache, puis `pricing.json`, puis grille embarquée `public-usd-2026-11b`) :
+  un montant exact ni comme la facture d'un abonnement) calculée sur une grille datée (liste centrale en vigueur pour le projet, `GET /api/v1/usage/price-lists/effective`, mise en cache sous `<data_root>/pricing-cache/` ; hors ligne ou sans liste publiée : cache, puis `pricing.json`, puis grille embarquée `public-usd-2027-01-01`) :
   entrée / sortie / cache lu / cache écrit, prix au million de jetons. Un modèle
   inconnu de la grille reste « inconnu » — aucun prix par défaut n'est inventé.
+  Une écriture de cache d'une heure compte 2 fois l'entrée, avec toute grille.
+- Un sous-agent est fusionné dans l'entrée de sa session, sur la tâche qu'elle
+  tenait à cet instant.
+- Une session dupliquée recopie les réponses de son origine : chaque réponse
+  (identifiant et date) n'est comptée qu'une fois par poste.
 - Grille surchargeable sans code : `<data_root>/pricing.json`
   (`{"price_list_id": "...", "effective_from": "...", "currency": "USD", "models": {"préfixe": {
   "input": 0, "output": 0, "cache_read": 0, "cache_write": 0}}}`) — un préfixe
@@ -60,9 +65,24 @@ workspace enregistré, rien n'est envoyé (compté `unattributed`).
   centrale publiée pour le projet s'applique telle quelle et ignore ce fichier (DEC-0362).
 - Un bucket qui grossit pendant une session encore ouverte est renvoyé comme
   **correction** du fait déjà enregistré (`expected_version`), jamais comme seconde
-  entrée. Les clés d'idempotence sont stables : un rejeu ne duplique rien.
+  entrée, et au plus toutes les 5 minutes par entrée. Les clés d'idempotence sont stables : un rejeu ne duplique rien.
+
+## Signaux de coût et de friction
+
+Gardés dans la base locale du daemon, **jamais envoyés par session** : appels, contexte,
+modèles, erreurs (outil et code de cause d'une liste fermée), relectures, skills, agents,
+messages humains, par tâche et par jour. Codex et OpenCode ne donnent pas les causes :
+elles valent `null`, jamais zéro. Règles : `docs/IMPROVEMENT_CONTRACT.md`, sections 8 et 9.
+
+- `studio_signals(store, studio_id)` ne rend que les sessions propres à ce studio. Un
+  projet au studio inconnu, ou deux studios touchés, écartent toute la session.
+- `exclude_session(...)` tient une session d'analyse, de banc ou de laboratoire hors du
+  registre et des signaux ; son lanceur l'appelle avant de démarrer.
 
 ## Limites assumées
+
+- Une session commencée avant la version 1.1.0 du lecteur n'a pas de signaux, et ses
+  sous-agents déjà écrits ne sont pas ajoutés : le passé enregistré n'est pas réécrit.
 
 - Session = fichier de transcript (Claude, Codex) ou base OpenCode ; la lecture est
   incrémentale (offset par fichier, 8 Mio max par scan et par fichier, 4 fichiers en

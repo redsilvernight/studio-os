@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -293,7 +294,12 @@ def test_project_for_path_prefers_the_longest_root(tmp_path: Path) -> None:
     assert project_for_path(None, [outer, inner]) is None
 
 
-def _scanner(store: OutboxStore, root: Path) -> LocalUsageScanner:
+SCAN_TIME = datetime(2026, 10, 30, tzinfo=UTC)
+
+
+def _scanner(
+    store: OutboxStore, root: Path, clock: Callable[[], datetime] = lambda: SCAN_TIME
+) -> LocalUsageScanner:
     return LocalUsageScanner(
         store=store,
         machine_id=MACHINE,
@@ -301,7 +307,7 @@ def _scanner(store: OutboxStore, root: Path) -> LocalUsageScanner:
         workspace_roots=lambda: (),
         price_table=lambda _project: BUNDLED_PRICE_TABLE,
         lookback=timedelta(days=3650),
-        clock=lambda: datetime(2026, 10, 30, tzinfo=UTC),
+        clock=clock,
     )
 
 
@@ -320,7 +326,8 @@ async def test_scanner_enqueues_one_entry_per_bucket_then_a_correction(tmp_path:
     root.mkdir(parents=True)
     copy = root / "sess-claude-1.jsonl"
     copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-    scanner = _scanner(store, tmp_path / "claude")
+    now = SCAN_TIME
+    scanner = _scanner(store, tmp_path / "claude", lambda: now)
 
     report = await scanner.scan()
     assert report.entries == 1
@@ -337,7 +344,7 @@ async def test_scanner_enqueues_one_entry_per_bucket_then_a_correction(tmp_path:
     assert payload["cost"]["currency"] == "USD"
     assert payload["cost"]["basis"] == "api_equivalent"
     assert payload["cost"]["value"] == "0.001335"
-    assert payload["pricing"]["price_list_id"] == "public-usd-2026-11b"
+    assert payload["pricing"]["price_list_id"] == "public-usd-2027-01-01"
     assert payload["provenance"]["harness"] == "claude-code"
     assert payload["provenance"]["model"] == "claude-sonnet-4-5"
 
@@ -360,6 +367,7 @@ async def test_scanner_enqueues_one_entry_per_bucket_then_a_correction(tmp_path:
             )
             + "\n"
         )
+    now += timedelta(minutes=5)
     second = await scanner.scan()
     assert second.corrections == 1
     kinds = [row["kind"] for row in _rows(store)]

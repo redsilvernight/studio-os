@@ -8,9 +8,9 @@ same `usage.create` / `usage.correct` mutations the launch path already uses.
 
 Buckets are recomputed incrementally from the parsed facts: a bucket that grows
 while the session is still running is sent again as a correction of the fact
-already recorded, never as a second entry. Every write keeps its stable
-idempotency key, so a crash between enqueue and local state update replays the
-same fact instead of duplicating it.
+already recorded, never as a second entry, and at most every five minutes.
+Every write keeps its stable idempotency key, so a crash between enqueue and
+local state update replays the same fact instead of duplicating it.
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ from studio_client.usage.collectors.base import safe_model, safe_tag
 from studio_client.usage.local.base import (
     BilledTokens,
     Emission,
+    Friction,
     LocalSession,
     LocalUsageReader,
     TaskClaim,
@@ -52,10 +53,15 @@ from studio_client.usage.local.base import (
     as_state,
 )
 from studio_client.usage.local.pricing import PriceTable
+from studio_client.usage.local.signals import SESSION_PREFIX, is_excluded, record_signal
 
 logger = logging.getLogger(__name__)
 
-_STATE_PREFIX = "usage.session"
+_STATE_PREFIX = SESSION_PREFIX
+_COUNTED_PREFIX = "usage.counted"
+_MAX_CLAIMS = 100
+# A busy session grows at every scan: its entries are corrected less often than that.
+_CORRECTION_GAP = timedelta(minutes=5)
 DEFAULT_LOOKBACK = timedelta(days=7)
 PARSE_CONCURRENCY = 4
 
@@ -165,6 +171,8 @@ class LocalUsageScanner:
         collected: list[_Collected] = []
         for reader in self._readers:
             for session in _one_per_session(reader.sessions(since)):
+                if is_excluded(self._store, reader.harness, session):
+                    continue
                 state = self._row_state(reader, session)
                 collected.append(
                     _Collected(
@@ -188,19 +196,43 @@ class LocalUsageScanner:
         if project_id is not None and task_id is not None:
             current = TaskClaim(ts=self._clock(), project_id=project_id, task_id=task_id)
         buckets = as_state(state.get("buckets"))
+        # A session first read by an older version has no complete signals: none is kept.
+        signals: dict[str, Any] | None = state.get("signals")
+        if not state:
+            signals = {"harness": item.reader.harness, "projects": [], "buckets": {}}
+        friction = bool(getattr(item.reader, "reports_friction", False))
+        counted = _CountedOnce(self._store, item.reader.harness)
+        claims = list(state.get("claims") or [])
+        if current is not None and not claims:
+            claims.append([datetime.min.replace(tzinfo=UTC).isoformat(), *_claim_ids(current)])
         unattributed = 0
         for emission in item.emissions:
             if isinstance(emission, TaskClaim):
                 current = emission
+                if not claims or claims[-1][1:] != _claim_ids(emission):
+                    claims = [*claims, [emission.ts.isoformat(), *_claim_ids(emission)]]
+                    claims = claims[-_MAX_CLAIMS:]
                 continue
-            project = (
-                current.project_id if current is not None else project_for_path(emission.cwd, roots)
-            )
+            claim = _claim_at(claims, emission.ts) if emission.delegated else current
+            source = emission.source_id
+            if isinstance(emission, Friction):
+                if signals is None:
+                    continue
+                source = source and f"{emission.kind}:{source}"
+            if not counted.first(emission.ts, source):
+                continue
+            workspace = project_for_path(emission.cwd, roots)
+            project = claim.project_id if claim is not None else workspace
             if project is None:
-                unattributed += 1
+                unattributed += isinstance(emission, UsageEvent)
                 continue
-            bucket_id = _bucket_id(item, project, current.task_id if current else None, emission)
-            _accumulate(buckets, bucket_id, item, project, current, emission)
+            if isinstance(emission, UsageEvent):
+                bucket_id = _bucket_id(item, project, claim.task_id if claim else None, emission)
+                _accumulate(buckets, bucket_id, item, project, claim, emission)
+            if signals is not None:
+                record_signal(signals["buckets"], project, claim, emission, friction=friction)
+                touched = {str(found) for found in (project, workspace) if found is not None}
+                signals["projects"] = sorted({*signals["projects"], *touched})
         new_state: dict[str, object] = {
             "reader": item.reader_state,
             "claim": (
@@ -209,12 +241,17 @@ class LocalUsageScanner:
                 else {"project_id": str(current.project_id), "task_id": str(current.task_id)}
             ),
             "buckets": buckets,
+            "claims": claims,
         }
-        if new_state == state and self._store.get_sync_state(key) is not None:
+        if signals is not None:
+            new_state["signals"] = signals
+        unsent = any(b.get("sent_hash") != _digest(b) for b in buckets.values())
+        if new_state == state and not unsent and self._store.get_sync_state(key) is not None:
             return 0, 0, unattributed
         with transaction(self._store.connection):
             entries, corrections = self._flush(item, buckets)
             self._store.set_sync_state(key, new_state)
+            counted.save()
         return entries, corrections, unattributed
 
     def _flush(self, item: _Collected, buckets: dict[str, Any]) -> tuple[int, int]:
@@ -223,12 +260,14 @@ class LocalUsageScanner:
         for bucket_id, bucket in buckets.items():
             if not isinstance(bucket, dict):
                 continue
-            totals = _totals(bucket)
-            digest = hashlib.sha256(repr(totals).encode("utf-8")).hexdigest()[:16]
+            digest = _digest(bucket)
             if bucket.get("sent_hash") == digest:
                 continue
             version = bucket.get("version")
             version = version if isinstance(version, int) else 0
+            sent_at = _parse_iso(bucket.get("sent_at"))
+            if version and sent_at is not None and self._clock() - sent_at < _CORRECTION_GAP:
+                continue
             provenance = UsageProvenance(
                 collector=item.reader.collector_id,
                 collector_version=item.reader.collector_version,
@@ -252,6 +291,7 @@ class LocalUsageScanner:
                 output=tokens_out,
                 cache_read=tokens_cached,
                 cache_write=_as_opt_int(bucket.get("write")),
+                cache_write_1h=_as_opt_int(bucket.get("write_1h")),
             )
             price_table = self._price_table(UUID(bucket["project_id"]))
             cost_value = price_table.estimate(bucket.get("model"), billed)
@@ -312,6 +352,7 @@ class LocalUsageScanner:
                 corrections += 1
             bucket["version"] = version + 1
             bucket["sent_hash"] = digest
+            bucket["sent_at"] = self._clock().isoformat()
         return entries, corrections
 
     def _row_state(self, reader: LocalUsageReader, session: LocalSession) -> dict[str, Any]:
@@ -337,6 +378,56 @@ class LocalUsageScanner:
                 _sent_version(as_state(state.get("buckets")).get(bucket_id)) for state in known
             )
         return best
+
+
+def _digest(bucket: dict[str, Any]) -> str:
+    return hashlib.sha256(repr(_totals(bucket)).encode("utf-8")).hexdigest()[:16]
+
+
+class _CountedOnce:
+    """Remembers what was already counted on this machine. A forked session
+    copies the lines of its origin with their ids and timestamps, so each
+    UTC day of the lines has its own small record.
+
+    shortcut: days are never purged (about 15 KB for 1,000 items); purge them
+    once the store weighs on the daemon."""
+
+    def __init__(self, store: OutboxStore, harness: str) -> None:
+        self._store = store
+        self._prefix = f"{_COUNTED_PREFIX}.{harness}"
+        self._days: dict[str, set[str]] = {}
+        self._changed: set[str] = set()
+
+    def first(self, ts: datetime, source_id: str | None) -> bool:
+        if not source_id:
+            return True
+        day = ts.astimezone(UTC).strftime("%Y%m%d")
+        if day not in self._days:
+            state = as_state(self._store.get_sync_state(f"{self._prefix}.{day}"))
+            self._days[day] = set(state.get("ids") or [])
+        digest = hashlib.sha256(source_id.encode()).hexdigest()[:12]
+        if digest in self._days[day]:
+            return False
+        self._days[day].add(digest)
+        self._changed.add(day)
+        return True
+
+    def save(self) -> None:
+        for day in self._changed:
+            self._store.set_sync_state(f"{self._prefix}.{day}", {"ids": sorted(self._days[day])})
+
+
+def _claim_ids(claim: TaskClaim) -> list[str]:
+    return [str(claim.project_id), str(claim.task_id)]
+
+
+def _claim_at(claims: list[list[str]], ts: datetime) -> TaskClaim | None:
+    """The task the session held at `ts`: a subagent is read after the lines
+    that follow it in its session, so the latest claim may be too recent."""
+    for claimed_at, project_id, task_id in reversed(claims):
+        if datetime.fromisoformat(claimed_at) <= ts:
+            return TaskClaim(ts=ts, project_id=UUID(project_id), task_id=UUID(task_id))
+    return None
 
 
 def _one_per_session(sessions: list[LocalSession]) -> list[LocalSession]:
@@ -420,6 +511,7 @@ def _accumulate(
         "out": event.tokens.output,
         "read": event.tokens.cache_read,
         "write": event.tokens.cache_write,
+        "write_1h": event.tokens.cache_write_1h,
     }
     for name, value in token_fields.items():
         bucket[name] = _add_opt(bucket.get(name), value)

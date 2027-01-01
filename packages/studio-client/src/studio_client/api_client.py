@@ -214,8 +214,15 @@ class StudioApiClient:
         response = await self._request("GET", "/version", authenticated=False)
         return VersionInfo.model_validate(response.json())
 
-    async def list_projects(self) -> list[Project]:
-        response = await self._request("GET", "/api/v1/projects")
+    async def list_studio_ids(self) -> list[UUID]:
+        response = await self._request("GET", "/api/v1/studios")
+        return [UUID(item["id"]) for item in response.json()]
+
+    async def list_projects(self, *, studio_id: UUID | None = None) -> list[Project]:
+        """`studio_id` names the studio explicitly; without it the server
+        uses the machine's preferred one."""
+        headers = None if studio_id is None else {"X-Studio-Id": str(studio_id)}
+        response = await self._request("GET", "/api/v1/projects", extra_headers=headers)
         return [Project.model_validate(item) for item in response.json()]
 
     async def resolve_repository(self, remotes: Sequence[str]) -> ResolveRepositoryResponse:
