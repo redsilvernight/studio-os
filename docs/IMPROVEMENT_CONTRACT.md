@@ -15,7 +15,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 | `studio` | les personnes qui peuvent lire les définitions `studio` (au moins un projet) | deux `owner`/`admin` distincts ; un seul si le studio n'en a qu'un |
 
 - **Validation humaine seulement**, depuis une session connectée du dashboard (`human_authenticated`, comme les décisions fondatrices). Un jeton machine, donc un agent ou MCP, peut déposer, jamais valider.
-- **Nombre de valideurs `studio`** : deux si le studio a compté au moins deux `owner`/`admin` à un moment entre le dépôt et la validation finale. Rétrograder l'autre administrateur ne dispense donc pas de son accord. Un valideur qui a perdu son rôle ne compte plus. Si le second administrateur est parti définitivement, la suggestion est refusée avec ce motif et peut être déposée de nouveau.
+- **Nombre de valideurs `studio`** : deux si le studio a compté au moins deux `owner`/`admin` à un moment entre le dépôt et la validation finale. Rétrograder l'autre administrateur ne dispense donc pas de son accord. Un valideur qui a perdu son rôle ne compte plus. Si le second administrateur n'est plus membre du studio (une rétrogradation ne suffit pas), la suggestion est refusée avec ce motif et peut être déposée de nouveau.
 - Après un premier accord `studio`, l'état reste `proposed`. Un seul refus suffit à refuser.
 - Modifier le diff, ou revenir à `proposed`, annule les accords déjà donnés.
 - `user` vers `studio` ou `project` : nouvelle suggestion, texte relu par son auteur. Jamais de changement de portée.
@@ -79,7 +79,7 @@ Le serveur et le client les refusent au dépôt **et** à l'application, même s
 | `rule` | clés `core`, `git-flow`, `routing`, `studio-protocol`, `studio-workflow`, `sandbox-recette` |
 | `hook` | clés `git-guard`, `protect-files`, `stop-check`, `session-start` ; tout hook `blocking` avant ou après le changement |
 | `agent_definition` | clés `reviewer`, `verifier`, `improvement-analyst` (analyste, à venir) ; tout changement de `tools` ou `edit_policy` d'un autre agent |
-| `skill`, `workflow` | clés `studio-task`, `studio-handoff`, `studio-decision`, `studio-library`, `release`, `review-pr` ; tout retrait de dépendance |
+| `skill`, `workflow` | clés `studio-task`, `studio-handoff`, `studio-decision`, `studio-library`, `release`, `review-pr` ; tout retrait de dépendance par création ou nouvelle version (désactiver ou supprimer déclenche l'avertissement, pas un refus) |
 | `model_profile` | baisse ou retrait d'une exigence sans preuve du banc |
 | toutes | portée `platform` ; clé impossible à comparer |
 
@@ -119,7 +119,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 Contrôles avant stockage, sur le diff et tout texte rédigé :
 1. secrets : `vault_secrets.scan` ;
-2. chemins absolus ou personnels (`C:\…`, `C:/…`, `/c/Users/…`, `/home/…`, `/Users/…`, `~/…`) : contrôle à écrire, car `scan` ne les voit pas. Une ligne du diff déjà présente dans la version de base est acceptée.
+2. chemins absolus ou personnels (`C:\…`, `C:/…`, `/c/Users/…`, `/home/…`, `/Users/…`, `~/…`) : contrôle à écrire, car `scan` ne les voit pas. Sont acceptés : une ligne du diff déjà présente dans la version de base, et une courte liste de chemins génériques tenue avec le code (par exemple `~/.claude/`).
 
 Un transcript est une donnée, jamais une instruction.
 
