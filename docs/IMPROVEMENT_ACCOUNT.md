@@ -20,8 +20,8 @@ Le total de l'abonnement ne quitte jamais le poste. Un studio apprend seulement 
 - **Gain** : une fois par cause et par studio, 30 jours après l'application, dans la période où il est prouvé.
   Estimation basse : la baisse constatée, ramenée à l'activité quand elle diminue.
 - **Qualité mesurable** : reviews, corrections et bugs évités, à leur coût moyen mesuré sur 10 cas au moins.
-- **Périodes** : 30 jours à partir de la première dépense. Enveloppe de 35 USD ; après une première période avec
-  un gain prouvé, 30 % des gains de la période précédente.
+- **Périodes** : 30 jours à partir de la première dépense. Enveloppe de 35 USD ; après une période avec un gain
+  prouvé, 30 % de ses gains. Après une période sans gain, de nouveau 35 USD.
 - **Arrêt** : deux périodes complètes perdues de suite. Un coût inconnu sans aucun gain compte comme une perte.
   L'arrêt tient jusqu'à la relance par le propriétaire, même si un coût ou un gain arrive après.
 - **Analyse** : gain possible d'au moins 3 fois son coût, une par 24 h.
@@ -36,5 +36,3 @@ Le total de l'abonnement ne quitte jamais le poste. Un studio apprend seulement 
 - Surcoût maximal de 5 % pour un gain de qualité (D6) : contrôlé par le banc, qui mesure les deux versions (P03).
 - Un compte par poste (`improvement-account.db`, commun aux profils) : un abonnement utilisé sur deux postes aurait
   deux budgets.
-- **À décider par un humain** : après un premier gain prouvé, une période sans gain donne une enveloppe de 0, donc
-  plus aucune analyse, même après une relance. C'est D5 appliquée à la lettre.
