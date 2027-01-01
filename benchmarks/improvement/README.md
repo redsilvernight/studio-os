@@ -73,4 +73,5 @@ grande des deux versions compte. Deux passages l'estiment mal : un gain faible d
   erreur de l'agent, pas d'un code malveillant.
 - L'humain juge les rendus du premier passage seulement. Préférer la candidate ne suffit pas à la déclarer meilleure :
   cette qualité relève d'une enveloppe à part (D6), pas encore fixée.
+- Le cas `review` cherche des mots : en cas de doute, relire `review.json` dans `change.patch`.
 - `asset` suppose la police Arial de Windows.

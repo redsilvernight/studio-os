@@ -50,6 +50,16 @@
         "{case}/play.py",
         "screen.test.ts"
       ]
+    },
+    {
+      "name": "reste de l'écran",
+      "argv": [
+        "npx",
+        "vitest",
+        "run",
+        "src/views/configuration.test.ts"
+      ],
+      "already": true
     }
   ],
   "render": [
@@ -61,5 +71,8 @@
   ],
   "renders": [
     "dashboard/render/*.html"
+  ],
+  "restored": [
+    "dashboard/src/views/configuration.test.ts"
   ]
 }

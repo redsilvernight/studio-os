@@ -265,6 +265,8 @@ def _finding(space: Workspace, check: Mapping[str, Any]) -> bool:
 
 def run_checks(space: Workspace) -> dict[str, bool]:
     """After the pass: the real tests replace whatever the agent wrote there."""
+    for path in space.case.list("restored"):
+        _git(space.repo, "checkout", "--quiet", "HEAD", "--", path)
     space.from_solution(space.case.list("hidden"))
     results = {}
     for check in space.case.list("checks"):
@@ -378,6 +380,9 @@ def _result(output: str) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for document in _documents(output):
         if document.get("type") == "result":
+            # One result per wake-up after a subagent: only the cost is cumulative.
+            for name, empty in (("num_turns", 0), ("duration_ms", 0), ("permission_denials", [])):
+                document[name] = result.get(name, empty) + document.get(name, empty)
             result = document
         elif document.get("subtype") == "init":
             tools, servers = document.get("tools", []), document.get("mcp_servers", [])

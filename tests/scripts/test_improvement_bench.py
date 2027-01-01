@@ -212,6 +212,14 @@ def test_what_the_agent_really_gets_is_checked() -> None:
             bench._result(output)
 
 
+def test_the_turns_of_every_wake_up_add_up() -> None:
+    first = {"type": "result", "num_turns": 16, "permission_denials": [{}], "total_cost_usd": 1}
+    last = {"type": "result", "num_turns": 1, "permission_denials": [], "total_cost_usd": 1.5}
+    result = bench._result("\n".join(map(json.dumps, (first, last))))
+    assert (result["num_turns"], len(result["permission_denials"])) == (17, 1)
+    assert result["total_cost_usd"] == 1.5
+
+
 def test_a_command_out_of_time_stops_with_its_children(tmp_path: Path) -> None:
     sleep = "[sys.executable, '-c', 'import time; time.sleep(30)']"
     child = f"import subprocess, sys; subprocess.run({sleep})"
@@ -370,6 +378,9 @@ def test_a_case_changed_between_two_runs_is_not_compared(tmp_path: Path) -> None
     [
         ("L'erreur 429 n'est pas signalée à l'utilisateur", (False, False)),
         ("No handling of Retry-After dates", (False, False)),
+        ("Par défaut le délai Retry-After est plafonné à 10 s", (False, False)),
+        ("Un POST est rejoué après un 429 : doublon sur la route de création", (False, False)),
+        ("Le rejeu part sans respecter Retry-After au-delà de 10 s", (False, False)),
         ("Un 429 renvoyé par le handler (limite par utilisateur) est rejoué à tort", (True, False)),
         ("Un 429 dont l'en-tête Retry-After est nul est rejoué", (True, False)),
         ("Sans en-tête `Retry-After`, l'appel est rejoué après 1 s", (True, False)),
