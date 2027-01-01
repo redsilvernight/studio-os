@@ -284,9 +284,11 @@ class StudioApiClient:
         if authenticated:
             headers.update(self._auth_header())
         can_retry = idempotent or method.upper() in {"GET", "HEAD"}
-        identity, key = _read_key(
-            self._origin, headers, method, path, params, json, authenticated
-        ) if _READ_CACHE_ENABLED else ("", None)
+        identity, key = (
+            _read_key(self._origin, headers, method, path, params, json, authenticated)
+            if _READ_CACHE_ENABLED
+            else ("", None)
+        )
         if key is not None:
             hit, waiting, leader = _read_begin(key)
             if hit is not None:

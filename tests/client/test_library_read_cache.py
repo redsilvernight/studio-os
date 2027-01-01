@@ -30,9 +30,7 @@ def _empty_cache() -> None:
 def _client(transport: httpx.MockTransport, token: str = "tok") -> api_client.StudioApiClient:
     store = MemoryTokenStore()
     store.set_token(ORIGIN, token)
-    return api_client.StudioApiClient(
-        ClientConfig(api_base_url=ORIGIN), store, transport=transport
-    )
+    return api_client.StudioApiClient(ClientConfig(api_base_url=ORIGIN), store, transport=transport)
 
 
 def test_concurrent_readers_issue_one_request() -> None:
@@ -47,6 +45,7 @@ def test_concurrent_readers_issue_one_request() -> None:
     async def run() -> None:
         async with asyncio.TaskGroup() as group:
             for _ in range(8):
+
                 async def read() -> None:
                     async with _client(transport) as api:
                         assert await api.list_library_resources() == []
