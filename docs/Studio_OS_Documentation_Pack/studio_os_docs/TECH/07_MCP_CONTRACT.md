@@ -318,7 +318,8 @@ serveur, voir `TECH/02`) y est disponible sur demande ; `studio_get_task`,
 `studio_create_task` et `studio_update_task` le rendent (sauf `studio_update_task` avec
 `verbose=false`, reponse compacte) : `[]` = prete pour un
 lancement autonome, sinon les champs a remplir. La reponse indique `returned` et
-`additional_available`.
+`additional_available`. `studio_get_task` d'une tache terminee ajoute `profile` : type,
+taille et qualite (`docs/TASK_PROFILES.md`).
 
 `studio_get_recent_changes` est borne par defaut : `limit` (1 a 200) vaut 20
 si omis (DEC-0183) et `fields` projette les cles de chaque evenement

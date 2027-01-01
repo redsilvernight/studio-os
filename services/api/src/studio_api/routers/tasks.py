@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from studio_contracts.improvements import TaskKindUpdate, TaskProfile
 from studio_contracts.task_links import TaskLink, TaskLinkCreate, TaskLinkKind
 from studio_contracts.tasks import Task, TaskCreate, TaskStatus, TaskUpdate
 
@@ -19,6 +20,7 @@ from studio_api.openapi_meta import (
 )
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import task_links as task_links_service
+from studio_api.services import task_profiles as task_profiles_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import ensure_optional_project_in_studio
 
@@ -69,6 +71,25 @@ async def list_tasks(
     )
     refs = await tasks_service.roadmap_refs(session, [t.id for t in tasks])
     return [view_task(t).model_copy(update={"roadmap_refs": refs.get(t.id, [])}) for t in tasks]
+
+
+@router.get(
+    "/profiles",
+    response_model=list[TaskProfile],
+    description=(
+        "Kind, size and quality indicators of a project's completed tasks, most recently "
+        "updated first. Costs are never part of it: see `/usage`."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+)
+async def list_task_profiles(
+    session: DbSession,
+    principal: CurrentPrincipal,
+    project_id: UUID = Query(),
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> list[TaskProfile]:
+    return await task_profiles_service.list_profiles(session, principal, project_id, limit, offset)
 
 
 @router.post(
@@ -248,6 +269,40 @@ async def release_task(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
     task = await tasks_service.release_task(session, principal, task, if_match_version)
     return view_task(task)
+
+
+@router.get(
+    "/{task_id}/profile",
+    response_model=TaskProfile,
+    description=(
+        "Kind, size and quality indicators of one task, computed by fixed rules from its "
+        "work logs, events and links. `unknown` and `null` mean not recorded, never zero."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def get_task_profile(
+    task_id: UUID, session: DbSession, principal: CurrentPrincipal
+) -> TaskProfile:
+    task = await tasks_service.read_task(session, principal, task_id)
+    if task is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
+    return (await task_profiles_service.profiles(session, [task]))[0]
+
+
+@router.put(
+    "/{task_id}/kind",
+    response_model=TaskProfile,
+    description=(
+        "Set the kind of a task by hand; `null` gives it back to the rules. Needs a person "
+        "signed in to the dashboard: a machine token answers `403 "
+        "task_kind_requires_user_session`. Idempotent."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND},
+)
+async def set_task_kind(
+    task_id: UUID, kind_in: TaskKindUpdate, session: DbSession, principal: CurrentPrincipal
+) -> TaskProfile:
+    return await task_profiles_service.set_kind(session, principal, task_id, kind_in.kind)
 
 
 @router.get(

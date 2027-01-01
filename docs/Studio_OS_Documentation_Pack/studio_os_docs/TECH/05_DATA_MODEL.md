@@ -458,6 +458,8 @@ migration 0065) : motif facultatif du dernier changement de statut, NULL sinon.
 Colonnes `tasks.objective`, `tasks.out_of_scope` (texte) et `tasks.acceptance_criteria`,
 `tasks.files`, `tasks.source_references` (JSONB, liste de textes), toutes nullable
 (migration 0071, sans remplissage) : cadre de la tache, NULL quand le champ est vide.
+Colonne `tasks.kind_override` (texte, nullable, migration 0072) : type choisi par une
+personne, NULL = type calcule a la lecture (`docs/TASK_PROFILES.md`).
 `missing_launch_fields` (`TECH/02`) en est deduit a la lecture : aucune colonne.
 
 Le `readable_id` DEC reste fourni par la sequence `decisions_readable_id_seq`,

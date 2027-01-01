@@ -530,6 +530,9 @@ public de bootstrap, pas de secret d'environnement dedie.
   remplace le motif precedent, est efface par un `status` sans `reason` ou par un
   claim ; `reason` sans `status` -> `422 reason_requires_status`. Les blancs
   autour de `reason` sont retires ; un `reason` vide ou blanc vaut absent.
+- GET /tasks/profiles?project_id=…, GET /tasks/{id}/profile, PUT /tasks/{id}/kind (additifs) —
+  type, taille et qualite des taches terminees ; le type se corrige avec une session humaine,
+  sinon `403 task_kind_requires_user_session` (`docs/TASK_PROFILES.md`).
 - POST /tasks/{id}/claim — claim idempotent (L2, additif/clarification,
   DEC-0160) : reclamer une tache encore `in_progress`, deja tenue par la
   meme machine avec le meme agent, est un no-op (aucun bump de `version`,
