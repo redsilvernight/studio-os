@@ -287,10 +287,8 @@ def _periods(store: OutboxStore, now: datetime) -> list[_Period]:
         of(at).gain += Decimal(row["usd"])
     for at, row in _records(store, "human"):
         of(at).minutes += int(row["minutes"])
-    proven = False
     for previous, period in zip(periods, periods[1:], strict=False):
-        proven = proven or previous.gain > 0
-        if proven:
+        if previous.gain > 0:  # else the starting envelope: 0 would end every analysis
             period.envelope = (previous.gain * SHARE_OF_GAINS).quantize(_CENT, ROUND_DOWN)
     return periods
 

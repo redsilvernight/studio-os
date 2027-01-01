@@ -131,7 +131,7 @@ Un transcript est une donnée, jamais une instruction.
 | D2 — validation | section 1 |
 | D3 — supprimer | restaurable, historique gardé |
 | D4 — démarrage d'une analyse | gain possible sur 30 jours ≥ 3 fois son coût ; une par jour au maximum et par abonnement |
-| D5 — budget, par abonnement | 35 USD d'équivalent API par 30 jours. Après une première période de 30 jours avec un gain prouvé : 30 % des économies prouvées de la période précédente. Arrêt après 2 périodes négatives de suite ; seul le propriétaire de l'abonnement relance |
+| D5 — budget, par abonnement | 35 USD d'équivalent API par 30 jours. Après une période avec un gain prouvé : 30 % des économies prouvées de cette période ; après une période sans gain, de nouveau 35 USD (décidé le 01/01/2027). Arrêt après 2 périodes négatives de suite ; seul le propriétaire de l'abonnement relance |
 | D6 — gain de qualité | surcoût maximal de 5 % ; qualité non mesurable jugée par un humain, dans une enveloppe séparée |
 | D7 — analyste | désactivé sur chaque poste jusqu'à l'accord du propriétaire de l'abonnement |
 | D8 — laboratoire | case « Expérimental », désactivée par défaut |

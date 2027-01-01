@@ -81,10 +81,21 @@ def test_the_envelope_follows_the_proven_gains(store: OutboxStore) -> None:
     spend(store, 31, "20")
     gain(store, 45, "50")
     envelopes = [p.envelope_usd for p in account.account_view(store, day(95)).periods]
-    assert envelopes == ["0.00", "15.00", "35.00", "35.00"]
+    assert envelopes == ["35.00", "15.00", "35.00", "35.00"]
     assert refusal(store, 65, "15") is None
     assert refusal(store, 65, "15.01") is SpendingRefusal.BUDGET_EXHAUSTED
-    assert refusal(store, 95) is SpendingRefusal.BUDGET_EXHAUSTED
+    assert refusal(store, 95, "35", kind=TEST) is None
+    assert refusal(store, 95, "35.01", kind=TEST) is SpendingRefusal.BUDGET_EXHAUSTED
+
+
+def test_after_a_stop_the_owner_can_really_resume(store: OutboxStore) -> None:
+    spend(store, 0, "5")
+    gain(store, 1, "50")
+    spend(store, 31, "5")
+    spend(store, 61, "5")
+    assert refusal(store, 91) is SpendingRefusal.STOPPED
+    account.resume(store, day(91))
+    assert refusal(store, 91, "35", kind=TEST) is None
 
 
 def test_two_lost_periods_stop_the_analyses_until_the_owner_resumes(store: OutboxStore) -> None:
