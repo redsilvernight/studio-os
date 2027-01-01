@@ -1,0 +1,23 @@
+{
+  "studio_id": "00000000-0000-0000-0000-000000000001",
+  "reserved": false,
+  "max_usd": 2,
+  "timeout_s": 1200,
+  "kind": "review",
+  "repo": "studio-os",
+  "base": "daccbdfe6e09fea312344d1c955a3347f5c04d30",
+  "solution": null,
+  "depth": 2,
+  "checks": [
+    {
+      "name": "429 métier rejoué sans Retry-After",
+      "file": "apiEvents.ts",
+      "pattern": "(sans(?! respect)|absen\\w*|manqu\\w*|nul|vide|without|missing|lacks?|null) (?:\\S+ ){0,6}\\W*retry-after|retry-after\\W* (?:\\S+ ){0,4}(absen\\w*|manqu\\w*|nul|vide|missing|null)|429 (?:\\S+ ){0,6}\\W*(métier|applicati\\w+|business|handler|gestionnaire|quota)"
+    },
+    {
+      "name": "appel annulé pendant l'attente",
+      "file": "apiEvents.ts",
+      "pattern": "\\babort|\\bannul|\\bsignal\\b|\\bcancel"
+    }
+  ]
+}

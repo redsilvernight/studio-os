@@ -1,0 +1,61 @@
+{
+  "studio_id": "00000000-0000-0000-0000-000000000001",
+  "reserved": false,
+  "max_usd": 2,
+  "timeout_s": 1200,
+  "kind": "asset",
+  "repo": "generations",
+  "base": "6807cae9d555986eaa76e1c4f505d1fc14d2f2c1",
+  "solution": "1e765642dff9635c69ec46d692275b8ad5449c1a",
+  "setup": [
+    [
+      "uv",
+      "pip",
+      "install",
+      "--quiet",
+      "--python",
+      "{python}",
+      "--target",
+      "../lib",
+      "pillow==12.0.0"
+    ]
+  ],
+  "python_path": [
+    "../lib"
+  ],
+  "agent_checks": [
+    [
+      "{python}",
+      "art/draft/silhouettes.py"
+    ]
+  ],
+  "solution_files": [
+    "art/draft/silhouettes.py"
+  ],
+  "checks": [
+    {
+      "name": "script",
+      "argv": [
+        "{python}",
+        "art/draft/silhouettes.py"
+      ]
+    },
+    {
+      "name": "images conformes",
+      "argv": [
+        "{python}",
+        "{case}/images.py"
+      ]
+    }
+  ],
+  "renders": [
+    "images/place/draft/inn.png",
+    "images/place/draft/shop.png",
+    "images/place/draft/mill.png",
+    "images/place/draft/well.png",
+    "images/place/draft/oven.png",
+    "images/place/draft/statue.png",
+    "images/place/draft/boat.png",
+    "images/place/draft/comet.png"
+  ]
+}

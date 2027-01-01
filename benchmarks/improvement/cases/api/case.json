@@ -1,0 +1,77 @@
+{
+  "studio_id": "00000000-0000-0000-0000-000000000001",
+  "reserved": true,
+  "max_usd": 2,
+  "timeout_s": 1200,
+  "kind": "api",
+  "repo": "studio-os",
+  "base": "8b5da0fdab5325de1f9a8ca10730b2f4a60afec9",
+  "solution": "23bbee9f50a719167d8d2f79fe87eb3773b8d711",
+  "python_path": [
+    "packages/studio-contracts/src",
+    "packages/studio-client/src",
+    "packages/studio-workspaces/src",
+    "packages/studio-code-graph/src",
+    "services/api/src",
+    "services/mcp/src"
+  ],
+  "agent_checks": [
+    [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/mcp/test_response_budget.py",
+      "-k",
+      "fit_roadmap or fit_sync or ack_reports"
+    ],
+    [
+      "{python}",
+      "-m",
+      "ruff",
+      "check",
+      "services/mcp",
+      "tests/mcp"
+    ]
+  ],
+  "hidden": [
+    "tests/mcp/test_response_budget.py"
+  ],
+  "solution_files": [
+    "services/mcp/src/studio_mcp/response_budget.py",
+    "services/mcp/src/studio_mcp/server.py",
+    "services/mcp/src/studio_mcp/tools/roadmaps.py"
+  ],
+  "checks": [
+    {
+      "name": "budget de réponse",
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/mcp/test_response_budget.py",
+        "-k",
+        "fit_roadmap or fit_sync or ack_reports"
+      ]
+    },
+    {
+      "name": "étape complète",
+      "argv": [
+        "{python}",
+        "{case}/step.py"
+      ]
+    },
+    {
+      "name": "ruff",
+      "argv": [
+        "{python}",
+        "-m",
+        "ruff",
+        "check",
+        "services/mcp"
+      ],
+      "already": true
+    }
+  ]
+}

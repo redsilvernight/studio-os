@@ -1,0 +1,78 @@
+{
+  "studio_id": "00000000-0000-0000-0000-000000000001",
+  "reserved": false,
+  "max_usd": 2,
+  "timeout_s": 1200,
+  "kind": "ecran",
+  "repo": "studio-os",
+  "base": "78746cd0c477afd61296551c28a1c98aa9209b0f",
+  "solution": "e36f5b4a045c4b14b00871a5fc6b340165447632",
+  "cwd": "dashboard",
+  "setup": [
+    [
+      "npm",
+      "ci",
+      "--prefer-offline",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ],
+  "agent_checks": [
+    [
+      "npx",
+      "tsc",
+      "--noEmit"
+    ],
+    [
+      "npx",
+      "vitest",
+      "run",
+      "src/views/configuration.test.ts"
+    ]
+  ],
+  "solution_files": [
+    "dashboard/src/views/configuration.ts"
+  ],
+  "checks": [
+    {
+      "name": "types",
+      "argv": [
+        "npx",
+        "tsc",
+        "--noEmit"
+      ],
+      "already": true
+    },
+    {
+      "name": "liste vide, bouton et formulaire",
+      "argv": [
+        "{python}",
+        "{case}/play.py",
+        "screen.test.ts"
+      ]
+    },
+    {
+      "name": "reste de l'écran",
+      "argv": [
+        "npx",
+        "vitest",
+        "run",
+        "src/views/configuration.test.ts"
+      ],
+      "already": true
+    }
+  ],
+  "render": [
+    [
+      "{python}",
+      "{case}/play.py",
+      "render.test.ts"
+    ]
+  ],
+  "renders": [
+    "dashboard/render/*.html"
+  ],
+  "restored": [
+    "dashboard/src/views/configuration.test.ts"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "studio_id": "00000000-0000-0000-0000-000000000001",
+  "reserved": false,
+  "max_usd": 2,
+  "timeout_s": 1200,
+  "kind": "correction",
+  "repo": "studio-os",
+  "base": "8e876dea586a30720cb64682d8242a0757ab648d",
+  "solution": "b2db9014bdb83d8d58342f49b0ac7f634041e21e",
+  "cwd": "dashboard",
+  "setup": [
+    [
+      "npm",
+      "ci",
+      "--prefer-offline",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ],
+  "agent_checks": [
+    [
+      "npx",
+      "tsc",
+      "--noEmit"
+    ],
+    [
+      "npx",
+      "vitest",
+      "run",
+      "src/onboarding"
+    ]
+  ],
+  "hidden": [
+    "dashboard/src/onboarding/view.actions.test.ts"
+  ],
+  "solution_files": [
+    "dashboard/src/onboarding/view.ts"
+  ],
+  "checks": [
+    {
+      "name": "types",
+      "argv": [
+        "npx",
+        "tsc",
+        "--noEmit"
+      ],
+      "already": true
+    },
+    {
+      "name": "choix gardé",
+      "argv": [
+        "npx",
+        "vitest",
+        "run",
+        "src/onboarding/view.actions.test.ts"
+      ]
+    },
+    {
+      "name": "reste de l'écran",
+      "argv": [
+        "npx",
+        "vitest",
+        "run",
+        "src/onboarding",
+        "--exclude",
+        "**/view.actions.test.ts"
+      ],
+      "already": true
+    }
+  ]
+}

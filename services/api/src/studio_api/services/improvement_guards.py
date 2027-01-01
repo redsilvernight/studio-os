@@ -241,7 +241,7 @@ _FORBIDDEN_PATHS = re.compile(
             _API + r"(security[^/]*|deps)\.py$",
             _API + r"services/(authz|library|decisions|vault_secrets|runtime_bindings)\.py$",
             r"^(services|packages|tests)/(.*/)?(test_)?improvement[^/]*(/|$)",
-            r"^scripts/improvement_baseline\.py$",
+            r"^scripts/improvement_[^/]*\.py$",
             r"^docs/improvement_[^/]*\.md$",
         )
     )
