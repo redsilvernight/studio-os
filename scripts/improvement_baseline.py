@@ -34,11 +34,24 @@ import httpx
 from studio_client.config import ClientConfig
 from studio_client.tokens import origin_of, resolve_token
 from studio_client.usage.local.base import BilledTokens, parse_timestamp, safe_counter
-from studio_client.usage.local.pricing import BUNDLED_PRICE_TABLE, PriceTable
+from studio_client.usage.local.pricing import BUNDLED_PRICE_TABLE, ModelRate, PriceTable
 
 COLLECTOR = "studio-local-claude-code"
 PAGE = 500
 MAX_WAITS = 4
+MILLION = Decimal(1_000_000)
+
+# Tarifs publics lus le 2027-01-01 (platform.claude.com/docs/en/about-claude/pricing).
+# La grille embarquée n'a pas de ligne 5.6 et applique le prix d'Opus 5 et de Sonnet 5.
+PUBLIC_PRICE_TABLE = PriceTable(
+    price_list_id="public-usd-2027-01-01",
+    effective_from=datetime(2027, 1, 1, tzinfo=UTC),
+    rates=(
+        ("claude-opus-5-6", ModelRate(Decimal(4), Decimal(20), Decimal("0.2"), Decimal(5))),
+        ("claude-sonnet-5-6", ModelRate(Decimal(2), Decimal(10), Decimal("0.1"), Decimal("2.5"))),
+        *BUNDLED_PRICE_TABLE.rates,
+    ),
+)
 
 # Liste fermée, première règle qui correspond. L'ordre compte.
 ERROR_CAUSES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -197,6 +210,12 @@ def drop_replayed(transcripts: list[Transcript]) -> int:
     return dropped
 
 
+def hour_surcharge(model: str | None, tokens: int, table: PriceTable) -> Decimal:
+    """Écriture de cache d'une heure : 2 fois l'entrée ; la grille n'a que le tarif 5 min."""
+    rate = table.rate_for(model)
+    return Decimal(0) if rate is None else tokens * (2 * rate.input - rate.cache_write) / MILLION
+
+
 def cost_of(calls: Iterable[Call], table: PriceTable) -> tuple[Decimal, int]:
     """Coût estimé et nombre d'appels sans prix (jamais comptés comme zéro)."""
     total, unknown = Decimal(0), 0
@@ -205,14 +224,22 @@ def cost_of(calls: Iterable[Call], table: PriceTable) -> tuple[Decimal, int]:
         if value is None:
             unknown += 1
         else:
-            total += value
+            total += value + hour_surcharge(call.model, call.cache_write_1h, table)
     return total, unknown
+
+
+def clean_token(raw: str) -> str:
+    """Un en-tête invalide ferait afficher le jeton dans la trace de httpx."""
+    token = raw.strip()
+    if not token or not token.isascii() or not token.isprintable():
+        raise SystemExit("jeton machine invalide : relancer `studio-client login`")
+    return token
 
 
 def fetch_ledger(since: date, until: date) -> list[dict[str, Any]]:
     config = ClientConfig()
     base = str(config.api_base_url).rstrip("/")
-    headers = {"Authorization": f"Bearer {resolve_token(origin_of(base))}"}
+    headers = {"Authorization": f"Bearer {clean_token(resolve_token(origin_of(base)))}"}
     entries: dict[str, dict[str, Any]] = {}
     with httpx.Client(base_url=base, headers=headers, timeout=60) as client:
         me = client.get("/api/v1/machines/me")
@@ -255,7 +282,9 @@ def median(values: list[float]) -> float | None:
     return round(statistics.median(values), 4) if values else None
 
 
-def coverage(mains: list[Transcript], ledger: list[dict[str, Any]]) -> dict[str, Any]:
+def coverage(
+    mains: list[Transcript], ledger: list[dict[str, Any]], table: PriceTable
+) -> dict[str, Any]:
     recorded: dict[str, Decimal] = defaultdict(Decimal)
     with_task: set[str] = set()
     for row in ledger:
@@ -277,6 +306,21 @@ def coverage(mains: list[Transcript], ledger: list[dict[str, Any]]) -> dict[str,
         "absent": len(local.keys() - recorded.keys()),
         "ledger_only": len(recorded.keys() - local.keys()),
         "present_without_task": len(present - with_task),
+        "absent_cost": round(
+            float(
+                sum(
+                    cost_of(i.calls.values(), table)[0]
+                    for i in mains
+                    if i.calls and i.native_id[:48] not in recorded
+                )
+            ),
+            2,
+        ),
+        "recorded_to_local_ratio_min_max": [
+            round(pick(float(recorded[k]) / local[k] for k in present), 2) for pick in (min, max)
+        ]
+        if present
+        else None,
         "absent_but_claimed_task": sum(
             1 for i in mains if i.calls and i.claimed and i.native_id[:48] not in recorded
         ),
@@ -285,8 +329,9 @@ def coverage(mains: list[Transcript], ledger: list[dict[str, Any]]) -> dict[str,
             sum(recorded[k] for k in present), sum(local[k] for k in present)
         ),
         "recorded_cost": round(float(sum(_value(row, "cost") for row in ledger)), 2),
-        "recorded_cost_without_task": round(
-            float(sum(_value(row, "cost") for row in ledger if not row["task_id"])), 2
+        "repriced_cost": round(float(sum(repriced(row, table) or 0 for row in ledger)), 2),
+        "repriced_cost_without_task": round(
+            float(sum(repriced(row, table) or 0 for row in ledger if not row["task_id"])), 2
         ),
         "sessions_within_5pct": sum(
             1 for k in present if abs(float(recorded[k]) - local[k]) <= 0.05 * local[k]
@@ -294,14 +339,29 @@ def coverage(mains: list[Transcript], ledger: list[dict[str, Any]]) -> dict[str,
     }
 
 
-def task_costs(ledger: list[dict[str, Any]]) -> dict[str, Any]:
+def repriced(row: dict[str, Any], table: PriceTable) -> Decimal | None:
+    """Coût d'une entrée au tarif public. Le registre fond entrée et écritures de
+    cache : tout `tokens_in` est compté en écriture d'une heure, ce que les
+    transcripts principaux confirment (`cache_writes_1h_share_pct`)."""
+    rate = table.rate_for(row["provenance"]["model"])
+    if rate is None:
+        return None
+    return (
+        _value(row, "tokens_in") * 2 * rate.input
+        + _value(row, "tokens_out") * rate.output
+        + _value(row, "tokens_cached") * rate.cache_read
+    ) / MILLION
+
+
+def task_costs(ledger: list[dict[str, Any]], table: PriceTable) -> dict[str, Any]:
     costs: dict[str, Decimal] = defaultdict(Decimal)
     unknown = 0
     for row in ledger:
-        if (row.get("cost") or {}).get("value") is None:
+        value = repriced(row, table)
+        if value is None:
             unknown += 1
         elif row["task_id"]:
-            costs[row["task_id"]] += _value(row, "cost")
+            costs[row["task_id"]] += value
     values = sorted(float(v) for v in costs.values())
     return {
         "tasks": len(values),
@@ -313,8 +373,9 @@ def task_costs(ledger: list[dict[str, Any]]) -> dict[str, Any]:
             sum(max(0.0, v - 2 * statistics.median(values)) for v in values), 2
         ),
         "entries_without_cost": unknown,
-        "currencies": sorted({r["cost"]["currency"] for r in ledger if r["cost"].get("currency")}),
-        "price_lists": sorted({r["pricing"]["price_list_id"] for r in ledger if r.get("pricing")}),
+        "recorded_price_lists": sorted(
+            {r["pricing"]["price_list_id"] for r in ledger if r.get("pricing")}
+        ),
     }
 
 
@@ -327,6 +388,7 @@ def build_report(
     mains = [t for t in transcripts if not t.subagent and t.calls]
     subs = [t for t in transcripts if t.subagent and t.calls]
     calls = [c for t in mains for c in t.calls.values()]
+    everything = [c for t in mains + subs for c in t.calls.values()]
     main_cost, main_unknown = cost_of(calls, table)
     sub_cost, sub_unknown = cost_of((c for t in subs for c in t.calls.values()), table)
     session_costs = sorted(
@@ -347,6 +409,11 @@ def build_report(
         )
         for name in ("input", "output", "cache_read", "cache_write")
     }
+    buckets["cache_write"] = round(
+        buckets["cache_write"]
+        + float(sum(hour_surcharge(c.model, c.cache_write_1h, table) for c in calls)),
+        2,
+    )
     tools = sum((t.tools for t in transcripts), Counter())
     errors = sum((t.errors for t in transcripts), Counter())
     return {
@@ -361,6 +428,12 @@ def build_report(
         "main_cost": round(float(main_cost), 2),
         "subagent_cost": round(float(sub_cost), 2),
         "subagent_cost_share_pct": pct(sub_cost, main_cost + sub_cost),
+        "cost_by_model": {
+            model: round(
+                float(cost_of((c for c in everything if str(c.model) == model), table)[0]), 2
+            )
+            for model in sorted({str(c.model) for c in everything})
+        },
         "calls_without_price": main_unknown + sub_unknown,
         "main_cost_by_bucket": buckets,
         "cache_writes_1h_share_pct": pct(
@@ -379,8 +452,8 @@ def build_report(
         "tool_calls": sum(tools.values()),
         "tool_errors": sum(errors.values()),
         "errors_by_cause": dict(errors.most_common()),
-        "ledger_coverage": None if ledger is None else coverage(mains, ledger),
-        "ledger_task_cost": None if ledger is None else task_costs(ledger),
+        "ledger_coverage": None if ledger is None else coverage(mains, ledger, table),
+        "ledger_task_cost": None if ledger is None else task_costs(ledger, table),
     }
 
 
@@ -395,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("la fenêtre doit contenir uniquement des jours UTC terminés")
     ledger = None if args.offline else fetch_ledger(args.since, args.until)
     report = build_report(
-        load_transcripts(args.root, args.since, args.until), BUNDLED_PRICE_TABLE, ledger
+        load_transcripts(args.root, args.since, args.until), PUBLIC_PRICE_TABLE, ledger
     )
     json.dump(report, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
