@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
@@ -189,6 +190,35 @@ async def test_review_queue_conflict_window_excludes_old_events(
         params={"project_id": str(project.id), "conflict_window_hours": 24},
     )
     assert outside_window.json()["items"] == []
+
+
+@pytest.mark.parametrize("released", [0, 1])
+async def test_conflict_leaves_review_queue_once_either_claim_is_released(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    released: int,
+) -> None:
+    claims = []
+    for path, kind in (("src", "folder"), ("src/a.py", "file")):
+        response = await client.post(
+            "/api/v1/claims",
+            headers=auth_headers,
+            json={
+                "project_id": str(project.id),
+                "resource_path": path,
+                "resource_type": kind,
+                "ttl_seconds": 600,
+            },
+        )
+        claims.append(response.json()["id"])
+    params = {"project_id": str(project.id)}
+    before = await client.get("/api/v1/review-queue", headers=auth_headers, params=params)
+    assert [item["resource_path"] for item in before.json()["items"]] == ["src/a.py"]
+
+    await client.delete(f"/api/v1/claims/{claims[released]}", headers=auth_headers)
+    after = await client.get("/api/v1/review-queue", headers=auth_headers, params=params)
+    assert after.json()["items"] == []
 
 
 async def test_ai_work_leaves_review_queue_once_resolved(

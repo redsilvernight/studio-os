@@ -22,6 +22,7 @@ from studio_contracts.roadmaps import RevisionKind, RevisionStatus, RoadmapStatu
 
 from studio_api.db.models.roadmap import RoadmapModel, RoadmapRevisionModel
 from studio_api.services import ai_work as ai_work_service
+from studio_api.services import claims as claims_service
 from studio_api.services import decisions as decisions_service
 from studio_api.services import events as events_service
 from studio_api.services import github as github_service
@@ -43,9 +44,9 @@ async def get_review_queue(
     resolved via `POST /decisions/{id}/accept` or `.../supersede`, admin-only,
     DEC-0098), recent `resource.conflict` events, failed `Build`s (DEC-0059),
     and `git.pr.opened` events with no `git.pr.merged` yet (DEC-0059).
-    Conflicts and PRs have no persisted "still open" state (no
-    Conflict/PullRequest table exists) — these are best-effort, time-windowed
-    signals, not resolvable queue entries. Restricted to the caller's
+    A conflict leaves the queue once either claim is released or expired. PRs
+    have no persisted "still open" state (no PullRequest table exists) — they
+    are best-effort, time-windowed signals. Restricted to the caller's
     accessible projects; an inaccessible `project_id` answers 403 before
     anything is read (DEC-0103 §7)."""
     if project_id is not None:
@@ -90,8 +91,14 @@ async def get_review_queue(
         event_type=EventType.RESOURCE_CONFLICT,
         limit=500,
     )
+    still_open = await claims_service.open_conflict_claim_ids(
+        session, {event.project_id for event in conflict_events if event.project_id}
+    )
     for event in conflict_events:
         if event.project_id is None:  # only library.* events may be project-less
+            continue
+        claim_id = event.payload.get("claim_id")
+        if claim_id is not None and claim_id not in still_open:  # released or expired since
             continue
         resource_path = str(event.payload.get("resource_path", ""))
         items.append(
