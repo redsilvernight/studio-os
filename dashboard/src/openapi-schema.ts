@@ -768,6 +768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Profiles
+         * @description Kind, size and quality indicators of a project's completed tasks, most recently updated first. Costs are never part of it: see `/usage`.
+         */
+        get: operations["list_task_profiles_api_v1_tasks_profiles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}": {
         parameters: {
             query?: never;
@@ -826,6 +846,46 @@ export interface paths {
          * @description Release a task's claim. Only the machine holding the claim (or a privileged role) may release it; anyone else receives `403 forbidden`. The `If-Match-Version` header is optional: when sent, a stale version is rejected with the live server version.
          */
         post: operations["release_task_api_v1_tasks__task_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Profile
+         * @description Kind, size and quality indicators of one task, computed by fixed rules from its work logs, events and links. `unknown` and `null` mean not recorded, never zero.
+         */
+        get: operations["get_task_profile_api_v1_tasks__task_id__profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/kind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Task Kind
+         * @description Set the kind of a task by hand; `null` gives it back to the rules. Needs a person signed in to the dashboard: a machine token answers `403 task_kind_requires_user_session`. Idempotent.
+         */
+        put: operations["set_task_kind_api_v1_tasks__task_id__kind_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10507,6 +10567,15 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TaskKind
+         * @enum {string}
+         */
+        TaskKind: "fix" | "screen" | "api" | "code" | "asset_2d" | "asset_3d" | "sound" | "documentation" | "release" | "audit" | "unknown";
+        /** TaskKindUpdate */
+        TaskKindUpdate: {
+            kind: components["schemas"]["TaskKind"] | null;
+        };
+        /**
          * TaskLaunch
          * @description Server-held launch. `status` changes only through the transitions in
          *     `ALLOWED_TRANSITIONS`, each carrying `expected_version`. `session_id` is
@@ -10999,12 +11068,47 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** TaskProfile */
+        TaskProfile: {
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            kind: components["schemas"]["TaskKind"];
+            /**
+             * Kind Is Human
+             * @default false
+             */
+            kind_is_human: boolean;
+            size: components["schemas"]["TaskSize"];
+            quality: components["schemas"]["TaskQuality"];
+        };
         /** TaskProgress */
         TaskProgress: {
             /** Completed */
             completed: number;
             /** Total */
             total: number;
+        };
+        /**
+         * TaskQuality
+         * @description Outcome of a task, never mixed with its cost. `None` = not recorded.
+         */
+        TaskQuality: {
+            /** Reviews */
+            reviews?: number | null;
+            /** Changes Requested */
+            changes_requested?: number | null;
+            /** Failed Checks */
+            failed_checks?: number | null;
+            /** Reopenings */
+            reopenings?: number | null;
+            /**
+             * Linked Fixes
+             * @default 0
+             */
+            linked_fixes: number;
         };
         /**
          * TaskRoadmapRef
@@ -11022,6 +11126,11 @@ export interface components {
             /** Roadmap Status */
             roadmap_status: string;
         };
+        /**
+         * TaskSize
+         * @enum {string}
+         */
+        TaskSize: "small" | "medium" | "large" | "unknown";
         /**
          * TaskStatus
          * @description Task lifecycle. Claiming a task moves it to `in_progress`; releasing
@@ -15297,6 +15406,71 @@ export interface operations {
             };
         };
     };
+    list_task_profiles_api_v1_tasks_profiles_get: {
+        parameters: {
+            query: {
+                project_id: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskProfile"][];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_task_api_v1_tasks__task_id__get: {
         parameters: {
             query?: never;
@@ -15652,6 +15826,164 @@ export interface operations {
                      *         "error_code": "version_conflict",
                      *         "server_version": 3
                      *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_profile_api_v1_tasks__task_id__profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskProfile"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_task_kind_api_v1_tasks__task_id__kind_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskKindUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskProfile"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
                      *     }
                      */
                     "application/json": unknown;

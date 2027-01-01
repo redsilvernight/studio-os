@@ -10,6 +10,7 @@ from studio_api.db.models.task import TaskModel
 from studio_api.services import idempotency as idempotency_service
 from studio_api.services import projects as projects_service
 from studio_api.services import task_links as task_links_service
+from studio_api.services import task_profiles as task_profiles_service
 from studio_api.services import tasks as tasks_service
 from studio_api.services.authz import Principal, ensure_optional_project_in_studio
 from studio_contracts.roadmaps import WriteProvenance
@@ -68,7 +69,8 @@ def _task_response(task: TaskModel, *, verbose: bool) -> dict[str, Any]:
 
 async def studio_get_task(task_id: str, ctx: Context) -> dict[str, Any]:
     """Get one task by id (UUID string). `missing_launch_fields` lists the brief
-    fields an autonomous launch still requires (`[]` = ready to launch)."""
+    fields an autonomous launch still requires (`[]` = ready to launch). A completed
+    task carries its `profile`: kind, size and quality (`null` = not recorded)."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(task_id, "task_id")
@@ -77,7 +79,11 @@ async def studio_get_task(task_id: str, ctx: Context) -> dict[str, Any]:
         task = await tasks_service.read_task(session, principal, parsed)
         if task is None:
             return {"error_code": "not_found", "message": f"task {task_id} not found"}
-        return _task_response(task, verbose=True)
+        response = _task_response(task, verbose=True)
+        if task.status == "completed":
+            (profile,) = await task_profiles_service.profiles(session, [task])
+            response["profile"] = profile.model_dump(mode="json", exclude={"task_id"})
+        return response
 
     return await run_tool(ctx, _handler)
 

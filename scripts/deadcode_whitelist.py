@@ -542,3 +542,11 @@ _.other_accounts  # studio_contracts/local/sync.py
 # d'analyse et de banc. A retirer d'ici quand ces étapes les appellent.
 _.exclude_session  # studio_client/usage/local/signals.py
 _.studio_signals  # studio_client/usage/local/signals.py
+
+# Champs du profil de tâche : lus via la sérialisation de GET /tasks/{id}/profile.
+_.changes_requested  # studio_contracts/improvements.py
+_.failed_checks  # studio_contracts/improvements.py
+_.reopenings  # studio_contracts/improvements.py
+_.linked_fixes  # studio_contracts/improvements.py
+_.kind_is_human  # studio_contracts/improvements.py
+_.quality  # studio_contracts/improvements.py

@@ -78,6 +78,7 @@ import { fetchUsageSummary, type UsageSummary } from "../usageApi";
 import { BRIEF_FIELDS, filledBrief, readTaskBrief, taskBriefError, taskBriefFieldsHtml, taskBriefHtml } from "../taskBrief";
 import { taskUsageSectionHtml } from "./usage";
 import { mountTaskLinks } from "./taskLinks";
+import { mountTaskProfile } from "./taskProfile";
 // Styles colocalisés : même fichier que la page Travail (P04-work),
 // la fiche reste autonome sans toucher au bloc d'imports CSS de main.ts.
 import "./tasks.css";
@@ -743,6 +744,7 @@ export function taskDetailHtml(data: TaskDetailData): string {
   return `<div class="tasks task-detail">` +
     `<div class="task-detail-body"><div class="task-detail-main">${heroHtml(task, data, held)}${notice}` +
     `${briefSectionHtml(task)}${blockagesSectionHtml(task)}${validationSectionHtml(data.worklogs, data.authed)}` +
+    (task.status === "completed" ? `<div id="task-profile"></div>` : "") +
     `<div id="task-links"></div>` +
     launchSectionHtml(data) +
     // Fiche 26 : modification, prise en charge et abandon restent fermés
@@ -812,6 +814,8 @@ function paint(root: HTMLElement, ctx: TaskDetailContext, data: TaskDetailData):
   bind(root, ctx, data);
   const links = root.querySelector<HTMLElement>("#task-links");
   if (links !== null && data.authed) void mountTaskLinks(links, ctx.client, data.task, canWriteStudio(ctx.identity));
+  const profile = root.querySelector<HTMLElement>("#task-profile");
+  if (profile !== null && data.authed) void mountTaskProfile(profile, ctx.client, data.task, canWriteStudio(ctx.identity));
 }
 
 function setMsg(root: HTMLElement, human: string, technical = ""): void {

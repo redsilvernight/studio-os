@@ -34,4 +34,6 @@ class TaskModel(UUIDPKMixin, TimestampMixin, VersionMixin, Base):
     claimed_by_agent_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("agents.id"), default=None
     )
+    kind_override: Mapped[str | None] = mapped_column(default=None)
+    """Kind set by a person (`studio_contracts.improvements.TaskKind`)."""
     handoff_cursor_seq: Mapped[int | None] = mapped_column(Integer, default=None)

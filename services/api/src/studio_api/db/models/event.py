@@ -24,7 +24,7 @@ class EventModel(UUIDPKMixin, Base):
         PGUUID(as_uuid=True), ForeignKey("projects.id"), index=True, nullable=True
     )
     task_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("tasks.id"), default=None
+        PGUUID(as_uuid=True), ForeignKey("tasks.id"), default=None, index=True
     )
     machine_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("machines.id"), default=None

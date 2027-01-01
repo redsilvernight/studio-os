@@ -3152,6 +3152,106 @@
     }
    }
   },
+  "/api/v1/tasks/profiles": {
+   "get": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "List Task Profiles",
+    "description": "Kind, size and quality indicators of a project's completed tasks, most recently updated first. Costs are never part of it: see `/usage`.",
+    "operationId": "list_task_profiles_api_v1_tasks_profiles_get",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TaskProfile"
+         },
+         "title": "Response List Task Profiles Api V1 Tasks Profiles Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/tasks/{task_id}": {
    "get": {
     "tags": [
@@ -3560,6 +3660,182 @@
           "error_code": "version_conflict",
           "server_version": 3
          }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{task_id}/profile": {
+   "get": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Get Task Profile",
+    "description": "Kind, size and quality indicators of one task, computed by fixed rules from its work logs, events and links. `unknown` and `null` mean not recorded, never zero.",
+    "operationId": "get_task_profile_api_v1_tasks__task_id__profile_get",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Task Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskProfile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{task_id}/kind": {
+   "put": {
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Set Task Kind",
+    "description": "Set the kind of a task by hand; `null` gives it back to the rules. Needs a person signed in to the dashboard: a machine token answers `403 task_kind_requires_user_session`. Idempotent.",
+    "operationId": "set_task_kind_api_v1_tasks__task_id__kind_put",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Task Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskKindUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskProfile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
         }
        }
       }
@@ -37428,6 +37704,43 @@
     "additionalProperties": true,
     "type": "object"
    },
+   "TaskKind": {
+    "type": "string",
+    "enum": [
+     "fix",
+     "screen",
+     "api",
+     "code",
+     "asset_2d",
+     "asset_3d",
+     "sound",
+     "documentation",
+     "release",
+     "audit",
+     "unknown"
+    ],
+    "title": "TaskKind"
+   },
+   "TaskKindUpdate": {
+    "properties": {
+     "kind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TaskKind"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "title": "TaskKindUpdate"
+   },
    "TaskLaunch": {
     "properties": {
      "created_at": {
@@ -38469,6 +38782,38 @@
     "title": "TaskPlanItem",
     "description": "A Task the step *would* create at hydration. `hydration_key` is unique\nwithin its step and is what makes hydration replay-safe: a step already\nlinked to a Task with the same `hydration_key` is `reused`, never\nduplicated, even under a fresh `Idempotency-Key`."
    },
+   "TaskProfile": {
+    "properties": {
+     "task_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Task Id"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/TaskKind"
+     },
+     "kind_is_human": {
+      "type": "boolean",
+      "title": "Kind Is Human",
+      "default": false
+     },
+     "size": {
+      "$ref": "#/components/schemas/TaskSize"
+     },
+     "quality": {
+      "$ref": "#/components/schemas/TaskQuality"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "task_id",
+     "kind",
+     "size",
+     "quality"
+    ],
+    "title": "TaskProfile"
+   },
    "TaskProgress": {
     "properties": {
      "completed": {
@@ -38489,6 +38834,63 @@
      "total"
     ],
     "title": "TaskProgress"
+   },
+   "TaskQuality": {
+    "properties": {
+     "reviews": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviews"
+     },
+     "changes_requested": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Changes Requested"
+     },
+     "failed_checks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed Checks"
+     },
+     "reopenings": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reopenings"
+     },
+     "linked_fixes": {
+      "type": "integer",
+      "title": "Linked Fixes",
+      "default": 0
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "TaskQuality",
+    "description": "Outcome of a task, never mixed with its cost. `None` = not recorded."
    },
    "TaskRoadmapRef": {
     "properties": {
@@ -38515,6 +38917,16 @@
     ],
     "title": "TaskRoadmapRef",
     "description": "Roadmap step a task is linked to (read-only, computed from\n`roadmap_step_task_links`; `tasks` has no roadmap column)."
+   },
+   "TaskSize": {
+    "type": "string",
+    "enum": [
+     "small",
+     "medium",
+     "large",
+     "unknown"
+    ],
+    "title": "TaskSize"
    },
    "TaskStatus": {
     "type": "string",

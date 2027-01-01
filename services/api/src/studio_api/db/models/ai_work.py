@@ -15,7 +15,7 @@ class AIWorkLogModel(UUIDPKMixin, Base):
     __tablename__ = "ai_work_logs"
 
     task_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("tasks.id"), default=None
+        PGUUID(as_uuid=True), ForeignKey("tasks.id"), default=None, index=True
     )
     project_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("projects.id"))
     agent_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("agents.id"))
