@@ -20,7 +20,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 - Modifier le diff, ou revenir à `proposed`, annule les accords déjà donnés.
 - `user` vers `studio` ou `project` : nouvelle suggestion, texte relu par son auteur. Jamais de changement de portée.
 - Le système choisit la portée la plus étroite qui règle la cause.
-- **Suggestion `user` invisible partout** : réponse 404 aux autres, administrateurs compris ; absente des événements, notifications, compteurs et exports du studio. Un budget agrégé ne montre ni son existence ni son coût séparé.
+- **Suggestion `user` invisible partout** : réponse 404 aux autres, administrateurs compris ; absente des événements, notifications, compteurs et exports du studio. Son coût reste dans le compte de son propriétaire (section 8).
 
 ### Écarts avec le code actuel
 1. **Pas de rôle « administrateur de projet »** : un projet connaît seulement l'accès et l'écriture. Le tableau retient l'écriture, comme les définitions `project`.
@@ -152,3 +152,46 @@ Calculs et limites :
 ## 7. Retour automatique
 
 Seule exception à la validation préalable : revenir à la version précédemment active après une dégradation nette et imputable. Jamais par-dessus une version plus récente, jamais pour une PR (une PR d'annulation est proposée). Les valideurs sont prévenus.
+
+## 8. Isolation des studios
+
+Le serveur filtre déjà chaque requête par studio actif (DEC-0382). Le risque nouveau est sur le **poste** : ses transcripts mélangent plusieurs studios et des dossiers non suivis.
+
+**Serveur**
+- Toute suggestion, même `user`, porte un `studio_id` obligatoire, égal à celui de son projet et de la définition visée. Il ne change jamais.
+- Lire, valider et appliquer exigent ce studio comme studio actif. Sinon 404, comme une suggestion inexistante. Le rôle d'opérateur de l'instance n'ouvre aucun contenu.
+- Les routes sont classées dans `access_registry.py` et couvertes par les tests croisés `test_studio_isolation_*`.
+- Supprimer un studio supprime ses suggestions. Son export contient les suggestions `project` et `studio`, jamais les `user`.
+
+**Poste**
+- Une session appartient à un studio par sa tâche déclarée, sinon par son workspace suivi. Sans l'un ni l'autre, elle n'est ni analysée ni comptée dans une suggestion. Une session qui touche deux studios est exclue.
+- Une analyse, un regroupement par cause et un cas du banc ne portent que sur **un seul studio**. L'analyste ne reçoit que les transcripts de ce studio.
+- La même cause dans deux studios donne deux suggestions, sans lien visible entre elles. Le partage entre projets (P05) reste dans un même studio.
+- Le client envoie explicitement le studio visé. Il ne dépend pas du studio préféré de la machine.
+- Un réglage local agit sur tout le poste, donc sur tous les studios : la carte le dit, et seul le propriétaire du poste valide.
+
+**Compte et personnes**
+- Le budget suit l'abonnement, qui peut servir plusieurs studios. Le total reste sur le poste du propriétaire. Un studio voit seulement le coût de ses suggestions `project` et `studio` ; un budget épuisé lui apparaît comme « analyse non disponible », sans motif.
+- Les signaux d'une personne (erreurs, relectures, interventions) restent sur son poste. Une suggestion partagée montre un nombre de sessions et de personnes, jamais un nom ni un poste.
+
+## 9. Charge du serveur
+
+Mesure du 25/12/2026 au 01/01/2027 : latence médiane horaire de 2 à 44 ms, 95e centile de 342 ms au plus, aucune erreur 5xx. Registre sur 30 jours : 828 lignes, environ 240 écritures par jour, table de 2,1 Mo.
+
+**Le travail se fait sur le poste** : lecture des transcripts, détection, analyse, banc et laboratoire. Le serveur stocke, contrôle les droits et applique.
+
+| Règle | Limite |
+|---|---|
+| Tâche de fond ou appel à un modèle sur le serveur | aucun |
+| Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes |
+| Requêtes ajoutées par poste | 50 par jour au plus, hors clics dans l'écran |
+| Détection | une fois par jour au plus, après la fin des sessions |
+| Signaux de friction | jamais envoyés par session ; seulement les compteurs joints à une suggestion, et un relevé mensuel par poste pour les fiches de santé |
+| Sous-agents | fusionnés dans l'entrée de leur session et de leur modèle, dans le même envoi ; pas une ligne par sous-agent |
+| Dépôt répété | même studio, portée, cible et cause : la suggestion existante est complétée, sans nouvelle ligne |
+| Taille d'une suggestion | 64 Ko au plus ; les rapports complets du banc restent sur le poste |
+| Lectures | paginées, 100 lignes au plus, index sur `studio_id` et l'état ; le compteur en attente n'est lu qu'à l'ouverture de l'écran |
+| Conservation | suggestions terminées : détail réduit au résumé après 12 mois, la mémoire des refus est gardée |
+
+- Limite atteinte ou serveur en erreur : le poste attend le lendemain. Aucune relance en boucle.
+- Contrôle avant la sortie de P02, puis pendant le pilote : 95e centile des nouvelles routes sous 200 ms avec 10 000 suggestions de test, et requêtes ajoutées par poste comptées.
