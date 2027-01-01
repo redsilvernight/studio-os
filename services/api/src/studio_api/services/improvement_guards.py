@@ -10,37 +10,11 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from studio_contracts.improvements import is_protected as is_protected
+from studio_contracts.improvements import private_path
 from studio_contracts.library import HookMode, LibraryKind
 
 from studio_api.services import vault_secrets
-
-PROTECTED_KEYS: dict[LibraryKind, frozenset[str]] = {
-    LibraryKind.RULE: frozenset(
-        {
-            "core",
-            "git-flow",
-            "routing",
-            "studio-protocol",
-            "studio-workflow",
-            "sandbox-recette",
-        }
-    ),
-    LibraryKind.HOOK: frozenset({"git-guard", "protect-files", "stop-check", "session-start"}),
-    LibraryKind.AGENT_DEFINITION: frozenset({"reviewer", "verifier", "improvement-analyst"}),
-    **dict.fromkeys(
-        (LibraryKind.SKILL, LibraryKind.WORKFLOW),
-        frozenset(
-            {
-                "studio-task",
-                "studio-handoff",
-                "studio-decision",
-                "studio-library",
-                "release",
-                "review-pr",
-            }
-        ),
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -54,13 +28,6 @@ class Definition:
     """`(kind, stable_key)`."""
     pins: tuple[str, ...] = ()
     """The same dependencies with their version, for the person who reads."""
-
-
-def is_protected(kind: LibraryKind, stable_key: str) -> bool:
-    """`reviewer_` or `improvement.analyst` may be written to the file of the
-    protected key: only letters and digits are compared."""
-    name = re.sub(r"[^a-z0-9]+", "-", stable_key.casefold()).strip("-")
-    return name in PROTECTED_KEYS.get(kind, frozenset())
 
 
 def definition_refusal(
@@ -266,22 +233,6 @@ def path_refusal(path: str) -> str | None:
 
 
 # --- Private content --------------------------------------------------------------
-
-_PRIVATE_PATH = re.compile(
-    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+\S"  # C:\… C:/… and C:\\… in code
-    r"|(?<![\w.:/\\])\\\\[\w.-]+\\\w"  # \\server\share
-    r"|(?<![\w.}/])/(?:mnt/)?[A-Za-z]/\w"  # /c/Users/…
-    r"|\bfile:/+\S"
-    r"|(?<![\w.}/])/(?:home|users|root)/\w"
-    r"|(?<![\w/])~[\\/]\S",
-    re.IGNORECASE,
-)
-# Installed by the harnesses, the same for everyone; `projects` names private folders.
-_GENERIC_PATH = re.compile(r"(?<![\w/])~/(?:\.claude|\.codex|\.agents)/(?!projects\b)[\w./*<>-]*")
-
-
-def private_path(text: str) -> bool:
-    return _PRIVATE_PATH.search(_GENERIC_PATH.sub("", text)) is not None
 
 
 def _texts(value: object) -> Iterator[str]:

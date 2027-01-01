@@ -77,6 +77,7 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "launch.save_settings",
     "improvement.get_account",
     "improvement.resume",
+    "improvement.set_analyst",
     "sync.overview",
     "sync.compare",
     "sync.resolve",

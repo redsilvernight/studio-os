@@ -172,6 +172,16 @@ def resume(store: OutboxStore, now: datetime) -> None:
             store.set_sync_state(f"{_PREFIX}.resumed", {"at": _utc(now)})
 
 
+def analyst_enabled(store: OutboxStore) -> bool:
+    return as_state(store.get_sync_state(f"{_PREFIX}.analyst")).get("enabled") is True
+
+
+def enable_analyst(store: OutboxStore, now: datetime, enabled: bool) -> None:
+    """The owner's agreement to the analyses of this workstation (D7), or its withdrawal."""
+    with _writing(store, now):
+        store.set_sync_state(f"{_PREFIX}.analyst", {"enabled": enabled, "at": _utc(now)})
+
+
 # --- Gains ------------------------------------------------------------------------
 
 
@@ -380,4 +390,5 @@ def account_view(store: OutboxStore, now: datetime) -> ImprovementAccountView:
         quality_envelope_usd=None if QUALITY_ENVELOPE is None else _usd(QUALITY_ENVELOPE),
         laboratory_usd=_usd(apart[ExpenseKind.LABORATORY]),
         unknown_costs_apart=unknown,
+        analyst_enabled=analyst_enabled(store),
     )

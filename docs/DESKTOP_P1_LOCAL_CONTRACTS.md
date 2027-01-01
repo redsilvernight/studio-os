@@ -95,6 +95,9 @@ un test échoue si l'export diverge des builders Python.
   capability optionnelle `improvement.account` : compte d'amelioration de
   l'abonnement (periodes de 30 jours, enveloppe, motif d'arret), lu sur le poste et
   jamais envoye. `resume` exige `confirmed: true`.
+  `improvement.set_analyst` (additif, P03-analyste), meme capability : accord du
+  proprietaire de l'abonnement aux analyses de ce poste, ou retrait (`enabled`), avec
+  `confirmed: true`. `analyst_enabled` du compte le restitue ; faux par defaut.
   `launch.get_settings` / `launch.save_settings` (additifs, tâche d4c076ab, AIB-J)
   sous la capability optionnelle `launch.settings` : le propriétaire de la machine
   règle localement l'opt-in aux lancements à distance (`opt_in`), la limite de

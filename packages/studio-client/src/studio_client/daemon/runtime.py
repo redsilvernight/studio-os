@@ -45,6 +45,7 @@ from studio_client.capabilities import build_capabilities, neutral_context
 from studio_client.config import ClientConfig, GitWatchConfig, default_config_path
 from studio_client.context.library import LibraryReads
 from studio_client.daemon.heartbeat import HeartbeatDaemon, build_godot_watchers
+from studio_client.daemon.improvement_runner import ImprovementAnalyst
 from studio_client.daemon.launch_executor import LaunchExecutor, ResolvedLaunch
 from studio_client.daemon.launch_policy import LaunchProfile, build_launch_policy
 from studio_client.daemon.launch_prepare import LaunchPreparer
@@ -81,6 +82,7 @@ from studio_client.errors import (
     StudioApiError,
     TransportError,
 )
+from studio_client.harness.claude_code import ClaudeCodeAdapter
 from studio_client.harness.registry import HarnessRegistry
 from studio_client.outbox import (
     OutboxIdentityError,
@@ -362,6 +364,8 @@ class DaemonRuntime:
         self._heartbeat: HeartbeatDaemon | None = None
         self._replayer: OutboxReplayer | None = None
         self._launch_executor: LaunchExecutor | None = None
+        self._analyst: ImprovementAnalyst | None = None
+        self._analysis: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._watchers: list[PollingWatcher] = []
         self._library_watcher: LibraryEventWatcher | None = None
@@ -603,6 +607,21 @@ class DaemonRuntime:
             since = datetime.now(UTC) - timedelta(minutes=30)
             return any(reader.sessions(since) for reader in readers)
 
+        def busy() -> bool:
+            executor = self._launch_executor
+            return sessions_running() or (executor is not None and executor.running > 0)
+
+        analyst = self._analyst = ImprovementAnalyst(
+            store,
+            client,
+            local_prices,
+            self.data_root,
+            is_busy=busy,
+            executable=lambda: str(
+                ClaudeCodeAdapter().resolve_executable(neutral_context(self.config))
+            ),
+        )
+
         async def before_scan() -> None:
             await prices.refresh(root.project_id for root in self._usage_roots())
             await refresh_project_studios(store, client)
@@ -610,6 +629,9 @@ class DaemonRuntime:
         async def after_scan() -> None:
             # One price table for all: costs of different projects are compared.
             await run_daily_detection(store, client, local_prices, sessions_running)
+            # Apart: an analysis and its bench last far longer than the interval of a scan.
+            if self._analysis is None or self._analysis.done():
+                self._analysis = asyncio.create_task(self._analyse(analyst))
 
         return UsageScanLoop(
             scanner,
@@ -619,6 +641,12 @@ class DaemonRuntime:
             before_scan=before_scan,
             after_scan=after_scan,
         )
+
+    async def _analyse(self, analyst: ImprovementAnalyst) -> None:
+        try:
+            await analyst.run_daily()
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("improvement analysis failed", exc_info=True)
 
     async def _workspace_sync_loop(self) -> None:
         stop = self._stop_event
@@ -766,6 +794,11 @@ class DaemonRuntime:
             if self._workspace_watches is not None:
                 await self._workspace_watches.stop()
                 self._workspace_watches = None
+            if self._analyst is not None:
+                self._analyst.stop()
+                if self._analysis is not None:
+                    await self._analysis
+                self._analyst = self._analysis = None
             if self._launch_executor is not None:
                 await self._launch_executor.aclose()
                 self._launch_executor = None

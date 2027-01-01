@@ -25,6 +25,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 DEFAULT_TIMEOUT_SECONDS = 3600.0
@@ -146,7 +147,7 @@ class _Sink:
         return self._truncated
 
 
-def _kill_tree(process: subprocess.Popen[bytes]) -> None:
+def kill_tree(process: subprocess.Popen[Any]) -> None:
     with contextlib.suppress(Exception):
         if sys.platform == "win32":
             subprocess.run(  # noqa: S603
@@ -185,7 +186,7 @@ class RunningLaunch:
 
     def cancel(self) -> None:
         self._cancelled = True
-        _kill_tree(self._process)
+        kill_tree(self._process)
 
     def wait(self, timeout: float) -> LaunchResult:
         timed_out = False
@@ -193,7 +194,7 @@ class RunningLaunch:
             self._process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            _kill_tree(self._process)
+            kill_tree(self._process)
             with contextlib.suppress(Exception):
                 self._process.wait(timeout=5)
         finally:

@@ -1,6 +1,7 @@
 {
   "data": {
     "analyses_blocked_by": "stopped",
+    "analyst_enabled": false,
     "laboratory_usd": "3.20",
     "periods": [
       {

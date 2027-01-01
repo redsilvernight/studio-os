@@ -272,6 +272,13 @@ async def _refresh_profiles(
             return
 
 
+def anomalies_of(store: OutboxStore, studio: str) -> list[dict[str, Any]]:
+    """What the last detection found in this studio, the costliest first."""
+    return list(
+        as_state(store.get_sync_state(f"{_ANOMALIES_PREFIX}.{studio}")).get("anomalies", ())
+    )
+
+
 async def run_daily_detection(
     store: OutboxStore,
     client: StudioApiClient,

@@ -1,0 +1,8 @@
+{
+  "data": {
+    "confirmed": false,
+    "enabled": true
+  },
+  "model": "ImprovementAnalystRequest",
+  "reason": "using the subscription for analyses requires explicit confirmation"
+}

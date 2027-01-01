@@ -1,0 +1,62 @@
+# Analyste d'amélioration (P03-analyste)
+
+Part d'une anomalie du [détecteur](IMPROVEMENT_DETECTION.md) et dépose au plus une suggestion testée.
+Contrat : [IMPROVEMENT_CONTRACT.md](IMPROVEMENT_CONTRACT.md). Code : `daemon/improvement_runner.py`,
+`usage/local/improvement_passages.py`. Consignes du modèle : `library/studio/agents/improvement-analyst.md`.
+
+## Mise en route
+
+Désactivé sur chaque poste. Le propriétaire de l'abonnement l'autorise, ou revient en arrière, dans
+Suggestions → Mon abonnement → « Analyses automatiques sur ce poste » (application Desktop). L'accord est
+gardé sur le poste, avec le compte.
+
+Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `studio-os` dans
+`<données du client>/improvement-bench/repos.json` : le banc y est lu. Sans lui, aucune analyse ne démarre.
+
+## Déroulement, une fois par jour au plus
+
+1. Rien ne démarre sans accord, si une session a écrit depuis 30 minutes ou si un lancement est en cours.
+2. Une suggestion déjà payée que le serveur n'a pas pu recevoir est d'abord renvoyée.
+3. L'anomalie la plus coûteuse est retenue si son coût évitable vaut au moins **3 fois le coût prévu** :
+   2 USD pour les questions, plus les passages du banc au dernier prix mesuré. Le compte peut encore refuser.
+4. Le code lit des extraits bornés (24 000 caractères, 8 sessions) des seules sessions de l'anomalie qui
+   appartiennent toujours au seul studio visé.
+5. Première question : diagnostic. `no_action` si la tâche est seulement plus grosse, si la cause est déjà
+   traitée, si un texte ne peut pas la corriger ou si rien n'est prouvé.
+6. Seconde question : le changement minimal d'une règle ou d'un skill.
+7. Contrôles du code, puis un passage du banc avec le changement contre deux sans lui. Ces deux-là resservent
+   tant que les définitions et la version de Claude Code ne changent pas.
+8. Dépôt, avec le studio nommé dans la requête. Le programme écrit la preuve et le rapport du banc, pas le modèle.
+
+Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne qui ne conclut rien.
+
+## Ce que le code garantit
+
+| Risque | Protection |
+|---|---|
+| Consigne cachée dans un transcript | le modèle n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée |
+| Définition protégée ou `platform` | refusée avant le banc, puis par le serveur |
+| Extrait recopié, chemin privé | refusé si 60 caractères d'une ligne ajoutée viennent d'un extrait |
+| Autre studio | transcript jamais ouvert ; `X-Studio-Id` dans chaque requête |
+| Règle qui coûte plus qu'elle ne rapporte | le texte ajouté est compté à chaque appel des 30 derniers jours ; le gain net doit encore valoir 3 fois le coût |
+| Écriture dans la bibliothèque | le client ne fait que lire la bibliothèque et déposer |
+| Dépense sans fin | 1 USD par question, plafond de chaque cas du banc, budget du compte |
+
+Le serveur refuse en plus tout secret au dépôt.
+
+## Ce qui est déposé
+
+Le banc dit `better`, « aucune différence au-delà de la variation naturelle » ou « rendus à comparer à l'œil ».
+Un contrôle perdu ou moins souvent réussi, un surcoût ou un coût inconnu : rien n'est déposé.
+
+Portée : un texte existant change là où il vit. Un nouveau va dans le projet s'il est seul concerné, sinon
+dans la portée personnelle.
+
+## Limites
+
+- Le banc rejoue des tâches générales : il montre que le changement n'abîme rien, pas qu'il supprime la cause.
+  Le gain attendu reste donc « inconnu » ; seul le coût évitable observé est cité.
+- Règles et skills seulement. Hook, agent, réglage local et PR de dépôt ne sont pas proposés.
+- Une définition installée différente de sa version de bibliothèque ne peut pas être testée.
+- Transcripts Claude Code seulement.
+- Un studio sans cas de banc n'a pas d'analyse.

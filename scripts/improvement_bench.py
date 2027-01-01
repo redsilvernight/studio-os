@@ -6,6 +6,7 @@ Protocol, isolation and limits: `benchmarks/improvement/README.md`.
     snapshot     keep the definitions of this workstation (rules, skills, agents) as a version
     run          play the cases of one studio with one version, several passes
     compare      current against candidate: cost, checks and human judgement, apart
+    evaluate     one proposed text against the definitions of this workstation (analyst)
     judge        record the human choice between the two anonymous renders of a case
 
 A pass runs in a throwaway clone that holds the frozen commit only: no remote, no later
@@ -546,7 +547,7 @@ def _read(path: Path) -> Any:
 def compare(current: Path, candidate: Path, target: Path) -> dict[str, Any]:
     """Keeps the report in `target`, with the renders under anonymous names."""
     one, two = (_read(path / "report.json") for path in (current, candidate))
-    for name in ("studio_id", "model", "claude_version", "cases", "cases_content"):
+    for name in _SAME:
         if one[name] != two[name]:
             raise BenchError(f"these two runs differ by their {name}: nothing to compare")
     key_file, judged = target / "key.json", target / "judgement.json"
@@ -601,36 +602,119 @@ def snapshot(source: Path, target: Path) -> str:
     return fingerprint(target)
 
 
-def run(args: argparse.Namespace, root: Path) -> None:
-    definitions = root / "versions" / args.version
-    if not definitions.is_dir():
-        raise BenchError(f"unknown version {args.version}: create it with `snapshot`")
-    cases = select(load_cases(args.studio), args.case, args.final)
+def _report(
+    studio: str, model: str, version_name: str, definitions: Path, cases: Sequence[Case]
+) -> dict[str, Any]:
+    """What a run is, before its passes."""
     claude = shutil.which("claude")
     if claude is None:
         raise BenchError("Claude Code is not installed")
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, check=True)
-    target = root / "runs" / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{args.version}"
-    report: dict[str, Any] = {
-        "studio_id": args.studio,
-        "model": args.model,
+    return {
+        "studio_id": studio,
+        "model": model,
         "claude_version": version.stdout.strip(),
-        "version": args.version,
+        "version": version_name,
         "definitions": fingerprint(definitions),
         "cases": [case.id for case in cases],
         "cases_content": [fingerprint(case.folder) for case in cases],
         "passes": [],
     }
+
+
+def _play_all(
+    report: dict[str, Any], definitions: Path, cases: Sequence[Case], passes: int, root: Path
+) -> Path:
+    target = root / "runs" / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{report['version']}"
     repos = _read(root / "repos.json")
-    for number in range(1, args.passes + 1):
+    for number in range(1, passes + 1):
         attempts: dict[str, Any] = {}
         for case in cases:
             kept = target / f"pass-{number}" / case.id
-            attempts[case.id] = play(case, repos, definitions, args.model, kept)
+            attempts[case.id] = play(case, repos, definitions, report["model"], kept)
             print(f"pass {number} {case.id}: {json.dumps(attempts[case.id])}", flush=True)
         report["passes"].append(attempts)
         _write(target / "report.json", report)  # a later failure keeps the complete passes
+    return target
+
+
+def run(args: argparse.Namespace, root: Path) -> None:
+    definitions = root / "versions" / args.version
+    if not definitions.is_dir():
+        raise BenchError(f"unknown version {args.version}: create it with `snapshot`")
+    cases = select(load_cases(args.studio), args.case, args.final)
+    report = _report(args.studio, args.model, args.version, definitions, cases)
+    target = _play_all(report, definitions, cases, args.passes, root)
     print(json.dumps({"run": str(target), "variation": variation(report["passes"])}))
+
+
+# --- One proposed change, for the analyst ---------------------------------------------
+
+
+def apply_change(definitions: Path, change: Mapping[str, Any]) -> None:
+    """`edits`: exact and unique passages of the text installed here."""
+    key = change["stable_key"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", key):
+        raise BenchError("invalid key")
+    names = {"rule": f"rules/{key}.md", "skill": f"skills/{key}/SKILL.md"}
+    path = definitions / names[change["kind"]]
+    if change["new"] == path.exists():
+        raise BenchError(f"{key} is not what the library says on this workstation")
+    text = "" if change["new"] else path.read_text(encoding="utf-8")
+    for edit in change["edits"]:
+        if not change["new"] and text.count(edit["old"]) != 1:
+            raise BenchError(f"{key} differs from its library version on this workstation")
+        text = text.replace(edit["old"], edit["new"]) if text else edit["new"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+_SAME = ("studio_id", "model", "claude_version", "cases", "cases_content")
+
+
+def _measured(root: Path, report: Mapping[str, Any]) -> tuple[Path | None, float | None]:
+    """The last run of these definitions with a variation, and the last known cost of a
+    pass over the same cases, whatever the version."""
+    same, cost = None, None
+    for path in sorted((root / "runs").glob("*/report.json")):
+        known = _read(path)
+        if any(known[name] != report[name] for name in ("model", "cases", "cases_content")):
+            continue
+        cost = _mean_cost(known["passes"]) or cost
+        if known["definitions"] == report["definitions"] and all(
+            known[name] == report[name] for name in _SAME
+        ):
+            same = path.parent if variation(known["passes"]) is not None else same
+    return same, cost
+
+
+def evaluate(args: argparse.Namespace, root: Path) -> dict[str, Any]:
+    """One pass with the change, against two passes without it, kept from one trial to
+    the next as long as the definitions and Claude Code stay the same."""
+    cases = select(load_cases(args.studio), [], final=False)
+    with tempfile.TemporaryDirectory(prefix="imp-definitions-") as folder:
+        current, candidate = Path(folder) / "current", Path(folder) / "candidate"
+        snapshot(args.source, current)
+        before = _report(args.studio, args.model, "actuelle", current, cases)
+        known, cost = _measured(root, before)
+        if args.plan:
+            per_pass = cost or sum(case.data["max_usd"] for case in cases)
+            return {"estimate_usd": round(per_pass * (1 if known else 3), 2)}
+        change = json.loads(sys.stdin.read())
+        shutil.copytree(current, candidate)
+        apply_change(candidate, change)  # before any expense
+        spent: list[float | None] = []
+        if known is None:
+            known = _play_all(before, current, cases, 2, root)
+            spent.append(_mean_cost(before["passes"]))
+            spent *= 2  # a mean of two passes
+        after = _report(args.studio, args.model, "proposition", candidate, cases)
+        tried = _play_all(after, candidate, cases, 1, root)
+        spent.append(_mean_cost(after["passes"]))
+    target = root / "comparisons" / tried.name
+    _write(target / "change.json", change)
+    total = None if None in spent else round(sum(filter(None, spent)), 4)
+    return compare(known, tried, target) | {"report": tried.name, "spent_usd": total}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -645,6 +729,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     command.add_argument("--passes", type=int, default=2)
     command.add_argument("--model", default=MODEL)
     command.add_argument("--final", action="store_true", help="play the reserved cases too")
+    command = commands.add_parser("evaluate")
+    command.add_argument("--studio", required=True)
+    command.add_argument("--plan", action="store_true", help="only what it would cost")
+    command.add_argument("--model", default=MODEL)
+    command.add_argument("--source", type=Path, default=Path.home() / ".claude")
     command = commands.add_parser("snapshot")
     command.add_argument("name")
     command.add_argument("--source", type=Path, default=Path.home() / ".claude")
@@ -663,6 +752,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return agent_check(args.root)
         if args.command == "run":
             run(args, root)
+        elif args.command == "evaluate":
+            print(json.dumps(evaluate(args, root)))
         elif args.command == "check-cases":
             repos, failed = _read(root / "repos.json"), False
             for case in select(load_cases(args.studio), args.case, final=True):

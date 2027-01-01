@@ -39,6 +39,7 @@ import {
   refuseImprovement,
   reopenImprovement,
   resumeImprovements,
+  setAnalyst,
   shareImprovement,
   type DefinitionText,
   type Improvement,
@@ -359,7 +360,9 @@ export function accountHtml(totals: ImprovementTotals | null, account: Improveme
       (stop === null
         ? ""
         : `<div class="ds-notice ds-notice--warning"><strong>Nouvelles analyses</strong>${esc(BLOCKED[stop])}` +
-          `${stop === "stopped" ? ` <button class="ds-btn ds-btn--sm" type="button" data-sugg-resume>Relancer les analyses</button>` : ""}</div>`);
+          `${stop === "stopped" ? ` <button class="ds-btn ds-btn--sm" type="button" data-sugg-resume>Relancer les analyses</button>` : ""}</div>`) +
+      `<p>Analyses automatiques sur ce poste : ${account.analyst_enabled ? "autorisées, une par jour au maximum" : "désactivées"}. ` +
+      `<button class="ds-btn ds-btn--sm" type="button" data-sugg-analyst="${account.analyst_enabled ? "off" : "on"}">${account.analyst_enabled ? "Désactiver" : "Autoriser"}</button></p>`;
   }
   return (
     `<h2>Ce que les suggestions coûtent et rapportent</h2><p class="ds-list-sub">Équivalents au tarif de l'API, pas une facture.</p>` +
@@ -753,6 +756,20 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         await loadAccount();
         if (answer.ok) say("Analyses relancées.");
         else say("La relance n'a pas abouti. Rien n'a changé.", "warning");
+      });
+    } else if (target.dataset["suggAnalyst"] !== undefined) {
+      const on = target.dataset["suggAnalyst"] === "on";
+      void confirmDs(
+        on
+          ? "Votre abonnement Claude sera utilisé pour chercher et tester des améliorations, dans la limite du budget affiché. Rien n'est appliqué sans validation."
+          : "Aucune nouvelle analyse ne démarrera sur ce poste. Les suggestions déjà déposées restent.",
+        { title: on ? "Autoriser les analyses ?" : "Désactiver les analyses ?", confirmLabel: on ? "Autoriser" : "Désactiver" },
+      ).then(async (yes) => {
+        if (!yes) return;
+        const answer = await setAnalyst(ctx.platform, on);
+        await loadAccount();
+        if (answer.ok) say(on ? "Analyses autorisées sur ce poste." : "Analyses désactivées sur ce poste.");
+        else say("Le réglage n'a pas été enregistré. Rien n'a changé.", "warning");
       });
     }
   });

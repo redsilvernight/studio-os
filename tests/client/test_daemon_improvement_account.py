@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import pytest
+from pydantic import ValidationError
 from studio_client.config import ClientConfig
 from studio_client.daemon.service import BridgeService, DaemonController
 from studio_client.tokens import MemoryTokenStore
@@ -51,3 +53,24 @@ def test_the_owner_reads_why_it_stopped_and_resumes(tmp_path: Path) -> None:
     assert resumed["analyses_blocked_by"] is None
     again = _ask(service, "improvement.get_account", {})["payload"]
     assert again["analyses_blocked_by"] is None
+
+
+def test_the_owner_agrees_to_the_analyses_and_withdraws(tmp_path: Path) -> None:
+    config = ClientConfig(
+        api_base_url="https://studio.example/api/v1", profile_id="main", machine_id=uuid4()
+    )
+    controller = DaemonController(config, data_root=tmp_path, token_store=MemoryTokenStore())
+    service = BridgeService(controller)
+    _negotiate(service, ["daemon.control", "improvement.account"])
+
+    def enabled() -> Any:
+        return _ask(service, "improvement.get_account", {})["payload"]["analyst_enabled"]
+
+    assert enabled() is False
+    with pytest.raises(ValidationError):
+        _ask(service, "improvement.set_analyst", {"enabled": True, "confirmed": False})
+    assert enabled() is False
+    for wanted in (True, False):
+        payload = {"enabled": wanted, "confirmed": True}
+        answer = _ask(service, "improvement.set_analyst", payload)["payload"]
+        assert (answer["analyst_enabled"], enabled()) == (wanted, wanted)

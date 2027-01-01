@@ -62,6 +62,7 @@ from studio_contracts.local.identity import (
 from studio_contracts.local.improvement_account import (
     ImprovementAccountRequest,
     ImprovementAccountView,
+    ImprovementAnalystRequest,
     ImprovementResumeRequest,
 )
 from studio_contracts.local.knowledge import (
@@ -241,6 +242,7 @@ class BridgeCommand(StrEnum):
     LAUNCH_SAVE_SETTINGS = "launch.save_settings"
     IMPROVEMENT_GET_ACCOUNT = "improvement.get_account"
     IMPROVEMENT_RESUME = "improvement.resume"
+    IMPROVEMENT_SET_ANALYST = "improvement.set_analyst"
     SYNC_OVERVIEW = "sync.overview"
     SYNC_COMPARE = "sync.compare"
     SYNC_RESOLVE = "sync.resolve"
@@ -587,6 +589,13 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
         _spec(
             BridgeCommand.IMPROVEMENT_RESUME,
             ImprovementResumeRequest,
+            ImprovementAccountView,
+            "improvement.account",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.IMPROVEMENT_SET_ANALYST,
+            ImprovementAnalystRequest,
             ImprovementAccountView,
             "improvement.account",
             mutating=True,
