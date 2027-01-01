@@ -94,7 +94,7 @@ _OPEN = frozenset(
         ImprovementState.FAILED,
     }
 )
-_FINAL_REFUSALS = frozenset({400, 404, 409, 413, 422})
+_FINAL_REFUSALS = frozenset({400, 403, 404, 409, 413, 422})
 """Any other answer (sign-in, client to update, server down) can be repaired."""
 # What the bench says of a change that lost nothing: a human may still want it.
 _ACCEPTABLE = frozenset(
@@ -671,7 +671,11 @@ class ImprovementAnalyst:
             raise Rejected("invalid_suggestion") from error
         self._store.set_sync_state(
             _PENDING_KEY,
-            {"studio": anomaly.studio, "suggestion": suggestion.model_dump(mode="json")},
+            {
+                "studio": anomaly.studio,
+                "suggestion": suggestion.model_dump(mode="json"),
+                "until": (now + WINDOW).isoformat(),
+            },
         )
         return "deposited" if await self._deposit_pending() else "deposit_waiting"
 
@@ -808,8 +812,9 @@ class ImprovementAnalyst:
         try:
             await self._client.for_studio(UUID(pending["studio"])).deposit_improvement(suggestion)
         except StudioApiError as error:
-            if error.status_code not in _FINAL_REFUSALS:
-                return False
+            until = parse_timestamp(pending.get("until"))
+            if error.status_code not in _FINAL_REFUSALS and until and self._clock() < until:
+                return False  # waiting forever would stop every other analysis
             self._store.set_sync_state(_PENDING_KEY, {})
             raise Rejected(f"server_{error.error_code or error.status_code}") from error
         except ValidationError:  # accepted, in the words of a newer server

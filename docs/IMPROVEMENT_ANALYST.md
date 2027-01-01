@@ -16,7 +16,7 @@ Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `
 ## Déroulement, une fois par jour au plus
 
 1. Rien ne démarre sans accord, si une session a écrit depuis 30 minutes ou si un lancement est en cours.
-2. Une suggestion déjà payée que le serveur n'a pas pu recevoir est d'abord renvoyée ; ce jour-là, rien d'autre ne démarre.
+2. Une suggestion déjà payée que le serveur n'a pas pu recevoir est d'abord renvoyée ; ce jour-là, rien d'autre ne démarre. Elle est abandonnée après un refus définitif ou 30 jours.
 3. L'anomalie la plus coûteuse est retenue si son coût évitable vaut au moins **3 fois le coût prévu** :
    2 USD pour les questions, plus les passages du banc au dernier prix mesuré. Une cause qui a déjà une suggestion ouverte est passée. Le compte peut encore refuser.
 4. Le code lit des extraits bornés (24 000 caractères, 8 sessions) des seules sessions de l'anomalie qui

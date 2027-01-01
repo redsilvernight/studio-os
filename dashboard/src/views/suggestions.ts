@@ -761,7 +761,7 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
       const on = target.dataset["suggAnalyst"] === "on";
       void confirmDs(
         on
-          ? "Votre abonnement Claude sera utilisé pour chercher et tester des améliorations, dans la limite du budget affiché. Rien n'est appliqué sans validation."
+          ? "Votre abonnement Claude sera utilisé pour chercher et tester des améliorations, dans la limite du budget affiché. Des extraits de vos sessions sont envoyés à Claude. Chaque texte proposé est d'abord essayé sur ce poste, sans relecture humaine, par un agent qui exécute du code avec vos droits. Rien n'est installé ni publié sans validation."
           : "Aucune nouvelle analyse ne démarrera sur ce poste. Les suggestions déjà déposées restent.",
         { title: on ? "Autoriser les analyses ?" : "Désactiver les analyses ?", confirmLabel: on ? "Autoriser" : "Désactiver" },
       ).then(async (yes) => {

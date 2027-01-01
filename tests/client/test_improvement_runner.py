@@ -640,7 +640,7 @@ def test_a_cost_with_many_decimals_is_rounded_up(poste: Poste) -> None:
     assert Decimal(deposit["spent_usd"]) == Decimal("3.6747")  # 3.6746305
 
 
-@pytest.mark.parametrize("status", [401, 403, 426, 429, 503])
+@pytest.mark.parametrize("status", [401, 426, 429, 503])
 def test_a_waiting_suggestion_is_never_lost_nor_replaced(poste: Poste, status: int) -> None:
     _ready(poste)
     poste.deposit_status = status
@@ -648,12 +648,26 @@ def test_a_waiting_suggestion_is_never_lost_nor_replaced(poste: Poste, status: i
     poste.anomaly("session-1", cause="error:Edit|another")
     poste.now += timedelta(days=2)
     poste.day()
-    assert len(poste.questions) == 2
+    assert poste.outcome(cause="error:Edit|another") is None
     poste.deposit_status = 201
     poste.now += timedelta(days=2)
     poste.day()
     assert [deposit["cause"] for deposit in poste.deposits()] == [CAUSE] * 3
     assert len(poste.questions) == 2
+
+
+@pytest.mark.parametrize(("status", "days"), [(403, 2), (401, 31)])
+def test_a_deposit_that_never_passes_does_not_stop_the_analyses(
+    poste: Poste, status: int, days: int
+) -> None:
+    _ready(poste)
+    poste.deposit_status = status
+    poste.day()
+    poste.anomaly("session-1", cause="error:Edit|another")
+    for _ in range(2):
+        poste.now += timedelta(days=days)
+        poste.day()
+    assert poste.outcome(cause="error:Edit|another") == "unavailable:no_passage"
 
 
 def test_an_unreadable_waiting_suggestion_does_not_block(poste: Poste) -> None:
