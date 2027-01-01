@@ -9,6 +9,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import Future
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 from typing import Any, BinaryIO
@@ -42,6 +43,7 @@ from studio_contracts.task_launch import TaskLaunch
 from studio_client.api_client import StudioApiClient
 from studio_client.capabilities import build_capabilities, neutral_context
 from studio_client.config import ClientConfig, GitWatchConfig, default_config_path
+from studio_client.context.library import LibraryReads
 from studio_client.daemon.heartbeat import HeartbeatDaemon, build_godot_watchers
 from studio_client.daemon.launch_executor import LaunchExecutor, ResolvedLaunch
 from studio_client.daemon.launch_policy import LaunchProfile, build_launch_policy
@@ -459,7 +461,9 @@ class DaemonRuntime:
                 self._workspace_inputs = list(workspaces)
         return await self.reconcile_workspace_watchers()
 
-    def _cached_bundle(self, project_id: UUID) -> ProjectionBundle | None:
+    def _cached_bundle(
+        self, project_id: UUID, reads: LibraryReads | None = None
+    ) -> ProjectionBundle | None:
         """Library bundle of a project for the heartbeat's bootstrap report,
         refetched at most every `_BUNDLE_TTL_SECONDS`; None when the server
         cannot be reached (the project is then simply not reported)."""
@@ -468,7 +472,7 @@ class DaemonRuntime:
         if cached is not None and now - cached[0] < _BUNDLE_TTL_SECONDS:
             return cached[1]
         try:
-            bundle = _fetch_bundle(self.config, self._token_store, project_id)
+            bundle = _fetch_bundle(self.config, self._token_store, project_id, reads)
         except (StudioApiError, AuthenticationError, OSError):
             return cached[1] if cached is not None else None
         self._bundles[project_id] = (now, bundle)
@@ -675,7 +679,13 @@ class DaemonRuntime:
                         registry=registry,
                         running_launches=executor.running,
                         extra_project_ids=self._workspace_project_ids(),
-                        bundle_for=self._cached_bundle,
+                        # Built at each heartbeat: a longer life would freeze the Library.
+                        bundle_for=partial(
+                            self._cached_bundle,
+                            reads=LibraryReads(
+                                frozenset(w.project_id for w in self.config.git_watches)
+                            ),
+                        ),
                     ),
                     launch_puller=LaunchPuller(
                         client,

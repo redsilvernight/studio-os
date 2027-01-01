@@ -116,6 +116,21 @@ class LibraryEffectiveVersion:
     version_origin: str
 
 
+@dataclass
+class LibraryReads:
+    """What one pass over several projects already read, shared by its providers.
+
+    Never outlives the pass: nothing in it is ever refreshed."""
+
+    projects: frozenset[UUID] = frozenset()
+    """The projects of the pass: their own versions are read together."""
+    resources: list[Any] | None = None
+    """Every kind, without the `user` rows of someone else."""
+    locks: dict[UUID, list[Any]] = field(default_factory=dict)
+    versions: dict[UUID, list[Any]] = field(default_factory=dict)
+    batched: dict[tuple[UUID, int], Any | None] = field(default_factory=dict)
+
+
 class LibraryContextProvider:
     """AI Library as one more source of the local composer (P9/DEC-0073).
 
@@ -130,10 +145,12 @@ class LibraryContextProvider:
     invalid content) also propagates: degraded mode must never mask it.
     """
 
-    def __init__(self, api_client: Any) -> None:
+    def __init__(self, api_client: Any, reads: LibraryReads | None = None) -> None:
         self._api = api_client
-        self._versions: dict[UUID, list[Any]] = {}
-        self._batched: dict[tuple[UUID, int], Any | None] = {}
+        self._reads = reads
+        kept = reads if reads is not None else LibraryReads()
+        self._versions = kept.versions
+        self._batched = kept.batched
         self._batch_supported = True
 
     async def _list_all(self, *, limit: int, **filters: Any) -> list[Any]:
@@ -147,6 +164,32 @@ class LibraryContextProvider:
             if len(page) < page_size:
                 return resources
 
+    async def _resources_of(self, kind: str, limit: int) -> list[Any]:
+        if self._reads is not None:
+            return [r for r in await self.all_resources(limit) if str(r.kind) == kind]
+        return await without_foreign_user_rows(
+            self._api, await self._list_all(kind=kind, limit=limit)
+        )
+
+    async def all_resources(self, limit: int) -> list[Any]:
+        """Every kind, without the `user` rows of someone else."""
+        if self._reads is not None and self._reads.resources is not None:
+            return self._reads.resources
+        rows = await without_foreign_user_rows(self._api, await self._list_all(limit=limit))
+        if self._reads is not None:
+            self._reads.resources = rows
+        return rows
+
+    async def _locks_of(self, project_id: UUID | None) -> list[Any]:
+        if project_id is None:
+            return []
+        if self._reads is not None and project_id in self._reads.locks:
+            return self._reads.locks[project_id]
+        locks: list[Any] = await self._api.list_library_locks(project_id=project_id)
+        if self._reads is not None:
+            self._reads.locks[project_id] = locks
+        return locks
+
     async def fetch(
         self,
         project_id: UUID | None,
@@ -157,14 +200,10 @@ class LibraryContextProvider:
         include_user: bool = True,
     ) -> LibraryFetchResult:
         wanted = set(kinds)
-        resources = await without_foreign_user_rows(self._api, await self._list_all(limit=limit))
+        resources = await self.all_resources(limit)
         if not include_user:
             resources = [row for row in resources if str(row.scope) != "user"]
-        locks = (
-            await self._api.list_library_locks(project_id=project_id)
-            if project_id is not None
-            else []
-        )
+        locks = await self._locks_of(project_id)
         locked_version = {lock.resource_id: lock.locked_version for lock in locks}
 
         # Use the request selection first, then enforce visibility/scope and
@@ -220,14 +259,8 @@ class LibraryContextProvider:
         kind, for local projections that need the full content rather than
         injectable text (e.g. `hook`). `include_user=False` answers for the
         project alone, whatever the caller overrides."""
-        resources = await without_foreign_user_rows(
-            self._api, await self._list_all(kind=kind, limit=limit)
-        )
-        locks = (
-            await self._api.list_library_locks(project_id=project_id)
-            if project_id is not None
-            else []
-        )
+        resources = await self._resources_of(kind, limit)
+        locks = await self._locks_of(project_id)
         locked_version = {lock.resource_id: lock.locked_version for lock in locks}
         selected = [
             resource
@@ -239,6 +272,8 @@ class LibraryContextProvider:
         visible = [r for r in selected if self._is_applicable(r, project_id)]
         rows: list[LibraryEffectiveVersion] = []
         shadowed = self._apply_shadowing(visible, locked_version)
+        if self._reads is not None and project_id in self._reads.projects:
+            await self._prefetch_pass(resources, self._reads)
         await self._prefetch_versions(shadowed, locked_version)
         for resource in sorted(shadowed, key=lambda r: r.stable_key):
             version_number = locked_version.get(resource.id, resource.active_version)
@@ -302,6 +337,17 @@ class LibraryContextProvider:
             if current is None or rank < _SCOPE_RANK.get(str(current.scope), 99):
                 best[key] = resource
         return list(best.values())
+
+    async def _prefetch_pass(self, resources: list[Any], reads: LibraryReads) -> None:
+        """Read the active versions of every project of the pass together. One project
+        refused refuses the whole batch: each project then reads its own."""
+        own = [r for r in resources if str(r.scope) == "project" and r.project_id in reads.projects]
+        try:
+            await self._prefetch_versions(own, {})
+        except StudioApiError as exc:
+            if exc.status_code != 403:
+                raise
+            reads.projects = frozenset()
 
     async def _prefetch_versions(
         self, resources: list[Any], locked_version: dict[UUID, int]
