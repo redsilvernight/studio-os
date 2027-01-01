@@ -26,7 +26,11 @@ from uuid import UUID
 from pydantic import ValidationError
 from studio_contracts.library import HookContent, HookEvent, HookMode, HookOs, HookScript, HookShell
 
-from studio_client.context.library import LibraryContextProvider, LibraryEffectiveVersion
+from studio_client.context.library import (
+    LibraryContextProvider,
+    LibraryEffectiveVersion,
+    LibraryReads,
+)
 from studio_client.drift import SyncState, hash_text
 from studio_client.linked_files import (
     ManagedFile,
@@ -455,13 +459,14 @@ async def fetch_hook_projections(
     limit: int = 500,
     *,
     invalid: list[str] | None = None,
+    reads: LibraryReads | None = None,
 ) -> tuple[HookProjection, ...]:
     """Fetch effective active hooks, and the deprecated ones marked as such.
 
     A faulty hook raises, unless ``invalid`` is given: its key goes there and the others
     are returned."""
 
-    rows = await LibraryContextProvider(api).fetch_effective_versions(
+    rows = await LibraryContextProvider(api, reads).fetch_effective_versions(
         project_id, kind="hook", limit=limit
     )
     projections: list[HookProjection] = []
