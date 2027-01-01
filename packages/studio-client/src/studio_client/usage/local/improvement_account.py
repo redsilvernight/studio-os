@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
@@ -58,7 +59,12 @@ _BUDGETED = frozenset({ExpenseKind.ANALYSIS, ExpenseKind.TEST})
 
 @contextmanager
 def open_account(data_root: Path) -> Iterator[OutboxStore]:
-    connection = connect(data_root / "improvement-account.db")
+    """Openings wait for each other, in every process: SQLite does not queue the
+    switch to WAL nor the creation of the tables. The empty lock file stays."""
+    data_root.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(data_root / "improvement-account.lock", timeout=30)) as lock:
+        lock.execute("BEGIN EXCLUSIVE")
+        connection = connect(data_root / "improvement-account.db")
     try:
         yield OutboxStore(connection)
     finally:
@@ -88,8 +94,11 @@ def start_expense(
     possible_gain_usd: Decimal | None = None,
 ) -> SpendingRefusal | None:
     """Call before any work: checks the budget and records the estimate at once,
-    so that two works never share the same money. A refusal records nothing."""
+    so that two works never share the same money. A refusal records nothing.
+    One id per attempt: a known one would erase a measured cost."""
     with _writing(store, now):
+        if store.get_sync_state(f"{_PREFIX}.expense.{expense_id}") is not None:
+            raise ValueError("this expense is already recorded")
         refusal = _spending_refusal(store, kind, now, estimate_usd, possible_gain_usd)
         if refusal is None:
             _set_expense(store, expense_id, kind, now, estimate_usd)

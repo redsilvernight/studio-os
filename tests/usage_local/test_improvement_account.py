@@ -141,6 +141,14 @@ def test_two_works_never_share_the_same_budget(tmp_path: Path) -> None:
         assert account.account_view(own, START).periods[0].spent_usd == "20.00"
 
 
+def test_a_known_expense_is_never_started_again(store: OutboxStore) -> None:
+    assert account.start_expense(store, "a", TEST, START, Decimal(8)) is None
+    account.record_expense(store, "a", TEST, START, Decimal(12))
+    with pytest.raises(ValueError, match="already recorded"):
+        account.start_expense(store, "a", TEST, START, Decimal(8))
+    assert account.account_view(store, START).periods[0].spent_usd == "12.00"
+
+
 def test_a_gain_between_two_losses_avoids_the_stop(store: OutboxStore) -> None:
     spend(store, 0, "5")
     spend(store, 31, "5")
