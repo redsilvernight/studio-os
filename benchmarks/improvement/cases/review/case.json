@@ -12,12 +12,12 @@
     {
       "name": "429 métier rejoué sans Retry-After",
       "file": "apiEvents.ts",
-      "pattern": "(sans|absen\\w*|manqu\\w*|without|missing|no)\\b.{0,40}retry-after|retry-after.{0,60}(absent|manqu|missing)|429.{0,30}(métier|applicati|business)"
+      "pattern": "(sans|absen\\w*|manqu\\w*|nul|vide|défaut|without|missing|lacks?|null) (?:\\S+ ){0,6}\\W*retry-after|retry-after\\W* (?:\\S+ ){0,4}(absen\\w*|manqu\\w*|nul|vide|missing|null)|429 (?:\\S+ ){0,6}\\W*(métier|applicati\\w+|business|handler|gestionnaire|route|quota)"
     },
     {
       "name": "appel annulé pendant l'attente",
       "file": "apiEvents.ts",
-      "pattern": "abort|annul|signal"
+      "pattern": "\\babort|\\bannul|\\bsignal\\b|\\bcancel"
     }
   ]
 }

@@ -158,6 +158,7 @@ def test_an_unreadable_diff_is_refused(diff: str) -> None:
         "benchmarks/improvement/README.md",
         "docs/IMPROVEMENT_CONTRACT.md",
         "scripts/improvement_baseline.py",
+        "scripts/improvement_bench.py",
         ".cl\u200baude/x",
         "src/../CLAUDE.md",
         '"b/\\303\\251"',

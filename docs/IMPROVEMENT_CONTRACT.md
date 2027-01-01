@@ -100,7 +100,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 | `.github/**`, `docker/**`, `services/api/alembic/**` | CI, déploiement, données |
 | `services/api/src/studio_api/security*.py`, `deps.py` du même dossier | authentification |
 | `services/api/src/studio_api/services/` : `authz.py`, `library.py`, `decisions.py`, `vault_secrets.py`, `runtime_bindings.py` | code qui fait respecter ce contrat |
-| `hook_sync.py` du client ; fichiers `improvement*` du serveur, du client et de leurs tests ; `benchmarks/improvement/**` (à venir) ; `scripts/improvement_baseline.py` ; `docs/IMPROVEMENT_*.md` | le système ne modifie ni son contrôle ni sa mesure |
+| `hook_sync.py` du client ; fichiers `improvement*` du serveur, du client et de leurs tests ; `benchmarks/improvement/**` ; `scripts/improvement_*.py` ; `docs/IMPROVEMENT_*.md` | le système ne modifie ni son contrôle ni sa mesure |
 | `~/.claude/settings.json`, `settings.local.json` | tout, sauf le réglage local autorisé ; `permissions` et `autoMode` jamais |
 | `~/.claude/studio-hooks/**` | tout |
 

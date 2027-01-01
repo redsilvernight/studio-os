@@ -42,12 +42,14 @@ uv run python -m scripts.improvement_bench judge <dossier> ecran A
   autorisé est refusé. La seule commande qui exécute du code est `bench-check` (checks publics du cas).
 - Code du dépôt et checks : dossier personnel vide, aucun jeton dans l'environnement, proxys vers nulle part.
 - Session non enregistrée sur le disque : le relevé d'usage ne la voit pas.
+- Les outils et serveurs réellement donnés à l'agent sont relus au démarrage ; un écart arrête le banc.
 - L'installation des dépendances se fait avant le passage, avec le réseau.
 
 ## Budget
 
 Chaque passage d'un cas est plafonné (`max_usd`) et inscrit au compte d'amélioration avant de démarrer, puis à son
-coût mesuré. Compte épuisé, arrêté ou coût inconnu : le banc s'arrête.
+coût mesuré. Sans résultat (délai dépassé, plantage), le plafond reste compté et le coût est inconnu dans le rapport.
+Compte épuisé, arrêté ou coût inconnu : le banc s'arrête.
 
 ## Verdict
 
@@ -57,7 +59,7 @@ Le rapport sépare coût, checks et jugement humain.
 |---|---|
 | `worse` | un check toujours réussi échoue au moins une fois, l'humain préfère l'actuelle, ou surcoût au-delà de la variation (et de 5 % si la qualité monte) |
 | `better` | économie supérieure à la variation ; ou check jamais réussi qui l'est toujours, surcoût et variation de 5 % au plus |
-| `inconclusive` | écart inférieur à la variation, variation non mesurée, coût inconnu ou jugement en attente |
+| `inconclusive` | écart inférieur à la variation, check réussi moins souvent qu'avant, variation non mesurée, coût inconnu ou jugement en attente |
 
 Variation naturelle : somme, cas par cas, de l'écart entre passages identiques, rapportée au coût moyen ; la plus
 grande des deux versions compte. Deux passages l'estiment mal : un gain faible demande plus de passages.
@@ -66,5 +68,9 @@ grande des deux versions compte. Deux passages l'estiment mal : un gain faible d
 
 - Hooks et `CLAUDE.md` personnel non comparés : seules rules, skills et agents changent entre deux versions.
 - Aucun outil Studio OS pendant un passage : une définition du suivi de tâches ne se juge pas ici.
-- Le code du dépôt peut ouvrir une connexion directe s'il ignore les proxys ; il n'a alors aucun jeton.
+- Le code lancé par `bench-check` tourne avec les droits de la session : il peut lire le disque par chemin absolu
+  (dossier personnel, dépôt source) et ouvrir une connexion directe s'il ignore les proxys. Le banc protège d'une
+  erreur de l'agent, pas d'un code malveillant.
+- L'humain juge les rendus du premier passage seulement. Préférer la candidate ne suffit pas à la déclarer meilleure :
+  cette qualité relève d'une enveloppe à part (D6), pas encore fixée.
 - `asset` suppose la police Arial de Windows.

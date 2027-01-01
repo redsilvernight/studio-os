@@ -30,9 +30,6 @@
       "src/views/configuration.test.ts"
     ]
   ],
-  "hidden": [
-    "dashboard/src/views/configuration.test.ts"
-  ],
   "solution_files": [
     "dashboard/src/views/configuration.ts"
   ],
@@ -47,19 +44,19 @@
       "already": true
     },
     {
-      "name": "liste vide et bouton",
+      "name": "liste vide, bouton et formulaire",
       "argv": [
-        "npx",
-        "vitest",
-        "run",
-        "src/views/configuration.test.ts"
+        "{python}",
+        "{case}/play.py",
+        "screen.test.ts"
       ]
     }
   ],
   "render": [
     [
       "{python}",
-      "{case}/render.py"
+      "{case}/play.py",
+      "render.test.ts"
     ]
   ],
   "renders": [

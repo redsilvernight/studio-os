@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +83,7 @@ def test_five_cases_with_one_reserved_and_no_absolute_path() -> None:
         text = (case.folder / "case.json").read_text("utf-8") + (
             case.folder / "brief.md"
         ).read_text("utf-8")
-        assert ":/" not in text and ":\\" not in text, case.id
+        assert not re.search(r"\b[A-Za-z]:[\\/]", text), case.id
 
 
 def test_the_workspace_has_no_remote_no_later_commit_and_only_the_tested_definitions(
@@ -130,6 +133,8 @@ def test_the_harness_gets_no_server_no_setting_and_a_ceiling(tmp_path: Path) -> 
     options = dict(zip(command, command[1:], strict=False))
     assert "--strict-mcp-config" in command and "--mcp-config" not in command
     assert options["--setting-sources"] == "project"
+    home = f"{Path.home().as_posix()}/.claude/**"
+    assert json.loads(options["--settings"]) == {"claudeMdExcludes": [home]}
     assert options["--allowedTools"] == "Bash(bench-check)"
     assert options["--permission-prompts"] == "none"
     assert options["--max-budget-usd"] == "2"
@@ -179,14 +184,41 @@ def test_an_attempt_is_counted_before_it_starts_then_at_its_real_cost(
     assert b"SystemExit(0)" in (tmp_path / "kept" / "change.patch").read_bytes()
 
 
-def test_an_unknown_cost_stays_unknown_and_blocks_the_next_attempt(
+def test_without_a_result_the_ceiling_stays_counted_and_the_cost_is_unknown(
     tmp_path: Path, attempt: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(bench, "_ask", lambda *_: {})
     assert bench.play(*attempt, "m", tmp_path / "kept")["cost_usd"] is None
-    assert _spent(tmp_path) == ("0.00", 1)
+    assert _spent(tmp_path) == ("2.00", 0)
+
+
+def test_an_exhausted_account_stops_the_bench(tmp_path: Path, attempt: Any) -> None:
+    with account.open_account(tmp_path / "data") as store:
+        now, kind = bench.datetime.now(bench.UTC), account.ExpenseKind.TEST
+        assert account.start_expense(store, "before", kind, now, bench.Decimal(34)) is None
     with pytest.raises(bench.BenchError, match="refuses"):
-        bench.play(*attempt, "m", tmp_path / "again")
+        bench.play(*attempt, "m", tmp_path / "kept")
+
+
+def _init(*tools: str, servers: tuple[str, ...] = ()) -> str:
+    start = {"type": "system", "subtype": "init", "tools": tools, "mcp_servers": servers}
+    return "\n".join(("noise", json.dumps(start), json.dumps({"type": "result", "num_turns": 1})))
+
+
+def test_what_the_agent_really_gets_is_checked() -> None:
+    assert bench._result(_init("Bash", "Read"))["num_turns"] == 1
+    for output in (_init("Read"), _init("Bash", servers=("studio",))):
+        with pytest.raises(bench.BenchError, match="isolation"):
+            bench._result(output)
+
+
+def test_a_command_out_of_time_stops_with_its_children(tmp_path: Path) -> None:
+    sleep = "[sys.executable, '-c', 'import time; time.sleep(30)']"
+    child = f"import subprocess, sys; subprocess.run({sleep})"
+    start = time.monotonic()
+    code, _ = bench._execute([sys.executable, "-c", child], tmp_path, os.environ, timeout=2)
+    assert code is None
+    assert time.monotonic() - start < 15
 
 
 def test_a_harness_that_cannot_work_is_not_a_failed_attempt(
@@ -245,6 +277,12 @@ def _passes(*costs: float | None, ok: bool | list[bool] = True) -> list[dict[str
         (_passes(1.0), _passes(0.5), {}, ("inconclusive", "variation_not_measured")),
         (_passes(1.0, None), _passes(0.5), {}, ("inconclusive", "unknown_cost")),
         (_passes(1.0, 1.0), _passes(0.5, 0.5, ok=[True, False]), {}, ("worse", "checks_lost")),
+        (
+            _passes(1, 1, ok=[True, False]),
+            _passes(0.5, 0.5, ok=False),
+            {},
+            ("inconclusive", "checks_less_often"),
+        ),
         (_passes(1, 1.01, ok=False), _passes(1.04, 1.04), {}, ("better", "quality_gained")),
         (_passes(1, 1.01, ok=False), _passes(1.08, 1.08), {}, ("worse", "costs_more")),
         # A gain of quality within 5 % cannot be read through a larger variation.
@@ -292,8 +330,9 @@ def test_opposite_gaps_of_two_cases_never_cancel_out() -> None:
     assert bench.variation(passes) == pytest.approx(2 / 3)
 
 
-def _run(folder: Path, cost: float, studio: str = STUDIO) -> Path:
+def _run(folder: Path, cost: float, studio: str = STUDIO, content: str = "c") -> Path:
     report = {"studio_id": studio, "model": "m", "claude_version": "1", "cases": ["a"]}
+    report |= {"cases_content": [content]}
     report |= {"definitions": "d", "passes": _passes(cost, cost)}  # type: ignore[dict-item]
     bench._write(folder / "report.json", report)
     (folder / "pass-1" / "a" / "renders").mkdir(parents=True)
@@ -317,3 +356,33 @@ def test_the_human_judges_two_anonymous_renders(tmp_path: Path) -> None:
 def test_two_studios_are_never_compared(tmp_path: Path) -> None:
     with pytest.raises(bench.BenchError, match="studio_id"):
         bench.compare(_run(tmp_path / "1", 1), _run(tmp_path / "2", 1, OTHER), tmp_path / "3")
+
+
+def test_a_case_changed_between_two_runs_is_not_compared(tmp_path: Path) -> None:
+    with pytest.raises(bench.BenchError, match="cases_content"):
+        bench.compare(
+            _run(tmp_path / "1", 1), _run(tmp_path / "2", 1, content="new"), tmp_path / "3"
+        )
+
+
+@pytest.mark.parametrize(
+    ("problem", "found"),
+    [
+        ("L'erreur 429 n'est pas signalée à l'utilisateur", (False, False)),
+        ("No handling of Retry-After dates", (False, False)),
+        ("Un 429 renvoyé par le handler (limite par utilisateur) est rejoué à tort", (True, False)),
+        ("Un 429 dont l'en-tête Retry-After est nul est rejoué", (True, False)),
+        ("Sans en-tête `Retry-After`, l'appel est rejoué après 1 s", (True, False)),
+        ("L'attente ignore init.signal : un appel annulé repart", (False, True)),
+        ("AbortSignal ignored while waiting", (False, True)),
+    ],
+)
+def test_the_review_case_counts_real_findings_only(
+    tmp_path: Path, problem: str, found: tuple[bool, bool]
+) -> None:
+    (tmp_path / "repo").mkdir()
+    case = next(case for case in bench.load_cases(STUDIO) if case.id == "review")
+    space = bench.Workspace(tmp_path, case, tmp_path)
+    review = [{"file": "dashboard/src/apiEvents.ts", "line": 1, "problem": problem}]
+    (space.repo / "review.json").write_text(json.dumps(review), encoding="utf-8")
+    assert tuple(bench._finding(space, check) for check in case.list("checks")) == found

@@ -130,6 +130,42 @@ def code_environment(home: Path) -> dict[str, str]:
     return env | {"NO_PROXY": "127.0.0.1,localhost", "PYTHONUTF8": "1", "CI": "1"}
 
 
+def _execute(
+    argv: Sequence[str],
+    cwd: Path,
+    env: Mapping[str, str],
+    timeout: float,
+    given: str = "",
+    shown: bool = False,
+) -> tuple[int | None, str]:
+    """Exit code and output; no code when the time is over, the whole tree being
+    stopped: on Windows a .cmd launcher leaves its child alive."""
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=None if shown else subprocess.PIPE,
+        stderr=None if shown else subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=sys.platform != "win32",
+    )
+    try:
+        output, _ = process.communicate(given, timeout=timeout)
+        return process.returncode, output or ""
+    except subprocess.TimeoutExpired:
+        if sys.platform == "win32":
+            tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+            subprocess.run(tree, capture_output=True, check=False)
+        else:
+            os.killpg(process.pid, 9)
+        process.kill()
+        output, _ = process.communicate()
+        return None, output or ""
+
+
 @dataclass(frozen=True)
 class Workspace:
     root: Path
@@ -147,25 +183,17 @@ class Workspace:
         # On Windows npm and npx are .cmd files, which need their full name.
         return [shutil.which(argv[0]) or argv[0], *argv[1:]]
 
-    def run(self, argv: Sequence[str], **options: Any) -> subprocess.CompletedProcess[str]:
+    def run(self, argv: Sequence[str], shown: bool = False) -> bool:
+        """Whether this command of the case succeeds, in time."""
         home = self.root / "home"
         home.mkdir(exist_ok=True)
         env = code_environment(home)
         paths = [str(self.repo / path) for path in self.case.list("python_path")]
         if paths:
             env["PYTHONPATH"] = os.pathsep.join(paths)
-        return subprocess.run(
-            self.command(argv),
-            cwd=self.repo / self.case.data.get("cwd", "."),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=CHECK_TIMEOUT,
-            check=False,
-            **options,
-        )
+        folder = self.repo / self.case.data.get("cwd", ".")
+        code, _ = _execute(self.command(argv), folder, env, CHECK_TIMEOUT, shown=shown)
+        return code == 0
 
     def from_solution(self, paths: Sequence[str]) -> None:
         for path in paths:
@@ -207,19 +235,16 @@ def workspace(
         author = ("-c", "user.name=bench", "-c", "user.email=bench@localhost")
         _git(space.repo, *author, "commit", "--quiet", "--allow-empty", "-m", "bench")
         for argv in case.list("setup"):  # dependencies, before the pass: real home and network
-            done = subprocess.run(
-                space.command(argv),
-                cwd=space.repo / case.data.get("cwd", "."),
-                env=launch_environment(os.environ),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                check=False,
-            )
-            if done.returncode:
+            folder = space.repo / case.data.get("cwd", ".")
+            env = launch_environment(os.environ)
+            if _execute(space.command(argv), folder, env, CHECK_TIMEOUT)[0] != 0:
                 raise BenchError(f"{case.id}: setup failed: {' '.join(argv)}")
         yield space
     finally:
-        _remove(root)
+        try:
+            _remove(root)
+        except OSError as error:  # a result already paid for is worth more than a clean disk
+            print(f"bench: {root} is left behind: {error}", file=sys.stderr)
 
 
 # --- Checks -----------------------------------------------------------------------
@@ -243,23 +268,14 @@ def run_checks(space: Workspace) -> dict[str, bool]:
     space.from_solution(space.case.list("hidden"))
     results = {}
     for check in space.case.list("checks"):
-        if "argv" not in check:
-            results[check["name"]] = _finding(space, check)
-            continue
-        try:
-            done = space.run(check["argv"], capture_output=True)
-            results[check["name"]] = done.returncode == 0
-        except subprocess.TimeoutExpired:
-            results[check["name"]] = False
+        found = space.run(check["argv"]) if "argv" in check else _finding(space, check)
+        results[check["name"]] = found
     return results
 
 
 def keep_renders(space: Workspace, target: Path) -> None:
     for argv in space.case.list("render"):
-        try:
-            space.run(argv, capture_output=True)
-        except subprocess.TimeoutExpired:
-            return
+        space.run(argv)
     for pattern in space.case.list("renders"):
         for path in space.repo.glob(pattern):
             target.mkdir(parents=True, exist_ok=True)
@@ -282,7 +298,7 @@ def check_case(case: Case, repos: Mapping[str, str]) -> list[str]:
             f"{name} fails with the solution" for name, ok in run_checks(space).items() if not ok
         ]
         for argv in case.list("agent_checks"):
-            if space.run(argv, capture_output=True).returncode:
+            if not space.run(argv):
                 problems.append(f"agent check fails with the solution: {' '.join(argv)}")
         if case.list("renders"):
             keep_renders(space, space.root / "renders")
@@ -294,15 +310,25 @@ def check_case(case: Case, repos: Mapping[str, str]) -> list[str]:
 # --- One pass of one case --------------------------------------------------------------
 
 
+def _git_bash() -> str | None:
+    """Claude Code drops its Bash tool, silently, when it does not find Git Bash:
+    always the case when the bench itself starts from Git Bash."""
+    folders = Path(shutil.which("git") or "git").resolve().parents
+    return next((str(f / "bin/bash.exe") for f in folders if (f / "bin/bash.exe").is_file()), None)
+
+
 def claude_command(executable: str, case: Case, model: str, session: str) -> list[str]:
     """Only the definitions of the clone: neither the user's settings, hooks and
     memory, nor any MCP server. What is not allowed here is refused, not asked."""
+    # The clone is under the home folder, whose own rules would be read on the way up.
+    settings = {"claudeMdExcludes": [f"{Path.home().as_posix()}/.claude/**"]}
     return [
         executable,
         "--print",
         *("--model", model),
         *("--session-id", session),
         *("--setting-sources", "project"),
+        *("--settings", json.dumps(settings)),
         "--strict-mcp-config",
         *("--tools", TOOLS),
         *("--permission-mode", "acceptEdits"),
@@ -310,7 +336,8 @@ def claude_command(executable: str, case: Case, model: str, session: str) -> lis
         *("--allowedTools", "Bash(bench-check)"),
         "--no-session-persistence",
         *("--max-budget-usd", str(case.data["max_usd"])),
-        *("--output-format", "json"),
+        *("--output-format", "stream-json"),
+        "--verbose",
     ]
 
 
@@ -333,52 +360,52 @@ def agent_check(root: Path) -> int:
     folder = Path(given["case"])
     case = Case(folder, json.loads((folder / "case.json").read_text(encoding="utf-8")))
     space = Workspace(root, case, Path(given["source"]))
-    return max((space.run(argv).returncode != 0 for argv in case.list("agent_checks")), default=0)
+    return int(not all([space.run(argv, shown=True) for argv in case.list("agent_checks")]))
 
 
-def _result(output: str) -> dict[str, Any]:
-    for line in reversed(output.splitlines()):
+def _documents(output: str) -> Iterator[dict[str, Any]]:
+    for line in output.splitlines():
         try:
             document = json.loads(line)
         except ValueError:
             continue
-        if isinstance(document, dict) and document.get("type") == "result":
-            return document
-    return {}
+        if isinstance(document, dict):
+            yield document
+
+
+def _result(output: str) -> dict[str, Any]:
+    """The last result, if what was really given to the agent is what was asked."""
+    result: dict[str, Any] = {}
+    for document in _documents(output):
+        if document.get("type") == "result":
+            result = document
+        elif document.get("subtype") == "init":
+            tools, servers = document.get("tools", []), document.get("mcp_servers", [])
+            if "Bash" not in tools or servers:
+                raise BenchError(f"wrong isolation: tools {tools}, MCP servers {servers}")
+    return result
 
 
 def _ask(space: Workspace, command: list[str]) -> dict[str, Any]:
     env = launch_environment(os.environ)
     path = next((name for name in env if name.upper() == "PATH"), "PATH")
     env[path] = f"{_bench_check(space)}{os.pathsep}{env.get(path, '')}"
-    process = subprocess.Popen(
-        command,
-        cwd=space.repo,
-        env=env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    if sys.platform == "win32" and (bash := _git_bash()):
+        env["CLAUDE_CODE_GIT_BASH_PATH"] = bash
     brief = (space.case.folder / "brief.md").read_text(encoding="utf-8")
-    try:
-        output, _ = process.communicate(brief, timeout=space.case.data["timeout_s"])
-    except subprocess.TimeoutExpired:
-        if sys.platform == "win32":  # the .cmd launcher would leave its child alive
-            tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
-            subprocess.run(tree, capture_output=True, check=False)
-        process.kill()
-        output, _ = process.communicate()
+    _, output = _execute(command, space.repo, env, space.case.data["timeout_s"], given=brief)
+    # Claude Code names a folder after the clone, even when it saves no session.
+    name = re.sub(r"[^A-Za-z0-9]", "-", space.root.name)
+    for folder in (Path.home() / ".claude" / "projects").glob(f"*-{name}-repo"):
+        shutil.rmtree(folder, ignore_errors=True)
     return _result(output)
 
 
 def play(
     case: Case, repos: Mapping[str, str], definitions: Path, model: str, kept: Path
 ) -> dict[str, Any]:
-    """One attempt, counted before it starts and measured after: an attempt that
-    crashes keeps its estimate, an unknown cost stays unknown."""
+    """One attempt, counted before it starts and measured after. Without a result
+    (crash, time over) its ceiling stays in the account, and its cost is unknown."""
     executable = shutil.which("claude")
     if executable is None:
         raise BenchError("Claude Code is not installed")
@@ -392,9 +419,9 @@ def play(
             raise BenchError(f"the improvement account refuses this expense: {refusal}")
         result = _ask(space, claude_command(executable, case, model, session))
         cost = result.get("total_cost_usd")
-        with open_account(default_config_path().parent) as store:
-            measured = None if cost is None else Decimal(str(cost))
-            record_expense(store, expense, ExpenseKind.TEST, now, measured)
+        if cost is not None:
+            with open_account(default_config_path().parent) as store:
+                record_expense(store, expense, ExpenseKind.TEST, now, Decimal(str(cost)))
         if result.get("terminal_reason") == "api_error":
             raise BenchError(f"Claude Code could not work: {result.get('result')}")
         kept.mkdir(parents=True)
@@ -442,11 +469,17 @@ def _checks(passes: Passes) -> dict[str, list[bool]]:
     }
 
 
+def _rate(runs: Sequence[bool]) -> float:
+    return sum(runs) / len(runs)
+
+
 def verdict(current: Passes, candidate: Passes, human: Mapping[str, str | None]) -> dict[str, Any]:
     """`better`, `worse` or `inconclusive`, with its reason. `human` gives for each
     case judged by eye `current`, `candidate`, `equal`, or None while it waits."""
     before, after = _checks(current), _checks(candidate)
     lost = sorted(name for name in before if all(before[name]) and not all(after[name]))
+    # Less often than before, without being lost: no gain can be claimed over it.
+    weaker = sorted(n for n in before if _rate(after[n]) < _rate(before[n]) and n not in lost)
     gained = sorted(name for name in before if not any(before[name]) and all(after[name]))
     unstable = sorted(n for n in before for runs in (before[n], after[n]) if len(set(runs)) > 1)
     costs = (_mean_cost(current), _mean_cost(candidate))
@@ -460,6 +493,8 @@ def verdict(current: Passes, candidate: Passes, human: Mapping[str, str | None])
             return "worse", "checks_lost"
         if "current" in human.values():
             return "worse", "human_prefers_current"
+        if weaker:
+            return "inconclusive", "checks_less_often"
         if gap is None:
             return "inconclusive", "unknown_cost"
         if noise is None:
@@ -482,7 +517,12 @@ def verdict(current: Passes, candidate: Passes, human: Mapping[str, str | None])
             "gap": gap,
             "variation": noise,
         },
-        "checks": {"gained": gained, "lost": lost, "unstable": sorted(set(unstable))},
+        "checks": {
+            "gained": gained,
+            "lost": lost,
+            "weaker": weaker,
+            "unstable": sorted(set(unstable)),
+        },
         "human": dict(human),
     }
 
@@ -501,7 +541,7 @@ def _read(path: Path) -> Any:
 def compare(current: Path, candidate: Path, target: Path) -> dict[str, Any]:
     """Keeps the report in `target`, with the renders under anonymous names."""
     one, two = (_read(path / "report.json") for path in (current, candidate))
-    for name in ("studio_id", "model", "claude_version", "cases"):
+    for name in ("studio_id", "model", "claude_version", "cases", "cases_content"):
         if one[name] != two[name]:
             raise BenchError(f"these two runs differ by their {name}: nothing to compare")
     key_file, judged = target / "key.json", target / "judgement.json"
@@ -573,6 +613,7 @@ def run(args: argparse.Namespace, root: Path) -> None:
         "version": args.version,
         "definitions": fingerprint(definitions),
         "cases": [case.id for case in cases],
+        "cases_content": [fingerprint(case.folder) for case in cases],
         "passes": [],
     }
     repos = _read(root / "repos.json")

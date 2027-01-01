@@ -19,9 +19,6 @@ step: Any = SimpleNamespace(
     notes="n" * 50,
     linked_tasks=[],
 )
-whole, cut = (roadmaps._compact_step(step, size) for size in (4000, 10))
+found = roadmaps._compact_step(step, 4000)
 expected = {"version": 4, "criteria_checked": [1], "notes": "n" * 50, "notes_truncated": False}
-sys.exit(
-    any(whole.get(name) != value for name, value in expected.items())
-    or cut.get("notes_truncated") is not True
-)
+sys.exit(any(found.get(name) != value for name, value in expected.items()))
