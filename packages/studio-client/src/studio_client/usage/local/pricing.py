@@ -45,9 +45,9 @@ from studio_client.usage.local.base import BilledTokens
 
 logger = logging.getLogger(__name__)
 
-BUNDLED_PRICE_LIST_ID = "public-usd-2026-11b"
+BUNDLED_PRICE_LIST_ID = "public-usd-2027-01-01"
 BUNDLED_CURRENCY = "USD"
-BUNDLED_EFFECTIVE_FROM = datetime(2026, 11, 15, tzinfo=UTC)
+BUNDLED_EFFECTIVE_FROM = datetime(2027, 1, 1, tzinfo=UTC)
 
 _MILLION = Decimal(1_000_000)
 _ID_BOUNDARIES = frozenset("-@[:/")
@@ -69,6 +69,10 @@ class ModelRate:
         total += _amount(tokens.output, self.output)
         total += _amount(tokens.cache_read, self.cache_read)
         total += _amount(tokens.cache_write, self.cache_write)
+        # A one-hour cache write costs twice the input, whatever the Claude model
+        # (platform.claude.com/docs/en/about-claude/pricing, read 2027-01-01).
+        hour = min(tokens.cache_write_1h or 0, tokens.cache_write or 0)
+        total += _amount(hour, 2 * self.input - self.cache_write)
         return total
 
     def to_state(self) -> dict[str, str]:
@@ -97,10 +101,13 @@ def _rate(input: str, output: str, cache_read: str, cache_write: str) -> ModelRa
 
 # Ordered longest-prefix-first: the first matching family wins.
 _BUNDLED: tuple[tuple[str, ModelRate], ...] = (
+    ("claude-fable-5-2", _rate("8", "40", "0.2", "10")),
     ("claude-fable-5-1", _rate("10", "50", "0.25", "12.5")),
     ("claude-fable-5", _rate("10", "50", "1", "12.5")),
+    ("claude-mythos-5-2", _rate("8", "40", "0.2", "10")),
     ("claude-mythos-5-1", _rate("10", "50", "0.25", "12.5")),
     ("claude-mythos-5", _rate("10", "50", "1", "12.5")),
+    ("claude-opus-5-6", _rate("4", "20", "0.2", "5")),
     ("claude-opus-5-5", _rate("4", "20", "0.2", "5")),
     ("claude-opus-5", _rate("5", "25", "0.5", "6.25")),
     ("claude-opus-4-8", _rate("5", "25", "0.5", "6.25")),
@@ -108,6 +115,7 @@ _BUNDLED: tuple[tuple[str, ModelRate], ...] = (
     ("claude-opus-4-6", _rate("5", "25", "0.5", "6.25")),
     ("claude-opus-4-5", _rate("5", "25", "0.5", "6.25")),
     ("claude-opus-4", _rate("15", "75", "1.5", "18.75")),
+    ("claude-sonnet-5-6", _rate("2", "10", "0.1", "2.5")),
     ("claude-sonnet-5-5", _rate("2", "10", "0.1", "2.5")),
     ("claude-sonnet-5", _rate("2", "10", "0.2", "2.5")),
     ("claude-sonnet-4", _rate("3", "15", "0.3", "3.75")),

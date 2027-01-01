@@ -103,6 +103,7 @@ from studio_client.usage.local import (
     WorkspaceRoot,
     load_price_table,
 )
+from studio_client.usage.local.signals import refresh_project_studios
 from studio_client.usage.recorder import LaunchUsageRecorder
 from studio_client.watchers import GitChangeListener, PollingWatcher
 
@@ -590,12 +591,17 @@ class DaemonRuntime:
             price_table=prices.table_for,
             lookback=timedelta(days=self.config.usage_scan_lookback_days),
         )
+
+        async def before_scan() -> None:
+            await prices.refresh(root.project_id for root in self._usage_roots())
+            await refresh_project_studios(store, client)
+
         return UsageScanLoop(
             scanner,
             self.config.usage_scan_interval_seconds,
             stop_event=stop_event,
             stopped=lambda: self._stop_requested,
-            before_scan=lambda: prices.refresh(root.project_id for root in self._usage_roots()),
+            before_scan=before_scan,
         )
 
     async def _workspace_sync_loop(self) -> None:

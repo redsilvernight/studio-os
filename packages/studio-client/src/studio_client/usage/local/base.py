@@ -15,11 +15,12 @@ timestamps, the model id and the working directory of the session.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 MAX_APPEND_BYTES = 8 * 1024 * 1024
@@ -42,6 +43,8 @@ class BilledTokens:
     output: int | None = None
     cache_read: int | None = None
     cache_write: int | None = None
+    cache_write_1h: int | None = None
+    """Part of `cache_write` kept for one hour, billed more; never added to a total."""
 
     def total(self) -> int | None:
         parts = [self.input, self.output, self.cache_read, self.cache_write]
@@ -91,6 +94,10 @@ class UsageEvent:
     provider: str | None
     tokens: BilledTokens
     cwd: str | None = None
+    source_id: str | None = None
+    """Set when the harness can copy a response into another session."""
+    delegated: bool = False
+    """Made by a subagent: attributed to the task its session held at `ts`."""
 
 
 @dataclass(frozen=True)
@@ -100,9 +107,23 @@ class TaskClaim:
     ts: datetime
     project_id: UUID
     task_id: UUID
+    delegated: bool = False
+    """Made by a subagent: the session keeps its own task."""
 
 
-Emission = UsageEvent | TaskClaim
+@dataclass(frozen=True)
+class Friction:
+    """One counted cause of extra cost: a code and a count, never a content."""
+
+    ts: datetime
+    kind: Literal["errors", "skills", "agents", "rereads", "human", "not_human"]
+    label: str | None = None
+    source_id: str | None = None
+    cwd: str | None = None
+    delegated: bool = False
+
+
+Emission = UsageEvent | TaskClaim | Friction
 
 
 class EmissionSink(Protocol):
@@ -132,6 +153,14 @@ class LocalUsageReader(Protocol):
     def read(
         self, session: LocalSession, state: dict[str, Any], emit: EmissionSink
     ) -> dict[str, Any]: ...
+
+
+def long_path(path: Path) -> Path:
+    """Subagent transcripts often exceed Windows' 260-character limit."""
+    absolute = str(path.resolve())
+    if os.name == "nt" and not absolute.startswith("\\\\"):
+        return Path("\\\\?\\" + absolute)
+    return Path(absolute)
 
 
 def read_appended_lines(path: Path, offset: int) -> tuple[int, list[str]]:
