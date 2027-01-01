@@ -26,6 +26,7 @@ from studio_contracts.local.project_projections import (
 
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
+from studio_client.context.library import LibraryReads
 from studio_client.daemon.sync_decisions import load_decisions
 from studio_client.drift import hash_text
 from studio_client.errors import AuthenticationError, StudioApiError
@@ -244,11 +245,13 @@ def sync_projects(
         }
         kept: list[PendingProjectionUpdate] = []
         bundles: dict[UUID, ProjectionBundle | None] = {}
-        for main in main_targets(targets):
+        mains = main_targets(targets)
+        reads = LibraryReads(frozenset(main.project_id for main in mains))
+        for main in mains:
             project_id, workspace_id = main.project_id, main.workspace_id
             if project_id not in bundles:
                 try:
-                    bundles[project_id] = _fetch_bundle(config, token_store, project_id)
+                    bundles[project_id] = _fetch_bundle(config, token_store, project_id, reads)
                 except (StudioApiError, AuthenticationError, OSError, ValueError) as exc:
                     _LOGGER.warning("project layer not read (%s)", type(exc).__name__)
                     bundles[project_id], failure = None, exc
@@ -389,11 +392,14 @@ def _update(target: RepoTarget, report: CheckoutReport) -> PendingProjectionUpda
 
 
 def _fetch_bundle(
-    config: ClientConfig, token_store: TokenStore, project_id: UUID
+    config: ClientConfig,
+    token_store: TokenStore,
+    project_id: UUID,
+    reads: LibraryReads | None = None,
 ) -> ProjectionBundle:
     async def fetch() -> ProjectionBundle:
         async with StudioApiClient(config, token_store) as client:
-            return await fetch_projection_bundle(client, project_id)
+            return await fetch_projection_bundle(client, project_id, reads)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, fetch()).result()
