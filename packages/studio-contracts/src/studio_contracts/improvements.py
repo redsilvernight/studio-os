@@ -1,7 +1,8 @@
-"""Continuous improvement: what makes two tasks comparable, and their quality.
+"""Continuous improvement: what makes two tasks comparable, and their quality,
+then the suggestions themselves.
 
-The rules are deterministic and call no model. They prefer `unknown` to a
-guess: an unknown task is never compared with another one
+The classification rules are deterministic and call no model. They prefer
+`unknown` to a guess: an unknown task is never compared with another one
 (docs/IMPROVEMENT_CONTRACT.md, section 6).
 """
 
@@ -11,12 +12,18 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
+from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import PurePosixPath
+from typing import Annotated, Literal
 from uuid import UUID
 
-from studio_contracts.common import ContractModel
+from pydantic import AwareDatetime, Field, StringConstraints, model_validator
+
+from studio_contracts.common import ContractModel, VersionedModel
 from studio_contracts.completion import WorkKind
+from studio_contracts.library import DependencySelection, LibraryKind, LibraryScope
 
 
 class TaskKind(StrEnum):
@@ -190,3 +197,223 @@ def task_size(files: Iterable[str]) -> TaskSize:
     if count == 0:
         return TaskSize.UNKNOWN
     return TaskSize.SMALL if count <= 3 else TaskSize.MEDIUM if count <= 10 else TaskSize.LARGE
+
+
+# --- Suggestions (docs/IMPROVEMENT_CONTRACT.md, sections 1 to 5 and 9) --------
+
+IMPROVEMENT_MAX_BYTES = 64 * 1024
+"""Serialized size of one suggestion; over it the deposit is refused, never cut."""
+IMPROVEMENT_PAGE_MAX = 100
+
+ImprovementScope = Literal[LibraryScope.USER, LibraryScope.PROJECT, LibraryScope.STUDIO]
+
+
+class ImprovementState(StrEnum):
+    PROPOSED = "proposed"
+    DEFERRED = "deferred"
+    REFUSED = "refused"
+    APPROVED = "approved"
+    APPLIED = "applied"
+    CONFIRMED = "confirmed"
+    INCONCLUSIVE = "inconclusive"
+    REVERTED = "reverted"
+    FAILED = "failed"
+
+
+class ImprovementRisk(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class ImprovementAction(StrEnum):
+    CREATE_DEFINITION = "create_definition"
+    NEW_DEFINITION_VERSION = "new_definition_version"
+    DISABLE_DEFINITION = "disable_definition"
+    DELETE_DEFINITION = "delete_definition"
+    LOCAL_SETTING = "local_setting"
+    REPOSITORY_PR = "repository_pr"
+
+
+# ASCII only: another alphabet could imitate a protected key.
+_DefinitionKey = Annotated[
+    str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$", max_length=200)
+]
+
+
+class DefinitionWrite(ContractModel):
+    """The whole proposed version, as the library would store it."""
+
+    action: Literal[ImprovementAction.CREATE_DEFINITION, ImprovementAction.NEW_DEFINITION_VERSION]
+    kind: LibraryKind
+    stable_key: _DefinitionKey
+    base_version: int | None = Field(default=None, ge=1)
+    """Active version the change was written against; absent for a creation."""
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=2000)
+    content: dict[str, object]
+    dependencies: list[DependencySelection] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def _base_version_matches_action(self) -> DefinitionWrite:
+        if (self.action is ImprovementAction.CREATE_DEFINITION) != (self.base_version is None):
+            raise ValueError("base_version is required for a new version, and only for it")
+        return self
+
+
+class DefinitionRetirement(ContractModel):
+    """Only the version reference: the reader computes the diff."""
+
+    action: Literal[ImprovementAction.DISABLE_DEFINITION, ImprovementAction.DELETE_DEFINITION]
+    kind: LibraryKind
+    stable_key: _DefinitionKey
+    base_version: int = Field(ge=1)
+
+
+class LocalSettingChange(ContractModel):
+    """Never the content of the setting: the workstation owns it."""
+
+    action: Literal[ImprovementAction.LOCAL_SETTING]
+    hook_key: _DefinitionKey
+    setting: Literal["disable", "restrict"]
+    machine_id: UUID
+
+
+class RepositoryPatch(ContractModel):
+    """A unified Git diff. Approving it covers the branch, its push and the
+    pull request, never the merge."""
+
+    action: Literal[ImprovementAction.REPOSITORY_PR]
+    branch: str = Field(pattern=r"^task/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    base_commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    diff: str = Field(min_length=1)
+
+
+ImprovementChange = Annotated[
+    DefinitionWrite | DefinitionRetirement | LocalSettingChange | RepositoryPatch,
+    Field(discriminator="action"),
+]
+
+_Usd = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=4)]
+
+
+class ImprovementEvidence(ContractModel):
+    """Counters only: never a name, a workstation or a transcript."""
+
+    window_days: int = Field(ge=1, le=366)
+    occurrences: int = Field(ge=1)
+    sessions: int = Field(ge=1)
+    tasks: int | None = Field(default=None, ge=0)
+    people: int | None = Field(default=None, ge=3)
+    """Told from 3 people only: under it, the count would point at someone."""
+    avoidable_usd: _Usd | None = None
+    """Measured over the window; `None` = unknown, never zero."""
+
+
+_Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+_Summary = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+_Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class ImprovementCreate(ContractModel):
+    scope: ImprovementScope
+    project_id: UUID | None = None
+    cause: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:|-]{0,159}$")
+    """Cause code of the detector, never free text."""
+    title: _Title
+    summary: _Summary
+    risk: ImprovementRisk
+    change: ImprovementChange
+    evidence: ImprovementEvidence
+    spent_usd: _Usd | None = None
+    """Cost of finding and testing it; `None` = unknown, never zero."""
+    expected_gain_usd_30d: _Usd | None = None
+    """Low estimate."""
+
+    @model_validator(mode="after")
+    def _scope_context(self) -> ImprovementCreate:
+        if (self.scope == LibraryScope.PROJECT) != (self.project_id is not None):
+            raise ValueError("project_id is required for the project scope, and only for it")
+        if isinstance(self.change, LocalSettingChange) and self.scope != LibraryScope.USER:
+            raise ValueError("a local setting is a personal suggestion")
+        if isinstance(self.change, RepositoryPatch) and self.scope != LibraryScope.PROJECT:
+            raise ValueError("a repository change is a project suggestion")
+        return self
+
+
+class ImprovementUpdate(ContractModel):
+    """A human edit: same action and same target. It cancels the approvals."""
+
+    expected_version: int
+    title: _Title | None = None
+    summary: _Summary | None = None
+    change: ImprovementChange | None = None
+
+
+class ImprovementApprove(ContractModel):
+    expected_version: int
+    confirm_warning: bool = False
+    """Separate confirmation, required when `review.warning_terms` is not empty."""
+
+
+class ImprovementRefuse(ContractModel):
+    expected_version: int
+    reason: _Reason
+
+
+class ImprovementDefer(ContractModel):
+    expected_version: int
+    until: AwareDatetime
+
+
+class ImprovementReopen(ContractModel):
+    expected_version: int
+
+
+class ImprovementApproval(ContractModel):
+    user_id: UUID
+    approved_at: datetime
+
+
+class DefinitionRef(ContractModel):
+    scope: LibraryScope
+    kind: LibraryKind
+    stable_key: str
+
+
+class ImprovementReview(ContractModel):
+    """What the human must see before deciding, computed at reading time."""
+
+    warning_terms: list[str] = []
+    """Sensitive words found on a changed line. A help, not a guarantee."""
+    affected_definitions: list[DefinitionRef] = []
+    """Hidden by the creation, or visible again after the retirement."""
+    base_changed: bool = False
+    refusal: str | None = None
+    """Why an approval would be refused now: the definitions moved since."""
+
+
+class ImprovementSummary(VersionedModel):
+    id: UUID
+    scope: LibraryScope
+    project_id: UUID | None = None
+    state: ImprovementState
+    action: ImprovementAction
+    cause: str
+    title: str
+    summary: str
+    risk: ImprovementRisk
+    evidence: ImprovementEvidence | None = None
+    spent_usd: Decimal | None = None
+    expected_gain_usd_30d: Decimal | None = None
+    state_reason: str | None = None
+    deferred_until: datetime | None = None
+    state_changed_at: datetime
+
+
+class Improvement(ImprovementSummary):
+    change: ImprovementChange | None = None
+    """`None` once the details of a finished suggestion are purged."""
+    approvals: list[ImprovementApproval] = []
+    approvals_required: int = 1
+    review: ImprovementReview | None = None

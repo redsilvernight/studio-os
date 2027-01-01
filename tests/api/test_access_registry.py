@@ -42,6 +42,23 @@ def test_every_route_is_classified_and_no_entry_is_stale() -> None:
     assert not HTTP_ACCESS.keys() - mounted, "stale HTTP_ACCESS entries"
 
 
+IMPROVEMENT: dict[str, Any] = {
+    "scope": "project",
+    "project_id": "{pid}",
+    "cause": "error:Bash|timeout",
+    "title": "t",
+    "summary": "s",
+    "risk": "low",
+    "change": {
+        "action": "disable_definition",
+        "kind": "rule",
+        "stable_key": "any",
+        "base_version": 1,
+    },
+    "evidence": {"window_days": 30, "occurrences": 1, "sessions": 1},
+}
+
+
 # --- 2. Probes ----------------------------------------------------------------
 
 
@@ -208,6 +225,11 @@ PROBES: dict[Operation, tuple[Probe, ...]] = {
     ),
     ("POST", "/api/v1/claims/{claim_id}/renew"): (Probe("/api/v1/claims/{claim}/renew"),),
     ("DELETE", "/api/v1/claims/{claim_id}"): (Probe("/api/v1/claims/{claim}"),),
+    ("GET", "/api/v1/improvements"): (
+        Probe("/api/v1/improvements?project_id={pid}"),
+        Probe("/api/v1/improvements", expect="filtered"),
+    ),
+    ("POST", "/api/v1/improvements"): (Probe("/api/v1/improvements", IMPROVEMENT),),
     ("GET", "/api/v1/decisions"): (
         Probe("/api/v1/decisions?project_id={pid}"),
         Probe("/api/v1/decisions", expect="filtered"),

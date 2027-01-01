@@ -595,6 +595,14 @@ mute jamais taches ni claims. `idempotency_key` optionnel (namespace
 integration GitHub et la reception du webhook restent HTTP-only (pas de
 secret partageable comme parametre d'outil).
 
+## Suggestions d'amelioration (additif, DEC-0537)
+
+`studio_deposit_improvement` depose une suggestion (`created: false` si elle est
+deja ouverte). `studio_get_improvements` rend une suggestion avec son changement
+(`improvement_id`) ou une page de resumes (100 au plus). Profil `admin`. Aucun
+outil ne valide, ne refuse ni ne modifie : ces gestes demandent une personne
+connectee au dashboard.
+
 ## Outils retires (DEC-0186)
 
 Historique : cinq outils redondants, depreciés le 2026-10-04 (description

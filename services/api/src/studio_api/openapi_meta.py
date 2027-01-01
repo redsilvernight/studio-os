@@ -243,6 +243,37 @@ RESP_409_FOUNDATIONAL: ErrorResponses = {
     )
 }
 
+RESP_409_IMPROVEMENT: ErrorResponses = {
+    409: _json_response(
+        "Refused in the current state, nothing stored: `version_conflict` (with "
+        "`server_version`), `invalid_improvement_transition`, "
+        "`improvement_base_changed` (the definition has another active version, or "
+        "the key is already taken), `improvement_warning_unconfirmed` (with "
+        "`warning_terms`: approve again with `confirm_warning`), "
+        "`improvement_already_approved`, `improvement_open` (another change is open "
+        "for the same cause and target), `improvement_already_refused` or "
+        "`improvement_not_shareable`.",
+        {"detail": {"error_code": "version_conflict", "server_version": 3}},
+    )
+}
+
+RESP_413_IMPROVEMENT: ErrorResponses = {
+    413: _json_response(
+        "The suggestion is over the size limit. It is never truncated.",
+        {"detail": {"error_code": "improvement_too_large", "size": 70000, "limit": 65536}},
+    )
+}
+
+RESP_422_IMPROVEMENT: ErrorResponses = {
+    422: _json_response(
+        "The change is refused, nothing stored: `improvement_change_forbidden` with "
+        "a closed `reason` (protected definition or path, secret, private path, "
+        "unreadable diff…), `invalid_content`, `improvement_target_changed` or "
+        "`invalid_deferral`. The refused text is never echoed.",
+        {"detail": {"error_code": "improvement_change_forbidden", "reason": "protected_key"}},
+    )
+}
+
 RESP_409_ALREADY_CLAIMED: ErrorResponses = {
     409: _json_response(
         "Another machine already holds this task's claim (soft lock). "

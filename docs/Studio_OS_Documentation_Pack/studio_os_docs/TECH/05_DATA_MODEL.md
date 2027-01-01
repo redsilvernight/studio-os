@@ -1007,3 +1007,18 @@ La migration est réversible ; aucune donnée existante n’est autorisée par d
 
 `users.terms_accepted_at` : horodatage nullable, pose par `verify-email` quand
 `accept_terms` vaut true. Aucune valeur retroactive. Reversible.
+
+## Suggestions d'amelioration (DEC-0537, migration Alembic `0073`, reversible)
+
+- `improvements` : `studio_id`, `scope` (`user|project|studio`), `owner_user_id`
+  (portee personnelle seulement) ou `project_id`, `state`, `cause`, `action`,
+  textes, `change` et `evidence` (JSONB), montants, `dedup_key` (unique tant que
+  la suggestion est ouverte), `change_hash` (memoire des refus),
+  `managers_seen` (owners et admins comptes depuis le depot). Le deposant d'une
+  suggestion partagee n'est pas stocke.
+- `improvement_approvals` : une ligne par validation, supprimee avec la
+  suggestion.
+
+Douze mois apres la fin, la retention vide `change` et `evidence` par lots. Le
+depart d'un membre supprime ses suggestions personnelles ; l'export d'un studio
+ne contient que les partagees.

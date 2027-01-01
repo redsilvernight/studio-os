@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Response, status
+from studio_contracts.common import Page
+from studio_contracts.improvements import (
+    IMPROVEMENT_PAGE_MAX,
+    Improvement,
+    ImprovementApprove,
+    ImprovementCreate,
+    ImprovementDefer,
+    ImprovementRefuse,
+    ImprovementReopen,
+    ImprovementScope,
+    ImprovementState,
+    ImprovementSummary,
+    ImprovementUpdate,
+)
+
+from studio_api.deps import CurrentPrincipal, DbSession
+from studio_api.openapi_meta import (
+    RESP_401_UNAUTHORIZED,
+    RESP_403_FORBIDDEN,
+    RESP_404_NOT_FOUND,
+    RESP_409_IMPROVEMENT,
+    RESP_413_IMPROVEMENT,
+    RESP_422_IMPROVEMENT,
+    ErrorResponses,
+)
+from studio_api.services import improvements as improvements_service
+
+router = APIRouter(prefix="/api/v1/improvements", tags=["improvements"])
+
+_READ: ErrorResponses = {**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN, **RESP_404_NOT_FOUND}
+_DECIDE: ErrorResponses = {**_READ, **RESP_409_IMPROVEMENT, **RESP_422_IMPROVEMENT}
+_WRITE: ErrorResponses = {**_DECIDE, **RESP_413_IMPROVEMENT}
+_HUMAN = (
+    " Dashboard session only: a machine token, so an agent, gets `403 "
+    "improvement_requires_user_session`. Personal: its owner; project: a writer of the "
+    "project; studio: an `owner`/`admin`."
+)
+
+
+@router.get(
+    "",
+    response_model=Page[ImprovementSummary],
+    description=(
+        "Improvement suggestions the caller may read, newest first, without their change. "
+        "A personal one is only ever listed to its owner, and never counted for anyone else. "
+        "An ended deferral reads as `proposed`."
+    ),
+    responses=_READ,
+)
+async def list_improvements(
+    session: DbSession,
+    principal: CurrentPrincipal,
+    scope: ImprovementScope | None = Query(default=None),
+    project_id: UUID | None = Query(default=None),
+    state: ImprovementState | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=IMPROVEMENT_PAGE_MAX),
+    offset: int = Query(default=0, ge=0),
+) -> Page[ImprovementSummary]:
+    items, total = await improvements_service.list_improvements(
+        session,
+        principal,
+        limit=limit,
+        offset=offset,
+        scope=scope,
+        project_id=project_id,
+        state=state,
+    )
+    return Page(items=items, limit=limit, offset=offset, total=total)
+
+
+@router.post(
+    "",
+    response_model=Improvement,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Deposit a suggestion; agents included. Naturally replayable, so no "
+        "`Idempotency-Key`: the same cause on the same target answers `200` with the open "
+        "suggestion, its counters replaced, its change and its approvals untouched. A change "
+        "already refused by a person is not proposed again."
+    ),
+    responses={200: {"model": Improvement, "description": "Already open"}, **_WRITE},
+)
+async def deposit_improvement(
+    body: ImprovementCreate, response: Response, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    improvement, created = await improvements_service.deposit(session, principal, body)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return improvement
+
+
+@router.get(
+    "/{improvement_id}",
+    response_model=Improvement,
+    description=(
+        "One suggestion with its change, its approvals and what the reader must know before "
+        "deciding (`review`). `404` when the caller may not read it."
+    ),
+    responses=_READ,
+)
+async def get_improvement(
+    improvement_id: UUID, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.get_improvement(session, principal, improvement_id)
+
+
+@router.patch(
+    "/{improvement_id}",
+    response_model=Improvement,
+    description=(
+        "Edit the texts or the change, same action and same target. Cancels every approval "
+        "and goes back to `proposed`." + _HUMAN
+    ),
+    responses=_WRITE,
+)
+async def edit_improvement(
+    improvement_id: UUID, body: ImprovementUpdate, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.edit(session, principal, improvement_id, body)
+
+
+@router.post(
+    "/{improvement_id}/approve",
+    response_model=Improvement,
+    description=(
+        "Approve the version that was read. A studio suggestion stays `proposed` until "
+        "`approvals_required` distinct managers approved it." + _HUMAN
+    ),
+    responses=_DECIDE,
+)
+async def approve_improvement(
+    improvement_id: UUID, body: ImprovementApprove, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.approve(
+        session, principal, improvement_id, body.expected_version, body.confirm_warning
+    )
+
+
+@router.post(
+    "/{improvement_id}/refuse",
+    response_model=Improvement,
+    description="Refuse for good, with a reason. One refusal is enough." + _HUMAN,
+    responses=_DECIDE,
+)
+async def refuse_improvement(
+    improvement_id: UUID, body: ImprovementRefuse, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.refuse(
+        session, principal, improvement_id, body.expected_version, body.reason
+    )
+
+
+@router.post(
+    "/{improvement_id}/defer",
+    response_model=Improvement,
+    description=(
+        "Hide until a date, one year ahead at most; cancels the approvals already given." + _HUMAN
+    ),
+    responses=_DECIDE,
+)
+async def defer_improvement(
+    improvement_id: UUID, body: ImprovementDefer, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.postpone(
+        session, principal, improvement_id, body.expected_version, body.until
+    )
+
+
+@router.post(
+    "/{improvement_id}/reopen",
+    response_model=Improvement,
+    description="Back to `proposed` from `deferred` or `failed`, without any approval." + _HUMAN,
+    responses=_DECIDE,
+)
+async def reopen_improvement(
+    improvement_id: UUID, body: ImprovementReopen, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.reopen(
+        session, principal, improvement_id, body.expected_version
+    )
+
+
+@router.post(
+    "/{improvement_id}/share",
+    response_model=Improvement,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Propose a personal suggestion to its project or studio: a new suggestion, whose whole "
+        "text was re-read by its author. Nothing in it names the personal one. Dashboard "
+        "session only."
+    ),
+    responses={200: {"model": Improvement, "description": "Already open"}, **_WRITE},
+)
+async def share_improvement(
+    improvement_id: UUID,
+    body: ImprovementCreate,
+    response: Response,
+    session: DbSession,
+    principal: CurrentPrincipal,
+) -> Improvement:
+    improvement, created = await improvements_service.share(
+        session, principal, improvement_id, body
+    )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return improvement

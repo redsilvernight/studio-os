@@ -7356,6 +7356,1048 @@
     }
    }
   },
+  "/api/v1/improvements": {
+   "get": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "List Improvements",
+    "description": "Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`.",
+    "operationId": "list_improvements_api_v1_improvements_get",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "user",
+          "project",
+          "studio"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Scope"
+      }
+     },
+     {
+      "name": "project_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ImprovementState"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "State"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_ImprovementSummary_"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Deposit Improvement",
+    "description": "Deposit a suggestion; agents included. Naturally replayable, so no `Idempotency-Key`: the same cause on the same target answers `200` with the open suggestion, its counters replaced, its change and its approvals untouched. A change already refused by a person is not proposed again.",
+    "operationId": "deposit_improvement_api_v1_improvements_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Already open",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The suggestion is over the size limit. It is never truncated.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_too_large",
+          "size": 70000,
+          "limit": 65536
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}": {
+   "get": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Get Improvement",
+    "description": "One suggestion with its change, its approvals and what the reader must know before deciding (`review`). `404` when the caller may not read it.",
+    "operationId": "get_improvement_api_v1_improvements__improvement_id__get",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Edit Improvement",
+    "description": "Edit the texts or the change, same action and same target. Cancels every approval and goes back to `proposed`. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "edit_improvement_api_v1_improvements__improvement_id__patch",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The suggestion is over the size limit. It is never truncated.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_too_large",
+          "size": 70000,
+          "limit": 65536
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/approve": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Approve Improvement",
+    "description": "Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "approve_improvement_api_v1_improvements__improvement_id__approve_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementApprove"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/refuse": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Refuse Improvement",
+    "description": "Refuse for good, with a reason. One refusal is enough. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "refuse_improvement_api_v1_improvements__improvement_id__refuse_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementRefuse"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/defer": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Defer Improvement",
+    "description": "Hide until a date, one year ahead at most; cancels the approvals already given. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "defer_improvement_api_v1_improvements__improvement_id__defer_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementDefer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/reopen": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Reopen Improvement",
+    "description": "Back to `proposed` from `deferred` or `failed`, without any approval. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "reopen_improvement_api_v1_improvements__improvement_id__reopen_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementReopen"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/share": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Share Improvement",
+    "description": "Propose a personal suggestion to its project or studio: a new suggestion, whose whole text was re-read by its author. Nothing in it names the personal one. Dashboard session only.",
+    "operationId": "share_improvement_api_v1_improvements__improvement_id__share_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Already open",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The suggestion is over the size limit. It is never truncated.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_too_large",
+          "size": 70000,
+          "limit": 65536
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/capabilities": {
    "get": {
     "tags": [
@@ -26539,6 +27581,146 @@
     "title": "DecisionSupersede",
     "description": "Body of the supersede transition. Every field is optional: an absent or\nempty body keeps the historical behavior (the Decision is simply\nsuperseded, no replacement recorded). `superseded_by` names the replacing\nDecision and is what the `supersedes` link is made of \u2014 a claim about\nintent, never a validity gate on the transition."
    },
+   "DefinitionRef": {
+    "properties": {
+     "scope": {
+      "$ref": "#/components/schemas/LibraryScope"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/LibraryKind"
+     },
+     "stable_key": {
+      "type": "string",
+      "title": "Stable Key"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "scope",
+     "kind",
+     "stable_key"
+    ],
+    "title": "DefinitionRef"
+   },
+   "DefinitionRetirement": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "disable_definition",
+       "delete_definition"
+      ],
+      "title": "Action"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/LibraryKind"
+     },
+     "stable_key": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "title": "Stable Key"
+     },
+     "base_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Base Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action",
+     "kind",
+     "stable_key",
+     "base_version"
+    ],
+    "title": "DefinitionRetirement",
+    "description": "Only the version reference: the reader computes the diff."
+   },
+   "DefinitionWrite": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "create_definition",
+       "new_definition_version"
+      ],
+      "title": "Action"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/LibraryKind"
+     },
+     "stable_key": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "title": "Stable Key"
+     },
+     "base_version": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Version"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "content": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Content"
+     },
+     "dependencies": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ResourceDependencyPin"
+        },
+        {
+         "$ref": "#/components/schemas/DependencyPin"
+        }
+       ]
+      },
+      "type": "array",
+      "maxItems": 100,
+      "title": "Dependencies"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action",
+     "kind",
+     "stable_key",
+     "title",
+     "content"
+    ],
+    "title": "DefinitionWrite",
+    "description": "The whole proposed version, as the library would store it."
+   },
    "DeletionConfirmation": {
     "properties": {
      "confirmation": {
@@ -28163,6 +29345,841 @@
     ],
     "title": "HydrationResult",
     "description": "Same shape for preview (`applied=False`, nothing written) and apply\n(`applied=True`). On apply, `create` items carry the new `task_id`.\n`applicable=False` (preview of a non-`active` roadmap) carries\n`not_applicable_reason`; apply never returns it (it fails instead)."
+   },
+   "Improvement": {
+    "properties": {
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/LibraryScope"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImprovementState"
+     },
+     "action": {
+      "$ref": "#/components/schemas/ImprovementAction"
+     },
+     "cause": {
+      "type": "string",
+      "title": "Cause"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary"
+     },
+     "risk": {
+      "$ref": "#/components/schemas/ImprovementRisk"
+     },
+     "evidence": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementEvidence-Output"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "spent_usd": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spent Usd"
+     },
+     "expected_gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Gain Usd 30D"
+     },
+     "state_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State Reason"
+     },
+     "deferred_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deferred Until"
+     },
+     "state_changed_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "State Changed At"
+     },
+     "change": {
+      "anyOf": [
+       {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/DefinitionWrite"
+         },
+         {
+          "$ref": "#/components/schemas/DefinitionRetirement"
+         },
+         {
+          "$ref": "#/components/schemas/LocalSettingChange"
+         },
+         {
+          "$ref": "#/components/schemas/RepositoryPatch"
+         }
+        ],
+        "discriminator": {
+         "propertyName": "action",
+         "mapping": {
+          "create_definition": "#/components/schemas/DefinitionWrite",
+          "delete_definition": "#/components/schemas/DefinitionRetirement",
+          "disable_definition": "#/components/schemas/DefinitionRetirement",
+          "local_setting": "#/components/schemas/LocalSettingChange",
+          "new_definition_version": "#/components/schemas/DefinitionWrite",
+          "repository_pr": "#/components/schemas/RepositoryPatch"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change"
+     },
+     "approvals": {
+      "items": {
+       "$ref": "#/components/schemas/ImprovementApproval"
+      },
+      "type": "array",
+      "title": "Approvals",
+      "default": []
+     },
+     "approvals_required": {
+      "type": "integer",
+      "title": "Approvals Required",
+      "default": 1
+     },
+     "review": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementReview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "created_at",
+     "updated_at",
+     "version",
+     "id",
+     "scope",
+     "state",
+     "action",
+     "cause",
+     "title",
+     "summary",
+     "risk",
+     "state_changed_at"
+    ],
+    "title": "Improvement"
+   },
+   "ImprovementAction": {
+    "type": "string",
+    "enum": [
+     "create_definition",
+     "new_definition_version",
+     "disable_definition",
+     "delete_definition",
+     "local_setting",
+     "repository_pr"
+    ],
+    "title": "ImprovementAction"
+   },
+   "ImprovementApproval": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "approved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Approved At"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "user_id",
+     "approved_at"
+    ],
+    "title": "ImprovementApproval"
+   },
+   "ImprovementApprove": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "confirm_warning": {
+      "type": "boolean",
+      "title": "Confirm Warning",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "ImprovementApprove"
+   },
+   "ImprovementCreate": {
+    "properties": {
+     "scope": {
+      "type": "string",
+      "enum": [
+       "user",
+       "project",
+       "studio"
+      ],
+      "title": "Scope"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "cause": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:|-]{0,159}$",
+      "title": "Cause"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Summary"
+     },
+     "risk": {
+      "$ref": "#/components/schemas/ImprovementRisk"
+     },
+     "change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/DefinitionWrite"
+       },
+       {
+        "$ref": "#/components/schemas/DefinitionRetirement"
+       },
+       {
+        "$ref": "#/components/schemas/LocalSettingChange"
+       },
+       {
+        "$ref": "#/components/schemas/RepositoryPatch"
+       }
+      ],
+      "title": "Change",
+      "discriminator": {
+       "propertyName": "action",
+       "mapping": {
+        "create_definition": "#/components/schemas/DefinitionWrite",
+        "delete_definition": "#/components/schemas/DefinitionRetirement",
+        "disable_definition": "#/components/schemas/DefinitionRetirement",
+        "local_setting": "#/components/schemas/LocalSettingChange",
+        "new_definition_version": "#/components/schemas/DefinitionWrite",
+        "repository_pr": "#/components/schemas/RepositoryPatch"
+       }
+      }
+     },
+     "evidence": {
+      "$ref": "#/components/schemas/ImprovementEvidence-Input"
+     },
+     "spent_usd": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spent Usd"
+     },
+     "expected_gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Gain Usd 30D"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "scope",
+     "cause",
+     "title",
+     "summary",
+     "risk",
+     "change",
+     "evidence"
+    ],
+    "title": "ImprovementCreate"
+   },
+   "ImprovementDefer": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "until": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Until"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version",
+     "until"
+    ],
+    "title": "ImprovementDefer"
+   },
+   "ImprovementEvidence-Input": {
+    "properties": {
+     "window_days": {
+      "type": "integer",
+      "maximum": 366.0,
+      "minimum": 1.0,
+      "title": "Window Days"
+     },
+     "occurrences": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Occurrences"
+     },
+     "sessions": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Sessions"
+     },
+     "tasks": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tasks"
+     },
+     "people": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 3.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People"
+     },
+     "avoidable_usd": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avoidable Usd"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "window_days",
+     "occurrences",
+     "sessions"
+    ],
+    "title": "ImprovementEvidence",
+    "description": "Counters only: never a name, a workstation or a transcript."
+   },
+   "ImprovementEvidence-Output": {
+    "properties": {
+     "window_days": {
+      "type": "integer",
+      "maximum": 366.0,
+      "minimum": 1.0,
+      "title": "Window Days"
+     },
+     "occurrences": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Occurrences"
+     },
+     "sessions": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Sessions"
+     },
+     "tasks": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tasks"
+     },
+     "people": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 3.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People"
+     },
+     "avoidable_usd": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avoidable Usd"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "window_days",
+     "occurrences",
+     "sessions"
+    ],
+    "title": "ImprovementEvidence",
+    "description": "Counters only: never a name, a workstation or a transcript."
+   },
+   "ImprovementRefuse": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Reason"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version",
+     "reason"
+    ],
+    "title": "ImprovementRefuse"
+   },
+   "ImprovementReopen": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "ImprovementReopen"
+   },
+   "ImprovementReview": {
+    "properties": {
+     "warning_terms": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Warning Terms",
+      "default": []
+     },
+     "affected_definitions": {
+      "items": {
+       "$ref": "#/components/schemas/DefinitionRef"
+      },
+      "type": "array",
+      "title": "Affected Definitions",
+      "default": []
+     },
+     "base_changed": {
+      "type": "boolean",
+      "title": "Base Changed",
+      "default": false
+     },
+     "refusal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refusal"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "ImprovementReview",
+    "description": "What the human must see before deciding, computed at reading time."
+   },
+   "ImprovementRisk": {
+    "type": "string",
+    "enum": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "title": "ImprovementRisk"
+   },
+   "ImprovementState": {
+    "type": "string",
+    "enum": [
+     "proposed",
+     "deferred",
+     "refused",
+     "approved",
+     "applied",
+     "confirmed",
+     "inconclusive",
+     "reverted",
+     "failed"
+    ],
+    "title": "ImprovementState"
+   },
+   "ImprovementSummary": {
+    "properties": {
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/LibraryScope"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImprovementState"
+     },
+     "action": {
+      "$ref": "#/components/schemas/ImprovementAction"
+     },
+     "cause": {
+      "type": "string",
+      "title": "Cause"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary"
+     },
+     "risk": {
+      "$ref": "#/components/schemas/ImprovementRisk"
+     },
+     "evidence": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementEvidence-Output"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "spent_usd": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spent Usd"
+     },
+     "expected_gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Gain Usd 30D"
+     },
+     "state_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State Reason"
+     },
+     "deferred_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deferred Until"
+     },
+     "state_changed_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "State Changed At"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "created_at",
+     "updated_at",
+     "version",
+     "id",
+     "scope",
+     "state",
+     "action",
+     "cause",
+     "title",
+     "summary",
+     "risk",
+     "state_changed_at"
+    ],
+    "title": "ImprovementSummary"
+   },
+   "ImprovementUpdate": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 4000,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Summary"
+     },
+     "change": {
+      "anyOf": [
+       {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/DefinitionWrite"
+         },
+         {
+          "$ref": "#/components/schemas/DefinitionRetirement"
+         },
+         {
+          "$ref": "#/components/schemas/LocalSettingChange"
+         },
+         {
+          "$ref": "#/components/schemas/RepositoryPatch"
+         }
+        ],
+        "discriminator": {
+         "propertyName": "action",
+         "mapping": {
+          "create_definition": "#/components/schemas/DefinitionWrite",
+          "delete_definition": "#/components/schemas/DefinitionRetirement",
+          "disable_definition": "#/components/schemas/DefinitionRetirement",
+          "local_setting": "#/components/schemas/LocalSettingChange",
+          "new_definition_version": "#/components/schemas/DefinitionWrite",
+          "repository_pr": "#/components/schemas/RepositoryPatch"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "ImprovementUpdate",
+    "description": "A human edit: same action and same target. It cancels the approvals."
    },
    "IneligibilityReason": {
     "type": "string",
@@ -29843,6 +31860,44 @@
     ],
     "title": "LinkedTask"
    },
+   "LocalSettingChange": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "const": "local_setting",
+      "title": "Action"
+     },
+     "hook_key": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "title": "Hook Key"
+     },
+     "setting": {
+      "type": "string",
+      "enum": [
+       "disable",
+       "restrict"
+      ],
+      "title": "Setting"
+     },
+     "machine_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Machine Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action",
+     "hook_key",
+     "setting",
+     "machine_id"
+    ],
+    "title": "LocalSettingChange",
+    "description": "Never the content of the setting: the workstation owns it."
+   },
    "Machine": {
     "properties": {
      "created_at": {
@@ -30828,6 +32883,44 @@
    "NoteItem": {
     "additionalProperties": true,
     "type": "object"
+   },
+   "Page_ImprovementSummary_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ImprovementSummary"
+      },
+      "type": "array",
+      "title": "Items"
+     },
+     "limit": {
+      "type": "integer",
+      "title": "Limit"
+     },
+     "offset": {
+      "type": "integer",
+      "title": "Offset"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "items",
+     "limit",
+     "offset"
+    ],
+    "title": "Page[ImprovementSummary]"
    },
    "Page_TaskLaunchView_": {
     "properties": {
@@ -32712,6 +34805,40 @@
     ],
     "title": "ReportedMachineIntegration",
     "description": "What one machine reported, and only that. `harnesses` are the\nmachine's own `detected`/`configured` claims; `project_registered` is\n`None` when the machine never reported; `bootstrap` is `None` until the\nmachine has reported a local check of this project."
+   },
+   "RepositoryPatch": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "const": "repository_pr",
+      "title": "Action"
+     },
+     "branch": {
+      "type": "string",
+      "pattern": "^task/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+      "title": "Branch"
+     },
+     "base_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Base Commit"
+     },
+     "diff": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Diff"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action",
+     "branch",
+     "base_commit",
+     "diff"
+    ],
+    "title": "RepositoryPatch",
+    "description": "A unified Git diff. Approving it covers the branch, its push and the\npull request, never the merge."
    },
    "ResetPasswordRequest": {
     "properties": {

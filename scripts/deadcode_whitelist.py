@@ -549,3 +549,15 @@ _.reopenings  # studio_contracts/improvements.py
 _.linked_fixes  # studio_contracts/improvements.py
 _.kind_is_human  # studio_contracts/improvements.py
 _.quality  # studio_contracts/improvements.py
+
+# Suggestions : champs des contrats, lus via la sérialisation de
+# GET /improvements et stockés tels quels dans le JSON du changement.
+_.LOW  # studio_contracts/improvements.py
+_.HIGH  # studio_contracts/improvements.py
+_.setting  # studio_contracts/improvements.py
+_.base_commit  # studio_contracts/improvements.py
+_.people  # studio_contracts/improvements.py
+_.avoidable_usd  # studio_contracts/improvements.py
+_.affected_definitions  # studio_contracts/improvements.py
+_.state_reason  # studio_contracts/improvements.py, studio_api/db/models/improvement.py
+_.approvals_required  # studio_contracts/improvements.py
