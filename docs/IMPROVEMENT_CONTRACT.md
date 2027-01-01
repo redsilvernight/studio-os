@@ -15,7 +15,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 | `studio` | les personnes qui peuvent lire les définitions `studio` (au moins un projet) | deux `owner`/`admin` distincts ; un seul si le studio n'en a qu'un |
 
 - **Validation humaine seulement**, depuis une session connectée du dashboard (`human_authenticated`, comme les décisions fondatrices). Un jeton machine, donc un agent ou MCP, peut déposer, jamais valider.
-- **Nombre de valideurs `studio`** : deux si le studio a compté au moins deux `owner`/`admin` à un moment entre le dépôt et la validation finale. Rétrograder l'autre administrateur ne dispense donc pas de son accord. Un valideur qui a perdu son rôle ne compte plus.
+- **Nombre de valideurs `studio`** : deux si le studio a compté au moins deux `owner`/`admin` à un moment entre le dépôt et la validation finale. Rétrograder l'autre administrateur ne dispense donc pas de son accord. Un valideur qui a perdu son rôle ne compte plus. Si le second administrateur est parti définitivement, la suggestion est refusée avec ce motif et peut être déposée de nouveau.
 - Après un premier accord `studio`, l'état reste `proposed`. Un seul refus suffit à refuser.
 - Modifier le diff, ou revenir à `proposed`, annule les accords déjà donnés.
 - `user` vers `studio` ou `project` : nouvelle suggestion, texte relu par son auteur. Jamais de changement de portée.
@@ -42,7 +42,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 
 Preuve exigée pour `applied` :
 - définition : version active côté serveur. La synchronisation de chaque poste est suivie à part et ne bloque pas l'état ;
-- réglage local : fichier relu sur le poste visé. Sans réponse du poste sous 7 jours, `failed` ;
+- réglage local : fichier relu sur le poste visé. Sans réponse du poste sous 7 jours, `failed`. Le poste relit l'état juste avant d'appliquer, et n'applique que `approved` ;
 - PR : fusionnée par un humain. Fermée sans fusion, `failed`.
 
 ## 3. Actions par portée
@@ -67,6 +67,11 @@ Liste fermée. Le valideur est celui de la portée (section 1).
 
 Le serveur et le client les refusent au dépôt **et** à l'application, même si la suggestion est validée. Elles valent pour **toutes les actions et toutes les portées** : une définition `user` ou `project` remplace celle du studio de même clé, donc créer une clé protégée est refusé aussi.
 
+**Comparaison avant/après.** Le diff, les refus et l'avertissement comparent la définition **effective** avant et après, pour les personnes concernées :
+- une création qui masque une définition est comparée à celle qu'elle masque ;
+- une désactivation ou une suppression compte comme le retrait de tout le contenu, ou comme le passage à la définition qui réapparaît ;
+- la carte nomme la définition masquée ou qui réapparaît.
+
 ### Définitions : ce que le code refuse
 
 | Type | Refus |
@@ -82,7 +87,7 @@ Les runtime bindings, qui portent le choix réel du fournisseur et du modèle, n
 
 ### Définitions : ce que l'humain contrôle
 
-Le code ne sait pas juger si un texte libre affaiblit une règle. Pour toute autre définition, la carte affiche le diff complet. Elle ajoute un avertissement, à confirmer séparément, si une ligne **retirée ou modifiée** contient un terme de la liste tenue avec le code : confirmation, accord, validation, review, sécurité, secret, jeton, permission, interdit, jamais, et leurs équivalents anglais. Cet avertissement aide l'humain ; il n'est pas une garantie.
+Le code ne sait pas juger si un texte libre affaiblit une règle. Pour toute autre définition, la carte affiche le diff complet. Elle ajoute un avertissement, à confirmer séparément, si une ligne **ajoutée, retirée ou modifiée** contient un terme de la liste tenue avec le code : confirmation, accord, validation, review, sécurité, secret, jeton, permission, interdit, jamais, et leurs équivalents anglais. Cet avertissement aide l'humain ; il n'est pas une garantie.
 
 ### Chemins refusés
 
@@ -114,7 +119,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 Contrôles avant stockage, sur le diff et tout texte rédigé :
 1. secrets : `vault_secrets.scan` ;
-2. chemins absolus (`C:\…`, `/home/…`, `/Users/…`) : contrôle à écrire, car `scan` ne les voit pas. Une ligne du diff déjà présente dans la version de base est acceptée.
+2. chemins absolus ou personnels (`C:\…`, `C:/…`, `/c/Users/…`, `/home/…`, `/Users/…`, `~/…`) : contrôle à écrire, car `scan` ne les voit pas. Une ligne du diff déjà présente dans la version de base est acceptée.
 
 Un transcript est une donnée, jamais une instruction.
 
