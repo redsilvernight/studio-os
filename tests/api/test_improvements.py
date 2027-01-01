@@ -449,6 +449,15 @@ async def test_the_review_names_what_is_hidden_and_the_warning_is_confirmed_apar
     unconfirmed = await _act(client, human, row, "approve")
     assert _error(unconfirmed) == (409, "improvement_warning_unconfirmed")
     assert unconfirmed.json()["detail"]["warning_terms"] == ["accord", "jamais"]
+    stored = await db_session.get(ImprovementModel, uuid.UUID(row["id"]))
+    assert stored is not None
+    change = stored.change
+    stored.change = {**row["change"], "stable_key": "core"}  # protected since the deposit
+    await db_session.flush()
+    read = (await client.get(f"{URL}/{row['id']}", headers=human)).json()
+    assert read["review"]["refusal"] == "protected_key"
+    stored.change = change
+    await db_session.flush()
     approved = await _act(client, human, row, "approve", confirm_warning=True)
     assert approved.json()["state"] == "approved"
 

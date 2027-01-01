@@ -95,12 +95,12 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 | Chemin | Raison |
 |---|---|
-| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**` et tout autre fichier ou dossier caché sauf `.gitignore`, `.gitattributes` et `.editorconfig`, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
+| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**` et tout autre fichier ou dossier caché sauf `.gitignore`, `.gitattributes` et `.editorconfig`, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` et leurs variantes (`CLAUDE.local.md`) à tout niveau. Limite connue : `opencode.json` n'est pas reconnu | une définition change par la bibliothèque, pas par une PR `project` |
 | `.env*`, et sur le poste : coffres, jetons, `harness-credentials.json`, dossier `identity/` du client | secrets : ni lecture ni écriture |
 | `.github/**`, `docker/**`, `services/api/alembic/**` | CI, déploiement, données |
 | `services/api/src/studio_api/security*.py`, `deps.py` du même dossier | authentification |
 | `services/api/src/studio_api/services/` : `authz.py`, `library.py`, `decisions.py`, `vault_secrets.py`, `runtime_bindings.py` | code qui fait respecter ce contrat |
-| `hook_sync.py` du client ; fichiers `improvement*` du serveur et du client (à venir) ; `benchmarks/improvement/**` (à venir) ; `scripts/improvement_baseline.py` ; `docs/IMPROVEMENT_*.md` | le système ne modifie ni son contrôle ni sa mesure |
+| `hook_sync.py` du client ; fichiers `improvement*` du serveur, du client et de leurs tests ; `benchmarks/improvement/**` (à venir) ; `scripts/improvement_baseline.py` ; `docs/IMPROVEMENT_*.md` | le système ne modifie ni son contrôle ni sa mesure |
 | `~/.claude/settings.json`, `settings.local.json` | tout, sauf le réglage local autorisé ; `permissions` et `autoMode` jamais |
 | `~/.claude/studio-hooks/**` | tout |
 
