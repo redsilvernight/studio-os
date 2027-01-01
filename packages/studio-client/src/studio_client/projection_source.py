@@ -73,8 +73,8 @@ async def fetch_projection_bundle(
 ) -> ProjectionBundle:
     """The elements `project_id` adds to the home of this machine's owner.
 
-    A pass over several projects gives the same `reads` to each: the Library is then
-    read once, not once per project."""
+    A pass over several projects gives the same `reads`, naming them all, to each: the
+    Library is then read once, not once per project."""
     if project_id is None:
         return ProjectionBundle()
     reads = reads if reads is not None else LibraryReads()

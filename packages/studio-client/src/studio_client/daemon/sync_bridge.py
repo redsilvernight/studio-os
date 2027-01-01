@@ -205,20 +205,18 @@ class SyncBridge:
         project_ids = list(dict.fromkeys(target.project_id for target in targets))
 
         async def read(client: StudioApiClient) -> Any:
+            reads = LibraryReads(frozenset(project_ids))
             items = await library.fetch_library_projections(
-                client, None, limit=library._SKILL_LIMIT
+                client, None, limit=library._SKILL_LIMIT, reads=reads
             )
-            common: set[tuple[str, str, str]] = set()
-            for kind in {item.library_kind for item in items if item.scope != "platform"}:
-                rows = await client.list_library_resources(kind=kind, limit=500)
-                common |= {
-                    (kind, row.stable_key, str(row.scope))
-                    for row in rows
-                    if row.scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM)
-                    and row.active_version > 0
-                }
+            rows = await LibraryContextProvider(client, reads).all_resources(library._SKILL_LIMIT)
+            common = {
+                (str(row.kind), row.stable_key, str(row.scope))
+                for row in rows
+                if row.scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM)
+                and row.active_version > 0
+            }
             bundles: dict[UUID, ProjectionBundle | str] = {}
-            reads = LibraryReads()
             for project_id in project_ids:
                 try:
                     bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)

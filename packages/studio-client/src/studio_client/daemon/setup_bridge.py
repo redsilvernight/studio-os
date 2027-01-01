@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from studio_contracts.local.common import ComponentId, LocalError, LocalErrorCode
 from studio_contracts.local.machine_setup import (
@@ -60,6 +60,7 @@ from studio_client.machine_setup import (
     plan_hooks,
     probe_versioning,
 )
+from studio_client.projection_source import ProjectionBundle
 from studio_client.skill_sync import (
     GLOBAL_PROJECTION_SCOPES,
     SkillSyncConflictError,
@@ -239,11 +240,16 @@ class SetupBridge:
             return SetupAdaptersStep(state=SetupAdaptersState.NOT_APPLICABLE)
         checked = 0
         drifted = 0
-        reads = LibraryReads()
+        reads = LibraryReads(frozenset(target.project_id for target in targets))
+        bundles: dict[UUID, ProjectionBundle] = {}
         try:
             for target in targets:
-                bundle = _fetch_bundle(self._config, self._token_store, target.project_id, reads)
-                report = check_adapters(target.repo_path, bundle)
+                project_id = target.project_id
+                if project_id not in bundles:
+                    bundles[project_id] = _fetch_bundle(
+                        self._config, self._token_store, project_id, reads
+                    )
+                report = check_adapters(target.repo_path, bundles[project_id])
                 checked += report.checked
                 drifted += len({(f["adapter"], f["key"]) for f in report.failures})
         except (OSError, ValueError, StudioApiError, AuthenticationError) as exc:

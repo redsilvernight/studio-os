@@ -245,8 +245,9 @@ def sync_projects(
         }
         kept: list[PendingProjectionUpdate] = []
         bundles: dict[UUID, ProjectionBundle | None] = {}
-        reads = LibraryReads()
-        for main in main_targets(targets):
+        mains = main_targets(targets)
+        reads = LibraryReads(frozenset(main.project_id for main in mains))
+        for main in mains:
             project_id, workspace_id = main.project_id, main.workspace_id
             if project_id not in bundles:
                 try:

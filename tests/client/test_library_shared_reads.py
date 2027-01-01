@@ -13,8 +13,10 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from studio_client.config import ClientConfig
+from studio_client.context.library import LibraryReads
 from studio_client.daemon import project_projections as pp
 from studio_client.daemon import setup_bridge, sync_bridge
+from studio_client.errors import StudioApiError
 from studio_client.migration import prepare_migration
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
 from studio_client.tokens import MemoryTokenStore
@@ -23,7 +25,7 @@ from tests.client.project_server import ProjectServer
 from tests.client.test_daemon_library_sync import ORIGIN
 
 _KINDS = ("rule", "skill")
-_PER_PROJECT = 3  # Its locks, and one batch of its own versions per kind.
+_ONCE = ("/api/v1/library", "/api/v1/machines/me")
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -35,9 +37,14 @@ class _CountingServer(ProjectServer):
     def __init__(self) -> None:
         super().__init__()
         self.calls: Counter[str] = Counter()
+        self.refused: set[str] = set()
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls[request.url.path] += 1
+        if request.url.path.endswith("batch-get") and any(
+            row in request.content.decode() for row in self.refused
+        ):
+            return httpx.Response(403, json={"detail": "forbidden"})
         return super().__call__(request)
 
 
@@ -93,9 +100,9 @@ def test_more_projects_never_read_the_library_again(
     _pass(server, projects, tmp_path, monkeypatch)
     seven = server.calls.copy()
 
-    assert seven["/api/v1/library"] == one["/api/v1/library"] == 4
+    assert [seven[path] for path in _ONCE] == [1, 1]
     assert seven["/api/v1/library-locks"] == 7
-    assert seven.total() - one.total() <= 6 * _PER_PROJECT, seven
+    assert seven.total() - one.total() == 6, seven  # Only the locks of each project.
 
 
 def _overview(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
@@ -148,9 +155,28 @@ def test_every_caller_shares_its_reads(
     caller(server, targets, tmp_path)
     seven = server.calls.copy()
 
-    assert one["/api/v1/library-locks"] and seven["/api/v1/library-locks"] >= 7
-    assert seven["/api/v1/library"] == one["/api/v1/library"]
-    assert seven.total() - one.total() <= 6 * _PER_PROJECT, seven
+    assert [seven[path] for path in _ONCE] == [1, 1]
+    assert seven["/api/v1/library-locks"] == 7
+    assert seven.total() - one.total() == 6, seven
+
+
+def test_a_refused_project_does_not_stop_the_others() -> None:
+    """The server refuses a whole batch for one unreadable project."""
+    projects = [uuid4() for _ in range(3)]
+    server = _server(projects)
+    server.refused = {
+        row["id"] for row in server.resources.values() if row["project_id"] == str(projects[1])
+    }
+
+    async def read(project: UUID, reads: LibraryReads | None) -> ProjectionBundle:
+        async with server.api() as api:
+            return await fetch_projection_bundle(api, project, reads)
+
+    reads = LibraryReads(frozenset(projects))
+    for project in (projects[0], projects[2]):
+        assert asyncio.run(read(project, reads)) == asyncio.run(read(project, None))
+    with pytest.raises(StudioApiError):
+        asyncio.run(read(projects[1], reads))
 
 
 def test_sharing_the_reads_changes_no_bundle(

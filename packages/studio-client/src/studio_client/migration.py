@@ -213,14 +213,15 @@ async def prepare_migration(
     reports: Iterable[tuple[Path, str]] = (),
 ) -> Callable[[], MigrationPlan]:
     """Reads the Library once; the result recomputes the list from the disk at each call."""
+    project_ids = list(dict.fromkeys(target.project_id for target in targets))
+    reads = LibraryReads(frozenset(project_ids))
     items, invalid = _set_invalid_aside(
-        await fetch_library_projections(client, None, limit=_SKILL_LIMIT)
+        await fetch_library_projections(client, None, limit=_SKILL_LIMIT, reads=reads)
     )
-    hooks = await fetch_hook_projections(client, None, invalid=invalid)
+    hooks = await fetch_hook_projections(client, None, invalid=invalid, reads=reads)
     bundles: dict[UUID, ProjectionBundle] = {}
     unread: dict[UUID, str] = {}
-    reads = LibraryReads()
-    for project_id in dict.fromkeys(target.project_id for target in targets):
+    for project_id in project_ids:
         try:
             bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)
         except StudioApiError as exc:

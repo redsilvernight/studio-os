@@ -673,7 +673,13 @@ class DaemonRuntime:
                         registry=registry,
                         running_launches=executor.running,
                         extra_project_ids=self._workspace_project_ids(),
-                        bundle_for=partial(self._cached_bundle, reads=LibraryReads()),
+                        # Built at each heartbeat: a longer life would freeze the Library.
+                        bundle_for=partial(
+                            self._cached_bundle,
+                            reads=LibraryReads(
+                                frozenset(w.project_id for w in self.config.git_watches)
+                            ),
+                        ),
                     ),
                     launch_puller=LaunchPuller(
                         client,
