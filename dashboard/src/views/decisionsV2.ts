@@ -209,7 +209,7 @@ export const REVIEW_RESOLUTION: Record<ReviewQueueItem["kind"], string> = {
   ai_work_review: "relecture du travail IA lié",
   decision_proposal: "transition admin (accepter / écarter la proposition)",
   roadmap_proposal: "validation, retouches ou rejet (propriétaire ou administrateur du studio)",
-  resource_conflict: "signal de 24 h, sans état persistant",
+  resource_conflict: "disparaît dès qu'une des réservations est libérée",
   build_failure: "aucune transition de build, signal seulement",
   pr_ready: "signal, disparaît à la fusion",
 };

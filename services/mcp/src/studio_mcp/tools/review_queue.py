@@ -27,8 +27,8 @@ async def studio_get_review_queue(
     """Aggregated view of everything waiting on a human decision: AI work in
     review_requested, decisions still proposed, roadmap proposals awaiting
     validation (a whole roadmap submitted, or a pending revision on an active
-    roadmap), recent resource.conflict events (best-effort, time-windowed — no
-    persisted conflict state exists), failed builds (informational), and opened
+    roadmap), recent resource.conflict events whose claims still overlap
+    (releasing either claim closes the conflict), failed builds (informational), and opened
     PRs with no merge yet (best-effort, time-windowed). Also serves as the
     notifications surface: there is no separate notifications tool. Clients
     must tolerate an unknown kind."""

@@ -8847,8 +8847,8 @@ export interface components {
         /**
          * ReviewQueueConflictItem
          * @description `id` is the `resource.conflict` event's `event_id` — not a persisted
-         *     conflict row (none exists): a best-effort, time-windowed
-         *     signal, not a resolvable state.
+         *     conflict row (none exists). Listed while its claims still overlap;
+         *     releasing either one closes it.
          */
         ReviewQueueConflictItem: {
             /**

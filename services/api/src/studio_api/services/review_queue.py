@@ -91,14 +91,16 @@ async def get_review_queue(
         event_type=EventType.RESOURCE_CONFLICT,
         limit=500,
     )
-    still_open = await claims_service.open_conflict_claim_ids(
-        session, {event.project_id for event in conflict_events if event.project_id}
-    )
+    cited: dict[uuid.UUID, set[str]] = {}
+    for event in conflict_events:
+        if event.project_id is not None:
+            cited.setdefault(event.project_id, set()).add(str(event.payload.get("claim_id")))
+    still_open = await claims_service.open_conflict_claim_ids(session, cited)
     for event in conflict_events:
         if event.project_id is None:  # only library.* events may be project-less
             continue
         claim_id = event.payload.get("claim_id")
-        if claim_id is not None and claim_id not in still_open:  # released or expired since
+        if claim_id is not None and str(claim_id) not in still_open:  # released or expired since
             continue
         resource_path = str(event.payload.get("resource_path", ""))
         items.append(
