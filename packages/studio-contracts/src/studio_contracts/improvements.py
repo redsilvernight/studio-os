@@ -81,10 +81,7 @@ _TITLE_RULES: tuple[tuple[TaskKind, re.Pattern[str]], ...] = (
     ),
     (
         TaskKind.AUDIT,
-        re.compile(
-            r"(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude|mesurer"
-            r"|((executer|lancer|rejouer)\s+\S+\s+)?benchmark)\b"
-        ),
+        re.compile(r"(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude)\b"),
     ),
     (TaskKind.DOCUMENTATION, re.compile(r"(rediger|documenter|documentation)\b")),
     (
@@ -92,6 +89,8 @@ _TITLE_RULES: tuple[tuple[TaskKind, re.Pattern[str]], ...] = (
         re.compile(r"(publier|release|deployer|deploiement|mise en (production|ligne))\b"),
     ),
 )
+# Only opens a title: measuring after a fix or a delivery is part of it.
+_MEASURE = re.compile(r"(mesurer?|((executer|lancer|rejouer)\s+(\S+\s+)?)?benchmarks?)\b")
 _STEP = re.compile(r"^p\d+\S*\s*[:—–-]\s*|^p\d+-\S+\s+")
 _CLAUSE = re.compile(r"\s*(?:\b(?:et|puis)\b|[:,;+—–])\s*")
 
@@ -113,6 +112,7 @@ _TEST = re.compile(r"(^|/)(tests?|e2e|__tests__)/|(^|/)test_|[._](test|spec)\.")
 # Written by a tool beside the real change.
 _GENERATED = re.compile(r"\.(import|uid|lock|gitignore|gitkeep)$|(-|\.)lock\.(json|yaml)$")
 _SCREEN = re.compile(r"(^|/)(frontend|dashboards?|views?|components?|templates|ui|screens?)/")
+_GAME_SCREEN = re.compile(r"(^|/)(ui|hud|views?|screens?)/")
 _API = re.compile(r"(^|/)(api|backend|routers?|routes|migrations|alembic|controllers)/|\.sql$")
 _INFRA = re.compile(r"(^|/)(infra|deploy|docker|\.github)/|(^|/)(dockerfile|docker-compose)[^/]*$")
 _SOFTWARE = frozenset({TaskKind.CODE, TaskKind.GAME, TaskKind.INFRA})
@@ -128,9 +128,11 @@ def _file_kind(path: str) -> TaskKind | None:
     kind = _SUFFIXES.get(PurePosixPath(path.removesuffix(".example")).suffix.lstrip("."))
     if kind is not TaskKind.DOCUMENTATION and _INFRA.search(path):
         return TaskKind.INFRA
+    if kind is TaskKind.GAME:  # its "components" are rules as often as widgets
+        return TaskKind.SCREEN if _GAME_SCREEN.search(path) else kind
     if kind in _SOFTWARE and _SCREEN.search(path):
         return TaskKind.SCREEN
-    if kind is TaskKind.CODE and _API.search(path):
+    if kind in _SOFTWARE and _API.search(path):
         return TaskKind.API
     return kind
 
@@ -138,10 +140,13 @@ def _file_kind(path: str) -> TaskKind | None:
 def _title_kinds(title: str) -> set[TaskKind]:
     """Empty when the title does not start by naming the work. Later clauses
     only contradict it: "add the table and documentation" stays a code task."""
+    plain = _STEP.sub("", _plain(title))
     clauses = [
         {kind for kind, pattern in _TITLE_RULES if pattern.match(clause)}
-        for clause in _CLAUSE.split(_STEP.sub("", _plain(title)))
+        for clause in _CLAUSE.split(plain)
     ]
+    if _MEASURE.match(plain):
+        clauses[0].add(TaskKind.AUDIT)
     # "Screen: fix the menu": what precedes the colon is only the subject.
     named = clauses[0] or ({TaskKind.FIX} if TaskKind.FIX in set().union(*clauses) else set())
     return named | set().union(*clauses) if named else set()
@@ -162,7 +167,9 @@ def files_kind(files: Iterable[str]) -> TaskKind:
     if count >= _MAJORITY * len(paths):
         return kind
     # A program and its settings or scripts, none of them dominant.
-    if sum(kinds[software] for software in _SOFTWARE) >= _MAJORITY * len(paths):
+    if kinds[TaskKind.CODE] and sum(kinds[software] for software in _SOFTWARE) >= _MAJORITY * len(
+        paths
+    ):
         return TaskKind.CODE
     return TaskKind.UNKNOWN
 

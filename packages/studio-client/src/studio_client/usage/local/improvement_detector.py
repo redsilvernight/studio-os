@@ -47,7 +47,8 @@ MAX_PROFILE_REQUESTS = 30
 
 _STATE_KEY = "improvement.detection"
 _ANOMALIES_PREFIX = "improvement.anomalies"
-_PROFILES_PREFIX = "improvement.profiles"
+# The number changes with the meaning of the stored kinds, so that old ones are dropped.
+_PROFILES_PREFIX = "improvement.profiles.2"
 _INTERVAL = timedelta(hours=24)
 
 Profiles = Mapping[str, tuple[str, str]]
@@ -231,7 +232,7 @@ def _comparable_kind(profile: TaskProfile) -> str:
     """Fixes are compared by what they repaired; not knowing it is not knowing the kind."""
     if profile.kind is not TaskKind.FIX:
         return profile.kind
-    if profile.fixed_area in {None, TaskKind.UNKNOWN}:
+    if profile.fixed_area is None or profile.fixed_area in _UNSIZED_KINDS:
         return TaskKind.UNKNOWN
     return f"{TaskKind.FIX}:{profile.fixed_area}"
 

@@ -57,7 +57,7 @@ au tarif public, sous-agents absents) : 412 tâches terminées avec un coût, 14
 Sur les 20 alertes, **4 sont fausses (20 %, la limite fixée), relecture humaine faite le 2027-01-01** : mal typées, ces
 tâches n'auraient pas eu assez de comparables. Une mise en service classée API, des animations 3D classées
 code et deux écrans domotiques écrits en YAML, classés code.
-Avec les types affinés ensuite (jeu, infrastructure, corrections par domaine) : 125 comparables et 19 alertes,
+Avec les types affinés ensuite (jeu, infrastructure, corrections par domaine) : 124 comparables et 19 alertes,
 dont 3 des 4 fausses ; ces 19 alertes n'ont pas été relues.
 L'exclusion de la documentation et le plancher ont été choisis sur ces mêmes données : le taux réel peut
 être plus haut. Corriger un type à la main sur la fiche de la tâche retire l'alerte au passage suivant.

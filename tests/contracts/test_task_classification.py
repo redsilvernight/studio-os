@@ -44,6 +44,13 @@ SCREEN = ["dashboard/src/views/home.ts", "dashboard/src/home.css", "docs/home.md
         ("Voix", ["a/brain.py", "a/voice.yaml", "a/b.py", "a/c.yaml"], None, TaskKind.CODE),
         ("P04 — Exécuter le benchmark des modes", ["a/tool.py"], None, TaskKind.AUDIT),
         ("Mesurer la latence", ["a/tool.py"], None, TaskKind.AUDIT),
+        ("Mesure de la latence", ["a/tool.py"], None, TaskKind.AUDIT),
+        ("Lancer benchmark", ["a/tool.py"], None, TaskKind.AUDIT),
+        ("Corriger la fuite et mesurer le gain", ["a/tool.py"], None, TaskKind.FIX),
+        ("Mesurer et corriger la latence", ["a/tool.py"], None, TaskKind.UNKNOWN),
+        ("Vie du joueur", ["game/components/health.gd"], None, TaskKind.GAME),
+        ("Contrat", ["api/openapi.yaml", "api/routes/a.py"], None, TaskKind.API),
+        ("Export", ["a.gd", "export.toml"], None, TaskKind.UNKNOWN),
         # Nothing to go by, or contradictory evidence.
         ("Tutoriel", [], "code", TaskKind.UNKNOWN),
         ("Audit et corrections", SCREEN, "code", TaskKind.UNKNOWN),
