@@ -12,6 +12,7 @@ from fastapi import HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 from studio_contracts.completion import CompletionEvidence
 from studio_contracts.events import EventType
 from studio_contracts.improvements import (
@@ -73,22 +74,22 @@ async def _event_counts(
 async def _linked_fixes(session: AsyncSession, tasks: Sequence[TaskModel]) -> Counter[uuid.UUID]:
     """Corrections created later and linked to the task, in either direction."""
     created = {task.id: task.created_at for task in tasks}
-    counts: Counter[uuid.UUID] = Counter()
+    fixes: set[tuple[uuid.UUID, uuid.UUID]] = set()
     for mine, other in (
         (TaskLinkModel.from_task_id, TaskLinkModel.to_task_id),
         (TaskLinkModel.to_task_id, TaskLinkModel.from_task_id),
     ):
         rows = await session.execute(
-            select(mine, TaskModel.title, TaskModel.kind_override, TaskModel.created_at)
+            select(mine, other, TaskModel.title, TaskModel.kind_override, TaskModel.created_at)
             .join(TaskModel, TaskModel.id == other)
             .where(mine.in_(created))
         )
-        for task_id, title, override, created_at in rows:
+        for task_id, fix_id, title, override, created_at in rows:
             if created_at > created[task_id] and (override or classify_task(title, ())) == (
                 TaskKind.FIX
             ):
-                counts[task_id] += 1
-    return counts
+                fixes.add((task_id, fix_id))
+    return Counter(task_id for task_id, _ in fixes)
 
 
 async def profiles(session: AsyncSession, tasks: Sequence[TaskModel]) -> list[TaskProfile]:
@@ -101,6 +102,14 @@ async def profiles(session: AsyncSession, tasks: Sequence[TaskModel]) -> list[Ta
     evidence: dict[uuid.UUID, list[CompletionEvidence]] = defaultdict(list)
     for task_id, changed, summary in await session.execute(
         select(AIWorkLogModel.task_id, AIWorkLogModel.changed_files, AIWorkLogModel.summary)
+        # A log names its project and its task separately: both must match.
+        .join(
+            TaskModel,
+            and_(
+                TaskModel.id == AIWorkLogModel.task_id,
+                TaskModel.project_id == AIWorkLogModel.project_id,
+            ),
+        )
         .where(AIWorkLogModel.task_id.in_(ids))
         .order_by(AIWorkLogModel.started_at, AIWorkLogModel.id)
     ):
@@ -127,6 +136,7 @@ async def profiles(session: AsyncSession, tasks: Sequence[TaskModel]) -> list[Ta
         refused = seen[EventType.AI_WORK_CHANGES_REQUESTED]
         checks = [check for proof in proofs for check in proof.checks]
         reviews = [check for check in checks if check.kind == "review"]
+        rejected = sum(check.status == "failed" for check in reviews)
         known = bool(proofs or requested or refused)
         first = oldest.get(task.project_id)
         return TaskProfile(
@@ -137,11 +147,15 @@ async def profiles(session: AsyncSession, tasks: Sequence[TaskModel]) -> list[Ta
             kind_is_human=task.kind_override is not None,
             size=task_size(files[task.id]),
             quality=TaskQuality(
-                reviews=len(reviews) + requested if known else None,
-                changes_requested=sum(check.status == "failed" for check in reviews) + refused
-                if known
+                # The same review may be both an event and a check of the evidence.
+                reviews=max(len(reviews), requested) if known else None,
+                changes_requested=max(rejected, refused) if known else None,
+                # A failed finding, such as a reproduced bug, is an expected result.
+                failed_checks=sum(
+                    check.status == "failed" and check.purpose == "validation" for check in checks
+                )
+                if proofs
                 else None,
-                failed_checks=sum(check.status == "failed" for check in checks) if proofs else None,
                 reopenings=seen[_REOPENED]
                 if seen[EventType.TASK_CREATED] or (first is not None and first <= task.created_at)
                 else None,
@@ -178,6 +192,8 @@ async def set_kind(
     value = None if kind is None else kind.value
     if task.kind_override != value:
         task.kind_override = value
+        # The work did not move: its place in the lists and its recency stay.
+        flag_modified(task, "updated_at")
         await tasks_service.commit_with_event(
             session, principal, task, EventType.TASK_UPDATED, {"transition": "kind", "kind": value}
         )

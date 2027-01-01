@@ -65,24 +65,25 @@ class TaskKindUpdate(ContractModel):
     """`null` gives the task back to the rules."""
 
 
-# What the title says about the nature of the work, which files cannot tell.
+# What the title says about the nature of the work, which files cannot tell:
+# each pattern is read at the start of a clause ("audit the rights and fix them").
 _TITLE_RULES: tuple[tuple[TaskKind, re.Pattern[str]], ...] = (
     (
         TaskKind.FIX,
-        re.compile(
-            r"\b(corrig\w+|correcti(on|f)s?|hotfix|fix|repar(er|ation)|bugs?|regressions?)\b"
-        ),
+        re.compile(r"(corrig\w+|correcti(on|f)s?|hotfix|fix|repar(er|ation)|bugs?|regressions?)\b"),
     ),
     (
         TaskKind.AUDIT,
-        re.compile(r"^(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude)\b"),
+        re.compile(r"(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude)\b"),
     ),
-    (TaskKind.DOCUMENTATION, re.compile(r"^(rediger|documenter|documentation)\b")),
+    (TaskKind.DOCUMENTATION, re.compile(r"(rediger|documenter|documentation)\b")),
     (
         TaskKind.RELEASE,
-        re.compile(r"^(publier|release|deployer|deploiement|mise en (production|ligne))\b"),
+        re.compile(r"(publier|release|deployer|deploiement|mise en (production|ligne))\b"),
     ),
 )
+_STEP = re.compile(r"^p\d+\S*\s*[:—–-]\s*|^p\d+-\S+\s+")
+_CLAUSE = re.compile(r"\s*(?:\b(?:et|puis)\b|[:,;+—–])\s*")
 
 _SUFFIXES: dict[str, TaskKind] = {
     suffix: kind
@@ -98,6 +99,8 @@ _SUFFIXES: dict[str, TaskKind] = {
     for suffix in suffixes.split()
 }
 _TEST = re.compile(r"(^|/)(tests?|e2e|__tests__)/|(^|/)test_|[._](test|spec)\.")
+# Written by a tool beside the real change.
+_GENERATED = re.compile(r"\.(import|uid|lock|gitignore|gitkeep)$|(-|\.)lock\.(json|yaml)$")
 _SCREEN = re.compile(r"(^|/)(frontend|dashboard|views?|components?|templates|ui|screens?)/")
 _API = re.compile(r"(^|/)(api|backend|routers?|routes|migrations|alembic|controllers)/|\.sql$")
 _MAJORITY = 0.6
@@ -118,8 +121,21 @@ def _file_kind(path: str) -> TaskKind | None:
     return kind
 
 
+def _title_kinds(title: str) -> set[TaskKind]:
+    """Empty when the title does not start by naming the work. Later clauses
+    only contradict it: "add the table and documentation" stays a code task."""
+    clauses = [
+        {kind for kind, pattern in _TITLE_RULES if pattern.match(clause)}
+        for clause in _CLAUSE.split(_STEP.sub("", _plain(title)))
+    ]
+    # "Screen: fix the menu": what precedes the colon is only the subject.
+    named = clauses[0] or ({TaskKind.FIX} if TaskKind.FIX in set().union(*clauses) else set())
+    return named | set().union(*clauses) if named else set()
+
+
 def _files_kind(files: Iterable[str]) -> TaskKind:
     paths = [path.replace("\\", "/").lower() for path in files]
+    paths = [path for path in paths if not _GENERATED.search(path)]
     # A delivery documents itself: documentation only counts when alone.
     paths = [path for path in paths if _file_kind(path) is not TaskKind.DOCUMENTATION] or paths
     # Tests follow the code they check; alone, they are the work itself.
@@ -128,16 +144,16 @@ def _files_kind(files: Iterable[str]) -> TaskKind:
     if not kinds:
         return TaskKind.UNKNOWN
     kind, count = kinds.most_common(1)[0]
-    return kind if count >= _MAJORITY * kinds.total() else TaskKind.UNKNOWN
+    # A file of no known family counts against: it may be the real work.
+    return kind if count >= _MAJORITY * len(paths) else TaskKind.UNKNOWN
 
 
 def classify_task(title: str, files: Iterable[str], work_kind: WorkKind | None = None) -> TaskKind:
     """`files`: what the task changed; `work_kind`: the kind of its completion
     evidence. Two contradictory title words give `unknown`, never a choice."""
-    plain = _plain(title)
-    said = [kind for kind, pattern in _TITLE_RULES if pattern.search(plain)]
+    said = _title_kinds(title)
     if said:
-        return said[0] if len(said) == 1 else TaskKind.UNKNOWN
+        return said.pop() if len(said) == 1 else TaskKind.UNKNOWN
     if work_kind in {"audit", "diagnostic"}:
         return TaskKind.AUDIT
     return _files_kind(files)

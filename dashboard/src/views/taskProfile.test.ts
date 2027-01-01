@@ -32,7 +32,7 @@ async function mount(canWrite = true, putStatus = 200, getStatus = 200) {
 const choose = async (host: HTMLElement, value: string): Promise<void> => {
   const select = host.querySelector<HTMLSelectElement>("[data-task-kind]")!;
   select.value = value;
-  select.dispatchEvent(new Event("change"));
+  host.querySelector<HTMLButtonElement>("[data-kind-save]")!.click();
   await vi.waitFor(() => expect(document.querySelector(".ds-toast")).not.toBeNull());
 };
 

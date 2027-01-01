@@ -87,10 +87,13 @@ async def test_profile_separates_quality_from_cost_and_keeps_unknown(
             {"name": "review", "kind": "review", "status": "failed"},
             {"name": "review", "kind": "review", "status": "passed"},
             {"name": "pytest", "status": "failed", "exit_code": 1},
+            {"name": "bug", "purpose": "finding", "status": "failed", "exit_code": 1},
         ],
     )
-    link = {"to_task_id": task, "kind": "related"}
-    await client.post(f"/api/v1/tasks/{fix}/links", headers=owner.headers, json=link)
+    for kind in ("related", "follows"):
+        link = {"to_task_id": task, "kind": kind}
+        linked = await client.post(f"/api/v1/tasks/{fix}/links", headers=owner.headers, json=link)
+        assert linked.status_code == 201, linked.text
     # Tests share one transaction, so every row has the same creation time.
     correction = await db_session.get(TaskModel, uuid.UUID(fix))
     assert correction is not None
@@ -149,8 +152,11 @@ async def test_only_a_person_corrects_the_kind_and_it_lasts(
     assert machine.status_code == 403
     assert machine.json()["detail"]["error_code"] == "task_kind_requires_user_session"
 
+    before = (await client.get(f"/api/v1/tasks/{task}", headers=owner.headers)).json()
     changed = await client.put(url, headers=human, json={"kind": "screen"})
     assert changed.status_code == 200, changed.text
+    after = (await client.get(f"/api/v1/tasks/{task}", headers=owner.headers)).json()
+    assert after["updated_at"] == before["updated_at"]
     await _log(db_session, owner, project, task, ["docs/a.md"], [])
     later = (await _profiles(client, owner, project))[task]
     assert (later["kind"], later["kind_is_human"]) == ("screen", True)
@@ -169,7 +175,24 @@ async def test_another_studio_sees_nothing(client: AsyncClient, db_session: Asyn
     listed = await client.get(
         f"/api/v1/tasks/profiles?project_id={project}", headers=stranger.headers
     )
-    assert listed.status_code == 403 or listed.json() == []
+    assert (listed.status_code, listed.json()) == (200, [])
     read = await client.get(f"/api/v1/tasks/{task}/profile", headers=stranger.headers)
     write = await client.put(f"/api/v1/tasks/{task}/kind", headers=human, json={"kind": "fix"})
-    assert {read.status_code, write.status_code} <= {403, 404}
+    assert (read.status_code, write.status_code) == (404, 404)
+
+
+async def test_a_log_of_another_project_never_counts(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A log may name the task of a project its author cannot write to."""
+    owner = await _actor(db_session, "owner")
+    stranger = await _actor(db_session, "owner")
+    project = await _create_project(client, owner)
+    foreign = await _create_project(client, stranger)
+    task = await _task(client, owner, project, "Menu")
+    await _status(client, owner, task, "completed")
+    review = {"name": "review", "kind": "review", "status": "failed"}
+    await _log(db_session, stranger, foreign, task, ["a.py"], [review])
+    found = (await _profiles(client, owner, project))[task]
+    assert (found["kind"], found["size"]) == ("unknown", "unknown")
+    assert found["quality"]["reviews"] is None
