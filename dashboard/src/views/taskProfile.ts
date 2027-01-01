@@ -14,15 +14,17 @@ type TaskKind = components["schemas"]["TaskKind"];
 
 const KINDS: Record<TaskKind, string> = {
   fix: "Correction",
-  screen: "Écran",
-  api: "API",
-  code: "Autre code",
+  screen: "Interface",
+  api: "Serveur",
+  game: "Jeu",
+  infra: "Infrastructure",
+  code: "Logiciel",
   asset_2d: "Image 2D",
   asset_3d: "Modèle 3D",
   sound: "Son",
   documentation: "Documentation",
   release: "Publication",
-  audit: "Audit",
+  audit: "Audit et mesure",
   unknown: "Inconnu",
 };
 const SIZES: Record<TaskProfile["size"], string> = {
@@ -46,6 +48,7 @@ function section(body: string): string {
 }
 
 function taskProfileHtml(profile: TaskProfile, canWrite: boolean): string {
+  const area = profile.fixed_area && profile.fixed_area !== "unknown" ? ` · ${KINDS[profile.fixed_area]}` : "";
   const source = profile.kind_is_human ? "choisi par une personne" : "trouvé automatiquement";
   const options = Object.entries(KINDS)
     .map(([value, label]) => {
@@ -65,7 +68,7 @@ function taskProfileHtml(profile: TaskProfile, canWrite: boolean): string {
     ([key, label]) => `<li class="ds-list-item"><span class="grow">${label}</span><b>${profile.quality[key] ?? "inconnu"}</b></li>`,
   ).join("");
   return section(
-    `<p>Type : <b>${KINDS[profile.kind]}</b> <span class="ds-list-sub">(${source})</span> · Taille : ${SIZES[profile.size]}</p>` +
+    `<p>Type : <b>${KINDS[profile.kind]}${area}</b> <span class="ds-list-sub">(${source})</span> · Taille : ${SIZES[profile.size]}</p>` +
       `${control}<ul class="ds-list">${quality}</ul>`,
   );
 }

@@ -70,7 +70,8 @@ def _task_response(task: TaskModel, *, verbose: bool) -> dict[str, Any]:
 async def studio_get_task(task_id: str, ctx: Context) -> dict[str, Any]:
     """Get one task by id (UUID string). `missing_launch_fields` lists the brief
     fields an autonomous launch still requires (`[]` = ready to launch). A completed
-    task carries its `profile`: kind, size and quality (`null` = not recorded)."""
+    task carries its `profile`: kind, `fixed_area` (what a fix repaired), size and
+    quality (`null` = not recorded)."""
 
     async def _handler(session: AsyncSession, principal: Principal) -> dict[str, Any]:
         parsed = parse_uuid(task_id, "task_id")

@@ -156,7 +156,8 @@ def test_errors_that_are_rare_cheap_or_without_cause_are_ignored() -> None:
 
 
 class _Client:
-    def __init__(self, fails: Collection[str] = ()) -> None:
+    def __init__(self, fails: Collection[str] = (), **kinds: dict[str, Any]) -> None:
+        self.kinds = kinds
         self.calls: list[tuple[UUID, UUID]] = []
         self.fails = fails
 
@@ -168,10 +169,9 @@ class _Client:
         return [
             TaskProfile(
                 task_id=_task_id(project_id, name),
-                kind="code",
-                kind_is_human=False,
                 size="medium",
                 quality=TaskQuality(linked_fixes=0),
+                **self.kinds.get(name, {"kind": "code"}),
             )
             for name in names
         ]
@@ -246,6 +246,35 @@ async def test_comparable_tasks_of_another_studio_never_count(store: OutboxStore
     await _run(store, _Client())
     for studio in (first, second):
         assert [item["cause"] for item in _anomalies(store, studio)] == [f"error:{HOOK}"]
+
+
+@pytest.mark.parametrize(("area", "alerts"), [("code", True), ("screen", False)])
+async def test_a_fix_of_another_area_is_not_a_peer(
+    store: OutboxStore, area: str, alerts: bool
+) -> None:
+    studio = UUID(int=11)
+    _fill(store, {PROJECT: str(studio)})
+    kinds = {f"peer{n}": {"kind": "fix", "fixed_area": "code"} for n in range(10)}
+    await _run(store, _Client(**kinds, big={"kind": "fix", "fixed_area": area}))
+    causes = {item["cause"] for item in _anomalies(store, studio)}
+    assert ("cost:unexplained" in causes) is alerts
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ({"kind": "screen"}, "screen"),
+        ({"kind": "fix", "fixed_area": "screen"}, "fix:screen"),
+        ({"kind": "fix", "fixed_area": "api"}, "fix:api"),
+        ({"kind": "fix", "fixed_area": "unknown"}, "unknown"),
+        ({"kind": "fix", "fixed_area": "documentation"}, "unknown"),
+    ],
+)
+def test_a_fix_is_compared_with_fixes_of_the_same_area(
+    profile: dict[str, Any], expected: str
+) -> None:
+    full = TaskProfile(task_id=uuid4(), size="small", quality=TaskQuality(), **profile)
+    assert detector._comparable_kind(full) == expected
 
 
 async def test_once_a_day_and_never_during_a_session(store: OutboxStore) -> None:

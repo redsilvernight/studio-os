@@ -107,8 +107,9 @@ async def test_profile_separates_quality_from_cost_and_keeps_unknown(
     assert set(found) == {task, early}  # the open correction has no profile yet
     assert found[task] == {
         "task_id": task,
-        "kind": "code",
+        "kind": "game",
         "kind_is_human": False,
+        "fixed_area": None,
         "size": "small",
         "quality": {
             "reviews": 2,
@@ -166,8 +167,11 @@ async def test_only_a_person_corrects_the_kind_and_it_lasts(
     later = (await _profiles(client, owner, project))[task]
     assert (later["kind"], later["kind_is_human"]) == ("screen", True)
 
+    assert later["fixed_area"] is None
+
     back = await client.put(url, headers=human, json={"kind": None})
     assert (back.json()["kind"], back.json()["kind_is_human"]) == ("fix", False)
+    assert back.json()["fixed_area"] == "documentation"
     assert (await client.put(url, headers=human, json={"kind": "magic"})).status_code == 422
 
 
