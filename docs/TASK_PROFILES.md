@@ -25,7 +25,7 @@ Seule une personne connectée au dashboard corrige un type : un jeton de machine
 | `screen` | Interface | écrans, styles, tableaux de bord |
 | `api` | Serveur | tout le code serveur |
 | `game` | Jeu | scripts et scènes Godot |
-| `infra` | Infrastructure | déploiement, conteneurs, scripts système, réglages (hors serveur), domotique |
+| `infra` | Infrastructure | déploiement, conteneurs, scripts système et réglages (hors serveur), domotique |
 | `code` | Logiciel | le reste du code : client, bot, application, outil |
 | `asset_2d`, `asset_3d`, `sound` | Image 2D, Modèle 3D, Son | fichiers produits |
 | `documentation`, `release` | Documentation, Publication | |
