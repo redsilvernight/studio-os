@@ -45,6 +45,7 @@ from studio_contracts.local.machine_setup import (
 
 from studio_client.adapters_check import check_adapters
 from studio_client.config import ClientConfig
+from studio_client.context.library import LibraryReads
 from studio_client.daemon import skills_bridge
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.project_projections import RepoTarget, _fetch_bundle
@@ -238,9 +239,10 @@ class SetupBridge:
             return SetupAdaptersStep(state=SetupAdaptersState.NOT_APPLICABLE)
         checked = 0
         drifted = 0
+        reads = LibraryReads()
         try:
             for target in targets:
-                bundle = _fetch_bundle(self._config, self._token_store, target.project_id)
+                bundle = _fetch_bundle(self._config, self._token_store, target.project_id, reads)
                 report = check_adapters(target.repo_path, bundle)
                 checked += report.checked
                 drifted += len({(f["adapter"], f["key"]) for f in report.failures})

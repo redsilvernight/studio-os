@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +14,8 @@ import httpx
 import pytest
 from studio_client.config import ClientConfig
 from studio_client.daemon import project_projections as pp
+from studio_client.daemon import setup_bridge, sync_bridge
+from studio_client.migration import prepare_migration
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
 from studio_client.tokens import MemoryTokenStore
 
@@ -20,6 +23,7 @@ from tests.client.project_server import ProjectServer
 from tests.client.test_daemon_library_sync import ORIGIN
 
 _KINDS = ("rule", "skill")
+_PER_PROJECT = 3  # Its locks, and one batch of its own versions per kind.
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -35,6 +39,12 @@ class _CountingServer(ProjectServer):
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls[request.url.path] += 1
         return super().__call__(request)
+
+
+def _tokens() -> MemoryTokenStore:
+    store = MemoryTokenStore()
+    store.set_token(ORIGIN, "tok")
+    return store
 
 
 def _server(projects: list[UUID]) -> _CountingServer:
@@ -85,7 +95,62 @@ def test_more_projects_never_read_the_library_again(
 
     assert seven["/api/v1/library"] == one["/api/v1/library"] == 4
     assert seven["/api/v1/library-locks"] == 7
-    assert seven.total() <= 60, seven
+    assert seven.total() - one.total() <= 6 * _PER_PROJECT, seven
+
+
+def _overview(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
+    bridge = sync_bridge.SyncBridge(
+        ClientConfig(api_base_url=ORIGIN),
+        _tokens(),
+        home=lambda: root,
+        data_root=root / "data",
+        targets=lambda: targets,
+        runtime=lambda: None,
+        hooks=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    bridge.overview()
+
+
+def _migrate(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
+    async def prepare() -> None:
+        async with server.api() as api:
+            await prepare_migration(api, root, targets)
+
+    asyncio.run(prepare())
+
+
+def _check_adapters(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
+    config = ClientConfig(api_base_url=ORIGIN)
+    bridge = setup_bridge.SetupBridge(config, _tokens(), targets=lambda: targets)
+    assert bridge._check_adapters().workspaces == len(targets)
+
+
+@pytest.mark.parametrize("caller", [_overview, _migrate, _check_adapters])
+def test_every_caller_shares_its_reads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caller: Callable[[_CountingServer, list[pp.RepoTarget], Path], None],
+) -> None:
+    projects = [uuid4() for _ in range(7)]
+    server = _server(projects)
+    monkeypatch.setattr(pp, "StudioApiClient", lambda *_: server.api())
+    monkeypatch.setattr(sync_bridge, "StudioApiClient", lambda *_: server.api())
+    targets = []
+    for project in projects:
+        repo = tmp_path / str(project)
+        repo.mkdir()
+        targets.append(pp.RepoTarget(uuid4(), project, repo))
+
+    server.calls.clear()
+    caller(server, targets[:1], tmp_path)
+    one = server.calls.copy()
+    server.calls.clear()
+    caller(server, targets, tmp_path)
+    seven = server.calls.copy()
+
+    assert one["/api/v1/library-locks"] and seven["/api/v1/library-locks"] >= 7
+    assert seven["/api/v1/library"] == one["/api/v1/library"]
+    assert seven.total() - one.total() <= 6 * _PER_PROJECT, seven
 
 
 def test_sharing_the_reads_changes_no_bundle(
