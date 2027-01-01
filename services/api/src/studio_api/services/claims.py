@@ -193,8 +193,28 @@ async def create_claim(
     return await _commit_with_event(session, principal, claim, EventType.RESOURCE_CLAIMED)
 
 
+async def open_conflict_claim_ids(
+    session: AsyncSession, cited: dict[uuid.UUID, set[str]]
+) -> set[str]:
+    """Among the claims cited per project, those still active and overlapping
+    another active claim. shortcut: a conflict event names only the newer claim,
+    so any remaining overlap keeps it open; name both claims if that misleads."""
+    found: set[str] = set()
+    for project_id, claim_ids in cited.items():
+        active = await _active_claims(session, project_id)
+        found.update(
+            str(claim.id)
+            for claim in active
+            if str(claim.id) in claim_ids and _overlaps(claim, active)
+        )
+    return found
+
+
 async def has_conflict(session: AsyncSession, claim: ResourceClaimModel) -> bool:
-    others = await _active_claims(session, claim.project_id)
+    return _overlaps(claim, await _active_claims(session, claim.project_id))
+
+
+def _overlaps(claim: ResourceClaimModel, others: list[ResourceClaimModel]) -> bool:
     return any(
         other.id != claim.id
         and _conflicts(

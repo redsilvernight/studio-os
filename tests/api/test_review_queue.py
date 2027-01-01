@@ -3,9 +3,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
+from studio_api.db.models.claim import ResourceClaimModel
 from studio_api.db.models.event import EventModel
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
@@ -189,6 +192,94 @@ async def test_review_queue_conflict_window_excludes_old_events(
         params={"project_id": str(project.id), "conflict_window_hours": 24},
     )
     assert outside_window.json()["items"] == []
+
+
+@pytest.mark.parametrize("released", [0, 1])
+async def test_conflict_leaves_review_queue_once_either_claim_is_released(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    released: int,
+) -> None:
+    claims = []
+    for path, kind in (("src", "folder"), ("src/a.py", "file")):
+        response = await client.post(
+            "/api/v1/claims",
+            headers=auth_headers,
+            json={
+                "project_id": str(project.id),
+                "resource_path": path,
+                "resource_type": kind,
+                "ttl_seconds": 600,
+            },
+        )
+        claims.append(response.json()["id"])
+    params = {"project_id": str(project.id)}
+    before = await client.get("/api/v1/review-queue", headers=auth_headers, params=params)
+    assert [item["resource_path"] for item in before.json()["items"]] == ["src/a.py"]
+
+    await client.delete(f"/api/v1/claims/{claims[released]}", headers=auth_headers)
+    after = await client.get("/api/v1/review-queue", headers=auth_headers, params=params)
+    assert after.json()["items"] == []
+
+
+async def test_conflict_leaves_review_queue_once_a_claim_expires(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+) -> None:
+    ids = []
+    for _ in range(3):
+        response = await client.post(
+            "/api/v1/claims",
+            headers=auth_headers,
+            json={
+                "project_id": str(project.id),
+                "resource_path": "src/a.py",
+                "resource_type": "file",
+                "ttl_seconds": 600,
+            },
+        )
+        ids.append(uuid.UUID(response.json()["id"]))
+    params = {"project_id": str(project.id)}
+    for expired, left in ((ids[2], 1), (ids[0], 0)):  # the event of ids[1] stays, then goes
+        await db_session.execute(
+            update(ResourceClaimModel)
+            .where(ResourceClaimModel.id == expired)
+            .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+        await db_session.flush()
+        queue = await client.get("/api/v1/review-queue", headers=auth_headers, params=params)
+        assert len(queue.json()["items"]) == left
+
+
+@pytest.mark.parametrize("claim_id", [["x"], {"a": 1}, 3, "unknown"])
+async def test_malformed_conflict_event_never_breaks_the_queue(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    project: ProjectModel,
+    db_session: AsyncSession,
+    claim_id: object,
+) -> None:
+    db_session.add(
+        EventModel(
+            id=uuid.uuid4(),
+            event_type="resource.conflict",
+            project_id=project.id,
+            actor_type="system",
+            actor_id=uuid.uuid4(),
+            client_timestamp=datetime.now(UTC),
+            server_timestamp=datetime.now(UTC),
+            payload={"claim_id": claim_id, "resource_path": "src/a.py"},
+        )
+    )
+    await db_session.flush()
+    queue = await client.get(
+        "/api/v1/review-queue", headers=auth_headers, params={"project_id": str(project.id)}
+    )
+    assert queue.status_code == 200
+    assert queue.json()["items"] == []
 
 
 async def test_ai_work_leaves_review_queue_once_resolved(

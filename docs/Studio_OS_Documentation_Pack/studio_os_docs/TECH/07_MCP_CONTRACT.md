@@ -574,8 +574,8 @@ Avec `ai_work_id`, seuls les champs non nuls changent, mais `summary`
 
 `studio_get_review_queue` (lecture seule) agrege le travail IA en
 `review_requested`, les decisions `proposed`, les evenements
-`resource.conflict` recents (`conflict_window_hours`, defaut 24, best-effort
-— aucun etat de conflit persiste), les builds en echec (`build_failure`,
+`resource.conflict` recents (`conflict_window_hours`, defaut 24) dont
+les reservations se chevauchent encore, les builds en echec (`build_failure`,
 informatif — DEC-0059) et les PR ouvertes sans merge (`pr_ready`,
 best-effort borne comme les conflits — DEC-0059). Sert aussi de surface "notifications"
 (DEC-0051) : aucun outil `studio_get_notifications` distinct n'existe — un

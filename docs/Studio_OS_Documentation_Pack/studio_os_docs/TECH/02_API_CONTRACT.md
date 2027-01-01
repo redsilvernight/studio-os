@@ -1425,8 +1425,8 @@ est permis pour un projet du studio : configuration du projet, catalogue intact.
   action humaine : `AIWorkLog` en `review_requested` (resoudre via
   `PATCH /ai-work/{id}`), `Decision` en `proposed` (actionable depuis
   DEC-0098 : `POST /decisions/{id}/accept` ou `.../supersede`, role admin),
-  et evenements `resource.conflict` recents (best-effort, borne dans le
-  temps : aucun etat de conflit persiste n'existe). Query params : `project_id` (UUID,
+  et evenements `resource.conflict` recents dont les
+  reservations se chevauchent encore (liberee ou expiree : le conflit disparait). Query params : `project_id` (UUID,
   optionnel), `conflict_window_hours` (defaut 24, max 168). Reponse
    `ReviewQueue{items: [...], generated_at}`, chaque item discrimine par
    `kind` (`ai_work_review`/`decision_proposal`/`resource_conflict`, plus

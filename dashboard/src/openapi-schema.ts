@@ -2254,7 +2254,7 @@ export interface paths {
         };
         /**
          * Get Review Queue
-         * @description Aggregated view of everything waiting on a human decision: AI work in `review_requested` (resolve via `PATCH /ai-work/{id}`), decisions still `proposed` (informational — no transition endpoint exists for decisions), recent `resource.conflict` events within `conflict_window_hours` (best-effort and time-windowed: no persisted conflict state exists, an old unaddressed conflict silently ages out of the window), failed builds (`build_failure`, informational — no build transition endpoint exists), and opened PRs with no merge yet (`pr_ready`, best-effort and time-windowed like conflicts). Also serves as the notifications surface — there is no separate notifications endpoint. Restricted to the caller's accessible projects; a `project_id` the caller cannot access answers `403 forbidden`. Clients must tolerate an unknown `kind`.
+         * @description Aggregated view of everything waiting on a human decision: AI work in `review_requested` (resolve via `PATCH /ai-work/{id}`), decisions still `proposed` (informational — no transition endpoint exists for decisions), recent `resource.conflict` events within `conflict_window_hours` whose claims still overlap (a released or expired claim closes its conflict, an old one ages out of the window), failed builds (`build_failure`, informational — no build transition endpoint exists), and opened PRs with no merge yet (`pr_ready`, best-effort and time-windowed like conflicts). Also serves as the notifications surface — there is no separate notifications endpoint. Restricted to the caller's accessible projects; a `project_id` the caller cannot access answers `403 forbidden`. Clients must tolerate an unknown `kind`.
          */
         get: operations["get_review_queue_api_v1_review_queue_get"];
         put?: never;
@@ -8847,8 +8847,8 @@ export interface components {
         /**
          * ReviewQueueConflictItem
          * @description `id` is the `resource.conflict` event's `event_id` — not a persisted
-         *     conflict row (none exists): a best-effort, time-windowed
-         *     signal, not a resolvable state.
+         *     conflict row (none exists). Listed while its claims still overlap;
+         *     releasing either one closes it.
          */
         ReviewQueueConflictItem: {
             /**
