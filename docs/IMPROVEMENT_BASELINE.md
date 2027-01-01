@@ -89,4 +89,5 @@ Cause des erreurs, classée par motif de texte (E) : autre appel du lot sans ver
 
 - P01-signaux : lire les sous-agents, éviter le double comptage des sessions dupliquées, distinguer la durée du cache et corriger la grille de prix (5.6, cache d'une heure).
 - P01-types : indispensable avant toute alerte à 2 fois la médiane. Livré : [TASK_PROFILES.md](TASK_PROFILES.md).
+- P01-detecteur : livré, seuils et rejeu dans [IMPROVEMENT_DETECTION.md](IMPROVEMENT_DETECTION.md).
 - P02-compte : afficher la part du coût non couverte, jamais la compter comme zéro.

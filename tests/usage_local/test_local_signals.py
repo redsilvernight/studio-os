@@ -247,7 +247,12 @@ async def test_signals_are_counters_kept_local_without_any_text(bench: Bench) ->
     await bench.scan()
     await bench.learn(project=STUDIO)
     ((session),) = studio_signals(bench.store, STUDIO)
+    (usage,) = session.pop("usage")
+    assert {key for key, value in usage.items() if isinstance(value, str)} <= {
+        *("project_id", "task_id", "model", "provider", "first", "last", "sent_hash", "sent_at")
+    }
     assert session == {
+        "native_id": "s1",
         "harness": "claude-code",
         "buckets": [
             {

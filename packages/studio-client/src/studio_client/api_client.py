@@ -33,6 +33,7 @@ from studio_contracts.decisions import Decision
 from studio_contracts.discovery import DiscoveryIntent, ProductDiscovery
 from studio_contracts.events import EventCreate, EventEnvelope
 from studio_contracts.handoff import HandoffRequest, HandoffResult
+from studio_contracts.improvements import TaskProfile
 from studio_contracts.library import (
     DependencyUpdates,
     LibraryActivate,
@@ -420,6 +421,16 @@ class StudioApiClient:
             params["mine"] = "true"
         response = await self._request("GET", "/api/v1/tasks", params=params)
         return [Task.model_validate(item) for item in response.json()]
+
+    async def list_task_profiles(self, project_id: UUID, *, studio_id: UUID) -> list[TaskProfile]:
+        """The 100 completed tasks updated last, in the studio named."""
+        response = await self._request(
+            "GET",
+            "/api/v1/tasks/profiles",
+            params={"project_id": str(project_id)},
+            extra_headers={"X-Studio-Id": str(studio_id)},
+        )
+        return [TaskProfile.model_validate(item) for item in response.json()]
 
     async def get_task(self, task_id: UUID) -> Task:
         response = await self._request("GET", f"/api/v1/tasks/{task_id}")

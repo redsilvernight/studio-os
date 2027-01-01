@@ -27,12 +27,14 @@ class UsageScanLoop:
         stopped: Callable[[], bool] | None = None,
         initial_delay_seconds: float | None = None,
         before_scan: Callable[[], Awaitable[None]] | None = None,
+        after_scan: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._scanner = scanner
         self._interval = max(1.0, interval_seconds)
         self._stop_event = stop_event
         self._stopped = stopped or (lambda: False)
         self._before_scan = before_scan
+        self._after_scan = after_scan
         self._initial_delay = (
             min(self._interval, 15.0)
             if initial_delay_seconds is None
@@ -70,4 +72,11 @@ class UsageScanLoop:
                         report.corrections,
                         report.unattributed,
                     )
+                if self._after_scan is not None:
+                    try:
+                        await self._after_scan()
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        logger.warning("usage post-scan hook failed", exc_info=True)
             delay = self._interval

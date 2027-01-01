@@ -199,7 +199,12 @@ class LocalUsageScanner:
         # A session first read by an older version has no complete signals: none is kept.
         signals: dict[str, Any] | None = state.get("signals")
         if not state:
-            signals = {"harness": item.reader.harness, "projects": [], "buckets": {}}
+            signals = {
+                "harness": item.reader.harness,
+                "native_id": item.session.native_id,
+                "projects": [],
+                "buckets": {},
+            }
         friction = bool(getattr(item.reader, "reports_friction", False))
         counted = _CountedOnce(self._store, item.reader.harness)
         claims = list(state.get("claims") or [])

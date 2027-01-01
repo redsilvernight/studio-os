@@ -105,6 +105,7 @@ from studio_client.usage.local import (
     WorkspaceRoot,
     load_price_table,
 )
+from studio_client.usage.local.improvement_detector import run_daily_detection
 from studio_client.usage.local.signals import refresh_project_studios
 from studio_client.usage.recorder import LaunchUsageRecorder
 from studio_client.watchers import GitChangeListener, PollingWatcher
@@ -582,23 +583,33 @@ class DaemonRuntime:
         stop_event = self._stop_event
         if stop_event is None:
             return None
+        local_prices = load_price_table(self.data_root / "pricing.json")
         prices = CentralPriceTables(
             lambda project_id: client.get_effective_price_list(project_id),
             self.data_root / "pricing-cache",
-            load_price_table(self.data_root / "pricing.json"),
+            local_prices,
         )
+        readers = (ClaudeCodeLocalReader(), CodexLocalReader(), OpenCodeLocalReader())
         scanner = LocalUsageScanner(
             store=store,
             machine_id=self.binding.machine_id,
-            readers=(ClaudeCodeLocalReader(), CodexLocalReader(), OpenCodeLocalReader()),
+            readers=readers,
             workspace_roots=self._usage_roots,
             price_table=prices.table_for,
             lookback=timedelta(days=self.config.usage_scan_lookback_days),
         )
 
+        def sessions_running() -> bool:
+            since = datetime.now(UTC) - timedelta(minutes=30)
+            return any(reader.sessions(since) for reader in readers)
+
         async def before_scan() -> None:
             await prices.refresh(root.project_id for root in self._usage_roots())
             await refresh_project_studios(store, client)
+
+        async def after_scan() -> None:
+            # One price table for all: costs of different projects are compared.
+            await run_daily_detection(store, client, local_prices, sessions_running)
 
         return UsageScanLoop(
             scanner,
@@ -606,6 +617,7 @@ class DaemonRuntime:
             stop_event=stop_event,
             stopped=lambda: self._stop_requested,
             before_scan=before_scan,
+            after_scan=after_scan,
         )
 
     async def _workspace_sync_loop(self) -> None:
