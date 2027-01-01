@@ -43,6 +43,7 @@ from studio_api.db.models.work_session import WorkSessionModel
 from studio_api.mailer import OutgoingEmail
 from studio_api.security import hash_token
 from studio_api.services import entitlements as entitlements_service
+from studio_api.services import improvements as improvements_service
 from studio_api.services.authz import (
     Principal,
     ensure_studio_status_writable,
@@ -240,6 +241,7 @@ async def _join(
     assert membership is not None
     if membership.role != StudioRole.OWNER.value and membership.role != invitation.role:
         membership.role = invitation.role
+    await improvements_service.managers_changed(session, invitation.studio_id)
     return membership
 
 
@@ -623,6 +625,7 @@ async def update_member_role(
     if membership.role != new_role.value:
         membership.role = new_role.value
         membership.granted_by_user_id = principal.user.id
+        await improvements_service.managers_changed(session, principal.studio_id)
         await session.commit()
         await session.refresh(membership)
     return membership
@@ -635,6 +638,7 @@ async def remove_member(session: AsyncSession, principal: Principal, user_id: uu
     membership = await _membership(session, principal.studio_id, user_id)
     await _ensure_owner_target_allowed(session, principal, membership)
     await session.delete(membership)
+    await improvements_service.member_left(session, principal.studio_id, user_id)
     await session.commit()
 
 
@@ -651,7 +655,7 @@ async def transfer_ownership(
     if target.role != StudioRole.OWNER.value:
         target.role = StudioRole.OWNER.value
         target.granted_by_user_id = principal.user.id
-        await session.flush()
+        await improvements_service.managers_changed(session, principal.studio_id)
     actor = await _membership(session, principal.studio_id, principal.user.id)
     if actor.role == StudioRole.OWNER.value:
         actor.role = StudioRole.ADMIN.value

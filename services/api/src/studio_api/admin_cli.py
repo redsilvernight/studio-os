@@ -29,6 +29,7 @@ from studio_api.services import agents as agents_service
 from studio_api.services import billing as billing_service
 from studio_api.services import execution_snapshots as snapshots_service
 from studio_api.services import github as github_service
+from studio_api.services import improvements as improvements_service
 from studio_api.services import projects as projects_service
 from studio_api.services import provisioning as provisioning_service
 from studio_api.services import retention as retention_service
@@ -277,6 +278,10 @@ async def _run_retention() -> None:
         await session.commit()
         outcomes = await retention_service.purge_announced(session, storage)
         await session.commit()
+        improvements = 0
+        while purged := await improvements_service.purge_details(session):
+            await session.commit()
+            improvements += purged
     for notice in announced:
         print(
             f"retention announced: studio {notice.studio_id} {notice.kind} "
@@ -289,6 +294,7 @@ async def _run_retention() -> None:
             f"{outcome.rows_deleted} row(s), {outcome.objects_deleted} object(s)"
         )
     print(f"{len(announced)} notice(s) announced, {len(outcomes)} purge(s) executed")
+    print(f"{improvements} finished improvement(s) reduced to their summary")
 
 
 async def _abort_stale_multipart_uploads(older_than_days: int, dry_run: bool) -> None:

@@ -18,6 +18,7 @@ from studio_api.security import generate_machine_token, hash_token
 from studio_api.security_log import security_event
 from studio_api.services import entitlements as entitlements_service
 from studio_api.services import event_stream
+from studio_api.services import improvements as improvements_service
 
 
 def normalize_email(email: str) -> str:
@@ -204,6 +205,7 @@ async def join_internal_studio(session: AsyncSession, user: UserModel) -> None:
         )
         .on_conflict_do_nothing()
     )
+    await improvements_service.managers_changed(session, INTERNAL_STUDIO_ID)
 
 
 async def check_workstation(

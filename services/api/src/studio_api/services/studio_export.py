@@ -28,8 +28,10 @@ from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[impor
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from studio_contracts.library import LibraryScope
 
 from studio_api.db.models.decision import DecisionModel
+from studio_api.db.models.improvement import ImprovementModel
 from studio_api.db.models.project import ProjectModel
 from studio_api.db.models.roadmap import RoadmapModel
 from studio_api.db.models.studio import StudioMembershipModel, StudioModel, StudioRole
@@ -158,6 +160,17 @@ async def _collect_export_data(
         .scalars()
         .all()
     )
+    # A personal suggestion stays out, whoever asks (docs/IMPROVEMENT_CONTRACT.md, 8).
+    improvements = list(
+        await session.scalars(
+            select(ImprovementModel)
+            .where(
+                ImprovementModel.studio_id == studio.id,
+                ImprovementModel.scope != LibraryScope.USER.value,
+            )
+            .order_by(ImprovementModel.created_at, ImprovementModel.id)
+        )
+    )
     memberships = list(
         (
             await session.execute(
@@ -186,6 +199,7 @@ async def _collect_export_data(
         "tasks": _rows(cast(list[Any], tasks)),
         "decisions": _rows(cast(list[Any], decisions)),
         "roadmaps": _rows(cast(list[Any], roadmaps)),
+        "improvements": _rows(cast(list[Any], improvements)),
         "members": members,
         "files": _rows(cast(list[Any], transfers)),
     }

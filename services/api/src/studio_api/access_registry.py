@@ -187,6 +187,17 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("GET", "/api/v1/vault/notes/{note_id}/versions/{version}"): _P,
     ("GET", "/api/v1/vault/tree"): _P,
     ("GET", "/api/v1/vault/search"): _P,
+    # Improvement suggestions: the list and the deposit follow the project; one
+    # suggestion answers 404 to whoever cannot read it, like a private one.
+    ("GET", "/api/v1/improvements"): _P,
+    ("POST", "/api/v1/improvements"): _P,
+    ("GET", "/api/v1/improvements/{improvement_id}"): "own",
+    ("PATCH", "/api/v1/improvements/{improvement_id}"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/approve"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/refuse"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/defer"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/reopen"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/share"): "own",
     ("GET", "/api/v1/library"): _P,
     ("POST", "/api/v1/library"): _P,
     ("POST", "/api/v1/library/versions/batch-get"): _P,

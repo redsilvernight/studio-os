@@ -95,7 +95,7 @@ Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, 
 
 | Chemin | Raison |
 |---|---|
-| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**`, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
+| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**` et tout autre dossier caché, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
 | `.env*`, et sur le poste : coffres, jetons, `harness-credentials.json`, dossier `identity/` du client | secrets : ni lecture ni écriture |
 | `.github/**`, `docker/**`, `services/api/alembic/**` | CI, déploiement, données |
 | `services/api/src/studio_api/security*.py`, `deps.py` du même dossier | authentification |

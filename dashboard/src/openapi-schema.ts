@@ -1476,6 +1476,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/improvements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Improvements
+         * @description Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`.
+         */
+        get: operations["list_improvements_api_v1_improvements_get"];
+        put?: never;
+        /**
+         * Deposit Improvement
+         * @description Deposit a suggestion; agents included. Naturally replayable, so no `Idempotency-Key`: the same cause on the same target answers `200` with the open suggestion, its counters replaced, its change and its approvals untouched. A change already refused by a person is not proposed again.
+         */
+        post: operations["deposit_improvement_api_v1_improvements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Improvement
+         * @description One suggestion with its change, its approvals and what the reader must know before deciding (`review`). `404` when the caller may not read it.
+         */
+        get: operations["get_improvement_api_v1_improvements__improvement_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Improvement
+         * @description Edit the texts or the change, same action and same target. Cancels every approval and goes back to `proposed`. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        patch: operations["edit_improvement_api_v1_improvements__improvement_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Improvement
+         * @description Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        post: operations["approve_improvement_api_v1_improvements__improvement_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse Improvement
+         * @description Refuse for good, with a reason. One refusal is enough. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        post: operations["refuse_improvement_api_v1_improvements__improvement_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/defer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Defer Improvement
+         * @description Hide until a date, one year ahead at most; cancels the approvals already given. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        post: operations["defer_improvement_api_v1_improvements__improvement_id__defer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Improvement
+         * @description Back to `proposed` from `deferred` or `failed`, without any approval. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        post: operations["reopen_improvement_api_v1_improvements__improvement_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Share Improvement
+         * @description Propose a personal suggestion to its project or studio: a new suggestion, whose whole text was re-read by its author. Nothing in it names the personal one. Dashboard session only.
+         */
+        post: operations["share_improvement_api_v1_improvements__improvement_id__share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/capabilities": {
         parameters: {
             query?: never;
@@ -5729,6 +5877,55 @@ export interface components {
             /** Superseded By */
             superseded_by?: string | null;
         };
+        /** DefinitionRef */
+        DefinitionRef: {
+            scope: components["schemas"]["LibraryScope"];
+            kind: components["schemas"]["LibraryKind"];
+            /** Stable Key */
+            stable_key: string;
+        };
+        /**
+         * DefinitionRetirement
+         * @description Only the version reference: the reader computes the diff.
+         */
+        DefinitionRetirement: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "delete_definition" | "disable_definition";
+            kind: components["schemas"]["LibraryKind"];
+            /** Stable Key */
+            stable_key: string;
+            /** Base Version */
+            base_version: number;
+        };
+        /**
+         * DefinitionWrite
+         * @description The whole proposed version, as the library would store it.
+         */
+        DefinitionWrite: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "create_definition" | "new_definition_version";
+            kind: components["schemas"]["LibraryKind"];
+            /** Stable Key */
+            stable_key: string;
+            /** Base Version */
+            base_version?: number | null;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Dependencies */
+            dependencies?: (components["schemas"]["ResourceDependencyPin"] | components["schemas"]["DependencyPin"])[];
+        };
         /**
          * DeletionConfirmation
          * @description The owner retypes the studio slug: a destructive action needs a
@@ -6484,6 +6681,266 @@ export interface components {
             items?: components["schemas"]["HydrationItem"][];
             counts?: components["schemas"]["HydrationCounts"];
         };
+        /** Improvement */
+        Improvement: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            scope: components["schemas"]["LibraryScope"];
+            /** Project Id */
+            project_id?: string | null;
+            state: components["schemas"]["ImprovementState"];
+            action: components["schemas"]["ImprovementAction"];
+            /** Cause */
+            cause: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            risk: components["schemas"]["ImprovementRisk"];
+            evidence?: components["schemas"]["ImprovementEvidence-Output"] | null;
+            /** Spent Usd */
+            spent_usd?: string | null;
+            /** Expected Gain Usd 30D */
+            expected_gain_usd_30d?: string | null;
+            /** State Reason */
+            state_reason?: string | null;
+            /** Deferred Until */
+            deferred_until?: string | null;
+            /**
+             * State Changed At
+             * Format: date-time
+             */
+            state_changed_at: string;
+            /** Change */
+            change?: (components["schemas"]["DefinitionWrite"] | components["schemas"]["DefinitionRetirement"] | components["schemas"]["LocalSettingChange"] | components["schemas"]["RepositoryPatch"]) | null;
+            /**
+             * Approvals
+             * @default []
+             */
+            approvals: components["schemas"]["ImprovementApproval"][];
+            /**
+             * Approvals Required
+             * @default 1
+             */
+            approvals_required: number;
+            review?: components["schemas"]["ImprovementReview"] | null;
+        };
+        /**
+         * ImprovementAction
+         * @enum {string}
+         */
+        ImprovementAction: "create_definition" | "new_definition_version" | "disable_definition" | "delete_definition" | "local_setting" | "repository_pr";
+        /** ImprovementApproval */
+        ImprovementApproval: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+        };
+        /** ImprovementApprove */
+        ImprovementApprove: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Confirm Warning
+             * @default false
+             */
+            confirm_warning: boolean;
+        };
+        /** ImprovementCreate */
+        ImprovementCreate: {
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "user" | "project" | "studio";
+            /** Project Id */
+            project_id?: string | null;
+            /** Cause */
+            cause: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            risk: components["schemas"]["ImprovementRisk"];
+            /** Change */
+            change: components["schemas"]["DefinitionWrite"] | components["schemas"]["DefinitionRetirement"] | components["schemas"]["LocalSettingChange"] | components["schemas"]["RepositoryPatch"];
+            evidence: components["schemas"]["ImprovementEvidence-Input"];
+            /** Spent Usd */
+            spent_usd?: number | string | null;
+            /** Expected Gain Usd 30D */
+            expected_gain_usd_30d?: number | string | null;
+        };
+        /** ImprovementDefer */
+        ImprovementDefer: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /**
+         * ImprovementEvidence
+         * @description Counters only: never a name, a workstation or a transcript.
+         */
+        "ImprovementEvidence-Input": {
+            /** Window Days */
+            window_days: number;
+            /** Occurrences */
+            occurrences: number;
+            /** Sessions */
+            sessions: number;
+            /** Tasks */
+            tasks?: number | null;
+            /** People */
+            people?: number | null;
+            /** Avoidable Usd */
+            avoidable_usd?: number | string | null;
+        };
+        /**
+         * ImprovementEvidence
+         * @description Counters only: never a name, a workstation or a transcript.
+         */
+        "ImprovementEvidence-Output": {
+            /** Window Days */
+            window_days: number;
+            /** Occurrences */
+            occurrences: number;
+            /** Sessions */
+            sessions: number;
+            /** Tasks */
+            tasks?: number | null;
+            /** People */
+            people?: number | null;
+            /** Avoidable Usd */
+            avoidable_usd?: string | null;
+        };
+        /** ImprovementRefuse */
+        ImprovementRefuse: {
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
+        };
+        /** ImprovementReopen */
+        ImprovementReopen: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /**
+         * ImprovementReview
+         * @description What the human must see before deciding, computed at reading time.
+         */
+        ImprovementReview: {
+            /**
+             * Warning Terms
+             * @default []
+             */
+            warning_terms: string[];
+            /**
+             * Affected Definitions
+             * @default []
+             */
+            affected_definitions: components["schemas"]["DefinitionRef"][];
+            /**
+             * Base Changed
+             * @default false
+             */
+            base_changed: boolean;
+        };
+        /**
+         * ImprovementRisk
+         * @enum {string}
+         */
+        ImprovementRisk: "low" | "medium" | "high";
+        /**
+         * ImprovementState
+         * @enum {string}
+         */
+        ImprovementState: "proposed" | "deferred" | "refused" | "approved" | "applied" | "confirmed" | "inconclusive" | "reverted" | "failed";
+        /** ImprovementSummary */
+        ImprovementSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            scope: components["schemas"]["LibraryScope"];
+            /** Project Id */
+            project_id?: string | null;
+            state: components["schemas"]["ImprovementState"];
+            action: components["schemas"]["ImprovementAction"];
+            /** Cause */
+            cause: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            risk: components["schemas"]["ImprovementRisk"];
+            evidence?: components["schemas"]["ImprovementEvidence-Output"] | null;
+            /** Spent Usd */
+            spent_usd?: string | null;
+            /** Expected Gain Usd 30D */
+            expected_gain_usd_30d?: string | null;
+            /** State Reason */
+            state_reason?: string | null;
+            /** Deferred Until */
+            deferred_until?: string | null;
+            /**
+             * State Changed At
+             * Format: date-time
+             */
+            state_changed_at: string;
+        };
+        /**
+         * ImprovementUpdate
+         * @description A human edit: same action and same target. It cancels the approvals.
+         */
+        ImprovementUpdate: {
+            /** Expected Version */
+            expected_version: number;
+            /** Title */
+            title?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Change */
+            change?: (components["schemas"]["DefinitionWrite"] | components["schemas"]["DefinitionRetirement"] | components["schemas"]["LocalSettingChange"] | components["schemas"]["RepositoryPatch"]) | null;
+        };
         /**
          * IneligibilityReason
          * @description Deterministic, evaluated in this declaration order.
@@ -7222,6 +7679,29 @@ export interface components {
             origin: components["schemas"]["RoadmapOrigin"];
         };
         /**
+         * LocalSettingChange
+         * @description Never the content of the setting: the workstation owns it.
+         */
+        LocalSettingChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "local_setting";
+            /** Hook Key */
+            hook_key: string;
+            /**
+             * Setting
+             * @enum {string}
+             */
+            setting: "disable" | "restrict";
+            /**
+             * Machine Id
+             * Format: uuid
+             */
+            machine_id: string;
+        };
+        /**
          * Machine
          * @description A machine owns its own revocable credential: an opaque token whose
          *     hash alone is stored server-side, so a leaked database never leaks
@@ -7645,6 +8125,17 @@ export interface components {
         MissionVerdict: "pending" | "running" | "waiting_human" | "needs_attention" | "stale" | "done" | "failed" | "cancelled";
         NoteItem: {
             [key: string]: unknown;
+        };
+        /** Page[ImprovementSummary] */
+        Page_ImprovementSummary_: {
+            /** Items */
+            items: components["schemas"]["ImprovementSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total?: number | null;
         };
         /** Page[TaskLaunchView] */
         Page_TaskLaunchView_: {
@@ -8453,6 +8944,24 @@ export interface components {
             /** Harnesses */
             harnesses?: components["schemas"]["HarnessReport"][];
             bootstrap?: components["schemas"]["AppliedBootstrap"] | null;
+        };
+        /**
+         * RepositoryPatch
+         * @description A unified Git diff. Approving it covers the branch, its push and the
+         *     pull request, never the merge.
+         */
+        RepositoryPatch: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "repository_pr";
+            /** Branch */
+            branch: string;
+            /** Base Commit */
+            base_commit: string;
+            /** Diff */
+            diff: string;
         };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
@@ -18932,6 +19441,976 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_improvements_api_v1_improvements_get: {
+        parameters: {
+            query?: {
+                scope?: ("user" | "project" | "studio") | null;
+                project_id?: string | null;
+                state?: components["schemas"]["ImprovementState"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ImprovementSummary_"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deposit_improvement_api_v1_improvements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementCreate"];
+            };
+        };
+        responses: {
+            /** @description Already open */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The suggestion is over the size limit. It is never truncated. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_too_large",
+                     *         "size": 70000,
+                     *         "limit": 65536
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_improvement_api_v1_improvements__improvement_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_improvement_api_v1_improvements__improvement_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The suggestion is over the size limit. It is never truncated. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_too_large",
+                     *         "size": 70000,
+                     *         "limit": 65536
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    approve_improvement_api_v1_improvements__improvement_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    refuse_improvement_api_v1_improvements__improvement_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementRefuse"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    defer_improvement_api_v1_improvements__improvement_id__defer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementDefer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    reopen_improvement_api_v1_improvements__improvement_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementReopen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    share_improvement_api_v1_improvements__improvement_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementCreate"];
+            };
+        };
+        responses: {
+            /** @description Already open */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The suggestion is over the size limit. It is never truncated. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_too_large",
+                     *         "size": 70000,
+                     *         "limit": 65536
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
                 };
             };
         };

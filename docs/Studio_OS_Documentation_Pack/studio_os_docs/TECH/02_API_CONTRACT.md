@@ -1192,6 +1192,36 @@ n'est cree. Un refus n'est pas mis en cache sous l'`Idempotency-Key` du
 lancement : un rejeu avec la meme cle reevalue l'admission. `TaskLaunch` et
 les evenements sont inchanges.
 
+### Suggestions d'amelioration (additif, DEC-0537)
+
+Regles : `docs/IMPROVEMENT_CONTRACT.md`. Une suggestion que l'appelant ne peut
+pas lire repond `404 improvement_not_found`, comme une inconnue ; celle d'une
+personne reste cachee a l'owner, a l'admin et a l'operateur.
+
+- GET /improvements — `scope`, `project_id`, `state`, `limit` (≤ 100),
+  `offset`. Page de resumes, sans le changement.
+- POST /improvements — depot, ouvert aux agents. `201` creee, `200` deja
+  ouverte a l'identique : seules les preuves et les montants sont mis a jour,
+  jamais le texte, le changement ni les validations.
+- GET /improvements/{id} — changement, preuves, validations et `review`
+  (mots d'alerte, definitions masquees, base modifiee) calculee a la lecture.
+- PATCH /improvements/{id} — modifie le changement ou les textes ; toute
+  validation deja donnee est effacee.
+- POST /improvements/{id}/approve — `confirm_warning` exige si `review` porte
+  des mots d'alerte. Portee studio : deux owners ou admins des que le studio en
+  a compte deux depuis le depot.
+- POST /improvements/{id}/refuse — motif obligatoire ; le meme changement
+  redepose repond `409 improvement_already_refused`.
+- POST /improvements/{id}/defer, /reopen — report date ; il se termine seul.
+- POST /improvements/{id}/share — cree une suggestion partagee, relue et sans
+  lien avec la personnelle.
+
+PATCH et les decisions exigent une session utilisateur (`403
+improvement_requires_user_session` pour une machine) et `expected_version`.
+Plus de 64 Kio : `413 improvement_too_large`, jamais tronquee. Changement
+interdit : `422 improvement_change_forbidden` avec un `reason` ferme, sans
+repeter le texte refuse. Aucun evenement n'est emis.
+
 ### AI Library (P1, additif, DEC-0062/0063/0064)
 
 Portee `platform` (DEC-0517) : valeur supplementaire de `LibraryScope`,

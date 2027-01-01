@@ -42,6 +42,8 @@ MCP_ACCESS: Mapping[str, AccessClass] = {
     "studio_accept_decision": _P,
     "studio_refuse_decision": _P,
     "studio_supersede_decision": _P,
+    "studio_deposit_improvement": _P,
+    "studio_get_improvements": _P,
     "studio_vault_search": _P,
     "studio_vault_read": _P,
     "studio_vault_write": _P,

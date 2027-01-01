@@ -373,6 +373,32 @@ async def _resolve_pin(
     return candidates[0]
 
 
+async def check_proposed_pins(
+    session: AsyncSession,
+    principal: Principal,
+    source: LibraryResourceModel,
+    pins: Sequence[DependencyPin],
+) -> None:
+    """Dependencies of a version that is only proposed: `source` is a row that
+    is never stored, it carries the scope. Same refusals as a real creation."""
+    for pin in pins:
+        target = await _resolve_pin(session, principal, source, pin)
+        if await _version_row(session, target.id, pin.version) is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                detail={"error_code": "pin_version_not_found", "stable_key": pin.stable_key},
+            )
+        if binding_relation_for(LibraryKind(source.kind), LibraryKind(target.kind)) is None:
+            raise _invalid_binding("forbidden_kind_pair")
+        if not binding_scope_allows(
+            LibraryScope(source.scope),
+            source.owner_user_id,
+            LibraryScope(target.scope),
+            target.owner_user_id,
+        ):
+            raise _invalid_binding("forbidden_scope")
+
+
 async def _version_row(
     session: AsyncSession, resource_id: UUID, version: int
 ) -> LibraryResourceVersionModel | None:

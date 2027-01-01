@@ -29,6 +29,7 @@ from studio_api.db.models.studio import INTERNAL_STUDIO_ID
 from studio_api.db.models.task_launch import TaskLaunchModel
 from studio_api.services import projects as projects_service
 from studio_api.services.authz import load_principal
+from studio_contracts.improvements import ImprovementCreate
 from studio_contracts.initialization import ProjectInitializationPlan
 from studio_contracts.roadmaps import RoadmapDocument
 from studio_mcp.access_registry import MCP_ACCESS
@@ -43,6 +44,7 @@ from studio_mcp.tools.tasks import studio_create_task
 from studio_mcp.tools.transfers import studio_create_transfer_metadata
 from studio_mcp.tools.vault import studio_vault_write
 
+from tests.api.test_access_registry import IMPROVEMENT
 from tests.e2e.test_roadmaps_p10_e2e import _plan
 from tests.mcp.conftest import FakeContext, start_test_session
 
@@ -95,6 +97,8 @@ PROBES: dict[str, tuple[Probe, ...]] = {
         ),
     ),
     "studio_release_resource": (Probe({"claim_id": "{claim}"}),),
+    "studio_deposit_improvement": (Probe({"improvement": "$improvement"}),),
+    "studio_get_improvements": (Probe({"project_id": "{pid}"}), Probe({}, "filtered")),
     "studio_get_decisions": (Probe({"project_id": "{pid}"}), Probe({}, "filtered")),
     "studio_add_decision": (Probe({"title": "x", "body": "x", "project_id": "{pid}"}),),
     "studio_accept_decision": (
@@ -444,6 +448,8 @@ _LEAK_KEYS += ("transfer", "roadmap", "note")
 def _render(value: Any, world: dict[str, str]) -> Any:
     if value == "$plan":
         return ProjectInitializationPlan.model_validate(_plan(world["slug"]))
+    if value == "$improvement":
+        return ImprovementCreate.model_validate({**IMPROVEMENT, "project_id": world["pid"]})
     if value == "$doc":
         return RoadmapDocument.model_validate(_DOC)
     if isinstance(value, dict):

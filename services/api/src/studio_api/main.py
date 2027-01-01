@@ -32,6 +32,7 @@ from studio_api.routers import (
     handoff,
     health,
     heartbeats,
+    improvements,
     infra,
     initialization,
     library,
@@ -306,6 +307,7 @@ def create_app() -> FastAPI:
     app.include_router(handoff.router)
     app.include_router(claims.router)
     app.include_router(decisions.router)
+    app.include_router(improvements.router)
     app.include_router(discovery.router)
     app.include_router(library.router)
     app.include_router(library.locks_router)
