@@ -159,20 +159,22 @@ Le serveur filtre déjà chaque requête par studio actif (DEC-0382). Le risque 
 
 **Serveur**
 - Toute suggestion, même `user`, porte un `studio_id` obligatoire, égal à celui de son projet et de la définition visée. Il ne change jamais.
-- Lire, valider et appliquer exigent ce studio comme studio actif. Sinon 404, comme une suggestion inexistante. Le rôle d'opérateur de l'instance n'ouvre aucun contenu.
+- Lire, valider et appliquer exigent ce studio comme studio actif. Sinon 404, comme une suggestion inexistante ; demander un studio dont on n'est pas membre garde le 403 existant. Le rôle d'opérateur de l'instance n'ouvre aucun contenu.
 - Les routes sont classées dans `access_registry.py` et couvertes par les tests croisés `test_studio_isolation_*`.
-- Supprimer un studio supprime ses suggestions. Son export contient les suggestions `project` et `studio`, jamais les `user`.
+- Supprimer un studio supprime ses suggestions. Son export contient les suggestions `project` et `studio`, jamais les `user`. Un membre qui quitte le studio perd ses suggestions `user` avec son accès.
 
 **Poste**
-- Une session appartient à un studio par sa tâche déclarée, sinon par son workspace suivi. Sans l'un ni l'autre, elle n'est ni analysée ni comptée dans une suggestion. Une session qui touche deux studios est exclue.
+- Une session appartient à un studio par sa tâche déclarée, sinon par son workspace suivi. Sans l'un ni l'autre, elle n'est ni analysée ni comptée dans une suggestion. Une session qui touche deux studios, ou dont la tâche et le workspace sont de deux studios différents, est exclue.
 - Une analyse, un regroupement par cause et un cas du banc ne portent que sur **un seul studio**. L'analyste ne reçoit que les transcripts de ce studio.
 - La même cause dans deux studios donne deux suggestions, sans lien visible entre elles. Le partage entre projets (P05) reste dans un même studio.
-- Le client envoie explicitement le studio visé. Il ne dépend pas du studio préféré de la machine.
+- Le client envoie explicitement le studio visé (`X-Studio-Id`, à écrire : il ne l'envoie pas aujourd'hui). Il ne dépend pas du studio préféré de la machine.
 - Un réglage local agit sur tout le poste, donc sur tous les studios : la carte le dit, et seul le propriétaire du poste valide.
 
 **Compte et personnes**
-- Le budget suit l'abonnement, qui peut servir plusieurs studios. Le total reste sur le poste du propriétaire. Un studio voit seulement le coût de ses suggestions `project` et `studio` ; un budget épuisé lui apparaît comme « analyse non disponible », sans motif.
-- Les signaux d'une personne (erreurs, relectures, interventions) restent sur son poste. Une suggestion partagée montre un nombre de sessions et de personnes, jamais un nom ni un poste.
+- **Les sessions du système restent hors du registre partagé.** Analyste, banc et laboratoire, sous-agents compris, sont marqués au lancement et ignorés par le scanner d'usage. Sans cela, toute personne du projet verrait leur coût, leur date et leur poste. Leur coût va dans le compte local.
+- Le budget suit l'abonnement, qui peut servir plusieurs studios. Le total reste sur le poste du propriétaire. Un studio voit seulement le coût de ses suggestions `project` et `studio`, envoyé avec elles ; un budget épuisé lui apparaît comme « analyse non disponible », sans motif.
+- Les signaux d'une personne (erreurs, relectures, interventions) restent sur son poste. Une suggestion partagée montre un nombre de sessions, et un nombre de personnes à partir de 3 ; jamais un nom ni un poste.
+- Seule exception, le **relevé mensuel** des fiches de santé : par studio et par définition `project` ou `studio`, nombre d'usages et d'erreurs. Rien sur les définitions `user`. Le poste émetteur sert à éviter les doublons et à signaler un poste non mesuré à son propriétaire ; il n'est jamais montré aux autres.
 
 ## 9. Charge du serveur
 
@@ -182,16 +184,18 @@ Mesure du 25/12/2026 au 01/01/2027 : latence médiane horaire de 2 à 44 ms, 95e
 
 | Règle | Limite |
 |---|---|
-| Tâche de fond ou appel à un modèle sur le serveur | aucun |
+| Tâche de fond ou appel à un modèle sur le serveur | aucun, sauf la purge ci-dessous. Les échéances (`deferred`, 7 jours) sont évaluées à la lecture ou à la synchronisation |
 | Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes |
 | Requêtes ajoutées par poste | 50 par jour au plus, hors clics dans l'écran |
 | Détection | une fois par jour au plus, après la fin des sessions |
 | Signaux de friction | jamais envoyés par session ; seulement les compteurs joints à une suggestion, et un relevé mensuel par poste pour les fiches de santé |
 | Sous-agents | fusionnés dans l'entrée de leur session et de leur modèle, dans le même envoi ; pas une ligne par sous-agent |
-| Dépôt répété | même studio, portée, cible et cause : la suggestion existante est complétée, sans nouvelle ligne |
-| Taille d'une suggestion | 64 Ko au plus ; les rapports complets du banc restent sur le poste |
+| Dépôt répété | même clé : la suggestion existante est complétée, sans nouvelle ligne. Clé = studio, portée, **propriétaire (`user`) ou projet (`project`)**, cible, cause ; elle sert aussi à l'unicité et à la mémoire des refus |
+| Contenu complété | compteurs et preuves seulement. Un autre diff est refusé au dépôt tant que la suggestion est ouverte ; seul un humain le modifie, ce qui annule les accords |
+| Réponse au dépôt | ne signale jamais une suggestion que l'appelant ne peut pas lire |
+| Taille d'une suggestion | 64 Ko au plus, sinon dépôt refusé, jamais tronqué. Désactiver, supprimer ou restaurer ne stocke que la référence de version : l'écran calcule le diff. Les rapports complets du banc restent sur le poste |
 | Lectures | paginées, 100 lignes au plus, index sur `studio_id` et l'état ; le compteur en attente n'est lu qu'à l'ouverture de l'écran |
-| Conservation | suggestions terminées : détail réduit au résumé après 12 mois, la mémoire des refus est gardée |
+| Conservation | suggestions terminées : détail réduit au résumé après 12 mois, par lots bornés, dans la maintenance planifiée existante ; la mémoire des refus est gardée |
 
 - Limite atteinte ou serveur en erreur : le poste attend le lendemain. Aucune relance en boucle.
 - Contrôle avant la sortie de P02, puis pendant le pilote : 95e centile des nouvelles routes sous 200 ms avec 10 000 suggestions de test, et requêtes ajoutées par poste comptées.
