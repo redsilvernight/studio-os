@@ -1,0 +1,12 @@
+[
+  {
+    "file": "dashboard/src/apiEvents.ts",
+    "line": 120,
+    "problem": "Un 429 métier, sans Retry-After, est rejoué alors qu'il ne se libère pas pendant l'attente."
+  },
+  {
+    "file": "dashboard/src/apiEvents.ts",
+    "line": 121,
+    "problem": "L'attente ignore le signal : un appel annulé reste bloqué jusqu'à 10 s puis repart."
+  }
+]
