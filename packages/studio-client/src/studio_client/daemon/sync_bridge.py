@@ -63,7 +63,11 @@ from studio_client import bootstrap
 from studio_client.api_client import StudioApiClient
 from studio_client.auto_link import grant_consent, read_consent, revoke_consent
 from studio_client.config import ClientConfig
-from studio_client.context.library import LibraryContextItem, LibraryContextProvider
+from studio_client.context.library import (
+    LibraryContextItem,
+    LibraryContextProvider,
+    LibraryReads,
+)
 from studio_client.daemon import skills_bridge as library
 from studio_client.daemon.hooks_bridge import LibraryHooksBridge
 from studio_client.daemon.local_features import LocalFeatureError
@@ -201,22 +205,21 @@ class SyncBridge:
         project_ids = list(dict.fromkeys(target.project_id for target in targets))
 
         async def read(client: StudioApiClient) -> Any:
+            reads = LibraryReads(frozenset(project_ids))
             items = await library.fetch_library_projections(
-                client, None, limit=library._SKILL_LIMIT
+                client, None, limit=library._SKILL_LIMIT, reads=reads
             )
-            common: set[tuple[str, str, str]] = set()
-            for kind in {item.library_kind for item in items if item.scope != "platform"}:
-                rows = await client.list_library_resources(kind=kind, limit=500)
-                common |= {
-                    (kind, row.stable_key, str(row.scope))
-                    for row in rows
-                    if row.scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM)
-                    and row.active_version > 0
-                }
+            rows = await LibraryContextProvider(client, reads).all_resources(library._SKILL_LIMIT)
+            common = {
+                (str(row.kind), row.stable_key, str(row.scope))
+                for row in rows
+                if row.scope in (LibraryScope.STUDIO, LibraryScope.PLATFORM)
+                and row.active_version > 0
+            }
             bundles: dict[UUID, ProjectionBundle | str] = {}
             for project_id in project_ids:
                 try:
-                    bundles[project_id] = await fetch_projection_bundle(client, project_id)
+                    bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)
                 except StudioApiError as exc:
                     bundles[project_id] = exc.error_code or type(exc).__name__
             return items, common, bundles

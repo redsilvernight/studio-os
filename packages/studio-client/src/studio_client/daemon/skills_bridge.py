@@ -60,6 +60,7 @@ from studio_client.context.errors import ContextError
 from studio_client.context.library import (
     LibraryContextItem,
     LibraryContextProvider,
+    LibraryReads,
     without_foreign_user_rows,
 )
 from studio_client.daemon.local_features import LocalFeatureError
@@ -372,8 +373,9 @@ async def fetch_library_projections(
     limit: int = 500,
     selection: dict[str, set[str]] | None = None,
     include_user: bool = True,
+    reads: LibraryReads | None = None,
 ) -> tuple[LibraryContextItem, ...]:
-    provider = LibraryContextProvider(api)
+    provider = LibraryContextProvider(api, reads)
     textual = await provider.fetch(
         project_id,
         limit=limit,

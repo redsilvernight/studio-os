@@ -28,7 +28,7 @@ from studio_workspaces.watch_source import WorkspaceWatchEntry
 from studio_client import bootstrap
 from studio_client.api_client import StudioApiClient
 from studio_client.canonical import PROTOCOL_PATH, render_claude_md_block_from
-from studio_client.context.library import LibraryContextItem
+from studio_client.context.library import LibraryContextItem, LibraryReads
 from studio_client.daemon.project_projections import RepoTarget, repo_targets
 from studio_client.daemon.skills_bridge import (
     _SKILL_LIMIT,
@@ -213,15 +213,17 @@ async def prepare_migration(
     reports: Iterable[tuple[Path, str]] = (),
 ) -> Callable[[], MigrationPlan]:
     """Reads the Library once; the result recomputes the list from the disk at each call."""
+    project_ids = list(dict.fromkeys(target.project_id for target in targets))
+    reads = LibraryReads(frozenset(project_ids))
     items, invalid = _set_invalid_aside(
-        await fetch_library_projections(client, None, limit=_SKILL_LIMIT)
+        await fetch_library_projections(client, None, limit=_SKILL_LIMIT, reads=reads)
     )
-    hooks = await fetch_hook_projections(client, None, invalid=invalid)
+    hooks = await fetch_hook_projections(client, None, invalid=invalid, reads=reads)
     bundles: dict[UUID, ProjectionBundle] = {}
     unread: dict[UUID, str] = {}
-    for project_id in dict.fromkeys(target.project_id for target in targets):
+    for project_id in project_ids:
         try:
-            bundles[project_id] = await fetch_projection_bundle(client, project_id)
+            bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)
         except StudioApiError as exc:
             unread[project_id] = exc.error_code or exc.message
     told = [
