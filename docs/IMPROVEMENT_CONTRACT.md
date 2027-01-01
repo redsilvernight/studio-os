@@ -190,7 +190,7 @@ Mesure du 25/12/2026 au 01/01/2027 : latence médiane horaire de 2 à 44 ms, 95e
 | Détection | une fois par jour au plus, après la fin des sessions |
 | Signaux de friction | jamais envoyés par session ; seulement les compteurs joints à une suggestion, et un relevé mensuel par poste pour les fiches de santé |
 | Sous-agents | fusionnés dans l'entrée de leur session et de leur modèle, dans le même envoi ; pas une ligne par sous-agent |
-| Dépôt répété | même clé : la suggestion existante est complétée, sans nouvelle ligne. Clé = studio, portée, **propriétaire (`user`) ou projet (`project`)**, cible, cause ; elle sert aussi à l'unicité et à la mémoire des refus |
+| Dépôt répété | même clé : la suggestion existante est complétée, sans nouvelle ligne. Clé = studio, portée, **propriétaire (`user`) ou projet (`project`)**, cible, cause. L'unicité ne vaut que pour les suggestions ouvertes (`proposed`, `deferred`, `approved`, `applied`, `failed`). La mémoire des refus utilise cette clé **plus l'empreinte du changement**, et ignore un refus dû au départ du second administrateur |
 | Contenu complété | compteurs et preuves seulement. Un autre diff est refusé au dépôt tant que la suggestion est ouverte ; seul un humain le modifie, ce qui annule les accords |
 | Réponse au dépôt | ne signale jamais une suggestion que l'appelant ne peut pas lire |
 | Taille d'une suggestion | 64 Ko au plus, sinon dépôt refusé, jamais tronqué. Désactiver, supprimer ou restaurer ne stocke que la référence de version : l'écran calcule le diff. Les rapports complets du banc restent sur le poste |
