@@ -63,7 +63,11 @@ from studio_client import bootstrap
 from studio_client.api_client import StudioApiClient
 from studio_client.auto_link import grant_consent, read_consent, revoke_consent
 from studio_client.config import ClientConfig
-from studio_client.context.library import LibraryContextItem, LibraryContextProvider
+from studio_client.context.library import (
+    LibraryContextItem,
+    LibraryContextProvider,
+    LibraryReads,
+)
 from studio_client.daemon import skills_bridge as library
 from studio_client.daemon.hooks_bridge import LibraryHooksBridge
 from studio_client.daemon.local_features import LocalFeatureError
@@ -214,9 +218,10 @@ class SyncBridge:
                     and row.active_version > 0
                 }
             bundles: dict[UUID, ProjectionBundle | str] = {}
+            reads = LibraryReads()
             for project_id in project_ids:
                 try:
-                    bundles[project_id] = await fetch_projection_bundle(client, project_id)
+                    bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)
                 except StudioApiError as exc:
                     bundles[project_id] = exc.error_code or type(exc).__name__
             return items, common, bundles

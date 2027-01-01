@@ -28,7 +28,7 @@ from studio_workspaces.watch_source import WorkspaceWatchEntry
 from studio_client import bootstrap
 from studio_client.api_client import StudioApiClient
 from studio_client.canonical import PROTOCOL_PATH, render_claude_md_block_from
-from studio_client.context.library import LibraryContextItem
+from studio_client.context.library import LibraryContextItem, LibraryReads
 from studio_client.daemon.project_projections import RepoTarget, repo_targets
 from studio_client.daemon.skills_bridge import (
     _SKILL_LIMIT,
@@ -219,9 +219,10 @@ async def prepare_migration(
     hooks = await fetch_hook_projections(client, None, invalid=invalid)
     bundles: dict[UUID, ProjectionBundle] = {}
     unread: dict[UUID, str] = {}
+    reads = LibraryReads()
     for project_id in dict.fromkeys(target.project_id for target in targets):
         try:
-            bundles[project_id] = await fetch_projection_bundle(client, project_id)
+            bundles[project_id] = await fetch_projection_bundle(client, project_id, reads)
         except StudioApiError as exc:
             unread[project_id] = exc.error_code or exc.message
     told = [
