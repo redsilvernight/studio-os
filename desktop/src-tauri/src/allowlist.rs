@@ -77,6 +77,7 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "launch.save_settings",
     "improvement.get_account",
     "improvement.resume",
+    "improvement.set_analyst",
     "sync.overview",
     "sync.compare",
     "sync.resolve",
@@ -141,8 +142,8 @@ mod tests {
     fn allowlist_matches_p1_export() {
         assert_eq!(
             all_commands().len(),
-            72,
-            "studio.local/v1 exports 72 commands"
+            73,
+            "studio.local/v1 exports 73 commands"
         );
         assert!(lookup("runtime.handshake").is_some());
         assert!(lookup("daemon.status").is_some());

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import io
 import json
 import os
 import re
@@ -174,7 +176,7 @@ def test_an_attempt_is_counted_before_it_starts_then_at_its_real_cost(
         return {"total_cost_usd": 0.5, "subtype": "success", "permission_denials": [{}]}
 
     monkeypatch.setattr(bench, "_ask", ask)
-    played = bench.play(*attempt, "m", tmp_path / "kept")
+    played = bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
     assert (played["cost_usd"], played["checks"], played["refused_calls"]) == (
         0.5,
         {"code": True},
@@ -188,7 +190,7 @@ def test_without_a_result_the_ceiling_stays_counted_and_the_cost_is_unknown(
     tmp_path: Path, attempt: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(bench, "_ask", lambda *_: {})
-    assert bench.play(*attempt, "m", tmp_path / "kept")["cost_usd"] is None
+    assert bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")["cost_usd"] is None
     assert _spent(tmp_path) == ("2.00", 0)
 
 
@@ -197,7 +199,7 @@ def test_an_exhausted_account_stops_the_bench(tmp_path: Path, attempt: Any) -> N
         now, kind = bench.datetime.now(bench.UTC), account.ExpenseKind.TEST
         assert account.start_expense(store, "before", kind, now, bench.Decimal(34)) is None
     with pytest.raises(bench.BenchError, match="refuses"):
-        bench.play(*attempt, "m", tmp_path / "kept")
+        bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
 
 
 def _init(*tools: str, servers: tuple[str, ...] = ()) -> str:
@@ -235,7 +237,7 @@ def test_a_harness_that_cannot_work_is_not_a_failed_attempt(
     answer = {"terminal_reason": "api_error", "total_cost_usd": 0, "result": "login expired"}
     monkeypatch.setattr(bench, "_ask", lambda *_: answer)
     with pytest.raises(bench.BenchError, match="login expired"):
-        bench.play(*attempt, "m", tmp_path / "kept")
+        bench.play(*attempt, "m", tmp_path / "kept", tmp_path / "data")
     assert not (tmp_path / "kept").exists()
 
 
@@ -397,3 +399,81 @@ def test_the_review_case_counts_real_findings_only(
     review = [{"file": "dashboard/src/apiEvents.ts", "line": 1, "problem": problem}]
     (space.repo / "review.json").write_text(json.dumps(review), encoding="utf-8")
     assert tuple(bench._finding(space, check) for check in case.list("checks")) == found
+
+
+# --- One proposed change -------------------------------------------------------------------
+
+
+def _definitions(folder: Path) -> Path:
+    (folder / "rules").mkdir(parents=True)
+    (folder / "rules" / "code.md").write_text("Lire.\nTester.\n", encoding="utf-8")
+    return folder
+
+
+def _change(**data: Any) -> dict[str, Any]:
+    edits = [{"old": "Lire.", "new": "Relire."}]
+    return {"kind": "rule", "stable_key": "code", "new": False, "edits": edits} | data
+
+
+def test_a_change_applies_to_the_installed_text_only(tmp_path: Path) -> None:
+    folder = _definitions(tmp_path / "d")
+    bench.apply_change(folder, _change())
+    assert (folder / "rules" / "code.md").read_text(encoding="utf-8") == "Relire.\nTester.\n"
+    new = _change(kind="skill", stable_key="neuf", new=True, edits=[{"old": "", "new": "Texte"}])
+    bench.apply_change(folder, new)
+    assert (folder / "skills" / "neuf" / "SKILL.md").read_text(encoding="utf-8") == "Texte"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"edits": [{"old": "absent", "new": "x"}]},
+        {"stable_key": "unknown"},
+        {"new": True},
+        {"stable_key": "../code"},
+    ],
+)
+def test_a_change_that_does_not_fit_is_refused(tmp_path: Path, change: dict[str, Any]) -> None:
+    with pytest.raises(bench.BenchError):
+        bench.apply_change(_definitions(tmp_path / "d"), _change(**change))
+
+
+def test_a_trial_reuses_the_passes_of_the_same_definitions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three passes the first time, one the next: what the plan announces."""
+    source = _definitions(tmp_path / "home")
+    root = tmp_path / "bench"
+    root.mkdir()
+    (root / "repos.json").write_text("{}")
+    case = _case(tmp_path / "cases")
+    played: list[str] = []
+
+    def play(
+        case: bench.Case, repos: Any, definitions: Path, model: str, kept: Path, data: Path
+    ) -> Any:
+        assert data == tmp_path  # the account of the client that asks
+        played.append((definitions / "rules" / "code.md").read_text(encoding="utf-8"))
+        return {"cost_usd": 1.0 + len(played) % 2 / 10, "checks": {"code": True}}
+
+    monkeypatch.setattr(bench, "play", play)
+    monkeypatch.setattr(bench, "load_cases", lambda studio: [case])
+    monkeypatch.setattr(bench.shutil, "which", lambda name: sys.executable)
+
+    def trial(plan: bool = False) -> dict[str, Any]:
+        args = argparse.Namespace(studio=STUDIO, model="m", source=source, plan=plan)
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_change())))
+        return bench.evaluate(args, root)
+
+    assert trial(plan=True) == {"estimate_usd": 6}  # three times the ceiling
+    assert played == []
+    first = trial()
+    assert [text.split("\n")[0] for text in played] == ["Lire.", "Lire.", "Relire."]
+    assert (first["verdict"], first["spent_usd"]) == ("inconclusive", 3.2)
+    assert trial(plan=True)["estimate_usd"] == 1.1
+    time.sleep(1.1)  # the folders of the runs are named after the second
+    assert trial()["spent_usd"] == 1.0
+    assert len(played) == 4
+    # Another text on the workstation: nothing to reuse.
+    (source / "rules" / "code.md").write_text("Lire.\nAutre.\n", encoding="utf-8")
+    assert trial(plan=True)["estimate_usd"] == 3

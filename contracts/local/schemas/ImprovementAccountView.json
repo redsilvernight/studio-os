@@ -90,6 +90,11 @@
         }
       ]
     },
+    "analyst_enabled": {
+      "default": false,
+      "title": "Analyst Enabled",
+      "type": "boolean"
+    },
     "laboratory_usd": {
       "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
       "title": "Laboratory Usd",

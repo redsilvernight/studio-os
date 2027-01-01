@@ -103,6 +103,7 @@ from studio_contracts.local.identity import (
 )
 from studio_contracts.local.improvement_account import (
     ImprovementAccountView,
+    ImprovementAnalystRequest,
     ImprovementPeriod,
     ImprovementResumeRequest,
     SpendingRefusal,
@@ -1647,6 +1648,9 @@ def build_fixtures() -> list[LocalFixture]:
         unknown_costs_apart=0,
     )
     fixtures["improvement.resume_request"] = ImprovementResumeRequest(confirmed=True)
+    fixtures["improvement.analyst_request"] = ImprovementAnalystRequest(
+        enabled=True, confirmed=True
+    )
 
     fixtures["publication.plan.preview"] = _publication_plan()
     fixtures["publication.result.published"] = PublicationResult(
@@ -2128,6 +2132,12 @@ def build_invalid_fixtures() -> list[InvalidFixture]:
             "ImprovementResumeRequest",
             _with("improvement.resume_request", add_field("confirmed", False)),
             "starting the analyses again requires explicit confirmation",
+        ),
+        InvalidFixture(
+            "improvement.analyst_unconfirmed",
+            "ImprovementAnalystRequest",
+            _with("improvement.analyst_request", add_field("confirmed", False)),
+            "using the subscription for analyses requires explicit confirmation",
         ),
         InvalidFixture(
             "launch.settings.duplicate_harness",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -33,7 +34,12 @@ from studio_contracts.decisions import Decision
 from studio_contracts.discovery import DiscoveryIntent, ProductDiscovery
 from studio_contracts.events import EventCreate, EventEnvelope
 from studio_contracts.handoff import HandoffRequest, HandoffResult
-from studio_contracts.improvements import TaskProfile
+from studio_contracts.improvements import (
+    Improvement,
+    ImprovementCreate,
+    ImprovementSummary,
+    TaskProfile,
+)
 from studio_contracts.library import (
     DependencyUpdates,
     LibraryActivate,
@@ -118,6 +124,14 @@ class StudioApiClient:
         # upgrading to, refreshed from every `/api/v1` response. Never blocks:
         # the mandatory case (build below the minimum) is the 426 error instead.
         self.latest_version: str | None = None
+        self._studio_id: UUID | None = None
+
+    def for_studio(self, studio_id: UUID) -> StudioApiClient:
+        """The same connection, every request naming this studio: without it the
+        server answers for the preferred studio of the machine."""
+        named = copy.copy(self)
+        named._studio_id = studio_id
+        return named
 
     @property
     def update_recommended(self) -> bool:
@@ -161,6 +175,8 @@ class StudioApiClient:
         headers.setdefault("X-Studio-Client", CLIENT_FAMILY)
         headers.setdefault("X-Studio-Client-Version", CLIENT_VERSION)
         headers.setdefault(FEATURES_HEADER, FEATURE_TASK_BRIEF)
+        if self._studio_id is not None:
+            headers.setdefault("X-Studio-Id", str(self._studio_id))
         if authenticated:
             headers.update(self._auth_header())
         can_retry = idempotent or method.upper() in {"GET", "HEAD"}
@@ -431,6 +447,22 @@ class StudioApiClient:
             extra_headers={"X-Studio-Id": str(studio_id)},
         )
         return [TaskProfile.model_validate(item) for item in response.json()]
+
+    async def list_improvements(self) -> list[ImprovementSummary]:
+        """The newest ones the caller may read."""
+        # shortcut: one page, to follow once a studio has more than 100 recent suggestions
+        response = await self._request("GET", "/api/v1/improvements", params={"limit": 100})
+        return [ImprovementSummary.model_validate(item) for item in response.json()["items"]]
+
+    async def deposit_improvement(self, suggestion: ImprovementCreate) -> Improvement:
+        """Safe to repeat: the same change for the same cause completes the open one."""
+        response = await self._request(
+            "POST",
+            "/api/v1/improvements",
+            json=suggestion.model_dump(mode="json"),
+            idempotent=True,
+        )
+        return Improvement.model_validate(response.json())
 
     async def get_task(self, task_id: UUID) -> Task:
         response = await self._request("GET", f"/api/v1/tasks/{task_id}")

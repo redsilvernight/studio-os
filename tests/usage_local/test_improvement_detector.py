@@ -343,7 +343,15 @@ async def test_the_daemon_detects_after_a_scan_unless_a_session_is_running(
     for name in ("ClaudeCodeLocalReader", "CodexLocalReader", "OpenCodeLocalReader"):
         monkeypatch.setattr(runtime, name, lambda: reader)
     monkeypatch.setattr(runtime, "run_daily_detection", detection)
+    analysed: list[object] = []
+
+    async def analyse(analyst: object) -> None:
+        analysed.append(analyst)
+
     daemon: Any = SimpleNamespace(
+        _analyse=analyse,
+        _analysis=None,
+        _launch_executor=None,
         config=SimpleNamespace(
             usage_scan_enabled=True, usage_scan_lookback_days=7, usage_scan_interval_seconds=60
         ),
@@ -359,4 +367,6 @@ async def test_the_daemon_detects_after_a_scan_unless_a_session_is_running(
     await loop._after_scan()
     sessions.append(object())
     await loop._after_scan()
+    await daemon._analysis
     assert found == [False, True]
+    assert analysed == [daemon._analyst]  # one at a time: the second scan leaves it alone

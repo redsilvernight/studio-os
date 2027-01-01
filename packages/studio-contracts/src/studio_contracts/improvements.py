@@ -458,3 +458,58 @@ class Improvement(ImprovementSummary):
     approvals: list[ImprovementApproval] = []
     approvals_required: int = 1
     review: ImprovementReview | None = None
+
+
+# --- Refused by the server and by the workstation (sections 4 and 5) -------------
+
+PROTECTED_KEYS: dict[LibraryKind, frozenset[str]] = {
+    LibraryKind.RULE: frozenset(
+        {
+            "core",
+            "git-flow",
+            "routing",
+            "studio-protocol",
+            "studio-workflow",
+            "sandbox-recette",
+        }
+    ),
+    LibraryKind.HOOK: frozenset({"git-guard", "protect-files", "stop-check", "session-start"}),
+    LibraryKind.AGENT_DEFINITION: frozenset({"reviewer", "verifier", "improvement-analyst"}),
+    **dict.fromkeys(
+        (LibraryKind.SKILL, LibraryKind.WORKFLOW),
+        frozenset(
+            {
+                "studio-task",
+                "studio-handoff",
+                "studio-decision",
+                "studio-library",
+                "release",
+                "review-pr",
+            }
+        ),
+    ),
+}
+
+
+def is_protected(kind: LibraryKind, stable_key: str) -> bool:
+    """`reviewer_` or `improvement.analyst` may be written to the file of the
+    protected key: only letters and digits are compared."""
+    name = re.sub(r"[^a-z0-9]+", "-", stable_key.casefold()).strip("-")
+    return name in PROTECTED_KEYS.get(kind, frozenset())
+
+
+_PRIVATE_PATH = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+\S"  # C:\… C:/… and C:\\… in code
+    r"|(?<![\w.:/\\])\\\\[\w.-]+\\\w"  # \\server\share
+    r"|(?<![\w.}/])/(?:mnt/)?[A-Za-z]/\w"  # /c/Users/…
+    r"|\bfile:/+\S"
+    r"|(?<![\w.}/])/(?:home|users|root)/\w"
+    r"|(?<![\w/])~[\\/]\S",
+    re.IGNORECASE,
+)
+# Installed by the harnesses, the same for everyone; `projects` names private folders.
+_GENERIC_PATH = re.compile(r"(?<![\w/])~/(?:\.claude|\.codex|\.agents)/(?!projects\b)[\w./*<>-]*")
+
+
+def private_path(text: str) -> bool:
+    return _PRIVATE_PATH.search(_GENERIC_PATH.sub("", text)) is not None

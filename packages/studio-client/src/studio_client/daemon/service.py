@@ -78,6 +78,7 @@ from studio_contracts.local.identity import (
 from studio_contracts.local.improvement_account import (
     ImprovementAccountRequest,
     ImprovementAccountView,
+    ImprovementAnalystRequest,
     ImprovementResumeRequest,
 )
 from studio_contracts.local.knowledge import (
@@ -285,6 +286,7 @@ SERVED = frozenset(
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
         BridgeCommand.IMPROVEMENT_GET_ACCOUNT,
         BridgeCommand.IMPROVEMENT_RESUME,
+        BridgeCommand.IMPROVEMENT_SET_ANALYST,
         *_SYNC_COMMANDS,
     }
 )
@@ -606,11 +608,15 @@ class DaemonController:
     def save_launch_settings(self, request: LaunchSettingsSaveRequest) -> LaunchSettingsView:
         return save_launch_settings(self.config, self.data_root, request)
 
-    def improvement_account(self, resume: bool = False) -> ImprovementAccountView:
+    def improvement_account(
+        self, resume: bool = False, analyst: bool | None = None
+    ) -> ImprovementAccountView:
         now = datetime.now(UTC)
         with improvement_account.open_account(self.data_root) as store:
             if resume:
                 improvement_account.resume(store, now)
+            if analyst is not None:
+                improvement_account.enable_analyst(store, now, analyst)
             return improvement_account.account_view(store, now)
 
     def identity_view(self) -> IdentityView:
@@ -1149,6 +1155,9 @@ class BridgeService:
         if request.command is BridgeCommand.IMPROVEMENT_RESUME:
             ImprovementResumeRequest.model_validate(request.payload)
             return self.controller.improvement_account(resume=True)
+        if request.command is BridgeCommand.IMPROVEMENT_SET_ANALYST:
+            wanted = ImprovementAnalystRequest.model_validate(request.payload)
+            return self.controller.improvement_account(analyst=wanted.enabled)
         if request.command in _SYNC_COMMANDS:
             return self._sync(request)
         if request.command in _WORKSPACE_COMMANDS:

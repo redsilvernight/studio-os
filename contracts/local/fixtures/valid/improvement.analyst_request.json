@@ -1,0 +1,7 @@
+{
+  "data": {
+    "confirmed": true,
+    "enabled": true
+  },
+  "model": "ImprovementAnalystRequest"
+}

@@ -81,5 +81,7 @@ describe("suggestions", () => {
     const account = { periods: [], laboratory_usd: "0", analyses_blocked_by: "stopped" } as unknown as ImprovementAccountView;
     expect(dom(accountHtml(totals, account)).querySelector("[data-sugg-resume]")).not.toBeNull();
     expect(dom(accountHtml(totals, { ...account, analyses_blocked_by: "daily_limit" })).querySelector("[data-sugg-resume]")).toBeNull();
+    expect(dom(accountHtml(totals, account)).querySelector('[data-sugg-analyst="on"]')?.textContent).toBe("Autoriser");
+    expect(dom(accountHtml(totals, { ...account, analyst_enabled: true })).querySelector('[data-sugg-analyst="off"]')?.textContent).toBe("Désactiver");
   });
 });

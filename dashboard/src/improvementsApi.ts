@@ -86,3 +86,7 @@ export function getImprovementAccount(platform: Platform): Promise<HarnessOutcom
 export function resumeImprovements(platform: Platform): Promise<HarnessOutcome<ImprovementAccountView>> {
   return call(platform, "improvement.resume", { confirmed: true });
 }
+
+export function setAnalyst(platform: Platform, enabled: boolean): Promise<HarnessOutcome<ImprovementAccountView>> {
+  return call(platform, "improvement.set_analyst", { enabled, confirmed: true });
+}

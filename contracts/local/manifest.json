@@ -181,6 +181,11 @@
       "reason": "starting the analyses again requires explicit confirmation"
     },
     {
+      "model": "ImprovementAnalystRequest",
+      "name": "improvement.analyst_unconfirmed",
+      "reason": "using the subscription for analyses requires explicit confirmation"
+    },
+    {
       "model": "LaunchSettingsView",
       "name": "launch.settings.duplicate_harness",
       "reason": "a harness is allowed at most once"
@@ -274,6 +279,7 @@
     "IgnoredWorkspaceView",
     "ImprovementAccountRequest",
     "ImprovementAccountView",
+    "ImprovementAnalystRequest",
     "ImprovementPeriod",
     "ImprovementResumeRequest",
     "IndexInfo",
@@ -678,6 +684,10 @@
     {
       "model": "ImprovementAccountView",
       "name": "improvement.account.stopped"
+    },
+    {
+      "model": "ImprovementAnalystRequest",
+      "name": "improvement.analyst_request"
     },
     {
       "model": "ImprovementResumeRequest",

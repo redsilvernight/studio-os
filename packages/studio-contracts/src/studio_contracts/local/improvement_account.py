@@ -54,6 +54,14 @@ class ImprovementResumeRequest(LocalContractModel):
     confirmed: Literal[True]
 
 
+class ImprovementAnalystRequest(LocalContractModel):
+    """The owner of the subscription agrees to the analyses of this workstation, or
+    withdraws the agreement (D7)."""
+
+    enabled: bool
+    confirmed: Literal[True]
+
+
 class ImprovementAccountView(LocalContractModel):
     periods: list[ImprovementPeriod] = Field(max_length=MAX_ACCOUNT_PERIODS)
     """The current one first; empty before the first expense."""
@@ -63,5 +71,7 @@ class ImprovementAccountView(LocalContractModel):
     """Quality nobody can measure, judged by a person. `None`: not set yet."""
     laboratory_usd: UsdAmount
     """Quota that would have been lost: shown apart, in no balance."""
+    analyst_enabled: bool = False
+    """Off until the owner agrees: an analysis uses the subscription."""
     unknown_costs_apart: int = Field(ge=0)
     """Unknown costs of the two amounts above."""

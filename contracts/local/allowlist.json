@@ -266,6 +266,17 @@
     },
     {
       "cancellable": false,
+      "capability": "improvement.account",
+      "command": "improvement.set_analyst",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": true,
+      "request": "ImprovementAnalystRequest",
+      "response": "ImprovementAccountView",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
       "capability": "knowledge.read",
       "command": "knowledge.get_document",
       "max_request_bytes": 65536,

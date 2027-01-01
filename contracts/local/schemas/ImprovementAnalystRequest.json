@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "description": "The owner of the subscription agrees to the analyses of this workstation, or\nwithdraws the agreement (D7).",
+  "properties": {
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    },
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "enabled",
+    "confirmed"
+  ],
+  "title": "ImprovementAnalystRequest",
+  "type": "object"
+}
