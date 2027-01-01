@@ -20,7 +20,7 @@ Trouve ce qui coûte trop cher, pas la solution. Contrat : [IMPROVEMENT_CONTRACT
 
 | Anomalie | Condition |
 |---|---|
-| `cost:<cause>` | tâche terminée, active dans les 30 jours, coûtant plus de **2 fois la médiane** des autres tâches du même type et de la même taille, et au moins **2 USD** au-delà de ce seuil |
+| `cost:<cause>` | tâche terminée, active dans les 30 jours, coûtant plus de **2 fois la médiane** des autres tâches du même type et de la même taille (une correction : même domaine corrigé), et au moins **2 USD** au-delà de ce seuil |
 | `error:<outil>\|<cause>` | même erreur dans **3 sessions** au moins sur 30 jours, pour **2 USD** perdus au moins |
 
 - **Moins de 10 autres tâches comparables : aucune alerte.** Type, taille ou prix inconnu : pas de comparaison.
@@ -54,9 +54,11 @@ au tarif public, sous-agents absents) : 412 tâches terminées avec un coût, 14
 | 3 USD | 17 |
 | 4 USD | 15 |
 
-Sur les 20 alertes, **4 sont fausses selon la lecture de l'agent (20 %, la limite fixée)** : mal typées, ces
+Sur les 20 alertes, **4 sont fausses (20 %, la limite fixée), relecture humaine faite le 2027-01-01** : mal typées, ces
 tâches n'auraient pas eu assez de comparables. Une mise en service classée API, des animations 3D classées
-code et deux écrans domotiques écrits en YAML, classés code. **La relecture humaine reste à faire.**
+code et deux écrans domotiques écrits en YAML, classés code.
+Avec les types affinés ensuite (jeu, infrastructure, corrections par domaine) : 125 comparables et 19 alertes,
+dont 3 des 4 fausses ; ces 19 alertes n'ont pas été relues.
 L'exclusion de la documentation et le plancher ont été choisis sur ces mêmes données : le taux réel peut
 être plus haut. Corriger un type à la main sur la fiche de la tâche retire l'alerte au passage suivant.
 

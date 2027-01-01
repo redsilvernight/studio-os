@@ -19,8 +19,22 @@ Seule une personne connectée au dashboard corrige un type : un jeton de machine
 
 ## Type
 
-`fix`, `screen`, `api`, `code`, `asset_2d`, `asset_3d`, `sound`, `documentation`, `release`,
-`audit`, `unknown`. `api` couvre tout le code serveur. `code` couvre le reste du code : règles de jeu, client, scripts, réglages.
+| Valeur | Nom affiché | Couvre |
+|---|---|---|
+| `fix` | Correction | réparer ; `fixed_area` dit ce qui est réparé, d'après les fichiers |
+| `screen` | Interface | écrans, styles, tableaux de bord |
+| `api` | Serveur | tout le code serveur |
+| `game` | Jeu | scripts et scènes Godot |
+| `infra` | Infrastructure | déploiement, conteneurs, scripts système, réglages, domotique |
+| `code` | Logiciel | le reste du code : client, bot, application, outil |
+| `asset_2d`, `asset_3d`, `sound` | Image 2D, Modèle 3D, Son | fichiers produits |
+| `documentation`, `release` | Documentation, Publication | |
+| `audit` | Audit et mesure | audits, inventaires, mesures, benchmarks |
+| `unknown` | Inconnu | jamais comparé |
+
+Le détecteur ne compare une correction qu'à des corrections du même `fixed_area` ; domaine inconnu, pas de
+comparaison.
+
 Première règle qui répond :
 
 1. type choisi par une personne ;
@@ -56,18 +70,15 @@ Les interventions humaines restent sur le poste (contrat, section 8) : elles ne 
 
 689 tâches terminées de 14 projets, les 100 dernières au plus par projet.
 
-- Type trouvé : 309 (45 %). Inconnu : 380, dont la plupart n'ont aucun fichier déclaré.
-- Taille trouvée : 361 (52 %).
-- Groupes d'au moins 10 tâches, tous projets réunis : 7.
-- Échantillon tiré au sort après le dernier réglage des règles : 40 tâches typées, 10 inconnues.
-  **Lecture par l'agent : 36 types justes sur 40 (90 %). La relecture humaine reste à faire.**
-
-| Erreurs et doutes relevés | Trouvé | Attendu |
-|---|---|---|
-| 1 défaut d'affichage décrit sans « corriger » | `screen` | `fix` |
-| 1 lot de dettes contenant un bug | `code` | `fix` ? |
-| 1 mesure comparative | `code` | `audit` ? |
-| 1 ajout de tests au processus de publication | `release` | `code` ? |
+- Type trouvé : 312 (45 %). Inconnu : 377, dont la plupart n'ont aucun fichier déclaré.
+- Logiciel 122, Interface 45, Documentation 26, Correction 25, Serveur 23, Infrastructure 23, Audit et
+  mesure 20, Jeu 19, Publication 8, Image 2D 1.
+- Corrections : domaine connu pour 14 sur 25. Aucun domaine n'atteint encore 11 tâches : **les corrections
+  ne donnent pas d'alerte de coût pour l'instant**.
+- Premières règles, échantillon de 40 tâches typées **relu par une personne : 36 justes (90 %)**.
+- Règles actuelles, échantillon neuf de 40 tâches, lu par l'agent seul : 35 justes (88 %). Deux erreurs
+  nettes (un inventaire qui livrait du code, une installation dite « corriger ») et trois cas discutables
+  (travail réparti entre serveur, interface et infrastructure).
 
 Les titres réels restent hors du dépôt. Les limites connues : un bug n'est reconnu que si le titre
 le dit, et la couverture dépend des fichiers déclarés au handoff.

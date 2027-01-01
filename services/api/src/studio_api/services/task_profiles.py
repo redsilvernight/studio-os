@@ -20,6 +20,7 @@ from studio_contracts.improvements import (
     TaskProfile,
     TaskQuality,
     classify_task,
+    files_kind,
     task_size,
 )
 
@@ -139,11 +140,15 @@ async def profiles(session: AsyncSession, tasks: Sequence[TaskModel]) -> list[Ta
         rejected = sum(check.status == "failed" for check in reviews)
         known = bool(proofs or requested or refused)
         first = oldest.get(task.project_id)
+        kind = (
+            TaskKind(task.kind_override)
+            if task.kind_override
+            else classify_task(task.title, files[task.id], proofs[-1].kind if proofs else None)
+        )
         return TaskProfile(
             task_id=task.id,
-            kind=TaskKind(task.kind_override)
-            if task.kind_override
-            else classify_task(task.title, files[task.id], proofs[-1].kind if proofs else None),
+            kind=kind,
+            fixed_area=files_kind(files[task.id]) if kind is TaskKind.FIX else None,
             kind_is_human=task.kind_override is not None,
             size=task_size(files[task.id]),
             quality=TaskQuality(

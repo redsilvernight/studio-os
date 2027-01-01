@@ -18,7 +18,7 @@ from statistics import median
 from typing import Any
 from uuid import UUID
 
-from studio_contracts.improvements import TaskKind, TaskSize
+from studio_contracts.improvements import TaskKind, TaskProfile, TaskSize
 
 from studio_client.api_client import StudioApiClient
 from studio_client.errors import StudioApiError
@@ -227,6 +227,15 @@ def detect(
     ]
 
 
+def _comparable_kind(profile: TaskProfile) -> str:
+    """Fixes are compared by what they repaired; not knowing it is not knowing the kind."""
+    if profile.kind is not TaskKind.FIX:
+        return profile.kind
+    if profile.fixed_area in {None, TaskKind.UNKNOWN}:
+        return TaskKind.UNKNOWN
+    return f"{TaskKind.FIX}:{profile.fixed_area}"
+
+
 def _known_profiles(store: OutboxStore, project: str) -> dict[str, Any]:
     return as_state(store.get_sync_state(f"{_PROFILES_PREFIX}.{project}"))
 
@@ -247,7 +256,9 @@ async def _refresh_profiles(
             page = await client.list_task_profiles(
                 UUID(project), studio_id=UUID(studio_of[project])
             )
-            tasks |= {str(profile.task_id): [profile.kind, profile.size] for profile in page}
+            tasks |= {
+                str(profile.task_id): [_comparable_kind(profile), profile.size] for profile in page
+            }
         except (StudioApiError, ValueError) as exc:  # ValueError: a newer server answer
             logger.info("task profiles unavailable (%s); keeping the known ones", exc)
             failed = True

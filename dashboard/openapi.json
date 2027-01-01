@@ -37710,6 +37710,8 @@
      "fix",
      "screen",
      "api",
+     "game",
+     "infra",
      "code",
      "asset_2d",
      "asset_3d",
@@ -38796,6 +38798,16 @@
       "type": "boolean",
       "title": "Kind Is Human",
       "default": false
+     },
+     "fixed_area": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TaskKind"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "size": {
       "$ref": "#/components/schemas/TaskSize"

@@ -248,6 +248,22 @@ async def test_comparable_tasks_of_another_studio_never_count(store: OutboxStore
         assert [item["cause"] for item in _anomalies(store, studio)] == [f"error:{HOOK}"]
 
 
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ({"kind": "screen"}, "screen"),
+        ({"kind": "fix", "fixed_area": "screen"}, "fix:screen"),
+        ({"kind": "fix", "fixed_area": "api"}, "fix:api"),
+        ({"kind": "fix", "fixed_area": "unknown"}, "unknown"),
+    ],
+)
+def test_a_fix_is_compared_with_fixes_of_the_same_area(
+    profile: dict[str, Any], expected: str
+) -> None:
+    full = TaskProfile(task_id=uuid4(), size="small", quality=TaskQuality(), **profile)
+    assert detector._comparable_kind(full) == expected
+
+
 async def test_once_a_day_and_never_during_a_session(store: OutboxStore) -> None:
     _fill(store, {PROJECT: str(UUID(int=11))})
     client = _Client()

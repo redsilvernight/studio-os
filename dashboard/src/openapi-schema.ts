@@ -10570,7 +10570,7 @@ export interface components {
          * TaskKind
          * @enum {string}
          */
-        TaskKind: "fix" | "screen" | "api" | "code" | "asset_2d" | "asset_3d" | "sound" | "documentation" | "release" | "audit" | "unknown";
+        TaskKind: "fix" | "screen" | "api" | "game" | "infra" | "code" | "asset_2d" | "asset_3d" | "sound" | "documentation" | "release" | "audit" | "unknown";
         /** TaskKindUpdate */
         TaskKindUpdate: {
             kind: components["schemas"]["TaskKind"] | null;
@@ -11081,6 +11081,7 @@ export interface components {
              * @default false
              */
             kind_is_human: boolean;
+            fixed_area?: components["schemas"]["TaskKind"] | null;
             size: components["schemas"]["TaskSize"];
             quality: components["schemas"]["TaskQuality"];
         };

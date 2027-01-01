@@ -61,6 +61,17 @@ describe("type et qualité", () => {
     expect(document.querySelector(".ds-toast")?.textContent).toContain("Type non enregistré");
   });
 
+  it("précise ce qu’une correction a corrigé", async () => {
+    const host = document.getElementById("host")!;
+    const show = async (fixed_area: TaskProfile["fixed_area"]): Promise<string> => {
+      const GET = async () => ({ response: new Response(null), data: { ...profile("fix"), fixed_area } });
+      await mountTaskProfile(host, { GET } as unknown as StudioClient, task, false);
+      return host.querySelector("b")?.textContent ?? "";
+    };
+    expect(await show("api")).toBe("Correction · Serveur");
+    expect(await show("unknown")).toBe("Correction");
+  });
+
   it("lecture seule : aucune commande ; panne : bouton Réessayer", async () => {
     expect((await mount(false)).host.querySelector("select")).toBeNull();
     const { host, GET } = await mount(true, 200, 500);

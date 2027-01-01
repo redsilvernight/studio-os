@@ -23,8 +23,12 @@ class TaskKind(StrEnum):
     FIX = "fix"
     SCREEN = "screen"
     API = "api"
+    """Any server code, not only the routes."""
+    GAME = "game"
+    INFRA = "infra"
+    """Deployment, containers, system scripts, automation settings."""
     CODE = "code"
-    """Other code: game logic, client, script, tooling."""
+    """Other software: client, bot, desktop application, tooling."""
     ASSET_2D = "asset_2d"
     ASSET_3D = "asset_3d"
     SOUND = "sound"
@@ -56,6 +60,9 @@ class TaskProfile(ContractModel):
     kind: TaskKind
     kind_is_human: bool = False
     """The kind was set by a person: the rules no longer apply to it."""
+    fixed_area: TaskKind | None = None
+    """What a `fix` repaired, told by its files; `None` for any other kind.
+    Fixing a screen and fixing a server are not comparable work."""
     size: TaskSize
     quality: TaskQuality
 
@@ -74,7 +81,10 @@ _TITLE_RULES: tuple[tuple[TaskKind, re.Pattern[str]], ...] = (
     ),
     (
         TaskKind.AUDIT,
-        re.compile(r"(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude)\b"),
+        re.compile(
+            r"(audit\w*|inventori\w+|inventaire|diagnosti\w+|etudier|etude|mesurer"
+            r"|((executer|lancer|rejouer)\s+\S+\s+)?benchmark)\b"
+        ),
     ),
     (TaskKind.DOCUMENTATION, re.compile(r"(rediger|documenter|documentation)\b")),
     (
@@ -93,16 +103,19 @@ _SUFFIXES: dict[str, TaskKind] = {
         TaskKind.ASSET_3D: "glb gltf blend fbx obj",
         TaskKind.SOUND: "wav ogg mp3 flac",
         TaskKind.DOCUMENTATION: "md txt pdf",
-        TaskKind.CODE: "py ts js mjs cjs gd gdshader tscn tres rs cs ps1 sh go java kt sql php "
-        "yml yaml toml conf",
+        TaskKind.CODE: "py ts js mjs cjs rs cs go java kt sql php",
+        TaskKind.GAME: "gd gdshader tscn tres",
+        TaskKind.INFRA: "ps1 sh yml yaml toml conf",
     }.items()
     for suffix in suffixes.split()
 }
 _TEST = re.compile(r"(^|/)(tests?|e2e|__tests__)/|(^|/)test_|[._](test|spec)\.")
 # Written by a tool beside the real change.
 _GENERATED = re.compile(r"\.(import|uid|lock|gitignore|gitkeep)$|(-|\.)lock\.(json|yaml)$")
-_SCREEN = re.compile(r"(^|/)(frontend|dashboard|views?|components?|templates|ui|screens?)/")
+_SCREEN = re.compile(r"(^|/)(frontend|dashboards?|views?|components?|templates|ui|screens?)/")
 _API = re.compile(r"(^|/)(api|backend|routers?|routes|migrations|alembic|controllers)/|\.sql$")
+_INFRA = re.compile(r"(^|/)(infra|deploy|docker|\.github)/|(^|/)(dockerfile|docker-compose)[^/]*$")
+_SOFTWARE = frozenset({TaskKind.CODE, TaskKind.GAME, TaskKind.INFRA})
 _MAJORITY = 0.6
 
 
@@ -113,11 +126,12 @@ def _plain(text: str) -> str:
 
 def _file_kind(path: str) -> TaskKind | None:
     kind = _SUFFIXES.get(PurePosixPath(path.removesuffix(".example")).suffix.lstrip("."))
-    if kind is TaskKind.CODE:
-        if _SCREEN.search(path):
-            return TaskKind.SCREEN
-        if _API.search(path):
-            return TaskKind.API
+    if kind is not TaskKind.DOCUMENTATION and _INFRA.search(path):
+        return TaskKind.INFRA
+    if kind in _SOFTWARE and _SCREEN.search(path):
+        return TaskKind.SCREEN
+    if kind is TaskKind.CODE and _API.search(path):
+        return TaskKind.API
     return kind
 
 
@@ -133,7 +147,7 @@ def _title_kinds(title: str) -> set[TaskKind]:
     return named | set().union(*clauses) if named else set()
 
 
-def _files_kind(files: Iterable[str]) -> TaskKind:
+def files_kind(files: Iterable[str]) -> TaskKind:
     paths = [path.replace("\\", "/").lower() for path in files]
     paths = [path for path in paths if not _GENERATED.search(path)]
     # A delivery documents itself: documentation only counts when alone.
@@ -145,7 +159,12 @@ def _files_kind(files: Iterable[str]) -> TaskKind:
         return TaskKind.UNKNOWN
     kind, count = kinds.most_common(1)[0]
     # A file of no known family counts against: it may be the real work.
-    return kind if count >= _MAJORITY * len(paths) else TaskKind.UNKNOWN
+    if count >= _MAJORITY * len(paths):
+        return kind
+    # A program and its settings or scripts, none of them dominant.
+    if sum(kinds[software] for software in _SOFTWARE) >= _MAJORITY * len(paths):
+        return TaskKind.CODE
+    return TaskKind.UNKNOWN
 
 
 def classify_task(title: str, files: Iterable[str], work_kind: WorkKind | None = None) -> TaskKind:
@@ -156,7 +175,7 @@ def classify_task(title: str, files: Iterable[str], work_kind: WorkKind | None =
         return said.pop() if len(said) == 1 else TaskKind.UNKNOWN
     if work_kind in {"audit", "diagnostic"}:
         return TaskKind.AUDIT
-    return _files_kind(files)
+    return files_kind(files)
 
 
 def task_size(files: Iterable[str]) -> TaskSize:
