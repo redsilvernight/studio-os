@@ -259,7 +259,10 @@ def studio_signals(store: OutboxStore, studio_id: UUID) -> list[dict[str, Any]]:
     for state in store.sync_states(f"{SESSION_PREFIX}."):
         signals = as_state(state.get("signals"))
         projects = signals.get("projects") or []
-        if projects and {studios.get(project) for project in projects} == {str(studio_id)}:
+        # An early version kept no session id: such a session cannot be counted.
+        if "native_id" not in signals or not projects:
+            continue
+        if {studios.get(project) for project in projects} == {str(studio_id)}:
             found.append(
                 {
                     "harness": signals["harness"],

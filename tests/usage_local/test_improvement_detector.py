@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from studio_client.daemon import runtime
 from studio_client.errors import StudioApiError
 from studio_client.outbox import OutboxStore, connect
 from studio_client.usage.local import improvement_detector as detector
@@ -111,6 +115,28 @@ def test_a_task_spread_over_sessions_is_one_task() -> None:
     assert (found["occurrences"], len(found["sessions"])) == (1, 4)
 
 
+def test_a_task_without_measured_usage_is_not_a_free_one() -> None:
+    silent = _peers(6)
+    for session in silent:
+        session["usage"] = []
+    costly = _session("big", output=130_000)
+    profiles = {name: ("code", "medium") for name in [*(f"peer{n}" for n in range(10)), "big"]}
+    sessions = [*silent, *_peers(10)[6:], costly]
+    assert detector.detect(sessions, profiles, BUNDLED_PRICE_TABLE, TODAY) == []
+
+
+def test_only_what_was_spent_in_the_window_is_avoidable() -> None:
+    old = _session("big", output=400_000, day="2026-11-12")
+    assert _detect([*_peers(10), old, _session("big", output=10)]) == []
+
+
+def test_errors_without_a_price_are_shown_apart() -> None:
+    priced = [_session(None, errors={HOOK: 20}) for _ in range(3)]
+    unpriced = [_session(None, errors={HOOK: 5}, model="nobody-knows") for _ in range(2)]
+    (found,) = _detect([*priced, *unpriced])
+    assert (found["occurrences"], found["unpriced_occurrences"]) == (70, 10)
+
+
 def test_twenty_sessions_of_one_cause_are_one_anomaly() -> None:
     sessions = [
         _session(None, errors={HOOK: 4}, project=PROJECT if number % 2 else OTHER)
@@ -130,19 +156,19 @@ def test_errors_that_are_rare_cheap_or_without_cause_are_ignored() -> None:
 
 
 class _Client:
-    def __init__(self, kind: str = "code", fails: bool = False) -> None:
+    def __init__(self, fails: Collection[str] = ()) -> None:
         self.calls: list[tuple[UUID, UUID]] = []
-        self.kind, self.fails = kind, fails
+        self.fails = fails
 
     async def list_task_profiles(self, project_id: UUID, *, studio_id: UUID) -> list[TaskProfile]:
         self.calls.append((project_id, studio_id))
-        if self.fails:
+        if str(project_id) in self.fails:
             raise StudioApiError(503, "down", "down")
         names = [*(f"peer{n}" for n in range(10)), "big"]
         return [
             TaskProfile(
                 task_id=_task_id(project_id, name),
-                kind=self.kind,
+                kind="code",
                 kind_is_human=False,
                 size="medium",
                 quality=TaskQuality(linked_fixes=0),
@@ -238,7 +264,7 @@ async def test_a_server_error_keeps_known_profiles_and_waits(store: OutboxStore)
     studio = UUID(int=11)
     _fill(store, {PROJECT: str(studio), OTHER: str(studio)})
     await _run(store, _Client())
-    failing = _Client(fails=True)
+    failing = _Client(fails={PROJECT, OTHER})
     await _run(store, failing, after=24)
     assert len(failing.calls) == 1
     assert "cost:unexplained" in {item["cause"] for item in _anomalies(store, studio)}
@@ -254,3 +280,54 @@ async def test_requests_are_bounded_and_the_oldest_read_goes_first(
     await _run(store, client)
     await _run(store, client, after=24)
     assert {project for project, _ in client.calls} == {UUID(PROJECT), UUID(OTHER)}
+
+
+async def test_a_project_that_always_fails_never_hides_the_others(store: OutboxStore) -> None:
+    _fill(store, {PROJECT: str(UUID(int=11)), OTHER: str(UUID(int=12))})
+    client = _Client(fails={PROJECT})
+    for day in range(4):
+        await _run(store, client, after=24 * day)
+    asked = [str(project) for project, _ in client.calls]
+    assert asked == [PROJECT, OTHER, PROJECT, OTHER, PROJECT, OTHER, PROJECT]
+    assert "cost:unexplained" in {item["cause"] for item in _anomalies(store, UUID(int=12))}
+
+
+async def test_a_session_kept_by_an_early_version_is_skipped(store: OutboxStore) -> None:
+    studio = UUID(int=11)
+    _fill(store, {PROJECT: str(studio)})
+    signals = {"harness": "claude-code", "projects": [PROJECT], "buckets": {}}
+    store.set_sync_state("usage.session.claude-code.early", {"signals": signals})
+    await _run(store, _Client())
+    assert _anomalies(store, studio)
+
+
+async def test_the_daemon_detects_after_a_scan_unless_a_session_is_running(
+    store: OutboxStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found: list[bool] = []
+
+    async def detection(_store: Any, _client: Any, _prices: Any, is_busy: Any) -> None:
+        found.append(is_busy())
+
+    sessions: list[object] = []
+    reader = SimpleNamespace(sessions=lambda since: sessions)
+    for name in ("ClaudeCodeLocalReader", "CodexLocalReader", "OpenCodeLocalReader"):
+        monkeypatch.setattr(runtime, name, lambda: reader)
+    monkeypatch.setattr(runtime, "run_daily_detection", detection)
+    daemon: Any = SimpleNamespace(
+        config=SimpleNamespace(
+            usage_scan_enabled=True, usage_scan_lookback_days=7, usage_scan_interval_seconds=60
+        ),
+        _stop_event=asyncio.Event(),
+        _stop_requested=False,
+        _usage_roots=lambda: (),
+        data_root=tmp_path,
+        binding=SimpleNamespace(machine_id=uuid4()),
+    )
+    client: Any = None
+    loop = runtime.DaemonRuntime._build_usage_scan(daemon, store, client)
+    assert loop is not None and loop._after_scan is not None
+    await loop._after_scan()
+    sessions.append(object())
+    await loop._after_scan()
+    assert found == [False, True]

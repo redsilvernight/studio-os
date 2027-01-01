@@ -6,8 +6,10 @@ Trouve ce qui coûte trop cher, pas la solution. Contrat : [IMPROVEMENT_CONTRACT
 ## Fonctionnement
 
 - Sur le poste, dans le client : une fois par 24 h au plus, si aucune session n'a écrit depuis 30 minutes.
+- Un sous-agent seul au travail depuis plus de 30 minutes passe inaperçu : sa dépense entre au passage suivant.
 - Aucune tâche sur le serveur. Seules requêtes : type et taille des tâches (100 par projet), 30 par jour
-  au plus. Serveur en erreur : les profils connus servent, nouvel essai le lendemain.
+  au plus. Première erreur : arrêt jusqu'au lendemain, les profils connus servent. Un projet qui
+  échoue toujours passe en dernier, sans bloquer les autres.
 - **Un studio à la fois.** Une session qui touche deux studios est ignorée. La même cause dans deux
   studios donne deux anomalies, et aucune médiane ne mélange deux studios.
 - Les sessions du système (`exclude_session`) ne sont pas lues : leur coût sera suivi par P02-compte.
@@ -28,7 +30,8 @@ Trouve ce qui coûte trop cher, pas la solution. Contrat : [IMPROVEMENT_CONTRACT
 - `command_failed` (un test qui échoue est normal) et `other` ne sont pas des causes exploitables.
 - Une cause = une anomalie, quel que soit le nombre de sessions, de tâches ou de projets.
 - Coût évitable, estimation basse : le dépassement du seuil pour une tâche ; un appel moyen de la session
-  par erreur. Somme réelle des 30 jours, jamais extrapolée.
+  par erreur. Somme réelle des 30 jours, jamais extrapolée ; les erreurs sans prix connu sont comptées à part
+  (`unpriced_occurrences`).
 
 ## Rejeu du 2027-01-01
 
@@ -59,6 +62,7 @@ L'exclusion de la documentation et le plancher ont été choisis sur ces mêmes 
 
 ## Limites
 
+- Une table de prix locale dans une autre devise que l'USD coupe la détection.
 - Mise en route : les comparaisons partent des sessions lues après l'installation de cette version. Un type et
   une taille donnés restent muets jusqu'à 11 tâches terminées sur ce poste.
 - Le coût d'une tâche est celui de ce poste seul.

@@ -55,13 +55,20 @@ Profiles = Mapping[str, tuple[str, str]]
 
 @dataclass
 class _Task:
-    cost: Decimal | None = Decimal(0)
+    spent: Decimal = Decimal(0)
+    recent: Decimal = Decimal(0)
+    """Part of `spent` inside the window."""
+    unpriced: bool = False
     last: str = ""
     calls: int = 0
     context: int = 0
     subagent_calls: int = 0
     projects: set[str] = field(default_factory=set)
     sessions: set[str] = field(default_factory=set)
+
+    def cost(self) -> Decimal | None:
+        """None when nothing was measured here, or when one part has no price."""
+        return None if self.unpriced or not self.spent else self.spent
 
     def mean_context(self) -> float:
         return self.context / self.calls if self.calls else 0
@@ -73,6 +80,7 @@ class _Found:
     sessions: set[str] = field(default_factory=set)
     projects: set[str] = field(default_factory=set)
     occurrences: int = 0
+    unpriced: int = 0
     avoidable: Decimal = Decimal(0)
 
 
@@ -96,7 +104,9 @@ def _cost(usage: Iterable[Mapping[str, Any]], prices: PriceTable) -> Decimal | N
     return total
 
 
-def _tasks(sessions: Iterable[Mapping[str, Any]], prices: PriceTable) -> dict[str, _Task]:
+def _tasks(
+    sessions: Iterable[Mapping[str, Any]], prices: PriceTable, since: str
+) -> dict[str, _Task]:
     tasks: dict[str, _Task] = defaultdict(_Task)
     for session in sessions:
         for bucket in session["usage"]:
@@ -104,7 +114,11 @@ def _tasks(sessions: Iterable[Mapping[str, Any]], prices: PriceTable) -> dict[st
                 continue
             task = tasks[bucket["task_id"]]
             cost = _cost([bucket], prices)
-            task.cost = None if cost is None or task.cost is None else task.cost + cost
+            if cost is None:
+                task.unpriced = True
+            else:
+                task.spent += cost
+                task.recent += cost if bucket["last"][:10] >= since else 0
             task.last = max(task.last, bucket["last"][:10])
             task.projects.add(bucket["project_id"])
             task.sessions.add(session["native_id"])
@@ -137,14 +151,16 @@ def _costly_tasks(
     groups: dict[tuple[str, str], dict[str, _Task]] = defaultdict(dict)
     for task_id, task in tasks.items():
         kind, size = profiles.get(task_id, (TaskKind.UNKNOWN, TaskSize.UNKNOWN))
-        if task.cost is not None and kind not in _UNSIZED_KINDS and size != TaskSize.UNKNOWN:
+        if task.cost() is not None and kind not in _UNSIZED_KINDS and size != TaskSize.UNKNOWN:
             groups[kind, size][task_id] = task
     for group in groups.values():
         for task_id, task in group.items():
             peers = [other for other_id, other in group.items() if other_id != task_id]
-            if len(peers) < MIN_COMPARABLE or task.last < since or task.cost is None:
+            if len(peers) < MIN_COMPARABLE or task.last < since:
                 continue
-            excess = task.cost - COST_RATIO * median(peer.cost or Decimal(0) for peer in peers)
+            excess = task.spent - COST_RATIO * median(peer.spent for peer in peers)
+            # What was spent before the window is not an avoidable cost of the window.
+            excess = min(excess, task.recent)
             if excess < MIN_AVOIDABLE:
                 continue
             anomaly = found[f"cost:{_factor(task, peers)}"]
@@ -163,7 +179,7 @@ def _repeated_errors(
     for session in sessions:
         cost = _cost(session["usage"], prices)
         calls = sum(sum(bucket["models"].values()) for bucket in session["buckets"])
-        per_call = cost / calls if cost is not None and calls else Decimal(0)
+        per_call = cost / calls if cost is not None and calls else None
         for bucket in session["buckets"]:
             if bucket["day"] < since:
                 continue
@@ -176,7 +192,10 @@ def _repeated_errors(
                 if bucket["task_id"] is not None:
                     anomaly.tasks.add(bucket["task_id"])
                 anomaly.occurrences += count
-                anomaly.avoidable += count * per_call
+                if per_call is None:
+                    anomaly.unpriced += count
+                else:
+                    anomaly.avoidable += count * per_call
 
 
 def detect(
@@ -187,7 +206,7 @@ def detect(
     since = (today - WINDOW).isoformat()
     costly: dict[str, _Found] = defaultdict(_Found)
     errors: dict[str, _Found] = defaultdict(_Found)
-    _costly_tasks(_tasks(sessions, prices), profiles, since, costly)
+    _costly_tasks(_tasks(sessions, prices, since), profiles, since, costly)
     _repeated_errors(sessions, prices, since, errors)
     kept = costly | {
         cause: anomaly
@@ -199,6 +218,7 @@ def detect(
             "cause": cause,
             "avoidable_usd_30d": str(anomaly.avoidable.quantize(Decimal("0.01"))),
             "occurrences": anomaly.occurrences,
+            "unpriced_occurrences": anomaly.unpriced,
             "projects": sorted(anomaly.projects),
             "tasks": sorted(anomaly.tasks),
             "sessions": sorted(anomaly.sessions),
@@ -207,28 +227,37 @@ def detect(
     ]
 
 
+def _known_profiles(store: OutboxStore, project: str) -> dict[str, Any]:
+    return as_state(store.get_sync_state(f"{_PROFILES_PREFIX}.{project}"))
+
+
 async def _refresh_profiles(
-    store: OutboxStore, client: StudioApiClient, studio_id: UUID, projects: set[str], budget: int
-) -> int:
-    """Read the latest profiles of each project, the least recently read first,
-    and keep the older ones. Returns the requests left."""
+    store: OutboxStore, client: StudioApiClient, studio_of: Mapping[str, str], now: datetime
+) -> None:
+    """Read the latest profiles of each project, the least recently asked first
+    whatever its studio, and stop at the first failure until the next day. A
+    project that always fails comes last, so it never hides the others."""
     # shortcut: the 100 latest completed tasks per day; page on if a project completes more.
-    known = {
-        project: as_state(store.get_sync_state(f"{_PROFILES_PREFIX}.{project}"))
-        for project in projects
-    }
-    for project in sorted(projects, key=lambda item: str(known[item].get("asked_at") or "")):
-        if budget <= 0:
-            break
-        budget -= 1
-        page = await client.list_task_profiles(UUID(project), studio_id=studio_id)
+    known = {project: _known_profiles(store, project) for project in studio_of}
+    order = sorted(studio_of, key=lambda item: (str(known[item].get("asked_at") or ""), item))
+    for rank, project in enumerate(order[:MAX_PROFILE_REQUESTS]):
         tasks = as_state(known[project].get("tasks"))
-        tasks |= {str(profile.task_id): [profile.kind, profile.size] for profile in page}
+        failed = False
+        try:
+            page = await client.list_task_profiles(
+                UUID(project), studio_id=UUID(studio_of[project])
+            )
+            tasks |= {str(profile.task_id): [profile.kind, profile.size] for profile in page}
+        except (StudioApiError, ValueError) as exc:  # ValueError: a newer server answer
+            logger.info("task profiles unavailable (%s); keeping the known ones", exc)
+            failed = True
+        # The rank keeps the order within a day: the one that failed is the latest.
+        asked_at = (now + timedelta(microseconds=rank)).isoformat(timespec="microseconds")
         store.set_sync_state(
-            f"{_PROFILES_PREFIX}.{project}",
-            {"asked_at": datetime.now(UTC).isoformat(), "tasks": tasks},
+            f"{_PROFILES_PREFIX}.{project}", {"asked_at": asked_at, "tasks": tasks}
         )
-    return budget
+        if failed:
+            return
 
 
 async def run_daily_detection(
@@ -238,37 +267,36 @@ async def run_daily_detection(
     is_busy: Callable[[], bool],
     clock: Callable[[], datetime] | None = None,
 ) -> None:
-    """Once a day at most, and only while no session is running. A server
-    error keeps the known profiles and waits for the next day."""
+    """Once a day at most, and only while no session is running."""
+    if prices.currency != "USD":  # the thresholds are amounts in USD
+        return
     now = (clock or (lambda: datetime.now(UTC)))()
     ran = parse_timestamp(as_state(store.get_sync_state(_STATE_KEY)).get("ran_at"))
     if (ran is not None and now - ran < _INTERVAL) or is_busy():
         return
     store.set_sync_state(_STATE_KEY, {"ran_at": now.isoformat()})
-    budget = MAX_PROFILE_REQUESTS
-    for studio_id in sorted(set(project_studios(store).values())):
-        sessions = studio_signals(store, UUID(studio_id))
-        projects = {
-            bucket["project_id"]
-            for session in sessions
-            for bucket in session["usage"]
-            if bucket["task_id"] is not None
-        }
-        try:
-            budget = await _refresh_profiles(store, client, UUID(studio_id), projects, budget)
-        except (StudioApiError, ValueError) as exc:  # ValueError: a newer server answer
-            logger.info("task profiles unavailable (%s); keeping the known ones", exc)
-            budget = 0
+    sessions = {
+        studio: studio_signals(store, UUID(studio))
+        for studio in sorted(set(project_studios(store).values()))
+    }
+    studio_of = {
+        bucket["project_id"]: studio
+        for studio, found in sessions.items()
+        for session in found
+        for bucket in session["usage"]
+        if bucket["task_id"] is not None
+    }
+    await _refresh_profiles(store, client, studio_of, now)
+    for studio, found in sessions.items():
         profiles = {
             task: (kind, size)
-            for project in projects
-            for task, (kind, size) in as_state(
-                as_state(store.get_sync_state(f"{_PROFILES_PREFIX}.{project}")).get("tasks")
-            ).items()
+            for project, owner in studio_of.items()
+            if owner == studio
+            for task, (kind, size) in as_state(_known_profiles(store, project).get("tasks")).items()
         }
-        anomalies = detect(sessions, profiles, prices, now.date())
+        anomalies = detect(found, profiles, prices, now.date())
         store.set_sync_state(
-            f"{_ANOMALIES_PREFIX}.{studio_id}",
+            f"{_ANOMALIES_PREFIX}.{studio}",
             {"detected_at": now.isoformat(), "anomalies": anomalies},
         )
         logger.info("improvement detection: %d anomal(y/ies) in a studio", len(anomalies))

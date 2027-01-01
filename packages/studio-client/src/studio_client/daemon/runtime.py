@@ -602,6 +602,8 @@ class DaemonRuntime:
         async def before_scan() -> None:
             await prices.refresh(root.project_id for root in self._usage_roots())
             await refresh_project_studios(store, client)
+
+        async def after_scan() -> None:
             # One price table for all: costs of different projects are compared.
             await run_daily_detection(store, client, local_prices, sessions_running)
 
@@ -611,6 +613,7 @@ class DaemonRuntime:
             stop_event=stop_event,
             stopped=lambda: self._stop_requested,
             before_scan=before_scan,
+            after_scan=after_scan,
         )
 
     async def _workspace_sync_loop(self) -> None:

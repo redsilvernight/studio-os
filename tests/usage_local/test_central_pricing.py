@@ -145,6 +145,7 @@ def test_scan_runs_even_when_price_refresh_fails() -> None:
         stop_event=stop,
         initial_delay_seconds=0,
         before_scan=failing_refresh,
+        after_scan=failing_refresh,
     )
     asyncio.run(loop.run())
     assert scans == [1]
