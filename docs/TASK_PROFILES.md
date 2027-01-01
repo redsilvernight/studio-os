@@ -26,7 +26,8 @@ Première règle qui répond :
 1. type choisi par une personne ;
 2. titre qui commence par la nature du travail (« corriger », « auditer », « rédiger »,
    « publier »…), numéro d'étape ignoré ; une suite contradictoire (« auditer et publier »)
-   donne `unknown` ;
+   donne `unknown`. « Corriger », « bug » ou « correction » comptent aussi au début d'une
+   partie suivante (« Écran Équipe : corriger le menu », « ajouter X et corriger Y ») ;
 3. preuve de fin `audit` ou `diagnostic` ;
 4. famille d'au moins 60 % des fichiers modifiés, un fichier de famille inconnue comptant contre.
    Les tests et la documentation ne comptent que s'ils sont seuls ; les fichiers générés

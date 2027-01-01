@@ -152,6 +152,11 @@ async def test_only_a_person_corrects_the_kind_and_it_lasts(
     assert machine.status_code == 403
     assert machine.json()["detail"]["error_code"] == "task_kind_requires_user_session"
 
+    # Tests share one transaction, where now() never moves.
+    row = await db_session.get(TaskModel, uuid.UUID(task))
+    assert row is not None
+    row.updated_at -= timedelta(days=1)
+    await db_session.commit()
     before = (await client.get(f"/api/v1/tasks/{task}", headers=owner.headers)).json()
     changed = await client.put(url, headers=human, json={"kind": "screen"})
     assert changed.status_code == 200, changed.text
