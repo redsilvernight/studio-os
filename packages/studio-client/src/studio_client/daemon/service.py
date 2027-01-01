@@ -143,6 +143,7 @@ from studio_workspaces.store import WorkspaceStoreError
 from studio_workspaces.watch_source import registry_watch_source
 from studio_workspaces.workspace_bridge import WorkspaceBridge
 
+from studio_client.api_client import enable_library_read_cache
 from studio_client.config import ClientConfig, default_config_path, reload_git_watches
 from studio_client.daemon.desktop_origin import DesktopOriginError, desktop_client_config
 from studio_client.daemon.enrollment import EnrollmentError, enroll_machine
@@ -1430,6 +1431,7 @@ def main(
 ) -> int:
     data_root = default_config_path().parent
     configure_daemon_logging(data_root)
+    enable_library_read_cache()
     try:
         ensure_data_format(data_root)
     except DataFormatError as exc:

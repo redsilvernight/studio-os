@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
+import threading
+import time
 from collections.abc import Sequence
+from concurrent.futures import Future
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from types import TracebackType
@@ -85,6 +92,120 @@ try:
 except PackageNotFoundError:  # pragma: no cover - src layouts without metadata
     CLIENT_VERSION = "0.1.0"
 
+_READ_CACHE_TTL = 2.0
+"""Lectures Library partagées entre les passes concurrentes d'un même lot d'écran.
+
+Assez court pour ne jamais masquer une publication plus de deux secondes, assez
+long pour que les quatre appels parallèles de l'écran Synchronisation (aperçu,
+vue d'ensemble, protections, adaptateurs) ne repassent pas cinq fois sur la
+même liste : avec sept projets, dix-neuf requêtes par passe suffisent à
+dépasser le burst de l'API (429), puis le délai de 20 s du superviseur tue
+le daemon en pleine lecture."""
+_READ_CACHE_MAX = 512
+_LIBRARY_PREFIX = "/api/v1/library"
+_LIBRARY_BATCH = f"{_LIBRARY_PREFIX}/versions/batch-get"
+
+
+@dataclass(frozen=True)
+class _ReadKey:
+    identity: str
+    method: str
+    path: str
+    params: str
+    body: str
+
+
+_READ_CACHE: dict[_ReadKey, tuple[float, httpx.Response]] = {}
+_READ_INFLIGHT: dict[_ReadKey, Future[httpx.Response]] = {}
+_READ_LOCK = threading.Lock()
+_READ_CACHE_ENABLED = False
+"""Activé uniquement par le processus daemon : le client de lecture reste strict
+partout ailleurs (une passe successive relit toujours la Library)."""
+
+
+def enable_library_read_cache() -> None:
+    global _READ_CACHE_ENABLED
+    _READ_CACHE_ENABLED = True
+
+
+def disable_library_read_cache() -> None:
+    global _READ_CACHE_ENABLED
+    _READ_CACHE_ENABLED = False
+    with _READ_LOCK:
+        _READ_CACHE.clear()
+        _READ_INFLIGHT.clear()
+
+
+def _read_key(
+    origin: str,
+    headers: dict[str, str],
+    method: str,
+    path: str,
+    params: dict[str, Any] | None,
+    json_body: dict[str, Any] | None,
+    authenticated: bool,
+) -> tuple[str, _ReadKey | None]:
+    identity = hashlib.sha256(
+        f"{origin}|{headers.get('Authorization', '') if authenticated else ''}".encode()
+    ).hexdigest()
+    read = method == "GET" or (method == "POST" and path == _LIBRARY_BATCH)
+    if not authenticated or not path.startswith(_LIBRARY_PREFIX) or not read:
+        return identity, None
+    return identity, _ReadKey(
+        identity,
+        method,
+        path,
+        json.dumps(params or {}, sort_keys=True, default=str),
+        json.dumps(json_body or {}, sort_keys=True, default=str),
+    )
+
+
+def _read_begin(
+    key: _ReadKey,
+) -> tuple[httpx.Response | None, Future[httpx.Response] | None, Future[httpx.Response] | None]:
+    """`(hit, future attendu, future dont on est le propriétaire)`."""
+    now = time.monotonic()
+    with _READ_LOCK:
+        for cached, (stamp, _) in list(_READ_CACHE.items()):
+            if now - stamp >= _READ_CACHE_TTL:
+                del _READ_CACHE[cached]
+        entry = _READ_CACHE.get(key)
+        if entry is not None:
+            return entry[1], None, None
+        waiting = _READ_INFLIGHT.get(key)
+        if waiting is not None:
+            return None, waiting, None
+        leader: Future[httpx.Response] = Future()
+        _READ_INFLIGHT[key] = leader
+        return None, None, leader
+
+
+def _read_finish(
+    key: _ReadKey,
+    leader: Future[httpx.Response] | None,
+    response: httpx.Response | None,
+    exc: BaseException | None,
+) -> None:
+    with _READ_LOCK:
+        _READ_INFLIGHT.pop(key, None)
+        if response is not None:
+            while len(_READ_CACHE) >= _READ_CACHE_MAX:
+                oldest = min(_READ_CACHE, key=lambda item: _READ_CACHE[item][0])
+                del _READ_CACHE[oldest]
+            _READ_CACHE[key] = (time.monotonic(), response)
+    if leader is not None and not leader.done():
+        if exc is None and response is not None:
+            leader.set_result(response)
+        else:
+            leader.set_exception(exc or RuntimeError("library read failed"))
+            leader.exception()  # Évite l'avertissement « exception jamais lue ».
+
+
+def _read_invalidate(identity: str) -> None:
+    with _READ_LOCK:
+        for key in [key for key in _READ_CACHE if key.identity == identity]:
+            del _READ_CACHE[key]
+
 
 class StudioApiClient:
     """Bloc B's only sanctioned way to talk to the API (DEC-0024): carries
@@ -163,41 +284,65 @@ class StudioApiClient:
         if authenticated:
             headers.update(self._auth_header())
         can_retry = idempotent or method.upper() in {"GET", "HEAD"}
+        identity, key = _read_key(
+            self._origin, headers, method, path, params, json, authenticated
+        ) if _READ_CACHE_ENABLED else ("", None)
+        if key is not None:
+            hit, waiting, leader = _read_begin(key)
+            if hit is not None:
+                self._note_update_advisory(hit)
+                return hit
+            if waiting is not None:
+                shared = await asyncio.wrap_future(waiting)
+                self._note_update_advisory(shared)
+                return shared
+        else:
+            leader = None
 
-        attempt = 1
-        while True:
-            error: StudioApiError
-            retry_after = 0
-            try:
-                response = await self._client.request(
-                    method, path, json=json, params=params, headers=headers
-                )
-            except httpx.TimeoutException:
-                error = TransportError(f"timeout calling {method} {path}")
-            except httpx.TransportError:
-                error = TransportError(f"transport error calling {method} {path}")
-            else:
-                if response.status_code < 400:
-                    self._note_update_advisory(response)
-                    return response
-                error = error_from_response(response)
-                if response.status_code == 429:
-                    value = response.headers.get("retry-after", "").strip()
-                    if value.isascii() and value.isdecimal() and len(value) <= 10:
-                        retry_after = int(value)
-                        if isinstance(error, RateLimitError):
-                            error.retry_after = retry_after
+        try:
+            attempt = 1
+            while True:
+                error: StudioApiError
+                retry_after = 0
+                try:
+                    response = await self._client.request(
+                        method, path, json=json, params=params, headers=headers
+                    )
+                except httpx.TimeoutException:
+                    error = TransportError(f"timeout calling {method} {path}")
+                except httpx.TransportError:
+                    error = TransportError(f"transport error calling {method} {path}")
+                else:
+                    if response.status_code < 400:
+                        self._note_update_advisory(response)
+                        if key is not None:
+                            await response.aread()
+                            _read_finish(key, leader, response, None)
+                        elif path.startswith(_LIBRARY_PREFIX):
+                            _read_invalidate(identity)
+                        return response
+                    error = error_from_response(response)
+                    if response.status_code == 429:
+                        value = response.headers.get("retry-after", "").strip()
+                        if value.isascii() and value.isdecimal() and len(value) <= 10:
+                            retry_after = int(value)
+                            if isinstance(error, RateLimitError):
+                                error.retry_after = retry_after
 
-            if (
-                not can_retry
-                or attempt >= self._retry_policy.max_attempts
-                or not is_retryable(error)
-            ):
-                raise error
-            if retry_after > self._retry_policy.backoff_max:
-                raise error
-            await sleep(max(retry_after, self._retry_policy.delay_for(attempt)))
-            attempt += 1
+                if (
+                    not can_retry
+                    or attempt >= self._retry_policy.max_attempts
+                    or not is_retryable(error)
+                ):
+                    raise error
+                if retry_after > self._retry_policy.backoff_max:
+                    raise error
+                await sleep(max(retry_after, self._retry_policy.delay_for(attempt)))
+                attempt += 1
+        except BaseException as exc:
+            if key is not None:
+                _read_finish(key, leader, None, exc)
+            raise
 
     def _note_update_advisory(self, response: httpx.Response) -> None:
         if response.headers.get("x-studio-client-update") == "recommended":

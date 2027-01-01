@@ -563,10 +563,17 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
   const paint = (): void => {
     if (facts && page.alive()) page.paint(HEADER() + syncHtml(facts, detected, Date.now()));
   };
+  let inFlight: Promise<void> | null = null;
   const reload = async (): Promise<void> => {
-    facts = await loadSyncFacts(platform);
-    showSyncFacts(facts);
-    paint();
+    if (inFlight) return inFlight;
+    inFlight = (async () => {
+      facts = await loadSyncFacts(platform);
+      showSyncFacts(facts);
+      paint();
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
   };
   const report = (outcome: { ok: true } | { ok: false; error: Parameters<typeof syncErrorMessage>[0] }, done: string): boolean => {
     dsNotify(outcome.ok ? done : syncErrorMessage(outcome.error), outcome.ok ? "success" : "danger");
