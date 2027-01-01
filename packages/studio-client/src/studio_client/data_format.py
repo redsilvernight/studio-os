@@ -27,7 +27,7 @@ FORMAT_FILE = "format.json"
 BACKUPS_DIR = "backups"
 # Small state files worth copying before a migration. Vaults, workspaces and
 # repositories live elsewhere and are never touched.
-_BACKED_UP = ("config.toml", "state.db", "outbox.db")
+_BACKED_UP = ("config.toml", "state.db", "outbox.db", "improvement-account.db")
 
 Migration = Callable[[Path], None]
 # `MIGRATIONS[n]` upgrades data from format n to n + 1. Empty while 1 is current.

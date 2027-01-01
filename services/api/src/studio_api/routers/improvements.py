@@ -49,8 +49,9 @@ _HUMAN = (
     response_model=ImprovementTotals,
     description=(
         "Cost and expected gain of the project and studio suggestions the caller may read. "
-        "An unknown cost is counted apart, never as zero; two suggestions on one cause count "
-        "one gain. Nothing about personal suggestions or the budget of a subscription."
+        "An unknown cost is counted apart, never as zero; two suggestions on one cause, "
+        "even in two projects, count one gain. Nothing about personal "
+        "suggestions or the budget of a subscription."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )

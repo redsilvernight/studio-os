@@ -1,19 +1,22 @@
 """What the improvement system costs and proves, per subscription (P02, DEC-0537).
 
-Kept in the daemon's store and never sent: the budget follows the subscription,
-which may serve several studios (docs/IMPROVEMENT_CONTRACT.md, D4 to D6, section 8).
-An unknown cost is never zero, and only the low estimate of a gain counts.
+Kept in its own file and never sent: the budget follows the subscription, which
+may serve several studios and profiles, and a new enrolment must not reset it
+(docs/IMPROVEMENT_CONTRACT.md, D4 to D6, section 8). An unknown cost is never zero,
+and only the low estimate of a gain counts. `now` is always the time of the call.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -24,10 +27,10 @@ from studio_contracts.local.improvement_account import (
     SpendingRefusal,
 )
 
-from studio_client.outbox import OutboxStore
+from studio_client.outbox import OutboxStore, connect, transaction
 from studio_client.usage.local.base import as_state
 
-# shortcut: one account per workstation; join them if a subscription serves two.
+# shortcut: one account per workstation; join them if a subscription is used on two.
 _PREFIX = "improvement.account"
 PERIOD = timedelta(days=30)
 START_ENVELOPE = Decimal(35)
@@ -53,19 +56,67 @@ class ExpenseKind(StrEnum):
 _BUDGETED = frozenset({ExpenseKind.ANALYSIS, ExpenseKind.TEST})
 
 
+@contextmanager
+def open_account(data_root: Path) -> Iterator[OutboxStore]:
+    connection = connect(data_root / "improvement-account.db")
+    try:
+        yield OutboxStore(connection)
+    finally:
+        connection.close()
+
+
+@contextmanager
+def _writing(store: OutboxStore, now: datetime) -> Iterator[None]:
+    """One writer at a time from the reading on, committed at the end. A stop
+    already reached is kept first: a later correction must not lift it."""
+    with transaction(store.connection):
+        store.connection.execute("BEGIN IMMEDIATE")
+        if _stopped(store, _periods(store, now)):
+            store.set_sync_state(f"{_PREFIX}.stopped", {"at": _utc(now)})
+        yield
+
+
 # --- Records --------------------------------------------------------------------
+
+
+def start_expense(
+    store: OutboxStore,
+    expense_id: str,
+    kind: ExpenseKind,
+    now: datetime,
+    estimate_usd: Decimal,
+    possible_gain_usd: Decimal | None = None,
+) -> SpendingRefusal | None:
+    """Call before any work: checks the budget and records the estimate at once,
+    so that two works never share the same money. A refusal records nothing."""
+    with _writing(store, now):
+        refusal = _spending_refusal(store, kind, now, estimate_usd, possible_gain_usd)
+        if refusal is None:
+            _set_expense(store, expense_id, kind, now, estimate_usd)
+    return refusal
 
 
 def record_expense(
     store: OutboxStore,
     expense_id: str,
     kind: ExpenseKind,
-    at: datetime,
+    now: datetime,
     cost_usd: Decimal | None,
 ) -> None:
-    """Call before the work with its estimate, then again under the same id with
-    the measured cost: a work that is abandoned or crashes stays an expense.
-    The first date is kept, so a late correction does not change the period."""
+    """The measured cost, under the id of `start_expense`. Never called for a
+    work that is abandoned or crashes: its estimate stays an expense."""
+    with _writing(store, now):
+        _set_expense(store, expense_id, kind, now, cost_usd)
+
+
+def _set_expense(
+    store: OutboxStore,
+    expense_id: str,
+    kind: ExpenseKind,
+    now: datetime,
+    cost_usd: Decimal | None,
+) -> None:
+    """The first date is kept: a late correction does not change the period."""
     if cost_usd is not None and cost_usd < 0:
         raise ValueError("a cost is never negative")
     key = f"{_PREFIX}.expense.{expense_id}"
@@ -73,7 +124,7 @@ def record_expense(
     store.set_sync_state(
         key,
         {
-            "at": known.get("at") or _utc(at),
+            "at": known.get("at") or _utc(now),
             "kind": kind.value,
             "usd": None if cost_usd is None else str(cost_usd),
         },
@@ -81,7 +132,7 @@ def record_expense(
 
 
 def record_gain(
-    store: OutboxStore, studio_id: UUID, cause: str, at: datetime, low_usd: Decimal
+    store: OutboxStore, studio_id: UUID, cause: str, now: datetime, low_usd: Decimal
 ) -> bool:
     """A gain observed for 30 days, in the period it is proven. False when this
     cause already counted in this studio: two suggestions never add up."""
@@ -89,22 +140,27 @@ def record_gain(
         raise ValueError("only a positive gain is recorded")
     digest = hashlib.sha256(json.dumps([str(studio_id), cause]).encode()).hexdigest()
     key = f"{_PREFIX}.gain.{digest}"
-    if store.get_sync_state(key) is not None:
-        return False
-    store.set_sync_state(key, {"at": _utc(at), "usd": str(low_usd)})
+    with _writing(store, now):
+        if store.get_sync_state(key) is not None:
+            return False
+        store.set_sync_state(key, {"at": _utc(now), "usd": str(low_usd)})
     return True
 
 
-def record_human_time(store: OutboxStore, entry_id: str, at: datetime, minutes: int) -> None:
+def record_human_time(store: OutboxStore, entry_id: str, now: datetime, minutes: int) -> None:
     """Shown next to the amounts, never converted into money."""
     if minutes < 0:
         raise ValueError("a duration is never negative")
-    store.set_sync_state(f"{_PREFIX}.human.{entry_id}", {"at": _utc(at), "minutes": minutes})
+    with _writing(store, now):
+        store.set_sync_state(f"{_PREFIX}.human.{entry_id}", {"at": _utc(now), "minutes": minutes})
 
 
 def resume(store: OutboxStore, now: datetime) -> None:
-    """The owner's decision after a stop: earlier losses no longer block."""
-    store.set_sync_state(f"{_PREFIX}.resumed", {"at": _utc(now)})
+    """The owner's decision after a stop: earlier losses no longer block.
+    Without a stop it does nothing, so that no loss is forgotten in advance."""
+    with _writing(store, now):
+        if _stopped(store, _periods(store, now)):
+            store.set_sync_state(f"{_PREFIX}.resumed", {"at": _utc(now)})
 
 
 # --- Gains ------------------------------------------------------------------------
@@ -169,9 +225,18 @@ class _Period:
         # An unknown cost only makes a loss worse.
         return known if not self.unknown or known < 0 else None
 
+    def lost(self) -> bool:
+        """An unknown cost that no gain faces is a loss, whatever its amount."""
+        return self.gain < self.spent or (self.unknown > 0 and self.gain == 0)
+
 
 def _utc(at: datetime) -> str:
     return at.astimezone(UTC).isoformat()
+
+
+def _date(store: OutboxStore, name: str) -> datetime | None:
+    at = as_state(store.get_sync_state(f"{_PREFIX}.{name}")).get("at")
+    return datetime.fromisoformat(str(at)) if at else None
 
 
 def _records(store: OutboxStore, name: str) -> list[tuple[datetime, dict[str, Any]]]:
@@ -224,14 +289,10 @@ def _periods(store: OutboxStore, now: datetime) -> list[_Period]:
 def _stopped(store: OutboxStore, periods: Sequence[_Period]) -> bool:
     """Two losses in a row since the last resumption. The stop holds: without
     analyses the next periods cost nothing, which proves nothing."""
-    at = as_state(store.get_sync_state(f"{_PREFIX}.resumed")).get("at")
-    resumed = datetime.fromisoformat(str(at)) if at else None
-    lost = [
-        (balance := period.balance()) is not None
-        and balance < 0
-        and (resumed is None or period.end > resumed)
-        for period in periods[:-1]
-    ]
+    stopped, resumed = (_date(store, name) for name in ("stopped", "resumed"))
+    if stopped is not None and (resumed is None or stopped > resumed):
+        return True
+    lost = [period.lost() and (resumed is None or period.end > resumed) for period in periods[:-1]]
     return any(first and second for first, second in zip(lost, lost[1:], strict=False))
 
 
@@ -247,7 +308,7 @@ def _blocked(
     return SpendingRefusal.BUDGET_EXHAUSTED if left <= 0 or cost > left else None
 
 
-def spending_refusal(
+def _spending_refusal(
     store: OutboxStore,
     kind: ExpenseKind,
     now: datetime,

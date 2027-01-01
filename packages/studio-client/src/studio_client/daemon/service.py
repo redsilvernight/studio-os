@@ -185,13 +185,7 @@ from studio_client.daemon.skills_bridge import (
 from studio_client.daemon.sync_bridge import SyncBridge
 from studio_client.data_format import DataFormatError, ensure_data_format
 from studio_client.harness.credentials import workstation_name
-from studio_client.outbox import (
-    OutboxIdentityError,
-    OutboxStore,
-    connect,
-    connect_read_only,
-    transaction,
-)
+from studio_client.outbox import OutboxIdentityError
 from studio_client.tokens import KeyringTokenStore, TokenStore
 from studio_client.usage.local import improvement_account
 
@@ -613,20 +607,11 @@ class DaemonController:
         return save_launch_settings(self.config, self.data_root, request)
 
     def improvement_account(self, resume: bool = False) -> ImprovementAccountView:
-        """On a connection of its own: the daemon's belongs to another thread."""
-        runtime = self._runtime
-        if runtime is None or not runtime.outbox_path.exists():
-            raise ValueError("the daemon runtime is not running")
         now = datetime.now(UTC)
-        connection = (connect if resume else connect_read_only)(runtime.outbox_path)
-        try:
-            store = OutboxStore(connection)
+        with improvement_account.open_account(self.data_root) as store:
             if resume:
-                with transaction(connection):
-                    improvement_account.resume(store, now)
+                improvement_account.resume(store, now)
             return improvement_account.account_view(store, now)
-        finally:
-            connection.close()
 
     def identity_view(self) -> IdentityView:
         profile = self._profile()

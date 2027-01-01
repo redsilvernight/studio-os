@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
 import pytest
-from studio_client.outbox import OutboxStore, connect
+from studio_client.outbox import OutboxStore
 from studio_client.usage.local import improvement_account as account
 from studio_client.usage.local.improvement_account import ExpenseKind, Observed
 from studio_contracts.local.improvement_account import SpendingRefusal
@@ -21,9 +22,8 @@ ANALYSIS, TEST = ExpenseKind.ANALYSIS, ExpenseKind.TEST
 
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[OutboxStore]:
-    connection = connect(tmp_path / "outbox.db")
-    yield OutboxStore(connection)
-    connection.close()
+    with account.open_account(tmp_path) as opened:
+        yield opened
 
 
 def day(number: int) -> datetime:
@@ -49,7 +49,7 @@ def refusal(
     kind: ExpenseKind = ANALYSIS,
 ) -> SpendingRefusal | None:
     possible_gain = None if possible is None else Decimal(possible)
-    return account.spending_refusal(store, kind, day(at), Decimal(cost), possible_gain)
+    return account._spending_refusal(store, kind, day(at), Decimal(cost), possible_gain)
 
 
 def test_an_empty_account_allows_a_first_analysis(store: OutboxStore) -> None:
@@ -62,7 +62,7 @@ def test_an_empty_account_allows_a_first_analysis(store: OutboxStore) -> None:
 def test_an_abandoned_work_stays_an_expense(store: OutboxStore) -> None:
     spend(store, 0, "8.45", ANALYSIS, "a")  # the estimate, recorded before the work
     spend(store, 1, "2.10", TEST, "b")  # abandoned: nothing else ever comes
-    spend(store, 40, "6.00", ANALYSIS, "a")  # the measured cost, late
+    spend(store, 29, "6.00", ANALYSIS, "a")  # the measured cost
     period = account.account_view(store, day(40)).periods[-1]
     assert (period.spent_usd, period.balance_usd) == ("8.10", "-8.10")
     assert account.account_view(store, day(40)).periods[0].spent_usd == "0.00"
@@ -106,10 +106,46 @@ def test_two_lost_periods_stop_the_analyses_until_the_owner_resumes(store: Outbo
     assert refusal(store, 120) is SpendingRefusal.STOPPED
 
 
+def test_a_stop_is_only_lifted_by_the_owner(store: OutboxStore) -> None:
+    spend(store, 0, "5")
+    spend(store, 35, "5")
+    spend(store, 61, None, name="test-35")  # measured late, and unknown
+    gain(store, 61, "500")
+    assert refusal(store, 62) is SpendingRefusal.STOPPED
+    account.resume(store, day(62))
+    assert refusal(store, 62) is not SpendingRefusal.STOPPED
+
+
+def test_repeated_unknown_costs_stop_too(store: OutboxStore) -> None:
+    spend(store, 0, None)
+    spend(store, 35, None)
+    assert refusal(store, 61) is SpendingRefusal.STOPPED
+
+
+def test_resuming_without_a_stop_forgets_no_loss(store: OutboxStore) -> None:
+    spend(store, 0, "5")
+    account.resume(store, day(45))
+    spend(store, 46, "5")
+    assert refusal(store, 61) is SpendingRefusal.STOPPED
+
+
+def test_two_works_never_share_the_same_budget(tmp_path: Path) -> None:
+    def start(name: str) -> SpendingRefusal | None:
+        with account.open_account(tmp_path) as own:
+            return account.start_expense(own, name, TEST, START, Decimal(20))
+
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(start, "abcd"))
+    assert sorted(map(str, answers)) == ["None", *["budget_exhausted"] * 3]
+    with account.open_account(tmp_path) as own:
+        assert account.account_view(own, START).periods[0].spent_usd == "20.00"
+
+
 def test_a_gain_between_two_losses_avoids_the_stop(store: OutboxStore) -> None:
-    for at in (0, 31, 61):
-        spend(store, at, "5")
+    spend(store, 0, "5")
+    spend(store, 31, "5")
     gain(store, 40, "20")
+    spend(store, 61, "5")
     assert refusal(store, 90) is not SpendingRefusal.STOPPED
 
 
@@ -135,9 +171,9 @@ def test_an_analysis_needs_three_times_its_cost_and_one_day(store: OutboxStore) 
     spend(store, 0, "1", ANALYSIS)
     now = START + timedelta(hours=23)
     args = (Decimal(1), Decimal(9))
-    daily = account.spending_refusal(store, ANALYSIS, now, *args)
+    daily = account._spending_refusal(store, ANALYSIS, now, *args)
     assert daily is SpendingRefusal.DAILY_LIMIT
-    assert account.spending_refusal(store, TEST, now, *args) is None
+    assert account._spending_refusal(store, TEST, now, *args) is None
     assert refusal(store, 1) is None
 
 
