@@ -1,0 +1,64 @@
+# Détection des dépenses anormales (P01-detecteur)
+
+Trouve ce qui coûte trop cher, pas la solution. Contrat : [IMPROVEMENT_CONTRACT.md](IMPROVEMENT_CONTRACT.md)
+(D1, sections 8 et 9). Code : `studio_client/usage/local/improvement_detector.py`.
+
+## Fonctionnement
+
+- Sur le poste, dans le client : une fois par 24 h au plus, si aucune session n'a écrit depuis 30 minutes.
+- Aucune tâche sur le serveur. Seules requêtes : type et taille des tâches (100 par projet), 30 par jour
+  au plus. Serveur en erreur : les profils connus servent, nouvel essai le lendemain.
+- **Un studio à la fois.** Une session qui touche deux studios est ignorée. La même cause dans deux
+  studios donne deux anomalies, et aucune médiane ne mélange deux studios.
+- Les sessions du système (`exclude_session`) ne sont pas lues : leur coût sera suivi par P02-compte.
+- Résultat gardé sur le poste (`improvement.anomalies.<studio>`) : cause, coût évitable, tâches, projets,
+  sessions. Rien n'est envoyé ni affiché à cette étape.
+
+## Règles
+
+| Anomalie | Condition |
+|---|---|
+| `cost:<cause>` | tâche terminée, active dans les 30 jours, coûtant plus de **2 fois la médiane** des autres tâches du même type et de la même taille, et au moins **2 USD** au-delà de ce seuil |
+| `error:<outil>\|<cause>` | même erreur dans **3 sessions** au moins sur 30 jours, pour **2 USD** perdus au moins |
+
+- **Moins de 10 autres tâches comparables : aucune alerte.** Type, taille ou prix inconnu : pas de comparaison.
+- Documentation et audits exclus : leur nombre de fichiers ne dit rien du travail fourni.
+- Cause d'un coût = ce qui écarte le plus la tâche des autres : `many_calls`, `subagents`, `long_context`,
+  sinon `unexplained`.
+- `command_failed` (un test qui échoue est normal) et `other` ne sont pas des causes exploitables.
+- Une cause = une anomalie, quel que soit le nombre de sessions, de tâches ou de projets.
+- Coût évitable, estimation basse : le dépassement du seuil pour une tâche ; un appel moyen de la session
+  par erreur. Somme réelle des 30 jours, jamais extrapolée.
+
+## Rejeu du 2027-01-01
+
+**Poste, 30 derniers jours**, avec le code livré sur les transcripts réels (75 sessions
+rattachées à une tâche, historique de comparaison de 60 jours au plus) :
+
+| Anomalie | Coût évitable | Étendue | Lecture de l'agent |
+|---|---|---|---|
+| `cost:subagents` | 19,71 USD | 1 tâche, 215 appels de sous-agents | juste |
+| `error:Bash\|auto_mode_hook_changed_call` | 4,99 USD | 37 erreurs, 16 sessions, 4 projets | juste, cause déjà connue (P00) |
+| `error:Bash\|auto_mode_other_call` | 3,08 USD | 24 erreurs, 14 sessions, 4 projets | juste, suite de la précédente |
+
+**Registre, du 2026-09-29 au 2027-01-01**, pour régler le seuil de coût sur plus de tâches (coûts recalculés
+au tarif public, sous-agents absents) : 412 tâches terminées avec un coût, 156 comparables.
+
+| Plancher par tâche | Alertes |
+|---|---|
+| 1 USD | 27 |
+| **2 USD (retenu)** | **22** |
+| 3 USD | 18 |
+| 4 USD | 16 |
+
+Sur les 22 alertes, 2 sont fausses selon la lecture de l'agent (9 %), par erreur de type : une mise en
+service classée API, des animations 3D classées code. **La relecture humaine reste à faire.** L'exclusion de
+la documentation et le plancher ont été choisis sur ces mêmes alertes : le taux réel peut être plus haut.
+
+## Limites
+
+- Mise en route : les comparaisons partent des sessions lues après l'installation de cette version. Un type et
+  une taille donnés restent muets jusqu'à 11 tâches terminées sur ce poste.
+- Le coût d'une tâche est celui de ce poste seul.
+- OpenCode et Codex n'ont pas de relevé d'erreurs ; les sessions OpenCode comptent pour une seule, écartée
+  dès qu'elle touche deux studios.

@@ -245,18 +245,28 @@ def is_excluded(store: OutboxStore, harness: str, session: LocalSession) -> bool
     return store.get_sync_state(f"{_EXCLUDED_PREFIX}.{harness}.{session.native_id}") is not None
 
 
+def project_studios(store: OutboxStore) -> dict[str, str]:
+    """The studio of each known project, both as ids."""
+    return as_state(as_state(store.get_sync_state(_STUDIOS_KEY)).get("projects"))
+
+
 def studio_signals(store: OutboxStore, studio_id: UUID) -> list[dict[str, Any]]:
     """The sessions that belong to `studio_id` and to it alone. A session
     that touched another studio, or a project whose studio is unknown, is left
-    out whole."""
-    studios = as_state(as_state(store.get_sync_state(_STUDIOS_KEY)).get("projects"))
+    out whole. `usage` holds the tokens the costs are computed from."""
+    studios = project_studios(store)
     found = []
     for state in store.sync_states(f"{SESSION_PREFIX}."):
         signals = as_state(state.get("signals"))
         projects = signals.get("projects") or []
         if projects and {studios.get(project) for project in projects} == {str(studio_id)}:
             found.append(
-                {"harness": signals["harness"], "buckets": list(signals["buckets"].values())}
+                {
+                    "harness": signals["harness"],
+                    "native_id": signals["native_id"],
+                    "buckets": list(signals["buckets"].values()),
+                    "usage": list(as_state(state.get("buckets")).values()),
+                }
             )
     return found
 

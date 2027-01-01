@@ -541,7 +541,6 @@ _.other_accounts  # studio_contracts/local/sync.py
 # Signaux locaux (DEC-0537) : lus par le détecteur, marqués par les lanceurs
 # d'analyse et de banc. A retirer d'ici quand ces étapes les appellent.
 _.exclude_session  # studio_client/usage/local/signals.py
-_.studio_signals  # studio_client/usage/local/signals.py
 
 # Champs du profil de tâche : lus via la sérialisation de GET /tasks/{id}/profile.
 _.changes_requested  # studio_contracts/improvements.py
