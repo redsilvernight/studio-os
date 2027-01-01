@@ -62,6 +62,7 @@ L'exclusion de la documentation et le plancher ont été choisis sur ces mêmes 
 
 ## Limites
 
+- Une cause dont toutes les erreurs sont sans prix connu ne donne aucune anomalie.
 - Une table de prix locale dans une autre devise que l'USD coupe la détection.
 - Mise en route : les comparaisons partent des sessions lues après l'installation de cette version. Un type et
   une taille donnés restent muets jusqu'à 11 tâches terminées sur ce poste.
