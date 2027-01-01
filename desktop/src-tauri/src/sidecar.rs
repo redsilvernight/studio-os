@@ -23,6 +23,9 @@ pub const ALLOW_INSECURE_ORIGIN_ENV: &str = "STUDIO_DESKTOP_ALLOW_INSECURE_ORIGI
 pub const AUTOSTART_ENV: &str = "STUDIO_DAEMON_AUTOSTART";
 pub const CHANNEL_ENV: &str = "STUDIO_CLIENT_CHANNEL";
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Read-heavy screen calls: a slow Library must not make the supervisor kill a
+/// daemon that is still answering, and restarting it only restarts the wait.
+const READ_TIMEOUT: Duration = Duration::from_secs(45);
 /// These rewrite files or publish: killing the daemon halfway would leave the work half done.
 const REWRITE_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
@@ -47,6 +50,11 @@ fn patience(command: &str) -> Duration {
         | "sync.auto_link"
         | "skills.apply"
         | "project_projections.apply" => REWRITE_TIMEOUT,
+        "sync.overview"
+        | "library_hooks.list"
+        | "setup.plan"
+        | "skills.check"
+        | "workspace.list" => READ_TIMEOUT,
         _ => EXCHANGE_TIMEOUT,
     }
 }
