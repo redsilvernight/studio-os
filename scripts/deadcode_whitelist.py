@@ -587,4 +587,4 @@ _.record_gain  # studio_client/usage/local/improvement_account.py
 _.record_human_time  # studio_client/usage/local/improvement_account.py
 _.observed_gain  # studio_client/usage/local/improvement_account.py
 _.quality_gain  # studio_client/usage/local/improvement_account.py
-_.spending_refusal  # studio_client/usage/local/improvement_account.py
+_.start_expense  # studio_client/usage/local/improvement_account.py
