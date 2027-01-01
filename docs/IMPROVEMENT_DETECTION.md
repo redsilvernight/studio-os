@@ -37,23 +37,25 @@ rattachées à une tâche, historique de comparaison de 60 jours au plus) :
 
 | Anomalie | Coût évitable | Étendue | Lecture de l'agent |
 |---|---|---|---|
-| `cost:subagents` | 19,71 USD | 1 tâche, 215 appels de sous-agents | juste |
+| `cost:subagents` | 20,08 USD | 1 tâche, 215 appels de sous-agents | juste |
 | `error:Bash\|auto_mode_hook_changed_call` | 4,99 USD | 37 erreurs, 16 sessions, 4 projets | juste, cause déjà connue (P00) |
 | `error:Bash\|auto_mode_other_call` | 3,08 USD | 24 erreurs, 14 sessions, 4 projets | juste, suite de la précédente |
 
 **Registre, du 2026-09-29 au 2027-01-01**, pour régler le seuil de coût sur plus de tâches (coûts recalculés
-au tarif public, sous-agents absents) : 412 tâches terminées avec un coût, 156 comparables.
+au tarif public, sous-agents absents) : 412 tâches terminées avec un coût, 141 comparables.
 
 | Plancher par tâche | Alertes |
 |---|---|
-| 1 USD | 27 |
-| **2 USD (retenu)** | **22** |
-| 3 USD | 18 |
-| 4 USD | 16 |
+| 1 USD | 24 |
+| **2 USD (retenu)** | **20** |
+| 3 USD | 17 |
+| 4 USD | 15 |
 
-Sur les 22 alertes, 2 sont fausses selon la lecture de l'agent (9 %), par erreur de type : une mise en
-service classée API, des animations 3D classées code. **La relecture humaine reste à faire.** L'exclusion de
-la documentation et le plancher ont été choisis sur ces mêmes alertes : le taux réel peut être plus haut.
+Sur les 20 alertes, **4 sont fausses selon la lecture de l'agent (20 %, la limite fixée)** : mal typées, ces
+tâches n'auraient pas eu assez de comparables. Une mise en service classée API, des animations 3D classées
+code et deux écrans domotiques écrits en YAML, classés code. **La relecture humaine reste à faire.**
+L'exclusion de la documentation et le plancher ont été choisis sur ces mêmes données : le taux réel peut
+être plus haut. Corriger un type à la main sur la fiche de la tâche retire l'alerte au passage suivant.
 
 ## Limites
 
