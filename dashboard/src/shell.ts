@@ -95,7 +95,7 @@ export function shellNavGroups(
     { href: "#/", label: "Aujourd'hui", icon: "today", active: is("dashboard") },
     { href: "#/projets", label: "Projets", icon: "folder", active: is("projects", "project") },
     { href: "#/taches", label: "Tâches", icon: "tasks", active: is("tasks", "task") },
-    { href: "#/a-valider", label: "À valider", icon: "inbox", active: is("decisions") },
+    { href: "#/a-valider", label: "À valider", icon: "inbox", active: is("decisions", "suggestions") },
     { href: "#/equipe-ia", label: "Équipe IA", icon: "bot", active: is("agents", "agent", "inspector") },
     { href: "#/connaissances/savoir-faire", label: "Connaissances", icon: "book", active: is("library", "libraryDetail", "vault", "vaultDetail", "vaultAtlas") },
     { href: "#/fichiers", label: "Fichiers", icon: "file", active: is("transfers") },

@@ -1202,13 +1202,15 @@ personne reste cachee a l'owner, a l'admin et a l'operateur.
   `offset`. Page de resumes, sans le changement.
 - GET /improvements/totals — cout et gain attendu des suggestions `project` et
   `studio` que l'appelant peut lire. Un cout inconnu est compte a part, jamais
-  comme zero ; deux suggestions sur la meme cause comptent un seul gain, le plus
+  comme zero, un gain inconnu aussi (`unknown_gains`) ; deux suggestions sur la meme cause comptent un seul gain, le plus
   bas. Rien sur le budget de l'abonnement ni sur les suggestions personnelles.
 - POST /improvements — depot, ouvert aux agents. `201` creee, `200` deja
   ouverte a l'identique : seules les preuves et les montants sont mis a jour,
   jamais le texte, le changement ni les validations.
 - GET /improvements/{id} — changement, preuves, validations et `review`
-  (mots d'alerte, definitions masquees, base modifiee) calculee a la lecture.
+  (mots d'alerte, definitions masquees, base modifiee, texte avant et apres,
+  nombre de membres et de postes touches, accords manquants et responsables qui
+  peuvent encore valider) calculee a la lecture.
 - PATCH /improvements/{id} — modifie le changement ou les textes ; toute
   validation deja donnee est effacee.
 - POST /improvements/{id}/approve — `confirm_warning` exige si `review` porte

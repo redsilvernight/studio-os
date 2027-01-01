@@ -45,7 +45,7 @@ import {
 // Caractères de contrôle, de format (bidirectionnels, sans chasse) et séparateurs
 // de ligne Unicode : ils peuvent faire lire autre chose que ce qui s'exécute.
 const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-const showHidden = (html: string): string =>
+export const showHidden = (html: string): string =>
   html.replace(HIDDEN, (char) => `<mark>⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`);
 
 const CHANGE_LABELS: Record<LibraryHookChange, string> = {

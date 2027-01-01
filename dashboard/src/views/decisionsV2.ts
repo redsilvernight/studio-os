@@ -1027,7 +1027,10 @@ function decisionsPageHeader(projectId: string | undefined, pending?: number, ca
   const description = pending === undefined
     ? "Ce qui attend votre validation, et l'historique des décisions."
     : pendingDescription(pending);
-  return dsPageHeader(UI_LABEL.toReview, description, canCreate ? [{ label: "+ Nouvelle décision", id: "new-decision-btn" }] : []);
+  return dsPageHeader(UI_LABEL.toReview, description, [
+    { label: "Suggestions d'amélioration", href: "#/a-valider/suggestions" },
+    ...(canCreate ? [{ label: "+ Nouvelle décision", id: "new-decision-btn" }] : []),
+  ]);
 }
 
 export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext): Promise<void> {

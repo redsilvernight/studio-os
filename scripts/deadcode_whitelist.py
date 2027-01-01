@@ -561,11 +561,16 @@ _.avoidable_usd  # studio_contracts/improvements.py
 _.affected_definitions  # studio_contracts/improvements.py
 _.state_reason  # studio_contracts/improvements.py, studio_api/db/models/improvement.py
 _.approvals_required  # studio_contracts/improvements.py
+_.affected_members  # studio_contracts/improvements.py
+_.affected_machines  # studio_contracts/improvements.py
+_.missing_approvals  # studio_contracts/improvements.py
+_.possible_approvers  # studio_contracts/improvements.py
 
 # Compte d'amélioration : champs lus par l'interface via la sérialisation
 # (GET /improvements/totals, GET /improvements, pont local).
 _.repayment_days  # studio_contracts/improvements.py
 _.suggestions  # studio_contracts/improvements.py
+_.unknown_gains  # studio_contracts/improvements.py
 _.unknown_costs  # studio_contracts/improvements.py, studio_contracts/local/improvement_account.py
 _.envelope_usd  # studio_contracts/local/improvement_account.py
 _.proven_gain_usd  # studio_contracts/local/improvement_account.py

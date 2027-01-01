@@ -52,6 +52,8 @@ class Definition:
     content: dict[str, object]
     dependencies: frozenset[tuple[str, str]]
     """`(kind, stable_key)`."""
+    pins: tuple[str, ...] = ()
+    """The same dependencies with their version, for the person who reads."""
 
 
 def is_protected(kind: LibraryKind, stable_key: str) -> bool:
@@ -126,8 +128,13 @@ _SENSITIVE = re.compile(
 
 
 def _plain(text: str) -> str:
+    """Without accents nor invisible characters, which could split a word."""
     folded = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(char for char in folded if not unicodedata.combining(char))
+    return "".join(
+        char
+        for char in folded
+        if not unicodedata.combining(char) and unicodedata.category(char) != "Cf"
+    )
 
 
 def definition_lines(definition: Definition | None) -> list[str]:

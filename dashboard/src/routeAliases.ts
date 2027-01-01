@@ -19,6 +19,7 @@ const ALIASES: ReadonlyArray<readonly [old: string, next: string]> = [
   ["projects/*/ai-integration", "projets/*/integration-ia"],
   ["tasks", "taches"],
   ["decisions", "a-valider"],
+  ["suggestions", "a-valider/suggestions"],
   ["agents", "equipe-ia"],
   ["library", "connaissances/savoir-faire"],
   ["vault", "connaissances/notes"],

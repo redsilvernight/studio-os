@@ -34,10 +34,18 @@ async def totals(session: AsyncSession, principal: Principal) -> ImprovementTota
         .group_by(ImprovementModel.cause)
         .subquery()
     )
+    unknown_gains = await session.scalar(
+        select(func.count()).where(
+            *shared,
+            ImprovementModel.state.in_(OPEN_STATES),
+            ImprovementModel.expected_gain_usd_30d.is_(None),
+        )
+    )
     gain = await session.scalar(select(func.coalesce(func.sum(per_cause.c.gain), 0)))
     return ImprovementTotals(
         suggestions=count,
         spent_usd=spent,
         unknown_costs=count - known,
         expected_gain_usd_30d=gain or Decimal(0),
+        unknown_gains=unknown_gains or 0,
     )
