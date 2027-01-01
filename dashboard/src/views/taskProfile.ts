@@ -59,7 +59,7 @@ function taskProfileHtml(profile: TaskProfile, canWrite: boolean): string {
         "Corriger le type",
         `<select class="ds-select" id="FIELD" data-task-kind><option value="${AUTO}">Automatique</option>${options}</select>`,
         "Sert à comparer le coût de tâches semblables.",
-      )
+      ) + `<button class="ds-btn ds-btn--sm" type="button" data-kind-save>Enregistrer le type</button>`
     : "";
   const quality = QUALITY.map(
     ([key, label]) => `<li class="ds-list-item"><span class="grow">${label}</span><b>${profile.quality[key] ?? "inconnu"}</b></li>`,
@@ -81,8 +81,10 @@ export async function mountTaskProfile(
   const show = (profile: TaskProfile): void => {
     host.innerHTML = taskProfileHtml(profile, canWrite);
     const select = host.querySelector<HTMLSelectElement>("[data-task-kind]");
-    select?.addEventListener("change", () => {
-      select.disabled = true;
+    const save = host.querySelector<HTMLButtonElement>("[data-kind-save]");
+    save?.addEventListener("click", () => {
+      if (select === null) return;
+      save.disabled = true;
       const kind = select.value === AUTO ? null : (select.value as TaskKind);
       void client
         .PUT("/api/v1/tasks/{task_id}/kind", { ...params, body: { kind } })
@@ -95,7 +97,7 @@ export async function mountTaskProfile(
           show(profile);
           dsNotify(`Type non enregistré : ${describeError(error)}`, "danger");
         })
-        .finally(() => host.querySelector<HTMLSelectElement>("[data-task-kind]")?.focus());
+        .finally(() => host.querySelector<HTMLButtonElement>("[data-kind-save]")?.focus());
     });
   };
   host.innerHTML = section(dsSkeleton(2));
