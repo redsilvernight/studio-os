@@ -1,0 +1,7 @@
+{
+  "data": {
+    "confirmed": false
+  },
+  "model": "ImprovementResumeRequest",
+  "reason": "starting the analyses again requires explicit confirmation"
+}

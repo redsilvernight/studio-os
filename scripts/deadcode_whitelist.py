@@ -561,3 +561,26 @@ _.avoidable_usd  # studio_contracts/improvements.py
 _.affected_definitions  # studio_contracts/improvements.py
 _.state_reason  # studio_contracts/improvements.py, studio_api/db/models/improvement.py
 _.approvals_required  # studio_contracts/improvements.py
+
+# Compte d'amélioration : champs lus par l'interface via la sérialisation
+# (GET /improvements/totals, GET /improvements, pont local).
+_.repayment_days  # studio_contracts/improvements.py
+_.suggestions  # studio_contracts/improvements.py
+_.unknown_costs  # studio_contracts/improvements.py, studio_contracts/local/improvement_account.py
+_.envelope_usd  # studio_contracts/local/improvement_account.py
+_.proven_gain_usd  # studio_contracts/local/improvement_account.py
+_.balance_usd  # studio_contracts/local/improvement_account.py
+_.human_minutes  # studio_contracts/local/improvement_account.py
+_.analyses_blocked_by  # studio_contracts/local/improvement_account.py
+_.quality_spent_usd  # studio_contracts/local/improvement_account.py
+_.quality_envelope_usd  # studio_contracts/local/improvement_account.py
+_.laboratory_usd  # studio_contracts/local/improvement_account.py
+_.unknown_costs_apart  # studio_contracts/local/improvement_account.py
+
+# Compte d'amélioration : appelés à partir de P03 (analyste, banc) et P04 (surveillance).
+_.record_expense  # studio_client/usage/local/improvement_account.py
+_.record_gain  # studio_client/usage/local/improvement_account.py
+_.record_human_time  # studio_client/usage/local/improvement_account.py
+_.observed_gain  # studio_client/usage/local/improvement_account.py
+_.quality_gain  # studio_client/usage/local/improvement_account.py
+_.spending_refusal  # studio_client/usage/local/improvement_account.py

@@ -649,3 +649,34 @@ async def test_export_and_deletion_of_a_studio(
     )
     assert orphans == 0
     assert await _listed(client, other.headers) == {kept["id"]}
+
+
+async def test_totals_hold_shared_suggestions_only(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner, other = await _actor(db_session, "owner"), await _actor(db_session, "owner")
+    member = await _member(db_session, owner.studio, "member")
+    project, hidden = await _create_project(client, owner), await _create_project(client, owner)
+    human = await _human(db_session, owner)
+    await client.put(f"/api/v1/projects/{project}/members/{member.user_id}", headers=owner.headers)
+    cost = {"spent_usd": "8.45", "expected_gain_usd_30d": "25.35"}
+    first = await _deposit(client, owner.headers, _body("project", project, **cost))
+    assert first["repayment_days"] == 10
+    await _deposit(client, owner.headers, _body("studio", expected_gain_usd_30d="30"))
+    abandoned = await _deposit(client, owner.headers, _body("studio", cause="error:x|y", **cost))
+    await _act(client, human, abandoned, "refuse", reason="Non.")
+    await _deposit(client, owner.headers, _body(cause="error:p|q", **cost))  # personal
+    await _deposit(client, owner.headers, _body("project", hidden, cause="error:h|h", **cost))
+    await _deposit(client, other.headers, _body("studio", **cost))
+
+    async def totals(headers: dict[str, str]) -> dict[str, Any]:
+        response = await client.get(f"{URL}/totals", headers=headers)
+        assert response.status_code == 200, response.text
+        return dict(response.json())
+
+    found = await totals(member.headers)
+    assert (found["suggestions"], found["unknown_costs"]) == (3, 1)
+    assert float(found["spent_usd"]) == 16.9
+    assert float(found["expected_gain_usd_30d"]) == 25.35  # one cause, the lowest estimate
+    assert float((await totals(human))["spent_usd"]) == 25.35
+    assert (await totals(other.headers))["suggestions"] == 1

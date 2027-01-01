@@ -25,6 +25,7 @@
           "knowledge.init",
           "knowledge.read",
           "launch.settings",
+          "improvement.account",
           "publication.plan",
           "publication.publish",
           "hooks.manage",

@@ -75,6 +75,8 @@ pub const SERVED_BY_DAEMON: &[&str] = &[
     "library_hooks.disable",
     "launch.get_settings",
     "launch.save_settings",
+    "improvement.get_account",
+    "improvement.resume",
     "sync.overview",
     "sync.compare",
     "sync.resolve",

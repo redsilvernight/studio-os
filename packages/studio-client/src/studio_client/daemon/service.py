@@ -75,6 +75,11 @@ from studio_contracts.local.identity import (
     SecretStatus,
     SecretStore,
 )
+from studio_contracts.local.improvement_account import (
+    ImprovementAccountRequest,
+    ImprovementAccountView,
+    ImprovementResumeRequest,
+)
 from studio_contracts.local.knowledge import (
     KnowledgeGetDocumentRequest,
     KnowledgeInitVaultRequest,
@@ -180,8 +185,15 @@ from studio_client.daemon.skills_bridge import (
 from studio_client.daemon.sync_bridge import SyncBridge
 from studio_client.data_format import DataFormatError, ensure_data_format
 from studio_client.harness.credentials import workstation_name
-from studio_client.outbox import OutboxIdentityError
+from studio_client.outbox import (
+    OutboxIdentityError,
+    OutboxStore,
+    connect,
+    connect_read_only,
+    transaction,
+)
 from studio_client.tokens import KeyringTokenStore, TokenStore
+from studio_client.usage.local import improvement_account
 
 DAEMON_VERSION = "0.22.1"
 WORKSPACE_CAPABILITIES: tuple[str, ...] = ("workspace.config",)
@@ -277,6 +289,8 @@ SERVED = frozenset(
         BridgeCommand.LIBRARY_HOOKS_DISABLE,
         BridgeCommand.LAUNCH_GET_SETTINGS,
         BridgeCommand.LAUNCH_SAVE_SETTINGS,
+        BridgeCommand.IMPROVEMENT_GET_ACCOUNT,
+        BridgeCommand.IMPROVEMENT_RESUME,
         *_SYNC_COMMANDS,
     }
 )
@@ -597,6 +611,22 @@ class DaemonController:
 
     def save_launch_settings(self, request: LaunchSettingsSaveRequest) -> LaunchSettingsView:
         return save_launch_settings(self.config, self.data_root, request)
+
+    def improvement_account(self, resume: bool = False) -> ImprovementAccountView:
+        """On a connection of its own: the daemon's belongs to another thread."""
+        runtime = self._runtime
+        if runtime is None or not runtime.outbox_path.exists():
+            raise ValueError("the daemon runtime is not running")
+        now = datetime.now(UTC)
+        connection = (connect if resume else connect_read_only)(runtime.outbox_path)
+        try:
+            store = OutboxStore(connection)
+            if resume:
+                with transaction(connection):
+                    improvement_account.resume(store, now)
+            return improvement_account.account_view(store, now)
+        finally:
+            connection.close()
 
     def identity_view(self) -> IdentityView:
         profile = self._profile()
@@ -1045,6 +1075,7 @@ class BridgeService:
                             "hooks.manage",
                             "sync.manage",
                             "launch.settings",
+                            "improvement.account",
                             *(
                                 WORKSPACE_CAPABILITIES
                                 if self.controller.workspace_bridge is not None
@@ -1127,6 +1158,12 @@ class BridgeService:
             return self.controller.save_launch_settings(
                 LaunchSettingsSaveRequest.model_validate(request.payload)
             )
+        if request.command is BridgeCommand.IMPROVEMENT_GET_ACCOUNT:
+            ImprovementAccountRequest.model_validate(request.payload)
+            return self.controller.improvement_account()
+        if request.command is BridgeCommand.IMPROVEMENT_RESUME:
+            ImprovementResumeRequest.model_validate(request.payload)
+            return self.controller.improvement_account(resume=True)
         if request.command in _SYNC_COMMANDS:
             return self._sync(request)
         if request.command in _WORKSPACE_COMMANDS:

@@ -91,6 +91,10 @@ un test échoue si l'export diverge des builders Python.
   absolu ne sortent du démon ; un Desktop sans `skills.read` ignore la commande.
   `outbox.legacy_status` (tâche f34a2732) est retirée : l'écran Synchronisation lit la file
   d'avant l'identité dans `sync.pending` (`legacy`) et la règle par `sync.legacy_action`.
+  `improvement.get_account` / `improvement.resume` (additifs, P02-compte) sous la
+  capability optionnelle `improvement.account` : compte d'amelioration de
+  l'abonnement (periodes de 30 jours, enveloppe, motif d'arret), lu sur le poste et
+  jamais envoye. `resume` exige `confirmed: true`.
   `launch.get_settings` / `launch.save_settings` (additifs, tâche d4c076ab, AIB-J)
   sous la capability optionnelle `launch.settings` : le propriétaire de la machine
   règle localement l'opt-in aux lancements à distance (`opt_in`), la limite de

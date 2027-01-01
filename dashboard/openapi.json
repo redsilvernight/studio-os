@@ -7356,6 +7356,57 @@
     }
    }
   },
+  "/api/v1/improvements/totals": {
+   "get": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Improvement Totals",
+    "description": "Cost and expected gain of the project and studio suggestions the caller may read. An unknown cost is counted apart, never as zero; two suggestions on one cause count one gain. Nothing about personal suggestions or the budget of a subscription.",
+    "operationId": "improvement_totals_api_v1_improvements_totals_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImprovementTotals"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ]
+   }
+  },
   "/api/v1/improvements": {
    "get": {
     "tags": [
@@ -29437,6 +29488,17 @@
       ],
       "title": "Expected Gain Usd 30D"
      },
+     "repayment_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Repayment Days"
+     },
      "state_reason": {
       "anyOf": [
        {
@@ -30058,6 +30120,17 @@
       ],
       "title": "Expected Gain Usd 30D"
      },
+     "repayment_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Repayment Days"
+     },
      "state_reason": {
       "anyOf": [
        {
@@ -30104,6 +30177,38 @@
      "state_changed_at"
     ],
     "title": "ImprovementSummary"
+   },
+   "ImprovementTotals": {
+    "properties": {
+     "suggestions": {
+      "type": "integer",
+      "title": "Suggestions"
+     },
+     "spent_usd": {
+      "type": "string",
+      "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+      "title": "Spent Usd"
+     },
+     "unknown_costs": {
+      "type": "integer",
+      "title": "Unknown Costs"
+     },
+     "expected_gain_usd_30d": {
+      "type": "string",
+      "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+      "title": "Expected Gain Usd 30D"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "suggestions",
+     "spent_usd",
+     "unknown_costs",
+     "expected_gain_usd_30d"
+    ],
+    "title": "ImprovementTotals",
+    "description": "The shared suggestions the caller may read, in the active studio. The\nbudget of a subscription and its personal suggestions are never in it."
    },
    "ImprovementUpdate": {
     "properties": {

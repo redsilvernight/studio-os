@@ -15,6 +15,7 @@ from studio_contracts.improvements import (
     ImprovementScope,
     ImprovementState,
     ImprovementSummary,
+    ImprovementTotals,
     ImprovementUpdate,
 )
 
@@ -28,6 +29,7 @@ from studio_api.openapi_meta import (
     RESP_422_IMPROVEMENT,
     ErrorResponses,
 )
+from studio_api.services import improvement_account
 from studio_api.services import improvements as improvements_service
 
 router = APIRouter(prefix="/api/v1/improvements", tags=["improvements"])
@@ -40,6 +42,20 @@ _HUMAN = (
     "improvement_requires_user_session`. Personal: its owner; project: a writer of the "
     "project; studio: an `owner`/`admin`."
 )
+
+
+@router.get(
+    "/totals",
+    response_model=ImprovementTotals,
+    description=(
+        "Cost and expected gain of the project and studio suggestions the caller may read. "
+        "An unknown cost is counted apart, never as zero; two suggestions on one cause count "
+        "one gain. Nothing about personal suggestions or the budget of a subscription."
+    ),
+    responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
+)
+async def improvement_totals(session: DbSession, principal: CurrentPrincipal) -> ImprovementTotals:
+    return await improvement_account.totals(session, principal)
 
 
 @router.get(

@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "ImprovementPeriod": {
+      "additionalProperties": false,
+      "description": "Thirty days. API-equivalent amounts, not an invoice.",
+      "properties": {
+        "balance_usd": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Usd"
+        },
+        "ended_at": {
+          "format": "date-time",
+          "title": "Ended At",
+          "type": "string"
+        },
+        "envelope_usd": {
+          "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+          "title": "Envelope Usd",
+          "type": "string"
+        },
+        "human_minutes": {
+          "minimum": 0,
+          "title": "Human Minutes",
+          "type": "integer"
+        },
+        "proven_gain_usd": {
+          "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+          "title": "Proven Gain Usd",
+          "type": "string"
+        },
+        "spent_usd": {
+          "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+          "title": "Spent Usd",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "unknown_costs": {
+          "minimum": 0,
+          "title": "Unknown Costs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "started_at",
+        "ended_at",
+        "envelope_usd",
+        "spent_usd",
+        "unknown_costs",
+        "proven_gain_usd",
+        "balance_usd",
+        "human_minutes"
+      ],
+      "title": "ImprovementPeriod",
+      "type": "object"
+    },
+    "SpendingRefusal": {
+      "enum": [
+        "stopped",
+        "unknown_cost",
+        "budget_exhausted",
+        "daily_limit",
+        "gain_too_low",
+        "envelope_not_set"
+      ],
+      "title": "SpendingRefusal",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "analyses_blocked_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpendingRefusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "laboratory_usd": {
+      "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+      "title": "Laboratory Usd",
+      "type": "string"
+    },
+    "periods": {
+      "items": {
+        "$ref": "#/$defs/ImprovementPeriod"
+      },
+      "maxItems": 12,
+      "title": "Periods",
+      "type": "array"
+    },
+    "quality_envelope_usd": {
+      "anyOf": [
+        {
+          "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Quality Envelope Usd"
+    },
+    "quality_spent_usd": {
+      "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+      "title": "Quality Spent Usd",
+      "type": "string"
+    },
+    "unknown_costs_apart": {
+      "minimum": 0,
+      "title": "Unknown Costs Apart",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "periods",
+    "analyses_blocked_by",
+    "quality_spent_usd",
+    "quality_envelope_usd",
+    "laboratory_usd",
+    "unknown_costs_apart"
+  ],
+  "title": "ImprovementAccountView",
+  "type": "object"
+}
