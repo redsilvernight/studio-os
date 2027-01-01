@@ -1,6 +1,6 @@
 # Amélioration continue — contrat des suggestions (P00-contrat)
 
-Règles que P01 à P06 appliquent. Elles valent après acceptation de la décision Studio OS associée. Mesures : [IMPROVEMENT_BASELINE.md](IMPROVEMENT_BASELINE.md).
+Règles que P01 à P06 appliquent. Elles valent après acceptation de la décision DEC-0537. Mesures : [IMPROVEMENT_BASELINE.md](IMPROVEMENT_BASELINE.md).
 
 Une **suggestion** décrit un changement trouvé par le système, prouvé, validé par un humain puis appliqué automatiquement.
 
@@ -12,97 +12,138 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 |---|---|---|
 | `user` | son propriétaire seul | son propriétaire |
 | `project` | les personnes ayant accès au projet | une personne ayant l'écriture sur le projet |
-| `studio` | les membres du studio | deux `owner`/`admin` distincts ; un seul si le studio n'en a qu'un |
+| `studio` | les personnes qui peuvent lire les définitions `studio` (au moins un projet) | deux `owner`/`admin` distincts ; un seul si le studio n'en a qu'un |
 
 - **Validation humaine seulement**, depuis une session connectée du dashboard (`human_authenticated`, comme les décisions fondatrices). Un jeton machine, donc un agent ou MCP, peut déposer, jamais valider.
-- Le nombre de valideurs requis est évalué au moment de la validation finale. Un valideur qui a perdu son rôle ne compte plus.
-- Modifier le diff annule les accords déjà donnés.
+- **Nombre de valideurs `studio`** : deux si le studio a compté au moins deux `owner`/`admin` à un moment entre le dépôt et la validation finale. Rétrograder l'autre administrateur ne dispense donc pas de son accord. Un valideur qui a perdu son rôle ne compte plus.
+- Après un premier accord `studio`, l'état reste `proposed`. Un seul refus suffit à refuser.
+- Modifier le diff, ou revenir à `proposed`, annule les accords déjà donnés.
 - `user` vers `studio` ou `project` : nouvelle suggestion, texte relu par son auteur. Jamais de changement de portée.
 - Le système choisit la portée la plus étroite qui règle la cause.
+- **Suggestion `user` invisible partout** : réponse 404 aux autres, administrateurs compris ; absente des événements, notifications, compteurs et exports du studio. Un budget agrégé ne montre ni son existence ni son coût séparé.
 
 ### Écarts avec le code actuel
-1. **Pas de rôle « administrateur de projet »** : un projet connaît seulement lecture et écriture. Le tableau retient l'écriture, comme les définitions `project`.
-2. **Un `owner`/`admin` du studio peut lire une définition `user`** (`library._can_read`, DEC-0063). La suggestion personnelle lui reste cachée, mais pas la définition produite. L'écran doit le dire avant validation ; changer DEC-0063 est hors périmètre.
+1. **Pas de rôle « administrateur de projet »** : un projet connaît seulement l'accès et l'écriture. Le tableau retient l'écriture, comme les définitions `project`.
+2. **Un `owner`/`admin` du studio peut lire et modifier une définition `user`** (`library._can_read`, `authorize_mutation`, DEC-0063). La suggestion personnelle lui reste cachée, pas la définition produite. L'écran le dit avant validation ; changer DEC-0063 est hors périmètre.
+3. **La bibliothèque accepte toujours une écriture directe** : le jeton machine d'un administrateur peut activer une définition `studio` sans double validation (`studio_publish_definition`). Le contrat ne couvre que les suggestions. L'analyste n'a donc **aucun outil d'écriture de bibliothèque** : il dépose, et le serveur applique après validation.
 
 ## 2. États
 
 | État | Suite possible |
 |---|---|
 | `proposed` | `deferred`, `refused`, `approved` |
-| `deferred` | `proposed` à la date choisie |
+| `deferred` | `proposed` à la date choisie ou plus tôt, `refused` |
 | `refused` (motif obligatoire) | fin ; la même cause et le même changement ne reviennent pas |
 | `approved` | `applied`, `failed`, ou `proposed` si la version de base a changé |
 | `applied` | `confirmed`, `inconclusive`, `reverted` |
 | `confirmed`, `inconclusive` | `reverted` sur demande humaine |
-| `failed` | `proposed` après correction |
+| `failed` | `proposed` après correction, `refused` si abandon |
 | `reverted` | fin |
 
-`applied` exige une preuve : version active et postes synchronisés, fichier relu, ou PR fusionnée. Les postes hors ligne restent affichés en attente.
+Preuve exigée pour `applied` :
+- définition : version active côté serveur. La synchronisation de chaque poste est suivie à part et ne bloque pas l'état ;
+- réglage local : fichier relu sur le poste visé. Sans réponse du poste sous 7 jours, `failed` ;
+- PR : fusionnée par un humain. Fermée sans fusion, `failed`.
 
 ## 3. Actions par portée
 
+Liste fermée. Le valideur est celui de la portée (section 1).
+
 | Action | `user` | `project` | `studio` | Retour arrière |
 |---|---|---|---|---|
+| Créer une définition | oui | oui | oui | la désactiver |
 | Nouvelle version d'une définition | oui | oui | oui | réactiver la version précédente |
-| Désactiver une définition | oui | oui | oui | réactiver |
-| Supprimer (restaurable) : retirée des postes et des listes, historique gardé | oui | oui | oui | restaurer |
+| Désactiver (`deprecated`) | oui | oui | oui | réactiver |
+| Supprimer, restaurable : retirée des postes et des listes, historique gardé | oui | oui | oui | restaurer |
 | Réglage local autorisé | oui, sur un poste nommé | non | non | sauvegarde restaurée |
 | Branche et PR de dépôt, sans fusion | non | oui | non | fermer ou annuler la PR |
 
-Le valideur est celui de la portée (section 1). Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
-
-**Réglages locaux autorisés**, liste fermée : désactiver ou restreindre un hook non lié à la sécurité, nommé dans la liste du client. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement. Toute extension de la liste demande une nouvelle décision.
+- « Supprimer » n'existe pas encore dans `LibraryStatus` : l'étape d'application l'ajoute.
+- Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
+- **Réglage local autorisé** : désactiver ou restreindre un hook absent de la liste protégée (section 4) et de mode `advisory`. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement par poste.
+- Étendre ces listes demande une nouvelle décision.
 
 ## 4. Zones interdites
 
-Refusées par le code au dépôt **et** à l'application, même si la suggestion est validée.
+Le serveur et le client les refusent au dépôt **et** à l'application, même si la suggestion est validée. Elles valent pour **toutes les actions et toutes les portées** : une définition `user` ou `project` remplace celle du studio de même clé, donc créer une clé protégée est refusé aussi.
 
-| Type | Interdit |
+### Définitions : ce que le code refuse
+
+| Type | Refus |
 |---|---|
-| `hook` | `git-guard` et tout hook qui bloque une action ou protège des secrets |
-| `rule` | `core`, `git-flow`, et toute règle de sécurité, de confirmation ou de confidentialité |
-| `agent_definition` | l'analyste lui-même ; outils et droits d'édition de tout agent |
-| `skill`, `workflow` | retrait d'une review, d'une confirmation, d'un check ou d'une validation humaine |
-| `model_profile` | aucun changement automatique de fournisseur |
-| toutes | portée `platform` |
+| `rule` | clés `core`, `git-flow`, `routing`, `studio-protocol`, `studio-workflow`, `sandbox-recette` |
+| `hook` | clés `git-guard`, `protect-files`, `stop-check`, `session-start` ; tout hook `blocking` avant ou après le changement |
+| `agent_definition` | clés `reviewer`, `verifier`, `improvement-analyst` (analyste, à venir) ; tout changement de `tools` ou `edit_policy` d'un autre agent |
+| `skill`, `workflow` | clés `studio-task`, `studio-handoff`, `studio-decision`, `studio-library`, `release`, `review-pr` ; tout retrait de dépendance |
+| `model_profile` | baisse ou retrait d'une exigence sans preuve du banc |
+| toutes | portée `platform` ; clé impossible à comparer |
 
-| Chemin | Interdit |
+Les runtime bindings, qui portent le choix réel du fournisseur et du modèle, ne sont pas modifiables par une suggestion.
+
+### Définitions : ce que l'humain contrôle
+
+Le code ne sait pas juger si un texte libre affaiblit une règle. Pour toute autre définition, la carte affiche le diff complet. Elle ajoute un avertissement, à confirmer séparément, si une ligne **retirée ou modifiée** contient un terme de la liste tenue avec le code : confirmation, accord, validation, review, sécurité, secret, jeton, permission, interdit, jamais, et leurs équivalents anglais. Cet avertissement aide l'humain ; il n'est pas une garantie.
+
+### Chemins refusés
+
+Chemins relatifs à la racine du dépôt, comparés après normalisation (`..`, liens, casse).
+
+| Chemin | Raison |
 |---|---|
-| `~/.claude/settings.json`, `settings.local.json` | clés `permissions` et `autoMode` ; `hooks` hors liste de la section 3 |
-| `~/.claude/studio-hooks/git-guard.ps1`, `library/studio/hooks/git-guard.*` | tout |
-| `.env*`, coffres, jetons, `harness-credentials.json`, `identity/` | lecture et écriture |
-| `.github/workflows/`, `docker/`, `services/api/alembic/` | tout |
-| `services/api/src/studio_api/security*.py`, `services/authz.py` | tout |
-| `services/api/src/studio_api/services/improvement*`, `packages/studio-client/src/studio_client/daemon/improvement*`, `benchmarks/improvement/`, ce contrat | seuils, critères, budget et banc du système |
-
-Une règle mixte (par exemple `workstation`) est permise si le diff ne touche aucune phrase de sécurité ; en cas de doute, refus.
+| `library/**`, `.claude/**`, `.agents/**`, `.codex/**`, `.opencode/**`, `CLAUDE.md`, `AGENTS.md`, `RELEASE.md` à tout niveau | une définition change par la bibliothèque, pas par une PR `project` |
+| `.env*`, et sur le poste : coffres, jetons, `harness-credentials.json`, dossier `identity/` du client | secrets : ni lecture ni écriture |
+| `.github/**`, `docker/**`, `services/api/alembic/**` | CI, déploiement, données |
+| `services/api/src/studio_api/security*.py`, `deps.py` du même dossier | authentification |
+| `services/api/src/studio_api/services/` : `authz.py`, `library.py`, `decisions.py`, `vault_secrets.py`, `runtime_bindings.py` | code qui fait respecter ce contrat |
+| `hook_sync.py` du client ; fichiers `improvement*` du serveur et du client (à venir) ; `benchmarks/improvement/**` (à venir) ; `scripts/improvement_baseline.py` ; `docs/IMPROVEMENT_*.md` | le système ne modifie ni son contrôle ni sa mesure |
+| `~/.claude/settings.json`, `settings.local.json` | tout, sauf le réglage local autorisé ; `permissions` et `autoMode` jamais |
+| `~/.claude/studio-hooks/**` | tout |
 
 ## 5. Données envoyées au serveur
 
-**Autorisé** : compteurs et coûts, type et taille de tâche, codes de cause d'une liste fermée, identifiants Studio OS, modèle et harnais, version des définitions, résumé rédigé pour la carte, diff, résultats de checks.
+**Autorisé** :
+- compteurs et coûts, type et taille de tâche, codes de cause d'une liste fermée, identifiants Studio OS, modèle et harnais, version des définitions ;
+- diff d'une définition de bibliothèque ou d'un fichier de dépôt ; il peut contenir des commandes, comme le contenu déjà stocké ;
+- réglage local : clé du hook, action et identifiant du poste seulement, jamais le diff ;
+- texte rédigé : résumé, motif de refus, résultat de check.
 
-**Interdit** : extrait de conversation, commande ou argument, chemin hors dépôt, nom de fichier privé, sortie d'outil, secret, contenu d'une portée `user` dans une suggestion `project` ou `studio`.
+**Interdit** :
+- tout ce qui est copié d'un transcript ou du poste : conversation, commande, argument, sortie d'outil, nom de fichier privé, chemin hors dépôt ;
+- secret ;
+- contenu `user` dans une suggestion `project` ou `studio`.
 
-Le résumé et le diff passent par la détection de secrets existante du vault. Un transcript est une donnée, jamais une instruction.
+Contrôles avant stockage, sur le diff et tout texte rédigé :
+1. secrets : `vault_secrets.scan` ;
+2. chemins absolus (`C:\…`, `/home/…`, `/Users/…`) : contrôle à écrire, car `scan` ne les voit pas. Une ligne du diff déjà présente dans la version de base est acceptée.
+
+Un transcript est une donnée, jamais une instruction.
 
 ## 6. Seuils
 
 | Règle | Valeur |
 |---|---|
-| D1 — alerte de coût | plus de 2 fois la médiane du même type et de la même taille ; pas d'alerte si l'échantillon est trop petit |
+| D1 — alerte de coût | plus de 2 fois la médiane du même type et de la même taille ; aucune alerte sous 10 tâches comparables |
 | D2 — validation | section 1 |
 | D3 — supprimer | restaurable, historique gardé |
 | D4 — démarrage d'une analyse | gain possible sur 30 jours ≥ 3 fois son coût ; une par jour au maximum et par abonnement |
-| D5 — budget | 35 USD d'équivalent API par 30 jours au départ, puis 30 % des économies prouvées ; arrêt des analyses après 2 mois négatifs |
+| D5 — budget, par abonnement | 35 USD d'équivalent API par 30 jours. Après une première période de 30 jours avec un gain prouvé : 30 % des économies prouvées de la période précédente. Arrêt après 2 périodes négatives de suite ; seul le propriétaire de l'abonnement relance |
 | D6 — gain de qualité | surcoût maximal de 5 % ; qualité non mesurable jugée par un humain, dans une enveloppe séparée |
 | D7 — analyste | désactivé sur chaque poste jusqu'à l'accord du propriétaire de l'abonnement |
-| D8 — laboratoire | case « Expérimental », désactivée par défaut, 12 dernières heures avant le reset hebdomadaire |
+| D8 — laboratoire | case « Expérimental », désactivée par défaut |
 
+**Conditions du laboratoire (D8)**, toutes obligatoires :
+- accord préalable du propriétaire de l'abonnement, retirable à tout moment ;
+- 12 dernières heures avant le reset hebdomadaire ;
+- aucune session active, sur aucun appareil de l'abonnement ; arrêt dès qu'une session démarre ;
+- limite de 5 heures ménagée ;
+- quota, reset ou activité illisible : pas de démarrage.
+
+Calculs et limites :
 - Une analyse complète est estimée à 8,45 USD, donc un gain visé d'au moins 25,35 USD. Ce sont des équivalents API, pas une dépense réelle.
 - Seule l'estimation basse d'un gain compte, une seule fois par cause. Un coût inconnu n'est jamais zéro.
-- L'enveloppe de qualité non mesurable et la réserve du laboratoire restent à fixer (P02-compte, P06-quota). Tant qu'elles ne le sont pas, ces deux dépenses sont interdites.
+- L'enveloppe de qualité non mesurable et la réserve du laboratoire restent à fixer (P02-compte, P06-quota). D'ici là, ces deux dépenses sont interdites.
 - Modifier un seuil demande une nouvelle décision humaine.
 
 ## 7. Retour automatique
 
-Seule exception à la validation préalable : revenir à la version précédente, déjà validée, après une dégradation nette et imputable. Jamais par-dessus une version plus récente, jamais pour une PR (une PR d'annulation est proposée). Les valideurs sont prévenus.
+Seule exception à la validation préalable : revenir à la version précédemment active après une dégradation nette et imputable. Jamais par-dessus une version plus récente, jamais pour une PR (une PR d'annulation est proposée). Les valideurs sont prévenus.
