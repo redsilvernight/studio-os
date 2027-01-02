@@ -3,6 +3,7 @@ import type { LocalError } from "../platform/generated/local-contracts.generated
 import { DESKTOP_DOWNLOAD_URL } from "../config";
 import { dsBadge, dsNotify, dsPageHeader, dsSkeleton, type DsTone } from "../ds/ds";
 import { syncErrorMessage } from "../syncApi";
+import { outdateReading } from "../syncFacts";
 import { esc } from "../ui";
 import "./sync.css";
 
@@ -173,6 +174,8 @@ const WAIT_TICK_MS = 300;
 export interface Page {
   /** Remplace le contenu ; le focus et les replis ouverts restent où ils étaient. */
   paint(html: string): void;
+  /** Repeint pour une réponse que personne n'a demandée : après l'action ou la fenêtre en cours, jamais pendant. */
+  paintLate(paint: () => void): void;
   /** Annonce une attente que la page montre déjà, à la place de « Un instant… ». */
   wait(text: string): void;
   /** Faux dès que la personne a quitté la page. */
@@ -196,12 +199,14 @@ export function mountPage(root: HTMLElement, handlers: Handlers): Page {
   };
   let busy = false;
   let seen = false;
+  let late: (() => void) | null = null;
   area.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-act]");
     const handler = button && handlers[button.dataset["act"] ?? ""];
     if (!button || !handler) return;
     if (busy) return tell();
     busy = true;
+    outdateReading();
     waiting = "Un instant…";
     live.className = "sync-wait";
     const ticking = setInterval(tell, WAIT_TICK_MS);
@@ -214,12 +219,18 @@ export function mountPage(root: HTMLElement, handlers: Handlers): Page {
       tell();
       button.removeAttribute("aria-busy");
       button.removeAttribute("aria-disabled");
+      late?.();
+      late = null;
     });
   });
   return {
     alive() {
       if (area.isConnected) seen = true; // la page est préparée hors écran, puis affichée
       return area.isConnected || !seen;
+    },
+    paintLate(paint) {
+      if (busy) late = paint;
+      else paint();
     },
     wait(text) {
       waiting = text;
