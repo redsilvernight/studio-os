@@ -70,7 +70,7 @@ class Poste:
         (folder / "installed" / "rules").mkdir(parents=True)
         (folder / "installed" / "rules" / "code.md").write_text(f"---\n---\n{RULE}", "utf-8")
         self.changes: list[dict[str, Any]] = []
-        self.verdict = ("inconclusive", "within_natural_variation")
+        self.verdict = ("better", "costs_less")
         self.diagnosis = {
             "verdict": "change",
             "reason": "waste",
@@ -542,7 +542,9 @@ def test_a_refused_suggestion_is_not_sent_again(poste: Poste) -> None:
     ("verdict", "deposited"),
     [
         (("better", "costs_less"), True),
-        (("inconclusive", "human_judgement_missing"), True),
+        (("better", "quality_gained"), True),
+        (("inconclusive", "within_natural_variation"), False),
+        (("inconclusive", "human_judgement_missing"), False),
         (("inconclusive", "unknown_cost"), False),
         (("inconclusive", "checks_less_often"), False),
         (("worse", "checks_lost"), False),

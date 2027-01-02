@@ -96,15 +96,6 @@ _OPEN = frozenset(
 )
 _FINAL_REFUSALS = frozenset({400, 403, 404, 409, 413, 422})
 """Any other answer (sign-in, client to update, server down) can be repaired."""
-# What the bench says of a change that lost nothing: a human may still want it.
-_ACCEPTABLE = frozenset(
-    {
-        ("better", "costs_less"),
-        ("better", "quality_gained"),
-        ("inconclusive", "within_natural_variation"),
-        ("inconclusive", "human_judgement_missing"),
-    }
-)
 
 
 class Unavailable(Exception):
@@ -656,7 +647,7 @@ class ImprovementAnalyst:
             "new": target.row is None,
         }
         report = await asyncio.to_thread(self._bench.evaluate, anomaly.studio, change)
-        if (report.get("verdict"), report.get("reason")) not in _ACCEPTABLE:
+        if report.get("verdict") != "better":  # inconclusive is not a suggestion
             raise Rejected(f"bench_{report.get('reason')}")
         spent = report.get("spent_usd")
         whole = None if spent is None or None in costs else sum(known) + Decimal(str(spent))
@@ -823,13 +814,6 @@ class ImprovementAnalyst:
         return True
 
 
-_VERDICTS = {
-    "better": "meilleur",
-    "within_natural_variation": "aucune différence au-delà de la variation naturelle",
-    "human_judgement_missing": "rendus à comparer à l'œil avant de conclure",
-}
-
-
 def proof(anomaly: Mapping[str, Any], report: Mapping[str, Any], today: date) -> str:
     """Written by the program, from the measures alone: the model never states them."""
     cost, checks = report["cost"], report["checks"]
@@ -837,13 +821,12 @@ def proof(anomaly: Mapping[str, Any], report: Mapping[str, Any], today: date) ->
     def share(value: float | None) -> str:
         return "inconnu" if value is None else f"{value * 100:+.0f} %".replace("+0", "0")
 
-    verdict = _VERDICTS.get(report["verdict"]) or _VERDICTS.get(report["reason"], "non concluant")
     return (
         f"Preuve : cause « {anomaly['cause']} », {anomaly['occurrences']} fois dans "
         f"{len(anomaly['sessions'])} sessions en {WINDOW.days} jours, au plus "
         f"{anomaly['avoidable_usd_30d']} USD évitables.\n"
         f"Rapport du banc du {today:%d/%m/%Y} (« {report['report']} », gardé sur le poste) : "
-        f"{verdict}. Cas joués : {', '.join(report['cases'])}. "
+        f"meilleur. Cas joués : {', '.join(report['cases'])}. "
         f"Écart de coût : {share(cost['gap'])}, variation naturelle : "
         f"{share(cost['variation'])}. Contrôles gagnés : {len(checks['gained'])}, perdus : "
         f"{len(checks['lost'])}."
