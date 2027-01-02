@@ -7,7 +7,7 @@ import { dsNotify } from "./ds/ds";
 import { sfx } from "./format";
 import type { Platform } from "./platform";
 import { getSkillsSyncStatus, type SkillsSyncStatus } from "./skillsApi";
-import { decisions, forgetSyncFacts, loadSyncFacts, verdictOf, type SyncFacts, type Verdict } from "./syncFacts";
+import { decisions, forgetSyncFacts, joinSyncFacts, verdictOf, type SyncFacts, type Verdict } from "./syncFacts";
 import { esc } from "./ui";
 
 const SCREEN = "#/reglages/synchronisation";
@@ -106,7 +106,7 @@ async function refresh(platform: Platform): Promise<void> {
   const same = status !== null && facts?.status?.last_check === status.last_check && facts.status.state === status.state;
   if (answer === null || answer === TIMEOUT) silent = true;
   else if (!same) {
-    const read = await withDeadline(loadSyncFacts(platform)).catch(() => TIMEOUT);
+    const read = await withDeadline(joinSyncFacts(platform)).catch(() => TIMEOUT);
     silent = typeof read === "symbol";
     if (typeof read !== "symbol") facts = read;
   } else silent = false;
