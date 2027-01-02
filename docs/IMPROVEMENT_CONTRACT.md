@@ -58,7 +58,7 @@ Liste fermée. Le valideur est celui de la portée (section 1).
 | Réglage local autorisé | oui, sur un poste nommé | non | non | sauvegarde restaurée |
 | Branche et PR de dépôt, sans fusion | non | oui | non | fermer ou annuler la PR |
 
-- « Supprimer » = `deprecated` plus `deleted_at`, sans nouvelle valeur de `LibraryStatus` : un poste ne retire un fichier que pour une définition annoncée `deprecated`, et un ancien client refuserait une valeur inconnue. La définition sort des listes (`GET /library?deleted=true` la montre) ; réactiver une version la restaure.
+- « Supprimer » = `deprecated` plus `deleted_at`, sans nouvelle valeur de `LibraryStatus` : un poste ne retire un fichier que pour une définition annoncée `deprecated`, et un ancien client refuserait une valeur inconnue. La définition sort des listes (`GET /library?deleted=true` la montre) ; réactiver une version, ou créer de nouveau la même clé, la restaure. Supprimer une définition `studio` rend sa place à celle de la plateforme ; la désactiver la coupe pour tout le studio, sans faire revenir celle de la plateforme.
 - Une action de bibliothèque est appliquée dans la transaction du dernier accord : la définition change et la suggestion passe à `applied`, ou rien ne change et l'accord n'est pas enregistré.
 - Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
 - **Qui applique** : un réglage, le poste nommé ; une PR, un poste de la personne qui a donné le dernier accord, car le push utilise son accès. Le poste réserve d'abord la suggestion (`started`) : le serveur relit alors les zones interdites. Un échec est donné par un code, jamais par un texte.

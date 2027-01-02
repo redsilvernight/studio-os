@@ -14,8 +14,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.event import EventModel
 from studio_api.db.models.improvement import ImprovementModel
-from studio_api.db.models.library import LibraryResourceVersionModel
+from studio_api.db.models.library import LibraryResourceModel, LibraryResourceVersionModel
 from studio_api.main import app
+from studio_api.services.library import resolve_definition
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.daemon.skills_bridge import (
@@ -25,9 +26,11 @@ from studio_client.daemon.skills_bridge import (
 )
 from studio_client.skill_sync import apply_skill_sync
 from studio_client.tokens import MemoryTokenStore
+from studio_contracts.library import LibraryKind
 
 from tests.api.test_foundational_decisions import _human
 from tests.api.test_improvements import RULE, URL, _act, _body, _deposit, _error, _member, _rule
+from tests.api.test_library_isolation_reads import _principal
 from tests.api.test_studio_isolation_projects import Actor, _actor, _create_project
 
 pytestmark = pytest.mark.isolation
@@ -312,7 +315,8 @@ async def test_each_workstation_confirms_or_stays_pending(
     for fields, state in (
         ({"conflicts": ["rule:read-first"]}, "conflict"),
         ({"conflicts": ["rule:another", "skill:read-first"]}, "synced"),
-        ({"invalid": ["read-first"]}, "failed"),
+        ({"invalid": ["rule:read-first"]}, "failed"),
+        ({"hooks": "failed"}, "synced"),
         ({"state": "failed"}, "failed"),
         ({"state": "disabled"}, "disabled"),
     ):
@@ -338,7 +342,10 @@ async def test_a_hook_waits_for_the_consent_of_its_workstation(
     await db_session.flush()
     for fields, state in (
         ({"to_approve": ["hook:read-first"]}, "to_approve"),
-        ({"hooks_managed": False}, "to_approve"),
+        ({"hooks": "unmanaged"}, "to_approve"),
+        ({"hooks": "postponed"}, "pending"),
+        ({"hooks": "failed"}, "failed"),
+        ({"invalid": ["rule:read-first"]}, "synced"),
         ({}, "synced"),
     ):
         await _report(client, owner, **fields)
@@ -374,3 +381,86 @@ async def test_a_project_change_is_followed_in_its_checkouts(
         }
         await db_session.flush()
         assert (await _deployment(client, human, row["id"]))["machines"] == {state: 1}
+
+
+@pytest.mark.parametrize("action", ["disable_definition", "delete_definition"])
+async def test_only_a_deletion_gives_the_platform_definition_back(
+    client: AsyncClient, db_session: AsyncSession, action: str
+) -> None:
+    owner = await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    platform = LibraryResourceModel(
+        kind="rule",
+        stable_key="shared-rule",
+        scope="platform",
+        status="active",
+        active_version=1,
+        owner_user_id=owner.user_id,
+        created_by_user_id=owner.user_id,
+    )
+    db_session.add(platform)
+    await db_session.flush()
+    db_session.add(
+        LibraryResourceVersionModel(
+            resource_id=platform.id,
+            version=1,
+            title="Plateforme",
+            content={**RULE, "text": "Plateforme."},
+            created_by_user_id=owner.user_id,
+        )
+    )
+    await db_session.flush()
+    await _rule(client, human, "studio", "shared-rule", "Studio.")
+    row = await _deposit(
+        client, owner.headers, _body("studio", change=_retire(action, "shared-rule"))
+    )
+    deleted = action == "delete_definition"
+    after = [item["after"] for item in row["review"]["comparisons"]]
+    assert [item and item["content"]["text"] for item in after] == [
+        "Plateforme." if deleted else None
+    ]
+    assert (await _act(client, human, row, "approve")).status_code == 200
+
+    # What the card said is what the workstation and the resolution get.
+    response = await client.get(
+        f"{LIBRARY}?limit=500", headers={**owner.headers, "X-Studio-Client": "daemon"}
+    )
+    told = {item["scope"]: item["status"] for item in response.json()}
+    assert told == {"platform": "active", **({} if deleted else {"studio": "deprecated"})}
+    principal = await _principal(db_session, owner)
+    resolved = await resolve_definition(db_session, principal, LibraryKind.RULE, "shared-rule")
+    assert (resolved.scope.value, resolved.deprecated) == (
+        ("platform", False) if deleted else ("studio", True)
+    )
+
+    if deleted:  # the key is free again: a creation restores it with its new content
+        body = _body("studio", change=_create("shared-rule"), cause="another")
+        again = await _deposit(client, owner.headers, body)
+        applied = (await _act(client, human, again, "approve")).json()
+        assert applied["state"] == "applied"
+        assert applied["deployment"]["version"] == 2
+
+
+async def test_the_age_of_a_checkout_report_follows_the_clock_of_the_server(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    ahead = datetime.now(UTC) + timedelta(hours=3)
+    body = {
+        "machine_id": str(owner.machine.id),
+        "client_timestamp": ahead.isoformat(),
+        "capabilities": {
+            "bootstrap": [
+                {
+                    "project_id": str(uuid.uuid4()),
+                    "checked_at": (ahead - timedelta(minutes=4)).isoformat(),
+                    "summary": {"up_to_date": 1},
+                }
+            ]
+        },
+    }
+    response = await client.post("/api/v1/heartbeats", json=body, headers=owner.headers)
+    assert response.status_code == 200, response.text
+    checked = response.json()["capabilities"]["bootstrap"][0]["checked_at"]
+    age = datetime.now(UTC) - datetime.fromisoformat(checked)
+    assert timedelta(minutes=4) < age < timedelta(minutes=5)

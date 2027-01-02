@@ -124,13 +124,15 @@ class LibraryReads:
 
     projects: frozenset[UUID] = frozenset()
     """Every project of the pass: with several, one call reads for all of them."""
+    kinds: frozenset[str] = frozenset(("agent_definition", "rule", "skill", "hook"))
+    """What the pass will ask for: the same call reads the versions of them all."""
     resources: list[Any] | None = None
     """Every kind, without the `user` rows of someone else."""
     locks: dict[UUID, list[Any]] = field(default_factory=dict)
     versions: dict[UUID, list[Any]] = field(default_factory=dict)
     batched: dict[tuple[UUID, int], Any | None] = field(default_factory=dict)
     grouped: set[str] = field(default_factory=set)
-    """Already read for every project: `locks`, or a kind for its versions."""
+    """Already read for every project: `locks`, `versions`."""
 
 
 class LibraryContextProvider:
@@ -207,25 +209,29 @@ class LibraryContextProvider:
             reads.locks[project_id] = [row for row in rows if row.project_id == project_id]
         reads.grouped.add("locks")
 
-    async def _group_versions(self, kind: str, resources: list[Any]) -> None:
-        """The versions of `kind` every project of the pass will ask for, in one batch. One
-        project refused refuses the whole batch: each project then reads its own."""
+    async def _group_versions(self) -> None:
+        """The versions every project of the pass will ask for, in one batch. One project
+        refused refuses the whole batch: each project then reads its own."""
         reads = self._reads
-        if reads is None or len(reads.projects) < 2 or kind in reads.grouped:
+        if reads is None or len(reads.projects) < 2 or "versions" in reads.grouped:
             return
-        await self._group_locks()
+        reads.grouped.add("versions")
+        try:
+            await self._group_locks()
+            await self._prefetch_versions(self._pass_pairs(reads))
+        except StudioApiError as exc:
+            if exc.status_code != 403:
+                raise
+
+    def _pass_pairs(self, reads: LibraryReads) -> list[tuple[UUID, int]]:
+        resources = [row for row in reads.resources or () if str(row.kind) in reads.kinds]
         pairs = self._pairs(self._effective(resources, None, {}), {})
         shared = [row for row in resources if str(row.scope) != "user"]
         for project_id in reads.projects:
             if project_id in reads.locks:
                 locked = {row.resource_id: row.locked_version for row in reads.locks[project_id]}
                 pairs += self._pairs(self._effective(shared, project_id, locked), locked)
-        reads.grouped.add(kind)
-        try:
-            await self._prefetch_versions(list(dict.fromkeys(pairs)))
-        except StudioApiError as exc:
-            if exc.status_code != 403:
-                raise
+        return list(dict.fromkeys(pairs))
 
     def _effective(
         self, resources: list[Any], project_id: UUID | None, locked: dict[UUID, int]
@@ -273,6 +279,7 @@ class LibraryContextProvider:
         skipped: dict[str, int] = {}
         skipped["out_of_scope"] = sum(1 for r in all_effective if str(r.kind) not in wanted)
         textual = [r for r in effective if str(r.kind) in TEXTUAL_LIBRARY_KINDS]
+        await self._group_versions()
         await self._prefetch_versions(self._pairs(textual, locked_version))
         for resource in sorted(effective, key=lambda r: (str(r.kind), r.stable_key)):
             kind = str(resource.kind)
@@ -316,7 +323,7 @@ class LibraryContextProvider:
         ]
         rows: list[LibraryEffectiveVersion] = []
         shadowed = self._effective(selected, project_id, locked_version)
-        await self._group_versions(kind, resources)
+        await self._group_versions()
         await self._prefetch_versions(self._pairs(shadowed, locked_version))
         for resource in sorted(shadowed, key=lambda r: r.stable_key):
             version_number = locked_version.get(resource.id, resource.active_version)

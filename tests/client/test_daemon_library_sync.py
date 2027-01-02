@@ -442,7 +442,7 @@ def test_the_report_tells_the_server_what_this_workstation_did(
     report = runner.report
     assert report is not None
     assert (report.state, report.conflicts) == ("done", ["rule:coding-standard"])
-    assert (report.hooks_managed, report.to_approve, report.invalid) == (False, [], [])
+    assert (report.hooks, report.to_approve, report.invalid) == ("unmanaged", [], [])
     assert str(tmp_path) not in report.model_dump_json()
 
     def unreachable(*_: object) -> None:
@@ -463,3 +463,20 @@ def test_the_report_tells_the_server_what_this_workstation_did(
     assert runner.report is not None and runner.report.state == "failed"
     runner._save_disabled()
     assert runner.report.state == "disabled"
+
+
+def test_an_unreadable_hook_file_does_not_hide_the_other_kinds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    _patch_fetch(monkeypatch, [_projection("coding", "rule", "A rule")])
+    monkeypatch.setattr(skills_bridge, "manages_hooks", lambda _home: True)
+
+    def unreadable(*_: object) -> None:
+        raise skills_bridge.HookSyncError("settings.json is not JSON")
+
+    monkeypatch.setattr(skills_bridge, "_fetch_hooks", unreadable)
+    report = _run(home, tmp_path / "data").report
+    assert report is not None
+    assert (report.state, report.hooks) == ("done", "failed")

@@ -13,13 +13,13 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.event import EventModel
 from studio_api.db.models.improvement import ImprovementModel
-from studio_api.db.models.library import LibraryResourceModel
+from studio_api.db.models.library import LibraryResourceModel, LibraryResourceVersionModel
 from studio_api.services.improvement_monitor import STAGES
 
 from tests.api.test_foundational_decisions import _human
 from tests.api.test_improvement_apply import _library, _new_version, _retire
 from tests.api.test_improvement_execution import _hook, _setting
-from tests.api.test_improvements import URL, _act, _body, _deposit, _error, _rule
+from tests.api.test_improvements import RULE, URL, _act, _body, _deposit, _error, _rule
 from tests.api.test_studio_isolation_projects import Actor, _actor
 
 pytestmark = pytest.mark.isolation
@@ -269,3 +269,37 @@ async def test_a_local_setting_goes_back_through_its_workstation(
     assert (await world.revert()).json()["revert_requested_at"]
     await tell("started")
     assert (await tell("applied"))["state"] == "reverted"
+
+
+async def test_undoing_a_studio_creation_gives_the_platform_definition_back(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    world = _World(client, db_session, await _actor(db_session, "owner"))
+    world.human = await _human(db_session, world.owner)
+    platform = LibraryResourceModel(
+        kind="rule",
+        stable_key="read-first",
+        scope="platform",
+        status="active",
+        active_version=1,
+        owner_user_id=world.owner.user_id,
+        created_by_user_id=world.owner.user_id,
+    )
+    db_session.add(platform)
+    await db_session.flush()
+    db_session.add(
+        LibraryResourceVersionModel(
+            resource_id=platform.id,
+            version=1,
+            title="Plateforme",
+            content=RULE,
+            created_by_user_id=world.owner.user_id,
+        )
+    )
+    await db_session.flush()
+    row = await _deposit(client, world.owner.headers, _body("studio"))
+    assert (await _act(client, world.human, row, "approve")).json()["state"] == "applied"
+    world.id = row["id"]
+    assert (await world.revert()).json()["state"] == "reverted"
+    rule = (await _library(client, world.owner, daemon=True))["read-first"]
+    assert (rule["scope"], rule["status"]) == ("platform", "active")

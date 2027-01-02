@@ -894,7 +894,7 @@ def preview_changed() -> LocalFeatureError:
 def _set_invalid_aside(
     projections: Sequence[LibraryContextItem],
 ) -> tuple[list[LibraryContextItem], list[str]]:
-    """The items that can be written, and the keys of the others: one faulty item (unsafe
+    """The items that can be written, and the `kind:key` of the others: one faulty item (unsafe
     name, bad file path) never holds back the rest."""
     valid: list[LibraryContextItem] = []
     invalid: list[str] = []
@@ -906,7 +906,7 @@ def _set_invalid_aside(
                 _validate_definition_projection(item)
         except SkillSyncError as exc:
             _LOGGER.warning("library item left out: %s", exc)
-            invalid.append(item.stable_key)
+            invalid.append(f"{item.library_kind}:{item.stable_key}")
         else:
             valid.append(item)
     return valid, invalid
@@ -1978,15 +1978,14 @@ def kept_paths(data_root: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPl
 
 
 _REPORT_KIND = {"agent": "agent_definition"}
-_REPORTED_KEY = re.compile(r"[^\\/\s]{1,200}")
+_REPORTED_KEY = re.compile(r"[^\\/:\s]{1,200}")
 
 
 @dataclass
 class _HookReport:
     """What the hook part of a pass tells the server."""
 
-    checked: bool = False
-    managed: bool = True
+    state: Literal["done", "unmanaged", "postponed", "failed"] = "postponed"
     conflicts: set[str] = field(default_factory=set)
     to_approve: set[str] = field(default_factory=set)
 
@@ -2162,7 +2161,10 @@ class _AutoSyncRunner:
         edited = {target.path for plan in plans for target in plan.locally_modified}
         edited.update(conflicts)
         hooks = _HookReport()
+        complete = not retry
         hook_retry, hook_conflicts, message = self._refresh_hooks(invalid, hooks)
+        if hook_retry:
+            hooks.state = "postponed"
         retry.extend(hook_retry)
         conflicts.extend(hook_conflicts)
         if invalid and message not in _RETRIED:
@@ -2183,7 +2185,7 @@ class _AutoSyncRunner:
                 for kind, key in dict.fromkeys(home_element(self.home, path) for path in paths)
             ],
         )
-        if not retry and hooks.checked:
+        if complete:
             keys = {home_element(self.home, path) for path in edited}
             self.report = LibrarySyncReport(
                 started_at=started_at,
@@ -2193,8 +2195,10 @@ class _AutoSyncRunner:
                     | {f"hook:{key}" for key in hooks.conflicts}
                 )[:500],
                 to_approve=sorted(f"hook:{key}" for key in hooks.to_approve)[:500],
-                invalid=sorted({key for key in invalid if _REPORTED_KEY.fullmatch(key)})[:500],
-                hooks_managed=hooks.managed,
+                invalid=sorted(
+                    {item for item in invalid if _REPORTED_KEY.fullmatch(item.partition(":")[2])}
+                )[:500],
+                hooks=hooks.state,
             )
         if retry:
             message = _FILES_IN_USE
@@ -2233,21 +2237,29 @@ class _AutoSyncRunner:
         never blocks the other kinds."""
         try:
             if not manages_hooks(self.home):
-                report.managed, report.checked = False, True
+                report.state = "unmanaged"
                 return (), (), None
+            unusable: list[str] = []
             hooks = _run_fetch(
-                self.config, self.token_store, lambda c, t: _fetch_hooks(c, t, invalid)
+                self.config, self.token_store, lambda c, t: _fetch_hooks(c, t, unusable)
             )
+            invalid.extend(f"hook:{key}" for key in unusable)
             result = refresh_approved_hooks(self.home, hooks)
             plan = plan_hook_sync(self.home, hooks)
-            report.to_approve = {entry.projection.stable_key for entry in plan.needs_consent}
+            report.to_approve = {
+                entry.projection.stable_key
+                for entry in plan.entries
+                if entry.status in ("needs_consent", "disabled")
+            }
             report.conflicts = {path.stem for path in result.conflicts} if result else set()
-            report.checked = True
+            report.state = "done"
         except (HookSyncConflictError, OSError) as exc:
             _LOGGER.warning("Auto-sync: hooks postponed (%s)", type(exc).__name__)
             return (), (), _FILES_IN_USE if isinstance(exc, OSError) else _POSTPONED
         except (HookSyncError, LocalFeatureError) as exc:
             _LOGGER.warning("Auto-sync: hooks left as they are (%s)", type(exc).__name__)
+            offline = isinstance(exc, LocalFeatureError) and exc.error.retryable
+            report.state = "postponed" if offline else "failed"
             return (), (), "Hooks could not be checked; they were left as they are"
         if result is None:
             return (), (), None
