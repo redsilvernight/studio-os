@@ -67,8 +67,8 @@ class _Env:
             MemoryTokenStore(),
             home=lambda: self.home,
             targets=lambda: (RepoTarget(self.workspace_id, self.project_id, self.repo),),
-            load=lambda: self.library,
-            load_projects=lambda ids: {
+            load=lambda _reads: self.library,
+            load_projects=lambda ids, _reads: {
                 key: ProjectHooks(tuple(self.project_library)) for key in ids
             },
         )
