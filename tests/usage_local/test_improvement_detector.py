@@ -344,13 +344,19 @@ async def test_the_daemon_detects_after_a_scan_unless_a_session_is_running(
         monkeypatch.setattr(runtime, name, lambda: reader)
     monkeypatch.setattr(runtime, "run_daily_detection", detection)
     analysed: list[object] = []
+    applied: list[object] = []
 
     async def analyse(analyst: object) -> None:
         analysed.append(analyst)
 
+    async def apply(applier: object) -> None:
+        applied.append(applier)
+
     daemon: Any = SimpleNamespace(
         _analyse=analyse,
         _analysis=None,
+        _apply_improvements=apply,
+        _application=None,
         _launch_executor=None,
         config=SimpleNamespace(
             usage_scan_enabled=True, usage_scan_lookback_days=7, usage_scan_interval_seconds=60
@@ -368,5 +374,7 @@ async def test_the_daemon_detects_after_a_scan_unless_a_session_is_running(
     sessions.append(object())
     await loop._after_scan()
     await daemon._analysis
+    await daemon._application
+    assert len(applied) == 1
     assert found == [False, True]
     assert analysed == [daemon._analyst]  # one at a time: the second scan leaves it alone
