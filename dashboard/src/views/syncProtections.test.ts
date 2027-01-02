@@ -4,7 +4,7 @@ import type { LibraryHookDetail, LibraryHookSummary, LibraryHooksListResult } fr
 import { resetSkillsSyncForTests } from "../skillsSync";
 import { forgetSyncFacts, joinSyncFacts } from "../syncFacts";
 import { PROJECT_ID, syncAnswers, syncHook, syncProject, syncState, type SyncAnswers } from "../testSupport/syncFixtures";
-import { desktop, dialog, openPage, press, root, screensAtSetupPlan, sent } from "../testSupport/syncPage";
+import { button, desktop, dialog, flush, openPage, press, root, screensAtSetupPlan, sent } from "../testSupport/syncPage";
 import { lineDiff, renderSyncProtections } from "./syncProtections";
 
 const list = (...hooks: LibraryHookSummary[]): LibraryHooksListResult => ({ hooks, errors: [], checked_at: "2026-10-05T10:00:00Z" });
@@ -47,6 +47,19 @@ describe("Réglages › Synchronisation › Protections", () => {
     await renderSyncProtections(root(), platform);
     await pill;
     expect(sent(calls, "library_hooks.list")).toHaveLength(1);
+  });
+
+  it("une action en cours n'est pas rejointe par la lecture d'avant", async () => {
+    const { platform } = desktop(syncAnswers({}));
+    await renderSyncProtections(root(), platform);
+    const beforeClick = joinSyncFacts(platform);
+    await press("Désactiver");
+    const beforeAnswer = joinSyncFacts(platform);
+    expect(beforeAnswer).not.toBe(beforeClick);
+    button("Désactiver la protection", dialog()).click();
+    await Promise.resolve();
+    expect(joinSyncFacts(platform)).not.toBe(beforeAnswer);
+    await flush();
   });
 
   it("n'installe rien sans un accord donné devant le script, échappé", async () => {

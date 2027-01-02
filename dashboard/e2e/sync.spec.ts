@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { PROJECT_ID, syncHook, syncItem, syncPreview, syncProject, syncState, syncStatus, type SyncAnswers } from "../src/testSupport/syncFixtures";
 import type { SyncSending } from "../src/platform/generated/local-contracts.generated";
 import { audit, auditDialog, desktopCalls, openDesktop, releaseAnswer, setAnswer } from "./support/syncDesktop";
@@ -35,7 +35,16 @@ const GUARD = syncHook("gardien", { title: "Gardien des branches", mode: "blocki
 const NEW = syncHook("secrets", { title: "Repérer les mots de passe", state: "disabled", installed: false, approved_version: null, mode: "blocking", timeout_seconds: 10 });
 const CHANGED = syncHook("gardien", { title: "Gardien des branches", state: "unapproved", mode: "blocking", timeout_seconds: 10 });
 const SETUP = {
-  "setup.plan": { harnesses: [{ harness: "codex", detected: true }], hooks: [{ item_id: "guard", harness: "claude_code", kind: "guard", state: "current", managed: true }] },
+  "setup.plan": {
+    plan_id: "6f1d1f5e-0d7c-4b57-9a55-6d0a7f1f2c11",
+    plan_hash: "a".repeat(64),
+    created_at: AT,
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+    harnesses: [{ harness: "codex", detected: true }],
+    hooks: [{ item_id: "guard", harness: "claude_code", kind: "guard", state: "current", managed: true }],
+    skills: { state: "checked" },
+    adapters: { state: "checked" },
+  },
 };
 
 const SCREENS: [string, string, Partial<SyncAnswers>, string][] = [
@@ -232,3 +241,37 @@ for (const width of [390, 900])
     expect(seen).toEqual([true, true]);
     await releaseAnswer(page);
   });
+
+/** Ouvre `route` avec `setup.plan` retenu : l'écran est affiché, Codex et le garde Git manquent encore. */
+async function openBeforePlan(page: Page, route: string, answers: Partial<SyncAnswers>): Promise<void> {
+  await openDesktop(page, PENDING, answers);
+  await expect(page.getByText("Tout est transmis").first()).toBeVisible();
+  await setAnswer(page, "setup.plan", SETUP["setup.plan"], true);
+  await page.evaluate((hash) => (location.hash = hash), route);
+  await expect.poll(async () => (await desktopCalls(page, "setup.plan")).length).toBe(1);
+}
+
+test("S2 : Codex et le garde Git arrivent sans déplacer un bouton", async ({ page }) => {
+  await openBeforePlan(page, PROTECTIONS, hooks(GUARD, syncHook("menage", { title: "Ménage" })));
+  await page.locator("main details").evaluateAll((folds) => folds.forEach((fold) => ((fold as HTMLDetailsElement).open = true)));
+  const places = () => page.locator("main button").evaluateAll((all) => all.map((node) => [node.textContent, Math.round(node.getBoundingClientRect().top)]));
+  const before = await places();
+  expect(before.length).toBeGreaterThan(1);
+  await releaseAnswer(page);
+  await expect(page.getByText("Codex n'est pas surveillé")).toBeVisible();
+  expect(await places()).toEqual(before);
+});
+
+test("S2 : une réponse arrivée pendant une fenêtre attend sa fermeture, et le bouton reprend le focus", async ({ page }) => {
+  await openBeforePlan(page, PROTECTIONS, hooks(GUARD));
+  const disable = page.getByRole("button", { name: /^Désactiver/ });
+  await disable.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await releaseAnswer(page);
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText("Codex n'est pas surveillé")).toBeVisible();
+  await expect(disable).toBeFocused();
+});

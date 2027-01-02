@@ -196,12 +196,20 @@ const STATE_BADGES: Record<HookState, Badge[]> = {
   active: [["Active", "success"]],
 };
 
+const GUARD_BADGES: Record<NonNullable<View["guard"]>, Badge> = {
+  checking: ["Vérification…", "neutral"],
+  current: ["Installée", "success"],
+  missing: ["Non installée", "neutral"],
+  differs: ["À vérifier", "warning"],
+};
+
 interface View {
   facts: SyncFacts;
   /** Détail des protections changées : la différence s'affiche sans clic. */
   details: ReadonlyMap<string, LibraryHookDetail>;
   codex: boolean;
-  guard: "current" | "missing" | "differs" | null;
+  /** `checking` tient la place de la ligne : rien ne bouge sous la souris quand la réponse arrive. */
+  guard: "checking" | "current" | "missing" | "differs" | null;
 }
 
 function alertHtml(hook: LibraryHookSummary, state: HookState, detail: LibraryHookDetail | undefined): string {
@@ -347,15 +355,6 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
     );
 
   const other: Row[] = [
-    ...(codex && active.length
-      ? [
-          {
-            title: "Codex n'est pas surveillé",
-            sub: "Ces protections agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
-            badges: [["Non disponible pour Codex", "neutral"] as const],
-          },
-        ]
-      : []),
     ...of("unsupported").map((entry) => line(entry, { sub: `${scope(entry.hook, facts)} · Son auteur n'a pas prévu de version pour le système de cet ordinateur. Elle n'est pas installée.` })),
     ...of("retired").map((entry) =>
       entry.hook.installed
@@ -381,7 +380,7 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
     installed.push({
       title: "Garde des branches Git",
       sub: "Empêche une IA d'effacer du travail partagé · installée avec vos outils IA",
-      badges: [guard === "current" ? ["Installée", "success"] : guard === "missing" ? ["Non installée", "neutral"] : ["À vérifier", "warning"]],
+      badges: [GUARD_BADGES[guard]],
       actions: [{ label: "Voir dans Connexions IA", href: "#/reglages/connexions-ia" }],
     });
   if (installed.length) out.push(fold(`Installées · ${active.length + (guard === "current" ? 1 : 0)}`, rows(installed), { id: "active", open: true }));
@@ -402,6 +401,20 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
         { id: "refused" },
       ),
     );
+  // En dernier : connu après l'affichage, il ne déplace aucun bouton.
+  if (codex && active.length)
+    out.push(
+      card(
+        "À savoir sur Codex",
+        rows([
+          {
+            title: "Codex n'est pas surveillé",
+            sub: "Ces protections agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
+            badges: [["Non disponible pour Codex", "neutral"]],
+          },
+        ]),
+      ),
+    );
   return out.join("");
 }
 
@@ -409,7 +422,7 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
   let facts: SyncFacts | null = null;
   let details = new Map<string, LibraryHookDetail>();
   let codex = false;
-  let guard: View["guard"] = null;
+  let guard: View["guard"] = "checking";
 
   const paint = (): void => {
     if (facts && page.alive()) page.paint(HEADER() + protectionsHtml({ facts, details, codex, guard }));
@@ -529,11 +542,11 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
   await show(joinSyncFacts(platform));
   // Le démon traite une demande à la fois : ce contrôle, long, passe après l'affichage.
   void previewSetup(platform)
+    .catch(() => null)
     .then((plan) => {
-      if (!plan.ok) return;
-      codex = (plan.value.harnesses ?? []).some((tool) => tool.harness === "codex" && tool.detected);
-      guard = (plan.value.hooks ?? []).find((item) => item.kind === "guard")?.state ?? null;
-      paint();
-    })
-    .catch(() => undefined);
+      const setup = plan?.ok ? plan.value : null;
+      codex = (setup?.harnesses ?? []).some((tool) => tool.harness === "codex" && tool.detected);
+      guard = (setup?.hooks ?? []).find((item) => item.kind === "guard")?.state ?? null;
+      page.paintLate(paint);
+    });
 }

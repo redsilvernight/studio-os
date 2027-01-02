@@ -64,6 +64,11 @@ let lastOverview: SyncOverview | null = null;
 /** Un autre compte ne doit pas voir ce que le précédent avait lu. */
 export const forgetSyncFacts = (): void => {
   lastOverview = null;
+  outdateReading();
+};
+
+/** Une action part : la lecture en cours décrit l'état d'avant, plus personne ne la rejoint. */
+export const outdateReading = (): void => {
   reading = null;
 };
 

@@ -699,7 +699,7 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
     .then((plan) => {
       if (!plan.ok) return;
       detected = (plan.value.harnesses ?? []).filter((tool) => tool.detected).map((tool) => tool.harness);
-      paint();
+      page.paintLate(paint);
     })
     .catch(() => undefined);
   // Au retour de la connexion ou de l'assistant, l'écran suit sans clic.
