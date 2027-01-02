@@ -690,8 +690,8 @@ def _passes_of(report: Mapping[str, Any], cases: Mapping[str, str]) -> list[dict
 
 def _measured(
     root: Path, report: Mapping[str, Any]
-) -> tuple[list[dict[str, Any]] | None, float | None]:
-    """The last passes of these definitions with a variation, and the last known cost of a
+) -> tuple[tuple[str, list[dict[str, Any]]] | None, float | None]:
+    """The last run of these definitions with a variation, and the last known cost of a
     pass over the same cases, whatever the version."""
     same, cost = None, None
     cases = dict(zip(report["cases"], report["cases_content"], strict=True))
@@ -704,7 +704,7 @@ def _measured(
         if variation(passes) is not None and all(
             known[name] == report[name] for name in ("studio_id", "claude_version", "definitions")
         ):
-            same = passes
+            same = path.parent.name, passes
     return same, cost
 
 
@@ -729,14 +729,23 @@ def evaluate(args: argparse.Namespace, root: Path) -> dict[str, Any]:
         apply_change(candidate, change)  # before any expense
         spent: list[float | None] = []
         if known is None:
-            _play_all(before, current, cases, 2, root)
-            known = before["passes"]
-            spent += [_mean_cost(known)] * 2  # a mean of two passes
+            known = _play_all(before, current, cases, 2, root).name, before["passes"]
+            spent += [_mean_cost(known[1])] * 2  # a mean of two passes
         after = _report(args.studio, args.model, "proposition", candidate, cases)
         tried = _play_all(after, candidate, cases, 1, root)
         spent.append(_mean_cost(after["passes"]))
-    report = {"studio_id": args.studio, "cases": after["cases"], "report": tried.name}
-    report |= verdict(known, after["passes"], {})
+    report = {
+        "studio_id": args.studio,
+        "cases": after["cases"],
+        "report": tried.name,
+        "current": {
+            "run": known[0],
+            "definitions": before["definitions"],
+            "passes": len(known[1]),
+        },
+        "candidate": {"run": tried.name, "definitions": after["definitions"], "passes": 1},
+        **verdict(known[1], after["passes"], {}),
+    }
     _write(root / "comparisons" / tried.name / "change.json", change)
     _write(root / "comparisons" / tried.name / "comparison.json", report)
     total = None if None in spent else round(sum(filter(None, spent)), 4)

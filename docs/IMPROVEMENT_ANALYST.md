@@ -24,7 +24,8 @@ Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `
 5. Première question : diagnostic. `no_action` si la tâche est seulement plus grosse, si la cause est déjà
    traitée, si un texte ne peut pas la corriger ou si rien n'est prouvé.
 6. Seconde question : le changement minimal d'une règle ou d'un skill.
-7. Contrôles du code, puis un passage du banc avec le changement contre deux sans lui, sur les seuls cas mesurés sans jugement humain. Ces deux-là resservent
+7. Contrôles du code, puis un passage du banc avec le changement contre deux sans lui,
+   sur les seuls cas mesurés sans jugement humain. Ces deux-là resservent
    tant que les définitions et la version de Claude Code ne changent pas.
 8. Dépôt, avec le studio nommé dans la requête. Le programme écrit la preuve et le rapport du banc, pas le modèle.
 
@@ -47,7 +48,7 @@ Le serveur refuse en plus tout secret au dépôt.
 ## Ce qui est déposé
 
 Seulement ce que le banc mesure comme meilleur (`better`) : une économie supérieure à la variation naturelle, ou
-un contrôle gagné sans surcoût. Une solution non concluante ne devient pas une suggestion.
+un contrôle gagné avec un surcoût et une variation de 5 % au plus. Une solution non concluante ne devient pas une suggestion.
 
 Portée : un texte existant change là où il vit. Un nouveau va dans le projet s'il est seul concerné, sinon
 dans la portée personnelle.
@@ -66,4 +67,4 @@ dans la portée personnelle.
 - Une définition absente du poste (portée projet) ou différente de sa version de bibliothèque ne peut pas être testée.
 - Le coût d'un texte ajouté ne compte que les sessions du studio visé.
 - Transcripts Claude Code seulement.
-- Un studio sans cas de banc n'a pas d'analyse.
+- Un studio sans cas de banc mesuré sans jugement humain n'a pas d'analyse.
