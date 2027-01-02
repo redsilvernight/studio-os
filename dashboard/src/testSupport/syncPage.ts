@@ -43,6 +43,20 @@ export function shiftTabStaysInDialog(): boolean {
 export const sent = (calls: SyncCall[], command: string): Record<string, unknown>[] =>
   calls.filter(([name]) => name === command).map(([, payload]) => payload);
 
+/** Texte de la page à l'envoi de chaque `setup.plan` : le démon traite une demande à la fois, il doit partir après l'affichage. */
+export async function screensAtSetupPlan(render: (root: HTMLElement, platform: Platform) => Promise<void>): Promise<string[]> {
+  const { platform } = desktop(syncAnswers({}));
+  const answer = platform.request.bind(platform);
+  const seen: string[] = [];
+  platform.request = ((command: string, payload: Record<string, unknown>) => {
+    if (command === "setup.plan") seen.push(root().textContent ?? "");
+    return answer(command as never, payload as never);
+  }) as never;
+  await render(root(), platform);
+  await flush();
+  return seen;
+}
+
 /** `answers` reste modifiable par le test : le daemon simulé répond avec sa valeur du moment. */
 export async function openPage(
   render: (root: HTMLElement, platform: Platform) => Promise<void>,

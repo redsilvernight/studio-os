@@ -31,6 +31,7 @@ import {
   hookState,
   HOOK_TO_DECIDE,
   itemTarget,
+  joinSyncFacts,
   lastCheck,
   loadSyncFacts,
   pausedCheckouts,
@@ -563,11 +564,12 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
   const paint = (): void => {
     if (facts && page.alive()) page.paint(HEADER() + syncHtml(facts, detected, Date.now()));
   };
-  const reload = async (): Promise<void> => {
-    facts = await loadSyncFacts(platform);
+  const show = async (reading: Promise<SyncFacts>): Promise<void> => {
+    facts = await reading;
     showSyncFacts(facts);
     paint();
   };
+  const reload = (): Promise<void> => show(loadSyncFacts(platform));
   const report = (outcome: { ok: true } | { ok: false; error: Parameters<typeof syncErrorMessage>[0] }, done: string): boolean => {
     dsNotify(outcome.ok ? done : syncErrorMessage(outcome.error), outcome.ok ? "success" : "danger");
     return outcome.ok;
@@ -691,14 +693,15 @@ export async function renderSyncHome(root: HTMLElement, platform: Platform = get
     return;
   }
   page.paint(HEADER() + loading("Vérification en cours…"));
+  await show(joinSyncFacts(platform));
+  // Le démon traite une demande à la fois : ce contrôle, long, passe après l'affichage.
   void previewSetup(platform)
     .then((plan) => {
       if (!plan.ok) return;
       detected = (plan.value.harnesses ?? []).filter((tool) => tool.detected).map((tool) => tool.harness);
-      paint();
+      page.paintLate(paint);
     })
     .catch(() => undefined);
-  await reload();
   // Au retour de la connexion ou de l'assistant, l'écran suit sans clic.
   const stop = getDesktopShell()?.monitor.subscribe(() => {
     if (!page.alive()) stop?.();

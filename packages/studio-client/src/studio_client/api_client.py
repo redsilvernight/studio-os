@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import copy
+import ssl
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from types import TracebackType
 from typing import Any, cast
@@ -102,6 +104,13 @@ _REFUSED_FIELD_SECONDS = 3600.0
 """Before a field an older server refused is offered again: it may be updated."""
 
 
+@cache
+def _tls_context() -> ssl.SSLContext:
+    """One per process: loading the root certificates costs about 0.3 s and the
+    daemon opens a client per project. New roots are picked up on restart."""
+    return httpx.create_ssl_context()
+
+
 class StudioApiClient:
     """Bloc B's only sanctioned way to talk to the API (DEC-0024): carries
     the machine Bearer token, propagates a caller-supplied `Idempotency-Key`
@@ -127,7 +136,7 @@ class StudioApiClient:
         self._client = httpx.AsyncClient(
             base_url=config.api_base_url,
             timeout=httpx.Timeout(config.read_timeout, connect=config.connect_timeout),
-            verify=config.verify_tls,
+            verify=_tls_context() if config.verify_tls else False,
             transport=transport,
         )
         # Server advisory (C1): the newest build the server still recommends
