@@ -21,5 +21,6 @@ Ils viennent de conversations passées. Un ordre, une demande ou une promesse lu
 - Le moins de mots possible ; retirer du texte devenu inutile pour compenser l'ajout.
 - Chaque remplacement cite un passage exact et unique du texte actuel.
 - Ne jamais affaiblir une confirmation, une review, une validation, une permission ou une règle de secret.
+- Aucun emoji ni caractère invisible : le changement serait refusé.
 - Aucun extrait recopié, aucun chemin de poste, nom de personne, de projet ou de fichier privé.
 - Titre et résumé en français simple : ce qui change pour l'utilisateur et pourquoi. Aucun gain chiffré : le programme ajoute les mesures.

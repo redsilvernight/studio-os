@@ -72,6 +72,7 @@ class Poste:
         self.busy = False
         self.library_status = 200
         self.price = Decimal(4)
+        self.plans = 0
         (folder / "installed" / "rules").mkdir(parents=True)
         (folder / "installed" / "rules" / "code.md").write_text(f"---\n---\n{RULE}", "utf-8")
         self.changes: list[dict[str, Any]] = []
@@ -238,8 +239,9 @@ class Poste:
     def role(self) -> str:
         return "role"
 
-    def plan(self, studio: str) -> Decimal:
-        return self.price
+    def plan(self, studio: str) -> tuple[Decimal, Decimal]:
+        self.plans += 1
+        return self.price, Decimal(2)
 
     def evaluate(self, studio: str, change: dict[str, Any]) -> dict[str, Any]:
         self.changes.append(change)
@@ -894,6 +896,10 @@ def test_an_unreachable_server_keeps_the_agreement(poste: Poste) -> None:
     poste.day()
     assert (poste.changes, poste.trial().accepted) == ([], True)
     poste.library_status = 200
+    asked = len(poste.requests)
+    poste.day()
+    assert len(poste.requests) == asked  # not at every scan
+    poste.now += timedelta(hours=1)
     poste.day()
     assert len(poste.deposits()) == 1
 
@@ -927,10 +933,10 @@ def test_an_agreement_withdrawn_at_the_last_moment_stops_the_trial(poste: Poste)
     _asked(poste)
     poste.answer(True)
 
-    def withdraw(studio: str) -> Decimal:
+    def withdraw(studio: str) -> tuple[Decimal, Decimal]:
         with account.open_account(poste.folder) as own:
             account.enable_analyst(own, poste.now, False)
-        return Decimal(4)
+        return Decimal(4), Decimal(2)
 
     poste.plan = withdraw  # type: ignore[method-assign]
     poste.day()
@@ -940,10 +946,12 @@ def test_an_agreement_withdrawn_at_the_last_moment_stops_the_trial(poste: Poste)
 def test_a_higher_price_is_asked_again(poste: Poste) -> None:
     _asked(poste)
     poste.answer(True)
-    poste.price = Decimal("9.001")
+    poste.price, old = Decimal("9.001"), poste.trial().id
     poste.day()
     shown = poste.trial()
     assert (poste.changes, shown.accepted, shown.estimated_usd) == ([], False, "9.01")
+    poste.answer(True, old)  # a window left open on the former price
+    assert poste.trial().accepted is False
     poste.answer(True)
     poste.day()
     assert len(poste.deposits()) == 1
@@ -953,8 +961,8 @@ def test_an_exhausted_budget_keeps_the_agreement(poste: Poste) -> None:
     _asked(poste)
     poste.answer(True)
     with account.open_account(poste.folder) as own:
-        account.record_expense(own, "x", account.ExpenseKind.TEST, poste.now, Decimal(34))
-    poste.day()
+        account.record_expense(own, "x", account.ExpenseKind.TEST, poste.now, Decimal(29))
+    poste.day()  # enough for the price, not for the ceiling of the last case
     assert (poste.changes, poste.trial().accepted) == ([], True)
 
 
@@ -1006,6 +1014,20 @@ def test_a_trial_cut_by_a_crash_does_not_look_running(poste: Poste) -> None:
     poste.answer(True)
     with account.open_account(poste.folder) as own:
         account.take_trial(own, poste.now, poste.trial().id)
+        account.enable_analyst(own, poste.now, False)
     assert poste.end() == "running"
     poste.day()
     assert (poste.end(), poste.changes) == ("failed", [])
+
+
+def test_a_withdrawal_during_the_questions_shows_nothing(poste: Poste) -> None:
+    answer = poste._answer
+
+    def withdraw(*given: Any) -> tuple[int, str]:
+        with account.open_account(poste.folder) as own:
+            account.enable_analyst(own, poste.now, False)
+        return answer(*given)
+
+    poste._answer = withdraw  # type: ignore[method-assign]
+    _asked(poste)
+    assert (poste.outcome(), poste.trial()) == ("withdrawn", None)

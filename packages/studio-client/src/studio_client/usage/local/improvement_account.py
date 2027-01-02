@@ -19,7 +19,7 @@ from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 from studio_contracts.local.improvement_account import (
@@ -190,11 +190,15 @@ def enable_analyst(store: OutboxStore, now: datetime, enabled: bool) -> None:
 
 def keep_trial(
     store: OutboxStore, now: datetime, trial: ImprovementTrial, work: Mapping[str, Any]
-) -> None:
-    """What the owner is asked about, and what the analyst needs to go on."""
+) -> bool:
+    """What the owner is asked about, and what the analyst needs to go on. False when they
+    withdrew the analyses in the meantime."""
     with _writing(store, now):
+        if not analyst_enabled(store):
+            return False
         shown = trial.model_dump(mode="json")
         store.set_sync_state(f"{_PREFIX}.trial", {"shown": shown, "work": dict(work)})
+    return True
 
 
 def waiting_trial(store: OutboxStore) -> tuple[ImprovementTrial, dict[str, Any]] | None:
@@ -219,11 +223,14 @@ def decide_trial(store: OutboxStore, now: datetime, trial_id: UUID, accepted: bo
 
 
 def ask_again(store: OutboxStore, now: datetime, trial_id: UUID, estimated_usd: Decimal) -> None:
-    """The trial now costs more than what the owner agreed to."""
+    """The trial now costs more than what the owner agreed to. Under another id, so that
+    an answer to the old price is not one to the new."""
     with _writing(store, now):
         kept = waiting_trial(store)
         if kept is not None and kept[0].id == trial_id:
-            _update_trial(store, *kept, accepted=False, estimated_usd=str(estimated_usd))
+            _update_trial(
+                store, *kept, id=uuid4(), accepted=False, estimated_usd=str(estimated_usd)
+            )
 
 
 def take_trial(store: OutboxStore, now: datetime, trial_id: UUID) -> bool:

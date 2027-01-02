@@ -93,6 +93,7 @@ _CHANGED = frozenset(
 _RETRY = timedelta(days=7)
 """After a failure that concludes nothing: what it cost is not paid again every day."""
 _INTERVAL = timedelta(hours=24)
+_TRIAL_INTERVAL = timedelta(hours=1)
 _ANSWER_TIMEOUT = 900
 _BENCH_TIMEOUT = 4 * 3600
 _CHARS_PER_TOKEN = 3
@@ -104,6 +105,7 @@ _TEXT_KINDS = (LibraryKind.RULE, LibraryKind.SKILL)
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 _RAN_KEY = "improvement.analyst.ran"
 _PENDING_KEY = "improvement.analyst.pending"
+_TRIED_KEY = "improvement.analyst.trial_tried"
 _DONE_PREFIX = "improvement.analyst.done"
 _OPEN = frozenset(
     {
@@ -289,9 +291,11 @@ class Bench:
             raise Unavailable("bench_failed")
         return answer
 
-    def plan(self, studio: str) -> Decimal:
-        """What a trial would cost now, from the last measured passes."""
-        return Decimal(str(self._run(studio, "--plan")["estimate_usd"]))
+    def plan(self, studio: str) -> tuple[Decimal, Decimal]:
+        """What a trial would cost now, from the last measured passes, and what the account
+        must hold on top of it until the last case starts."""
+        plan = self._run(studio, "--plan")
+        return Decimal(str(plan["estimate_usd"])), Decimal(str(plan["margin_usd"]))
 
     def evaluate(self, studio: str, change: Mapping[str, object]) -> dict[str, Any]:
         return self._run(studio, given=json.dumps(change))
@@ -496,9 +500,9 @@ class ImprovementAnalyst:
         if self._prices.currency != "USD":
             return
         with open_account(self._data_root) as account:
+            close_cut_trial(account, now)
             if not analyst_enabled(account):
                 return
-            close_cut_trial(account, now)
             waiting = waiting_trial(account)
         if waiting is not None and now < waiting[0].expires_at:
             if waiting[0].accepted and not self._is_busy():
@@ -553,7 +557,8 @@ class ImprovementAnalyst:
             if anomaly.cause in opened[anomaly.studio]:
                 continue  # somebody has it to decide, or its effect is being measured
             try:
-                estimate = answers + await asyncio.to_thread(self._bench.plan, anomaly.studio)
+                price, _ = await asyncio.to_thread(self._bench.plan, anomaly.studio)
+                estimate = answers + price
             except Unavailable:
                 continue  # no case for this studio: what is not tested is not proposed
             expense = f"analysis-{uuid4()}"
@@ -578,7 +583,12 @@ class ImprovementAnalyst:
         self, trial: ImprovementTrial, work: Mapping[str, Any], now: datetime
     ) -> None:
         """Everything that can be known before the bench is paid for is checked first: until
-        then the agreement is kept."""
+        then the agreement is kept, and tried again an hour later."""
+        tried = as_state(self._store.get_sync_state(_TRIED_KEY))
+        at = parse_timestamp(tried.get("at"))
+        if tried.get("id") == str(trial.id) and at is not None and now - at < _TRIAL_INTERVAL:
+            return
+        self._keep(_TRIED_KEY, {"id": str(trial.id), "at": now.isoformat()})
         try:
             anomaly = _Anomaly(work["studio"], work["cause"], Decimal(0), work["anomaly"], [])
             draft = ImprovementCreate.model_validate(work["draft"])
@@ -587,7 +597,7 @@ class ImprovementAnalyst:
             return
         try:
             library = await self._library(self._client.for_studio(UUID(anomaly.studio)), anomaly)
-            price = await asyncio.to_thread(self._bench.plan, anomaly.studio)
+            price, margin = await asyncio.to_thread(self._bench.plan, anomaly.studio)
         except (StudioApiError, ValidationError, Unavailable) as error:
             logger.info("improvement trial postponed: %s", type(error).__name__)
             return
@@ -596,7 +606,7 @@ class ImprovementAnalyst:
             if price > Decimal(trial.estimated_usd):
                 ask_again(account, now, trial.id, price)
                 return
-            if refusal := spending_refusal(account, ExpenseKind.TEST, now, price):
+            if refusal := spending_refusal(account, ExpenseKind.TEST, now, price + margin):
                 logger.info("improvement trial postponed by the account: %s", refusal)
                 return
             if not take_trial(account, now, trial.id):
@@ -772,8 +782,8 @@ class ImprovementAnalyst:
             "answers_usd": None if None in costs else str(sum(known)),
         }
         with open_account(self._data_root) as account:
-            keep_trial(account, now, trial, work)
-        return "waiting_for_agreement"
+            kept = keep_trial(account, now, trial, work)
+        return "waiting_for_agreement" if kept else "withdrawn"
 
     async def _try(
         self,

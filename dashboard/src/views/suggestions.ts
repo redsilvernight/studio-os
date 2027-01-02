@@ -811,7 +811,8 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         const answer = await decideTrial(ctx.platform, id, yes);
         await loadAccount();
         const { trial, last_trial: last } = answer.ok ? answer.value : {};
-        if (yes ? trial?.id === id && trial.accepted : last?.id === id && last.state === "refused") say(yes ? "Essai autorisé." : "Essai refusé.");
+        if (!answer.ok) say("La réponse n'a pas pu être enregistrée. Vérifiez l'état affiché, puis réessayez.", "warning");
+        else if (yes ? trial?.id === id && trial.accepted : last?.id === id && last.state === "refused") say(yes ? "Essai autorisé." : "Essai refusé.");
         else say("La réponse n'a pas été prise en compte : ce texte n'attend plus. L'état affiché est à jour.", "warning");
       });
     } else if (target.dataset["suggAnalyst"] !== undefined) {

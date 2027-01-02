@@ -722,8 +722,10 @@ def evaluate(args: argparse.Namespace, root: Path) -> dict[str, Any]:
         before = _report(args.studio, args.model, "actuelle", current, cases)
         known, cost = _measured(root, before)
         if args.plan:
-            per_pass = cost or sum(case.data["max_usd"] for case in cases)
-            return {"estimate_usd": round(per_pass * (1 if known else 3), 2)}
+            ceilings = [case.data["max_usd"] for case in cases]
+            estimate = round((cost or sum(ceilings)) * (1 if known else 3), 2)
+            # The account must hold the ceiling of a case before it starts.
+            return {"estimate_usd": estimate, "margin_usd": max(ceilings)}
         change = json.loads(sys.stdin.read())
         shutil.copytree(current, candidate)
         apply_change(candidate, change)  # before any expense

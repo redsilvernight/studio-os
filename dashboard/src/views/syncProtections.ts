@@ -45,9 +45,10 @@ import {
 // Caractères de contrôle, de format (bidirectionnels, sans chasse) et séparateurs
 // de ligne Unicode, et tout ce qui se dessine vide (sauf le style d'un emoji) :
 // ils peuvent faire lire autre chose que ce qui s'exécute.
-const HIDDEN = /(?![\t\n\r])(?!(?<=\p{Extended_Pictographic})\uFE0F)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+const HIDDEN = /\p{Extended_Pictographic}\uFE0F|(?![\t\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+const styled = (match: string): boolean => match.length > 1 && match.endsWith("\uFE0F");
 export const showHidden = (html: string): string =>
-  html.replace(HIDDEN, (char) => `<mark>⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`);
+  html.replace(HIDDEN, (match) => (styled(match) ? match : `<mark>⟨U+${match.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`));
 
 const CHANGE_LABELS: Record<LibraryHookChange, string> = {
   trigger: "Quand elle agit",
@@ -148,7 +149,7 @@ export function consentHtml(detail: LibraryHookDetail, facts: SyncFacts, state: 
   const update = hook.state === "needs_reconsent";
   const commands = (detail.installed_commands ?? []).join("\n");
   const shown = [source?.body, installed?.body, commands, hook.description, hook.matcher].join("");
-  const hidden = shown.match(HIDDEN)?.length ?? 0;
+  const hidden = shown.match(HIDDEN)?.filter((match) => !styled(match)).length ?? 0;
   const project = projectName(facts, hook.workspace_id);
   const by = { platform: "Studi'OS", studio: "votre studio", project: `le projet « ${project} »`, user: "vous" }[hook.origin];
   const facts_: [string, string][] = [
