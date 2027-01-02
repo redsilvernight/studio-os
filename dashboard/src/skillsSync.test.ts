@@ -4,7 +4,7 @@ import type { Platform } from "./platform";
 import type { BridgeAnswer } from "./platform/contracts";
 import { webPlatform } from "./platform/web";
 import { mountSkillsSync, notificationKey, resetSkillsSyncForTests } from "./skillsSync";
-import { forgetSyncFacts } from "./syncFacts";
+import { forgetSyncFacts, loadSyncFacts } from "./syncFacts";
 import { fakeDesktop } from "./testSupport/fakeDesktop";
 import { syncAnswers, syncItem, syncState, syncStatus, type SyncAnswers } from "./testSupport/syncFixtures";
 
@@ -12,11 +12,12 @@ const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 
 const indicator = (): HTMLElement => document.getElementById("skills-sync")!;
 const toasts = (): string => document.getElementById("ds-toast-region")!.textContent ?? "";
 
-function desktop(current: () => SyncAnswers): { platform: Platform; calls: string[] } {
+function desktop(current: () => SyncAnswers, slow: Promise<void> | null = null): { platform: Platform; calls: string[] } {
   const calls: string[] = [];
   const platform = fakeDesktop({
     request: async (command: string) => {
       calls.push(command);
+      if (command === "sync.overview" && slow) await slow;
       const payload = current()[command] as { error?: string } | undefined;
       return (
         payload === undefined || payload.error
@@ -105,6 +106,22 @@ describe("indicateur de synchronisation", () => {
     mountSkillsSync(platform);
     await vi.advanceTimersByTimeAsync(60_100);
     expect(calls.filter((command) => command === "sync.overview")).toHaveLength(1);
+  });
+
+  it("rejoint la lecture de l'écran ; l'écran, lui, relit toujours", async () => {
+    let answer = (): void => undefined;
+    const { platform, calls } = desktop(() => syncAnswers(), new Promise((resolve) => (answer = resolve)));
+    const reads = (): number => calls.filter((command) => command === "sync.overview").length;
+    mountSkillsSync(platform);
+    const screen = loadSyncFacts(platform);
+    await flush();
+    expect(reads()).toBe(1);
+    const again = loadSyncFacts(platform);
+    expect(reads()).toBe(2);
+    answer();
+    await Promise.all([screen, again]);
+    await flush();
+    expect(indicator().textContent).toBe("Tout est synchronisé");
   });
 
   it("annonce une mise à jour une seule fois, même après un redémarrage", async () => {
