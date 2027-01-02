@@ -48,7 +48,7 @@ from studio_client.context.library import (
 from studio_client.daemon.launch_runner import kill_tree
 from studio_client.errors import StudioApiError
 from studio_client.harness.probe import launch_environment
-from studio_client.outbox import OutboxStore
+from studio_client.outbox import OutboxStore, transaction
 from studio_client.usage.local.base import BilledTokens, as_state, parse_timestamp
 from studio_client.usage.local.improvement_account import (
     MIN_GAIN_RATIO,
@@ -96,15 +96,6 @@ _OPEN = frozenset(
 )
 _FINAL_REFUSALS = frozenset({400, 403, 404, 409, 413, 422})
 """Any other answer (sign-in, client to update, server down) can be repaired."""
-# What the bench says of a change that lost nothing: a human may still want it.
-_ACCEPTABLE = frozenset(
-    {
-        ("better", "costs_less"),
-        ("better", "quality_gained"),
-        ("inconclusive", "within_natural_variation"),
-        ("inconclusive", "human_judgement_missing"),
-    }
-)
 
 
 class Unavailable(Exception):
@@ -469,7 +460,7 @@ class ImprovementAnalyst:
                 return
         if self._is_busy():
             return
-        self._store.set_sync_state(_RAN_KEY, {"at": now.isoformat()})
+        self._keep(_RAN_KEY, {"at": now.isoformat()})
         try:
             if as_state(self._store.get_sync_state(_PENDING_KEY)).get("suggestion"):
                 await self._deposit_pending()  # one that still waits is never replaced
@@ -481,6 +472,11 @@ class ImprovementAnalyst:
             logger.info("improvement suggestion refused: %s", reason)
         except (StudioApiError, ValidationError) as error:  # the second: a newer server
             logger.info("improvement analysis stopped by the server: %s", type(error).__name__)
+
+    def _keep(self, key: str, value: dict[str, Any]) -> None:
+        """At once: what was paid for must survive a crash of the daemon."""
+        with transaction(self._store.connection):
+            self._store.set_sync_state(key, value)
 
     # Choice ------------------------------------------------------------------------------
 
@@ -543,7 +539,7 @@ class ImprovementAnalyst:
         key = f"{_DONE_PREFIX}.{anomaly.studio}"
         done = as_state(self._store.get_sync_state(key))
         done[anomaly.cause] = {"until": (now + pause).isoformat(), "outcome": outcome}
-        self._store.set_sync_state(key, done)
+        self._keep(key, done)
         logger.info("improvement analysis: %s", outcome)
 
     async def _ask(
@@ -656,7 +652,7 @@ class ImprovementAnalyst:
             "new": target.row is None,
         }
         report = await asyncio.to_thread(self._bench.evaluate, anomaly.studio, change)
-        if (report.get("verdict"), report.get("reason")) not in _ACCEPTABLE:
+        if report.get("verdict") != "better":  # inconclusive is not a suggestion
             raise Rejected(f"bench_{report.get('reason')}")
         spent = report.get("spent_usd")
         whole = None if spent is None or None in costs else sum(known) + Decimal(str(spent))
@@ -669,7 +665,7 @@ class ImprovementAnalyst:
             )
         except ValidationError as error:
             raise Rejected("invalid_suggestion") from error
-        self._store.set_sync_state(
+        self._keep(
             _PENDING_KEY,
             {
                 "studio": anomaly.studio,
@@ -807,7 +803,7 @@ class ImprovementAnalyst:
         try:
             suggestion = ImprovementCreate.model_validate(pending["suggestion"])
         except ValidationError as error:  # kept by another version of the client
-            self._store.set_sync_state(_PENDING_KEY, {})
+            self._keep(_PENDING_KEY, {})
             raise Rejected("unreadable_pending") from error
         try:
             await self._client.for_studio(UUID(pending["studio"])).deposit_improvement(suggestion)
@@ -815,19 +811,12 @@ class ImprovementAnalyst:
             until = parse_timestamp(pending.get("until"))
             if error.status_code not in _FINAL_REFUSALS and until and self._clock() < until:
                 return False  # waiting forever would stop every other analysis
-            self._store.set_sync_state(_PENDING_KEY, {})
+            self._keep(_PENDING_KEY, {})
             raise Rejected(f"server_{error.error_code or error.status_code}") from error
         except ValidationError:  # accepted, in the words of a newer server
             logger.info("improvement suggestion deposited, answer not understood")
-        self._store.set_sync_state(_PENDING_KEY, {})
+        self._keep(_PENDING_KEY, {})
         return True
-
-
-_VERDICTS = {
-    "better": "meilleur",
-    "within_natural_variation": "aucune différence au-delà de la variation naturelle",
-    "human_judgement_missing": "rendus à comparer à l'œil avant de conclure",
-}
 
 
 def proof(anomaly: Mapping[str, Any], report: Mapping[str, Any], today: date) -> str:
@@ -837,13 +826,12 @@ def proof(anomaly: Mapping[str, Any], report: Mapping[str, Any], today: date) ->
     def share(value: float | None) -> str:
         return "inconnu" if value is None else f"{value * 100:+.0f} %".replace("+0", "0")
 
-    verdict = _VERDICTS.get(report["verdict"]) or _VERDICTS.get(report["reason"], "non concluant")
     return (
         f"Preuve : cause « {anomaly['cause']} », {anomaly['occurrences']} fois dans "
         f"{len(anomaly['sessions'])} sessions en {WINDOW.days} jours, au plus "
         f"{anomaly['avoidable_usd_30d']} USD évitables.\n"
         f"Rapport du banc du {today:%d/%m/%Y} (« {report['report']} », gardé sur le poste) : "
-        f"{verdict}. Cas joués : {', '.join(report['cases'])}. "
+        f"meilleur. Cas joués : {', '.join(report['cases'])}. "
         f"Écart de coût : {share(cost['gap'])}, variation naturelle : "
         f"{share(cost['variation'])}. Contrôles gagnés : {len(checks['gained'])}, perdus : "
         f"{len(checks['lost'])}."

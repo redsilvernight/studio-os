@@ -19,7 +19,7 @@ from uuid import UUID
 
 from studio_client.api_client import StudioApiClient
 from studio_client.errors import StudioApiError
-from studio_client.outbox import OutboxStore
+from studio_client.outbox import OutboxStore, transaction
 from studio_client.usage.local.base import (
     Emission,
     EmissionSink,
@@ -238,7 +238,8 @@ def exclude_session(store: OutboxStore, harness: str, native_id: str) -> None:
     transcript is named after the start, so the mark would silently miss."""
     if harness != "claude-code":
         raise ValueError(f"a {harness} session cannot be excluded")
-    store.set_sync_state(f"{_EXCLUDED_PREFIX}.{harness}.{native_id}", {"excluded": True})
+    with transaction(store.connection):
+        store.set_sync_state(f"{_EXCLUDED_PREFIX}.{harness}.{native_id}", {"excluded": True})
 
 
 def is_excluded(store: OutboxStore, harness: str, session: LocalSession) -> bool:
@@ -293,4 +294,5 @@ async def refresh_project_studios(
         }
     except StudioApiError as exc:
         logger.info("project studios unavailable (%s); keeping the known ones", exc)
-    store.set_sync_state(_STUDIOS_KEY, {"asked_at": now.isoformat(), "projects": projects})
+    with transaction(store.connection):
+        store.set_sync_state(_STUDIOS_KEY, {"asked_at": now.isoformat(), "projects": projects})

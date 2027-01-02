@@ -680,26 +680,42 @@ def apply_change(definitions: Path, change: Mapping[str, Any]) -> None:
 _SAME = ("studio_id", "model", "claude_version", "cases", "cases_content")
 
 
-def _measured(root: Path, report: Mapping[str, Any]) -> tuple[Path | None, float | None]:
+def _passes_of(report: Mapping[str, Any], cases: Mapping[str, str]) -> list[dict[str, Any]] | None:
+    """The attempts of a run at these very cases, unless one is absent or has changed."""
+    played = dict(zip(report["cases"], report["cases_content"], strict=True))
+    if any(played.get(case) != content for case, content in cases.items()):
+        return None
+    return [{case: one[case] for case in cases} for one in report["passes"]]
+
+
+def _measured(
+    root: Path, report: Mapping[str, Any]
+) -> tuple[tuple[str, list[dict[str, Any]]] | None, float | None]:
     """The last run of these definitions with a variation, and the last known cost of a
     pass over the same cases, whatever the version."""
     same, cost = None, None
+    cases = dict(zip(report["cases"], report["cases_content"], strict=True))
     for path in sorted((root / "runs").glob("*/report.json")):
         known = _read(path)
-        if any(known[name] != report[name] for name in ("model", "cases", "cases_content")):
+        passes = _passes_of(known, cases) if known["model"] == report["model"] else None
+        if not passes:
             continue
-        cost = _mean_cost(known["passes"]) or cost
-        if known["definitions"] == report["definitions"] and all(
-            known[name] == report[name] for name in _SAME
+        cost = _mean_cost(passes) or cost
+        if variation(passes) is not None and all(
+            known[name] == report[name] for name in ("studio_id", "claude_version", "definitions")
         ):
-            same = path.parent if variation(known["passes"]) is not None else same
+            same = path.parent.name, passes
     return same, cost
 
 
 def evaluate(args: argparse.Namespace, root: Path) -> dict[str, Any]:
     """One pass with the change, against two passes without it, kept from one trial to
-    the next as long as the definitions and Claude Code stay the same."""
+    the next as long as the definitions and Claude Code stay the same. Nobody is there to
+    judge a render: only the cases that the program measures alone are played."""
     cases = select(load_cases(args.studio), [], final=False)
+    cases = [case for case in cases if not case.data.get("renders")]
+    if not cases:
+        raise BenchError("no case of this studio is measured without a human")
     with tempfile.TemporaryDirectory(prefix="imp-definitions-") as folder:
         current, candidate = Path(folder) / "current", Path(folder) / "candidate"
         snapshot(args.source, current)
@@ -713,16 +729,27 @@ def evaluate(args: argparse.Namespace, root: Path) -> dict[str, Any]:
         apply_change(candidate, change)  # before any expense
         spent: list[float | None] = []
         if known is None:
-            known = _play_all(before, current, cases, 2, root)
-            spent.append(_mean_cost(before["passes"]))
-            spent *= 2  # a mean of two passes
+            known = _play_all(before, current, cases, 2, root).name, before["passes"]
+            spent += [_mean_cost(known[1])] * 2  # a mean of two passes
         after = _report(args.studio, args.model, "proposition", candidate, cases)
         tried = _play_all(after, candidate, cases, 1, root)
         spent.append(_mean_cost(after["passes"]))
-    target = root / "comparisons" / tried.name
-    _write(target / "change.json", change)
+    report = {
+        "studio_id": args.studio,
+        "cases": after["cases"],
+        "report": tried.name,
+        "current": {
+            "run": known[0],
+            "definitions": before["definitions"],
+            "passes": len(known[1]),
+        },
+        "candidate": {"run": tried.name, "definitions": after["definitions"], "passes": 1},
+        **verdict(known[1], after["passes"], {}),
+    }
+    _write(root / "comparisons" / tried.name / "change.json", change)
+    _write(root / "comparisons" / tried.name / "comparison.json", report)
     total = None if None in spent else round(sum(filter(None, spent)), 4)
-    return compare(known, tried, target) | {"report": tried.name, "spent_usd": total}
+    return report | {"spent_usd": total}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

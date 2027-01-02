@@ -32,8 +32,9 @@ uv run python -m scripts.improvement_bench judge <dossier> ecran A
 
 - `check-cases` n'appelle aucun modèle : chaque cas doit échouer sur sa base et passer avec sa vraie solution.
 - Version candidate : copier `<banc>\versions\actuelle`, y appliquer le changement, puis `run --version <nom>`.
-- `evaluate` : pour l'[analyste](../../docs/IMPROVEMENT_ANALYST.md). Lit un changement sur l'entrée standard, le joue une fois contre
-  deux passages des définitions installées, réutilisés s'ils existent. `--plan` annonce seulement le coût.
+- `evaluate` : pour l'[analyste](../../docs/IMPROVEMENT_ANALYST.md). Lit un changement sur l'entrée standard et le joue
+  une fois, sur les seuls cas sans rendu à juger, contre deux passages des définitions installées. Ceux d'un run
+  existant, même plus large, resservent. `--plan` annonce seulement le coût.
 - `judge` : ouvrir `<dossier>\blind\<cas>\A` et `B`, sans lire `key.json`, choisir `A`, `B` ou `equal`, puis relancer
   `compare`.
 

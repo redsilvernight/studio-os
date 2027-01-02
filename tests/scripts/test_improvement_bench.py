@@ -477,3 +477,66 @@ def test_a_trial_reuses_the_passes_of_the_same_definitions(
     # Another text on the workstation: nothing to reuse.
     (source / "rules" / "code.md").write_text("Lire.\nAutre.\n", encoding="utf-8")
     assert trial(plan=True)["estimate_usd"] == 3
+
+
+def test_a_trial_plays_only_what_is_measured_without_a_human(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise every saving would wait for a judgement that nobody gives; and the passes
+    of a wider run are not paid for again."""
+    source, root = _definitions(tmp_path / "home"), tmp_path / "bench"
+    root.mkdir()
+    (root / "repos.json").write_text("{}")
+    cases = [_case(tmp_path / "cases", "text"), _case(tmp_path / "cases", "view", renders=["a"])]
+    played: list[str] = []
+
+    def play(case: bench.Case, *others: Any) -> Any:
+        played.append(case.id)
+        return {"cost_usd": 1.0 if len(played) <= 4 else 0.5, "checks": {"code": True}}
+
+    monkeypatch.setattr(bench, "play", play)
+    monkeypatch.setattr(bench, "load_cases", lambda studio: cases)
+    monkeypatch.setattr(bench.shutil, "which", lambda name: sys.executable)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_change())))
+    wide = bench._report(STUDIO, "m", "actuelle", source, cases)
+    bench._play_all(wide, source, cases, 2, root)
+    args = argparse.Namespace(studio=STUDIO, model="m", source=source, plan=False)
+    answer = bench.evaluate(args, root)
+    assert played == ["text", "view"] * 2 + ["text"]
+    assert (answer["verdict"], answer["cases"], answer["spent_usd"]) == ("better", ["text"], 0.5)
+    (first, _) = sorted(path.name for path in (root / "runs").iterdir())
+    assert (answer["current"]["run"], answer["current"]["passes"]) == (first, 2)
+    monkeypatch.setattr(bench, "load_cases", lambda studio: cases[1:])
+    with pytest.raises(bench.BenchError, match="without a human"):
+        bench.evaluate(args, root)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        (None, None),
+        ("model", "other"),
+        ("claude_version", "other"),
+        ("studio_id", OTHER),
+        ("definitions", "other"),
+        ("cases_content", ["other"]),
+        ("cases", ["other"]),
+        ("passes", [{"one": {"cost_usd": 1.0, "checks": {"code": True}}}]),
+    ],
+)
+def test_passes_are_reused_only_if_nothing_else_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str | None, value: Any
+) -> None:
+    source, root = _definitions(tmp_path / "home"), tmp_path / "bench"
+    case = _case(tmp_path / "cases")
+    monkeypatch.setattr(bench, "load_cases", lambda studio: [case])
+    monkeypatch.setattr(bench.shutil, "which", lambda name: sys.executable)
+    known = bench._report(STUDIO, "m", "actuelle", source, [case])
+    attempt = {"cost_usd": 1.0, "checks": {"code": True}}
+    known["passes"] = [{"one": attempt}, {"one": attempt}]
+    if field is not None:
+        known[field] = value
+    bench._write(root / "runs" / "known" / "report.json", known)
+    args = argparse.Namespace(studio=STUDIO, model="m", source=source, plan=True)
+    estimate = bench.evaluate(args, root)["estimate_usd"]
+    assert estimate == 1 if field is None else estimate >= 3

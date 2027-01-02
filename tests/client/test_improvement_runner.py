@@ -70,7 +70,7 @@ class Poste:
         (folder / "installed" / "rules").mkdir(parents=True)
         (folder / "installed" / "rules" / "code.md").write_text(f"---\n---\n{RULE}", "utf-8")
         self.changes: list[dict[str, Any]] = []
-        self.verdict = ("inconclusive", "within_natural_variation")
+        self.verdict = ("better", "costs_less")
         self.diagnosis = {
             "verdict": "change",
             "reason": "waste",
@@ -542,7 +542,9 @@ def test_a_refused_suggestion_is_not_sent_again(poste: Poste) -> None:
     ("verdict", "deposited"),
     [
         (("better", "costs_less"), True),
-        (("inconclusive", "human_judgement_missing"), True),
+        (("better", "quality_gained"), True),
+        (("inconclusive", "within_natural_variation"), False),
+        (("inconclusive", "human_judgement_missing"), False),
         (("inconclusive", "unknown_cost"), False),
         (("inconclusive", "checks_less_often"), False),
         (("worse", "checks_lost"), False),
@@ -782,3 +784,17 @@ def test_a_child_that_starts_during_the_stop_is_stopped(
     command = [sys.executable, "-c", "import time; time.sleep(60)"]
     processes.run(command, tmp_path, os.environ, 60, "")
     assert time.monotonic() - started < 30
+
+
+def test_what_was_paid_for_survives_a_crash(poste: Poste) -> None:
+    _ready(poste)
+    poste.store.connection.commit()  # the fixture itself
+    poste.deposit_status = 503
+    poste.day()
+    # Another connection sees only what is committed, as the next daemon would.
+    kept = OutboxStore(connect(poste.folder / "outbox.db"))
+    assert (kept.get_sync_state(runner._PENDING_KEY) or {}).get("suggestion")
+    assert kept.get_sync_state(runner._RAN_KEY)
+    assert kept.get_sync_state(f"{runner._DONE_PREFIX}.{STUDIO}")
+    assert len(kept.sync_states("usage.excluded")) == 2
+    kept.connection.close()
