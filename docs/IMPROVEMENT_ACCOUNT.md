@@ -31,8 +31,8 @@ Le total de l'abonnement ne quitte jamais le poste. Un studio apprend seulement 
 
 - Enveloppe de qualité non mesurable : aucun montant décidé, donc dépense refusée (`envelope_not_set`).
   Même refus pour le laboratoire (P06-quota).
-- Aucun travail n'écrit encore dans ce compte : l'analyste et le banc (P03) enregistreront leurs dépenses,
-  la surveillance (P04) les gains constatés.
+- L'analyste enregistre ses dépenses ; la surveillance, un gain constaté, une fois, sur le poste qui a mesuré
+  (`improvement_watch.py`).
 - Surcoût maximal de 5 % pour un gain de qualité (D6) : contrôlé par le banc, qui mesure les deux versions (P03).
 - Un compte par poste (`improvement-account.db`, commun aux profils) : un abonnement utilisé sur deux postes aurait
   deux budgets.

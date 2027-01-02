@@ -37,6 +37,7 @@
  * Reprend la route globale #/a-valider. La vue projet-scopée (#/projets/<id>/decisions)
  * réutilise le même renderer via un context projectId.
  */
+import { countAlerts } from "../improvementsApi";
 import type { StudioClient } from "../api";
 import { ApiError, parseErrorBody } from "../api";
 import { getToken } from "../auth";
@@ -1077,6 +1078,12 @@ export async function renderDecisionsV2(root: HTMLElement, ctx: DecisionsContext
     `<div id="decision-modal-host"></div>`;
 
   initDsTabs(root, "decisions-main");
+  if (projectId === undefined) {
+    void countAlerts(ctx.client).then((total) => {
+      const link = root.querySelector<HTMLElement>('a[href="#/a-valider/suggestions"]');
+      if (link !== null && total > 0) link.textContent = `Suggestions d'amélioration (${plural(total, "alerte")})`;
+    });
+  }
 
   const reviewPanel = root.querySelector<HTMLElement>("#review-panel");
   const decisionsPanel = root.querySelector<HTMLElement>("#decisions-panel");

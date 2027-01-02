@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -74,6 +74,7 @@ from studio_api.services.authz import (
     has_project_access,
     is_studio_manager,
     project_in_active_studio,
+    project_visibility_clause,
     studio_clause,
 )
 
@@ -138,6 +139,41 @@ def _in_studio(principal: Principal) -> ColumnElement[bool]:
     return or_(
         studio_clause(principal, LibraryResourceModel.studio_id),
         LibraryResourceModel.scope == LibraryScope.PLATFORM.value,
+    )
+
+
+def moved_since(
+    principal: Principal,
+    since: datetime,
+    project_id: UUID | None,
+    applied_id: UUID | None,
+    applied_at: datetime | None,
+) -> Select[tuple[UUID]]:
+    """Definitions this person receives that moved since, drafts apart; of
+    projects, only `project_id` when given. `applied_id` moved at `applied_at`."""
+    row = LibraryResourceModel
+    in_project = and_(
+        row.scope == LibraryScope.PROJECT.value,
+        row.project_id == project_id
+        if project_id is not None
+        else project_visibility_clause(principal, row.project_id),
+    )
+    moved = row.updated_at >= since
+    if applied_id is not None and applied_at is not None:
+        # Its `updated_at` is the start of the transaction that applied it.
+        moved = or_(
+            and_(row.id != applied_id, moved),
+            and_(row.id == applied_id, row.updated_at > applied_at),
+        )
+    return select(row.id).where(
+        _in_studio(principal),
+        or_(
+            row.scope.in_((LibraryScope.PLATFORM.value, LibraryScope.STUDIO.value)),
+            and_(row.scope == LibraryScope.USER.value, row.owner_user_id == principal.user.id),
+            in_project,
+        ),
+        row.status != LibraryStatus.DRAFT.value,
+        moved,
     )
 
 
@@ -1282,6 +1318,46 @@ async def stage_retirement(
             occurrence=resource.version,
         ),
     )
+
+
+async def stage_return(
+    session: AsyncSession,
+    principal: Principal,
+    resource: LibraryResourceModel,
+    version: int | None,
+    *,
+    improvement_id: UUID,
+    automatic: bool,
+) -> list[EventModel]:
+    """Way back of a suggestion: activate `version` again, or delete what it had
+    created (`None`), which gives its place back to what it hid. Same transaction
+    rules as `stage_version`. No role is read here: the caller decided it
+    (docs/IMPROVEMENT_CONTRACT.md, section 7)."""
+    if version is None:
+        resource.status = LibraryStatus.DEPRECATED.value
+        resource.deleted_at = datetime.now(UTC)
+        event_type = EventType.LIBRARY_RESOURCE_DEPRECATED
+    else:
+        resource.active_version = version
+        resource.status = LibraryStatus.ACTIVE.value
+        resource.deleted_at = None
+        event_type = EventType.LIBRARY_VERSION_ACTIVATED
+    resource.version += 1
+    await session.flush()
+    number = resource.active_version
+    event = _library_event(
+        principal,
+        event_type,
+        resource,
+        f"v{number}",
+        {"version": number, "reverted_improvement_id": str(improvement_id)},
+        occurrence=resource.version,
+    )
+    if event is not None and automatic:  # nobody asked: no person is named
+        event = event.model_copy(
+            update={"actor_type": "system", "actor_id": improvement_id, "machine_id": None}
+        )
+    return await _stage(session, event)
 
 
 async def preview_dependency_updates(

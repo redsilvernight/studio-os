@@ -1505,7 +1505,7 @@ export interface paths {
         };
         /**
          * List Improvements
-         * @description Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`.
+         * @description Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`. `with_reverts` adds to `state` those a workstation must undo; `alert` keeps the changes measured as a degradation.
          */
         get: operations["list_improvements_api_v1_improvements_get"];
         put?: never;
@@ -1658,6 +1658,46 @@ export interface paths {
          * @description Follow-up of an approved local setting or repository change, told by the workstation that applies it: the named one, or one of the person who gave the last approval. `started` reserves it and reads the forbidden zones again: the answer is then `failed` when the change became forbidden. A repository change reads `applied` only once a person merged its pull request. Without an answer for 7 days, an approval reads `failed`.
          */
         post: operations["execute_improvement_api_v1_improvements__improvement_id__execution_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure Improvement
+         * @description Measure of an applied suggestion, by a workstation that had found its cause: once 14, 30, 60 then 90 days after (`measure_due`). `confirmed`, `inconclusive`, or `reverted` when the degradation is clear and nothing else changed: the library goes back at once, never over a newer version, and a local setting is undone by its workstation. A repository change is never undone without a person.
+         */
+        post: operations["measure_improvement_api_v1_improvements__improvement_id__measure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/improvements/{improvement_id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revert Improvement
+         * @description Undo an applied suggestion. A library change goes back at once, or answers `409 improvement_newer_version`. A local setting, or the pull request that cancels a repository change, waits for its workstation (`revert_requested_at`). Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         */
+        post: operations["revert_improvement_api_v1_improvements__improvement_id__revert_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6793,6 +6833,18 @@ export interface components {
              * Format: date-time
              */
             state_changed_at: string;
+            /** Applied At */
+            applied_at?: string | null;
+            /**
+             * Measure Due
+             * @default false
+             */
+            measure_due: boolean;
+            result?: components["schemas"]["ImprovementResult"] | null;
+            /** Measured Gain Usd 30D */
+            measured_gain_usd_30d?: string | null;
+            /** Revert Requested At */
+            revert_requested_at?: string | null;
             /** Change */
             change?: (components["schemas"]["DefinitionWrite"] | components["schemas"]["DefinitionRetirement"] | components["schemas"]["LocalSettingChange"] | components["schemas"]["RepositoryPatch"]) | null;
             /**
@@ -6809,6 +6861,8 @@ export interface components {
             deployment?: components["schemas"]["ImprovementDeployment"] | null;
             /** Pull Request Url */
             pull_request_url?: string | null;
+            /** Revert Pull Request Url */
+            revert_pull_request_url?: string | null;
         };
         /**
          * ImprovementAction
@@ -6941,8 +6995,8 @@ export interface components {
         /**
          * ImprovementExecution
          * @description What the workstation in charge of an approved local setting or repository
-         *     change tells. `started` comes first: one workstation at a time, and the
-         *     forbidden zones are read again.
+         *     change tells, and then, with the same words, of its way back. `started` comes
+         *     first: one workstation at a time, and the forbidden zones are read again.
          */
         ImprovementExecution: {
             /** Expected Version */
@@ -6963,6 +7017,23 @@ export interface components {
             name: string;
             state: components["schemas"]["ImprovementSyncState"];
         };
+        /**
+         * ImprovementMeasure
+         * @description What one workstation that had found the cause sees since the application,
+         *     against as many days before.
+         */
+        ImprovementMeasure: {
+            /** Expected Version */
+            expected_version: number;
+            /** Window Days */
+            window_days: number;
+            cause?: components["schemas"]["MeasuredChange"] | null;
+            cost?: components["schemas"]["MeasuredChange"] | null;
+            /** Same Model */
+            same_model: boolean;
+            /** Gain Usd 30D */
+            gain_usd_30d?: number | string | null;
+        };
         /** ImprovementRefuse */
         ImprovementRefuse: {
             /** Expected Version */
@@ -6972,6 +7043,28 @@ export interface components {
         };
         /** ImprovementReopen */
         ImprovementReopen: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** ImprovementResult */
+        ImprovementResult: {
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /** Stage Days */
+            stage_days: number;
+            /** Window Days */
+            window_days: number;
+            verdict?: components["schemas"]["ImprovementVerdict"] | null;
+            /** Attributable */
+            attributable: boolean;
+            cause?: components["schemas"]["MeasuredChange"] | null;
+            cost?: components["schemas"]["MeasuredChange"] | null;
+        };
+        /** ImprovementRevert */
+        ImprovementRevert: {
             /** Expected Version */
             expected_version: number;
         };
@@ -7080,6 +7173,18 @@ export interface components {
              * Format: date-time
              */
             state_changed_at: string;
+            /** Applied At */
+            applied_at?: string | null;
+            /**
+             * Measure Due
+             * @default false
+             */
+            measure_due: boolean;
+            result?: components["schemas"]["ImprovementResult"] | null;
+            /** Measured Gain Usd 30D */
+            measured_gain_usd_30d?: string | null;
+            /** Revert Requested At */
+            revert_requested_at?: string | null;
         };
         /**
          * ImprovementSyncState
@@ -7103,6 +7208,11 @@ export interface components {
             expected_gain_usd_30d: string;
             /** Unknown Gains */
             unknown_gains: number;
+            /**
+             * Measured Gain Usd 30D
+             * @default 0
+             */
+            measured_gain_usd_30d: string;
         };
         /**
          * ImprovementUpdate
@@ -7118,6 +7228,11 @@ export interface components {
             /** Change */
             change?: (components["schemas"]["DefinitionWrite"] | components["schemas"]["DefinitionRetirement"] | components["schemas"]["LocalSettingChange"] | components["schemas"]["RepositoryPatch"]) | null;
         };
+        /**
+         * ImprovementVerdict
+         * @enum {string}
+         */
+        ImprovementVerdict: "confirmed" | "inconclusive" | "degraded";
         /**
          * IneligibilityReason
          * @description Deterministic, evaluated in this declaration order.
@@ -8159,6 +8274,21 @@ export interface components {
         MachineWorkstationUpdate: {
             /** Workstation Id */
             workstation_id?: string | null;
+        };
+        /**
+         * MeasuredChange
+         * @description Relative change after the application, as a 95 % interval: -0.3 is 30 %
+         *     less. Ratios and counters only.
+         */
+        MeasuredChange: {
+            /** Before */
+            before: number;
+            /** After */
+            after: number;
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
         };
         /**
          * MeasurementCoverage
@@ -19717,6 +19847,8 @@ export interface operations {
                 scope?: ("user" | "project" | "studio") | null;
                 project_id?: string | null;
                 state?: components["schemas"]["ImprovementState"] | null;
+                with_reverts?: boolean;
+                alert?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -20693,6 +20825,218 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ImprovementExecution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    measure_improvement_api_v1_improvements__improvement_id__measure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementMeasure"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    revert_improvement_api_v1_improvements__improvement_id__revert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementRevert"];
             };
         };
         responses: {

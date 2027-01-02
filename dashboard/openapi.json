@@ -7413,7 +7413,7 @@
      "improvements"
     ],
     "summary": "List Improvements",
-    "description": "Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`.",
+    "description": "Improvement suggestions the caller may read, newest first, without their change. A personal one is only ever listed to its owner, and never counted for anyone else. An ended deferral reads as `proposed`. `with_reverts` adds to `state` those a workstation must undo; `alert` keeps the changes measured as a degradation.",
     "operationId": "list_improvements_api_v1_improvements_get",
     "security": [
      {
@@ -7473,6 +7473,26 @@
         }
        ],
        "title": "State"
+      }
+     },
+     {
+      "name": "with_reverts",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "With Reverts"
+      }
+     },
+     {
+      "name": "alert",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Alert"
       }
      },
      {
@@ -8480,6 +8500,224 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/ImprovementExecution"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/measure": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Measure Improvement",
+    "description": "Measure of an applied suggestion, by a workstation that had found its cause: once 14, 30, 60 then 90 days after (`measure_due`). `confirmed`, `inconclusive`, or `reverted` when the degradation is clear and nothing else changed: the library goes back at once, never over a newer version, and a local setting is undone by its workstation. A repository change is never undone without a person.",
+    "operationId": "measure_improvement_api_v1_improvements__improvement_id__measure_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementMeasure"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Improvement"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "missing bearer token"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "forbidden",
+          "resource": "task",
+          "action": "write"
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": "task not found"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "version_conflict",
+          "server_version": 3
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff\u2026), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed.",
+      "content": {
+       "application/json": {
+        "example": {
+         "detail": {
+          "error_code": "improvement_change_forbidden",
+          "reason": "protected_key"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/improvements/{improvement_id}/revert": {
+   "post": {
+    "tags": [
+     "improvements"
+    ],
+    "summary": "Revert Improvement",
+    "description": "Undo an applied suggestion. A library change goes back at once, or answers `409 improvement_newer_version`. A local setting, or the pull request that cancels a repository change, waits for its workstation (`revert_requested_at`). Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "operationId": "revert_improvement_api_v1_improvements__improvement_id__revert_post",
+    "security": [
+     {
+      "MachineBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "improvement_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Improvement Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImprovementRevert"
        }
       }
      }
@@ -29723,6 +29961,57 @@
       "format": "date-time",
       "title": "State Changed At"
      },
+     "applied_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Applied At"
+     },
+     "measure_due": {
+      "type": "boolean",
+      "title": "Measure Due",
+      "default": false
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "measured_gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Measured Gain Usd 30D"
+     },
+     "revert_requested_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revert Requested At"
+     },
      "change": {
       "anyOf": [
        {
@@ -29801,6 +30090,17 @@
        }
       ],
       "title": "Pull Request Url"
+     },
+     "revert_pull_request_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revert Pull Request Url"
      }
     },
     "additionalProperties": false,
@@ -30258,7 +30558,7 @@
      "status"
     ],
     "title": "ImprovementExecution",
-    "description": "What the workstation in charge of an approved local setting or repository\nchange tells. `started` comes first: one workstation at a time, and the\nforbidden zones are read again."
+    "description": "What the workstation in charge of an approved local setting or repository\nchange tells, and then, with the same words, of its way back. `started` comes\nfirst: one workstation at a time, and the forbidden zones are read again."
    },
    "ImprovementMachineSync": {
     "properties": {
@@ -30277,6 +30577,69 @@
      "state"
     ],
     "title": "ImprovementMachineSync"
+   },
+   "ImprovementMeasure": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     },
+     "window_days": {
+      "type": "integer",
+      "maximum": 366.0,
+      "minimum": 14.0,
+      "title": "Window Days"
+     },
+     "cause": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MeasuredChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "cost": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MeasuredChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "same_model": {
+      "type": "boolean",
+      "title": "Same Model"
+     },
+     "gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain Usd 30D"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version",
+     "window_days",
+     "same_model"
+    ],
+    "title": "ImprovementMeasure",
+    "description": "What one workstation that had found the cause sees since the application,\nagainst as many days before."
    },
    "ImprovementRefuse": {
     "properties": {
@@ -30312,6 +30675,80 @@
      "expected_version"
     ],
     "title": "ImprovementReopen"
+   },
+   "ImprovementResult": {
+    "properties": {
+     "measured_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Measured At"
+     },
+     "stage_days": {
+      "type": "integer",
+      "title": "Stage Days"
+     },
+     "window_days": {
+      "type": "integer",
+      "title": "Window Days"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementVerdict"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "attributable": {
+      "type": "boolean",
+      "title": "Attributable"
+     },
+     "cause": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MeasuredChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "cost": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MeasuredChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "measured_at",
+     "stage_days",
+     "window_days",
+     "attributable"
+    ],
+    "title": "ImprovementResult"
+   },
+   "ImprovementRevert": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "title": "Expected Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "ImprovementRevert"
    },
    "ImprovementReview": {
     "properties": {
@@ -30537,6 +30974,57 @@
       "type": "string",
       "format": "date-time",
       "title": "State Changed At"
+     },
+     "applied_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Applied At"
+     },
+     "measure_due": {
+      "type": "boolean",
+      "title": "Measure Due",
+      "default": false
+     },
+     "result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "measured_gain_usd_30d": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Measured Gain Usd 30D"
+     },
+     "revert_requested_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revert Requested At"
      }
     },
     "additionalProperties": false,
@@ -30593,6 +31081,12 @@
      "unknown_gains": {
       "type": "integer",
       "title": "Unknown Gains"
+     },
+     "measured_gain_usd_30d": {
+      "type": "string",
+      "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+      "title": "Measured Gain Usd 30D",
+      "default": "0"
      }
     },
     "additionalProperties": false,
@@ -30682,6 +31176,15 @@
     ],
     "title": "ImprovementUpdate",
     "description": "A human edit: same action and same target. It cancels the approvals."
+   },
+   "ImprovementVerdict": {
+    "type": "string",
+    "enum": [
+     "confirmed",
+     "inconclusive",
+     "degraded"
+    ],
+    "title": "ImprovementVerdict"
    },
    "IneligibilityReason": {
     "type": "string",
@@ -32984,6 +33487,40 @@
     "type": "object",
     "title": "MachineWorkstationUpdate",
     "description": "Attach a machine to a workstation, or detach it with `None`\nOnly the owner or an admin."
+   },
+   "MeasuredChange": {
+    "properties": {
+     "before": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Before"
+     },
+     "after": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "After"
+     },
+     "low": {
+      "type": "number",
+      "minimum": -1.0,
+      "title": "Low"
+     },
+     "high": {
+      "type": "number",
+      "minimum": -1.0,
+      "title": "High"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "before",
+     "after",
+     "low",
+     "high"
+    ],
+    "title": "MeasuredChange",
+    "description": "Relative change after the application, as a 95 % interval: -0.3 is 30 %\nless. Ratios and counters only."
    },
    "MeasurementCoverage": {
     "type": "string",

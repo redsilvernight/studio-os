@@ -102,8 +102,24 @@ describe("suggestions", () => {
     expect(cardHtml(row({ state: "refused", state_reason: "Pas utile" }))).toContain("Pas utile");
   });
 
+  it("un résultat se lit avec son intervalle, et s'annule une seule fois", () => {
+    const result = { measured_at: "2027-01-31T00:00:00Z", stage_days: 30, window_days: 30, verdict: "degraded", attributable: false, cause: { before: 20, after: 18, low: 0.2, high: 0.9 } } as Improvement["result"];
+    const worse = row({ state: "inconclusive", state_reason: "degraded_not_attributable", review: null, result });
+    expect(detailHtml(worse, me)).toContain("entre +20 % et +90 % (20 avant, 18 après)");
+    expect(detailHtml(worse, me)).toContain("aucun gain n'est compté");
+    expect(cardHtml(worse)).toContain("Dégradation mesurée");
+    expect(acts(detailHtml(worse, me))).toEqual(["revert"]);
+    const asked = row({ state: "applied", action: "local_setting", review: null, revert_requested_at: "2027-01-31T00:00:00Z" });
+    expect(acts(detailHtml(asked, me))).toEqual([]);
+    expect(detailHtml(asked, me)).toContain("Annulation demandée");
+    expect(acts(detailHtml({ ...asked, revert_pull_request_url: "https://github.com/o/r/pull/2" }, me))).toEqual(["revert"]);
+    expect(acts(detailHtml(row({ state: "reverted", review: null }), me))).toEqual([]);
+    const gain = row({ state: "confirmed", review: null, measured_gain_usd_30d: "3.10" });
+    expect(cardHtml(gain)).toContain("3,10 $");
+  });
+
   it("le compte distingue studio, abonnement et arrêt à lever", () => {
-    const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0", unknown_gains: 2 };
+    const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0", unknown_gains: 2, measured_gain_usd_30d: "0" };
     expect(accountHtml(totals, null)).toContain("8,45 $, plus 1 coût inconnu");
     expect(accountHtml(totals, null)).toContain("inconnu (2 gains inconnus)");
     expect(accountHtml({ ...totals, spent_usd: "0" }, null)).toContain("inconnu (1 coût inconnu)");

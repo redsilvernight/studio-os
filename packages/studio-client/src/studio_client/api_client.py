@@ -40,6 +40,7 @@ from studio_contracts.improvements import (
     Improvement,
     ImprovementCreate,
     ImprovementExecution,
+    ImprovementMeasure,
     ImprovementState,
     ImprovementSummary,
     TaskProfile,
@@ -475,13 +476,15 @@ class StudioApiClient:
         return [TaskProfile.model_validate(item) for item in response.json()]
 
     async def list_improvements(
-        self, state: ImprovementState | None = None
+        self, state: ImprovementState | None = None, *, with_reverts: bool = False
     ) -> list[ImprovementSummary]:
-        """The newest ones the caller may read."""
+        """The newest ones the caller may read, and those to undo `with_reverts`."""
         # shortcut: one page, to follow once a studio has more than 100 recent suggestions
         params: dict[str, Any] = {"limit": 100}
         if state is not None:
             params["state"] = state.value
+        if with_reverts:  # ignored by an older server, which has none
+            params["with_reverts"] = True
         response = await self._request("GET", "/api/v1/improvements", params=params)
         return [ImprovementSummary.model_validate(item) for item in response.json()["items"]]
 
@@ -497,6 +500,17 @@ class StudioApiClient:
             "POST",
             f"/api/v1/improvements/{improvement_id}/execution",
             json=execution.model_dump(mode="json"),
+        )
+        return Improvement.model_validate(response.json())
+
+    async def measure_improvement(
+        self, improvement_id: UUID, measure: ImprovementMeasure
+    ) -> Improvement:
+        """Never retried by itself: `expected_version` guards a second call."""
+        response = await self._request(
+            "POST",
+            f"/api/v1/improvements/{improvement_id}/measure",
+            json=measure.model_dump(mode="json"),
         )
         return Improvement.model_validate(response.json())
 

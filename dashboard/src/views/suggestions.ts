@@ -30,6 +30,7 @@ import { formatDateTime, plural } from "../format";
 import { canWriteStudio, fetchIdentity, isStudioManager, type AuthIdentity } from "../identityApi";
 import {
   approveImprovement,
+  countAlerts,
   deferImprovement,
   editImprovement,
   getImprovement,
@@ -39,6 +40,7 @@ import {
   refuseImprovement,
   reopenImprovement,
   resumeImprovements,
+  revertImprovement,
   decideTrial,
   setAnalyst,
   shareImprovement,
@@ -133,6 +135,7 @@ const STALE_CODES = new Set([
 ]);
 
 const ERRORS: Record<string, string> = {
+  improvement_newer_version: "Cette définition a changé depuis : revenir en arrière écraserait ce travail. Rien n'a été modifié.",
   improvement_open: "Une suggestion proche est déjà ouverte à cet endroit. Traitez-la d'abord.",
   improvement_already_refused: "Ce changement a déjà été refusé à cet endroit.",
   improvement_change_forbidden: "Ce changement touche une zone protégée ou contient un secret ou un chemin personnel. Rien n'a été enregistré.",
@@ -269,6 +272,8 @@ const SYNC: Record<keyof NonNullable<NonNullable<Improvement["deployment"]>["mac
 
 /** Codes donnés par le poste ou le serveur : jamais un texte libre. */
 const REASON: Record<string, string> = {
+  revert_no_answer: "le poste n'a pas fait l'annulation en 7 jours : redemandez-la",
+  not_measured: "aucun poste n'a pu mesurer l'effet en 120 jours",
   no_answer: "aucun poste n'a appliqué ce changement en 7 jours",
   protected_key: "ce réglage est protégé",
   blocking_hook: "cet automatisme bloque des actions : il ne se désactive pas par une suggestion",
@@ -292,7 +297,12 @@ const REASON: Record<string, string> = {
   commit_failed: "le commit n'a pas pu être créé : vérifiez votre nom et votre adresse dans Git",
   push_failed: "l'envoi de la branche a été refusé par GitHub ou par un contrôle local du dépôt (pre-push)",
   pull_request_failed: "la demande de fusion n'a pas pu être ouverte",
-  pull_request_closed: "la demande de fusion a été fermée sans fusion",
+  asked: "annulée à la demande d'une personne",
+  degraded: "la situation s'est nettement dégradée après ce changement",
+  degraded_not_attributable: "la situation s'est dégradée, mais autre chose a changé en même temps",
+  newer_version: "la situation s'est dégradée, mais une version plus récente existe : elle est gardée",
+  hook_changed: "cet automatisme a changé depuis : réactivez-le vous-même après lecture",
+  pull_request_closed: "la demande de fusion a été fermée sans fusion : pour la reprendre, rouvrez-la ou supprimez sa branche sur GitHub",
 };
 
 function pendingHtml(row: Improvement): string {
@@ -305,6 +315,35 @@ function pendingHtml(row: Improvement): string {
       ? "Le poste choisi fera ce réglage dans l'heure, s'il est allumé. Sans réponse en 7 jours, la suggestion passe en échec."
       : "Un poste de la personne qui a validé en dernier ouvrira la demande de fusion dans l'heure, s'il a ce dépôt. Sans réponse en 7 jours, la suggestion passe en échec.";
   return `<h4>Application</h4><p>${text}</p>${link}`;
+}
+
+const percent = (ratio: number): string => `${ratio > 0 ? "+" : ""}${Math.round(ratio * 100)} %`;
+
+function changeText(label: string, change: NonNullable<Improvement["result"]>["cause"]): string[] {
+  if (!change) return [];
+  return [`${label} : entre ${percent(change.low)} et ${percent(change.high)} (${change.before} avant, ${change.after} après)`];
+}
+
+function resultHtml(row: Improvement): string {
+  const result = row.result;
+  const asked = row.revert_requested_at
+    ? `<p>Annulation demandée le ${esc(formatDateTime(row.revert_requested_at))}. ${row.action === "repository_pr" ? "Un poste de la personne qui l'a demandée ouvrira une demande de fusion qui annule le changement. Une personne la fusionnera." : "Le poste choisi remettra le réglage dans l'heure, s'il est allumé."}</p>`
+    : "";
+  const undo = row.revert_pull_request_url?.startsWith("https://github.com/")
+    ? `<p><a href="${esc(row.revert_pull_request_url)}" target="_blank" rel="noopener noreferrer">Voir la demande qui annule le changement</a></p>`
+    : "";
+  if (!result) {
+    const wait = row.state === "applied" ? "<p>Première mesure 14 jours après l'application, verdict à 30 jours.</p>" : "";
+    return wait + asked + undo === "" ? "" : `<h4>Résultat</h4>${wait}${asked}${undo}`;
+  }
+  const lines = [
+    ...changeText("Erreurs par appel", result.cause),
+    ...changeText("Coût des tâches comparables", result.cost),
+    ...(row.measured_gain_usd_30d ? [`Gain mesuré sur 30 jours : ${usd(row.measured_gain_usd_30d)} au moins`] : []),
+    ...(result.verdict ? [] : ["Pas encore de verdict : la mesure continue."]),
+    ...(result.attributable ? [] : ["Autre chose a changé pendant la mesure : aucun gain n'est compté."]),
+  ];
+  return `<h4>Résultat</h4><p>Mesuré ${plural(result.window_days, "jour")} après l'application, comparé à la même durée avant.</p>${bullets(lines)}${asked}${undo}`;
 }
 
 /** Les postes des autres sont comptés, jamais nommés : le serveur ne les donne pas. */
@@ -341,12 +380,14 @@ const button = (act: string, label: string, variant = "", disabled = false): str
   `<button class="ds-btn${variant === "" ? "" : ` ds-btn--${variant}`}" type="button" data-sugg-act="${act}"${disabled ? " disabled" : ""}>${label}</button>`;
 
 function actionsHtml(row: Improvement, identity: AuthIdentity | null): string {
+  const undoable = ["applied", "confirmed", "inconclusive"].includes(row.state) && (!row.revert_requested_at || Boolean(row.revert_pull_request_url)) && Boolean(row.change);
   const waiting = row.state === "approved" && Boolean(row.pull_request_url);
-  if (!waiting && !["proposed", "deferred", "failed"].includes(row.state)) return "";
+  if (!undoable && !waiting && !["proposed", "deferred", "failed"].includes(row.state)) return "";
   if (identity === null) return "<p>Vos droits n'ont pas pu être lus. Rechargez la page pour décider.</p>";
   if (!canWriteStudio(identity) || (row.scope === "studio" && !isStudioManager())) {
     return `<p>${row.scope === "studio" ? "Seuls les propriétaires et administrateurs du studio décident." : "Votre accès est en lecture seule."}</p>`;
   }
+  if (undoable) return `<div class="sugg-actions">${button("revert", row.revert_requested_at ? "Faire suivre l'annulation par un de mes postes" : "Annuler ce changement")}</div>`;
   if (waiting) return `<p>Pour abandonner, refusez la suggestion, puis fermez la demande sur GitHub.</p><div class="sugg-actions">${button("refuse", "Refuser")}</div>`;
   const approved = (row.approvals ?? []).some((approval) => approval.user_id === identity?.user_id);
   const decide = row.state !== "proposed"
@@ -381,6 +422,7 @@ export function detailHtml(row: Improvement, identity: AuthIdentity | null): str
     (blocked === "" ? "" : `<div class="ds-notice ds-notice--danger"><strong>Validation impossible</strong>${esc(blocked)}</div>`) +
     deploymentHtml(row) +
     pendingHtml(row) +
+    resultHtml(row) +
     approvalsHtml(row) +
     actionsHtml(row, identity) +
     dsTechDetails([{ label: "Cause", value: row.cause, mono: true }, { label: "Identifiant", value: row.id, mono: true }])
@@ -393,12 +435,13 @@ export function cardHtml(row: ImprovementSummary): string {
   const when = row.state === "deferred" && row.deferred_until ? `<p>Revient le ${esc(formatDateTime(row.deferred_until))}.</p>` : "";
   return (
     `<li class="sugg-card" data-sugg="${esc(row.id)}"><h3 id="sugg-${esc(row.id)}" tabindex="-1">${received(row.title)}</h3>` +
-    `<div class="sugg-badges">${dsBadge(state, stateTone)}${dsBadge(risk, riskTone)}${row.project_id ? dsBadge(projectLabel(row.project_id)) : ""}</div>` +
+    `<div class="sugg-badges">${dsBadge(state, stateTone)}${dsBadge(risk, riskTone)}${row.result?.verdict === "degraded" ? dsBadge("Dégradation mesurée", "danger") : ""}${row.project_id ? dsBadge(projectLabel(row.project_id)) : ""}</div>` +
     `<p>${received(row.summary)}</p>${when}` +
     (row.state_reason ? `<p>Motif : ${received(REASON[row.state_reason] ?? row.state_reason)}</p>` : "") +
     facts([
       ["Action", ACTION[row.action]],
       ["Gain attendu sur 30 jours", usd(row.expected_gain_usd_30d)],
+      ...(row.measured_gain_usd_30d ? [["Gain mesuré sur 30 jours", usd(row.measured_gain_usd_30d)] as [string, string]] : []),
       ["Coût de la recherche", usd(row.spent_usd)],
       ["Remboursé", repayment(row)],
     ]) +
@@ -454,6 +497,7 @@ export function accountHtml(totals: ImprovementTotals | null, account: Improveme
         ["Suggestions partagées", String(totals.suggestions)],
         ["Dépensé pour elles", known(totals.spent_usd, unknown, "coût inconnu", "coûts inconnus")],
         ["Gain attendu sur 30 jours", known(totals.expected_gain_usd_30d, totals.unknown_gains, "gain inconnu", "gains inconnus")],
+        ["Gain mesuré sur 30 jours", usd(totals.measured_gain_usd_30d ?? 0)],
       ]);
   let own = "<p>Le compte de votre abonnement reste sur votre poste : ouvrez cet écran dans l'application Studi'OS Desktop pour le lire.</p>";
   if (account !== null) {
@@ -633,11 +677,12 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
   const { client } = ctx;
   const panel = (scope: ImprovementScope, label: string): string =>
     `<h2 class="ds-sr-only">Suggestions : ${esc(label)}</h2>` +
-    dsSegmented(`sugg-filter-${scope}`, "Suggestions affichées", [{ value: "proposed", label: "À décider" }, { value: "all", label: "Toutes, avec l'historique" }], "proposed") +
+    dsSegmented(`sugg-filter-${scope}`, "Suggestions affichées", [{ value: "proposed", label: "À décider" }, { value: "alert", label: "À surveiller" }, { value: "all", label: "Toutes, avec l'historique" }], "proposed") +
     `<div data-sugg-list="${scope}">${dsSkeleton(3)}</div>`;
   root.innerHTML =
     header +
     `<div class="ds-notice" role="status" tabindex="-1" data-sugg-status hidden></div>` +
+    `<div class="ds-notice ds-notice--warning" data-sugg-alert hidden></div>` +
     dsTabsHtml("suggestions", SCOPES.map(({ id, label }) => ({ id, label, panel: panel(id, label) })), "user", "Portée des suggestions") +
     `<section class="sugg-account" aria-label="Compte des suggestions" data-sugg-account>${dsSkeleton(2)}</section>`;
   initDsTabs(root, "suggestions");
@@ -668,12 +713,13 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
   const load = async (scope: ImprovementScope, more = false): Promise<void> => {
     const list = listOf(scope);
     const run = (runs[scope] = (runs[scope] ?? 0) + 1);
-    const pending = filterOf(scope) === "proposed";
+    const filter = filterOf(scope);
+    const pending = filter === "proposed";
     const shown = more ? (pages[scope]?.items ?? []) : [];
     if (!more) list.innerHTML = dsSkeleton(3);
     try {
       const [page, toDecide] = await Promise.all([
-        listImprovements(client, { scope, ...(pending ? { state: "proposed" as const } : {}), offset: shown.length }),
+        listImprovements(client, { scope, ...(pending ? { state: "proposed" as const } : {}), ...(filter === "alert" ? { alert: true } : {}), offset: shown.length }),
         // L'historique ne dit pas combien il reste à décider.
         pending || more ? null : listImprovements(client, { scope, state: "proposed", limit: 1 }),
       ]);
@@ -690,7 +736,9 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         list.insertAdjacentHTML("beforeend", next);
         if (fresh[0] !== undefined) cardOf(fresh[0].id)?.querySelector("h3")?.focus();
       } else if (page.items.length === 0) {
-        list.innerHTML = dsEmptyState(pending ? "Rien à décider" : "Aucune suggestion", SCOPES.find(({ id }) => id === scope)?.empty ?? "");
+        list.innerHTML = filter === "alert"
+          ? dsEmptyState("Rien à surveiller", "Aucun changement appliqué n'a dégradé la situation.")
+          : dsEmptyState(pending ? "Rien à décider" : "Aucune suggestion", SCOPES.find(({ id }) => id === scope)?.empty ?? "");
       } else {
         list.innerHTML = `<ul class="sugg-list">${page.items.map(cardHtml).join("")}</ul>${next}`;
       }
@@ -728,7 +776,15 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
   /** Après une décision, ou quand quelqu'un d'autre a décidé entre-temps. */
   const refresh = async (scope: ImprovementScope, id: string, message: string, tone: "success" | "warning" = "success"): Promise<void> => {
     await reread(scope, id);
+    void loadAlert().catch(() => undefined);
     say(message, tone);
+  };
+
+  const loadAlert = async (): Promise<void> => {
+    const total = await countAlerts(client);
+    const box = root.querySelector<HTMLElement>("[data-sugg-alert]") as HTMLElement;
+    box.hidden = total === 0;
+    box.textContent = total === 0 ? "" : `${plural(total, "changement appliqué a", "changements appliqués ont")} dégradé la situation. Lisez le filtre « À surveiller ».`;
   };
 
   const loadAccount = async (): Promise<void> => {
@@ -785,6 +841,19 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         danger: true,
         body: `${intro}<p>Le même changement ne sera plus proposé ici.</p>${field("reason", "Motif", "", { long: true, missing: "Écrivez un motif." })}`,
         send: decide((data) => refuseImprovement(client, row, text(data, "reason")), () => "Suggestion refusée."),
+      });
+    } else if (name === "revert") {
+      const how = row.action === "repository_pr"
+        ? "Un de vos postes ouvrira une demande de fusion qui annule ce changement. Une personne la fusionnera."
+        : row.action === "local_setting"
+          ? "Le poste choisi remettra le réglage d'avant dans l'heure, s'il est allumé."
+          : "La version d'avant redevient active aussitôt. Une version plus récente n'est jamais écrasée.";
+      openForm(root, trigger, {
+        title: "Annuler ce changement ?",
+        submit: "Annuler le changement",
+        danger: true,
+        body: `${intro}<p>${how}</p><p>Le même changement ne sera plus proposé ici.</p>`,
+        send: decide(() => revertImprovement(client, row), (next) => (next.state === "reverted" ? "Changement annulé. Les postes suivent à leur prochaine synchronisation." : "Annulation demandée. Le poste s'en charge.")),
       });
     } else if (name === "defer") {
       const input = `<input type="date" id="FIELD" name="until" required min="${dayInput(inDays(1))}" max="${dayInput(inDays(365))}" value="${dayInput(inDays(7))}" data-missing="Choisissez une date à venir, dans un an au plus.">`;
@@ -915,5 +984,5 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
   }
 
   identity = await fetchIdentity(client);
-  await Promise.all([...SCOPES.map(({ id }) => load(id)), loadAccount()]);
+  await Promise.all([...SCOPES.map(({ id }) => load(id)), loadAccount(), loadAlert()]);
 }

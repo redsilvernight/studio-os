@@ -167,10 +167,11 @@ async def test_0074_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
             await asyncio.to_thread(_alembic, "downgrade", "0073")
             await conn.reload_schema_state()
             assert await _rows(conn) == before
-            await asyncio.to_thread(_alembic, "upgrade", "0075")
+            await asyncio.to_thread(_alembic, "upgrade", "0076")
             await conn.reload_schema_state()
             row = (await _rows(conn))["improvements"][0]
             assert row["executor_machine_id"] is None and row["pull_request_url"] is None
+            assert row["result"] is None and row["revert_requested_at"] is None
             await asyncio.to_thread(_alembic, "downgrade", "0073")
             await conn.reload_schema_state()
             assert await _rows(conn) == before

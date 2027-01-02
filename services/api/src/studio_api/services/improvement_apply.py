@@ -53,6 +53,7 @@ async def apply_definition(
 ) -> list[EventModel]:
     """`target` comes from `lock_target`. The caller commits, then publishes the
     events. A refusal of the library rolls the approval back with it."""
+    row.previous_changed_at = None if target is None else target.updated_at
     if change.action is ImprovementAction.CREATE_DEFINITION:
         if target is not None and target.deleted_at is None:
             raise _base_changed()
@@ -105,3 +106,42 @@ async def apply_definition(
     row.previous_version = previous
     row.applied_at = datetime.now(UTC)
     return events
+
+
+class NewerVersion(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            status.HTTP_409_CONFLICT, detail={"error_code": "improvement_newer_version"}
+        )
+
+
+async def undo_definition(
+    session: AsyncSession,
+    principal: Principal,
+    row: ImprovementModel,
+    change: DefinitionWrite | DefinitionRetirement,
+    *,
+    automatic: bool,
+) -> list[EventModel]:
+    """Back to the version active before. Anything done since wins: `409
+    improvement_newer_version`, and nothing moves."""
+    target = await lock_target(session, row, change)
+    if isinstance(change, DefinitionWrite):
+        expected = (LibraryStatus.ACTIVE.value, row.applied_version, False)
+    else:
+        deleted = change.action is ImprovementAction.DELETE_DEFINITION
+        expected = (LibraryStatus.DEPRECATED.value, row.previous_version, deleted)
+    if (
+        target is None
+        or target.id != row.applied_resource_id
+        or (target.status, target.active_version, target.deleted_at is not None) != expected
+    ):
+        raise NewerVersion
+    return await library_service.stage_return(
+        session,
+        principal,
+        target,
+        row.previous_version,
+        improvement_id=row.id,
+        automatic=automatic,
+    )

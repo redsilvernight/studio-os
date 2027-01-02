@@ -36,10 +36,15 @@ async function unwrap<T>(promise: Promise<{ data?: T; error?: unknown; response:
 
 export async function listImprovements(
   client: StudioClient,
-  query: { scope: ImprovementScope; state?: ImprovementState; offset?: number; limit?: number },
+  query: { scope?: ImprovementScope; state?: ImprovementState; alert?: boolean; offset?: number; limit?: number },
 ): Promise<ImprovementPage> {
   const page = await unwrap(client.GET("/api/v1/improvements", { params: { query: { limit: PAGE_SIZE, ...query } } }));
   return { items: page.items, total: page.total ?? page.items.length };
+}
+
+/** Une seule lecture, à l'ouverture d'un écran ; illisible, elle n'alerte pas. */
+export async function countAlerts(client: StudioClient): Promise<number> {
+  return listImprovements(client, { alert: true, limit: 1 }).then((page) => page.total, () => 0);
 }
 
 const at = (id: string) => ({ params: { path: { improvement_id: id } } });
@@ -60,6 +65,11 @@ export function approveImprovement(client: StudioClient, row: Improvement, confi
 export function refuseImprovement(client: StudioClient, row: Improvement, reason: string): Promise<Improvement> {
   const body = { expected_version: row.version, reason };
   return unwrap(client.POST("/api/v1/improvements/{improvement_id}/refuse", { ...at(row.id), body }));
+}
+
+/** La bibliothèque revient aussitôt ; un réglage ou un dépôt attend son poste. */
+export function revertImprovement(client: StudioClient, row: Improvement): Promise<Improvement> {
+  return unwrap(client.POST("/api/v1/improvements/{improvement_id}/revert", { ...at(row.id), body: { expected_version: row.version } }));
 }
 
 export function deferImprovement(client: StudioClient, row: Improvement, until: string): Promise<Improvement> {

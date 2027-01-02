@@ -11,8 +11,10 @@ from studio_contracts.improvements import (
     ImprovementCreate,
     ImprovementDefer,
     ImprovementExecution,
+    ImprovementMeasure,
     ImprovementRefuse,
     ImprovementReopen,
+    ImprovementRevert,
     ImprovementScope,
     ImprovementState,
     ImprovementSummary,
@@ -66,7 +68,8 @@ async def improvement_totals(session: DbSession, principal: CurrentPrincipal) ->
     description=(
         "Improvement suggestions the caller may read, newest first, without their change. "
         "A personal one is only ever listed to its owner, and never counted for anyone else. "
-        "An ended deferral reads as `proposed`."
+        "An ended deferral reads as `proposed`. `with_reverts` adds to `state` those a "
+        "workstation must undo; `alert` keeps the changes measured as a degradation."
     ),
     responses=_READ,
 )
@@ -76,6 +79,8 @@ async def list_improvements(
     scope: ImprovementScope | None = Query(default=None),
     project_id: UUID | None = Query(default=None),
     state: ImprovementState | None = Query(default=None),
+    with_reverts: bool = Query(default=False),
+    alert: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=IMPROVEMENT_PAGE_MAX),
     offset: int = Query(default=0, ge=0),
 ) -> Page[ImprovementSummary]:
@@ -87,6 +92,8 @@ async def list_improvements(
         scope=scope,
         project_id=project_id,
         state=state,
+        with_reverts=with_reverts,
+        alert=alert,
     )
     return Page(items=items, limit=limit, offset=offset, total=total)
 
@@ -251,3 +258,39 @@ async def execute_improvement(
     principal: CurrentPrincipal,
 ) -> Improvement:
     return await improvements_service.execute(session, principal, improvement_id, data)
+
+
+@router.post(
+    "/{improvement_id}/measure",
+    response_model=Improvement,
+    description=(
+        "Measure of an applied suggestion, by a workstation that had found its cause: once "
+        "14, 30, 60 then 90 days after (`measure_due`). `confirmed`, `inconclusive`, or "
+        "`reverted` when the degradation is clear and nothing else changed: the library goes "
+        "back at once, never over a newer version, and a local setting is undone by its "
+        "workstation. A repository change is never undone without a person."
+    ),
+    responses=_DECIDE,
+)
+async def measure_improvement(
+    improvement_id: UUID, data: ImprovementMeasure, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.measure(session, principal, improvement_id, data)
+
+
+@router.post(
+    "/{improvement_id}/revert",
+    response_model=Improvement,
+    description=(
+        "Undo an applied suggestion. A library change goes back at once, or answers `409 "
+        "improvement_newer_version`. A local setting, or the pull request that cancels a "
+        "repository change, waits for its workstation (`revert_requested_at`)." + _HUMAN
+    ),
+    responses=_DECIDE,
+)
+async def revert_improvement(
+    improvement_id: UUID, body: ImprovementRevert, session: DbSession, principal: CurrentPrincipal
+) -> Improvement:
+    return await improvements_service.revert(
+        session, principal, improvement_id, body.expected_version
+    )
