@@ -81,7 +81,7 @@ export function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
   return mine;
 }
 
-/** Pour la pastille : le démon répond à une demande à la fois, une lecture en cours lui suffit. */
+/** Pour la pastille et l'ouverture des écrans : le démon répond à une demande à la fois, une lecture en cours lui suffit. */
 export const joinSyncFacts = (platform: Platform): Promise<SyncFacts> => reading ?? loadSyncFacts(platform);
 
 async function readSyncFacts(platform: Platform): Promise<SyncFacts> {

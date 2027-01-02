@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryHookDetail, LibraryHookSummary, LibraryHooksListResult } from "../platform/generated/local-contracts.generated";
 import { resetSkillsSyncForTests } from "../skillsSync";
-import { forgetSyncFacts } from "../syncFacts";
-import { PROJECT_ID, syncHook, syncProject, syncState, type SyncAnswers } from "../testSupport/syncFixtures";
-import { dialog, openPage, press, root, screensAtSetupPlan, sent } from "../testSupport/syncPage";
+import { forgetSyncFacts, joinSyncFacts } from "../syncFacts";
+import { PROJECT_ID, syncAnswers, syncHook, syncProject, syncState, type SyncAnswers } from "../testSupport/syncFixtures";
+import { desktop, dialog, openPage, press, root, screensAtSetupPlan, sent } from "../testSupport/syncPage";
 import { lineDiff, renderSyncProtections } from "./syncProtections";
 
 const list = (...hooks: LibraryHookSummary[]): LibraryHooksListResult => ({ hooks, errors: [], checked_at: "2026-10-05T10:00:00Z" });
@@ -38,7 +38,15 @@ describe("Réglages › Synchronisation › Protections", () => {
   it("s'affiche avant de chercher Codex et le garde Git", async () => {
     const screens = await screensAtSetupPlan(renderSyncProtections);
     expect(screens).toHaveLength(1);
-    expect(screens[0]).not.toContain("Lecture des protections…");
+    expect(screens[0]).toContain("1 protection active");
+  });
+
+  it("rejoint la lecture déjà lancée par la pastille", async () => {
+    const { platform, calls } = desktop(syncAnswers({}));
+    const pill = joinSyncFacts(platform);
+    await renderSyncProtections(root(), platform);
+    await pill;
+    expect(sent(calls, "library_hooks.list")).toHaveLength(1);
   });
 
   it("n'installe rien sans un accord donné devant le script, échappé", async () => {

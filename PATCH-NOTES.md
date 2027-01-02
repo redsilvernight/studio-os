@@ -4,7 +4,7 @@
 
 - Synchronisation et Protections : `setup.plan`, la demande la plus longue (5,4 à 7,6 s sur un poste à 7 projets), part après l'affichage. Le daemon traite une demande à la fois : elle retardait toutes les lectures de l'écran. Rejeu avec les durées relevées dans le daemon installé : 11,7 s avant, 5,0 s après.
 - Les deux écrans rejoignent à l'ouverture la lecture déjà lancée par la pastille au lieu d'en lancer une autre (même rejeu : environ 16 s avant, 5,0 s après).
-- Les certificats racines sont chargés une fois par processus, et non à chaque client HTTP (environ 0,3 s par client, 11 clients par ouverture de l'écran).
+- Les certificats racines sont chargés une fois par processus, et non à chaque client de l'API Studio OS (environ 0,3 s par client, 11 clients par ouverture de l'écran).
 
 ## Notes de mise à jour (contrats, migrations, config)
 
