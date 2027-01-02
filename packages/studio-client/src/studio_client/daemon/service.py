@@ -190,7 +190,7 @@ from studio_client.outbox import OutboxIdentityError
 from studio_client.tokens import KeyringTokenStore, TokenStore
 from studio_client.usage.local import improvement_account
 
-DAEMON_VERSION = "0.22.1"
+DAEMON_VERSION = "0.22.2"
 WORKSPACE_CAPABILITIES: tuple[str, ...] = ("workspace.config",)
 _WORKSPACE_COMMANDS = frozenset(
     {

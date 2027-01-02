@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -247,15 +248,21 @@ class SyncBridge:
         runtime = self._runtime()
         missing = [] if runtime is None else runtime.missing_repositories()
         seen = {target.workspace_id for target in targets}
-        projects = [
-            self._project(
+
+        def read_project(workspace_id: UUID) -> SyncProject:
+            return self._project(
                 workspace_id,
                 [target for target in targets if target.workspace_id == workspace_id],
                 bundles,
                 decisions.kept_files.get(str(workspace_id), {}),
+                targets,
             )
-            for workspace_id in dict.fromkeys(target.workspace_id for target in targets)
-        ]
+
+        # Mostly waiting for Git: one after the other, twenty projects outlast the Desktop.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            projects = list(
+                pool.map(read_project, dict.fromkeys(target.workspace_id for target in targets))
+            )
         projects += [
             SyncProject(
                 workspace_id=target.workspace_id,
@@ -274,7 +281,7 @@ class SyncBridge:
             ],
             invalid=invalid[:100],
             projects=projects[:64],
-            backups=[backup for _, _, backup in self._backups()],
+            backups=[backup for _, _, backup in self._backups(targets)],
             hook_refusals=[
                 SyncHookRefusal(
                     stable_key=key.partition("@")[0],
@@ -296,6 +303,7 @@ class SyncBridge:
         targets: Sequence[RepoTarget],
         bundles: Mapping[UUID, ProjectionBundle | str],
         kept: Mapping[str, str],
+        everywhere: Sequence[RepoTarget],
     ) -> SyncProject:
         main = targets[0]
         project = SyncProject(
@@ -365,7 +373,7 @@ class SyncBridge:
                     for name, (state, where) in sorted(files.items())
                 ][:500],
                 "ignored": ignored[:500],
-                "notices": [self._plain(notice) for notice in notices][:50],
+                "notices": self._plain_all(notices, everywhere)[:50],
             }
         )
 
@@ -461,8 +469,8 @@ class SyncBridge:
         applied = self._install(entry)
         change_decisions(self._data_root, lambda kept: _forget(kept.kept_items, name))
         return SyncChangeResult(
-            files=[self._plain(path) for path in applied.written][:500],
-            left=[self._plain(path) for path in applied.conflicts][:500],
+            files=self._plain_all(applied.written)[:500],
+            left=self._plain_all(applied.conflicts)[:500],
         )
 
     def _install(self, entry: _Entry) -> SkillsApplyResult:
@@ -542,7 +550,7 @@ class SyncBridge:
                 raise _refused(str(exc)) from exc
 
         result = self._read(drop)
-        return SyncChangeResult(files=[self._plain(str(path)) for path in result.written][:500])
+        return SyncChangeResult(files=self._plain_all(map(str, result.written))[:500])
 
     def _plan(self, items: Sequence[LibraryContextItem]) -> tuple[Any, Any]:
         try:
@@ -744,7 +752,7 @@ class SyncBridge:
         left = [item.path for row in updates for item in row.files if item.state == "modified"]
         if only and set(names) & set(left):
             raise _changed()  # Saved again meanwhile: that text stays.
-        notices += [self._plain(notice) for row in updates for notice in row.notices]
+        notices += self._plain_all(notice for row in updates for notice in row.notices)
         return SyncChangeResult(files=applied.written[:500], left=left, notices=notices[:50])
 
     def _install_personal(self, draft: library.OverrideDraft) -> list[str]:
@@ -810,13 +818,15 @@ class SyncBridge:
 
     # -- Backups ------------------------------------------------------------------
 
-    def _backups(self) -> list[tuple[Path, Path, SyncBackup]]:
+    def _backups(
+        self, targets: Sequence[RepoTarget] | None = None
+    ) -> list[tuple[Path, Path, SyncBackup]]:
         """`(root, folder of the backup, what the screen shows)`, newest first."""
         home = self._home()
         found: list[tuple[Path, str | None, bootstrap.BackupJournal]] = [
             (home, None, journal) for journal in list_projection_backups(home)
         ]
-        for target in self._targets():
+        for target in self._targets() if targets is None else targets:
             try:
                 journals = bootstrap.list_backups(target.repo_path)
             except (RepoGitError, OSError):
@@ -875,7 +885,7 @@ class SyncBridge:
             raise _refused(
                 "A file changed since this backup: nothing was restored.", "changed_since"
             ) from exc
-        return SyncChangeResult(files=[self._plain(path) for path in files][:500], notices=notices)
+        return SyncChangeResult(files=self._plain_all(files)[:500], notices=notices)
 
     # -- Tidying --------------------------------------------------------------------
 
@@ -899,16 +909,19 @@ class SyncBridge:
             "absolute_path": "chemin propre à un ordinateur",
             "secret": "texte qui ressemble à une clé",
         }
+        shown = steps[:2000]
+        paths = self._plain_all(step.path for step in shown)
+        reasons = self._plain_all(step.reason for step in shown)
         return SyncMigrationPreview(
             fingerprint=plan.fingerprint,
             steps=[
                 SyncMigrationStep(
                     folder=None if Path(step.root) == self._home() else Path(step.root).name,
-                    path=self._plain(step.path),
+                    path=path,
                     action=_ACTIONS[step.action],
-                    reason=self._plain(step.reason),
+                    reason=reason,
                 )
-                for step in steps[:2000]
+                for step, path, reason in zip(shown, paths, reasons, strict=True)
             ],
             total=len(steps),
             writes=len(plan.writes),
@@ -942,7 +955,7 @@ class SyncBridge:
         return SyncChangeResult(
             files=[self._step(step) for step in result.done][:500],
             left=[self._step(step) for step in result.left][:500],
-            notices=[self._plain(notice) for notice in result.notices][:50],
+            notices=self._plain_all(result.notices)[:50],
         )
 
     def migration_undo(self, request: SyncMigrationUndoRequest) -> SyncChangeResult:
@@ -955,8 +968,8 @@ class SyncBridge:
         except (RepoGitError, OSError) as exc:
             raise self._unreadable(exc) from exc
         return SyncChangeResult(
-            files=[self._plain(path) for path in result.restored][:500],
-            left=[self._plain(path) for path in (*result.kept, *result.unreachable)][:500],
+            files=self._plain_all(result.restored)[:500],
+            left=self._plain_all((*result.kept, *result.unreachable))[:500],
         )
 
     def _step(self, step: Any) -> str:
@@ -1123,15 +1136,32 @@ class SyncBridge:
         return library._run_fetch(self._config, self._token_store, fetch)[0]
 
     def _plain(self, text: str) -> str:
-        """No path of this machine reaches the screen: a folder goes by its name."""
-        roots = [(target.repo_path, target.repo_path.name) for target in self._targets()]
-        for root, name in sorted(roots, key=lambda row: len(str(row[0])), reverse=True):
-            for shape in (str(root), root.as_posix()):
-                text = text.replace(shape, name)
+        return self._plain_all([text])[0]
+
+    def _plain_all(
+        self, texts: Iterable[str], targets: Sequence[RepoTarget] | None = None
+    ) -> list[str]:
+        """No path of this machine reaches the screen: a folder goes by its name.
+
+        Listing the folders asks Git about every repository: once for all the texts."""
+        texts = list(texts)
+        if not texts:
+            return []
+        folders = self._targets() if targets is None else targets
+        roots = [(target.repo_path, target.repo_path.name) for target in folders]
+        roots.sort(key=lambda row: len(str(row[0])), reverse=True)
         home = self._home()
-        for shape in (str(home), home.as_posix()):
-            text = text.replace(shape + "\\", "").replace(shape + "/", "").replace(shape, "compte")
-        return text
+
+        def plain(text: str) -> str:
+            for root, name in roots:
+                for shape in (str(root), root.as_posix()):
+                    text = text.replace(shape, name)
+            for shape in (str(home), home.as_posix()):
+                text = text.replace(shape + "\\", "").replace(shape + "/", "")
+                text = text.replace(shape, "compte")
+            return text
+
+        return [plain(text) for text in texts]
 
     def _unreadable(self, exc: Exception) -> LocalFeatureError:
         _LOGGER.warning("tidying stopped (%s)", type(exc).__name__, exc_info=True)

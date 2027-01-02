@@ -189,7 +189,7 @@ class _Env:
                 home=lambda: self.home,
                 targets=lambda: [self.target],
                 load=lambda: [],
-                load_project=lambda _: ProjectHooks(()),
+                load_projects=lambda ids: {key: ProjectHooks(()) for key in ids},
             ),
         )
 
@@ -619,3 +619,16 @@ def test_a_folder_that_leads_elsewhere_is_reported_not_written(env: _Env, tmp_pa
         subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(elsewhere)], check=True)
     assert env.state("canon") is SyncState.REDIRECTED
     assert list(elsewhere.iterdir()) == []
+
+
+def test_the_folders_are_listed_once_however_many_messages(env: _Env) -> None:
+    """Listing them asks Git about every repository: per message, twenty projects outlast
+    the time the Desktop gives the daemon."""
+    env.bundle = replace(env.bundle, notices=tuple(f"{env.repo} message {n}" for n in range(5)))
+    listed: list[int] = []
+    env.bridge._targets = lambda: listed.append(1) or [env.target]  # type: ignore[func-returns-value]
+
+    (project,) = env.bridge.overview().projects
+
+    assert f"{env.repo.name} message 4" in project.notices
+    assert len(listed) == 1

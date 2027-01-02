@@ -68,7 +68,9 @@ class _Env:
             home=lambda: self.home,
             targets=lambda: (RepoTarget(self.workspace_id, self.project_id, self.repo),),
             load=lambda: self.library,
-            load_project=lambda _: ProjectHooks(tuple(self.project_library)),
+            load_projects=lambda ids: {
+                key: ProjectHooks(tuple(self.project_library)) for key in ids
+            },
         )
 
     def script(self) -> Path:
