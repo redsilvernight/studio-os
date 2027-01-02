@@ -527,6 +527,18 @@ def test_a_setting_goes_back_even_when_another_hook_moved_since(tmp_path: Path) 
     assert (tmp_path / ".claude" / "studio-hooks" / f"{KEY}.sh").exists()
 
 
+def test_a_way_back_cut_before_telling_is_not_a_failure(tmp_path: Path) -> None:
+    _, hooks = _profile(tmp_path)
+    before = _files(tmp_path)
+    with pytest.raises(ApplyError) as error:
+        switch_back(tmp_path, ID, "unknown", hooks)
+    assert _reason(error) == "no_backup"
+    disable_hook(tmp_path, ID, KEY, hooks)
+    switch_back(tmp_path, ID, KEY, hooks)
+    switch_back(tmp_path, ID, KEY, hooks)
+    assert _files(tmp_path) == before
+
+
 def test_a_version_never_approved_is_not_switched_on(tmp_path: Path) -> None:
     provider, hooks = _profile(tmp_path)
     disable_hook(tmp_path, ID, KEY, hooks)

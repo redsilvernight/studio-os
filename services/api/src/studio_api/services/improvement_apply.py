@@ -107,6 +107,13 @@ async def apply_definition(
     return events
 
 
+class NewerVersion(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            status.HTTP_409_CONFLICT, detail={"error_code": "improvement_newer_version"}
+        )
+
+
 async def undo_definition(
     session: AsyncSession,
     principal: Principal,
@@ -128,9 +135,7 @@ async def undo_definition(
         or target.id != row.applied_resource_id
         or (target.status, target.active_version, target.deleted_at is not None) != expected
     ):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, detail={"error_code": "improvement_newer_version"}
-        )
+        raise NewerVersion
     return await library_service.stage_return(
         session,
         principal,

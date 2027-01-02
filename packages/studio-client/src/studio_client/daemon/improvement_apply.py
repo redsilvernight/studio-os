@@ -234,14 +234,18 @@ def switch_back(
     try:
         return restore(home, improvement_id)
     except ApplyError as exc:
-        if exc.reason != "file_modified":
+        if exc.reason not in ("file_modified", "no_backup"):
             raise
+        failure = exc
     home = home.expanduser().resolve()
     record = _record_path(home, improvement_id)
     state = read_hook_state(home)
     if key not in state.disabled and key in state.active:
-        record.unlink()  # its owner already did it
+        # Its owner already did it, or a previous pass, cut before telling.
+        record.unlink(missing_ok=True)
         return
+    if failure.reason == "no_backup":
+        raise failure
     consent = json.loads(record.read_text(encoding="utf-8")).get("consent")
     current = next((hook for hook in hooks if hook.stable_key == key and not hook.deprecated), None)
     if current is None or consent is None or current.fingerprint != consent:

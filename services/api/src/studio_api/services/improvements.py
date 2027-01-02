@@ -1142,7 +1142,7 @@ async def measure(
                 events = await improvement_apply.undo_definition(
                     session, principal, row, change, automatic=True
                 )
-            except HTTPException:
+            except improvement_apply.NewerVersion:
                 _move(row, ImprovementState.INCONCLUSIVE, "newer_version")
             else:
                 _move(row, ImprovementState.REVERTED, "degraded")
