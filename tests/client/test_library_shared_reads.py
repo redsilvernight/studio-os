@@ -12,16 +12,19 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from studio_client import repo_git
 from studio_client.config import ClientConfig
 from studio_client.context.library import LibraryReads
 from studio_client.daemon import hooks_bridge, setup_bridge, sync_bridge
 from studio_client.daemon import project_projections as pp
 from studio_client.daemon.hooks_bridge import LibraryHooksBridge
+from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.runtime import DaemonRuntime
 from studio_client.errors import StudioApiError
 from studio_client.migration import prepare_migration
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
 from studio_client.tokens import MemoryTokenStore
+from studio_contracts.local.library_hooks import LibraryHookGetRequest
 
 from tests.client.project_server import ProjectServer
 from tests.client.test_daemon_library_sync import ORIGIN
@@ -186,9 +189,9 @@ def test_every_caller_shares_its_reads(
     caller(server, targets, tmp_path)
     seven = server.calls.copy()
 
-    once = 2 if caller is _list_hooks else 1  # The home, then the projects.
-    assert [seven[path] for path in _ONCE] == [once, once]
+    assert [seven[path] for path in _ONCE] == [1, 1]
     assert seven["/api/v1/library-locks"] == 1
+    assert sum(seven[path] for path in seven if path.endswith("batch-get")) == 1
     assert seven.total() <= one.total() + 1, seven  # The list of the projects.
 
 
@@ -209,6 +212,48 @@ def test_a_refused_project_does_not_stop_the_others() -> None:
         assert asyncio.run(read(project, reads)) == asyncio.run(read(project, None))
     with pytest.raises(StudioApiError):
         asyncio.run(read(projects[1], reads))
+
+
+def test_a_refused_project_keeps_the_protections_of_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    targets = []
+    for name in "abc":
+        (tmp_path / name).mkdir()
+        targets.append(pp.RepoTarget(uuid4(), uuid4(), tmp_path / name))
+    server = _server([target.project_id for target in targets])
+    lost = targets[1]
+    server.refused = {
+        row["id"] for row in server.resources.values() if row["project_id"] == str(lost.project_id)
+    }
+    monkeypatch.setattr(hooks_bridge, "StudioApiClient", lambda *_: server.api())
+    bridge = LibraryHooksBridge(
+        ClientConfig(api_base_url=ORIGIN), _tokens(), home=lambda: tmp_path, targets=lambda: targets
+    )
+
+    found = bridge.list()
+
+    assert [error.workspace_id for error in found.errors] == [lost.workspace_id]
+    assert {hook.workspace_id for hook in found.hooks if hook.workspace_id} == {
+        targets[0].workspace_id,
+        targets[2].workspace_id,
+    }
+    # A decision on the refused project still fails: nothing is guessed about it.
+    with pytest.raises(LocalFeatureError):
+        bridge.get(LibraryHookGetRequest(stable_key="own-hook-1", workspace_id=lost.workspace_id))
+
+
+def test_one_reading_asks_git_once_and_forgets_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(repo_git, "_ask", lambda _root, *args: asked.append(args))
+    with repo_git.one_reading():
+        repo_git.tracked_files(tmp_path)
+        repo_git.tracked_files(tmp_path)
+        assert len(asked) == 1
+    repo_git.tracked_files(tmp_path)
+    assert len(asked) == 2
 
 
 @pytest.mark.parametrize("midway", [False, True])
