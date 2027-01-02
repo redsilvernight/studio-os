@@ -61,7 +61,10 @@ Liste fermée. Le valideur est celui de la portée (section 1).
 - « Supprimer » = `deprecated` plus `deleted_at`, sans nouvelle valeur de `LibraryStatus` : un poste ne retire un fichier que pour une définition annoncée `deprecated`, et un ancien client refuserait une valeur inconnue. La définition sort des listes (`GET /library?deleted=true` la montre) ; réactiver une version la restaure.
 - Une action de bibliothèque est appliquée dans la transaction du dernier accord : la définition change et la suggestion passe à `applied`, ou rien ne change et l'accord n'est pas enregistré.
 - Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
-- **Réglage local autorisé** : désactiver ou restreindre un hook absent de la liste protégée (section 4) et de mode `advisory`. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement par poste.
+- **Qui applique** : un réglage, le poste nommé ; une PR, un poste de la personne qui a donné le dernier accord, car le push utilise son accès. Le poste réserve d'abord la suggestion (`started`) : le serveur relit alors les zones interdites. Un échec est donné par un code, jamais par un texte.
+- **PR** : le commit est construit dans un index temporaire à partir de la pointe de `origin/dev` (sinon de la branche par défaut), puis poussé sans forcer. Le dossier de travail, les branches et le stash de la personne ne bougent pas. Un fichier du diff modifié depuis `base_commit` arrête tout. GitHub seulement, par `gh`.
+- **Réglage** : chaque fichier est sauvegardé à l'octet près dans `~/.studio-os/backups/improvements/`. Un fichier modifié à la main arrête l'application, et une restauration.
+- **Réglage local autorisé** : désactiver un hook absent de la liste protégée (section 4) et de mode `advisory`. « Restreindre » (`restrict`) est refusé au dépôt : rien ne dit quoi restreindre, donc aucun poste ne saurait le faire. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement par poste.
 - Étendre ces listes demande une nouvelle décision.
 
 ## 4. Zones interdites
@@ -186,7 +189,7 @@ Mesure du 25/12/2026 au 01/01/2027 : latence médiane horaire de 2 à 44 ms, 95e
 | Règle | Limite |
 |---|---|
 | Tâche de fond ou appel à un modèle sur le serveur | aucun, sauf la purge ci-dessous. Les échéances (`deferred`, 7 jours) sont évaluées à la lecture ou à la synchronisation |
-| Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes |
+| Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes. Les changements validés à appliquer sont lus après un relevé d'usage existant, 24 fois par jour au plus par poste, tous studios confondus |
 | Requêtes ajoutées par poste | 50 par jour au plus, hors clics dans l'écran |
 | Détection | une fois par jour au plus, après la fin des sessions |
 | Signaux de friction | jamais envoyés par session ; seulement les compteurs joints à une suggestion, et un relevé mensuel par poste pour les fiches de santé |

@@ -1644,6 +1644,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/improvements/{improvement_id}/execution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute Improvement
+         * @description Follow-up of an approved local setting or repository change, told by the workstation that applies it: the named one, or one of the person who gave the last approval. `started` reserves it and reads the forbidden zones again: the answer is then `failed` when the change became forbidden. A repository change reads `applied` only once a person merged its pull request. Without an answer for 7 days, an approval reads `failed`.
+         */
+        post: operations["execute_improvement_api_v1_improvements__improvement_id__execution_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/capabilities": {
         parameters: {
             query?: never;
@@ -6787,6 +6807,8 @@ export interface components {
             approvals_required: number;
             review?: components["schemas"]["ImprovementReview"] | null;
             deployment?: components["schemas"]["ImprovementDeployment"] | null;
+            /** Pull Request Url */
+            pull_request_url?: string | null;
         };
         /**
          * ImprovementAction
@@ -6915,6 +6937,25 @@ export interface components {
             people?: number | null;
             /** Avoidable Usd */
             avoidable_usd?: string | null;
+        };
+        /**
+         * ImprovementExecution
+         * @description What the workstation in charge of an approved local setting or repository
+         *     change tells. `started` comes first: one workstation at a time, and the
+         *     forbidden zones are read again.
+         */
+        ImprovementExecution: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "pull_request" | "applied" | "failed";
+            /** Reason */
+            reason?: string | null;
+            /** Pull Request Url */
+            pull_request_url?: string | null;
         };
         /** ImprovementMachineSync */
         ImprovementMachineSync: {
@@ -20614,6 +20655,112 @@ export interface operations {
                      *         "error_code": "improvement_too_large",
                      *         "size": 70000,
                      *         "limit": 65536
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description The change is refused, nothing stored: `improvement_change_forbidden` with a closed `reason` (protected definition or path, secret, private path, unreadable diff…), `invalid_content`, `improvement_target_changed` or `invalid_deferral`. The refused text is never echoed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "improvement_change_forbidden",
+                     *         "reason": "protected_key"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    execute_improvement_api_v1_improvements__improvement_id__execution_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                improvement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprovementExecution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Improvement"];
+                };
+            };
+            /** @description Missing, invalid or revoked credential. Send `Authorization: Bearer <machine-token>` for a machine, or `Authorization: Bearer <jwt>` obtained from `POST /auth/token` for a human dashboard user; provision the machine token out of band before calling. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "missing bearer token"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Authenticated but not allowed. The caller's role or resource ownership does not permit this action (`resource` names the object kind, `action` the attempted operation). A 403 is final: retrying the same call changes nothing, and a queued offline operation that replays into a 403 is dead-lettered, never retried. Since contract version 2, any route tied to a project, reads included, may answer `resource: project` for a project the caller cannot access or that does not exist; it is never an authentication error. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "forbidden",
+                     *         "resource": "task",
+                     *         "action": "write"
+                     *       }
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description No such resource. Unknown ids return 404; access to an existing but unauthorized transfer returns 403 instead, never 404. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "task not found"
+                     *     }
+                     */
+                    "application/json": unknown;
+                };
+            };
+            /** @description Refused in the current state, nothing stored: `version_conflict` (with `server_version`), `invalid_improvement_transition`, `improvement_base_changed` (the definition has another active version, or the key is already taken), `improvement_warning_unconfirmed` (with `warning_terms`: approve again with `confirm_warning`), `improvement_already_approved`, `improvement_open` (another change is open for the same cause and target), `improvement_already_refused` or `improvement_not_shareable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": {
+                     *         "error_code": "version_conflict",
+                     *         "server_version": 3
                      *       }
                      *     }
                      */

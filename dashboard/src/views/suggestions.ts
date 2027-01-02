@@ -267,6 +267,46 @@ const SYNC: Record<keyof NonNullable<NonNullable<Improvement["deployment"]>["mac
   disabled: "synchronisation automatique désactivée",
 };
 
+/** Codes donnés par le poste ou le serveur : jamais un texte libre. */
+const REASON: Record<string, string> = {
+  no_answer: "aucun poste n'a appliqué ce changement en 7 jours",
+  protected_key: "ce réglage est protégé",
+  blocking_hook: "cet automatisme bloque des actions : il ne se désactive pas par une suggestion",
+  unknown_hook: "cet automatisme n'existe plus dans la bibliothèque",
+  unknown_machine: "ce poste ne vous appartient pas ou plus",
+  unsupported_setting: "aucun poste ne sait faire ce réglage",
+  hook_not_running: "cet automatisme n'est pas actif sur ce poste",
+  file_modified: "un fichier a changé depuis la suggestion : rien n'a été écrasé",
+  redirected_path: "un dossier de réglages passe par un lien",
+  write_failed: "les fichiers de réglages n'ont pas pu être lus ou écrits",
+  not_applied: "le réglage n'a pas pris : les fichiers d'origine ont été remis",
+  forbidden_path: "un fichier de ce changement est protégé",
+  unreadable_path: "un chemin de ce changement est illisible",
+  unreadable_diff: "ce changement est illisible",
+  unknown_base: "la version de départ n'existe pas dans le dépôt",
+  patch_rejected: "le changement ne s'applique pas au dépôt",
+  unsupported_remote: "le dépôt n'est pas sur GitHub",
+  github_unavailable: "l'outil GitHub (gh) manque ou n'est pas connecté sur le poste",
+  no_target_branch: "aucune branche cible n'a été trouvée",
+  branch_exists: "une autre branche porte déjà ce nom",
+  commit_failed: "le commit n'a pas pu être créé : vérifiez votre nom et votre adresse dans Git",
+  push_failed: "l'envoi de la branche a été refusé",
+  pull_request_failed: "la demande de fusion n'a pas pu être ouverte",
+  pull_request_closed: "la demande de fusion a été fermée sans fusion",
+};
+
+function pendingHtml(row: Improvement): string {
+  const url = row.pull_request_url;
+  const link = url?.startsWith("https://github.com/") ? `<p><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Voir la demande de fusion</a></p>` : "";
+  if (row.state !== "approved") return link === "" ? "" : `<h4>Application</h4>${link}`;
+  const text = url
+    ? "La demande de fusion est ouverte. La suggestion sera appliquée quand une personne l'aura fusionnée."
+    : row.action === "local_setting"
+      ? "Le poste choisi fera ce réglage dans l'heure, s'il est allumé. Sans réponse en 7 jours, la suggestion passe en échec."
+      : "Un poste de la personne qui a validé en dernier ouvrira la demande de fusion dans l'heure, s'il a ce dépôt. Sans réponse en 7 jours, la suggestion passe en échec.";
+  return `<h4>Application</h4><p>${text}</p>${link}`;
+}
+
 /** Les postes des autres sont comptés, jamais nommés : le serveur ne les donne pas. */
 function deploymentHtml(row: Improvement): string {
   const deployment = row.deployment;
@@ -338,6 +378,7 @@ export function detailHtml(row: Improvement, identity: AuthIdentity | null): str
     (words.length === 0 ? "" : `<div class="ds-notice ds-notice--warning"><strong>À relire avec attention</strong>Une ligne modifiée parle de : ${esc(words.join(", "))}.</div>`) +
     (blocked === "" ? "" : `<div class="ds-notice ds-notice--danger"><strong>Validation impossible</strong>${esc(blocked)}</div>`) +
     deploymentHtml(row) +
+    pendingHtml(row) +
     approvalsHtml(row) +
     actionsHtml(row, identity) +
     dsTechDetails([{ label: "Cause", value: row.cause, mono: true }, { label: "Identifiant", value: row.id, mono: true }])
@@ -352,7 +393,7 @@ export function cardHtml(row: ImprovementSummary): string {
     `<li class="sugg-card" data-sugg="${esc(row.id)}"><h3 id="sugg-${esc(row.id)}" tabindex="-1">${received(row.title)}</h3>` +
     `<div class="sugg-badges">${dsBadge(state, stateTone)}${dsBadge(risk, riskTone)}${row.project_id ? dsBadge(projectLabel(row.project_id)) : ""}</div>` +
     `<p>${received(row.summary)}</p>${when}` +
-    (row.state_reason ? `<p>Motif : ${received(row.state_reason)}</p>` : "") +
+    (row.state_reason ? `<p>Motif : ${received(REASON[row.state_reason] ?? row.state_reason)}</p>` : "") +
     facts([
       ["Action", ACTION[row.action]],
       ["Gain attendu sur 30 jours", usd(row.expected_gain_usd_30d)],

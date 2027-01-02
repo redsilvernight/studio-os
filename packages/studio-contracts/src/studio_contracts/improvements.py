@@ -370,6 +370,34 @@ class ImprovementReopen(ContractModel):
     expected_version: int
 
 
+_PullRequestUrl = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^https://github\.com/[\w.-]+/[\w.-]+/pull/[1-9]\d*$", max_length=300
+    ),
+]
+
+
+class ImprovementExecution(ContractModel):
+    """What the workstation in charge of an approved local setting or repository
+    change tells. `started` comes first: one workstation at a time, and the
+    forbidden zones are read again."""
+
+    expected_version: int
+    status: Literal["started", "pull_request", "applied", "failed"]
+    reason: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,60}$")] | None = None
+    """Code of a failure, never a text: a message may hold a path or a secret."""
+    pull_request_url: _PullRequestUrl | None = None
+
+    @model_validator(mode="after")
+    def _fields_match_status(self) -> ImprovementExecution:
+        if (self.status == "failed") != (self.reason is not None):
+            raise ValueError("reason is required for a failure, and only for it")
+        if (self.status == "pull_request") != (self.pull_request_url is not None):
+            raise ValueError("pull_request_url is required for a pull request, and only for it")
+        return self
+
+
 class ImprovementApproval(ContractModel):
     user_id: UUID
     name: str
@@ -492,6 +520,7 @@ class Improvement(ImprovementSummary):
     approvals_required: int = 1
     review: ImprovementReview | None = None
     deployment: ImprovementDeployment | None = None
+    pull_request_url: str | None = None
 
 
 # --- Refused by the server and by the workstation (sections 4 and 5) -------------

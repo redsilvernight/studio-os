@@ -74,7 +74,7 @@ _APPROVED_RELATIVE = (".studio", "hook-approved.json")
 # Project mode keeps the same three files in `LocalState.shared`: every worktree reads them,
 # and nothing a clone or an archive brings can stand for one.
 _LOGGER = logging.getLogger("studio_client.hook_sync")
-_LOCK_NAME = "hooks.lock"
+HOOKS_LOCK = "hooks.lock"
 # The project command is the one of the versioned settings: found in both files, it runs once.
 _CLAUDE_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
 _CLAUDE_SETTINGS_RELATIVE = (".claude", "settings.json")
@@ -795,7 +795,7 @@ def apply_hook_sync(
         if overwrite or target.path in overwrite_paths
     }
     if plan.user_home is None:
-        with projection_lock(plan.home, HookSyncConflictError, _LOCK_NAME):
+        with projection_lock(plan.home, HookSyncConflictError, HOOKS_LOCK):
             _verify_plan_is_fresh(plan)
             return _write_plan(plan, forced)
     # Shared with the other generated files of every worktree of this repository.

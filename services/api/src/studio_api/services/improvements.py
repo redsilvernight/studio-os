@@ -19,7 +19,7 @@ from typing import Any, NoReturn
 
 from fastapi import HTTPException, status
 from pydantic import TypeAdapter
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, text, true, update
+from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, text, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from studio_contracts.improvements import (
@@ -34,6 +34,7 @@ from studio_contracts.improvements import (
     ImprovementApproval,
     ImprovementChange,
     ImprovementCreate,
+    ImprovementExecution,
     ImprovementReview,
     ImprovementScope,
     ImprovementState,
@@ -96,6 +97,8 @@ FINISHED_STATES = (
 )
 DETAIL_RETENTION = timedelta(days=365)
 MAX_DEFERRAL = timedelta(days=366)
+ANSWER_DELAY = timedelta(days=7)
+"""For the workstation to apply an approved change, or to open its pull request."""
 SECOND_MANAGER_LEFT = "Le second administrateur a quitté le studio avant de valider."
 
 _CHANGE: TypeAdapter[ImprovementChange] = TypeAdapter(ImprovementChange)
@@ -148,13 +151,20 @@ async def _get(
 
 
 def _state(row: ImprovementModel, now: datetime) -> ImprovementState:
-    """A deferral ends by itself: read, never swept by a background task."""
+    """A deferral ends, and an approval nobody applies fails, by themselves: read,
+    never swept by a background task."""
     if (
         row.state == ImprovementState.DEFERRED
         and row.deferred_until is not None
         and row.deferred_until <= now
     ):
         return ImprovementState.PROPOSED
+    if (
+        row.state == ImprovementState.APPROVED
+        and row.pull_request_url is None
+        and row.state_changed_at <= now - ANSWER_DELAY
+    ):
+        return ImprovementState.FAILED
     return ImprovementState(row.state)
 
 
@@ -168,6 +178,14 @@ def _in_state(state: ImprovementState, now: datetime) -> ColumnElement[bool]:
             ImprovementModel.deferred_until <= now,
         )
         return or_(stored, ended)
+    if state in (ImprovementState.APPROVED, ImprovementState.FAILED):
+        unanswered = and_(
+            ImprovementModel.state == ImprovementState.APPROVED.value,
+            ImprovementModel.pull_request_url.is_(None),
+            ImprovementModel.state_changed_at <= now - ANSWER_DELAY,
+        )
+        failed = state is ImprovementState.FAILED
+        return or_(stored, unanswered) if failed else and_(stored, not_(unanswered))
     return stored
 
 
@@ -183,6 +201,9 @@ def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
     return {
         **{name: getattr(row, name) for name in names},
         "state": state,
+        "state_reason": "no_answer"
+        if state is ImprovementState.FAILED and row.state == ImprovementState.APPROVED
+        else row.state_reason,
         "repayment_days": _repayment_days(row.spent_usd, row.expected_gain_usd_30d),
         "deferred_until": row.deferred_until if state is ImprovementState.DEFERRED else None,
     }
@@ -269,6 +290,7 @@ async def _detail(
     return Improvement(
         **_summary_fields(row, now),
         deployment=deployment,
+        pull_request_url=row.pull_request_url,
         change=row.change,  # type: ignore[arg-type]
         approvals=[
             ImprovementApproval(
@@ -301,7 +323,11 @@ async def _inspect(
     if isinstance(change, RepositoryPatch):
         return _Inspection(refusal=_patch_refusal(change))
     if isinstance(change, LocalSettingChange):
-        return _Inspection(refusal=await _setting_refusal(session, principal, change))
+        refusal = await _setting_refusal(session, principal, change)
+        # `restrict` says nothing of what to restrict: no workstation could apply it.
+        if refusal is None and change.setting != "disable":
+            refusal = "unsupported_setting"
+        return _Inspection(refusal=refusal)
     return await _inspect_definition(session, principal, row, change)
 
 
@@ -777,6 +803,8 @@ def _move(row: ImprovementModel, state: ImprovementState, reason: str | None = N
     row.state = state.value
     row.state_reason = reason
     row.deferred_until = None
+    if state is ImprovementState.PROPOSED:
+        row.executor_machine_id = row.pull_request_url = None
 
 
 async def _clear_approvals(session: AsyncSession, improvement_id: uuid.UUID) -> None:
@@ -946,6 +974,66 @@ async def edit(
     _check_size({name: getattr(row, name) for name in ImprovementCreate.model_fields})
     await _clear_approvals(session, row.id)
     _move(row, ImprovementState.PROPOSED)
+    return await _commit(session, principal, row)
+
+
+# --- Application by a workstation ------------------------------------------------------
+
+
+async def execute(
+    session: AsyncSession,
+    principal: Principal,
+    improvement_id: uuid.UUID,
+    data: ImprovementExecution,
+) -> Improvement:
+    """A local setting: the named workstation. A repository change: one
+    workstation of the person whose approval was the last, since it pushes with
+    their access."""
+    row = await _get(session, principal, improvement_id, lock=True)
+    ensure_can_write(principal, "improvement")
+    machine_id = principal.machine.id
+    change = _CHANGE.validate_python(row.change) if row.change is not None else None
+    if isinstance(change, LocalSettingChange):
+        allowed = change.machine_id == machine_id
+    else:
+        allowed = (
+            isinstance(change, RepositoryPatch) and row.decided_by_user_id == principal.user.id
+        )
+    if not allowed or change is None:
+        raise forbidden("improvement", "execute")
+    if row.version != data.expected_version:
+        _fail(status.HTTP_409_CONFLICT, "version_conflict", server_version=row.version)
+    state = _state(row, datetime.now(UTC))
+    started = data.status == "started"
+    if (
+        state is not ImprovementState.APPROVED
+        or row.executor_machine_id not in ((None, machine_id) if started else (machine_id,))
+        or (data.status == "pull_request" and not isinstance(change, RepositoryPatch))
+        or (
+            data.status == "applied"
+            and isinstance(change, RepositoryPatch)
+            and row.pull_request_url is None
+        )
+    ):
+        _fail(
+            status.HTTP_409_CONFLICT,
+            "invalid_improvement_transition",
+            state=state.value,
+            action=data.status,
+        )
+    if started:
+        inspected = await _inspect(session, principal, row, change)
+        if inspected.refusal is not None:  # protected since the approval
+            _move(row, ImprovementState.FAILED, inspected.refusal)
+        else:
+            row.executor_machine_id = machine_id
+    elif data.status == "pull_request":
+        row.pull_request_url = data.pull_request_url
+    elif data.status == "applied":
+        row.applied_at = datetime.now(UTC)
+        _move(row, ImprovementState.APPLIED)
+    else:
+        _move(row, ImprovementState.FAILED, data.reason)
     return await _commit(session, principal, row)
 
 
