@@ -1,3 +1,16 @@
+# Studio OS v0.22.2 — 02/01/2027
+
+## Corrections
+
+- Synchronisation : verrous et versions de la bibliothèque sont lus en un seul appel par passe pour tous les projets, hooks et heartbeat compris. Avec 7 projets sur un serveur de test local : aperçu en 1,6 s et liste des hooks en 2,6 s au plus, sans arrêt du daemon ; la 0.22.1 dépassait le délai de 20 s du Desktop.
+- États Git des projets lus en parallèle (8 au plus).
+- Un projet dont l'accès est perdu pendant la lecture reste refusé : ses fichiers ne sont pas retirés.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Correctif côté poste : mettez à jour l'application Desktop. Ni migration, ni changement de contrat, ni changement du serveur.
+- Limite connue : un projet refusé fait encore échouer toute la liste des hooks.
+
 # Studio OS v0.22.1 — 01/01/2027
 
 ## Corrections
