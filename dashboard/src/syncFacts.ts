@@ -62,12 +62,29 @@ const quiet = <T>(asked: Promise<HarnessOutcome<T>>): Promise<HarnessOutcome<T> 
 /** Hors ligne, la bibliothèque ne répond pas : l'écran montre le dernier état lu. */
 let lastOverview: SyncOverview | null = null;
 /** Un autre compte ne doit pas voir ce que le précédent avait lu. */
-export const forgetSyncFacts = (): void => void (lastOverview = null);
+export const forgetSyncFacts = (): void => {
+  lastOverview = null;
+  reading = null;
+};
+
+let reading: Promise<SyncFacts> | null = null;
 
 const listHooks = (platform: Platform): Promise<HarnessOutcome<LibraryHooksListResult>> =>
   call(platform, "library_hooks.list", {});
 
-export async function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
+/** Relit tout : après une action, une lecture commencée avant elle ne vaut plus rien. */
+export function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
+  const mine = readSyncFacts(platform).finally(() => {
+    if (reading === mine) reading = null;
+  });
+  reading = mine;
+  return mine;
+}
+
+/** Pour la pastille : le démon répond à une demande à la fois, une lecture en cours lui suffit. */
+export const joinSyncFacts = (platform: Platform): Promise<SyncFacts> => reading ?? loadSyncFacts(platform);
+
+async function readSyncFacts(platform: Platform): Promise<SyncFacts> {
   const [overviewAnswer, statusAnswer, hooksAnswer, pendingAnswer] = await Promise.all([
     quiet(syncOverview(platform)),
     quiet(getSkillsSyncStatus(platform)),
