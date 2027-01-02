@@ -22,7 +22,7 @@ from studio_contracts.improvements import TaskKind, TaskProfile, TaskSize
 
 from studio_client.api_client import StudioApiClient
 from studio_client.errors import StudioApiError
-from studio_client.outbox import OutboxStore
+from studio_client.outbox import OutboxStore, transaction
 from studio_client.usage.local.base import BilledTokens, as_state, parse_timestamp
 from studio_client.usage.local.pricing import PriceTable
 from studio_client.usage.local.signals import project_studios, studio_signals
@@ -265,9 +265,10 @@ async def _refresh_profiles(
             failed = True
         # The rank keeps the order within a day: the one that failed is the latest.
         asked_at = (now + timedelta(microseconds=rank)).isoformat(timespec="microseconds")
-        store.set_sync_state(
-            f"{_PROFILES_PREFIX}.{project}", {"asked_at": asked_at, "tasks": tasks}
-        )
+        with transaction(store.connection):
+            store.set_sync_state(
+                f"{_PROFILES_PREFIX}.{project}", {"asked_at": asked_at, "tasks": tasks}
+            )
         if failed:
             return
 
@@ -293,7 +294,8 @@ async def run_daily_detection(
     ran = parse_timestamp(as_state(store.get_sync_state(_STATE_KEY)).get("ran_at"))
     if (ran is not None and now - ran < _INTERVAL) or is_busy():
         return
-    store.set_sync_state(_STATE_KEY, {"ran_at": now.isoformat()})
+    with transaction(store.connection):
+        store.set_sync_state(_STATE_KEY, {"ran_at": now.isoformat()})
     sessions = {
         studio: studio_signals(store, UUID(studio))
         for studio in sorted(set(project_studios(store).values()))
@@ -314,8 +316,9 @@ async def run_daily_detection(
             for task, (kind, size) in as_state(_known_profiles(store, project).get("tasks")).items()
         }
         anomalies = detect(found, profiles, prices, now.date())
-        store.set_sync_state(
-            f"{_ANOMALIES_PREFIX}.{studio}",
-            {"detected_at": now.isoformat(), "anomalies": anomalies},
-        )
+        with transaction(store.connection):
+            store.set_sync_state(
+                f"{_ANOMALIES_PREFIX}.{studio}",
+                {"detected_at": now.isoformat(), "anomalies": anomalies},
+            )
         logger.info("improvement detection: %d anomal(y/ies) in a studio", len(anomalies))
