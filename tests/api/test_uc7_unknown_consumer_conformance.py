@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 import httpx
+import pytest
 from httpx import AsyncClient
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.project import ProjectModel
@@ -28,6 +29,7 @@ def _md5_b64(payload: bytes) -> str:
     return base64.b64encode(hashlib.md5(payload).digest()).decode()
 
 
+@pytest.mark.infra("minio")
 async def test_unknown_client_full_vertical_from_public_interfaces(
     client: AsyncClient,
     auth_headers: dict[str, str],

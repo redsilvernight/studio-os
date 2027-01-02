@@ -15,6 +15,7 @@ import pytest
 from studio_api.db.models.studio import INTERNAL_STUDIO_ID
 
 from tests import infra_probe
+from tests.databases import drop_database
 
 # The API refuses a weak JWT secret in production (the default environment);
 # set before any test imports studio_api.main, which builds the app on import.
@@ -59,7 +60,7 @@ def _clone_database(url: str, name: str, template: str) -> None:
         try:
             await conn.execute("SELECT pg_advisory_lock(8103140014)")
             try:
-                await conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+                await drop_database(conn, name)
                 for attempt in range(20):
                     try:
                         await conn.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')

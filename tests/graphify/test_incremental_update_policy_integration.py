@@ -39,8 +39,9 @@ LEDGER_SOURCE = Path.home() / ".claude" / "scripts" / "graphify_ledger.py"
 
 @pytest.fixture(scope="module")
 def incremental_update_module() -> ModuleType:
-    if not GLOBAL_SCRIPT.exists():
-        pytest.skip(f"global script not present on this machine: {GLOBAL_SCRIPT}")
+    for script in (GLOBAL_SCRIPT, POLICY_ENGINE_SOURCE, LEDGER_SOURCE):
+        if not script.exists():
+            pytest.skip(f"global script not present on this machine: {script}")
     spec = importlib.util.spec_from_file_location(
         "graphify_incremental_update_under_test", GLOBAL_SCRIPT
     )

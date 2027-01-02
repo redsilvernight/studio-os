@@ -15,6 +15,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from tests.databases import drop_database
+
 API_DIR = Path(__file__).resolve().parents[2] / "services" / "api"
 INDEX = "uq_roadmaps_one_active_per_project"
 INTERNAL_STUDIO_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -78,5 +80,5 @@ async def test_0062_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
         finally:
             await conn.close()
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()

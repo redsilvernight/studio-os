@@ -15,6 +15,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from tests.databases import drop_database
+
 API_DIR = Path(__file__).resolve().parents[2] / "services" / "api"
 INTERNAL_STUDIO_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
@@ -86,5 +88,5 @@ async def test_0060_self_registered_round_trip(monkeypatch: pytest.MonkeyPatch) 
         await asyncio.to_thread(_alembic, "downgrade", "0059")
         assert set((await _roles(url)).values()) == {"readonly"}
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()
