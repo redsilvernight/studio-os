@@ -226,8 +226,12 @@ def _state_reason(row: ImprovementModel, state: ImprovementState, now: datetime)
     if row.revert_requested_at is not None and not improvement_monitor.reverting(row, now):
         return "revert_no_answer"
     if state is ImprovementState.INCONCLUSIVE and row.state == ImprovementState.APPLIED:
-        return "not_measured"
+        return _unmeasured_reason(row)
     return row.state_reason
+
+
+def _unmeasured_reason(row: ImprovementModel) -> str | None:
+    return row.state_reason if row.result else "not_measured"
 
 
 def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
@@ -771,7 +775,7 @@ async def deposit(
     )
     if existing is not None and improvement_monitor.unmeasured(existing, datetime.now(UTC)):
         # Settled already for who reads it; its place is free for a new try.
-        _move(existing, ImprovementState.INCONCLUSIVE, "not_measured")
+        _move(existing, ImprovementState.INCONCLUSIVE, _unmeasured_reason(existing))
         existing.version += 1
         await session.flush()
         existing = None
@@ -1164,7 +1168,8 @@ async def measure(
         cause=data.cause,
         cost=data.cost,
     ).model_dump(mode="json")
-    row.revert_requested_at = None  # one that nobody answered
+    if row.revert_requested_at is not None:  # one that nobody answered
+        row.revert_requested_at = row.state_reason = None
     events: list[EventModel] = []
     final = stage >= improvement_monitor.VERDICT_DAYS
     change = _CHANGE.validate_python(row.change)
@@ -1318,13 +1323,15 @@ async def purge_details(
 ) -> int:
     """One batch of suggestions finished for 12 months: the change and the
     counters go, the summary and the refusal memory stay. The caller commits."""
-    cutoff = (now or datetime.now(UTC)) - DETAIL_RETENTION
+    now = now or datetime.now(UTC)
+    cutoff = now - DETAIL_RETENTION
     due = (
         select(ImprovementModel.id)
         .where(
             ImprovementModel.change.is_not(None),
             # Applied for that long: never measured.
             ImprovementModel.state.in_((*FINISHED_STATES, ImprovementState.APPLIED)),
+            not_(improvement_monitor.is_reverting(now)),
             ImprovementModel.state_changed_at < cutoff,
         )
         .order_by(ImprovementModel.state_changed_at)

@@ -15,6 +15,7 @@ from studio_api.db.models.event import EventModel
 from studio_api.db.models.improvement import ImprovementModel
 from studio_api.db.models.library import LibraryResourceModel, LibraryResourceVersionModel
 from studio_api.services.improvement_monitor import STAGES
+from studio_api.services.improvements import purge_details
 
 from tests.api.test_foundational_decisions import _human
 from tests.api.test_improvement_apply import _library, _new_version, _retire
@@ -305,7 +306,19 @@ async def test_a_local_setting_goes_back_through_its_workstation(
     await db_session.flush()
     read = (await client.get(f"{URL}/{world.id}", headers=world.owner.headers)).json()
     assert (read["revert_requested_at"], read["state_reason"]) == (None, "revert_no_answer")
+    # A measure that comes first forgets that request.
+    await world.age(30)
+    told = await world.measure(30, cause=FEW)
+    assert (told["state"], told["state_reason"]) == ("applied", None)
+    # Measured once, then never again: it is not told as unmeasured.
+    await world.age(120)
+    read = (await client.get(f"{URL}/{world.id}", headers=world.owner.headers)).json()
+    assert (read["state"], read["state_reason"]) == ("inconclusive", None)
     assert (await world.revert()).json()["revert_requested_at"]
+    # What a workstation still needs is never purged.
+    (await world.row()).state_changed_at = datetime.now(UTC) - timedelta(days=400)
+    await db_session.flush()
+    assert await purge_details(db_session) == 0
     await tell("started")
     assert (await tell("applied"))["state"] == "reverted"
 
