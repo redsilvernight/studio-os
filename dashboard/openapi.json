@@ -7886,7 +7886,7 @@
      "improvements"
     ],
     "summary": "Approve Improvement",
-    "description": "Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
+    "description": "Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. The last approval of a library change applies it at once: `applied`, or an error and nothing changed. A local setting or a repository change reads `approved` until it is done. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.",
     "operationId": "approve_improvement_api_v1_improvements__improvement_id__approve_post",
     "security": [
      {
@@ -8537,7 +8537,7 @@
      "library"
     ],
     "summary": "List Library",
-    "description": "List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only \u2014 collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`. With `X-Studio-Client: daemon`, an admin only gets their own User rows.",
+    "description": "List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only \u2014 collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`. With `X-Studio-Client: daemon`, an admin only gets their own User rows. A deleted definition is left out; `deleted=true` lists only those, `deprecated`: activating one of their versions restores them.",
     "operationId": "list_library_api_v1_library_get",
     "security": [
      {
@@ -8613,6 +8613,16 @@
        "type": "integer",
        "default": 0,
        "title": "Offset"
+      }
+     },
+     {
+      "name": "deleted",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Deleted"
       }
      }
     ],
@@ -29212,6 +29222,16 @@
         "type": "null"
        }
       ]
+     },
+     "library_sync": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LibrarySyncReport"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "additionalProperties": false,
@@ -29651,6 +29671,16 @@
         "type": "null"
        }
       ]
+     },
+     "deployment": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImprovementDeployment"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "additionalProperties": false,
@@ -29868,6 +29898,63 @@
     ],
     "title": "ImprovementDefer"
    },
+   "ImprovementDeployment": {
+    "properties": {
+     "applied_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Applied At"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     },
+     "previous_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous Version"
+     },
+     "own_machines": {
+      "items": {
+       "$ref": "#/components/schemas/ImprovementMachineSync"
+      },
+      "type": "array",
+      "title": "Own Machines",
+      "default": []
+     },
+     "machines": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/ImprovementSyncState"
+      },
+      "type": "object",
+      "title": "Machines",
+      "default": {}
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "applied_at"
+    ],
+    "title": "ImprovementDeployment",
+    "description": "Follow-up of an applied library change. Other people's workstations are\nonly counted (section 8)."
+   },
    "ImprovementEvidence-Input": {
     "properties": {
      "window_days": {
@@ -30001,6 +30088,24 @@
     ],
     "title": "ImprovementEvidence",
     "description": "Counters only: never a name, a workstation or a transcript."
+   },
+   "ImprovementMachineSync": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImprovementSyncState"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "state"
+    ],
+    "title": "ImprovementMachineSync"
    },
    "ImprovementRefuse": {
     "properties": {
@@ -30280,6 +30385,19 @@
      "state_changed_at"
     ],
     "title": "ImprovementSummary"
+   },
+   "ImprovementSyncState": {
+    "type": "string",
+    "enum": [
+     "synced",
+     "pending",
+     "to_approve",
+     "conflict",
+     "failed",
+     "disabled"
+    ],
+    "title": "ImprovementSyncState",
+    "description": "What one workstation did of an applied definition change."
    },
    "ImprovementTotals": {
     "properties": {
@@ -31783,6 +31901,73 @@
      "deprecated"
     ],
     "title": "LibraryStatus"
+   },
+   "LibrarySyncReport": {
+    "properties": {
+     "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Started At"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "done",
+       "failed",
+       "disabled"
+      ],
+      "title": "State"
+     },
+     "conflicts": {
+      "items": {
+       "type": "string",
+       "pattern": "^(rule|skill|agent_definition|hook):[^\\\\/:\\s]{1,200}$"
+      },
+      "type": "array",
+      "maxItems": 500,
+      "title": "Conflicts",
+      "default": []
+     },
+     "to_approve": {
+      "items": {
+       "type": "string",
+       "pattern": "^(rule|skill|agent_definition|hook):[^\\\\/:\\s]{1,200}$"
+      },
+      "type": "array",
+      "maxItems": 500,
+      "title": "To Approve",
+      "default": []
+     },
+     "invalid": {
+      "items": {
+       "type": "string",
+       "pattern": "^(rule|skill|agent_definition|hook):[^\\\\/:\\s]{1,200}$"
+      },
+      "type": "array",
+      "maxItems": 500,
+      "title": "Invalid",
+      "default": []
+     },
+     "hooks": {
+      "type": "string",
+      "enum": [
+       "done",
+       "unmanaged",
+       "postponed",
+       "failed"
+      ],
+      "title": "Hooks",
+      "default": "done"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "started_at",
+     "state"
+    ],
+    "title": "LibrarySyncReport",
+    "description": "Last library pass over the account home of a workstation: keys only."
    },
    "LibraryVersion": {
     "properties": {

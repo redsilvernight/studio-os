@@ -41,7 +41,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 | `reverted` | fin |
 
 Preuve exigée pour `applied` :
-- définition : version active côté serveur. La synchronisation de chaque poste est suivie à part et ne bloque pas l'état ;
+- définition : version active côté serveur. La synchronisation de chaque poste est suivie à part et ne bloque pas l'état : le battement existant porte `library_sync` (dernier passage, clés en conflit, à autoriser ou invalides ; jamais un chemin). Le lecteur voit ses postes par leur nom et les autres seulement comptés ;
 - réglage local : fichier relu sur le poste visé. Sans réponse du poste sous 7 jours, `failed`. Le poste relit l'état juste avant d'appliquer, et n'applique que `approved` ;
 - PR : fusionnée par un humain. Fermée sans fusion, `failed`.
 
@@ -58,7 +58,8 @@ Liste fermée. Le valideur est celui de la portée (section 1).
 | Réglage local autorisé | oui, sur un poste nommé | non | non | sauvegarde restaurée |
 | Branche et PR de dépôt, sans fusion | non | oui | non | fermer ou annuler la PR |
 
-- « Supprimer » n'existe pas encore dans `LibraryStatus` : l'étape d'application l'ajoute.
+- « Supprimer » = `deprecated` plus `deleted_at`, sans nouvelle valeur de `LibraryStatus` : un poste ne retire un fichier que pour une définition annoncée `deprecated`, et un ancien client refuserait une valeur inconnue. La définition sort des listes (`GET /library?deleted=true` la montre) ; réactiver une version, ou créer de nouveau la même clé, la restaure. Supprimer une définition `studio` rend sa place à celle de la plateforme ; la désactiver la coupe pour tout le studio, sans faire revenir celle de la plateforme.
+- Une action de bibliothèque est appliquée dans la transaction du dernier accord : la définition change et la suggestion passe à `applied`, ou rien ne change et l'accord n'est pas enregistré.
 - Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
 - **Réglage local autorisé** : désactiver ou restreindre un hook absent de la liste protégée (section 4) et de mode `advisory`. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement par poste.
 - Étendre ces listes demande une nouvelle décision.

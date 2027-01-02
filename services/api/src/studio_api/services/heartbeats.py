@@ -23,6 +23,11 @@ class _StoredMachineCapabilities(MachineCapabilities):
     model_config = ConfigDict(extra="ignore")
 
 
+_TRANSIT = timedelta(seconds=5)
+"""The age of a report grows on the way: without this margin, a pass started
+just before a change would read as one that saw it. The cost: a pass started less
+than 5 s after a change only confirms it at the next one, 5 minutes later."""
+
 _KNOWN_CAPABILITY_FIELDS = frozenset(MachineCapabilities.model_fields)
 
 
@@ -40,6 +45,10 @@ def parse_stored_capabilities(raw: dict[str, Any] | None) -> MachineCapabilities
         return None
 
 
+def _aware(at: datetime) -> datetime:
+    return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
+
+
 async def record_heartbeat(
     session: AsyncSession, machine: MachineModel, req: HeartbeatRequest, settings: Settings
 ) -> tuple[MachineModel, datetime]:
@@ -52,10 +61,25 @@ async def record_heartbeat(
             },
         )
     now = datetime.now(UTC)
+    client_now = _aware(req.client_timestamp)
+
+    def read_at(told: datetime) -> str:
+        """Only the age crosses: the clock of a workstation may be wrong."""
+        age = max(client_now - _aware(told), timedelta())
+        return (now - age - _TRANSIT).isoformat()
+
     machine.last_seen_at = now
     if req.capabilities is not None:
         machine.capabilities = req.capabilities.model_dump(mode="json")
+        for item in machine.capabilities["bootstrap"] or []:
+            item["checked_at"] = read_at(datetime.fromisoformat(item["checked_at"]))
         machine.capabilities_reported_at = now
+    if req.library_sync is not None:
+        report = req.library_sync
+        machine.library_sync = {
+            **report.model_dump(mode="json", exclude={"started_at"}),
+            "read_at": read_at(report.started_at),
+        }
     await session.commit()
     await session.refresh(machine)
     return machine, now

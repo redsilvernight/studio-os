@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import AwareDatetime, Field, StringConstraints
 
 from studio_contracts.bootstrap import BootstrapFileSummary
 from studio_contracts.common import ContractModel, IdempotentCreate, VersionedModel
@@ -225,6 +225,28 @@ class MachineCapabilities(ContractModel):
     launch_safety: bool | None = None
 
 
+LibraryItemKey = Annotated[
+    str, StringConstraints(pattern=r"^(rule|skill|agent_definition|hook):[^\\/:\s]{1,200}$")
+]
+"""`kind:stable_key`, never a path."""
+
+
+class LibrarySyncReport(ContractModel):
+    """Last library pass over the account home of a workstation: keys only."""
+
+    started_at: AwareDatetime
+    """Before the library was read, on the same clock as `client_timestamp`."""
+    state: Literal["done", "failed", "disabled"]
+    conflicts: list[LibraryItemKey] = Field(default=[], max_length=500)
+    """Edited on the workstation, so left as they are."""
+    to_approve: list[LibraryItemKey] = Field(default=[], max_length=500)
+    """Hooks waiting for the consent of this workstation, or switched off there."""
+    invalid: list[LibraryItemKey] = Field(default=[], max_length=500)
+    """What could not be written there."""
+    hooks: Literal["done", "unmanaged", "postponed", "failed"] = "done"
+    """Hooks follow their own pass. `unmanaged`: none was ever approved there."""
+
+
 class HeartbeatRequest(ContractModel):
     """`capabilities` is optional and additive: absent, the previous report
     is kept untouched."""
@@ -233,6 +255,7 @@ class HeartbeatRequest(ContractModel):
     agent_id: UUID | None = None
     client_timestamp: datetime
     capabilities: MachineCapabilities | None = None
+    library_sync: LibrarySyncReport | None = None
 
 
 class HeartbeatResponse(ContractModel):

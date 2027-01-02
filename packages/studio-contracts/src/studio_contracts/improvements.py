@@ -418,6 +418,39 @@ class ImprovementReview(ContractModel):
     """Studio scope: the managers who have not approved yet."""
 
 
+class ImprovementSyncState(StrEnum):
+    """What one workstation did of an applied definition change."""
+
+    SYNCED = "synced"
+    PENDING = "pending"
+    """Offline, or not read the library since."""
+    TO_APPROVE = "to_approve"
+    """A hook runs only after the consent of its workstation."""
+    CONFLICT = "conflict"
+    """Edited there: its owner chooses."""
+    FAILED = "failed"
+    DISABLED = "disabled"
+    """Automatic synchronization is switched off."""
+
+
+class ImprovementMachineSync(ContractModel):
+    name: str
+    state: ImprovementSyncState
+
+
+class ImprovementDeployment(ContractModel):
+    """Follow-up of an applied library change. Other people's workstations are
+    only counted (section 8)."""
+
+    applied_at: datetime
+    version: int | None = None
+    """Active version created; `None` for a retirement."""
+    previous_version: int | None = None
+    own_machines: list[ImprovementMachineSync] = []
+    machines: dict[ImprovementSyncState, int] = {}
+    """Every workstation concerned, the reader's included."""
+
+
 class ImprovementSummary(VersionedModel):
     id: UUID
     scope: LibraryScope
@@ -458,6 +491,7 @@ class Improvement(ImprovementSummary):
     approvals: list[ImprovementApproval] = []
     approvals_required: int = 1
     review: ImprovementReview | None = None
+    deployment: ImprovementDeployment | None = None
 
 
 # --- Refused by the server and by the workstation (sections 4 and 5) -------------

@@ -196,7 +196,7 @@ async def test_project_and_studio_suggestions_follow_their_readers(
     assert _error(await _act(client, human, shared[1], "approve")) == (403, "forbidden")
     approved = await _act(client, human, shared[0], "approve")
     assert approved.status_code == 200, approved.text
-    assert approved.json()["state"] == "approved"
+    assert approved.json()["state"] == "applied"
 
 
 # --- Decisions --------------------------------------------------------------------
@@ -218,7 +218,7 @@ async def test_an_agent_never_decides(client: AsyncClient, db_session: AsyncSess
     ):
         assert _error(response) == (403, "improvement_requires_user_session")
     human = await _human(db_session, owner)
-    assert (await _act(client, human, row, "approve")).json()["state"] == "approved"
+    assert (await _act(client, human, row, "approve")).json()["state"] == "applied"
 
 
 async def test_a_studio_suggestion_needs_two_managers_and_an_edit_resets_them(
@@ -266,7 +266,7 @@ async def test_a_studio_suggestion_needs_two_managers_and_an_edit_resets_them(
 
     once = (await _act(client, first, edited.json(), "approve")).json()
     twice = (await _act(client, second, once, "approve")).json()
-    assert (twice["state"], len(twice["approvals"])) == ("approved", 2)
+    assert (twice["state"], len(twice["approvals"])) == ("applied", 2)
 
 
 async def test_managers_who_change_do_not_lower_the_guarantee(
@@ -383,7 +383,7 @@ async def test_a_deferral_ends_by_itself(client: AsyncClient, db_session: AsyncS
     await db_session.flush()
     assert await _listed(client, human, "?state=deferred") == set()
     assert await _listed(client, human, "?state=proposed") == {row["id"]}
-    assert (await _act(client, human, later, "approve")).json()["state"] == "approved"
+    assert (await _act(client, human, later, "approve")).json()["state"] == "applied"
 
 
 async def test_sharing_creates_an_unrelated_suggestion(
@@ -458,7 +458,7 @@ async def test_the_review_names_what_is_hidden_and_the_warning_is_confirmed_apar
     stored.change = change
     await db_session.flush()
     approved = await _act(client, human, row, "approve", confirm_warning=True)
-    assert approved.json()["state"] == "approved"
+    assert approved.json()["state"] == "applied"
 
 
 async def test_a_base_that_moved_blocks_the_approval(
@@ -505,7 +505,7 @@ async def test_a_base_that_moved_blocks_the_approval(
         headers=human,
     )
     assert rebased.status_code == 200, rebased.text
-    assert (await _act(client, human, rebased.json(), "approve")).json()["state"] == "approved"
+    assert (await _act(client, human, rebased.json(), "approve")).json()["state"] == "applied"
 
 
 async def test_forbidden_changes_are_refused_without_an_echo(

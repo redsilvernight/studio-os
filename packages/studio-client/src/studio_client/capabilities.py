@@ -76,7 +76,10 @@ def bootstrap_statuses(
         except (BootstrapError, OSError):
             continue
         statuses[watch.project_id] = ProjectBootstrapStatus(
-            project_id=watch.project_id, checked_at=checked_at, summary=report.summary
+            project_id=watch.project_id,
+            # A kept bundle proves nothing about what the library became since.
+            checked_at=bundle.read_at or checked_at,
+            summary=report.summary,
         )
     return [statuses[project_id] for project_id in sorted(statuses)]
 

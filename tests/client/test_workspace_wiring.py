@@ -69,6 +69,7 @@ class FakeHeartbeat:
         capabilities_provider=None,
         launch_puller=None,
         launch_executor=None,
+        library_sync_provider=None,
     ) -> None:
         self.stop = asyncio.Event()
         self.last_attempt_at = None
