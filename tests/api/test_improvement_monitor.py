@@ -44,6 +44,8 @@ class _World:
         )
         row = await self.row()
         row.applied_at = at
+        if row.previous_changed_at is not None:
+            row.previous_changed_at = at - timedelta(days=120)
         if row.applied_resource_id:
             await self.session.execute(
                 update(LibraryResourceModel)
@@ -170,6 +172,35 @@ async def test_something_else_changed_meanwhile(world: _World) -> None:
     assert await _version(world) == 1
 
 
+async def test_a_definition_changed_just_before_proves_nothing(world: _World) -> None:
+    await world.age(30)
+    row = await world.row()
+    assert row.applied_at is not None and row.previous_changed_at is not None
+    row.previous_changed_at = row.applied_at - timedelta(days=5)
+    await world.session.flush()
+    told = await world.measure(30, cause=WORSE)
+    assert (told["state"], told["state_reason"]) == ("inconclusive", "degraded_not_attributable")
+    assert await _version(world) == 2
+
+
+async def test_without_any_measure_it_ends_inconclusive(world: _World) -> None:
+    async def listed(state: str) -> list[str | None]:
+        page = await world.client.get(f"{URL}?state={state}", headers=world.owner.headers)
+        return [item["state_reason"] for item in page.json()["items"]]
+
+    await world.age(119)
+    assert await listed("applied") == [None]
+    await world.age(120)
+    assert await listed("applied") == [] and await listed("inconclusive") == ["not_measured"]
+    assert _error(await world.send(120, cause=BETTER)) == (409, "improvement_measure_not_due")
+    # Its cause is free again.
+    body = _body("studio", change={**_new_version("slow-rule"), "base_version": 2})
+    again = await world.client.post(URL, json=body, headers=world.owner.headers)
+    assert again.status_code == 201, again.text
+    assert (await world.row()).state == "inconclusive"
+    assert (await world.revert()).json()["state"] == "reverted"
+
+
 async def test_a_newer_version_is_never_overwritten(world: _World) -> None:
     resource = (await _library(world.client, world.owner))["slow-rule"]
     content = {"content_schema": "studio.library.rule/v1", "text": "Trois."}
@@ -266,6 +297,14 @@ async def test_a_local_setting_goes_back_through_its_workstation(
     failed = await tell("failed", reason="file_modified")
     assert (failed["state"], failed["state_reason"]) == ("applied", "file_modified")
     assert failed["revert_requested_at"] is None
+    assert (await world.revert()).json()["revert_requested_at"]
+    # Nobody answers for seven days: a person may ask again.
+    assert _error(await world.revert())[0] == 409
+    stored = await world.row()
+    stored.revert_requested_at = datetime.now(UTC) - timedelta(days=7)
+    await db_session.flush()
+    read = (await client.get(f"{URL}/{world.id}", headers=world.owner.headers)).json()
+    assert (read["revert_requested_at"], read["state_reason"]) == (None, "revert_no_answer")
     assert (await world.revert()).json()["revert_requested_at"]
     await tell("started")
     assert (await tell("applied"))["state"] == "reverted"

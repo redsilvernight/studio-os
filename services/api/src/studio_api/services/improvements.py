@@ -104,11 +104,9 @@ REVERSIBLE_STATES = (
     ImprovementState.INCONCLUSIVE,
 )
 ALERT_RETENTION = timedelta(days=30)
-"""How long an undone degradation stays among the alerts."""
+"""How long a settled degradation stays among the alerts."""
 DETAIL_RETENTION = timedelta(days=365)
 MAX_DEFERRAL = timedelta(days=366)
-ANSWER_DELAY = timedelta(days=7)
-"""For the workstation to apply an approved change, or to open its pull request."""
 SECOND_MANAGER_LEFT = "Le second administrateur a quitté le studio avant de valider."
 
 _CHANGE: TypeAdapter[ImprovementChange] = TypeAdapter(ImprovementChange)
@@ -172,9 +170,11 @@ def _state(row: ImprovementModel, now: datetime) -> ImprovementState:
     if (
         row.state == ImprovementState.APPROVED
         and row.pull_request_url is None
-        and row.state_changed_at <= now - ANSWER_DELAY
+        and row.state_changed_at <= now - improvement_monitor.ANSWER_DELAY
     ):
         return ImprovementState.FAILED
+    if improvement_monitor.unmeasured(row, now):
+        return ImprovementState.INCONCLUSIVE
     return ImprovementState(row.state)
 
 
@@ -192,10 +192,14 @@ def _in_state(state: ImprovementState, now: datetime) -> ColumnElement[bool]:
         unanswered = and_(
             ImprovementModel.state == ImprovementState.APPROVED.value,
             ImprovementModel.pull_request_url.is_(None),
-            ImprovementModel.state_changed_at <= now - ANSWER_DELAY,
+            ImprovementModel.state_changed_at <= now - improvement_monitor.ANSWER_DELAY,
         )
         failed = state is ImprovementState.FAILED
         return or_(stored, unanswered) if failed else and_(stored, not_(unanswered))
+    if state is ImprovementState.APPLIED:
+        return and_(stored, not_(improvement_monitor.is_unmeasured(now)))
+    if state is ImprovementState.INCONCLUSIVE:
+        return or_(stored, improvement_monitor.is_unmeasured(now))
     return stored
 
 
@@ -203,7 +207,7 @@ def _alert(now: datetime) -> ColumnElement[bool]:
     return and_(
         ImprovementModel.result["verdict"].astext == ImprovementVerdict.DEGRADED.value,
         or_(
-            ImprovementModel.state != ImprovementState.REVERTED.value,
+            _in_state(ImprovementState.APPLIED, now),
             ImprovementModel.state_changed_at > now - ALERT_RETENTION,
         ),
     )
@@ -215,6 +219,17 @@ def _repayment_days(spent_usd: Decimal | None, gain_usd_30d: Decimal | None) -> 
     return int((30 * spent_usd / gain_usd_30d).to_integral_value(ROUND_CEILING))
 
 
+def _state_reason(row: ImprovementModel, state: ImprovementState, now: datetime) -> str | None:
+    """Delays that ended by themselves give their own reason."""
+    if state is ImprovementState.FAILED and row.state == ImprovementState.APPROVED:
+        return "no_answer"
+    if row.revert_requested_at is not None and not improvement_monitor.reverting(row, now):
+        return "revert_no_answer"
+    if state is ImprovementState.INCONCLUSIVE and row.state == ImprovementState.APPLIED:
+        return "not_measured"
+    return row.state_reason
+
+
 def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
     state = _state(row, now)
     names = ImprovementSummary.model_fields.keys() - {
@@ -222,13 +237,16 @@ def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
         "deferred_until",
         "repayment_days",
         "measure_due",
+        "state_reason",
+        "revert_requested_at",
     }
     return {
         **{name: getattr(row, name) for name in names},
         "state": state,
-        "state_reason": "no_answer"
-        if state is ImprovementState.FAILED and row.state == ImprovementState.APPROVED
-        else row.state_reason,
+        "state_reason": _state_reason(row, state, now),
+        "revert_requested_at": row.revert_requested_at
+        if improvement_monitor.reverting(row, now)
+        else None,
         "repayment_days": _repayment_days(row.spent_usd, row.expected_gain_usd_30d),
         "deferred_until": row.deferred_until if state is ImprovementState.DEFERRED else None,
         "measure_due": improvement_monitor.due_stage(row, now) is not None,
@@ -259,7 +277,7 @@ async def list_improvements(
     if state is not None:
         wanted = _in_state(state, now)
         if with_reverts:
-            wanted = or_(wanted, ImprovementModel.revert_requested_at.is_not(None))
+            wanted = or_(wanted, improvement_monitor.is_reverting(now))
         where.append(wanted)
     if alert:
         where.append(_alert(now))
@@ -751,6 +769,12 @@ async def deposit(
         )
         .with_for_update()
     )
+    if existing is not None and improvement_monitor.unmeasured(existing, datetime.now(UTC)):
+        # Settled already for who reads it; its place is free for a new try.
+        _move(existing, ImprovementState.INCONCLUSIVE, "not_measured")
+        existing.version += 1
+        await session.flush()
+        existing = None
     if existing is not None:
         if change_hash not in (existing.change_hash, existing.deposited_hash):
             _fail(status.HTTP_409_CONFLICT, "improvement_open", improvement_id=str(existing.id))
@@ -1060,9 +1084,10 @@ async def execute(
         raise forbidden("improvement", "execute")
     if row.version != data.expected_version:
         _fail(status.HTTP_409_CONFLICT, "version_conflict", server_version=row.version)
-    state = _state(row, datetime.now(UTC))
+    now = datetime.now(UTC)
+    state = _state(row, now)
     started = data.status == "started"
-    reverting = row.revert_requested_at is not None
+    reverting = improvement_monitor.reverting(row, now)
     url = row.revert_pull_request_url if reverting else row.pull_request_url
     if (
         state not in (REVERSIBLE_STATES if reverting else (ImprovementState.APPROVED,))
@@ -1139,6 +1164,7 @@ async def measure(
         cause=data.cause,
         cost=data.cost,
     ).model_dump(mode="json")
+    row.revert_requested_at = None  # one that nobody answered
     events: list[EventModel] = []
     final = stage >= improvement_monitor.VERDICT_DAYS
     change = _CHANGE.validate_python(row.change)
@@ -1181,7 +1207,11 @@ async def revert(
     row = await _lock_for_decision(
         session, principal, improvement_id, "revert", expected_version, REVERSIBLE_STATES
     )
-    if row.change is None or row.applied_at is None or row.revert_requested_at is not None:
+    # Asked again once its request is open: another workstation then follows it.
+    waiting = row.revert_pull_request_url is None and improvement_monitor.reverting(
+        row, datetime.now(UTC)
+    )
+    if row.change is None or row.applied_at is None or waiting:
         _fail(
             status.HTTP_409_CONFLICT,
             "invalid_improvement_transition",
@@ -1293,7 +1323,8 @@ async def purge_details(
         select(ImprovementModel.id)
         .where(
             ImprovementModel.change.is_not(None),
-            ImprovementModel.state.in_(FINISHED_STATES),
+            # Applied for that long: never measured.
+            ImprovementModel.state.in_((*FINISHED_STATES, ImprovementState.APPLIED)),
             ImprovementModel.state_changed_at < cutoff,
         )
         .order_by(ImprovementModel.state_changed_at)

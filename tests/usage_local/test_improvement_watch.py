@@ -84,6 +84,10 @@ def test_fewer_errors_are_a_gain_and_more_a_degradation() -> None:
     assert (better.cause.before, better.cause.after) == (20, 20)
     assert better.gain_usd_30d is not None and better.gain_usd_30d > 0
     assert better.same_model
+    # No more than the least favourable end of the interval allows.
+    unsure = _measure(row, _bursts([2, 2, 3], before=(3, 4, 6)))
+    assert unsure.cause is not None and -0.3 < unsure.cause.high < 0
+    assert (unsure.gain_usd_30d or 0) < (better.gain_usd_30d or 0) / 2
 
     worse = _measure(row, _bursts([8, 9, 10]))
     assert worse.cause is not None and worse.cause.low > 0.1 and worse.gain_usd_30d is None
@@ -117,6 +121,20 @@ def test_costs_compare_finished_tasks_of_the_same_kind() -> None:
     same = _measure(row, _tasks_of(40_000, 40_500))
     assert same.cost is not None and same.cost.low < 0 < same.cost.high
     assert same.gain_usd_30d is None
+
+
+def test_tasks_without_a_match_add_no_gain() -> None:
+    row = _row("cost:many_calls")
+    sessions = _tasks_of(80_000, 40_000)
+    alone = [_session(f"big{n}", output=4_000_000, day=_days(APPLIED, 5)[n]) for n in range(5)]
+    every = [*sessions, *alone]
+    profiles = {
+        item["task_id"]: ("code", "large" if item["task_id"].startswith("big") else "medium")
+        for session in every
+        for item in session["usage"]
+    }
+    told = watch.measure(row, every, profiles, BUNDLED_PRICE_TABLE, NOW)
+    assert told is not None and told.gain_usd_30d == _measure(row, sessions).gain_usd_30d
 
 
 def test_what_crosses_the_application_is_on_neither_side() -> None:
@@ -209,3 +227,36 @@ def test_a_lost_answer_still_counts_the_gain(tmp_path: Path) -> None:
     assert _watch(tmp_path, server, causes, NOW + timedelta(days=1)) == 1
     _watch(tmp_path, server, causes, NOW + timedelta(days=2))
     assert server.calls == ["list", "measure", "list", "get", "list"]
+
+
+def test_a_suggestion_out_of_reach_never_stops_the_others(tmp_path: Path) -> None:
+    lost = StudioApiError(status_code=503, error_code="unavailable", message="")
+    server = _Server(_row("cost:many_calls"), lost)
+    causes: dict[str, Any] = {"cost:many_calls": {}}
+    _watch(tmp_path, server, causes)
+    server.row = _row("cost:many_calls", id=UUID(int=8))
+
+    async def gone(row_id: UUID) -> Improvement:
+        raise StudioApiError(status_code=404, error_code="not_found", message="")
+
+    server.error, server.calls = None, []
+    server.get_improvement = gone  # type: ignore[method-assign]
+    assert _watch(tmp_path, server, causes, NOW + timedelta(days=1)) == 1
+    assert server.calls == ["list", "measure"]
+
+
+def test_the_gain_another_workstation_measured_is_not_counted_here(tmp_path: Path) -> None:
+    server = _Server(_row("cost:many_calls"))
+    causes: dict[str, Any] = {"cost:many_calls": {}}
+
+    async def no_verdict(row_id: UUID, told: ImprovementMeasure) -> Improvement:
+        server.row = server.row.model_copy(update={"measure_due": False})
+        return server.row
+
+    server.measure_improvement = no_verdict  # type: ignore[method-assign]
+    _watch(tmp_path, server, causes)
+    server.row = server.row.model_copy(
+        update={"state": ImprovementState.CONFIRMED, "measured_gain_usd_30d": Decimal("3.10")}
+    )
+    assert _watch(tmp_path, server, causes, NOW + timedelta(days=1)) == 0
+    assert server.calls == ["list", "list"]

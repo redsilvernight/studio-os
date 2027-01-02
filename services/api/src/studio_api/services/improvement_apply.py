@@ -53,6 +53,7 @@ async def apply_definition(
 ) -> list[EventModel]:
     """`target` comes from `lock_target`. The caller commits, then publishes the
     events. A refusal of the library rolls the approval back with it."""
+    row.previous_changed_at = None if target is None else target.updated_at
     if change.action is ImprovementAction.CREATE_DEFINITION:
         if target is not None and target.deleted_at is None:
             raise _base_changed()

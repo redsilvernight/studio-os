@@ -161,16 +161,16 @@ Seule exception à la validation préalable : revenir à la version précédemme
 
 | Point | Règle |
 |---|---|
-| Échéances | 14 jours : seule une dégradation nette conclut. 30 jours : verdict. 60 puis 90 jours : seulement si l'échantillon est trop petit ; ensuite `inconclusive` |
-| Échantillon | 10 sessions, ou 10 tâches terminées de même type et de même taille, de chaque côté |
-| Gain confirmé | tout l'intervalle à 95 % est sous zéro, et un gain chiffré. L'estimation basse compte, une fois par cause |
+| Échéances | 14 jours : seule une dégradation nette conclut. 30 jours : verdict. 60 puis 90 jours : seulement si l'échantillon est trop petit ; ensuite `inconclusive`. Sans aucune réponse 120 jours après l'application : `inconclusive`, motif `not_measured` (cause trouvée par aucun analyste, poste disparu) |
+| Échantillon | 10 sessions, ou 10 tâches terminées, de chaque côté. Une tâche n'est comparée qu'à celles de même type et de même taille ; les 10 s'additionnent sur ces groupes |
+| Gain confirmé | tout l'intervalle à 95 % est sous zéro, et un gain chiffré. Le gain vaut au plus la borne la moins favorable, sur les seules tâches comparées ; il compte une fois par cause |
 | Dégradation nette | au moins 10 % de plus, même à la borne favorable de l'intervalle (erreurs ou coût) |
-| Imputable | même modèle principal, et aucune autre suggestion ni définition reçue par cette personne n'a changé pendant la fenêtre. Sinon : aucun gain, aucun retour automatique |
-| Limite connue | un seul poste mesure : le verdict d'une suggestion partagée est celui de la première personne concernée qui répond |
+| Imputable | même modèle principal, et aucune autre suggestion ni définition reçue par cette personne n'a changé pendant la fenêtre, la définition appliquée comprise avant son application. Sinon : aucun gain, aucun retour automatique |
+| Limite connue | un seul poste mesure : le verdict d'une suggestion partagée est celui de la première personne concernée qui répond. Le serveur ne peut pas vérifier les compteurs : tout membre qui peut écrire et lit la suggestion peut provoquer un retour, tracé et jamais par-dessus une version plus récente |
 
-**Retour.** Définition : aussitôt, dans la même transaction, seulement si la version active est encore celle de la suggestion ; une création est supprimée (restaurable). Réglage : par son poste, à l'octet près, sinon l'automatisme seul est réactivé si sa version est celle que la personne avait autorisée. PR : une demande inverse, ouverte seulement quand une personne le demande. Une personne qui peut valider peut annuler seule, même pour le studio : elle ne fait que revenir à l'état d'avant.
+**Retour.** Définition : aussitôt, dans la même transaction, seulement si la version active est encore celle de la suggestion ; une création est supprimée (restaurable). Réglage : par son poste, à l'octet près, sinon l'automatisme seul est réactivé si sa version est celle que la personne avait autorisée. PR : une demande inverse, ouverte seulement quand une personne le demande. Une personne qui peut valider peut annuler seule, même pour le studio : elle ne fait que revenir à l'état d'avant. Sans réponse du poste en 7 jours, la demande expire et peut être refaite. Une PR d'annulation ouverte attend une personne ; la redemander la confie à un autre poste.
 
-**Alerte.** « À valider » et l'écran des suggestions comptent les dégradations, 30 jours après leur annulation comprise. Un changement annulé n'est plus proposé pour la même cause.
+**Alerte.** « À valider » et l'écran des suggestions comptent les dégradations jusqu'à 30 jours après leur verdict ou leur annulation. Un changement annulé n'est plus proposé pour la même cause.
 
 ## 8. Isolation des studios
 

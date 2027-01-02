@@ -91,6 +91,10 @@ class ImprovementModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, VersionMi
     """`None` for a retirement: no version was created."""
     previous_version: Mapped[int | None] = mapped_column(default=None)
     """Active before; `None` for a creation."""
+    previous_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    """Last change of the definition before this one, which hides it."""
     executor_machine_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("machines.id", ondelete="SET NULL"), default=None
     )

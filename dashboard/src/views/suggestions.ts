@@ -272,6 +272,8 @@ const SYNC: Record<keyof NonNullable<NonNullable<Improvement["deployment"]>["mac
 
 /** Codes donnés par le poste ou le serveur : jamais un texte libre. */
 const REASON: Record<string, string> = {
+  revert_no_answer: "le poste n'a pas fait l'annulation en 7 jours : redemandez-la",
+  not_measured: "aucun poste n'a pu mesurer l'effet en 120 jours",
   no_answer: "aucun poste n'a appliqué ce changement en 7 jours",
   protected_key: "ce réglage est protégé",
   blocking_hook: "cet automatisme bloque des actions : il ne se désactive pas par une suggestion",
@@ -378,14 +380,14 @@ const button = (act: string, label: string, variant = "", disabled = false): str
   `<button class="ds-btn${variant === "" ? "" : ` ds-btn--${variant}`}" type="button" data-sugg-act="${act}"${disabled ? " disabled" : ""}>${label}</button>`;
 
 function actionsHtml(row: Improvement, identity: AuthIdentity | null): string {
-  const undoable = ["applied", "confirmed", "inconclusive"].includes(row.state) && !row.revert_requested_at && Boolean(row.change);
+  const undoable = ["applied", "confirmed", "inconclusive"].includes(row.state) && (!row.revert_requested_at || Boolean(row.revert_pull_request_url)) && Boolean(row.change);
   const waiting = row.state === "approved" && Boolean(row.pull_request_url);
   if (!undoable && !waiting && !["proposed", "deferred", "failed"].includes(row.state)) return "";
   if (identity === null) return "<p>Vos droits n'ont pas pu être lus. Rechargez la page pour décider.</p>";
   if (!canWriteStudio(identity) || (row.scope === "studio" && !isStudioManager())) {
     return `<p>${row.scope === "studio" ? "Seuls les propriétaires et administrateurs du studio décident." : "Votre accès est en lecture seule."}</p>`;
   }
-  if (undoable) return `<div class="sugg-actions">${button("revert", "Annuler ce changement")}</div>`;
+  if (undoable) return `<div class="sugg-actions">${button("revert", row.revert_requested_at ? "Faire suivre l'annulation par un de mes postes" : "Annuler ce changement")}</div>`;
   if (waiting) return `<p>Pour abandonner, refusez la suggestion, puis fermez la demande sur GitHub.</p><div class="sugg-actions">${button("refuse", "Refuser")}</div>`;
   const approved = (row.approvals ?? []).some((approval) => approval.user_id === identity?.user_id);
   const decide = row.state !== "proposed"
@@ -774,6 +776,7 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
   /** Après une décision, ou quand quelqu'un d'autre a décidé entre-temps. */
   const refresh = async (scope: ImprovementScope, id: string, message: string, tone: "success" | "warning" = "success"): Promise<void> => {
     await reread(scope, id);
+    void loadAlert().catch(() => undefined);
     say(message, tone);
   };
 

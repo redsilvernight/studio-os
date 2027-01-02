@@ -4,15 +4,17 @@ subscription's owner (docs/IMPROVEMENT_CONTRACT.md, section 8)."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.improvements import ImprovementState, ImprovementTotals
 from studio_contracts.library import LibraryScope
 
 from studio_api.db.models.improvement import ImprovementModel
 from studio_api.services.authz import Principal
+from studio_api.services.improvement_monitor import is_unmeasured
 from studio_api.services.improvements import OPEN_STATES, visible
 
 
@@ -28,9 +30,10 @@ async def totals(session: AsyncSession, principal: Principal) -> ImprovementTota
             ).where(*shared)
         )
     ).one()
+    measurable = not_(is_unmeasured(datetime.now(UTC)))
     per_cause = (
         select(func.min(ImprovementModel.expected_gain_usd_30d).label("gain"))
-        .where(*shared, ImprovementModel.state.in_(OPEN_STATES))
+        .where(*shared, ImprovementModel.state.in_(OPEN_STATES), measurable)
         .group_by(ImprovementModel.cause)
         .subquery()
     )
@@ -38,6 +41,7 @@ async def totals(session: AsyncSession, principal: Principal) -> ImprovementTota
         select(func.count()).where(
             *shared,
             ImprovementModel.state.in_(OPEN_STATES),
+            measurable,
             ImprovementModel.expected_gain_usd_30d.is_(None),
         )
     )

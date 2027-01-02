@@ -47,6 +47,9 @@ from studio_client.usage.local.signals import project_studios, studio_signals
 
 logger = logging.getLogger(__name__)
 
+_LEFT = (403, 404, 409)
+"""No longer readable, or decided meanwhile: this suggestion only is left aside."""
+
 _STATE_PREFIX = "improvement.watch"
 _INTERVAL = timedelta(hours=24)
 _Z = 2.1
@@ -113,13 +116,13 @@ def _errors(before: Sessions, after: Sessions, label: str) -> MeasuredChange | N
 def _costs(
     before: Sessions, after: Sessions, every: Sessions, profiles: Profiles, prices: PriceTable
 ) -> tuple[MeasuredChange | None, Decimal]:
-    """Finished tasks of the same kind and size, and what those since cost. A
-    task worked on both sides is on neither."""
+    """Finished tasks of the same kind and size, and what those since cost, among
+    those compared. A task worked on both sides is on neither."""
     whole: Counter[str] = Counter()
     for session in every:
         whole.update({item["task_id"] for item in session["usage"] if item["task_id"]})
     groups: dict[tuple[str, str], tuple[list[float], list[float]]] = defaultdict(lambda: ([], []))
-    spent = Decimal(0)
+    costs: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
     for side, sessions in enumerate((before, after)):
         for task_id, task in _tasks(sessions, prices, "").items():
             kind, size = profiles.get(task_id, (None, TaskSize.UNKNOWN))
@@ -133,12 +136,14 @@ def _costs(
             ):
                 continue
             groups[kind, size][side].append(math.log(cost))
-            spent += cost if side else 0
+            costs[kind, size] += cost if side else 0
+    spent = Decimal(0)
     weight = gap = squares = 0.0
     counts, freedom = [0, 0], 0
-    for old, new in groups.values():
+    for group, (old, new) in groups.items():
         if not old or not new:
             continue
+        spent += costs[group]
         share = len(old) * len(new) / (len(old) + len(new))
         weight += share
         gap += share * (fmean(new) - fmean(old))
@@ -187,6 +192,12 @@ def measure(
             mine = found[row.cause]
             sides.append(Observed(None if mine.unpriced else mine.avoidable, _calls(side)))
         gain = observed_gain(*sides)
+        # Never more than the least favourable end of the interval allows.
+        most = observed_gain(sides[0], Observed(Decimal(0), sides[1].calls))
+        if gain is not None and most is not None and cause is not None and cause.high < 0:
+            gain = min(gain, most * Decimal(-cause.high))
+        else:
+            gain = None
     elif cost is not None and cost.high < 0:
         # What the same tasks would have cost, at the least favourable end.
         gain = spent * (1 / (1 + Decimal(cost.high)) - 1)
@@ -234,11 +245,18 @@ async def watch_applied(
             rows = await named.list_improvements(ImprovementState.APPLIED)
             # An answer that was lost: the verdict is read again.
             for known in [item for item in measured if item not in {str(row.id) for row in rows}]:
-                _account(data_root, studio, await named.get_improvement(UUID(known)), now)
+                try:
+                    _account(data_root, studio, await named.get_improvement(UUID(known)), now)
+                except StudioApiError as exc:
+                    if exc.status_code not in _LEFT:
+                        raise
                 measured.remove(known)
                 keep()
             for row in rows:
                 if not row.measure_due or row.cause not in causes:
+                    if str(row.id) in measured:  # an answer came: the next may be another's
+                        measured.remove(str(row.id))
+                        keep()
                     continue
                 told = measure(
                     row,
@@ -253,14 +271,12 @@ async def watch_applied(
                     measured.append(str(row.id))
                     keep()  # before sending: the gain belongs to who measured
                 try:
-                    answer = await named.measure_improvement(row.id, told)
+                    _account(data_root, studio, await named.measure_improvement(row.id, told), now)
                 except StudioApiError as exc:
-                    if exc.status_code == 409:  # another workstation, or a decision meanwhile
-                        measured.remove(str(row.id))
-                        keep()
-                        continue
-                    raise
-                _account(data_root, studio, answer, now)
+                    if exc.status_code not in _LEFT:
+                        raise
+                measured.remove(str(row.id))  # only a lost answer is read again
+                keep()
         except StudioApiError as exc:
             logger.info("improvement measure postponed: %s", type(exc).__name__)
 

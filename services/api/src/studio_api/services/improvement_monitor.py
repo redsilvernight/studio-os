@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, exists, or_, select, true
+from sqlalchemy import ColumnElement, and_, exists, not_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_contracts.improvements import (
     ImprovementMeasure,
@@ -29,12 +29,57 @@ MIN_SAMPLES = 10
 CLEAR_DEGRADATION = 0.10
 """Worse by 10 % at least, even at the favourable end of the interval."""
 
+MEASURE_LIMIT = timedelta(days=120)
+"""After this, no workstation will answer: nobody found the cause here, or it left."""
+ANSWER_DELAY = timedelta(days=7)
+"""For a workstation to apply or undo a change, or to open its pull request."""
+
+
+def reverting(row: ImprovementModel, now: datetime) -> bool:
+    """A way back waits for its workstation, or its pull request for a person."""
+    return row.revert_requested_at is not None and (
+        row.revert_pull_request_url is not None or row.revert_requested_at > now - ANSWER_DELAY
+    )
+
+
+def is_reverting(now: datetime) -> ColumnElement[bool]:
+    """SQL twin of `reverting`, never null."""
+    row = ImprovementModel
+    return and_(
+        row.revert_requested_at.is_not(None),
+        or_(
+            row.revert_pull_request_url.is_not(None),
+            row.revert_requested_at > now - ANSWER_DELAY,
+        ),
+    )
+
+
+def unmeasured(row: ImprovementModel, now: datetime) -> bool:
+    return (
+        row.state == ImprovementState.APPLIED
+        and row.applied_at is not None
+        and row.applied_at <= now - MEASURE_LIMIT
+        and not reverting(row, now)
+    )
+
+
+def is_unmeasured(now: datetime) -> ColumnElement[bool]:
+    """SQL twin of `unmeasured`, never null."""
+    row = ImprovementModel
+    return and_(
+        row.state == ImprovementState.APPLIED.value,
+        row.applied_at.is_not(None),
+        row.applied_at <= now - MEASURE_LIMIT,
+        not_(is_reverting(now)),
+    )
+
 
 def due_stage(row: ImprovementModel, now: datetime) -> int | None:
     if (
         row.state != ImprovementState.APPLIED
         or row.applied_at is None
-        or row.revert_requested_at is not None
+        or unmeasured(row, now)
+        or reverting(row, now)
     ):
         return None
     reached = [days for days in STAGES if row.applied_at + timedelta(days=days) <= now]
@@ -67,6 +112,9 @@ async def something_else_changed(
 ) -> bool:
     """Another suggestion applied or undone, or a definition moved, among those
     that reach the person who measured. Nothing tells them which one."""
+    # The applied definition was already new, or changed, in the days before.
+    if row.previous_changed_at is not None and row.previous_changed_at >= since:
+        return True
     other = ImprovementModel
     concerned = [
         other.scope == LibraryScope.STUDIO.value,

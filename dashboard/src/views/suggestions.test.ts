@@ -112,6 +112,7 @@ describe("suggestions", () => {
     const asked = row({ state: "applied", action: "local_setting", review: null, revert_requested_at: "2027-01-31T00:00:00Z" });
     expect(acts(detailHtml(asked, me))).toEqual([]);
     expect(detailHtml(asked, me)).toContain("Annulation demandée");
+    expect(acts(detailHtml({ ...asked, revert_pull_request_url: "https://github.com/o/r/pull/2" }, me))).toEqual(["revert"]);
     expect(acts(detailHtml(row({ state: "reverted", review: null }), me))).toEqual([]);
     const gain = row({ state: "confirmed", review: null, measured_gain_usd_30d: "3.10" });
     expect(cardHtml(gain)).toContain("3,10 $");
