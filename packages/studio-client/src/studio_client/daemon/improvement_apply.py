@@ -542,21 +542,18 @@ class ImprovementApplier:
                     continue
                 # Read once by version: another workstation applies most of them.
                 known = as_state(seen.get(str(row.id)))
-                retry_at = parse_timestamp(known.get("retry_at"))
-                if (
-                    known.get("version") == row.version
-                    and "pull_request" not in known
-                    and (retry_at is None or now < retry_at)
-                ):
-                    continue
-                if known.get("version") != row.version:
+                if known.get("version") not in (None, row.version):
                     known = {}  # decided again since: its tries start over
+                retry_at = parse_timestamp(known.get("retry_at"))
+                if known and "pull_request" not in known and (retry_at is None or now < retry_at):
+                    continue
                 try:
                     seen[str(row.id)] = await self._follow(client, row.id, row.version, known)
                 except StudioApiError as exc:
                     logger.info("improvement %s postponed: %s", row.id, type(exc).__name__)
                     if "pull_request" not in known:
-                        seen[str(row.id)] = self._later(row.version, known)
+                        # The server may have moved to a version this pass never read.
+                        seen[str(row.id)] = self._later(None, known)
                 self._keep(now, seen)
         self._keep(now, {key: value for key, value in seen.items() if key in listed})
 
@@ -566,7 +563,7 @@ class ImprovementApplier:
                 _STATE_KEY, {"asked_at": now.isoformat(), "seen": dict(seen)}
             )
 
-    def _later(self, version: int, known: Mapping[str, Any]) -> dict[str, Any]:
+    def _later(self, version: int | None, known: Mapping[str, Any]) -> dict[str, Any]:
         tries = int(known.get("tries") or 0) + 1
         wait = _INTERVAL if tries <= _QUICK_TRIES else timedelta(days=1)
         return {

@@ -300,7 +300,7 @@ const REASON: Record<string, string> = {
   degraded_not_attributable: "la situation s'est dégradée, mais autre chose a changé en même temps",
   newer_version: "la situation s'est dégradée, mais une version plus récente existe : elle est gardée",
   hook_changed: "cet automatisme a changé depuis : réactivez-le vous-même après lecture",
-  pull_request_closed: "la demande de fusion a été fermée sans fusion",
+  pull_request_closed: "la demande de fusion a été fermée sans fusion : pour la reprendre, rouvrez-la ou supprimez sa branche sur GitHub",
 };
 
 function pendingHtml(row: Improvement): string {

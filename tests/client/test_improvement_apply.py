@@ -617,6 +617,25 @@ def test_a_change_postponed_all_day_stays_under_the_limit(tmp_path: Path, checko
     assert set(server.told) == {("started", None)}
 
 
+def test_a_server_failing_after_the_reservation_stays_under_the_limit(
+    tmp_path: Path, checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row, _ = _patch(checkout)
+    server = _Server(row)
+    poste = _Poste(tmp_path, server, checkout)
+    accept = server.execute_improvement
+
+    async def down(row_id: UUID, data: ImprovementExecution) -> Improvement:
+        if data.status == "pull_request":
+            raise StudioApiError(status_code=503, error_code="down", message="")
+        return await accept(row_id, data)
+
+    monkeypatch.setattr(server, "execute_improvement", down)
+    for _ in range(24):
+        poste.hour()
+    assert server.told == [("started", None)] * 3
+
+
 def test_a_synchronization_in_progress_only_postpones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
