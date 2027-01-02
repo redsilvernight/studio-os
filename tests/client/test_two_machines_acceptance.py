@@ -24,6 +24,7 @@ import uuid
 from pathlib import Path
 
 import httpx
+import pytest
 from httpx import ASGITransport
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +85,7 @@ def _client_config(machine_id: uuid.UUID) -> ClientConfig:
     )
 
 
+@pytest.mark.infra("minio")
 async def test_two_independent_machines_never_sharing_local_state_converge_on_server(
     tmp_path: Path,
     app_transport: ASGITransport,

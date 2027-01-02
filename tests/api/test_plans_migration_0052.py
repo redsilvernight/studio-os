@@ -14,6 +14,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from tests.databases import drop_database
+
 API_DIR = Path(__file__).resolve().parents[2] / "services" / "api"
 GIB = 1024**3
 MIB = 1024**2
@@ -122,5 +124,5 @@ async def test_0052_upgrade_seeds_limits_and_downgrade_round_trip(
 
         await asyncio.to_thread(_alembic, "upgrade", "0052")
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()

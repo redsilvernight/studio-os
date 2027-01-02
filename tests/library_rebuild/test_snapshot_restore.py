@@ -22,6 +22,8 @@ from studio_contracts.library import (
     LibraryVersionCreate,
 )
 
+from tests.databases import drop_database
+
 from .conftest import DB_PREFIX, REBUILD_URL_ENV, SHARED_PG_PORT, World, _assert_isolated
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -229,7 +231,7 @@ async def test_snapshot_mutate_restore_isolated(
         if restored_engine is not None:
             await restored_engine.dispose()
         async with maintenance.connect() as conn:
-            await conn.execute(text(f'drop database if exists "{target}" with (force)'))
+            await drop_database((await conn.get_raw_connection()).driver_connection, target)
         await maintenance.dispose()
 
     shutil.rmtree(home)
