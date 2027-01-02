@@ -19,6 +19,7 @@ export type ImprovementScope = ImprovementCreate["scope"];
 export type ImprovementState = ImprovementSummary["state"];
 export type DefinitionText = components["schemas"]["DefinitionText"];
 export type { ImprovementAccountView };
+export type ImprovementTrial = NonNullable<ImprovementAccountView["trial"]>;
 
 export interface ImprovementPage {
   items: ImprovementSummary[];
@@ -89,4 +90,8 @@ export function resumeImprovements(platform: Platform): Promise<HarnessOutcome<I
 
 export function setAnalyst(platform: Platform, enabled: boolean): Promise<HarnessOutcome<ImprovementAccountView>> {
   return call(platform, "improvement.set_analyst", { enabled, confirmed: true });
+}
+
+export function decideTrial(platform: Platform, trialId: string, accepted: boolean): Promise<HarnessOutcome<ImprovementAccountView>> {
+  return call(platform, "improvement.decide_trial", { trial_id: trialId, accepted, confirmed: true });
 }

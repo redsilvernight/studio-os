@@ -186,6 +186,11 @@
       "reason": "using the subscription for analyses requires explicit confirmation"
     },
     {
+      "model": "ImprovementTrialRequest",
+      "name": "improvement.trial_unconfirmed",
+      "reason": "playing a proposed text on the workstation requires explicit confirmation"
+    },
+    {
       "model": "LaunchSettingsView",
       "name": "launch.settings.duplicate_harness",
       "reason": "a harness is allowed at most once"
@@ -282,6 +287,8 @@
     "ImprovementAnalystRequest",
     "ImprovementPeriod",
     "ImprovementResumeRequest",
+    "ImprovementTrial",
+    "ImprovementTrialRequest",
     "IndexInfo",
     "IndexLocation",
     "KnowledgeConfig",
@@ -692,6 +699,10 @@
     {
       "model": "ImprovementResumeRequest",
       "name": "improvement.resume_request"
+    },
+    {
+      "model": "ImprovementTrialRequest",
+      "name": "improvement.trial_request"
     },
     {
       "model": "KnowledgeInitVaultRequest",

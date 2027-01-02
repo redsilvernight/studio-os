@@ -61,6 +61,7 @@
         "improvement.get_account",
         "improvement.resume",
         "improvement.set_analyst",
+        "improvement.decide_trial",
         "sync.overview",
         "sync.compare",
         "sync.resolve",

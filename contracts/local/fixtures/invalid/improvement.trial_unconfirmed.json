@@ -1,0 +1,9 @@
+{
+  "data": {
+    "accepted": true,
+    "confirmed": false,
+    "trial_id": "7d0e5a3c-2f4b-4c1e-9a6d-1b8f3e5c7a90"
+  },
+  "model": "ImprovementTrialRequest",
+  "reason": "playing a proposed text on the workstation requires explicit confirmation"
+}

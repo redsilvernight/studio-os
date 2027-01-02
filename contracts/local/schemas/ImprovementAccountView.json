@@ -65,6 +65,88 @@
       "title": "ImprovementPeriod",
       "type": "object"
     },
+    "ImprovementTrial": {
+      "additionalProperties": false,
+      "description": "A text written by the analyst that the bench would play on this workstation, in an\nagent that runs code with the rights of the user: nothing starts before they agree.",
+      "properties": {
+        "accepted": {
+          "default": false,
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "after": {
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "title": "Before",
+          "type": "string"
+        },
+        "estimated_usd": {
+          "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
+          "title": "Estimated Usd",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_new": {
+          "title": "Is New",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "rule",
+            "skill"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Risk",
+          "type": "string"
+        },
+        "stable_key": {
+          "title": "Stable Key",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "stable_key",
+        "is_new",
+        "title",
+        "summary",
+        "risk",
+        "before",
+        "after",
+        "estimated_usd",
+        "expires_at"
+      ],
+      "title": "ImprovementTrial",
+      "type": "object"
+    },
     "SpendingRefusal": {
       "enum": [
         "stopped",
@@ -124,6 +206,17 @@
       "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
       "title": "Quality Spent Usd",
       "type": "string"
+    },
+    "trial": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImprovementTrial"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "unknown_costs_apart": {
       "minimum": 0,

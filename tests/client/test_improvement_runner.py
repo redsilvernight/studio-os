@@ -67,6 +67,10 @@ class Poste:
         self.opened: list[dict[str, Any]] = []
         self.texts: dict[str, str] = {}
         self.cost = 0.25
+        self.agrees = True
+        """The owner reads the text and answers at once."""
+        self.busy = False
+        self.library_status = 200
         (folder / "installed" / "rules").mkdir(parents=True)
         (folder / "installed" / "rules" / "code.md").write_text(f"---\n---\n{RULE}", "utf-8")
         self.changes: list[dict[str, Any]] = []
@@ -169,7 +173,7 @@ class Poste:
         self.requests.append(request)
         path = request.url.path
         if path == "/api/v1/library":
-            return httpx.Response(200, json=self.resources)
+            return httpx.Response(self.library_status, json=self.resources)
         if path == "/api/v1/machines/me":
             dates = {"created_at": NOW.isoformat(), "updated_at": NOW.isoformat()}
             own = {"id": STUDIO, "owner_user_id": STUDIO, "display_name": "m", "version": 1}
@@ -260,7 +264,7 @@ class Poste:
                 client,
                 BUNDLED_PRICE_TABLE,
                 self.folder,
-                is_busy=lambda: False,
+                is_busy=lambda: self.busy,
                 executable=lambda: "claude",
                 transcripts=self.folder / "transcripts",
                 definitions=self.folder / "installed",
@@ -274,6 +278,17 @@ class Poste:
 
     def day(self, before: Callable[[StudioApiClient], Any] | None = None) -> None:
         asyncio.run(self._day(before))
+        if self.agrees and self.trial() is not None:
+            self.answer(True)
+            asyncio.run(self._day(None))
+
+    def trial(self) -> Any:
+        with account.open_account(self.folder) as own:
+            return account.account_view(own, self.now).trial
+
+    def answer(self, accepted: bool, trial_id: UUID | None = None) -> None:
+        with account.open_account(self.folder) as own:
+            account.decide_trial(own, self.now, trial_id or self.trial().id, accepted)
 
     # What is observed ----------------------------------------------------------------------
 
@@ -798,3 +813,102 @@ def test_what_was_paid_for_survives_a_crash(poste: Poste) -> None:
     assert kept.get_sync_state(f"{runner._DONE_PREFIX}.{STUDIO}")
     assert len(kept.sync_states("usage.excluded")) == 2
     kept.connection.close()
+
+
+# --- The owner reads the text before the bench plays it ----------------------------------
+
+
+def _asked(poste: Poste) -> None:
+    poste.agrees = False
+    poste.session("session-1", PROJECT)
+    poste.anomaly("session-1")
+    poste.day()
+
+
+def test_the_bench_plays_nothing_before_the_owner_agrees(poste: Poste) -> None:
+    _asked(poste)
+    shown = poste.trial()
+    assert (shown.before, shown.accepted, shown.estimated_usd) == (RULE, False, "4.00")
+    assert poste.outcome() == "waiting_for_agreement"
+    # Days pass, and another cause is worth an analysis: still one text at a time.
+    poste.anomaly("session-1", cause="cost:other")
+    for _ in range(3):
+        poste.now += timedelta(days=2)
+        poste.day()
+    assert (poste.changes, poste.deposits(), len(poste.questions)) == ([], [], 2)
+
+    poste.answer(True, uuid4())  # an answer to another text
+    poste.day()
+    assert poste.changes == []
+    poste.answer(True)
+    poste.busy = True
+    poste.day()
+    assert (poste.changes, poste.trial().accepted) == ([], True)
+    poste.busy = False
+    poste.day()
+    (change,), (deposit,) = poste.changes, poste.deposits()
+    assert RULE.replace(change["edits"][0]["old"], change["edits"][0]["new"]) == shown.after
+    assert deposit["change"]["content"]["text"] == shown.after
+    assert poste.trial() is None
+
+
+def test_a_refused_text_is_never_played(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(False)
+    poste.day()
+    assert (poste.trial(), poste.changes, len(poste.questions)) == (None, [], 2)
+
+
+def test_an_agreement_that_comes_too_late_changes_nothing(poste: Poste) -> None:
+    _asked(poste)
+    forgotten = poste.trial()
+    poste.now += timedelta(days=30)
+    assert poste.trial() is None
+    poste.answer(True, forgotten.id)
+    poste.day()
+    assert poste.changes == []
+
+
+def test_an_agreement_is_only_for_the_text_that_was_read(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    changed = RULE + "- Une ligne de plus.\n"
+    poste.texts = {item["id"]: changed for item in poste.resources}
+    (poste.folder / "installed" / "rules" / "code.md").write_text(changed, "utf-8")
+    poste.day()
+    assert (poste.outcome(), poste.changes) == ("rejected:definition_changed", [])
+
+
+def test_an_unreachable_server_keeps_the_agreement(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    poste.library_status = 503
+    poste.day()
+    assert (poste.changes, poste.trial().accepted) == ([], True)
+    poste.library_status = 200
+    poste.day()
+    assert len(poste.deposits()) == 1
+
+
+def test_a_trial_cut_short_is_not_paid_again(poste: Poste, monkeypatch: pytest.MonkeyPatch) -> None:
+    _asked(poste)
+    poste.answer(True)
+    calls: list[str] = []
+
+    def cut(studio: str, change: object) -> dict[str, Any]:
+        calls.append(studio)
+        raise runner.Unavailable("bench_failed")
+
+    monkeypatch.setattr(poste, "evaluate", cut)
+    poste.day()
+    poste.day()
+    assert (calls, poste.trial(), poste.outcome()) == ([STUDIO], None, "unavailable:bench_failed")
+
+
+def test_a_withdrawn_agreement_stops_a_waiting_trial(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    with account.open_account(poste.folder) as own:
+        account.enable_analyst(own, poste.now, False)
+    poste.day()
+    assert (poste.trial(), poste.changes) == (None, [])

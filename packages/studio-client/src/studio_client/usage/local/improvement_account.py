@@ -21,10 +21,12 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from pydantic import ValidationError
 from studio_contracts.local.improvement_account import (
     MAX_ACCOUNT_PERIODS,
     ImprovementAccountView,
     ImprovementPeriod,
+    ImprovementTrial,
     SpendingRefusal,
 )
 
@@ -180,6 +182,46 @@ def enable_analyst(store: OutboxStore, now: datetime, enabled: bool) -> None:
     """The owner's agreement to the analyses of this workstation (D7), or its withdrawal."""
     with _writing(store, now):
         store.set_sync_state(f"{_PREFIX}.analyst", {"enabled": enabled, "at": _utc(now)})
+
+
+def keep_trial(
+    store: OutboxStore, now: datetime, trial: ImprovementTrial, work: Mapping[str, Any]
+) -> None:
+    """What the owner is asked about, and what the analyst needs to go on."""
+    with _writing(store, now):
+        shown = trial.model_dump(mode="json")
+        store.set_sync_state(f"{_PREFIX}.trial", {"shown": shown, "work": dict(work)})
+
+
+def waiting_trial(store: OutboxStore) -> tuple[ImprovementTrial, dict[str, Any]] | None:
+    kept = as_state(store.get_sync_state(f"{_PREFIX}.trial"))
+    try:
+        return ImprovementTrial.model_validate(kept["shown"]), as_state(kept["work"])
+    except (KeyError, ValidationError):  # none, or kept by another version
+        return None
+
+
+def decide_trial(store: OutboxStore, now: datetime, trial_id: UUID, accepted: bool) -> None:
+    """Only for the text that was shown, and while it waits: anything else changes nothing."""
+    with _writing(store, now):
+        kept = waiting_trial(store)
+        if kept is None or kept[0].id != trial_id or now >= kept[0].expires_at:
+            return
+        shown = kept[0].model_copy(update={"accepted": True}).model_dump(mode="json")
+        store.set_sync_state(
+            f"{_PREFIX}.trial", {"shown": shown, "work": kept[1]} if accepted else {}
+        )
+
+
+def take_trial(store: OutboxStore, now: datetime, trial_id: UUID) -> bool:
+    """Removes it, before the bench is paid: a crash never pays for it twice. False when
+    the owner refused it in the meantime."""
+    with _writing(store, now):
+        kept = waiting_trial(store)
+        if kept is None or kept[0].id != trial_id:
+            return False
+        store.set_sync_state(f"{_PREFIX}.trial", {})
+    return True
 
 
 # --- Gains ------------------------------------------------------------------------
@@ -360,6 +402,8 @@ def _usd(amount: Decimal) -> str:
 
 
 def account_view(store: OutboxStore, now: datetime) -> ImprovementAccountView:
+    enabled = analyst_enabled(store)
+    trial = waiting_trial(store) if enabled else None
     periods = _periods(store, now)
     apart: dict[ExpenseKind, Decimal] = {
         ExpenseKind.QUALITY: Decimal(0),
@@ -390,5 +434,6 @@ def account_view(store: OutboxStore, now: datetime) -> ImprovementAccountView:
         quality_envelope_usd=None if QUALITY_ENVELOPE is None else _usd(QUALITY_ENVELOPE),
         laboratory_usd=_usd(apart[ExpenseKind.LABORATORY]),
         unknown_costs_apart=unknown,
-        analyst_enabled=analyst_enabled(store),
+        analyst_enabled=enabled,
+        trial=trial[0] if trial and now < trial[0].expires_at else None,
     )
