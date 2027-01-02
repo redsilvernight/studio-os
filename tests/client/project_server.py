@@ -20,12 +20,20 @@ class ProjectServer(Server):
     def __init__(self) -> None:
         super().__init__()
         self.locks: dict[tuple[str, str], int] = {}
+        self.lost: set[str] = set()
+        """Projects this machine may no longer read."""
 
     def lock(self, project: UUID, kind: str, key: str, version: int, scope: str = "studio") -> None:
         self.locks[str(project), self.resources[scope, kind, key]["id"]] = version
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/projects":
+            known = {row["project_id"] for row in self.resources.values()} - {None} - self.lost
+            row = {"version": 1, "created_at": NOW, "updated_at": NOW}
+            return httpx.Response(200, json=[row | {"id": p, "slug": p, "name": p} for p in known])
         if request.url.path == "/api/v1/library-locks":
+            if request.url.params.get("project_id") in self.lost:
+                return httpx.Response(403, json={"detail": {"error_code": "forbidden"}})
             rows = [
                 {
                     "id": str(uuid4()),
@@ -35,7 +43,8 @@ class ProjectServer(Server):
                     "created_at": NOW,
                 }
                 for (project, resource), version in self.locks.items()
-                if project == request.url.params.get("project_id")
+                if request.url.params.get("project_id") in (None, project)
+                and project not in self.lost
             ]
             return httpx.Response(200, json=rows)
         if request.url.path == "/api/v1/resolutions":

@@ -14,8 +14,10 @@ import httpx
 import pytest
 from studio_client.config import ClientConfig
 from studio_client.context.library import LibraryReads
+from studio_client.daemon import hooks_bridge, setup_bridge, sync_bridge
 from studio_client.daemon import project_projections as pp
-from studio_client.daemon import setup_bridge, sync_bridge
+from studio_client.daemon.hooks_bridge import LibraryHooksBridge
+from studio_client.daemon.runtime import DaemonRuntime
 from studio_client.errors import StudioApiError
 from studio_client.migration import prepare_migration
 from studio_client.projection_source import ProjectionBundle, fetch_projection_bundle
@@ -24,7 +26,7 @@ from studio_client.tokens import MemoryTokenStore
 from tests.client.project_server import ProjectServer
 from tests.client.test_daemon_library_sync import ORIGIN
 
-_KINDS = ("rule", "skill")
+_KINDS = ("rule", "skill", "hook")
 _ONCE = ("/api/v1/library", "/api/v1/machines/me")
 
 
@@ -101,8 +103,8 @@ def test_more_projects_never_read_the_library_again(
     seven = server.calls.copy()
 
     assert [seven[path] for path in _ONCE] == [1, 1]
-    assert seven["/api/v1/library-locks"] == 7
-    assert seven.total() - one.total() == 6, seven  # Only the locks of each project.
+    assert seven["/api/v1/library-locks"] == 1
+    assert seven.total() <= one.total() + 1, seven  # The list of the projects.
 
 
 def _overview(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
@@ -132,7 +134,29 @@ def _check_adapters(server: _CountingServer, targets: list[pp.RepoTarget], root:
     assert bridge._check_adapters().workspaces == len(targets)
 
 
-@pytest.mark.parametrize("caller", [_overview, _migrate, _check_adapters])
+def _list_hooks(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
+    config = ClientConfig(api_base_url=ORIGIN)
+    bridge = LibraryHooksBridge(config, _tokens(), home=lambda: root, targets=lambda: targets)
+    found = bridge.list()
+    assert not found.errors
+    own = {hook.workspace_id: hook.stable_key for hook in found.hooks if hook.workspace_id}
+    assert own == {target.workspace_id: f"own-hook-{index}" for index, target in enumerate(targets)}
+
+
+def _heartbeat(server: _CountingServer, targets: list[pp.RepoTarget], root: Path) -> None:
+    runtime = DaemonRuntime(
+        ClientConfig(api_base_url=ORIGIN, machine_id=uuid4()),
+        token_store=_tokens(),
+        data_root=root / "data",
+    )
+    runtime._workspace_project_ids = lambda: tuple(  # type: ignore[method-assign]
+        target.project_id for target in targets
+    )
+    bundle_for = runtime._bundle_reader()
+    assert all(bundle_for(target.project_id) for target in targets)
+
+
+@pytest.mark.parametrize("caller", [_overview, _migrate, _check_adapters, _list_hooks, _heartbeat])
 def test_every_caller_shares_its_reads(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -142,6 +166,7 @@ def test_every_caller_shares_its_reads(
     server = _server(projects)
     monkeypatch.setattr(pp, "StudioApiClient", lambda *_: server.api())
     monkeypatch.setattr(sync_bridge, "StudioApiClient", lambda *_: server.api())
+    monkeypatch.setattr(hooks_bridge, "StudioApiClient", lambda *_: server.api())
     targets = []
     for project in projects:
         repo = tmp_path / str(project)
@@ -155,9 +180,10 @@ def test_every_caller_shares_its_reads(
     caller(server, targets, tmp_path)
     seven = server.calls.copy()
 
-    assert [seven[path] for path in _ONCE] == [1, 1]
-    assert seven["/api/v1/library-locks"] == 7
-    assert seven.total() - one.total() == 6, seven
+    once = 2 if caller is _list_hooks else 1  # The home, then the projects.
+    assert [seven[path] for path in _ONCE] == [once, once]
+    assert seven["/api/v1/library-locks"] == 1
+    assert seven.total() <= one.total() + 1, seven  # The list of the projects.
 
 
 def test_a_refused_project_does_not_stop_the_others() -> None:
@@ -177,6 +203,25 @@ def test_a_refused_project_does_not_stop_the_others() -> None:
         assert asyncio.run(read(project, reads)) == asyncio.run(read(project, None))
     with pytest.raises(StudioApiError):
         asyncio.run(read(projects[1], reads))
+
+
+def test_a_lost_project_is_refused_never_emptied(tmp_path: Path) -> None:
+    """An empty bundle would retire the files of the project from its checkout."""
+    projects = [uuid4() for _ in range(3)]
+    server = _server(projects)
+    server.lost.add(str(projects[1]))
+
+    async def read() -> list[Any]:
+        reads = LibraryReads(frozenset(projects))
+        async with server.api() as api:
+            return await asyncio.gather(
+                *(fetch_projection_bundle(api, project, reads) for project in projects),
+                return_exceptions=True,
+            )
+
+    first, lost, last = asyncio.run(read())
+    assert isinstance(lost, StudioApiError) and lost.status_code == 403
+    assert set(first.rules) == {"own-rule-0"} and set(last.rules) == {"own-rule-2"}
 
 
 def test_sharing_the_reads_changes_no_bundle(

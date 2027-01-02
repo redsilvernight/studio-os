@@ -80,7 +80,11 @@ def local_state(root: Path, home: Path) -> LocalState:
     shortcut: the folder of a deleted checkout stays; clean them up if they add up."""
     root = root.resolve()
     projects = home.resolve() / ".studio-os" / "projects"
-    shared = projects / _key(str(shared_root(root)), project_prefix(root))
+    # Both in one call: a pass asks it several times per checkout.
+    asked = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix")
+    common, _, prefix = (asked or "").partition("\n")
+    origin = root if asked is None else Path(common.rstrip("\r")).resolve()
+    shared = projects / _key(str(origin), prefix.rstrip("\r\n"))
     return LocalState(shared, shared / "checkouts" / _key(str(root)))
 
 

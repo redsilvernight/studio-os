@@ -477,6 +477,17 @@ class DaemonRuntime:
         self._bundles[project_id] = (now, bundle)
         return bundle
 
+    def _bundle_reader(self) -> Callable[[UUID], ProjectionBundle | None]:
+        """`_cached_bundle` for one pass, the projects it must read again read together."""
+        now = time.monotonic()
+        due = frozenset(
+            project_id
+            for project_id in self._workspace_project_ids()
+            if (cached := self._bundles.get(project_id)) is None
+            or now - cached[0] >= _BUNDLE_TTL_SECONDS
+        )
+        return partial(self._cached_bundle, reads=LibraryReads(due))
+
     def project_repo_targets(self) -> list[RepoTarget]:
         return repo_targets(self._workspace_inputs)
 
@@ -673,13 +684,7 @@ class DaemonRuntime:
                         registry=registry,
                         running_launches=executor.running,
                         extra_project_ids=self._workspace_project_ids(),
-                        # Built at each heartbeat: a longer life would freeze the Library.
-                        bundle_for=partial(
-                            self._cached_bundle,
-                            reads=LibraryReads(
-                                frozenset(w.project_id for w in self.config.git_watches)
-                            ),
-                        ),
+                        bundle_for=self._bundle_reader(),
                     ),
                     launch_puller=LaunchPuller(
                         client,
