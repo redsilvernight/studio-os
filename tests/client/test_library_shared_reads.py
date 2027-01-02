@@ -40,6 +40,8 @@ class _CountingServer(ProjectServer):
         super().__init__()
         self.calls: Counter[str] = Counter()
         self.refused: set[str] = set()
+        self.lost_midway: str | None = None
+        """Lost right after the first answer to the grouped reads."""
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls[request.url.path] += 1
@@ -47,7 +49,11 @@ class _CountingServer(ProjectServer):
             row in request.content.decode() for row in self.refused
         ):
             return httpx.Response(403, json={"detail": "forbidden"})
-        return super().__call__(request)
+        response = super().__call__(request)
+        grouped = ("/api/v1/projects", "/api/v1/library-locks")
+        if self.lost_midway and request.url.path in grouped:
+            self.lost.add(self.lost_midway)
+        return response
 
 
 def _tokens() -> MemoryTokenStore:
@@ -205,11 +211,15 @@ def test_a_refused_project_does_not_stop_the_others() -> None:
         asyncio.run(read(projects[1], reads))
 
 
-def test_a_lost_project_is_refused_never_emptied(tmp_path: Path) -> None:
+@pytest.mark.parametrize("midway", [False, True])
+def test_a_lost_project_is_refused_never_emptied(midway: bool) -> None:
     """An empty bundle would retire the files of the project from its checkout."""
     projects = [uuid4() for _ in range(3)]
     server = _server(projects)
-    server.lost.add(str(projects[1]))
+    if midway:
+        server.lost_midway = str(projects[1])
+    else:
+        server.lost.add(str(projects[1]))
 
     async def read() -> list[Any]:
         reads = LibraryReads(frozenset(projects))

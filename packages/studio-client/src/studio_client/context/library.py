@@ -200,8 +200,9 @@ class LibraryContextProvider:
         reads = self._reads
         if reads is None or len(reads.projects) < 2 or "locks" in reads.grouped:
             return
-        listed = {project.id for project in await self._api.list_projects()}
+        # In this order: a project lost in between is then unlisted, never without locks.
         rows = await self._api.list_library_locks()
+        listed = {project.id for project in await self._api.list_projects()}
         for project_id in listed.intersection(reads.projects):
             reads.locks[project_id] = [row for row in rows if row.project_id == project_id]
         reads.grouped.add("locks")
