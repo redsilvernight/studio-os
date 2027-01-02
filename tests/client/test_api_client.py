@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json as json_module
+import ssl
 from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
+from studio_client import api_client
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
 from studio_client.errors import (
@@ -728,3 +730,32 @@ async def test_server_version_probe_is_unauthenticated() -> None:
     assert seen["authorization"] == ""
     assert info.api_version == "1"
     assert info.latest["daemon"] == "0.2.0"
+
+
+async def test_root_certificates_are_loaded_once_and_only_when_verifying(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[ssl.SSLContext] = []
+    verified: list[Any] = []
+    real_create, real_client = httpx.create_ssl_context, httpx.AsyncClient
+
+    def create() -> ssl.SSLContext:
+        created.append(real_create())
+        return created[-1]
+
+    def client(**kwargs: Any) -> httpx.AsyncClient:
+        verified.append(kwargs["verify"])
+        return real_client(**kwargs)
+
+    monkeypatch.setattr(httpx, "create_ssl_context", create)
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    api_client._tls_context.cache_clear()
+    for verify_tls in (False, True, True):
+        async with StudioApiClient(_config(verify_tls=verify_tls), _token_store()):
+            pass
+    api_client._tls_context.cache_clear()
+
+    assert len(created) == 1
+    assert verified == [False, created[0], created[0]]
+    assert created[0].verify_mode is ssl.CERT_REQUIRED
+    assert created[0].check_hostname

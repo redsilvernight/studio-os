@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform";
 import { webPlatform } from "../platform/web";
 import { resetSkillsSyncForTests } from "../skillsSync";
-import { forgetSyncFacts } from "../syncFacts";
+import { forgetSyncFacts, joinSyncFacts } from "../syncFacts";
 import { PROJECT_ID, syncAnswers, syncHook, syncItem, syncProject, syncState, syncStatus, type SyncAnswers } from "../testSupport/syncFixtures";
-import { button, desktop, dialog, flush, openPage, press, root, shiftTabStaysInDialog, type SyncCall } from "../testSupport/syncPage";
+import { button, desktop, dialog, flush, openPage, press, root, screensAtSetupPlan, shiftTabStaysInDialog, type SyncCall } from "../testSupport/syncPage";
 import { renderSyncHome } from "./sync";
 
 const hero = (): string => root().querySelector('[data-testid="sync-hero"]')?.textContent ?? "";
@@ -37,6 +37,20 @@ describe("Réglages › Synchronisation", () => {
     for (const part of ["Fourni par Studi'OS · 1 élément", "Studio · 1 élément", "Personnel · 1 élément", "Projets · 1", "remplace la version du studio", "dossier principal et 1 copie de travail"])
       expect(text).toContain(part);
     expect(text).not.toContain("À décider");
+  });
+
+  it("s'affiche avant de chercher les outils IA", async () => {
+    const [screen, ...others] = await screensAtSetupPlan(renderSyncHome);
+    expect(screen).toContain("Tout est à jour");
+    expect(others).toEqual([]);
+  });
+
+  it("rejoint la lecture déjà lancée par la pastille", async () => {
+    const { platform, calls } = desktop(syncAnswers({}));
+    const pill = joinSyncFacts(platform);
+    await renderSyncHome(root(), platform);
+    await pill;
+    expect(calls.filter(([command]) => command === "sync.overview")).toHaveLength(1);
   });
 
   it("dit une seule fois que des éléments sont illisibles", async () => {

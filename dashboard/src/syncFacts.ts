@@ -64,6 +64,11 @@ let lastOverview: SyncOverview | null = null;
 /** Un autre compte ne doit pas voir ce que le précédent avait lu. */
 export const forgetSyncFacts = (): void => {
   lastOverview = null;
+  outdateReading();
+};
+
+/** Une action part : la lecture en cours décrit l'état d'avant, plus personne ne la rejoint. */
+export const outdateReading = (): void => {
   reading = null;
 };
 
@@ -81,7 +86,7 @@ export function loadSyncFacts(platform: Platform): Promise<SyncFacts> {
   return mine;
 }
 
-/** Pour la pastille : le démon répond à une demande à la fois, une lecture en cours lui suffit. */
+/** Pour la pastille et l'ouverture des écrans : le démon répond à une demande à la fois, une lecture en cours lui suffit. */
 export const joinSyncFacts = (platform: Platform): Promise<SyncFacts> => reading ?? loadSyncFacts(platform);
 
 async function readSyncFacts(platform: Platform): Promise<SyncFacts> {

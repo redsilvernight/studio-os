@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import ssl
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from types import TracebackType
 from typing import Any, cast
@@ -86,6 +88,13 @@ except PackageNotFoundError:  # pragma: no cover - src layouts without metadata
     CLIENT_VERSION = "0.1.0"
 
 
+@cache
+def _tls_context() -> ssl.SSLContext:
+    """One per process: loading the root certificates costs about 0.3 s and the
+    daemon opens a client per project. New roots are picked up on restart."""
+    return httpx.create_ssl_context()
+
+
 class StudioApiClient:
     """Bloc B's only sanctioned way to talk to the API (DEC-0024): carries
     the machine Bearer token, propagates a caller-supplied `Idempotency-Key`
@@ -110,7 +119,7 @@ class StudioApiClient:
         self._client = httpx.AsyncClient(
             base_url=config.api_base_url,
             timeout=httpx.Timeout(config.read_timeout, connect=config.connect_timeout),
-            verify=config.verify_tls,
+            verify=_tls_context() if config.verify_tls else False,
             transport=transport,
         )
         # Server advisory (C1): the newest build the server still recommends
