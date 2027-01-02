@@ -295,6 +295,8 @@ class Bench:
         """What a trial would cost now, from the last measured passes, and what the account
         must hold on top of it until the last case starts."""
         plan = self._run(studio, "--plan")
+        if "margin_usd" not in plan:  # a checkout older than this client
+            raise Unavailable("bench_failed")
         return Decimal(str(plan["estimate_usd"])), Decimal(str(plan["margin_usd"]))
 
     def evaluate(self, studio: str, change: Mapping[str, object]) -> dict[str, Any]:

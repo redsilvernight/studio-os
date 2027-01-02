@@ -1031,3 +1031,12 @@ def test_a_withdrawal_during_the_questions_shows_nothing(poste: Poste) -> None:
     poste._answer = withdraw  # type: ignore[method-assign]
     _asked(poste)
     assert (poste.outcome(), poste.trial()) == ("withdrawn", None)
+
+
+def test_a_bench_older_than_the_client_is_not_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench = runner.Bench(tmp_path, runner.Processes())
+    monkeypatch.setattr(bench, "_run", lambda *_: {"estimate_usd": 1.66})
+    with pytest.raises(runner.Unavailable):
+        bench.plan(STUDIO)
