@@ -64,6 +64,7 @@ from studio_contracts.local.improvement_account import (
     ImprovementAccountView,
     ImprovementAnalystRequest,
     ImprovementResumeRequest,
+    ImprovementTrialRequest,
 )
 from studio_contracts.local.knowledge import (
     KnowledgeDocument,
@@ -243,6 +244,7 @@ class BridgeCommand(StrEnum):
     IMPROVEMENT_GET_ACCOUNT = "improvement.get_account"
     IMPROVEMENT_RESUME = "improvement.resume"
     IMPROVEMENT_SET_ANALYST = "improvement.set_analyst"
+    IMPROVEMENT_DECIDE_TRIAL = "improvement.decide_trial"
     SYNC_OVERVIEW = "sync.overview"
     SYNC_COMPARE = "sync.compare"
     SYNC_RESOLVE = "sync.resolve"
@@ -596,6 +598,13 @@ BRIDGE_COMMANDS: dict[BridgeCommand, CommandSpec] = dict(
         _spec(
             BridgeCommand.IMPROVEMENT_SET_ANALYST,
             ImprovementAnalystRequest,
+            ImprovementAccountView,
+            "improvement.account",
+            mutating=True,
+        ),
+        _spec(
+            BridgeCommand.IMPROVEMENT_DECIDE_TRIAL,
+            ImprovementTrialRequest,
             ImprovementAccountView,
             "improvement.account",
             mutating=True,

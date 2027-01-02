@@ -1,0 +1,27 @@
+{
+  "additionalProperties": false,
+  "description": "The owner lets the bench play one text they have read, or refuses it.",
+  "properties": {
+    "accepted": {
+      "title": "Accepted",
+      "type": "boolean"
+    },
+    "confirmed": {
+      "const": true,
+      "title": "Confirmed",
+      "type": "boolean"
+    },
+    "trial_id": {
+      "format": "uuid",
+      "title": "Trial Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trial_id",
+    "accepted",
+    "confirmed"
+  ],
+  "title": "ImprovementTrialRequest",
+  "type": "object"
+}

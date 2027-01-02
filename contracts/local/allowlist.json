@@ -245,6 +245,17 @@
     {
       "cancellable": false,
       "capability": "improvement.account",
+      "command": "improvement.decide_trial",
+      "max_request_bytes": 65536,
+      "max_response_bytes": 1048576,
+      "mutating": true,
+      "request": "ImprovementTrialRequest",
+      "response": "ImprovementAccountView",
+      "timeout_ms": 30000
+    },
+    {
+      "cancellable": false,
+      "capability": "improvement.account",
       "command": "improvement.get_account",
       "max_request_bytes": 65536,
       "max_response_bytes": 1048576,

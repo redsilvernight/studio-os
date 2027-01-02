@@ -15,9 +15,12 @@ from studio_client.daemon.service import BridgeService, DaemonController
 from studio_client.tokens import MemoryTokenStore
 from studio_client.usage.local.improvement_account import (
     ExpenseKind,
+    enable_analyst,
+    keep_trial,
     open_account,
     record_expense,
 )
+from studio_contracts.local.improvement_account import ImprovementTrial
 
 from tests.client.test_daemon_launch_settings_bridge import _line, _negotiate
 
@@ -74,3 +77,45 @@ def test_the_owner_agrees_to_the_analyses_and_withdraws(tmp_path: Path) -> None:
         payload = {"enabled": wanted, "confirmed": True}
         answer = _ask(service, "improvement.set_analyst", payload)["payload"]
         assert (answer["analyst_enabled"], enabled()) == (wanted, wanted)
+
+
+def test_the_owner_answers_the_text_that_is_shown(tmp_path: Path) -> None:
+    config = ClientConfig(
+        api_base_url="https://studio.example/api/v1", profile_id="main", machine_id=uuid4()
+    )
+    controller = DaemonController(config, data_root=tmp_path, token_store=MemoryTokenStore())
+    service = BridgeService(controller)
+    _negotiate(service, ["daemon.control", "improvement.account"])
+    now = datetime.now(UTC)
+    trial = ImprovementTrial(
+        id=uuid4(),
+        kind="rule",
+        stable_key="code",
+        scope="user",
+        is_new=True,
+        title="t",
+        summary="s",
+        risk="low",
+        before="",
+        after="a",
+        estimated_usd="1.66",
+        expires_at=now + timedelta(days=1),
+    )
+    with open_account(tmp_path) as store:
+        enable_analyst(store, now, True)
+        keep_trial(store, now, trial, {})
+
+    def answer(trial_id: Any, accepted: bool) -> Any:
+        payload = {"trial_id": str(trial_id), "accepted": accepted, "confirmed": True}
+        raw = _ask(service, "improvement.decide_trial", payload)
+        assert raw["kind"] == "response", raw["error"]
+        return raw["payload"]["trial"]
+
+    with pytest.raises(ValidationError):
+        payload = {"trial_id": str(trial.id), "accepted": True, "confirmed": False}
+        _ask(service, "improvement.decide_trial", payload)
+    assert answer(uuid4(), False)["accepted"] is False
+    assert answer(trial.id, True)["accepted"] is True
+    assert answer(trial.id, False) is None
+    end = _ask(service, "improvement.get_account", {})["payload"]["last_trial"]
+    assert (end["id"], end["state"]) == (str(trial.id), "refused")

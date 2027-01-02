@@ -24,10 +24,16 @@ Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `
 5. Première question : diagnostic. `no_action` si la tâche est seulement plus grosse, si la cause est déjà
    traitée, si un texte ne peut pas la corriger ou si rien n'est prouvé.
 6. Seconde question : le changement minimal d'une règle ou d'un skill.
-7. Contrôles du code, puis un passage du banc avec le changement contre deux sans lui,
-   sur les seuls cas mesurés sans jugement humain. Ces deux-là resservent
-   tant que les définitions et la version de Claude Code ne changent pas.
-8. Dépôt, avec le studio nommé dans la requête. Le programme écrit la preuve et le rapport du banc, pas le modèle.
+7. Contrôles du code, puis **arrêt** : le texte, son coût d'essai et son risque s'affichent dans Suggestions →
+   Mon abonnement. Sans accord du propriétaire, rien n'est joué. Un refus, ou 30 jours sans réponse, clôt la
+   proposition ; aucune autre analyse ne démarre tant qu'elle attend.
+8. Après l'accord, dès que personne ne travaille sur le poste : un passage du banc avec le changement contre deux
+   sans lui, sur les seuls cas mesurés sans jugement humain. Ces deux-là resservent tant que les définitions et la
+   version de Claude Code ne changent pas. Le texte essayé est exactement celui qui a été lu : une définition
+   modifiée entre-temps annule l'essai. L'accord est gardé tant que rien n'est payé (serveur injoignable, budget
+   épuisé, banc absent), redemandé si l'essai coûte plus que le montant affiché, et retiré avec l'autorisation des
+   analyses. Un essai interrompu n'est pas repayé. L'écran donne l'issue du dernier essai.
+9. Dépôt, avec le studio nommé dans la requête. Le programme écrit la preuve et le rapport du banc, pas le modèle.
 
 Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne qui ne conclut rien.
 
@@ -35,7 +41,8 @@ Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne 
 
 | Risque | Protection |
 |---|---|
-| Consigne cachée dans un transcript | le modèle qui la lit n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée. Le texte proposé est ensuite joué au banc avant toute lecture humaine : voir les limites |
+| Consigne cachée dans un transcript | le modèle qui la lit n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée. Le texte proposé n'est joué au banc qu'après lecture et accord du propriétaire |
+| Texte invisible à la lecture | refusé si le changement ajoute un caractère de contrôle, de format ou dessiné vide ; l'écran marque ceux qui existaient |
 | Définition protégée ou `platform` | refusée avant le banc, puis par le serveur |
 | Extrait ou règle personnelle recopiés, chemin privé | refusé si 60 caractères ajoutés viennent d'un extrait, ou d'une définition `user` quand la suggestion vise plus large |
 | Autre studio | transcript jamais ouvert ; `X-Studio-Id` dans chaque requête |
@@ -55,10 +62,9 @@ dans la portée personnelle.
 
 ## Limites
 
-- **Exécution de code sans relecture.** Le banc charge le texte proposé dans un agent qui modifie un clone et lance
-  ses contrôles, donc du code, avec les droits de la session (voir `benchmarks/improvement/README.md`). Un extrait
-  piégé qui tromperait les deux modèles de suite pourrait donc faire exécuter quelque chose sur le poste. Ce risque
-  est à accepter ou à fermer (bac à sable, ou accord humain avant le banc) avant d'autoriser l'analyste.
+- **Exécution de code.** Le banc charge le texte dans un agent qui modifie un clone et lance ses contrôles, donc du
+  code, avec les droits de la session, sans bac à sable (voir `benchmarks/improvement/README.md`). La protection est
+  la lecture du propriétaire : un texte qu'il ne comprend pas est à refuser.
 - Les suggestions seront rares : le banc rejoue des tâches générales, et le gain doit y dépasser la variation.
 - Les cas à rendus (asset, écran) ne sont pas joués : une image abîmée par le changement ne se verrait pas.
 - Un gain au banc ne prouve pas que le changement supprime la cause.

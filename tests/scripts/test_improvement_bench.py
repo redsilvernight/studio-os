@@ -465,7 +465,7 @@ def test_a_trial_reuses_the_passes_of_the_same_definitions(
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_change())))
         return bench.evaluate(args, root)
 
-    assert trial(plan=True) == {"estimate_usd": 6}  # three times the ceiling
+    assert trial(plan=True) == {"estimate_usd": 6, "margin_usd": 2}  # three times the ceiling
     assert played == []
     first = trial()
     assert [text.split("\n")[0] for text in played] == ["Lire.", "Lire.", "Relire."]

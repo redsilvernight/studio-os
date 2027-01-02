@@ -1,9 +1,9 @@
 """The analyst: from one anomaly of the detector to one tested suggestion (P03, DEC-0537).
 
 The model has no tool at all. This module chooses what it reads, controls what it
-answers, has the bench test it, then deposits it. An instruction hidden in a transcript
-can at worst change a text. Nobody has read that text when the bench plays it, in an agent
-that writes and runs code: see the limits in docs/IMPROVEMENT_ANALYST.md.
+answers and shows it to the owner of the workstation. Only once they agree does the bench
+play it, in an agent that writes and runs code; a measured gain is then deposited. An
+instruction hidden in a transcript can at worst change a text that a person reads first.
 Protocol and limits: docs/IMPROVEMENT_ANALYST.md.
 """
 
@@ -19,7 +19,9 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+import unicodedata
+from collections import Counter
+from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_UP, Decimal
@@ -38,6 +40,7 @@ from studio_contracts.improvements import (
     private_path,
 )
 from studio_contracts.library import LibraryKind, LibraryScope, LibraryStatus
+from studio_contracts.local.improvement_account import ImprovementTrial
 
 from studio_client.api_client import StudioApiClient
 from studio_client.context.library import (
@@ -54,9 +57,16 @@ from studio_client.usage.local.improvement_account import (
     MIN_GAIN_RATIO,
     ExpenseKind,
     analyst_enabled,
+    ask_again,
+    close_cut_trial,
+    end_trial,
+    keep_trial,
     open_account,
     record_expense,
+    spending_refusal,
     start_expense,
+    take_trial,
+    waiting_trial,
 )
 from studio_client.usage.local.improvement_detector import anomalies_of
 from studio_client.usage.local.improvement_passages import read_passages
@@ -70,9 +80,20 @@ MAX_ANSWER_USD = Decimal(1)
 """Each of the two questions stops there."""
 WINDOW = timedelta(days=30)
 """A cause already analysed is left alone for as long."""
+_CENTS = Decimal("0.01")
+_CHANGED = frozenset(
+    f"rejected:{reason}"
+    for reason in (
+        "definition_changed",
+        "protected_definition",
+        "not_testable_here",
+        "invalid_edit",
+    )
+)
 _RETRY = timedelta(days=7)
 """After a failure that concludes nothing: what it cost is not paid again every day."""
 _INTERVAL = timedelta(hours=24)
+_TRIAL_INTERVAL = timedelta(hours=1)
 _ANSWER_TIMEOUT = 900
 _BENCH_TIMEOUT = 4 * 3600
 _CHARS_PER_TOKEN = 3
@@ -84,6 +105,7 @@ _TEXT_KINDS = (LibraryKind.RULE, LibraryKind.SKILL)
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 _RAN_KEY = "improvement.analyst.ran"
 _PENDING_KEY = "improvement.analyst.pending"
+_TRIED_KEY = "improvement.analyst.trial_tried"
 _DONE_PREFIX = "improvement.analyst.done"
 _OPEN = frozenset(
     {
@@ -269,9 +291,13 @@ class Bench:
             raise Unavailable("bench_failed")
         return answer
 
-    def plan(self, studio: str) -> Decimal:
-        """What a trial would cost now, from the last measured passes."""
-        return Decimal(str(self._run(studio, "--plan")["estimate_usd"]))
+    def plan(self, studio: str) -> tuple[Decimal, Decimal]:
+        """What a trial would cost now, from the last measured passes, and what the account
+        must hold on top of it until the last case starts."""
+        plan = self._run(studio, "--plan")
+        if "margin_usd" not in plan:  # a checkout older than this client
+            raise Unavailable("bench_failed")
+        return Decimal(str(plan["estimate_usd"])), Decimal(str(plan["margin_usd"]))
 
     def evaluate(self, studio: str, change: Mapping[str, object]) -> dict[str, Any]:
         return self._run(studio, given=json.dumps(change))
@@ -347,9 +373,28 @@ def _squeezed(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+_INVISIBLE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufff8"
+    "\U000e0000-\U000e0fff]"
+)
+"""Drawn as nothing, and outside the categories of control and format characters."""
+
+
+def _invisible(text: str) -> Counter[str]:
+    return Counter(
+        char
+        for char in text
+        if char not in "\n\t"
+        and (unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} or _INVISIBLE.match(char))
+    )
+
+
 def control_texts(texts: Sequence[str], base: str, private: object) -> None:
-    """No private path, nothing copied from a transcript or from a personal definition
-    (contract, section 5). The server controls the paths and the secrets again."""
+    """Nothing the owner could not see, no private path, nothing copied from a transcript or
+    from a personal definition (contract, section 5). The server controls the paths and the
+    secrets again."""
+    if any(_invisible(text) - _invisible(base) for text in texts):
+        raise Rejected("invisible_text")
     known = set(base.splitlines())
     lines = [line for text in texts for line in text.splitlines() if line not in known]
     if any(private_path(line) for line in lines):
@@ -450,15 +495,22 @@ class ImprovementAnalyst:
         self._processes.stop()
 
     async def run_daily(self) -> None:
-        """Once a day at most, only if the owner agreed and while nobody works."""
+        """Once a day at most, only if the owner agreed and while nobody works. A trial they
+        agreed to does not wait for the next day."""
         now = self._clock()
         ran = parse_timestamp(as_state(self._store.get_sync_state(_RAN_KEY)).get("at"))
-        if self._prices.currency != "USD" or (ran is not None and now - ran < _INTERVAL):
+        if self._prices.currency != "USD":
             return
         with open_account(self._data_root) as account:
+            close_cut_trial(account, now)
             if not analyst_enabled(account):
                 return
-        if self._is_busy():
+            waiting = waiting_trial(account)
+        if waiting is not None and now < waiting[0].expires_at:
+            if waiting[0].accepted and not self._is_busy():
+                await self._start_trial(*waiting, now)
+            return  # one text at a time is shown to the owner
+        if (ran is not None and now - ran < _INTERVAL) or self._is_busy():
             return
         self._keep(_RAN_KEY, {"at": now.isoformat()})
         try:
@@ -507,7 +559,8 @@ class ImprovementAnalyst:
             if anomaly.cause in opened[anomaly.studio]:
                 continue  # somebody has it to decide, or its effect is being measured
             try:
-                estimate = answers + await asyncio.to_thread(self._bench.plan, anomaly.studio)
+                price, _ = await asyncio.to_thread(self._bench.plan, anomaly.studio)
+                estimate = answers + price
             except Unavailable:
                 continue  # no case for this studio: what is not tested is not proposed
             expense = f"analysis-{uuid4()}"
@@ -525,10 +578,65 @@ class ImprovementAnalyst:
     async def _analyse(
         self, anomaly: _Anomaly, role: str, expense: str, estimate: Decimal, now: datetime
     ) -> None:
-        costs: list[Decimal | None] = []
+        work = self._propose(anomaly, role, [], estimate, now, expense)
+        await self._conclude(anomaly.studio, anomaly.cause, now, work)
+
+    async def _start_trial(
+        self, trial: ImprovementTrial, work: Mapping[str, Any], now: datetime
+    ) -> None:
+        """Everything that can be known before the bench is paid for is checked first: until
+        then the agreement is kept, and tried again an hour later."""
+        tried = as_state(self._store.get_sync_state(_TRIED_KEY))
+        at = parse_timestamp(tried.get("at"))
+        if tried.get("id") == str(trial.id) and at is not None and now - at < _TRIAL_INTERVAL:
+            return
+        self._keep(_TRIED_KEY, {"id": str(trial.id), "at": now.isoformat()})
+        try:
+            anomaly = _Anomaly(work["studio"], work["cause"], Decimal(0), work["anomaly"], [])
+            draft = ImprovementCreate.model_validate(work["draft"])
+        except (KeyError, ValidationError):  # kept by another version of the client
+            self._end(trial, now, "failed", taken=False)
+            return
+        try:
+            library = await self._library(self._client.for_studio(UUID(anomaly.studio)), anomaly)
+            price, margin = await asyncio.to_thread(self._bench.plan, anomaly.studio)
+        except (StudioApiError, ValidationError, Unavailable) as error:
+            logger.info("improvement trial postponed: %s", type(error).__name__)
+            return
+        price = price.quantize(_CENTS, ROUND_UP)
+        with open_account(self._data_root) as account:
+            if price > Decimal(trial.estimated_usd):
+                ask_again(account, now, trial.id, price)
+                return
+            if refusal := spending_refusal(account, ExpenseKind.TEST, now, price + margin):
+                logger.info("improvement trial postponed by the account: %s", refusal)
+                return
+            if not take_trial(account, now, trial.id):
+                return
+        work_done = self._try(trial, work, draft, anomaly, library, now)
+        outcome = await self._conclude(anomaly.studio, anomaly.cause, now, work_done)
+        if outcome.startswith("deposit"):
+            state = "deposited"
+        elif outcome.startswith("rejected:bench_"):
+            state = "no_gain"
+        else:
+            state = "changed" if outcome in _CHANGED else "failed"
+        self._end(trial, now, state)
+
+    def _end(
+        self, trial: ImprovementTrial, now: datetime, state: str, *, taken: bool = True
+    ) -> None:
+        with open_account(self._data_root) as account:
+            if not taken and not take_trial(account, now, trial.id):
+                return
+            end_trial(account, now, trial, state)
+
+    async def _conclude(
+        self, studio: str, cause: str, now: datetime, work: Coroutine[Any, Any, str]
+    ) -> str:
         pause = WINDOW
         try:
-            outcome = await self._propose(anomaly, role, costs, estimate, now, expense)
+            outcome = await work
         except Rejected as reason:
             outcome = f"rejected:{reason}"
         except Unavailable as reason:
@@ -536,11 +644,12 @@ class ImprovementAnalyst:
         except Exception as error:  # noqa: BLE001 - whatever it is, not paid again tomorrow
             outcome, pause = f"unavailable:{type(error).__name__}", _RETRY
             logger.warning("improvement analysis interrupted", exc_info=True)
-        key = f"{_DONE_PREFIX}.{anomaly.studio}"
+        key = f"{_DONE_PREFIX}.{studio}"
         done = as_state(self._store.get_sync_state(key))
-        done[anomaly.cause] = {"until": (now + pause).isoformat(), "outcome": outcome}
+        done[cause] = {"until": (now + pause).isoformat(), "outcome": outcome}
         self._keep(key, done)
         logger.info("improvement analysis: %s", outcome)
+        return outcome
 
     async def _ask(
         self, role: str, schema: object, question: object, costs: list[Decimal | None]
@@ -648,14 +757,59 @@ class ImprovementAnalyst:
         change = {
             "kind": target.kind.value,
             "stable_key": target.stable_key,
-            "edits": writing["edits"],
+            # A new text as it is shown, not as the model wrote it.
+            "edits": writing["edits"] if target.row else [{"old": "", "new": text}],
             "new": target.row is None,
         }
+        trial = ImprovementTrial(
+            id=uuid4(),
+            kind="rule" if target.kind is LibraryKind.RULE else "skill",
+            stable_key=target.stable_key,
+            scope=draft.scope.value,  # type: ignore[arg-type]
+            is_new=target.row is None,
+            title=draft.title,
+            summary=draft.summary,
+            risk=writing["risk"],
+            before=target.text,
+            after=text,
+            estimated_usd=str((estimate - 2 * MAX_ANSWER_USD).quantize(_CENTS, ROUND_UP)),
+            expires_at=now + WINDOW,
+        )
+        work = {
+            "studio": anomaly.studio,
+            "cause": anomaly.cause,
+            "anomaly": anomaly.data,
+            "draft": draft.model_dump(mode="json"),
+            "change": change,
+            "answers_usd": None if None in costs else str(sum(known)),
+        }
+        with open_account(self._data_root) as account:
+            kept = keep_trial(account, now, trial, work)
+        return "waiting_for_agreement" if kept else "withdrawn"
+
+    async def _try(
+        self,
+        trial: ImprovementTrial,
+        work: Mapping[str, Any],
+        draft: ImprovementCreate,
+        anomaly: _Anomaly,
+        library: Sequence[Target],
+        now: datetime,
+    ) -> str:
+        """The bench plays exactly what the owner read."""
+        change = work["change"]
+        # A definition changed since then is no longer the one that was read.
+        target = self._target(change, library)
+        now_at = None if target.row is None else (target.row.version, target.row.resource.scope)
+        read_at = (draft.change.base_version, draft.scope)  # type: ignore[union-attr]
+        same = now_at is None if trial.is_new else now_at == read_at
+        if not same or new_text(target, change["edits"]) != trial.after:
+            raise Rejected("definition_changed")
         report = await asyncio.to_thread(self._bench.evaluate, anomaly.studio, change)
         if report.get("verdict") != "better":  # inconclusive is not a suggestion
             raise Rejected(f"bench_{report.get('reason')}")
-        spent = report.get("spent_usd")
-        whole = None if spent is None or None in costs else sum(known) + Decimal(str(spent))
+        spent, answers = report.get("spent_usd"), work["answers_usd"]
+        whole = None if spent is None or answers is None else Decimal(answers) + Decimal(str(spent))
         if whole is not None:  # the contract has four decimals: never less than the cost
             whole = whole.quantize(Decimal("0.0001"), ROUND_UP)
         told = f"{draft.summary}\n\n{proof(anomaly.data, report, now.date())}"

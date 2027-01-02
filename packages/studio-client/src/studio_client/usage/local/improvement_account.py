@@ -19,12 +19,15 @@ from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from pydantic import ValidationError
 from studio_contracts.local.improvement_account import (
     MAX_ACCOUNT_PERIODS,
     ImprovementAccountView,
     ImprovementPeriod,
+    ImprovementTrial,
+    ImprovementTrialEnd,
     SpendingRefusal,
 )
 
@@ -177,9 +180,109 @@ def analyst_enabled(store: OutboxStore) -> bool:
 
 
 def enable_analyst(store: OutboxStore, now: datetime, enabled: bool) -> None:
-    """The owner's agreement to the analyses of this workstation (D7), or its withdrawal."""
+    """The owner's agreement to the analyses of this workstation (D7), or its withdrawal,
+    which also withdraws the one given to a waiting trial."""
     with _writing(store, now):
+        if not enabled:
+            store.set_sync_state(f"{_PREFIX}.trial", {})
         store.set_sync_state(f"{_PREFIX}.analyst", {"enabled": enabled, "at": _utc(now)})
+
+
+def keep_trial(
+    store: OutboxStore, now: datetime, trial: ImprovementTrial, work: Mapping[str, Any]
+) -> bool:
+    """What the owner is asked about, and what the analyst needs to go on. False when they
+    withdrew the analyses in the meantime."""
+    with _writing(store, now):
+        if not analyst_enabled(store):
+            return False
+        shown = trial.model_dump(mode="json")
+        store.set_sync_state(f"{_PREFIX}.trial", {"shown": shown, "work": dict(work)})
+    return True
+
+
+def waiting_trial(store: OutboxStore) -> tuple[ImprovementTrial, dict[str, Any]] | None:
+    kept = as_state(store.get_sync_state(f"{_PREFIX}.trial"))
+    try:
+        return ImprovementTrial.model_validate(kept["shown"]), as_state(kept["work"])
+    except (KeyError, ValidationError):  # none, or kept by another version
+        return None
+
+
+def decide_trial(store: OutboxStore, now: datetime, trial_id: UUID, accepted: bool) -> None:
+    """Only for the text that was shown, and while it waits: anything else changes nothing."""
+    with _writing(store, now):
+        kept = waiting_trial(store)
+        if kept is None or kept[0].id != trial_id or now >= kept[0].expires_at:
+            return
+        if accepted:
+            _update_trial(store, *kept, accepted=True)
+        else:
+            store.set_sync_state(f"{_PREFIX}.trial", {})
+            _end_trial(store, kept[0], "refused")
+
+
+def ask_again(store: OutboxStore, now: datetime, trial_id: UUID, estimated_usd: Decimal) -> None:
+    """The trial now costs more than what the owner agreed to. Under another id, so that
+    an answer to the old price is not one to the new."""
+    with _writing(store, now):
+        kept = waiting_trial(store)
+        if kept is not None and kept[0].id == trial_id:
+            _update_trial(
+                store, *kept, id=uuid4(), accepted=False, estimated_usd=str(estimated_usd)
+            )
+
+
+def take_trial(store: OutboxStore, now: datetime, trial_id: UUID) -> bool:
+    """Removes it, before the bench is paid: a crash never pays for it twice. False when
+    the owner refused it in the meantime."""
+    with _writing(store, now):
+        kept = waiting_trial(store)
+        if kept is None or kept[0].id != trial_id or not kept[0].accepted:
+            return False
+        store.set_sync_state(f"{_PREFIX}.trial", {})
+        _end_trial(store, kept[0], "running")
+    return True
+
+
+def end_trial(store: OutboxStore, now: datetime, trial: ImprovementTrial, state: str) -> None:
+    with _writing(store, now):
+        _end_trial(store, trial, state)
+
+
+def close_cut_trial(store: OutboxStore, now: datetime) -> None:
+    """Nothing runs when this is called: a trial still running was cut by a stop."""
+    end = last_trial(store)
+    if end is not None and end.state == "running":
+        with _writing(store, now):
+            cut = end.model_copy(update={"state": "failed"})
+            store.set_sync_state(f"{_PREFIX}.trial_end", cut.model_dump(mode="json"))
+
+
+def last_trial(store: OutboxStore) -> ImprovementTrialEnd | None:
+    try:
+        return ImprovementTrialEnd.model_validate(store.get_sync_state(f"{_PREFIX}.trial_end"))
+    except ValidationError:  # none, or kept by another version
+        return None
+
+
+def _end_trial(store: OutboxStore, trial: ImprovementTrial, state: str) -> None:
+    end: dict[str, object] = {"id": str(trial.id), "title": trial.title, "state": state}
+    store.set_sync_state(f"{_PREFIX}.trial_end", end)
+
+
+def _update_trial(
+    store: OutboxStore, trial: ImprovementTrial, work: dict[str, Any], **changes: object
+) -> None:
+    shown = trial.model_copy(update=changes).model_dump(mode="json")
+    store.set_sync_state(f"{_PREFIX}.trial", {"shown": shown, "work": work})
+
+
+def spending_refusal(
+    store: OutboxStore, kind: ExpenseKind, now: datetime, estimate_usd: Decimal
+) -> SpendingRefusal | None:
+    """What `start_expense` would answer. Nothing is recorded."""
+    return _spending_refusal(store, kind, now, estimate_usd, None)
 
 
 # --- Gains ------------------------------------------------------------------------
@@ -360,6 +463,7 @@ def _usd(amount: Decimal) -> str:
 
 
 def account_view(store: OutboxStore, now: datetime) -> ImprovementAccountView:
+    trial = waiting_trial(store)
     periods = _periods(store, now)
     apart: dict[ExpenseKind, Decimal] = {
         ExpenseKind.QUALITY: Decimal(0),
@@ -391,4 +495,6 @@ def account_view(store: OutboxStore, now: datetime) -> ImprovementAccountView:
         laboratory_usd=_usd(apart[ExpenseKind.LABORATORY]),
         unknown_costs_apart=unknown,
         analyst_enabled=analyst_enabled(store),
+        trial=trial[0] if trial and now < trial[0].expires_at else None,
+        last_trial=last_trial(store),
     )

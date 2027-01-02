@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthIdentity } from "../identityApi";
 import type { Improvement, ImprovementAccountView } from "../improvementsApi";
 import * as studioStore from "../studioStore";
-import { accountHtml, cardHtml, detailHtml, usd } from "./suggestions";
+import { accountHtml, trialHtml, cardHtml, detailHtml, usd } from "./suggestions";
 
 const me = { user_id: "u1", role: "developer" } as AuthIdentity;
 const row = (extra: Partial<Improvement> = {}): Improvement =>
@@ -83,5 +83,21 @@ describe("suggestions", () => {
     expect(dom(accountHtml(totals, { ...account, analyses_blocked_by: "daily_limit" })).querySelector("[data-sugg-resume]")).toBeNull();
     expect(dom(accountHtml(totals, account)).querySelector('[data-sugg-analyst="on"]')?.textContent).toBe("Autoriser");
     expect(dom(accountHtml(totals, { ...account, analyst_enabled: true })).querySelector('[data-sugg-analyst="off"]')?.textContent).toBe("Désactiver");
+  });
+
+  it("un texte proposé se lit avant d'être autorisé", () => {
+    const trial = { id: "t1", kind: "rule", stable_key: "code", scope: "studio", is_new: false, title: "<b>T</b>", summary: "s", risk: "high", before: "a\n", after: "b\u202e\n", estimated_usd: "1.66", expires_at: "2027-02-01T00:00:00Z", accepted: false } as const;
+    const box = dom(trialHtml(trial));
+    expect(box.textContent).toContain("1,66");
+    expect(box.textContent).toContain("exécute du code");
+    expect(box.querySelector("b")).toBeNull();
+    expect(box.innerHTML).toContain("⟨U+202E⟩");
+    expect(box.textContent).toContain("pour tout le studio");
+    const empty = ["\ufe0f", "\u{e0101}", "\u3164", "\u2800"].map((char) => dom(trialHtml({ ...trial, after: `a${char}\n` })).querySelectorAll("mark").length);
+    expect(empty).toEqual([1, 1, 1, 1]);
+    expect(dom(trialHtml({ ...trial, after: "⚠️\n" })).querySelector("mark")).toBeNull();
+    const answers = (html: string): string[] => [...dom(html).querySelectorAll("[data-sugg-trial-answer]")].map((button) => button.textContent ?? "");
+    expect(answers(trialHtml(trial))).toEqual(["Autoriser l'essai", "Refuser"]);
+    expect(answers(trialHtml({ ...trial, accepted: true }))).toEqual(["Annuler l'essai"]);
   });
 });

@@ -80,6 +80,7 @@ from studio_contracts.local.improvement_account import (
     ImprovementAccountView,
     ImprovementAnalystRequest,
     ImprovementResumeRequest,
+    ImprovementTrialRequest,
 )
 from studio_contracts.local.knowledge import (
     KnowledgeGetDocumentRequest,
@@ -287,6 +288,7 @@ SERVED = frozenset(
         BridgeCommand.IMPROVEMENT_GET_ACCOUNT,
         BridgeCommand.IMPROVEMENT_RESUME,
         BridgeCommand.IMPROVEMENT_SET_ANALYST,
+        BridgeCommand.IMPROVEMENT_DECIDE_TRIAL,
         *_SYNC_COMMANDS,
     }
 )
@@ -609,7 +611,10 @@ class DaemonController:
         return save_launch_settings(self.config, self.data_root, request)
 
     def improvement_account(
-        self, resume: bool = False, analyst: bool | None = None
+        self,
+        resume: bool = False,
+        analyst: bool | None = None,
+        trial: ImprovementTrialRequest | None = None,
     ) -> ImprovementAccountView:
         now = datetime.now(UTC)
         with improvement_account.open_account(self.data_root) as store:
@@ -617,6 +622,8 @@ class DaemonController:
                 improvement_account.resume(store, now)
             if analyst is not None:
                 improvement_account.enable_analyst(store, now, analyst)
+            if trial is not None:
+                improvement_account.decide_trial(store, now, trial.trial_id, trial.accepted)
             return improvement_account.account_view(store, now)
 
     def identity_view(self) -> IdentityView:
@@ -1158,6 +1165,9 @@ class BridgeService:
         if request.command is BridgeCommand.IMPROVEMENT_SET_ANALYST:
             wanted = ImprovementAnalystRequest.model_validate(request.payload)
             return self.controller.improvement_account(analyst=wanted.enabled)
+        if request.command is BridgeCommand.IMPROVEMENT_DECIDE_TRIAL:
+            decision = ImprovementTrialRequest.model_validate(request.payload)
+            return self.controller.improvement_account(trial=decision)
         if request.command in _SYNC_COMMANDS:
             return self._sync(request)
         if request.command in _WORKSPACE_COMMANDS:

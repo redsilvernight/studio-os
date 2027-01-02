@@ -10,6 +10,8 @@
 .sugg-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sugg-detail ul { margin: 0 0 var(--ds-space-2); padding-left: var(--ds-space-6); }
 .sugg-detail .ds-notice { margin-block: var(--ds-space-3); }
+.sugg-card .sync-diff { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sugg-card .sync-diff + .ds-notice { margin-block: var(--ds-space-3); }
 .sugg-account { margin-bottom: var(--ds-space-6); }
 .sugg-dialog .ds-modal { max-width: 640px; }
 .sugg-dialog form { display: grid; gap: var(--ds-space-4); }

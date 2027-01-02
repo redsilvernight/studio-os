@@ -106,6 +106,9 @@ from studio_contracts.local.improvement_account import (
     ImprovementAnalystRequest,
     ImprovementPeriod,
     ImprovementResumeRequest,
+    ImprovementTrial,
+    ImprovementTrialEnd,
+    ImprovementTrialRequest,
     SpendingRefusal,
 )
 from studio_contracts.local.knowledge import (
@@ -193,6 +196,7 @@ from studio_contracts.local.workspace import (
 )
 
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+TRIAL_ID = UUID("7d0e5a3c-2f4b-4c1e-9a6d-1b8f3e5c7a90")
 EARLIER = NOW - timedelta(hours=2)
 
 WORKSPACE_ID = UUID("11111111-1111-4111-8111-111111111111")
@@ -1646,10 +1650,29 @@ def build_fixtures() -> list[LocalFixture]:
         quality_envelope_usd=None,
         laboratory_usd="3.20",
         unknown_costs_apart=0,
+        analyst_enabled=True,
+        trial=ImprovementTrial(
+            id=TRIAL_ID,
+            kind="rule",
+            stable_key="code-minimal",
+            scope="studio",
+            is_new=False,
+            title="Read the file just before",
+            summary="The rule says when to read again.",
+            risk="low",
+            before="- Read before changing.\n",
+            after="- Read just before writing.\n",
+            estimated_usd="1.66",
+            expires_at=NOW + timedelta(days=30),
+        ),
+        last_trial=ImprovementTrialEnd(id=TRIAL_ID, title="Another text", state="no_gain"),
     )
     fixtures["improvement.resume_request"] = ImprovementResumeRequest(confirmed=True)
     fixtures["improvement.analyst_request"] = ImprovementAnalystRequest(
         enabled=True, confirmed=True
+    )
+    fixtures["improvement.trial_request"] = ImprovementTrialRequest(
+        trial_id=TRIAL_ID, accepted=True, confirmed=True
     )
 
     fixtures["publication.plan.preview"] = _publication_plan()
@@ -2138,6 +2161,12 @@ def build_invalid_fixtures() -> list[InvalidFixture]:
             "ImprovementAnalystRequest",
             _with("improvement.analyst_request", add_field("confirmed", False)),
             "using the subscription for analyses requires explicit confirmation",
+        ),
+        InvalidFixture(
+            "improvement.trial_unconfirmed",
+            "ImprovementTrialRequest",
+            _with("improvement.trial_request", add_field("confirmed", False)),
+            "playing a proposed text on the workstation requires explicit confirmation",
         ),
         InvalidFixture(
             "launch.settings.duplicate_harness",

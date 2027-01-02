@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
@@ -62,6 +63,44 @@ class ImprovementAnalystRequest(LocalContractModel):
     confirmed: Literal[True]
 
 
+class ImprovementTrialRequest(LocalContractModel):
+    """The owner lets the bench play one text they have read, or refuses it."""
+
+    trial_id: UUID
+    accepted: bool
+    confirmed: Literal[True]
+
+
+class ImprovementTrial(LocalContractModel):
+    """A text written by the analyst that the bench would play on this workstation, in an
+    agent that runs code with the rights of the user: nothing starts before they agree."""
+
+    id: UUID
+    kind: Literal["rule", "skill"]
+    stable_key: str
+    scope: Literal["user", "project", "studio"]
+    """Where the suggestion is deposited if the trial succeeds."""
+    is_new: bool
+    title: str
+    summary: str
+    risk: Literal["low", "medium", "high"]
+    before: str
+    """Empty for a new definition."""
+    after: str
+    estimated_usd: UsdAmount
+    expires_at: datetime
+    accepted: bool = False
+    """Agreed: it starts when nobody works on this workstation."""
+
+
+class ImprovementTrialEnd(LocalContractModel):
+    """What became of the last text that was shown."""
+
+    id: UUID
+    title: str
+    state: Literal["refused", "running", "deposited", "no_gain", "changed", "failed"]
+
+
 class ImprovementAccountView(LocalContractModel):
     periods: list[ImprovementPeriod] = Field(max_length=MAX_ACCOUNT_PERIODS)
     """The current one first; empty before the first expense."""
@@ -73,5 +112,8 @@ class ImprovementAccountView(LocalContractModel):
     """Quota that would have been lost: shown apart, in no balance."""
     analyst_enabled: bool = False
     """Off until the owner agrees: an analysis uses the subscription."""
+    trial: ImprovementTrial | None = None
+    """Waiting for the owner, or for the workstation once they agreed."""
+    last_trial: ImprovementTrialEnd | None = None
     unknown_costs_apart: int = Field(ge=0)
     """Unknown costs of the two amounts above."""
