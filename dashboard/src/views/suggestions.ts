@@ -291,9 +291,9 @@ const REASON: Record<string, string> = {
   unsupported_remote: "le dépôt n'est pas sur GitHub",
   github_unavailable: "l'outil GitHub (gh) manque ou n'est pas connecté sur le poste",
   no_target_branch: "aucune branche cible n'a été trouvée",
-  branch_exists: "une autre branche porte déjà ce nom",
+  branch_exists: "une branche de ce nom existe déjà avec un autre contenu : supprimez-la sur GitHub, puis remettez la suggestion à décider",
   commit_failed: "le commit n'a pas pu être créé : vérifiez votre nom et votre adresse dans Git",
-  push_failed: "l'envoi de la branche a été refusé",
+  push_failed: "l'envoi de la branche a été refusé par GitHub ou par un contrôle local du dépôt (pre-push)",
   pull_request_failed: "la demande de fusion n'a pas pu être ouverte",
   asked: "annulée à la demande d'une personne",
   degraded: "la situation s'est nettement dégradée après ce changement",
@@ -379,12 +379,14 @@ const button = (act: string, label: string, variant = "", disabled = false): str
 
 function actionsHtml(row: Improvement, identity: AuthIdentity | null): string {
   const undoable = ["applied", "confirmed", "inconclusive"].includes(row.state) && !row.revert_requested_at && Boolean(row.change);
-  if (!undoable && !["proposed", "deferred", "failed"].includes(row.state)) return "";
+  const waiting = row.state === "approved" && Boolean(row.pull_request_url);
+  if (!undoable && !waiting && !["proposed", "deferred", "failed"].includes(row.state)) return "";
   if (identity === null) return "<p>Vos droits n'ont pas pu être lus. Rechargez la page pour décider.</p>";
   if (!canWriteStudio(identity) || (row.scope === "studio" && !isStudioManager())) {
     return `<p>${row.scope === "studio" ? "Seuls les propriétaires et administrateurs du studio décident." : "Votre accès est en lecture seule."}</p>`;
   }
   if (undoable) return `<div class="sugg-actions">${button("revert", "Annuler ce changement")}</div>`;
+  if (waiting) return `<p>Pour abandonner, refusez la suggestion, puis fermez la demande sur GitHub.</p><div class="sugg-actions">${button("refuse", "Refuser")}</div>`;
   const approved = (row.approvals ?? []).some((approval) => approval.user_id === identity?.user_id);
   const decide = row.state !== "proposed"
     ? button("reopen", "Remettre à décider", "primary")

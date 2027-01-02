@@ -194,3 +194,23 @@ async def test_without_an_answer_for_seven_days_it_fails_and_can_be_reopened(
     stored.state_changed_at -= timedelta(days=30)
     await db_session.flush()
     assert await listed("approved") == [None]
+
+
+async def test_a_person_may_give_up_an_open_request(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _actor(db_session, "owner")
+    human = await _human(db_session, owner)
+    project = await _create_project(client, owner)
+    row = await _approved(client, db_session, owner, _body("project", project, change=PATCH))
+
+    async def refuse(version: int) -> Response:
+        body = {"expected_version": version, "reason": "Poste perdu"}
+        return await client.post(f"{URL}/{row['id']}/refuse", json=body, headers=human)
+
+    assert _error(await refuse(row["version"]))[0] == 409  # its workstation still acts
+    started = (await _tell(client, owner, row, "started")).json()
+    opened = await _tell(client, owner, started, "pull_request", pull_request_url=PULL_REQUEST)
+    refused = await refuse(opened.json()["version"])
+    assert refused.json()["state"] == "refused", refused.text
+    assert _error(await _tell(client, owner, refused.json(), "applied"))[0] == 409

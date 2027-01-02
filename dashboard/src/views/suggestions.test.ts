@@ -95,6 +95,8 @@ describe("suggestions", () => {
     const patch = { action: "repository_pr", branch: "task/a", base_commit: "0", diff: "x" } as unknown as Improvement["change"];
     const opened = row({ state: "approved", action: "repository_pr", review: null, change: patch, pull_request_url: url });
     expect(dom(detailHtml(opened, me)).querySelector("a")?.getAttribute("href")).toBe(url);
+    expect(acts(detailHtml(opened, me))).toEqual(["refuse"]);
+    expect(acts(detailHtml(waiting, me))).toEqual([]);
     expect(detailHtml({ ...opened, pull_request_url: "javascript:alert(1)" }, me)).not.toContain("<a ");
     expect(cardHtml(row({ state: "failed", state_reason: "file_modified" }))).toContain("rien n'a été écrasé");
     expect(cardHtml(row({ state: "refused", state_reason: "Pas utile" }))).toContain("Pas utile");
