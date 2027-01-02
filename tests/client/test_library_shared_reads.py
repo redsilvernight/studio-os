@@ -189,9 +189,9 @@ def test_every_caller_shares_its_reads(
     caller(server, targets, tmp_path)
     seven = server.calls.copy()
 
-    once = 2 if caller is _list_hooks else 1  # The home, then the projects.
-    assert [seven[path] for path in _ONCE] == [once, once]
+    assert [seven[path] for path in _ONCE] == [1, 1]
     assert seven["/api/v1/library-locks"] == 1
+    assert sum(seven[path] for path in seven if path.endswith("batch-get")) == 1
     assert seven.total() <= one.total() + 1, seven  # The list of the projects.
 
 

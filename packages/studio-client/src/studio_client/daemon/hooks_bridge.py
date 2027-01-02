@@ -81,6 +81,10 @@ def _error(code: LocalErrorCode, message: str, *, retryable: bool = False) -> Lo
     )
 
 
+def _reads(project_ids: Sequence[UUID] = ()) -> LibraryReads:
+    return LibraryReads(frozenset(project_ids), kinds=frozenset(("hook",)))
+
+
 @dataclass(frozen=True)
 class _Scope:
     """One installation root: the user home, or one checkout of a registered project."""
@@ -300,8 +304,10 @@ class LibraryHooksBridge:
         *,
         home: Callable[[], Path] = Path.home,
         targets: Callable[[], Sequence[RepoTarget]] = lambda: (),
-        load: Callable[[], Sequence[HookProjection]] | None = None,
-        load_projects: Callable[[Sequence[UUID]], Mapping[UUID, ProjectHooks | LocalFeatureError]]
+        load: Callable[[LibraryReads], Sequence[HookProjection]] | None = None,
+        load_projects: Callable[
+            [Sequence[UUID], LibraryReads], Mapping[UUID, ProjectHooks | LocalFeatureError]
+        ]
         | None = None,
     ) -> None:
         self._config = config
@@ -321,9 +327,10 @@ class LibraryHooksBridge:
         with self._lock:
             # An unreachable Library fails the whole list; a refused project or an
             # unreadable folder only fails its own.
-            home = self._scopes(None)
-            project_ids = dict.fromkeys(target.project_id for target in targets)
-            loaded = self._load_projects(tuple(project_ids)) if project_ids else {}
+            project_ids = tuple(dict.fromkeys(target.project_id for target in targets))
+            reads = _reads(project_ids)
+            home = self._scopes(None, reads)
+            loaded = self._load_projects(project_ids, reads) if project_ids else {}
             scopes: dict[UUID | None, list[_Scope]] = {None: list(home)}
             refused: dict[UUID, LocalFeatureError] = {}
             for target in targets:
@@ -521,9 +528,11 @@ class LibraryHooksBridge:
                 LocalErrorCode.INTERNAL_ERROR, "A local hook file could not be read safely."
             ) from exc
 
-    def _scopes(self, workspace_id: UUID | None) -> Sequence[_Scope]:
+    def _scopes(
+        self, workspace_id: UUID | None, reads: LibraryReads | None = None
+    ) -> Sequence[_Scope]:
         if workspace_id is None:
-            return [_Scope(self._home(), ProjectHooks(tuple(self._load())))]
+            return [_Scope(self._home(), ProjectHooks(tuple(self._load(reads or _reads()))))]
         targets = [
             target
             for target in self._targets()
@@ -534,7 +543,7 @@ class LibraryHooksBridge:
                 LocalErrorCode.WORKSPACE_CONFIG_MISSING, "Unknown workspace on this machine."
             )
         project_id = targets[0].project_id
-        hooks = self._load_projects((project_id,))[project_id]
+        hooks = self._load_projects((project_id,), _reads((project_id,)))[project_id]
         if isinstance(hooks, LocalFeatureError):
             raise hooks
         return [_Scope(target.repo_path, hooks, workspace_id) for target in targets]
@@ -567,15 +576,15 @@ class LibraryHooksBridge:
                 return entry
         raise _error(LocalErrorCode.INVALID_REQUEST, "Unknown or inactive hook.")
 
-    def _fetch(self) -> Sequence[HookProjection]:
+    def _fetch(self, reads: LibraryReads) -> Sequence[HookProjection]:
         # A faulty hook is logged and left out; it never hides the others.
-        return self._read(lambda client: fetch_hook_projections(client, None, invalid=[]))
+        return self._read(
+            lambda client: fetch_hook_projections(client, None, invalid=[], reads=reads)
+        )
 
     def _fetch_projects(
-        self, project_ids: Sequence[UUID]
+        self, project_ids: Sequence[UUID], reads: LibraryReads
     ) -> Mapping[UUID, ProjectHooks | LocalFeatureError]:
-        reads = LibraryReads(frozenset(project_ids))
-
         async def fetch(client: StudioApiClient) -> dict[UUID, ProjectHooks | LocalFeatureError]:
             found: dict[UUID, ProjectHooks | LocalFeatureError] = {}
             for key in project_ids:
