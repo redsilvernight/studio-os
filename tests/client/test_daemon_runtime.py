@@ -157,6 +157,7 @@ async def test_runtime_assembles_existing_services_and_stops_cleanly(
             capabilities_provider=None,
             launch_puller=None,
             launch_executor=None,
+            library_sync_provider=None,
         ):
             self.replayer = replayer
             self.stop = asyncio.Event()
@@ -207,6 +208,7 @@ def test_health_is_readable_from_a_thread_other_than_the_runtime_loop(
             capabilities_provider=None,
             launch_puller=None,
             launch_executor=None,
+            library_sync_provider=None,
         ):
             self.stop = asyncio.Event()
             self.last_attempt_at = None
@@ -266,6 +268,7 @@ async def test_health_reports_project_isolation_dead_letters(
             capabilities_provider=None,
             launch_puller=None,
             launch_executor=None,
+            library_sync_provider=None,
         ):
             self.stop = asyncio.Event()
             self.last_attempt_at = None
