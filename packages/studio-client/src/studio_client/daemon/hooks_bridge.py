@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -38,6 +38,7 @@ from studio_contracts.local.library_hooks import (
 
 from studio_client.api_client import StudioApiClient
 from studio_client.config import ClientConfig
+from studio_client.context.library import LibraryReads
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.project_projections import RepoTarget
 from studio_client.drift import hash_text
@@ -292,14 +293,14 @@ class LibraryHooksBridge:
         home: Callable[[], Path] = Path.home,
         targets: Callable[[], Sequence[RepoTarget]] = lambda: (),
         load: Callable[[], Sequence[HookProjection]] | None = None,
-        load_project: Callable[[UUID], ProjectHooks] | None = None,
+        load_projects: Callable[[Sequence[UUID]], Mapping[UUID, ProjectHooks]] | None = None,
     ) -> None:
         self._config = config
         self._token_store = token_store
         self._home = home
         self._targets = targets
         self._load = load or self._fetch
-        self._load_project = load_project or self._fetch_project
+        self._load_projects = load_projects or self._fetch_projects
         self._lock = threading.Lock()
 
     def list(self) -> LibraryHooksListResult:
@@ -307,19 +308,36 @@ class LibraryHooksBridge:
         workspaces = dict.fromkeys(target.workspace_id for target in targets)
         hooks: list[LibraryHookSummary] = []
         errors: list[LibraryHooksScopeError] = []
+
+        def read(scopes: Sequence[_Scope]) -> Sequence[LibraryHookSummary] | LocalFeatureError:
+            try:
+                return [item.hook for item in self._shown(scopes).values()]
+            except LocalFeatureError as exc:
+                return exc
+
         with self._lock:
-            for workspace_id in (None, *workspaces):
-                # An unreachable Library fails the whole list; one unreadable
-                # folder only fails its own.
-                scopes = self._scopes(workspace_id)
-                try:
-                    shown = self._shown(scopes)
-                except LocalFeatureError as exc:
-                    errors.append(
-                        LibraryHooksScopeError(workspace_id=workspace_id, message=exc.error.message)
-                    )
-                    continue
-                hooks.extend(item.hook for item in shown.values())
+            # An unreachable Library fails the whole list; one unreadable
+            # folder only fails its own.
+            home = self._scopes(None)
+            project_ids = dict.fromkeys(target.project_id for target in targets)
+            loaded = self._load_projects(tuple(project_ids)) if project_ids else {}
+            scopes = [
+                [
+                    _Scope(target.repo_path, loaded[target.project_id], workspace_id)
+                    for target in targets
+                    if target.workspace_id == workspace_id
+                ]
+                for workspace_id in workspaces
+            ]
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                answers = list(pool.map(read, [home, *scopes]))
+        for workspace_id, answer in zip((None, *workspaces), answers, strict=True):
+            if isinstance(answer, LocalFeatureError):
+                errors.append(
+                    LibraryHooksScopeError(workspace_id=workspace_id, message=answer.error.message)
+                )
+            else:
+                hooks.extend(answer)
         return LibraryHooksListResult(hooks=hooks, errors=errors, checked_at=datetime.now(UTC))
 
     def get(self, request: LibraryHookGetRequest) -> LibraryHookDetail:
@@ -494,7 +512,8 @@ class LibraryHooksBridge:
             raise _error(
                 LocalErrorCode.WORKSPACE_CONFIG_MISSING, "Unknown workspace on this machine."
             )
-        hooks = self._load_project(targets[0].project_id)
+        project_id = targets[0].project_id
+        hooks = self._load_projects((project_id,))[project_id]
         return [_Scope(target.repo_path, hooks, workspace_id) for target in targets]
 
     def _plan(
@@ -529,8 +548,13 @@ class LibraryHooksBridge:
         # A faulty hook is logged and left out; it never hides the others.
         return self._read(lambda client: fetch_hook_projections(client, None, invalid=[]))
 
-    def _fetch_project(self, project_id: UUID) -> ProjectHooks:
-        return self._read(lambda client: fetch_project_hooks(client, project_id))
+    def _fetch_projects(self, project_ids: Sequence[UUID]) -> Mapping[UUID, ProjectHooks]:
+        reads = LibraryReads(frozenset(project_ids))
+
+        async def fetch(client: StudioApiClient) -> dict[UUID, ProjectHooks]:
+            return {key: await fetch_project_hooks(client, key, reads) for key in project_ids}
+
+        return self._read(fetch)
 
     def _read[T](self, read: Callable[[StudioApiClient], Awaitable[T]]) -> T:
         if not self._token_store.get_token(origin_of(self._config.api_base_url)):
