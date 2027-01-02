@@ -242,24 +242,53 @@ for (const width of [390, 900])
     await releaseAnswer(page);
   });
 
-/** Ouvre `route` avec `setup.plan` retenu : l'écran est affiché, Codex et le garde Git manquent encore. */
-async function openBeforePlan(page: Page, route: string, answers: Partial<SyncAnswers>): Promise<void> {
+/** Ouvre `route` avec `setup.plan` retenu : l'écran est affiché, la partie tardive manque encore. */
+async function openBeforePlan(page: Page, route: string, answers: Partial<SyncAnswers>, plan: object = SETUP["setup.plan"]): Promise<void> {
   await openDesktop(page, PENDING, answers);
   await expect(page.getByText("Tout est transmis").first()).toBeVisible();
-  await setAnswer(page, "setup.plan", SETUP["setup.plan"], true);
+  await setAnswer(page, "setup.plan", plan, true);
   await page.evaluate((hash) => (location.hash = hash), route);
   await expect.poll(async () => (await desktopCalls(page, "setup.plan")).length).toBe(1);
 }
 
-test("S2 : Codex et le garde Git arrivent sans déplacer un bouton", async ({ page }) => {
-  await openBeforePlan(page, PROTECTIONS, hooks(GUARD, syncHook("menage", { title: "Ménage" })));
-  await page.locator("main details").evaluateAll((folds) => folds.forEach((fold) => ((fold as HTMLDetailsElement).open = true)));
-  const places = () => page.locator("main button").evaluateAll((all) => all.map((node) => [node.textContent, Math.round(node.getBoundingClientRect().top)]));
-  const before = await places();
-  expect(before.length).toBeGreaterThan(1);
+for (const [name, plan, late] of [
+  ["Codex et le garde Git arrivent", SETUP["setup.plan"], "Codex n'est pas surveillé"],
+  ["le garde Git n'est pas prévu", { ...SETUP["setup.plan"], hooks: [] }, "Codex n'est pas surveillé"],
+  ["le contrôle échoue", { error: "internal_error" }, null],
+] as const)
+  test(`S2 : aucun bouton ne bouge quand ${name}`, async ({ page }) => {
+    const refused = syncHook("menage", { title: "Ménage", state: "disabled", installed: false });
+    await openBeforePlan(
+      page,
+      PROTECTIONS,
+      {
+        ...hooks(GUARD, refused),
+        "sync.overview": syncState({ hook_refusals: [{ stable_key: refused.stable_key, fingerprint: refused.fingerprint! }] }),
+      },
+      plan,
+    );
+    await page.getByText("Refusées ou désactivées · 1").click();
+    const places = () => page.locator("main button").evaluateAll((all) => all.map((node) => [node.textContent, Math.round(node.getBoundingClientRect().top)]));
+    await expect(page.getByRole("button", { name: /^Revoir ma décision/ })).toBeVisible();
+    const before = await places();
+    await releaseAnswer(page);
+    if (late) await expect(page.getByText(late)).toBeVisible();
+    else await page.waitForTimeout(200);
+    expect(await places()).toEqual(before);
+  });
+
+test("S1 : « Vérifier maintenant » reste occupé quand la liste des outils arrive", async ({ page }) => {
+  await openBeforePlan(page, HOME, {});
+  const releasePlan = await page.evaluateHandle(() => (window as unknown as { releaseAnswer: () => void }).releaseAnswer);
+  await setAnswer(page, "skills.check", syncStatus(), true);
+  const check = page.getByRole("button", { name: "Vérifier maintenant" });
+  await check.click();
+  await releasePlan.evaluate((release) => release());
+  await page.waitForTimeout(200);
+  await expect(check).toHaveAttribute("aria-busy", "true");
   await releaseAnswer(page);
-  await expect(page.getByText("Codex n'est pas surveillé")).toBeVisible();
-  expect(await places()).toEqual(before);
+  await expect(check).not.toHaveAttribute("aria-busy", "true");
+  await expect(check).toBeFocused();
 });
 
 test("S2 : une réponse arrivée pendant une fenêtre attend sa fermeture, et le bouton reprend le focus", async ({ page }) => {

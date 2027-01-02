@@ -197,7 +197,6 @@ const STATE_BADGES: Record<HookState, Badge[]> = {
 };
 
 const GUARD_BADGES: Record<NonNullable<View["guard"]>, Badge> = {
-  checking: ["Vérification…", "neutral"],
   current: ["Installée", "success"],
   missing: ["Non installée", "neutral"],
   differs: ["À vérifier", "warning"],
@@ -208,8 +207,7 @@ interface View {
   /** Détail des protections changées : la différence s'affiche sans clic. */
   details: ReadonlyMap<string, LibraryHookDetail>;
   codex: boolean;
-  /** `checking` tient la place de la ligne : rien ne bouge sous la souris quand la réponse arrive. */
-  guard: "checking" | "current" | "missing" | "differs" | null;
+  guard: "current" | "missing" | "differs" | null;
 }
 
 function alertHtml(hook: LibraryHookSummary, state: HookState, detail: LibraryHookDetail | undefined): string {
@@ -376,14 +374,7 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
       ...(entry.hook.state === "needs_reconsent" ? { sub: "Vous avez gardé la version approuvée. La nouvelle ne vous sera plus proposée, sauf autre changement." } : {}),
     }),
   );
-  if (guard)
-    installed.push({
-      title: "Garde des branches Git",
-      sub: "Empêche une IA d'effacer du travail partagé · installée avec vos outils IA",
-      badges: [GUARD_BADGES[guard]],
-      actions: [{ label: "Voir dans Connexions IA", href: "#/reglages/connexions-ia" }],
-    });
-  if (installed.length) out.push(fold(`Installées · ${active.length + (guard === "current" ? 1 : 0)}`, rows(installed), { id: "active", open: true }));
+  if (installed.length) out.push(fold(`Installées · ${active.length}`, rows(installed), { id: "active", open: true }));
 
   const refused = of("refused");
   if (refused.length)
@@ -401,20 +392,22 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
         { id: "refused" },
       ),
     );
-  // En dernier : connu après l'affichage, il ne déplace aucun bouton.
+  // En dernier : connu après l'affichage, ou jamais si la demande échoue, rien ici ne déplace un bouton.
+  const tools: Row[] = [];
+  if (guard)
+    tools.push({
+      title: "Garde des branches Git",
+      sub: "Empêche une IA d'effacer du travail partagé · installée avec vos outils IA",
+      badges: [GUARD_BADGES[guard]],
+      actions: [{ label: "Voir dans Connexions IA", href: "#/reglages/connexions-ia" }],
+    });
   if (codex && active.length)
-    out.push(
-      card(
-        "À savoir sur Codex",
-        rows([
-          {
-            title: "Codex n'est pas surveillé",
-            sub: "Ces protections agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
-            badges: [["Non disponible pour Codex", "neutral"]],
-          },
-        ]),
-      ),
-    );
+    tools.push({
+      title: "Codex n'est pas surveillé",
+      sub: "Ces protections agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
+      badges: [["Non disponible pour Codex", "neutral"]],
+    });
+  if (tools.length) out.push(card("Avec vos outils IA", rows(tools)));
   return out.join("");
 }
 
@@ -422,7 +415,7 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
   let facts: SyncFacts | null = null;
   let details = new Map<string, LibraryHookDetail>();
   let codex = false;
-  let guard: View["guard"] = "checking";
+  let guard: View["guard"] = null;
 
   const paint = (): void => {
     if (facts && page.alive()) page.paint(HEADER() + protectionsHtml({ facts, details, codex, guard }));
