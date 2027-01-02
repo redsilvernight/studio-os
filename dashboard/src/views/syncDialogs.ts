@@ -4,6 +4,7 @@ import { dsModalHtml, openDsDialog } from "../ds/ds";
 import { forgetLocalIdentity } from "../localIdentity";
 import { saveOnboardingState } from "../onboarding/state";
 import type { Platform } from "../platform";
+import { outdateReading } from "../syncFacts";
 
 export interface SyncDialogAction {
   id: string;
@@ -50,6 +51,7 @@ export function syncDialog<T = undefined>(options: SyncDialogOptions<T>): Promis
       const answer = action === null ? null : { action, value: options.read?.(overlay) as T };
       host.remove();
       if (trigger?.isConnected) trigger.focus();
+      if (answer) outdateReading();
       resolve(answer);
     };
     const observer = new MutationObserver(() => {
