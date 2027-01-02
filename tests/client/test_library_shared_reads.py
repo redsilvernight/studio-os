@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -159,7 +160,13 @@ def _heartbeat(server: _CountingServer, targets: list[pp.RepoTarget], root: Path
         target.project_id for target in targets
     )
     bundle_for = runtime._bundle_reader()
-    assert all(bundle_for(target.project_id) for target in targets)
+    before = datetime.now(UTC)
+    bundles = [bundle_for(target.project_id) for target in targets]
+    # Kept for later: the report tells when the library was read, not when it is sent.
+    again = [runtime._cached_bundle(target.project_id) for target in targets]
+    for first, kept in zip(bundles, again, strict=True):
+        assert first is not None and kept is first
+        assert first.read_at is not None and before <= first.read_at <= datetime.now(UTC)
 
 
 @pytest.mark.parametrize("caller", [_overview, _migrate, _check_adapters, _list_hooks, _heartbeat])

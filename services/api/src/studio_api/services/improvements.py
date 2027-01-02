@@ -468,6 +468,11 @@ async def _inspect_definition(
         None,
     )
     wider = _wider(principal, row, found)
+    if (
+        change.action is ImprovementAction.DISABLE_DEFINITION
+        and row.scope == LibraryScope.STUDIO.value
+    ):
+        wider = []  # switched off for the studio: only a deletion gives the platform one back
     after = (
         guards.Definition(
             title=change.title,
@@ -515,7 +520,8 @@ async def _inspect_definition(
 
 
 async def _exists(session: AsyncSession, row: ImprovementModel, change: DefinitionWrite) -> bool:
-    """Drafts and deprecated ones included: the key is taken."""
+    """Drafts and deprecated ones included: the key is taken. A deleted one is
+    not: the creation restores it with its new content."""
     return (
         await session.scalar(
             select(LibraryResourceModel.id)
@@ -524,6 +530,7 @@ async def _exists(session: AsyncSession, row: ImprovementModel, change: Definiti
                 LibraryResourceModel.kind == change.kind.value,
                 func.lower(LibraryResourceModel.stable_key) == change.stable_key.lower(),
                 LibraryResourceModel.scope == row.scope,
+                LibraryResourceModel.deleted_at.is_(None),
                 LibraryResourceModel.owner_user_id == row.owner_user_id
                 if row.owner_user_id
                 else true(),

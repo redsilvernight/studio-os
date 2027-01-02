@@ -8,6 +8,7 @@ import sys
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import Future
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -476,10 +477,12 @@ class DaemonRuntime:
         cached = self._bundles.get(project_id)
         if cached is not None and now - cached[0] < _BUNDLE_TTL_SECONDS:
             return cached[1]
+        read_at = datetime.now(UTC)
         try:
             bundle = _fetch_bundle(self.config, self._token_store, project_id, reads)
         except (StudioApiError, AuthenticationError, OSError):
             return cached[1] if cached is not None else None
+        bundle = replace(bundle, read_at=read_at)
         self._bundles[project_id] = (now, bundle)
         return bundle
 
@@ -540,6 +543,7 @@ class DaemonRuntime:
             self._auto_sync_runner.start()
         else:
             mark_update_pending(self.config, self._token_store, self._skills_home(), self.data_root)
+        self._bundles.clear()
         self._checkout_heads = None
         self._sync_project_checkouts()
 

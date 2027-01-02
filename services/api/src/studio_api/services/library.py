@@ -8,9 +8,10 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
 from studio_contracts.events import EventCreate, EventType
 from studio_contracts.library import (
@@ -274,6 +275,22 @@ async def list_resources(
     conditions = []
     if deleted is not None:
         conditions.append(LibraryResourceModel.deleted_at.is_not(None) == deleted)
+    else:
+        # Deleted, a studio definition no longer hides the platform one: told as
+        # retired, it would take the file of the other away.
+        wider = aliased(LibraryResourceModel)
+        conditions.append(
+            or_(
+                LibraryResourceModel.deleted_at.is_(None),
+                LibraryResourceModel.scope != LibraryScope.STUDIO.value,
+                ~exists().where(
+                    wider.scope == LibraryScope.PLATFORM.value,
+                    wider.status == LibraryStatus.ACTIVE.value,
+                    wider.kind == LibraryResourceModel.kind,
+                    wider.stable_key == LibraryResourceModel.stable_key,
+                ),
+            )
+        )
     if kind is not None:
         conditions.append(LibraryResourceModel.kind == kind)
     if scope is not None:
@@ -1087,6 +1104,7 @@ async def activate_resource_version(
     """Explicit activation (DEC-0064 precision 3). Reactivating the already
     active version is a successful no-op."""
     authorize_mutation(principal, resource)
+    await session.refresh(resource, with_for_update=True)  # a suggestion may apply meanwhile
     if resource.version != expected_resource_version:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -1123,6 +1141,7 @@ async def deprecate_resource(
     """Deprecation replaces deletion: the row and its history stay, only the
     status flips. Already deprecated is a successful no-op."""
     authorize_mutation(principal, resource)
+    await session.refresh(resource, with_for_update=True)
     if resource.version != expected_resource_version:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -1658,6 +1677,7 @@ async def _resolve_inner(
         r
         for r in visible
         if not (r.scope == "user" and r.status == "deprecated")
+        and (r.deleted_at is None or r.id in locks)
         and not (has_platform and r.active_version == 0 and r.id not in locks)
     ]
     effective = (live or visible)[0]

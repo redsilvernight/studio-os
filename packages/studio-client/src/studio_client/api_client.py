@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -94,6 +95,10 @@ except PackageNotFoundError:  # pragma: no cover - src layouts without metadata
     CLIENT_VERSION = "0.1.0"
 
 
+_REFUSED_FIELD_SECONDS = 3600.0
+"""Before a field an older server refused is offered again: it may be updated."""
+
+
 class StudioApiClient:
     """Bloc B's only sanctioned way to talk to the API (DEC-0024): carries
     the machine Bearer token, propagates a caller-supplied `Idempotency-Key`
@@ -115,6 +120,7 @@ class StudioApiClient:
         self._retry_policy = RetryPolicy(
             config.max_attempts, config.backoff_initial, config.backoff_max
         )
+        self._library_sync_refused_until = 0.0
         self._client = httpx.AsyncClient(
             base_url=config.api_base_url,
             timeout=httpx.Timeout(config.read_timeout, connect=config.connect_timeout),
@@ -370,15 +376,27 @@ class StudioApiClient:
             capabilities=capabilities,
             library_sync=library_sync,
         )
-        response = await self._request(
-            "POST",
-            "/api/v1/heartbeats",
-            # An older server refuses a field it does not know: absent, not null.
-            json=payload.model_dump(
-                mode="json", exclude={"library_sync"} if library_sync is None else None
-            ),
-            idempotent=True,
-        )
+
+        async def send(exclude: set[str] | None) -> httpx.Response:
+            return await self._request(
+                "POST",
+                "/api/v1/heartbeats",
+                json=payload.model_dump(mode="json", exclude=exclude),
+                idempotent=True,
+            )
+
+        # An older server refuses a field it does not know: absent, not null.
+        without = {"library_sync"}
+        if library_sync is None or time.monotonic() < self._library_sync_refused_until:
+            response = await send(without)
+        else:
+            try:
+                response = await send(None)
+            except StudioApiError as error:
+                if error.status_code != 422:
+                    raise
+                response = await send(without)  # a lost heartbeat would read as offline
+                self._library_sync_refused_until = time.monotonic() + _REFUSED_FIELD_SECONDS
         return HeartbeatResponse.model_validate(response.json())
 
     async def pull_pending_launches(self, machine_id: UUID) -> list[TaskLaunch]:
