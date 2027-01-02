@@ -11,7 +11,14 @@ from pathlib import Path
 import pytest
 from studio_client import repo_git
 from studio_client.projection_source import ProjectionBundle
-from studio_client.repo_git import generated_paths, local_state, shared_root, worktrees
+from studio_client.repo_git import (
+    _key,
+    generated_paths,
+    local_state,
+    project_prefix,
+    shared_root,
+    worktrees,
+)
 from studio_client.repo_projection import (
     RepoProjectionBusy,
     RepoResult,
@@ -242,6 +249,23 @@ def test_settings_created_for_an_override_leave_with_it(repo: Path, home: Path) 
     assert (repo / SETTINGS).is_file()
     _sync(repo, home)
     assert not (repo / SETTINGS).exists()
+
+
+def test_the_local_state_of_a_checkout_keeps_its_folder(
+    repo: Path, home: Path, tmp_path: Path
+) -> None:
+    """Another folder would forget the agreements and manifests already on the machine."""
+    linked, plain = tmp_path / "l'autre é", tmp_path / "plain"
+    _git(repo, "worktree", "add", "-q", str(linked), "-b", "autre")
+    for folder in (repo / "jeu", linked / "jeu", plain):
+        folder.mkdir()
+    projects = home.resolve() / ".studio-os" / "projects"
+    for root in (repo, repo / "jeu", linked, linked / "jeu", plain):
+        state = local_state(root, home)
+        assert state.shared == projects / _key(str(shared_root(root)), project_prefix(root))
+        assert state.checkout == state.shared / "checkouts" / _key(str(root.resolve()))
+    assert local_state(linked, home).shared == local_state(repo, home).shared
+    assert local_state(repo / "jeu", home).shared != local_state(repo, home).shared
 
 
 def test_worktrees_share_one_exclusion_block(repo: Path, home: Path, tmp_path: Path) -> None:
