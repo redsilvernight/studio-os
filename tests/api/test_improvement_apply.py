@@ -14,7 +14,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.event import EventModel
 from studio_api.db.models.improvement import ImprovementModel
-from studio_api.db.models.library import LibraryResourceModel, LibraryResourceVersionModel
+from studio_api.db.models.library import (
+    LibraryResourceLinkModel,
+    LibraryResourceModel,
+    LibraryResourceVersionModel,
+)
 from studio_api.main import app
 from studio_api.services.library import resolve_definition
 from studio_client.api_client import StudioApiClient
@@ -433,6 +437,23 @@ async def test_only_a_deletion_gives_the_platform_definition_back(
         ("platform", False) if deleted else ("studio", True)
     )
 
+    if deleted:
+        # A dependency by key follows the same rule.
+        pinned = await client.post(
+            LIBRARY,
+            json={
+                "kind": "skill",
+                "stable_key": "uses-shared",
+                "scope": "studio",
+                "title": "Lire",
+                "content": {"content_schema": "studio.library.skill/v1", "text": "Lire."},
+                "dependencies": [{"kind": "rule", "stable_key": "shared-rule", "version": 1}],
+            },
+            headers=human,
+        )
+        assert pinned.status_code == 201, pinned.text
+        targets = select(LibraryResourceLinkModel.to_resource_id)
+        assert platform.id in (await db_session.scalars(targets)).all()
     if deleted:  # the key is free again: a creation restores it with its new content
         body = _body("studio", change=_create("shared-rule"), cause="another")
         again = await _deposit(client, owner.headers, body)

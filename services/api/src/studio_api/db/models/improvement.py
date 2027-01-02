@@ -91,6 +91,11 @@ class ImprovementModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, VersionMi
     """`None` for a retirement: no version was created."""
     previous_version: Mapped[int | None] = mapped_column(default=None)
     """Active before; `None` for a creation."""
+    executor_machine_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("machines.id", ondelete="SET NULL"), default=None
+    )
+    """Workstation that applies a local setting or opens the pull request."""
+    pull_request_url: Mapped[str | None] = mapped_column(default=None)
     managers_seen: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(PGUUID(as_uuid=True)), default=list
     )

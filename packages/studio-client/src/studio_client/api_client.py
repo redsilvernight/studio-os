@@ -39,6 +39,8 @@ from studio_contracts.handoff import HandoffRequest, HandoffResult
 from studio_contracts.improvements import (
     Improvement,
     ImprovementCreate,
+    ImprovementExecution,
+    ImprovementState,
     ImprovementSummary,
     TaskProfile,
 )
@@ -472,11 +474,31 @@ class StudioApiClient:
         )
         return [TaskProfile.model_validate(item) for item in response.json()]
 
-    async def list_improvements(self) -> list[ImprovementSummary]:
+    async def list_improvements(
+        self, state: ImprovementState | None = None
+    ) -> list[ImprovementSummary]:
         """The newest ones the caller may read."""
         # shortcut: one page, to follow once a studio has more than 100 recent suggestions
-        response = await self._request("GET", "/api/v1/improvements", params={"limit": 100})
+        params: dict[str, Any] = {"limit": 100}
+        if state is not None:
+            params["state"] = state.value
+        response = await self._request("GET", "/api/v1/improvements", params=params)
         return [ImprovementSummary.model_validate(item) for item in response.json()["items"]]
+
+    async def get_improvement(self, improvement_id: UUID) -> Improvement:
+        response = await self._request("GET", f"/api/v1/improvements/{improvement_id}")
+        return Improvement.model_validate(response.json())
+
+    async def execute_improvement(
+        self, improvement_id: UUID, execution: ImprovementExecution
+    ) -> Improvement:
+        """Never retried by itself: `expected_version` guards a second call."""
+        response = await self._request(
+            "POST",
+            f"/api/v1/improvements/{improvement_id}/execution",
+            json=execution.model_dump(mode="json"),
+        )
+        return Improvement.model_validate(response.json())
 
     async def deposit_improvement(self, suggestion: ImprovementCreate) -> Improvement:
         """Safe to repeat: the same change for the same cause completes the open one."""

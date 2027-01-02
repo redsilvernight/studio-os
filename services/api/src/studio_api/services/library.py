@@ -344,7 +344,9 @@ async def _resolve_pin(
     )
     if isinstance(pin, ResourceDependencyPin):
         stmt = stmt.where(LibraryResourceModel.id == pin.resource_id)
-    elif principal is not None:
+    else:  # deleted, it gave its place back
+        stmt = stmt.where(LibraryResourceModel.deleted_at.is_(None))
+    if not isinstance(pin, ResourceDependencyPin) and principal is not None:
         owner_id = source.owner_user_id if source.scope == "user" else principal.user.id
         stmt = stmt.where(
             or_(

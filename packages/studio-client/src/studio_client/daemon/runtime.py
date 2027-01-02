@@ -46,6 +46,7 @@ from studio_client.capabilities import build_capabilities, neutral_context
 from studio_client.config import ClientConfig, GitWatchConfig, default_config_path
 from studio_client.context.library import LibraryReads
 from studio_client.daemon.heartbeat import HeartbeatDaemon, build_godot_watchers
+from studio_client.daemon.improvement_apply import ImprovementApplier
 from studio_client.daemon.improvement_runner import ImprovementAnalyst
 from studio_client.daemon.launch_executor import LaunchExecutor, ResolvedLaunch
 from studio_client.daemon.launch_policy import LaunchProfile, build_launch_policy
@@ -109,7 +110,7 @@ from studio_client.usage.local import (
     load_price_table,
 )
 from studio_client.usage.local.improvement_detector import run_daily_detection
-from studio_client.usage.local.signals import refresh_project_studios
+from studio_client.usage.local.signals import project_studios, refresh_project_studios
 from studio_client.usage.recorder import LaunchUsageRecorder
 from studio_client.watchers import GitChangeListener, PollingWatcher
 
@@ -367,6 +368,7 @@ class DaemonRuntime:
         self._launch_executor: LaunchExecutor | None = None
         self._analyst: ImprovementAnalyst | None = None
         self._analysis: asyncio.Task[None] | None = None
+        self._application: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._watchers: list[PollingWatcher] = []
         self._library_watcher: LibraryEventWatcher | None = None
@@ -637,6 +639,24 @@ class DaemonRuntime:
             ),
         )
 
+        def checkout(project_id: UUID) -> Path | None:
+            return next(
+                (
+                    target.repo_path
+                    for target in self.project_repo_targets()
+                    if target.project_id == project_id and target.repo_path.is_dir()
+                ),
+                None,
+            )
+
+        applier = ImprovementApplier(
+            store,
+            client,
+            self.binding.machine_id,
+            studios=lambda: sorted(set(project_studios(store).values())),
+            checkout=checkout,
+        )
+
         async def before_scan() -> None:
             await prices.refresh(root.project_id for root in self._usage_roots())
             await refresh_project_studios(store, client)
@@ -647,6 +667,8 @@ class DaemonRuntime:
             # Apart: an analysis and its bench last far longer than the interval of a scan.
             if self._analysis is None or self._analysis.done():
                 self._analysis = asyncio.create_task(self._analyse(analyst))
+            if self._application is None or self._application.done():
+                self._application = asyncio.create_task(self._apply_improvements(applier))
 
         return UsageScanLoop(
             scanner,
@@ -662,6 +684,12 @@ class DaemonRuntime:
             await analyst.run_daily()
         except Exception:  # noqa: BLE001
             _LOGGER.warning("improvement analysis failed", exc_info=True)
+
+    async def _apply_improvements(self, applier: ImprovementApplier) -> None:
+        try:
+            await applier.run()
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("improvement application failed", exc_info=True)
 
     async def _workspace_sync_loop(self) -> None:
         stop = self._stop_event
@@ -811,6 +839,10 @@ class DaemonRuntime:
                 if self._analysis is not None:
                     await self._analysis
                 self._analyst = self._analysis = None
+                if self._application is not None:
+                    self._application.cancel()  # a cut pass is taken again by the next one
+                    await asyncio.gather(self._application, return_exceptions=True)
+                self._application = None
             if self._launch_executor is not None:
                 await self._launch_executor.aclose()
                 self._launch_executor = None

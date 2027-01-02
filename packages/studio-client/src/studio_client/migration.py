@@ -218,7 +218,9 @@ async def prepare_migration(
     items, invalid = _set_invalid_aside(
         await fetch_library_projections(client, None, limit=_SKILL_LIMIT, reads=reads)
     )
-    hooks = await fetch_hook_projections(client, None, invalid=invalid, reads=reads)
+    unusable: list[str] = []
+    hooks = await fetch_hook_projections(client, None, invalid=unusable, reads=reads)
+    invalid.extend(f"hook:{key}" for key in unusable)
     bundles: dict[UUID, ProjectionBundle] = {}
     unread: dict[UUID, str] = {}
     for project_id in project_ids:

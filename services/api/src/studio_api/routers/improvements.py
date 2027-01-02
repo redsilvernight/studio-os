@@ -10,6 +10,7 @@ from studio_contracts.improvements import (
     ImprovementApprove,
     ImprovementCreate,
     ImprovementDefer,
+    ImprovementExecution,
     ImprovementRefuse,
     ImprovementReopen,
     ImprovementScope,
@@ -228,3 +229,25 @@ async def share_improvement(
     if not created:
         response.status_code = status.HTTP_200_OK
     return improvement
+
+
+@router.post(
+    "/{improvement_id}/execution",
+    response_model=Improvement,
+    description=(
+        "Follow-up of an approved local setting or repository change, told by the workstation "
+        "that applies it: the named one, or one of the person who gave the last approval. "
+        "`started` reserves it and reads the forbidden zones again: the answer is then "
+        "`failed` when the change became forbidden. A repository change reads `applied` only "
+        "once a person merged its pull request. Without an answer for 7 days, an approval "
+        "reads `failed`."
+    ),
+    responses=_DECIDE,
+)
+async def execute_improvement(
+    improvement_id: UUID,
+    data: ImprovementExecution,
+    session: DbSession,
+    principal: CurrentPrincipal,
+) -> Improvement:
+    return await improvements_service.execute(session, principal, improvement_id, data)
