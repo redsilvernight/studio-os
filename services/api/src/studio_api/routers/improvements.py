@@ -146,7 +146,9 @@ async def edit_improvement(
     response_model=Improvement,
     description=(
         "Approve the version that was read. A studio suggestion stays `proposed` until "
-        "`approvals_required` distinct managers approved it." + _HUMAN
+        "`approvals_required` distinct managers approved it. The last approval of a library "
+        "change applies it at once: `applied`, or an error and nothing changed. A local "
+        "setting or a repository change reads `approved` until it is done." + _HUMAN
     ),
     responses=_DECIDE,
 )

@@ -563,6 +563,9 @@ _.state_reason  # studio_contracts/improvements.py, studio_api/db/models/improve
 _.approvals_required  # studio_contracts/improvements.py
 _.affected_members  # studio_contracts/improvements.py
 _.affected_machines  # studio_contracts/improvements.py
+_.own_machines  # studio_contracts/improvements.py
+_.hooks_managed  # studio_contracts/auth.py
+_.applied_resource_id  # studio_api/db/models/improvement.py
 _.missing_approvals  # studio_contracts/improvements.py
 _.possible_approvers  # studio_contracts/improvements.py
 

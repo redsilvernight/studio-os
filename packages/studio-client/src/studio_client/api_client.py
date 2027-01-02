@@ -17,6 +17,7 @@ from studio_contracts.auth import (
     AgentEnsureResult,
     HeartbeatRequest,
     HeartbeatResponse,
+    LibrarySyncReport,
     Machine,
     MachineCapabilities,
     MachineCreate,
@@ -360,17 +361,22 @@ class StudioApiClient:
         machine_id: UUID,
         agent_id: UUID | None = None,
         capabilities: MachineCapabilities | None = None,
+        library_sync: LibrarySyncReport | None = None,
     ) -> HeartbeatResponse:
         payload = HeartbeatRequest(
             machine_id=machine_id,
             agent_id=agent_id,
             client_timestamp=datetime.now(UTC),
             capabilities=capabilities,
+            library_sync=library_sync,
         )
         response = await self._request(
             "POST",
             "/api/v1/heartbeats",
-            json=payload.model_dump(mode="json"),
+            # An older server refuses a field it does not know: absent, not null.
+            json=payload.model_dump(
+                mode="json", exclude={"library_sync"} if library_sync is None else None
+            ),
             idempotent=True,
         )
         return HeartbeatResponse.model_validate(response.json())

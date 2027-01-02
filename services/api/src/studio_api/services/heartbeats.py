@@ -23,6 +23,10 @@ class _StoredMachineCapabilities(MachineCapabilities):
     model_config = ConfigDict(extra="ignore")
 
 
+_TRANSIT = timedelta(seconds=5)
+"""The age of a report grows on the way: without this margin, a pass started
+just before a change would read as one that saw it."""
+
 _KNOWN_CAPABILITY_FIELDS = frozenset(MachineCapabilities.model_fields)
 
 
@@ -56,6 +60,17 @@ async def record_heartbeat(
     if req.capabilities is not None:
         machine.capabilities = req.capabilities.model_dump(mode="json")
         machine.capabilities_reported_at = now
+    if req.library_sync is not None:
+        report = req.library_sync
+        client_now = req.client_timestamp
+        if client_now.tzinfo is None:
+            client_now = client_now.replace(tzinfo=UTC)
+        # Only the age crosses: the clock of a workstation may be wrong.
+        age = max(client_now - report.started_at, timedelta())
+        machine.library_sync = {
+            **report.model_dump(mode="json", exclude={"started_at"}),
+            "read_at": (now - age - _TRANSIT).isoformat(),
+        }
     await session.commit()
     await session.refresh(machine)
     return machine, now

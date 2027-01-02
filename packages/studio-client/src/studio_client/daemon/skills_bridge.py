@@ -17,13 +17,14 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from studio_contracts.auth import LibrarySyncReport
 from studio_contracts.library import (
     RULE_SKILL_TEXT_MAX_LENGTH,
     SKILL_FILE_TEXT_MAX_LENGTH,
@@ -91,6 +92,7 @@ from studio_client.hook_sync import (
     HookSyncError,
     fetch_hook_projections,
     manages_hooks,
+    plan_hook_sync,
     refresh_approved_hooks,
 )
 from studio_client.linked_files import (
@@ -1975,6 +1977,20 @@ def kept_paths(data_root: Path, plans: Sequence[SkillSyncPlan | DefinitionSyncPl
     }
 
 
+_REPORT_KIND = {"agent": "agent_definition"}
+_REPORTED_KEY = re.compile(r"[^\\/\s]{1,200}")
+
+
+@dataclass
+class _HookReport:
+    """What the hook part of a pass tells the server."""
+
+    checked: bool = False
+    managed: bool = True
+    conflicts: set[str] = field(default_factory=set)
+    to_approve: set[str] = field(default_factory=set)
+
+
 class _AutoSyncRunner:
     """Keeps the home up to date from one background thread while the daemon runs:
     at startup, when asked by ``start`` and periodically. Never delays the daemon."""
@@ -1994,6 +2010,9 @@ class _AutoSyncRunner:
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stopped = False
+        self.report: LibrarySyncReport | None = None
+        """Last settled pass, for the server. A pass to try again leaves the previous
+        one: it proves nothing newer."""
 
     def start(self) -> None:
         """Ask for a pass now; the first call also starts the thread."""
@@ -2034,7 +2053,11 @@ class _AutoSyncRunner:
                 _LOGGER.exception("Auto-sync status not saved")
                 delay = _RETRY_SECONDS
 
+    def _report(self, started_at: datetime, state: Literal["failed", "disabled"]) -> None:
+        self.report = LibrarySyncReport(started_at=started_at, state=state)
+
     def _save_disabled(self) -> None:
+        self._report(datetime.now(UTC), "disabled")
         _save_status(
             self.data_root,
             SkillsSyncStatus(
@@ -2063,11 +2086,14 @@ class _AutoSyncRunner:
 
         if announce:
             save(SkillSyncStatusState.IN_PROGRESS)
+        started_at = datetime.now(UTC)
         try:
             status = self._synchronize(last_success)
         except LocalFeatureError as exc:
             _LOGGER.warning("Auto-sync: %s", exc.error.message)
             # A periodic pass while offline changes nothing to what is known.
+            if not exc.error.retryable:
+                self._report(started_at, "failed")
             if announce or not exc.error.retryable:
                 save(SkillSyncStatusState.NOT_SYNCED, exc.error.message)
             return exc.error.retryable
@@ -2080,12 +2106,14 @@ class _AutoSyncRunner:
             return True
         except Exception as exc:  # noqa: BLE001
             _LOGGER.exception("Auto-sync failed unexpectedly")
+            self._report(started_at, "failed")
             save(SkillSyncStatusState.NOT_SYNCED, "Unexpected error during auto-sync")
             return isinstance(exc, OSError)
         _save_status(self.data_root, status)
         return status.error_message in _RETRIED
 
     def _synchronize(self, last_success: datetime | None) -> SkillsSyncStatus:
+        started_at = datetime.now(UTC)
         # Always the global answer (no project): a project version of a key never
         # hides the one that belongs in the home.
         projections, invalid = _set_invalid_aside(_fetch_projections(self.config, self.token_store))
@@ -2131,7 +2159,10 @@ class _AutoSyncRunner:
                 conflicts.extend(
                     path for path in result.conflicts if path not in conflicts and path not in kept
                 )
-        hook_retry, hook_conflicts, message = self._refresh_hooks(invalid)
+        edited = {target.path for plan in plans for target in plan.locally_modified}
+        edited.update(conflicts)
+        hooks = _HookReport()
+        hook_retry, hook_conflicts, message = self._refresh_hooks(invalid, hooks)
         retry.extend(hook_retry)
         conflicts.extend(hook_conflicts)
         if invalid and message not in _RETRIED:
@@ -2152,6 +2183,19 @@ class _AutoSyncRunner:
                 for kind, key in dict.fromkeys(home_element(self.home, path) for path in paths)
             ],
         )
+        if not retry and hooks.checked:
+            keys = {home_element(self.home, path) for path in edited}
+            self.report = LibrarySyncReport(
+                started_at=started_at,
+                state="done",
+                conflicts=sorted(
+                    {f"{_REPORT_KIND.get(kind, kind)}:{key}" for kind, key in keys}
+                    | {f"hook:{key}" for key in hooks.conflicts}
+                )[:500],
+                to_approve=sorted(f"hook:{key}" for key in hooks.to_approve)[:500],
+                invalid=sorted({key for key in invalid if _REPORTED_KEY.fullmatch(key)})[:500],
+                hooks_managed=hooks.managed,
+            )
         if retry:
             message = _FILES_IN_USE
         if conflicts:
@@ -2181,7 +2225,7 @@ class _AutoSyncRunner:
         )
 
     def _refresh_hooks(
-        self, invalid: list[str]
+        self, invalid: list[str], report: _HookReport
     ) -> tuple[tuple[Path, ...], tuple[Path, ...], str | None]:
         """Files to retry, conflicts and message, for hooks approved on this machine only.
         The hooks screen shows the pending consents and the conflicts of current hooks; a
@@ -2189,11 +2233,16 @@ class _AutoSyncRunner:
         never blocks the other kinds."""
         try:
             if not manages_hooks(self.home):
+                report.managed, report.checked = False, True
                 return (), (), None
             hooks = _run_fetch(
                 self.config, self.token_store, lambda c, t: _fetch_hooks(c, t, invalid)
             )
             result = refresh_approved_hooks(self.home, hooks)
+            plan = plan_hook_sync(self.home, hooks)
+            report.to_approve = {entry.projection.stable_key for entry in plan.needs_consent}
+            report.conflicts = {path.stem for path in result.conflicts} if result else set()
+            report.checked = True
         except (HookSyncConflictError, OSError) as exc:
             _LOGGER.warning("Auto-sync: hooks postponed (%s)", type(exc).__name__)
             return (), (), _FILES_IN_USE if isinstance(exc, OSError) else _POSTPONED

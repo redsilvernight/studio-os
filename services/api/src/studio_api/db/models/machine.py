@@ -30,6 +30,8 @@ class MachineModel(UUIDPKMixin, TimestampMixin, VersionMixin, Base):
     )
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     capabilities: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    library_sync: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    """Last library pass told by the heartbeat, `read_at` on the server clock."""
     studio_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("studios.id", ondelete="RESTRICT"),

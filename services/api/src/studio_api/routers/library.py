@@ -55,7 +55,9 @@ locks_router = APIRouter(prefix="/api/v1/library-locks", tags=["library"])
         "count, list, or hint at another user's private resources. Project "
         "rows need their project, Studio rows at least one project; a "
         "`project_id` the caller cannot access answers `403 forbidden`. With "
-        "`X-Studio-Client: daemon`, an admin only gets their own User rows."
+        "`X-Studio-Client: daemon`, an admin only gets their own User rows. "
+        "A deleted definition is left out; `deleted=true` lists only those, "
+        "`deprecated`: activating one of their versions restores them."
     ),
     responses={**RESP_401_UNAUTHORIZED, **RESP_403_FORBIDDEN},
 )
@@ -68,7 +70,9 @@ async def list_library(
     project_id: UUID | None = Query(default=None),
     limit: int = Query(default=100, le=500),
     offset: int = Query(default=0),
+    deleted: bool = Query(default=False),
 ) -> list[LibraryResource]:
+    daemon = request.headers.get(CLIENT_HEADER, "").lower() == "daemon"
     resources = await library_service.list_resources(
         session,
         principal,
@@ -79,7 +83,9 @@ async def list_library(
         offset=offset,
         # The local client projects and publishes from this listing; releases
         # already installed do not filter other users' rows for an admin.
-        own_user_only=request.headers.get(CLIENT_HEADER, "").lower() == "daemon",
+        own_user_only=daemon,
+        # A workstation removes a definition only when told it is retired.
+        deleted=None if daemon else deleted,
     )
     return [LibraryResource.model_validate(r) for r in resources]
 

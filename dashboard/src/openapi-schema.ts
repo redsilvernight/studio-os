@@ -1555,7 +1555,7 @@ export interface paths {
         put?: never;
         /**
          * Approve Improvement
-         * @description Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
+         * @description Approve the version that was read. A studio suggestion stays `proposed` until `approvals_required` distinct managers approved it. The last approval of a library change applies it at once: `applied`, or an error and nothing changed. A local setting or a repository change reads `approved` until it is done. Dashboard session only: a machine token, so an agent, gets `403 improvement_requires_user_session`. Personal: its owner; project: a writer of the project; studio: an `owner`/`admin`.
          */
         post: operations["approve_improvement_api_v1_improvements__improvement_id__approve_post"];
         delete?: never;
@@ -1670,7 +1670,7 @@ export interface paths {
         };
         /**
          * List Library
-         * @description List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only — collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`. With `X-Studio-Client: daemon`, an admin only gets their own User rows.
+         * @description List library definitions, optionally filtered. User-scope rows are visible to their owner (or an admin) only — collections never count, list, or hint at another user's private resources. Project rows need their project, Studio rows at least one project; a `project_id` the caller cannot access answers `403 forbidden`. With `X-Studio-Client: daemon`, an admin only gets their own User rows. A deleted definition is left out; `deleted=true` lists only those, `deprecated`: activating one of their versions restores them.
          */
         get: operations["list_library_api_v1_library_get"];
         put?: never;
@@ -6610,6 +6610,7 @@ export interface components {
              */
             client_timestamp: string;
             capabilities?: components["schemas"]["MachineCapabilities"] | null;
+            library_sync?: components["schemas"]["LibrarySyncReport"] | null;
         };
         /** HeartbeatResponse */
         HeartbeatResponse: {
@@ -6785,6 +6786,7 @@ export interface components {
              */
             approvals_required: number;
             review?: components["schemas"]["ImprovementReview"] | null;
+            deployment?: components["schemas"]["ImprovementDeployment"] | null;
         };
         /**
          * ImprovementAction
@@ -6851,6 +6853,34 @@ export interface components {
             until: string;
         };
         /**
+         * ImprovementDeployment
+         * @description Follow-up of an applied library change. Other people's workstations are
+         *     only counted (section 8).
+         */
+        ImprovementDeployment: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Version */
+            version?: number | null;
+            /** Previous Version */
+            previous_version?: number | null;
+            /**
+             * Own Machines
+             * @default []
+             */
+            own_machines: components["schemas"]["ImprovementMachineSync"][];
+            /**
+             * Machines
+             * @default {}
+             */
+            machines: {
+                [key: string]: number;
+            };
+        };
+        /**
          * ImprovementEvidence
          * @description Counters only: never a name, a workstation or a transcript.
          */
@@ -6885,6 +6915,12 @@ export interface components {
             people?: number | null;
             /** Avoidable Usd */
             avoidable_usd?: string | null;
+        };
+        /** ImprovementMachineSync */
+        ImprovementMachineSync: {
+            /** Name */
+            name: string;
+            state: components["schemas"]["ImprovementSyncState"];
         };
         /** ImprovementRefuse */
         ImprovementRefuse: {
@@ -7004,6 +7040,12 @@ export interface components {
              */
             state_changed_at: string;
         };
+        /**
+         * ImprovementSyncState
+         * @description What one workstation did of an applied definition change.
+         * @enum {string}
+         */
+        ImprovementSyncState: "synced" | "pending" | "to_approve" | "conflict" | "failed" | "disabled";
         /**
          * ImprovementTotals
          * @description The shared suggestions the caller may read, in the active studio. The
@@ -7641,6 +7683,42 @@ export interface components {
          * @enum {string}
          */
         LibraryStatus: "draft" | "active" | "deprecated";
+        /**
+         * LibrarySyncReport
+         * @description Last library pass over the account home of a workstation: keys only.
+         */
+        LibrarySyncReport: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "failed" | "disabled";
+            /**
+             * Conflicts
+             * @default []
+             */
+            conflicts: string[];
+            /**
+             * To Approve
+             * @default []
+             */
+            to_approve: string[];
+            /**
+             * Invalid
+             * @default []
+             */
+            invalid: string[];
+            /**
+             * Hooks Managed
+             * @default true
+             */
+            hooks_managed: boolean;
+        };
         /**
          * LibraryVersion
          * @description One immutable snapshot of a resource version.
@@ -20602,6 +20680,7 @@ export interface operations {
                 project_id?: string | null;
                 limit?: number;
                 offset?: number;
+                deleted?: boolean;
             };
             header?: never;
             path?: never;

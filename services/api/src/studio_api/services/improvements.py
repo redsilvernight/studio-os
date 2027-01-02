@@ -2,7 +2,8 @@
 
 Any writer, agents included, deposits; only a person signed in to the dashboard
 decides. A suggestion the caller cannot read answers `404`, like an unknown one.
-No event is emitted: a personal suggestion must leave no trace in the studio.
+A suggestion emits no event: a personal one must leave no trace in the studio.
+Applying a shared one emits those of the library.
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ from studio_contracts.library import (
     workflow_validation_errors,
 )
 
+from studio_api.db.models.event import EventModel
 from studio_api.db.models.improvement import ImprovementApprovalModel, ImprovementModel
 from studio_api.db.models.library import (
     LibraryResourceLinkModel,
@@ -59,7 +61,8 @@ from studio_api.db.models.library import (
 from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.studio import StudioMembershipModel
 from studio_api.db.models.user import UserModel
-from studio_api.services import improvement_audience
+from studio_api.services import events as events_service
+from studio_api.services import improvement_apply, improvement_audience
 from studio_api.services import improvement_guards as guards
 from studio_api.services import library as library_service
 from studio_api.services.authz import (
@@ -256,8 +259,16 @@ async def _detail(
             missing_approvals=max(0, _approvals_required(row) - len(valid)),
             possible_approvers=list(possible.values()),
         )
+    deployment = None
+    if row.change is not None and row.applied_at is not None:
+        applied = _CHANGE.validate_python(row.change)
+        if isinstance(applied, DefinitionWrite | DefinitionRetirement):
+            deployment = await improvement_audience.deployment(
+                session, row, applied, principal.user.id
+            )
     return Improvement(
         **_summary_fields(row, now),
+        deployment=deployment,
         change=row.change,  # type: ignore[arg-type]
         approvals=[
             ImprovementApproval(
@@ -777,10 +788,17 @@ async def _clear_approvals(session: AsyncSession, improvement_id: uuid.UUID) -> 
 
 
 async def _commit(
-    session: AsyncSession, principal: Principal, row: ImprovementModel
+    session: AsyncSession,
+    principal: Principal,
+    row: ImprovementModel,
+    events: Sequence[EventModel] = (),
 ) -> Improvement:
+    """`events`: those of the library change made in this transaction."""
     row.version += 1
     await session.commit()
+    for event in events:
+        await session.refresh(event)
+        await events_service.publish_event(session, event, row.studio_id)
     await session.refresh(row)
     return await _detail(session, principal, row)
 
@@ -801,6 +819,8 @@ async def approve(
         {ImprovementState.PROPOSED},
     )
     change = _CHANGE.validate_python(row.change)
+    definition = change if isinstance(change, DefinitionWrite | DefinitionRetirement) else None
+    target = await improvement_apply.lock_target(session, row, definition) if definition else None
     inspected = await _check_change(session, principal, row, change)
     if inspected.warnings and not confirm_warning:
         _fail(
@@ -808,6 +828,7 @@ async def approve(
             "improvement_warning_unconfirmed",
             warning_terms=sorted(inspected.warnings),
         )
+    events: list[EventModel] = []
     approvers = set(
         await session.scalars(
             select(ImprovementApprovalModel.user_id).where(
@@ -825,11 +846,22 @@ async def approve(
         # An approver who lost the role no longer counts.
         approvers &= set(managers)
     if len(approvers) >= _approvals_required(row):
-        _move(row, ImprovementState.APPROVED)
         row.decided_by_user_id = principal.user.id
+        if definition is None:
+            # The workstation or the repository applies it, and tells.
+            _move(row, ImprovementState.APPROVED)
+        else:
+            try:
+                events = await improvement_apply.apply_definition(
+                    session, principal, row, definition, target
+                )
+            except HTTPException:
+                await session.rollback()  # neither a partial version nor an approval
+                raise
+            _move(row, ImprovementState.APPLIED)
     else:
         _move(row, ImprovementState.PROPOSED)
-    return await _commit(session, principal, row)
+    return await _commit(session, principal, row, events)
 
 
 async def refuse(

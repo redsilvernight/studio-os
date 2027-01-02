@@ -9,6 +9,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
+from studio_contracts.auth import LibrarySyncReport
+
 from studio_client.api_client import StudioApiClient
 from studio_client.capabilities import CapabilitiesProvider
 from studio_client.config import ClientConfig
@@ -50,6 +52,7 @@ class HeartbeatDaemon:
         capabilities_provider: CapabilitiesProvider | None = None,
         launch_puller: LaunchPuller | None = None,
         launch_executor: LaunchExecutor | None = None,
+        library_sync_provider: Callable[[], LibrarySyncReport | None] | None = None,
     ) -> None:
         if config.machine_id is None:
             raise ValueError("ClientConfig.machine_id must be set to run the heartbeat daemon")
@@ -71,6 +74,7 @@ class HeartbeatDaemon:
         self._random = random_fn or random.random
         self._replayer = replayer
         self._capabilities_provider = capabilities_provider
+        self._library_sync_provider = library_sync_provider
         self._launch_puller = launch_puller
         self._launch_executor = launch_executor
         self._stop_event = asyncio.Event()
@@ -97,7 +101,14 @@ class HeartbeatDaemon:
                 capabilities = None
                 if self._capabilities_provider is not None:
                     capabilities = self._capabilities_provider()
-                await self._client.send_heartbeat(self._machine_id, self._agent_id, capabilities)
+                provider = self._library_sync_provider
+                report = provider() if provider is not None else None
+                await self._client.send_heartbeat(
+                    self._machine_id,
+                    self._agent_id,
+                    capabilities,
+                    **({} if report is None else {"library_sync": report}),
+                )
             except StudioApiError as error:
                 self.last_error = error
                 logger.warning("heartbeat failed", exc_info=True)

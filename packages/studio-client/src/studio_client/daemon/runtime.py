@@ -744,6 +744,9 @@ class DaemonRuntime:
                         is_executing=executor.owns,
                     ),
                     launch_executor=executor,
+                    library_sync_provider=lambda: (
+                        self._auto_sync_runner.report if self._auto_sync_runner else None
+                    ),
                 )
                 self._watchers = build_godot_watchers(self.config, store)
                 self._workspace_watches = WorkspaceWatchSet(

@@ -15,6 +15,7 @@ from studio_client.daemon import skills_bridge
 from studio_client.projection_backups import list_projection_backups, restore_projection_backup
 from studio_client.skill_sync import SkillSyncBusyError, SkillSyncConflictError
 from studio_client.tokens import MemoryTokenStore
+from studio_contracts.local.common import ComponentId, LocalErrorCode
 
 ORIGIN = "https://studio.example"
 
@@ -424,3 +425,41 @@ def test_auto_sync_rolls_back_skills_when_definitions_fail(tmp_path: Path, monke
     status = skills_bridge._load_status(tmp_path / "data")
     assert status is not None
     assert status.state.value == "not_synced"
+
+
+def test_the_report_tells_the_server_what_this_workstation_did(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, data_root = tmp_path / "home", tmp_path / "data"
+    edited = home / ".claude" / "rules" / "coding-standard.md"
+    edited.parent.mkdir(parents=True)
+    edited.write_text("hand edited\n", encoding="utf-8")
+    _patch_fetch(
+        monkeypatch,
+        [_projection("good", "skill", "Body"), _projection("coding-standard", "rule", "Rule")],
+    )
+    runner = _run(home, data_root)
+    report = runner.report
+    assert report is not None
+    assert (report.state, report.conflicts) == ("done", ["rule:coding-standard"])
+    assert (report.hooks_managed, report.to_approve, report.invalid) == (False, [], [])
+    assert str(tmp_path) not in report.model_dump_json()
+
+    def unreachable(*_: object) -> None:
+        raise skills_bridge._error(
+            LocalErrorCode.INTERNAL_ERROR, "offline", ComponentId.DAEMON, retryable=True
+        )
+
+    # Offline proves nothing newer: the previous pass stays the last one known.
+    monkeypatch.setattr(skills_bridge, "_fetch_projections", unreachable)
+    runner._run()
+    assert runner.report == report
+
+    def broken(*_: object) -> None:
+        raise ValueError("broken")
+
+    monkeypatch.setattr(skills_bridge, "_fetch_projections", broken)
+    runner._run()
+    assert runner.report is not None and runner.report.state == "failed"
+    runner._save_disabled()
+    assert runner.report.state == "disabled"

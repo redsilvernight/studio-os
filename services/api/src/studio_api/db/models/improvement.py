@@ -80,6 +80,17 @@ class ImprovementModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, VersionMi
     change_hash: Mapped[str] = mapped_column(sa.String(64))
     deposited_hash: Mapped[str] = mapped_column(sa.String(64))
     """The change before any human edit: its depositor still recognises it."""
+    # What the application did, for the follow-up and the way back.
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    applied_resource_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("library_resources.id", ondelete="SET NULL"),
+        default=None,
+    )
+    applied_version: Mapped[int | None] = mapped_column(default=None)
+    """`None` for a retirement: no version was created."""
+    previous_version: Mapped[int | None] = mapped_column(default=None)
+    """Active before; `None` for a creation."""
     managers_seen: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(PGUUID(as_uuid=True)), default=list
     )

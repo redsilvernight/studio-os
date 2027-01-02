@@ -50,6 +50,7 @@ from studio_contracts.library_merge import (
     merge_texts,
 )
 
+from studio_api.db.models.event import EventModel
 from studio_api.db.models.library import (
     LibraryProjectLockModel,
     LibraryResourceLinkModel,
@@ -262,12 +263,17 @@ async def list_resources(
     offset: int = 0,
     *,
     own_user_only: bool = False,
+    deleted: bool | None = False,
 ) -> list[LibraryResourceModel]:
     """Collection filters apply before exposure: another user's private rows
     are never counted, listed, or hinted at (DEC-0063 precision 1).
     `own_user_only` also leaves them out for an admin: listings that feed a
-    resolution or a local projection, not an administrative view."""
+    resolution or a local projection, not an administrative view.
+    `deleted`: `None` keeps the deleted ones, still `deprecated`, for a
+    workstation, which only removes what the answer says is retired."""
     conditions = []
+    if deleted is not None:
+        conditions.append(LibraryResourceModel.deleted_at.is_not(None) == deleted)
     if kind is not None:
         conditions.append(LibraryResourceModel.kind == kind)
     if scope is not None:
@@ -735,15 +741,14 @@ async def _create_version_row(
     return version_row
 
 
-async def _emit_library_event(
-    session: AsyncSession,
+def _library_event(
     principal: Principal,
     event_type: EventType,
     resource: LibraryResourceModel,
     ref: str,
     extra: dict[str, object] | None = None,
     occurrence: int | None = None,
-) -> None:
+) -> EventCreate | None:
     """Server-internal traceability (contract v2): a project resource emits
     to its project (`project_id` set); a Studio resource, shared by every
     project, emits ONE project-less event (`project_id=None`, visible to
@@ -767,29 +772,40 @@ async def _emit_library_event(
         # A platform lock is the project's own configuration: traced there.
         project_id = UUID(str(extra["project_id"]))
     else:
-        return
-    await events_service.create_event(
-        session,
-        EventCreate(
-            event_id=uuid.uuid5(_LIBRARY_EVENT_NAMESPACE, identity),
-            event_type=event_type,
-            project_id=project_id,
-            task_id=None,
-            machine_id=principal.machine.id,
-            actor_type="user",
-            actor_id=principal.user.id,
-            client_timestamp=datetime.now(UTC),
-            payload={
-                "resource_id": str(resource.id),
-                "kind": resource.kind,
-                "stable_key": resource.stable_key,
-                "scope": resource.scope,
-                "ref": ref,
-                **(extra or {}),
-            },
-            schema_version=2 if project_id is None else 1,
-        ),
+        return None
+    return EventCreate(
+        event_id=uuid.uuid5(_LIBRARY_EVENT_NAMESPACE, identity),
+        event_type=event_type,
+        project_id=project_id,
+        task_id=None,
+        machine_id=principal.machine.id,
+        actor_type="user",
+        actor_id=principal.user.id,
+        client_timestamp=datetime.now(UTC),
+        payload={
+            "resource_id": str(resource.id),
+            "kind": resource.kind,
+            "stable_key": resource.stable_key,
+            "scope": resource.scope,
+            "ref": ref,
+            **(extra or {}),
+        },
+        schema_version=2 if project_id is None else 1,
     )
+
+
+async def _emit_library_event(
+    session: AsyncSession,
+    principal: Principal,
+    event_type: EventType,
+    resource: LibraryResourceModel,
+    ref: str,
+    extra: dict[str, object] | None = None,
+    occurrence: int | None = None,
+) -> None:
+    event = _library_event(principal, event_type, resource, ref, extra, occurrence)
+    if event is not None:
+        await events_service.create_event(session, event)
 
 
 def authorize_write(principal: Principal, resource: LibraryResourceModel) -> None:
@@ -1081,6 +1097,7 @@ async def activate_resource_version(
     if resource.active_version != version or resource.status != "active":
         resource.active_version = version
         resource.status = "active"
+        resource.deleted_at = None
         resource.version += 1
         await session.commit()
         await session.refresh(resource)
@@ -1127,6 +1144,123 @@ async def deprecate_resource(
         )
     await annotate_base_updates(session, [resource])
     return resource
+
+
+async def lock_definition(
+    session: AsyncSession,
+    *,
+    studio_id: UUID,
+    kind: LibraryKind,
+    stable_key: str,
+    scope: LibraryScope,
+    owner_user_id: UUID | None,
+    project_id: UUID | None,
+) -> LibraryResourceModel | None:
+    """The definition a validated suggestion changes, locked until the commit."""
+    conditions = [
+        LibraryResourceModel.studio_id == studio_id,
+        LibraryResourceModel.kind == kind.value,
+        LibraryResourceModel.stable_key == stable_key,
+        LibraryResourceModel.scope == scope.value,
+        LibraryResourceModel.project_id.is_not_distinct_from(project_id),
+    ]
+    if scope is LibraryScope.USER:
+        conditions.append(LibraryResourceModel.owner_user_id == owner_user_id)
+    row: LibraryResourceModel | None = await session.scalar(
+        select(LibraryResourceModel)
+        .where(*conditions)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return row
+
+
+async def _stage(session: AsyncSession, event: EventCreate | None) -> list[EventModel]:
+    return [] if event is None else [await events_service.stage_event(session, event)]
+
+
+async def stage_version(
+    session: AsyncSession,
+    principal: Principal,
+    resource: LibraryResourceModel,
+    *,
+    title: str,
+    description: str | None,
+    content: dict[str, Any],
+    dependencies: Sequence[DependencyPin],
+) -> list[EventModel]:
+    """Create the next version and activate it, in the caller's transaction: both
+    or nothing. `resource` is locked, or new (`active_version == 0`). The caller
+    commits, then publishes the returned events."""
+    authorize_mutation(principal, resource)
+    last = await session.scalar(
+        select(func.max(LibraryResourceVersionModel.version)).where(
+            LibraryResourceVersionModel.resource_id == resource.id
+        )
+    )
+    # A personal override keeps its base, so its updates are still announced.
+    current = await _version_row(session, resource.id, resource.active_version)
+    derived_from = (
+        LibraryVersionRef(
+            resource_id=current.derived_from_resource_id, version=current.derived_from_version
+        )
+        if current and current.derived_from_resource_id and current.derived_from_version
+        else None
+    )
+    number = int(last or 0) + 1
+    await _create_version_row(
+        session,
+        principal,
+        resource,
+        number,
+        title,
+        description,
+        content,
+        dependencies,
+        derived_from,
+    )
+    resource.active_version = number
+    resource.status = LibraryStatus.ACTIVE.value
+    resource.deleted_at = None
+    resource.version += 1
+    await session.flush()
+    ref, extra = f"v{number}", {"version": number}
+    created = _library_event(
+        principal, EventType.LIBRARY_VERSION_CREATED, resource, ref, dict(extra)
+    )
+    activated = _library_event(
+        principal,
+        EventType.LIBRARY_VERSION_ACTIVATED,
+        resource,
+        ref,
+        dict(extra),
+        occurrence=resource.version,
+    )
+    return await _stage(session, created) + await _stage(session, activated)
+
+
+async def stage_retirement(
+    session: AsyncSession, principal: Principal, resource: LibraryResourceModel, *, delete: bool
+) -> list[EventModel]:
+    """Deprecate, and hide from the lists when `delete`: the history stays and
+    activating a version restores it. Same transaction rules as `stage_version`."""
+    authorize_mutation(principal, resource)
+    resource.status = LibraryStatus.DEPRECATED.value
+    if delete:
+        resource.deleted_at = datetime.now(UTC)
+    resource.version += 1
+    await session.flush()
+    return await _stage(
+        session,
+        _library_event(
+            principal,
+            EventType.LIBRARY_RESOURCE_DEPRECATED,
+            resource,
+            f"v{resource.active_version}",
+            {"version": resource.active_version},
+            occurrence=resource.version,
+        ),
+    )
 
 
 async def preview_dependency_updates(

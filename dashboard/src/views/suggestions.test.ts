@@ -72,6 +72,21 @@ describe("suggestions", () => {
     expect(detailHtml(row({ state: "approved", review: null, change: created as unknown as Improvement["change"] }), me)).toContain("Avant : rien.");
   });
 
+  it("le suivi nomme ses postes, compte les autres et prévient pour les sessions ouvertes", () => {
+    const deployment = { applied_at: "2027-01-02T10:00:00Z", version: 4, previous_version: 3, own_machines: [{ name: "<b>PC</b>", state: "synced" as const }], machines: { synced: 1, conflict: 2 } };
+    const html = detailHtml(row({ state: "applied", review: null, deployment }), me);
+    const text = dom(html).textContent ?? "";
+    expect(document.body.querySelector("li b")).toBeNull();
+    expect(text).toContain("Version 4 active");
+    expect(text).toContain("à la place de la version 3");
+    expect(text).toContain("<b>PC</b> : à jour");
+    expect(text).toContain("2 postes : modifié sur le poste");
+    expect(text).toContain("garde l'ancien contexte");
+    const alone = { ...deployment, version: null, own_machines: [], machines: {} };
+    expect(dom(detailHtml(row({ state: "applied", review: null, deployment: alone }), me)).textContent).toContain("peut être réactivée");
+    expect(detailHtml(row(), me)).not.toContain("<h4>Application</h4>");
+  });
+
   it("le compte distingue studio, abonnement et arrêt à lever", () => {
     const totals = { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, expected_gain_usd_30d: "0", unknown_gains: 2 };
     expect(accountHtml(totals, null)).toContain("8,45 $, plus 1 coût inconnu");

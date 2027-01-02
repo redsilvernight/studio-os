@@ -85,6 +85,9 @@ class LibraryResourceModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, Versi
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id"), default=None
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    """Out of the lists, history kept. `status` stays `deprecated`: the workstations
+    already know how to remove a deprecated definition."""
 
     # Transient projection fields (never columns, never persisted): filled by
     # `services.library.annotate_base_updates` for the P60 read-only alert.

@@ -258,6 +258,38 @@ function approvalsHtml(row: Improvement): string {
   return `<h4>Accords</h4>${given.length === 0 ? "<p>Personne n'a encore validé.</p>" : bullets(given)}${lost ? "<p>L'accord d'une personne qui n'est plus responsable du studio ne compte plus.</p>" : ""}${wait}`;
 }
 
+const SYNC: Record<keyof NonNullable<NonNullable<Improvement["deployment"]>["machines"]>, string> = {
+  synced: "à jour",
+  pending: "en attente : éteint, ou pas encore synchronisé",
+  to_approve: "automatisme à autoriser sur le poste",
+  conflict: "modifié sur le poste : sa version est gardée",
+  failed: "échec de la synchronisation",
+  disabled: "synchronisation automatique désactivée",
+};
+
+/** Les postes des autres sont comptés, jamais nommés : le serveur ne les donne pas. */
+function deploymentHtml(row: Improvement): string {
+  const deployment = row.deployment;
+  if (!deployment) return "";
+  const { version, previous_version: previous } = deployment;
+  const change = version
+    ? `Version ${version} active depuis le ${formatDateTime(deployment.applied_at)}${previous ? `, à la place de la version ${previous}` : ""}.`
+    : `Retirée le ${formatDateTime(deployment.applied_at)}. Son historique est gardé : elle peut être réactivée.`;
+  const own = deployment.own_machines ?? [];
+  const total = Object.values(deployment.machines ?? {}).reduce((sum, count) => sum + count, 0);
+  const counts = (Object.keys(SYNC) as (keyof typeof SYNC)[]).flatMap((state) => {
+    const count = deployment.machines?.[state] ?? 0;
+    return count === 0 ? [] : [`${plural(count, "poste")} : ${SYNC[state]}`];
+  });
+  return (
+    `<h4>Application</h4><p>${esc(change)}</p>` +
+    (own.length === 0 ? "" : `<p>Vos postes :</p><ul>${own.map((machine) => `<li>${received(machine.name)} : ${SYNC[machine.state]}</li>`).join("")}</ul>`) +
+    (total === own.length ? "" : `<p>Tous les postes concernés :</p>${bullets(counts)}`) +
+    (total === 0 ? "<p>Aucun poste n'est concerné pour le moment.</p>" : "") +
+    "<p>Une session Claude déjà ouverte garde l'ancien contexte jusqu'à sa fermeture.</p>"
+  );
+}
+
 /** Empêche un accord aujourd'hui ; les autres décisions restent possibles. */
 function blocker(row: Improvement): string {
   if (row.review?.base_changed) return "La définition a changé depuis cette suggestion : la valider écraserait ce travail. Reportez-la, ou refusez-la si elle n'est plus utile.";
@@ -305,6 +337,7 @@ export function detailHtml(row: Improvement, identity: AuthIdentity | null): str
     `<h4>Limites</h4>${bullets(limits(row))}` +
     (words.length === 0 ? "" : `<div class="ds-notice ds-notice--warning"><strong>À relire avec attention</strong>Une ligne modifiée parle de : ${esc(words.join(", "))}.</div>`) +
     (blocked === "" ? "" : `<div class="ds-notice ds-notice--danger"><strong>Validation impossible</strong>${esc(blocked)}</div>`) +
+    deploymentHtml(row) +
     approvalsHtml(row) +
     actionsHtml(row, identity) +
     dsTechDetails([{ label: "Cause", value: row.cause, mono: true }, { label: "Identifiant", value: row.id, mono: true }])
@@ -690,13 +723,16 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
         submit: "Valider",
         body:
           `${intro}<p>${esc(ACTION[row.action])}. Touche <strong>${esc(reach(row))}</strong>.</p>` +
-          `<p>${last ? "Votre accord suffit : le changement pourra être appliqué." : "Il faudra encore l'accord d'un autre responsable du studio."}</p>` +
+          `<p>${last ? (row.action === "local_setting" || row.action === "repository_pr" ? "Votre accord suffit : le changement pourra être appliqué." : "Votre accord suffit : la bibliothèque change aussitôt. Les postes suivent à leur prochaine synchronisation, et les sessions déjà ouvertes gardent l'ancien contexte.") : "Il faudra encore l'accord d'un autre responsable du studio."}</p>` +
           (words.length === 0
             ? ""
             : `<label class="sugg-check"><input type="checkbox" name="warning" required data-missing="Cochez la case pour confirmer votre relecture."><span>J'ai relu les lignes qui parlent de : ${esc(words.join(", "))}.</span></label>`),
         send: decide(
           (data) => approveImprovement(client, row, data.has("warning")),
-          (next) => (next.state === "approved" ? "Suggestion validée. Elle n'est pas encore appliquée." : "Votre accord est enregistré. Il en manque un autre."),
+          (next) =>
+            next.state === "applied"
+              ? "Suggestion validée et appliquée. Les postes se mettent à jour à leur prochaine synchronisation."
+              : next.state === "approved" ? "Suggestion validée. Elle n'est pas encore appliquée." : "Votre accord est enregistré. Il en manque un autre.",
         ),
       });
     } else if (name === "refuse") {

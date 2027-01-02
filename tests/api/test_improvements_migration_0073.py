@@ -1,4 +1,5 @@
-"""Migration 0073: the suggestion tables come and go, nothing else moves.
+"""Migrations 0073 and 0074: the suggestion tables and the follow-up columns come
+and go, nothing else moves.
 Real PostgreSQL."""
 
 from __future__ import annotations
@@ -6,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
@@ -20,11 +23,10 @@ async def _tables(conn: asyncpg.Connection) -> set[str]:
     return {row["tablename"] for row in rows}
 
 
-@pytest.mark.infra
-@pytest.mark.timeout(300)
-async def test_0073_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+@asynccontextmanager
+async def _database(monkeypatch: pytest.MonkeyPatch, prefix: str) -> AsyncIterator[str]:
     base = urlsplit(os.environ["STUDIO_TEST_DATABASE_URL"])
-    name = f"mig0073_{uuid.uuid4().hex[:8]}"
+    name = f"{prefix}_{uuid.uuid4().hex[:8]}"
     admin = await asyncpg.connect(
         host=base.hostname,
         port=base.port,
@@ -36,8 +38,18 @@ async def test_0073_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     url = urlunsplit(base._replace(path=f"/{name}"))
     monkeypatch.setenv("STUDIO_DATABASE_URL", url)
     try:
+        yield url.replace("+asyncpg", "")
+    finally:
+        await drop_database(admin, name)
+        await admin.close()
+
+
+@pytest.mark.infra
+@pytest.mark.timeout(300)
+async def test_0073_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _database(monkeypatch, "mig0073") as url:
         await asyncio.to_thread(_alembic, "upgrade", "0072")
-        conn = await asyncpg.connect(url.replace("+asyncpg", ""))
+        conn = await asyncpg.connect(url)
         try:
             project, task = uuid.uuid4(), uuid.uuid4()
             await conn.execute(
@@ -78,6 +90,53 @@ async def test_0073_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
             await asyncio.to_thread(_alembic, "upgrade", "0073")
         finally:
             await conn.close()
-    finally:
-        await drop_database(admin, name)
-        await admin.close()
+
+
+async def _rows(conn: asyncpg.Connection) -> dict[str, list[dict[str, object]]]:
+    tables = ("library_resources", "machines", "improvements")
+    return {
+        table: [dict(row) for row in await conn.fetch(f"SELECT * FROM {table} ORDER BY id")]
+        for table in tables
+    }
+
+
+@pytest.mark.infra
+@pytest.mark.timeout(300)
+async def test_0074_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _database(monkeypatch, "mig0074") as url:
+        await asyncio.to_thread(_alembic, "upgrade", "0073")
+        conn = await asyncpg.connect(url)
+        try:
+            await conn.execute(
+                "INSERT INTO improvements (id, version, studio_id, scope, state, cause,"
+                " action, title, summary, risk, dedup_key, change_hash, deposited_hash,"
+                " managers_seen) VALUES"
+                " ($1, 1, $2, 'studio', 'approved', 'c', 'a', 't', 's', 'low', 'k', 'h', 'h',"
+                " '{}')",
+                uuid.uuid4(),
+                INTERNAL_STUDIO_ID,
+            )
+            before = await _rows(conn)
+            added = {
+                "library_resources": {"deleted_at"},
+                "machines": {"library_sync"},
+                "improvements": {
+                    "applied_at",
+                    "applied_resource_id",
+                    "applied_version",
+                    "previous_version",
+                },
+            }
+
+            await asyncio.to_thread(_alembic, "upgrade", "0074")
+            await conn.reload_schema_state()
+            after = await _rows(conn)
+            for table, names in added.items():
+                assert [{**row, **dict.fromkeys(names)} for row in before[table]] == after[table]
+
+            await asyncio.to_thread(_alembic, "downgrade", "0073")
+            await conn.reload_schema_state()
+            assert await _rows(conn) == before
+            await asyncio.to_thread(_alembic, "upgrade", "0074")
+        finally:
+            await conn.close()
