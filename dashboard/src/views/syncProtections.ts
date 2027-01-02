@@ -17,7 +17,7 @@ import { call } from "../harnessApi";
 import { previewSetup } from "../setupApi";
 import { showSyncFacts } from "../skillsSync";
 import { hookDecision, syncErrorMessage } from "../syncApi";
-import { HOOK_TO_DECIDE, hookState, loadSyncFacts, type HookState, type SyncFacts } from "../syncFacts";
+import { HOOK_TO_DECIDE, hookState, joinSyncFacts, loadSyncFacts, type HookState, type SyncFacts } from "../syncFacts";
 import { esc } from "../ui";
 import { loadUiMode } from "../uiMode";
 import { OPTION_LABELS } from "./hookForms";
@@ -415,8 +415,8 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
     if (facts && page.alive()) page.paint(HEADER() + protectionsHtml({ facts, details, codex, guard }));
   };
   const read = (hook: LibraryHookSummary) => call<LibraryHookDetail>(platform, "library_hooks.get", target(hook));
-  const reload = async (): Promise<void> => {
-    facts = await loadSyncFacts(platform);
+  const show = async (reading: Promise<SyncFacts>): Promise<void> => {
+    facts = await reading;
     const current = facts;
     const changed = (facts.hooks?.hooks ?? []).filter((hook) => hookState(hook, current) === "changed" && !neverApproved(hook));
     const read_ = await Promise.all(changed.map(async (hook) => [keyOf(hook), await read(hook)] as const));
@@ -424,6 +424,7 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
     showSyncFacts(facts);
     paint();
   };
+  const reload = (): Promise<void> => show(loadSyncFacts(platform));
   const find = (arg: string): LibraryHookSummary | undefined => facts?.hooks?.hooks?.find((hook) => keyOf(hook) === arg);
   const failed = (error: LocalError): void => dsNotify(syncErrorMessage(error), "danger");
   /** « Non » est retenu avec l'empreinte vue : seule une autre version repose la question. */
@@ -525,6 +526,8 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
 
   if (platform.mode !== "desktop") return page.paint(HEADER() + webOnly());
   page.paint(HEADER() + loading("Lecture des protections…"));
+  await show(joinSyncFacts(platform));
+  // Le démon traite une demande à la fois : ce contrôle, long, passe après l'affichage.
   void previewSetup(platform)
     .then((plan) => {
       if (!plan.ok) return;
@@ -533,5 +536,4 @@ export async function renderSyncProtections(root: HTMLElement, platform: Platfor
       paint();
     })
     .catch(() => undefined);
-  await reload();
 }

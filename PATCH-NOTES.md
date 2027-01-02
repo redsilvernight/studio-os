@@ -1,3 +1,16 @@
+# Studio OS v0.22.4 — 02/01/2027
+
+## Corrections
+
+- Synchronisation et Protections : `setup.plan`, la demande la plus longue (5,4 à 7,6 s sur un poste à 7 projets), part après l'affichage. Le daemon traite une demande à la fois : elle retardait toutes les lectures de l'écran. Rejeu avec les durées relevées dans le daemon installé : 11,7 s avant, 5,0 s après.
+- Les deux écrans rejoignent à l'ouverture la lecture déjà lancée par la pastille au lieu d'en lancer une autre (même rejeu : environ 16 s avant, 5,0 s après).
+- Les certificats racines sont chargés une fois par processus, et non à chaque client HTTP (environ 0,3 s par client, 11 clients par ouverture de l'écran).
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Correctif côté poste : mettez à jour l'application Desktop. Ni migration, ni changement de contrat, ni changement du serveur.
+- Limites connues : une action cliquée pendant `setup.plan` attend sa fin. Un changement des certificats racines est pris en compte au redémarrage du daemon.
+
 # Studio OS v0.22.3 — 02/01/2027
 
 ## Corrections

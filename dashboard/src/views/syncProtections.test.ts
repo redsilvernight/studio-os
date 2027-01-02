@@ -4,7 +4,7 @@ import type { LibraryHookDetail, LibraryHookSummary, LibraryHooksListResult } fr
 import { resetSkillsSyncForTests } from "../skillsSync";
 import { forgetSyncFacts } from "../syncFacts";
 import { PROJECT_ID, syncHook, syncProject, syncState, type SyncAnswers } from "../testSupport/syncFixtures";
-import { dialog, openPage, press, root, sent } from "../testSupport/syncPage";
+import { dialog, openPage, press, root, screensAtSetupPlan, sent } from "../testSupport/syncPage";
 import { lineDiff, renderSyncProtections } from "./syncProtections";
 
 const list = (...hooks: LibraryHookSummary[]): LibraryHooksListResult => ({ hooks, errors: [], checked_at: "2026-10-05T10:00:00Z" });
@@ -33,6 +33,12 @@ describe("Réglages › Synchronisation › Protections", () => {
     const text = root().textContent!;
     for (const part of ["1 protection active", "Garde des branches Git", "Non disponible pour Codex", "studio, tous vos projets"]) expect(text).toContain(part);
     expect(text).not.toContain("À décider");
+  });
+
+  it("s'affiche avant de chercher Codex et le garde Git", async () => {
+    const screens = await screensAtSetupPlan(renderSyncProtections);
+    expect(screens).toHaveLength(1);
+    expect(screens[0]).not.toContain("Lecture des protections…");
   });
 
   it("n'installe rien sans un accord donné devant le script, échappé", async () => {
