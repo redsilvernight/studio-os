@@ -71,6 +71,7 @@ class Poste:
         """The owner reads the text and answers at once."""
         self.busy = False
         self.library_status = 200
+        self.price = Decimal(4)
         (folder / "installed" / "rules").mkdir(parents=True)
         (folder / "installed" / "rules" / "code.md").write_text(f"---\n---\n{RULE}", "utf-8")
         self.changes: list[dict[str, Any]] = []
@@ -238,7 +239,7 @@ class Poste:
         return "role"
 
     def plan(self, studio: str) -> Decimal:
-        return Decimal(4)
+        return self.price
 
     def evaluate(self, studio: str, change: dict[str, Any]) -> dict[str, Any]:
         self.changes.append(change)
@@ -285,6 +286,11 @@ class Poste:
     def trial(self) -> Any:
         with account.open_account(self.folder) as own:
             return account.account_view(own, self.now).trial
+
+    def end(self) -> Any:
+        with account.open_account(self.folder) as own:
+            last = account.account_view(own, self.now).last_trial
+        return last and last.state
 
     def answer(self, accepted: bool, trial_id: UUID | None = None) -> None:
         with account.open_account(self.folder) as own:
@@ -850,6 +856,7 @@ def test_the_bench_plays_nothing_before_the_owner_agrees(poste: Poste) -> None:
     assert RULE.replace(change["edits"][0]["old"], change["edits"][0]["new"]) == shown.after
     assert deposit["change"]["content"]["text"] == shown.after
     assert poste.trial() is None
+    assert poste.end() == "deposited"
 
 
 def test_a_refused_text_is_never_played(poste: Poste) -> None:
@@ -857,6 +864,7 @@ def test_a_refused_text_is_never_played(poste: Poste) -> None:
     poste.answer(False)
     poste.day()
     assert (poste.trial(), poste.changes, len(poste.questions)) == (None, [], 2)
+    assert poste.end() == "refused"
 
 
 def test_an_agreement_that_comes_too_late_changes_nothing(poste: Poste) -> None:
@@ -905,10 +913,99 @@ def test_a_trial_cut_short_is_not_paid_again(poste: Poste, monkeypatch: pytest.M
     assert (calls, poste.trial(), poste.outcome()) == ([STUDIO], None, "unavailable:bench_failed")
 
 
-def test_a_withdrawn_agreement_stops_a_waiting_trial(poste: Poste) -> None:
+def test_a_withdrawn_agreement_is_never_used_later(poste: Poste) -> None:
     _asked(poste)
     poste.answer(True)
     with account.open_account(poste.folder) as own:
         account.enable_analyst(own, poste.now, False)
+        account.enable_analyst(own, poste.now, True)
     poste.day()
     assert (poste.trial(), poste.changes) == (None, [])
+
+
+def test_an_agreement_withdrawn_at_the_last_moment_stops_the_trial(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+
+    def withdraw(studio: str) -> Decimal:
+        with account.open_account(poste.folder) as own:
+            account.enable_analyst(own, poste.now, False)
+        return Decimal(4)
+
+    poste.plan = withdraw  # type: ignore[method-assign]
+    poste.day()
+    assert poste.changes == []
+
+
+def test_a_higher_price_is_asked_again(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    poste.price = Decimal("9.001")
+    poste.day()
+    shown = poste.trial()
+    assert (poste.changes, shown.accepted, shown.estimated_usd) == ([], False, "9.01")
+    poste.answer(True)
+    poste.day()
+    assert len(poste.deposits()) == 1
+
+
+def test_an_exhausted_budget_keeps_the_agreement(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    with account.open_account(poste.folder) as own:
+        account.record_expense(own, "x", account.ExpenseKind.TEST, poste.now, Decimal(34))
+    poste.day()
+    assert (poste.changes, poste.trial().accepted) == ([], True)
+
+
+@pytest.mark.parametrize(
+    "change", [{"active_version": 9}, {"scope": "user", "owner_user_id": STUDIO}]
+)
+def test_the_same_text_in_another_version_is_not_what_was_read(
+    poste: Poste, change: dict[str, Any]
+) -> None:
+    _asked(poste)
+    poste.answer(True)
+    poste.resources[0] |= change
+    poste.day()
+    assert (poste.outcome(), poste.changes) == ("rejected:definition_changed", [])
+    assert poste.end() == "changed"
+
+
+@pytest.mark.parametrize("char", ["\u202e", "\ufe0f", "\U000e0101", "\u3164", "\u2800", "\r"])
+def test_a_text_with_something_invisible_is_never_shown(poste: Poste, char: str) -> None:
+    poste.writing["edits"] = [{"old": "- Lire avant", "new": f"- Lire{char} avant"}]
+    _asked(poste)
+    assert (poste.outcome(), poste.trial()) == ("rejected:invisible_text", None)
+
+
+def test_a_new_rule_is_played_as_it_was_shown(poste: Poste) -> None:
+    poste.diagnosis |= {"stable_key": "new-rule"}
+    poste.writing["edits"] = [{"old": "", "new": "\n\n  - Relire.  \n\n"}]
+    _asked(poste)
+    shown = poste.trial()
+    poste.answer(True)
+    poste.day()
+    (change,), (deposit,) = poste.changes, poste.deposits()
+    assert (shown.before, shown.after) == ("", "- Relire.\n")
+    assert change["edits"] == [{"old": "", "new": shown.after}]
+    assert (deposit["change"]["content"]["text"], deposit["scope"]) == (shown.after, shown.scope)
+
+
+def test_a_trial_of_another_version_does_not_block(poste: Poste) -> None:
+    _asked(poste)
+    with account.open_account(poste.folder) as own:
+        account.keep_trial(own, poste.now, poste.trial(), {})
+    poste.answer(True)
+    poste.day()
+    assert (poste.trial(), poste.end(), poste.changes) == (None, "failed", [])
+
+
+def test_a_trial_cut_by_a_crash_does_not_look_running(poste: Poste) -> None:
+    _asked(poste)
+    poste.answer(True)
+    with account.open_account(poste.folder) as own:
+        account.take_trial(own, poste.now, poste.trial().id)
+    assert poste.end() == "running"
+    poste.day()
+    assert (poste.end(), poste.changes) == ("failed", [])

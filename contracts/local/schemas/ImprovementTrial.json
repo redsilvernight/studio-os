@@ -51,6 +51,15 @@
       "title": "Risk",
       "type": "string"
     },
+    "scope": {
+      "enum": [
+        "user",
+        "project",
+        "studio"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
     "stable_key": {
       "title": "Stable Key",
       "type": "string"
@@ -68,6 +77,7 @@
     "id",
     "kind",
     "stable_key",
+    "scope",
     "is_new",
     "title",
     "summary",

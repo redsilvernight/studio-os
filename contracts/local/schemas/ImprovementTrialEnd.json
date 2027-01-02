@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "description": "What became of the last text that was shown.",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "refused",
+        "running",
+        "deposited",
+        "no_gain",
+        "changed",
+        "failed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "state"
+  ],
+  "title": "ImprovementTrialEnd",
+  "type": "object"
+}

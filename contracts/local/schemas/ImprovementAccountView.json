@@ -118,6 +118,15 @@
           "title": "Risk",
           "type": "string"
         },
+        "scope": {
+          "enum": [
+            "user",
+            "project",
+            "studio"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
         "stable_key": {
           "title": "Stable Key",
           "type": "string"
@@ -135,6 +144,7 @@
         "id",
         "kind",
         "stable_key",
+        "scope",
         "is_new",
         "title",
         "summary",
@@ -145,6 +155,40 @@
         "expires_at"
       ],
       "title": "ImprovementTrial",
+      "type": "object"
+    },
+    "ImprovementTrialEnd": {
+      "additionalProperties": false,
+      "description": "What became of the last text that was shown.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "refused",
+            "running",
+            "deposited",
+            "no_gain",
+            "changed",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "state"
+      ],
+      "title": "ImprovementTrialEnd",
       "type": "object"
     },
     "SpendingRefusal": {
@@ -181,6 +225,17 @@
       "pattern": "^-?\\d{1,12}(\\.\\d{1,4})?$",
       "title": "Laboratory Usd",
       "type": "string"
+    },
+    "last_trial": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImprovementTrialEnd"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "periods": {
       "items": {

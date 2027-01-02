@@ -333,20 +333,35 @@ export function cardHtml(row: ImprovementSummary): string {
 
 // --- Essai à autoriser --------------------------------------------------------------
 
+const TRIAL_SCOPE: Record<ImprovementTrial["scope"], string> = {
+  user: "suggestion déposée pour vous seul",
+  project: "suggestion déposée dans le projet",
+  studio: "suggestion déposée pour tout le studio",
+};
+const TRIAL_END: Record<NonNullable<ImprovementAccountView["last_trial"]>["state"], string> = {
+  refused: "refusé, rien n'a été essayé",
+  running: "en cours sur ce poste",
+  deposited: "gain mesuré, suggestion déposée ou en cours d'envoi",
+  no_gain: "aucun gain mesuré, rien n'a été déposé",
+  changed: "annulé, la définition a changé depuis votre lecture",
+  failed: "interrompu, rien n'a été déposé",
+};
+
 /** Texte écrit par l'analyste : rien n'est essayé sur le poste avant cet accord. */
 export function trialHtml(trial: ImprovementTrial): string {
   return (
-    `<section class="sugg-card" data-sugg-trial="${esc(trial.id)}"><h3>Essai à autoriser : ${received(trial.title)}</h3>` +
+    `<section class="sugg-card" data-sugg-trial="${esc(trial.id)}"><h3>${trial.accepted ? "Essai autorisé" : "Essai à autoriser"} : ${received(trial.title)}</h3>` +
     `<p>${received(trial.summary)}</p>` +
     facts([
       [trial.kind === "rule" ? "Règle" : "Skill", `${trial.stable_key}${trial.is_new ? " (nouvelle)" : ""}`],
       ["Risque annoncé", RISK[trial.risk][0]],
       ["Coût estimé de l'essai", usd(trial.estimated_usd)],
+      ["Si l'essai réussit", TRIAL_SCOPE[trial.scope]],
       ["À décider avant le", formatDateTime(trial.expires_at)],
     ]) +
     showHidden(diffHtml(lineDiff(trial.before, trial.after), "Avant (lignes -) et après (lignes +)")) +
     (trial.accepted
-      ? `<div class="ds-notice"><strong>Essai autorisé</strong>Il démarrera quand aucune session Claude ne travaillera sur ce poste.</div>`
+      ? `<div class="ds-notice"><strong>Essai autorisé</strong>Il démarrera quand aucune session Claude ne travaillera sur ce poste et que le budget le permettra. S'il devait coûter plus cher, votre accord serait redemandé.</div>`
       : `<div class="ds-notice ds-notice--warning"><strong>Lisez ce texte avant d'autoriser</strong>L'essai le donne à un agent Claude qui exécute du code sur ce poste, avec vos droits.</div>` +
         `<button class="ds-btn ds-btn--primary" type="button" data-sugg-trial-answer="yes">Autoriser l'essai</button> `) +
     `<button class="ds-btn" type="button" data-sugg-trial-answer="no">${trial.accepted ? "Annuler l'essai" : "Refuser"}</button></section>`
@@ -387,6 +402,7 @@ export function accountHtml(totals: ImprovementTotals | null, account: Improveme
           `${stop === "stopped" ? ` <button class="ds-btn ds-btn--sm" type="button" data-sugg-resume>Relancer les analyses</button>` : ""}</div>`) +
       `<p>Analyses automatiques sur ce poste : ${account.analyst_enabled ? "autorisées, une par jour au maximum" : "désactivées"}. ` +
       `<button class="ds-btn ds-btn--sm" type="button" data-sugg-analyst="${account.analyst_enabled ? "off" : "on"}">${account.analyst_enabled ? "Désactiver" : "Autoriser"}</button></p>` +
+      (account.last_trial ? `<p>Dernier essai, « ${received(account.last_trial.title)} » : ${TRIAL_END[account.last_trial.state]}.</p>` : "") +
       (account.trial ? trialHtml(account.trial) : "");
   }
   return (
@@ -788,15 +804,15 @@ export async function renderSuggestions(root: HTMLElement, ctx: SuggestionsConte
       void confirmDs(
         yes
           ? "Ce texte sera donné à un agent Claude qui exécute du code sur ce poste, avec vos droits. L'essai utilise votre abonnement."
-          : "Le texte ne sera pas essayé et ne deviendra pas une suggestion. La même cause sera laissée de côté 30 jours.",
+          : "Le texte ne sera pas essayé et ne deviendra pas une suggestion. La même cause sera laissée de côté jusqu'à la date affichée.",
         { title: yes ? "Autoriser l'essai ?" : "Refuser l'essai ?", confirmLabel: yes ? "Autoriser" : "Refuser" },
       ).then(async (sure) => {
         if (!sure) return;
         const answer = await decideTrial(ctx.platform, id, yes);
         await loadAccount();
-        const now = answer.ok ? (answer.value.trial ?? null) : null;
-        if (answer.ok && (yes ? now?.id === id && now.accepted : now?.id !== id)) say(yes ? "Essai autorisé." : "Essai refusé.");
-        else say("La réponse n'a pas été prise en compte : relisez le texte affiché.", "warning");
+        const { trial, last_trial: last } = answer.ok ? answer.value : {};
+        if (yes ? trial?.id === id && trial.accepted : last?.id === id && last.state === "refused") say(yes ? "Essai autorisé." : "Essai refusé.");
+        else say("La réponse n'a pas été prise en compte : ce texte n'attend plus. L'état affiché est à jour.", "warning");
       });
     } else if (target.dataset["suggAnalyst"] !== undefined) {
       const on = target.dataset["suggAnalyst"] === "on";

@@ -19,6 +19,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
+from collections import Counter
 from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -55,9 +57,13 @@ from studio_client.usage.local.improvement_account import (
     MIN_GAIN_RATIO,
     ExpenseKind,
     analyst_enabled,
+    ask_again,
+    close_cut_trial,
+    end_trial,
     keep_trial,
     open_account,
     record_expense,
+    spending_refusal,
     start_expense,
     take_trial,
     waiting_trial,
@@ -75,6 +81,15 @@ MAX_ANSWER_USD = Decimal(1)
 WINDOW = timedelta(days=30)
 """A cause already analysed is left alone for as long."""
 _CENTS = Decimal("0.01")
+_CHANGED = frozenset(
+    f"rejected:{reason}"
+    for reason in (
+        "definition_changed",
+        "protected_definition",
+        "not_testable_here",
+        "invalid_edit",
+    )
+)
 _RETRY = timedelta(days=7)
 """After a failure that concludes nothing: what it cost is not paid again every day."""
 _INTERVAL = timedelta(hours=24)
@@ -352,9 +367,28 @@ def _squeezed(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+_INVISIBLE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufff8"
+    "\U000e0000-\U000e0fff]"
+)
+"""Drawn as nothing, and outside the categories of control and format characters."""
+
+
+def _invisible(text: str) -> Counter[str]:
+    return Counter(
+        char
+        for char in text
+        if char not in "\n\t"
+        and (unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} or _INVISIBLE.match(char))
+    )
+
+
 def control_texts(texts: Sequence[str], base: str, private: object) -> None:
-    """No private path, nothing copied from a transcript or from a personal definition
-    (contract, section 5). The server controls the paths and the secrets again."""
+    """Nothing the owner could not see, no private path, nothing copied from a transcript or
+    from a personal definition (contract, section 5). The server controls the paths and the
+    secrets again."""
+    if any(_invisible(text) - _invisible(base) for text in texts):
+        raise Rejected("invisible_text")
     known = set(base.splitlines())
     lines = [line for text in texts for line in text.splitlines() if line not in known]
     if any(private_path(line) for line in lines):
@@ -464,6 +498,7 @@ class ImprovementAnalyst:
         with open_account(self._data_root) as account:
             if not analyst_enabled(account):
                 return
+            close_cut_trial(account, now)
             waiting = waiting_trial(account)
         if waiting is not None and now < waiting[0].expires_at:
             if waiting[0].accepted and not self._is_busy():
@@ -542,21 +577,51 @@ class ImprovementAnalyst:
     async def _start_trial(
         self, trial: ImprovementTrial, work: Mapping[str, Any], now: datetime
     ) -> None:
-        studio, cause = str(work["studio"]), str(work["cause"])
-        anomaly = _Anomaly(studio, cause, Decimal(0), work["anomaly"], [])
+        """Everything that can be known before the bench is paid for is checked first: until
+        then the agreement is kept."""
         try:
-            library = await self._library(self._client.for_studio(UUID(studio)), anomaly)
-        except StudioApiError as error:  # nothing is paid yet: the agreement is kept
-            logger.info("improvement trial postponed by the server: %s", type(error).__name__)
+            anomaly = _Anomaly(work["studio"], work["cause"], Decimal(0), work["anomaly"], [])
+            draft = ImprovementCreate.model_validate(work["draft"])
+        except (KeyError, ValidationError):  # kept by another version of the client
+            self._end(trial, now, "failed", taken=False)
             return
+        try:
+            library = await self._library(self._client.for_studio(UUID(anomaly.studio)), anomaly)
+            price = await asyncio.to_thread(self._bench.plan, anomaly.studio)
+        except (StudioApiError, ValidationError, Unavailable) as error:
+            logger.info("improvement trial postponed: %s", type(error).__name__)
+            return
+        price = price.quantize(_CENTS, ROUND_UP)
         with open_account(self._data_root) as account:
+            if price > Decimal(trial.estimated_usd):
+                ask_again(account, now, trial.id, price)
+                return
+            if refusal := spending_refusal(account, ExpenseKind.TEST, now, price):
+                logger.info("improvement trial postponed by the account: %s", refusal)
+                return
             if not take_trial(account, now, trial.id):
                 return
-        await self._conclude(studio, cause, now, self._try(trial, work, anomaly, library, now))
+        work_done = self._try(trial, work, draft, anomaly, library, now)
+        outcome = await self._conclude(anomaly.studio, anomaly.cause, now, work_done)
+        if outcome.startswith("deposit"):
+            state = "deposited"
+        elif outcome.startswith("rejected:bench_"):
+            state = "no_gain"
+        else:
+            state = "changed" if outcome in _CHANGED else "failed"
+        self._end(trial, now, state)
+
+    def _end(
+        self, trial: ImprovementTrial, now: datetime, state: str, *, taken: bool = True
+    ) -> None:
+        with open_account(self._data_root) as account:
+            if not taken and not take_trial(account, now, trial.id):
+                return
+            end_trial(account, now, trial, state)
 
     async def _conclude(
         self, studio: str, cause: str, now: datetime, work: Coroutine[Any, Any, str]
-    ) -> None:
+    ) -> str:
         pause = WINDOW
         try:
             outcome = await work
@@ -572,6 +637,7 @@ class ImprovementAnalyst:
         done[cause] = {"until": (now + pause).isoformat(), "outcome": outcome}
         self._keep(key, done)
         logger.info("improvement analysis: %s", outcome)
+        return outcome
 
     async def _ask(
         self, role: str, schema: object, question: object, costs: list[Decimal | None]
@@ -679,13 +745,15 @@ class ImprovementAnalyst:
         change = {
             "kind": target.kind.value,
             "stable_key": target.stable_key,
-            "edits": writing["edits"],
+            # A new text as it is shown, not as the model wrote it.
+            "edits": writing["edits"] if target.row else [{"old": "", "new": text}],
             "new": target.row is None,
         }
         trial = ImprovementTrial(
             id=uuid4(),
             kind="rule" if target.kind is LibraryKind.RULE else "skill",
             stable_key=target.stable_key,
+            scope=draft.scope.value,  # type: ignore[arg-type]
             is_new=target.row is None,
             title=draft.title,
             summary=draft.summary,
@@ -711,16 +779,19 @@ class ImprovementAnalyst:
         self,
         trial: ImprovementTrial,
         work: Mapping[str, Any],
+        draft: ImprovementCreate,
         anomaly: _Anomaly,
         library: Sequence[Target],
         now: datetime,
     ) -> str:
         """The bench plays exactly what the owner read."""
         change = work["change"]
-        draft = ImprovementCreate.model_validate(work["draft"])
         # A definition changed since then is no longer the one that was read.
         target = self._target(change, library)
-        if target.text != trial.before or new_text(target, change["edits"]) != trial.after:
+        now_at = None if target.row is None else (target.row.version, target.row.resource.scope)
+        read_at = (draft.change.base_version, draft.scope)  # type: ignore[union-attr]
+        same = now_at is None if trial.is_new else now_at == read_at
+        if not same or new_text(target, change["edits"]) != trial.after:
             raise Rejected("definition_changed")
         report = await asyncio.to_thread(self._bench.evaluate, anomaly.studio, change)
         if report.get("verdict") != "better":  # inconclusive is not a suggestion

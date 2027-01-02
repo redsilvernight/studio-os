@@ -91,6 +91,7 @@ def test_the_owner_answers_the_text_that_is_shown(tmp_path: Path) -> None:
         id=uuid4(),
         kind="rule",
         stable_key="code",
+        scope="user",
         is_new=True,
         title="t",
         summary="s",
@@ -116,3 +117,5 @@ def test_the_owner_answers_the_text_that_is_shown(tmp_path: Path) -> None:
     assert answer(uuid4(), False)["accepted"] is False
     assert answer(trial.id, True)["accepted"] is True
     assert answer(trial.id, False) is None
+    end = _ask(service, "improvement.get_account", {})["payload"]["last_trial"]
+    assert (end["id"], end["state"]) == (str(trial.id), "refused")

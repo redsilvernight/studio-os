@@ -78,6 +78,8 @@ class ImprovementTrial(LocalContractModel):
     id: UUID
     kind: Literal["rule", "skill"]
     stable_key: str
+    scope: Literal["user", "project", "studio"]
+    """Where the suggestion is deposited if the trial succeeds."""
     is_new: bool
     title: str
     summary: str
@@ -89,6 +91,14 @@ class ImprovementTrial(LocalContractModel):
     expires_at: datetime
     accepted: bool = False
     """Agreed: it starts when nobody works on this workstation."""
+
+
+class ImprovementTrialEnd(LocalContractModel):
+    """What became of the last text that was shown."""
+
+    id: UUID
+    title: str
+    state: Literal["refused", "running", "deposited", "no_gain", "changed", "failed"]
 
 
 class ImprovementAccountView(LocalContractModel):
@@ -104,5 +114,6 @@ class ImprovementAccountView(LocalContractModel):
     """Off until the owner agrees: an analysis uses the subscription."""
     trial: ImprovementTrial | None = None
     """Waiting for the owner, or for the workstation once they agreed."""
+    last_trial: ImprovementTrialEnd | None = None
     unknown_costs_apart: int = Field(ge=0)
     """Unknown costs of the two amounts above."""

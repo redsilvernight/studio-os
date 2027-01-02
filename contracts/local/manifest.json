@@ -288,6 +288,7 @@
     "ImprovementPeriod",
     "ImprovementResumeRequest",
     "ImprovementTrial",
+    "ImprovementTrialEnd",
     "ImprovementTrialRequest",
     "IndexInfo",
     "IndexLocation",

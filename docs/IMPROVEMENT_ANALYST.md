@@ -30,7 +30,9 @@ Il faut aussi, sur le poste, un checkout de Studio OS avec son `.venv`, nommé `
 8. Après l'accord, dès que personne ne travaille sur le poste : un passage du banc avec le changement contre deux
    sans lui, sur les seuls cas mesurés sans jugement humain. Ces deux-là resservent tant que les définitions et la
    version de Claude Code ne changent pas. Le texte essayé est exactement celui qui a été lu : une définition
-   modifiée entre-temps annule l'essai. Un essai interrompu n'est pas repayé.
+   modifiée entre-temps annule l'essai. L'accord est gardé tant que rien n'est payé (serveur injoignable, budget
+   épuisé, banc absent), redemandé si l'essai coûte plus que le montant affiché, et retiré avec l'autorisation des
+   analyses. Un essai interrompu n'est pas repayé. L'écran donne l'issue du dernier essai.
 9. Dépôt, avec le studio nommé dans la requête. Le programme écrit la preuve et le rapport du banc, pas le modèle.
 
 Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne qui ne conclut rien.
@@ -40,6 +42,7 @@ Une cause analysée n'est pas reprise avant 30 jours ; 7 jours après une panne 
 | Risque | Protection |
 |---|---|
 | Consigne cachée dans un transcript | le modèle qui la lit n'a **aucun outil**, aucun serveur MCP, aucun réglage du poste ; une réponse donnée autrement est refusée. Le texte proposé n'est joué au banc qu'après lecture et accord du propriétaire |
+| Texte invisible à la lecture | refusé si le changement ajoute un caractère de contrôle, de format ou dessiné vide ; l'écran marque ceux qui existaient |
 | Définition protégée ou `platform` | refusée avant le banc, puis par le serveur |
 | Extrait ou règle personnelle recopiés, chemin privé | refusé si 60 caractères ajoutés viennent d'un extrait, ou d'une définition `user` quand la suggestion vise plus large |
 | Autre studio | transcript jamais ouvert ; `X-Studio-Id` dans chaque requête |

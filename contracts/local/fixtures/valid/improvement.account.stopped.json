@@ -3,6 +3,11 @@
     "analyses_blocked_by": "stopped",
     "analyst_enabled": true,
     "laboratory_usd": "3.20",
+    "last_trial": {
+      "id": "7d0e5a3c-2f4b-4c1e-9a6d-1b8f3e5c7a90",
+      "state": "no_gain",
+      "title": "Another text"
+    },
     "periods": [
       {
         "balance_usd": "-8.45",
@@ -27,6 +32,7 @@
       "is_new": false,
       "kind": "rule",
       "risk": "low",
+      "scope": "studio",
       "stable_key": "code-minimal",
       "summary": "The rule says when to read again.",
       "title": "Read the file just before"

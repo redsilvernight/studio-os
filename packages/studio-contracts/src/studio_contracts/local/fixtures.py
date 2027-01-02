@@ -107,6 +107,7 @@ from studio_contracts.local.improvement_account import (
     ImprovementPeriod,
     ImprovementResumeRequest,
     ImprovementTrial,
+    ImprovementTrialEnd,
     ImprovementTrialRequest,
     SpendingRefusal,
 )
@@ -1654,6 +1655,7 @@ def build_fixtures() -> list[LocalFixture]:
             id=TRIAL_ID,
             kind="rule",
             stable_key="code-minimal",
+            scope="studio",
             is_new=False,
             title="Read the file just before",
             summary="The rule says when to read again.",
@@ -1663,6 +1665,7 @@ def build_fixtures() -> list[LocalFixture]:
             estimated_usd="1.66",
             expires_at=NOW + timedelta(days=30),
         ),
+        last_trial=ImprovementTrialEnd(id=TRIAL_ID, title="Another text", state="no_gain"),
     )
     fixtures["improvement.resume_request"] = ImprovementResumeRequest(confirmed=True)
     fixtures["improvement.analyst_request"] = ImprovementAnalystRequest(

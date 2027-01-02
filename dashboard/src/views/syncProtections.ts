@@ -43,8 +43,9 @@ import {
 } from "./syncParts";
 
 // Caractères de contrôle, de format (bidirectionnels, sans chasse) et séparateurs
-// de ligne Unicode : ils peuvent faire lire autre chose que ce qui s'exécute.
-const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+// de ligne Unicode, et tout ce qui se dessine vide (sauf le style d'un emoji) :
+// ils peuvent faire lire autre chose que ce qui s'exécute.
+const HIDDEN = /(?![\t\n\r])(?!(?<=\p{Extended_Pictographic})\uFE0F)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 export const showHidden = (html: string): string =>
   html.replace(HIDDEN, (char) => `<mark>⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩</mark>`);
 
