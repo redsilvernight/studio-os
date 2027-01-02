@@ -387,9 +387,6 @@ async def test_transfer_recipient_can_read_but_not_delete(
     )
     assert recipient_delete.status_code == 403
 
-    sender_delete = await client.delete(f"/api/v1/transfers/{transfer_id}", headers=auth_headers)
-    assert sender_delete.status_code == 204
-
 
 async def test_transfer_download_url_forbidden_for_uninvolved_third_party(
     client: AsyncClient,

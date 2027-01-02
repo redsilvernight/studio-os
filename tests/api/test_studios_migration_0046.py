@@ -11,6 +11,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from tests.databases import drop_database
+
 API_DIR = Path(__file__).resolve().parents[2] / "services" / "api"
 INTERNAL_STUDIO_ID = "00000000-0000-0000-0000-000000000001"
 SCOPED_TABLES = (
@@ -271,5 +273,5 @@ async def test_0046_upgrade_backfill_and_downgrade_round_trip(
 
         await asyncio.to_thread(_alembic, "upgrade", "0046")
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()

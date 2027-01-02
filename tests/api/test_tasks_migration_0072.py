@@ -12,6 +12,7 @@ import asyncpg
 import pytest
 
 from tests.api.test_roadmaps_migration_0062 import INTERNAL_STUDIO_ID, _alembic
+from tests.databases import drop_database
 
 
 @pytest.mark.infra
@@ -61,5 +62,5 @@ async def test_0072_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
         finally:
             await conn.close()
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()

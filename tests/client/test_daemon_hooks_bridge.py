@@ -35,6 +35,13 @@ from studio_contracts.local.library_hooks import (
     LibraryHookState,
 )
 
+
+@pytest.fixture
+def tmp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Short: under xdist, the backups of a hook otherwise pass the 260 characters of Windows."""
+    return tmp_path_factory.mktemp("t")
+
+
 ORIGIN = "https://studio.example"
 
 

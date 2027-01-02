@@ -11,6 +11,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from tests.databases import drop_database
+
 API_DIR = Path(__file__).resolve().parents[2] / "services" / "api"
 COLUMNS = (
     "select column_name from information_schema.columns "
@@ -57,5 +59,5 @@ async def test_0040_upgrade_and_downgrade_round_trip(monkeypatch: pytest.MonkeyP
             await conn.close()
         await asyncio.to_thread(_alembic, "upgrade", "0040")
     finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await drop_database(admin, name)
         await admin.close()

@@ -42,6 +42,12 @@ from studio_contracts.local.project_projections import ProjectProjectionsStatus
 from tests.library_bundle import sample_bundle
 
 
+@pytest.fixture
+def tmp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Short: under xdist, the backups of a hook otherwise pass the 260 characters of Windows."""
+    return tmp_path_factory.mktemp("t")
+
+
 def _git(repo: Path, *args: str) -> str:
     who = ("-c", "user.name=t", "-c", "user.email=t@example.test")
     done = subprocess.run(["git", *who, *args], cwd=repo, check=True, capture_output=True)

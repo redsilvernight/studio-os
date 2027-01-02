@@ -67,9 +67,12 @@ async def _create_db() -> None:
 
 
 async def _drop_db() -> None:
+    sys.path.insert(0, str(REPO))
+    from tests.databases import drop_database
+
     conn = await asyncpg.connect(PG_ADMIN_URL)
     try:
-        await conn.execute(f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)')
+        await drop_database(conn, DB_NAME)
     finally:
         await conn.close()
 
