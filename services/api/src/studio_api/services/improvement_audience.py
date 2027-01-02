@@ -127,6 +127,8 @@ async def deployment(
             reporting = [item for item in reporting if _works_on(item, row.project_id)]
             if not reporting:
                 continue  # no checkout there: nothing to install
+        else:  # an old credential without a report never holds the others back
+            reporting = [item for item in rows if item.library_sync] or reporting
         states = {_sync_state(item, row, change, row.applied_at) for item in reporting}
         state = next(item for item in _WORST if item in states)
         counts[state] += 1
@@ -163,13 +165,16 @@ def _sync_state(
     # to be told apart when the client names the studio it read.
     if datetime.fromisoformat(report["read_at"]) < applied_at:
         return ImprovementSyncState.PENDING
-    if report["state"] == "failed" or change.stable_key in report["invalid"]:
-        return ImprovementSyncState.FAILED
     key = f"{change.kind.value}:{change.stable_key}"
+    hooks = report["hooks"] if change.kind is LibraryKind.HOOK else "done"
+    if "failed" in (report["state"], hooks) or key in report["invalid"]:
+        return ImprovementSyncState.FAILED
+    if hooks == "postponed":
+        return ImprovementSyncState.PENDING
     if key in report["conflicts"]:
         return ImprovementSyncState.CONFLICT
     if change.kind is LibraryKind.HOOK and isinstance(change, DefinitionWrite):
-        if not report["hooks_managed"] or key in report["to_approve"]:
+        if hooks == "unmanaged" or key in report["to_approve"]:
             return ImprovementSyncState.TO_APPROVE
     return ImprovementSyncState.SYNCED
 

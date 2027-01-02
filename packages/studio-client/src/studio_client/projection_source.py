@@ -13,6 +13,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -50,6 +51,8 @@ class ProjectionBundle:
     """Skills the home provides too: the session must switch the home one off."""
     shared: frozenset[tuple[str, str]] = frozenset()
     """`(kind, stable_key)` of everything the home provides."""
+    read_at: datetime | None = None
+    """Before the library was read, when the caller keeps the bundle for later."""
     invalid: frozenset[tuple[str, str]] = frozenset()
     """`(kind, folder or file name)` of the project elements that cannot be written: the
     copy already installed stays."""

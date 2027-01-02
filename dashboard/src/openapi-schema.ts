@@ -7755,10 +7755,11 @@ export interface components {
              */
             invalid: string[];
             /**
-             * Hooks Managed
-             * @default true
+             * Hooks
+             * @default done
+             * @enum {string}
              */
-            hooks_managed: boolean;
+            hooks: "done" | "unmanaged" | "postponed" | "failed";
         };
         /**
          * LibraryVersion

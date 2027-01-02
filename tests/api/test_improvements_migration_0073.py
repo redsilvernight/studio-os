@@ -116,6 +116,36 @@ async def test_0074_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
                 uuid.uuid4(),
                 INTERNAL_STUDIO_ID,
             )
+            stuck = uuid.uuid4()
+            person = uuid.uuid4()
+            await conn.execute(
+                "INSERT INTO users (id, version, display_name, email, role)"
+                " VALUES ($1, 1, 'P', 'p@x', 'developer')",
+                person,
+            )
+            await conn.execute(
+                "INSERT INTO improvements (id, version, studio_id, scope, state, cause,"
+                " action, title, summary, risk, dedup_key, change_hash, deposited_hash,"
+                " managers_seen) VALUES"
+                " ($1, 1, $2, 'studio', 'approved', 'c', 'delete_definition', 't', 's', 'low',"
+                " 'k2', 'h', 'h', '{}')",
+                stuck,
+                INTERNAL_STUDIO_ID,
+            )
+            await conn.execute(
+                "INSERT INTO improvement_approvals (improvement_id, user_id) VALUES ($1, $2)",
+                stuck,
+                person,
+            )
+            await asyncio.to_thread(_alembic, "upgrade", "0074")
+            await conn.reload_schema_state()
+            # Nobody could apply or refuse it any more: it asks for a new approval.
+            read = await conn.fetchrow("SELECT state FROM improvements WHERE id = $1", stuck)
+            assert read["state"] == "proposed"
+            assert await conn.fetchval("SELECT count(*) FROM improvement_approvals") == 0
+            await asyncio.to_thread(_alembic, "downgrade", "0073")
+            await conn.reload_schema_state()
+
             before = await _rows(conn)
             added = {
                 "library_resources": {"deleted_at"},

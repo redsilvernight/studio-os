@@ -42,7 +42,12 @@ from studio_client.context.library import LibraryReads
 from studio_client.daemon.local_features import LocalFeatureError
 from studio_client.daemon.project_projections import RepoTarget
 from studio_client.drift import hash_text
-from studio_client.errors import AuthenticationError, StudioApiError
+from studio_client.errors import (
+    AuthenticationError,
+    ForbiddenError,
+    NotFoundError,
+    StudioApiError,
+)
 from studio_client.hook_sync import (
     CLAUDE_EVENTS,
     ActiveHook,
@@ -64,7 +69,7 @@ from studio_client.hook_sync import (
     select_script,
 )
 from studio_client.projection_source import fetch_project_hooks
-from studio_client.repo_git import RepoGitError
+from studio_client.repo_git import RepoGitError, one_reading
 from studio_client.tokens import TokenStore, origin_of
 
 _LOGGER = logging.getLogger("studio_client.daemon.hooks_bridge")
@@ -74,6 +79,10 @@ def _error(code: LocalErrorCode, message: str, *, retryable: bool = False) -> Lo
     return LocalFeatureError(
         LocalError(code=code, message=message, component=ComponentId.DAEMON, retryable=retryable)
     )
+
+
+def _reads(project_ids: Sequence[UUID] = ()) -> LibraryReads:
+    return LibraryReads(frozenset(project_ids), kinds=frozenset(("hook",)))
 
 
 @dataclass(frozen=True)
@@ -256,6 +265,9 @@ def _retired(
     return found
 
 
+_Look = tuple[HookSyncPlan, HookLocalState]
+
+
 @dataclass(frozen=True)
 class _Shown:
     """What the interface says of one hook, and the checkout it is read from."""
@@ -292,8 +304,11 @@ class LibraryHooksBridge:
         *,
         home: Callable[[], Path] = Path.home,
         targets: Callable[[], Sequence[RepoTarget]] = lambda: (),
-        load: Callable[[], Sequence[HookProjection]] | None = None,
-        load_projects: Callable[[Sequence[UUID]], Mapping[UUID, ProjectHooks]] | None = None,
+        load: Callable[[LibraryReads], Sequence[HookProjection]] | None = None,
+        load_projects: Callable[
+            [Sequence[UUID], LibraryReads], Mapping[UUID, ProjectHooks | LocalFeatureError]
+        ]
+        | None = None,
     ) -> None:
         self._config = config
         self._token_store = token_store
@@ -309,35 +324,35 @@ class LibraryHooksBridge:
         hooks: list[LibraryHookSummary] = []
         errors: list[LibraryHooksScopeError] = []
 
-        def read(scopes: Sequence[_Scope]) -> Sequence[LibraryHookSummary] | LocalFeatureError:
-            try:
-                return [item.hook for item in self._shown(scopes).values()]
-            except LocalFeatureError as exc:
-                return exc
-
         with self._lock:
-            # An unreachable Library fails the whole list; one unreadable
-            # folder only fails its own.
-            home = self._scopes(None)
-            project_ids = dict.fromkeys(target.project_id for target in targets)
-            loaded = self._load_projects(tuple(project_ids)) if project_ids else {}
-            scopes = [
-                [
-                    _Scope(target.repo_path, loaded[target.project_id], workspace_id)
-                    for target in targets
-                    if target.workspace_id == workspace_id
-                ]
-                for workspace_id in workspaces
-            ]
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                answers = list(pool.map(read, [home, *scopes]))
-        for workspace_id, answer in zip((None, *workspaces), answers, strict=True):
-            if isinstance(answer, LocalFeatureError):
-                errors.append(
-                    LibraryHooksScopeError(workspace_id=workspace_id, message=answer.error.message)
-                )
-            else:
-                hooks.extend(answer)
+            # An unreachable Library fails the whole list; a refused project or an
+            # unreadable folder only fails its own.
+            project_ids = tuple(dict.fromkeys(target.project_id for target in targets))
+            reads = _reads(project_ids)
+            home = self._scopes(None, reads)
+            loaded = self._load_projects(project_ids, reads) if project_ids else {}
+            scopes: dict[UUID | None, list[_Scope]] = {None: list(home)}
+            refused: dict[UUID, LocalFeatureError] = {}
+            for target in targets:
+                project = loaded[target.project_id]
+                if isinstance(project, LocalFeatureError):
+                    refused[target.workspace_id] = project
+                else:
+                    scopes.setdefault(target.workspace_id, []).append(
+                        _Scope(target.repo_path, project, target.workspace_id)
+                    )
+            looks = iter(self._looks([scope for group in scopes.values() for scope in group]))
+            looked = {key: [next(looks) for _ in group] for key, group in scopes.items()}
+            for workspace_id in (None, *workspaces):
+                try:
+                    if workspace_id in refused:
+                        raise refused[workspace_id]
+                    shown = self._shown(scopes[workspace_id], looked[workspace_id])
+                    hooks.extend(item.hook for item in shown.values())
+                except LocalFeatureError as exc:
+                    errors.append(
+                        LibraryHooksScopeError(workspace_id=workspace_id, message=exc.error.message)
+                    )
         return LibraryHooksListResult(hooks=hooks, errors=errors, checked_at=datetime.now(UTC))
 
     def get(self, request: LibraryHookGetRequest) -> LibraryHookDetail:
@@ -435,17 +450,30 @@ class LibraryHooksBridge:
             raise failure
         return results
 
-    def _shown(self, scopes: Sequence[_Scope]) -> dict[str, _Shown]:
+    def _looks(self, scopes: Sequence[_Scope]) -> Sequence[_Look | LocalFeatureError]:
+        """What each checkout has. Mostly waiting for Git: a project may have many worktrees."""
+
+        def look(scope: _Scope) -> _Look | LocalFeatureError:
+            try:
+                with one_reading():
+                    return self._plan(scope), self._state(scope)
+            except LocalFeatureError as exc:
+                return exc
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            return list(pool.map(look, scopes))
+
+    def _shown(
+        self, scopes: Sequence[_Scope], looks: Sequence[_Look | LocalFeatureError] | None = None
+    ) -> dict[str, _Shown]:
         """Each hook as the first checkout has it, unless another one holds something else."""
         found: dict[str, _Shown] = {}
-        for scope in scopes:
-            try:
-                plan = self._plan(scope)
-                state = self._state(scope)
-            except LocalFeatureError:
+        for scope, look in zip(scopes, looks or self._looks(scopes), strict=True):
+            if isinstance(look, LocalFeatureError):
                 if scope is scopes[0]:
-                    raise
+                    raise look
                 continue  # Reported by the project synchronization.
+            plan, state = look
             rows = [_Shown(_summary(scope, entry, state), entry, state) for entry in plan.entries]
             rows += [_Shown(hook, None, state) for hook in _retired(scope, plan, state).values()]
             for row in rows:
@@ -500,9 +528,11 @@ class LibraryHooksBridge:
                 LocalErrorCode.INTERNAL_ERROR, "A local hook file could not be read safely."
             ) from exc
 
-    def _scopes(self, workspace_id: UUID | None) -> Sequence[_Scope]:
+    def _scopes(
+        self, workspace_id: UUID | None, reads: LibraryReads | None = None
+    ) -> Sequence[_Scope]:
         if workspace_id is None:
-            return [_Scope(self._home(), ProjectHooks(tuple(self._load())))]
+            return [_Scope(self._home(), ProjectHooks(tuple(self._load(reads or _reads()))))]
         targets = [
             target
             for target in self._targets()
@@ -513,7 +543,9 @@ class LibraryHooksBridge:
                 LocalErrorCode.WORKSPACE_CONFIG_MISSING, "Unknown workspace on this machine."
             )
         project_id = targets[0].project_id
-        hooks = self._load_projects((project_id,))[project_id]
+        hooks = self._load_projects((project_id,), _reads((project_id,)))[project_id]
+        if isinstance(hooks, LocalFeatureError):
+            raise hooks
         return [_Scope(target.repo_path, hooks, workspace_id) for target in targets]
 
     def _plan(
@@ -544,15 +576,26 @@ class LibraryHooksBridge:
                 return entry
         raise _error(LocalErrorCode.INVALID_REQUEST, "Unknown or inactive hook.")
 
-    def _fetch(self) -> Sequence[HookProjection]:
+    def _fetch(self, reads: LibraryReads) -> Sequence[HookProjection]:
         # A faulty hook is logged and left out; it never hides the others.
-        return self._read(lambda client: fetch_hook_projections(client, None, invalid=[]))
+        return self._read(
+            lambda client: fetch_hook_projections(client, None, invalid=[], reads=reads)
+        )
 
-    def _fetch_projects(self, project_ids: Sequence[UUID]) -> Mapping[UUID, ProjectHooks]:
-        reads = LibraryReads(frozenset(project_ids))
-
-        async def fetch(client: StudioApiClient) -> dict[UUID, ProjectHooks]:
-            return {key: await fetch_project_hooks(client, key, reads) for key in project_ids}
+    def _fetch_projects(
+        self, project_ids: Sequence[UUID], reads: LibraryReads
+    ) -> Mapping[UUID, ProjectHooks | LocalFeatureError]:
+        async def fetch(client: StudioApiClient) -> dict[UUID, ProjectHooks | LocalFeatureError]:
+            found: dict[UUID, ProjectHooks | LocalFeatureError] = {}
+            for key in project_ids:
+                try:
+                    found[key] = await fetch_project_hooks(client, key, reads)
+                except (ForbiddenError, NotFoundError) as exc:
+                    _LOGGER.warning("library_hooks: project refused (%s)", type(exc).__name__)
+                    found[key] = _error(
+                        LocalErrorCode.INTERNAL_ERROR, "The server refused access to this project."
+                    )
+            return found
 
         return self._read(fetch)
 

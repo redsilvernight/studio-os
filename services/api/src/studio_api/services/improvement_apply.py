@@ -54,10 +54,10 @@ async def apply_definition(
     """`target` comes from `lock_target`. The caller commits, then publishes the
     events. A refusal of the library rolls the approval back with it."""
     if change.action is ImprovementAction.CREATE_DEFINITION:
-        if target is not None:
+        if target is not None and target.deleted_at is None:
             raise _base_changed()
         library_service.authorize_create(principal, row.scope, row.project_id)
-        target = LibraryResourceModel(
+        target = target or LibraryResourceModel(
             studio_id=row.studio_id,
             kind=change.kind.value,
             stable_key=change.stable_key,

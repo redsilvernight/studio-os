@@ -1,7 +1,8 @@
 """Application of a validated suggestion: what it changed, the restorable
 deletion of a definition and the last library pass of each workstation.
 
-Nullable columns only, no default: no table rewrite. The downgrade loses the
+Nullable columns only, no default: no table rewrite. A library suggestion approved
+before asks for a new approval, which applies it. The downgrade loses the
 link between a suggestion and its version, and a deleted definition is listed
 again as `deprecated`.
 
@@ -43,6 +44,19 @@ def upgrade() -> None:
     )
     op.add_column("improvements", sa.Column("applied_version", sa.Integer(), nullable=True))
     op.add_column("improvements", sa.Column("previous_version", sa.Integer(), nullable=True))
+    # Approved when nothing was applied yet: no one could apply or refuse them any more.
+    waiting = (
+        "state = 'approved' AND action IN ('create_definition', 'new_definition_version',"
+        " 'disable_definition', 'delete_definition')"
+    )
+    op.execute(
+        "DELETE FROM improvement_approvals WHERE improvement_id IN"
+        f" (SELECT id FROM improvements WHERE {waiting})"
+    )
+    op.execute(
+        "UPDATE improvements SET state = 'proposed', state_changed_at = now(),"
+        f" version = version + 1 WHERE {waiting}"
+    )
 
 
 def downgrade() -> None:

@@ -240,13 +240,11 @@ class LibrarySyncReport(ContractModel):
     conflicts: list[LibraryItemKey] = Field(default=[], max_length=500)
     """Edited on the workstation, so left as they are."""
     to_approve: list[LibraryItemKey] = Field(default=[], max_length=500)
-    """Hooks waiting for the consent of this workstation."""
-    invalid: list[Annotated[str, StringConstraints(pattern=r"^[^\\/\s]{1,200}$")]] = Field(
-        default=[], max_length=500
-    )
-    """`stable_key` of what could not be written there."""
-    hooks_managed: bool = True
-    """`False`: this workstation never approved any hook."""
+    """Hooks waiting for the consent of this workstation, or switched off there."""
+    invalid: list[LibraryItemKey] = Field(default=[], max_length=500)
+    """What could not be written there."""
+    hooks: Literal["done", "unmanaged", "postponed", "failed"] = "done"
+    """Hooks follow their own pass. `unmanaged`: none was ever approved there."""
 
 
 class HeartbeatRequest(ContractModel):

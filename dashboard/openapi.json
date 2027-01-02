@@ -32112,17 +32112,23 @@
      "invalid": {
       "items": {
        "type": "string",
-       "pattern": "^[^\\\\/\\s]{1,200}$"
+       "pattern": "^(rule|skill|agent_definition|hook):[^\\\\/:\\s]{1,200}$"
       },
       "type": "array",
       "maxItems": 500,
       "title": "Invalid",
       "default": []
      },
-     "hooks_managed": {
-      "type": "boolean",
-      "title": "Hooks Managed",
-      "default": true
+     "hooks": {
+      "type": "string",
+      "enum": [
+       "done",
+       "unmanaged",
+       "postponed",
+       "failed"
+      ],
+      "title": "Hooks",
+      "default": "done"
      }
     },
     "additionalProperties": false,
