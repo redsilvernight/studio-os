@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from studio_contracts.local.project_projections import (
@@ -79,10 +79,10 @@ class CheckoutReport:
 
 def repo_targets(workspaces: Iterable[object]) -> list[RepoTarget]:
     """Every checkout of each workspace, its first repository first."""
-    targets: list[RepoTarget] = []
-    for watch in workspaces:
+
+    def checkouts(watch: Any) -> list[RepoTarget]:
         found: dict[Path, None] = {}
-        for repo in map(Path, watch.plan.repo_paths):  # type: ignore[attr-defined]
+        for repo in map(Path, watch.plan.repo_paths):
             if not repo.is_dir():
                 continue
             found.setdefault(repo.resolve())
@@ -94,11 +94,11 @@ def repo_targets(workspaces: Iterable[object]) -> list[RepoTarget]:
                         found.setdefault((other / prefix).resolve())
             except (RepoGitError, OSError):
                 _LOGGER.warning("worktrees not listed", exc_info=True)
-        targets.extend(
-            RepoTarget(watch.workspace_id, watch.project_id, path)  # type: ignore[attr-defined]
-            for path in found
-        )
-    return targets
+        return [RepoTarget(watch.workspace_id, watch.project_id, path) for path in found]
+
+    # Asked before every command of the screen, and mostly waiting for Git.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return [target for targets in pool.map(checkouts, workspaces) for target in targets]
 
 
 def main_targets(targets: Iterable[RepoTarget]) -> list[RepoTarget]:

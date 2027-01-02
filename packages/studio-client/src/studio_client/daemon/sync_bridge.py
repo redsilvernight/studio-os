@@ -88,7 +88,7 @@ from studio_client.daemon.sync_decisions import (
 )
 from studio_client.drift import hash_text, load_managed_hashes
 from studio_client.errors import StudioApiError
-from studio_client.hook_sync import HookSyncError, plan_project_hooks
+from studio_client.hook_sync import HookSyncError, HookSyncPlan, plan_project_hooks
 from studio_client.linked_files import (
     is_linked,
     load_pending,
@@ -120,13 +120,14 @@ from studio_client.projection_source import (
     ProjectionBundle,
     fetch_projection_bundle,
 )
-from studio_client.repo_git import RepoGitError, generated_paths, local_state
-from studio_client.repo_projection import RepoFile, _element, plan_repo
+from studio_client.repo_git import RepoGitError, generated_paths, local_state, one_reading
+from studio_client.repo_projection import RepoFile, RepoPlan, _element, plan_repo
 from studio_client.skill_sync import SkillPlanEntry, SkillSyncError, diff_skill_plan, file_diff
 from studio_client.team_rebuild import scan_committed_files
 from studio_client.tokens import TokenStore, origin_of
 
 _LOGGER = logging.getLogger("studio_client.daemon.sync")
+_Look = tuple[RepoPlan, HookSyncPlan, tuple[str, ...]]
 _MAX_CONTENT = 20_000
 _MAX_DIFF = 400_000
 _MAX_BACKUPS = 20
@@ -249,17 +250,32 @@ class SyncBridge:
         missing = [] if runtime is None else runtime.missing_repositories()
         seen = {target.workspace_id for target in targets}
 
+        def look(target: RepoTarget) -> _Look | Exception | None:
+            bundle = bundles[target.project_id]
+            if isinstance(bundle, str):
+                return None
+            try:
+                with one_reading():
+                    return (
+                        plan_repo(target.repo_path, bundle, home=home),
+                        *plan_project_hooks(target.repo_path, bundle.hooks, home=home),
+                    )
+            except (RepoGitError, HookSyncError, OSError, ValueError) as exc:
+                return exc
+
         def read_project(workspace_id: UUID) -> SyncProject:
             return self._project(
                 workspace_id,
-                [target for target in targets if target.workspace_id == workspace_id],
+                [pair for pair in looks if pair[0].workspace_id == workspace_id],
                 bundles,
                 decisions.kept_files.get(str(workspace_id), {}),
                 targets,
             )
 
-        # Mostly waiting for Git: one after the other, twenty projects outlast the Desktop.
+        # Mostly waiting for Git: one after the other, twenty projects outlast the Desktop,
+        # and so do the worktrees of a single one.
         with ThreadPoolExecutor(max_workers=8) as pool:
+            looks = list(zip(targets, pool.map(look, targets), strict=True))
             projects = list(
                 pool.map(read_project, dict.fromkeys(target.workspace_id for target in targets))
             )
@@ -300,12 +316,12 @@ class SyncBridge:
     def _project(
         self,
         workspace_id: UUID,
-        targets: Sequence[RepoTarget],
+        looks: Sequence[tuple[RepoTarget, _Look | Exception | None]],
         bundles: Mapping[UUID, ProjectionBundle | str],
         kept: Mapping[str, str],
         everywhere: Sequence[RepoTarget],
     ) -> SyncProject:
-        main = targets[0]
+        main = looks[0][0]
         project = SyncProject(
             workspace_id=workspace_id, project_id=main.project_id, name=main.repo_path.name
         )
@@ -319,15 +335,13 @@ class SyncBridge:
         notices: dict[str, None] = dict.fromkeys(bundle.notices)
         checkouts: list[SyncCheckout] = []
         failures: list[str] = []
-        for target in targets:
+        for target, look in looks:
             root = target.repo_path
-            try:
-                plan = plan_repo(root, bundle, home=home)
-                hooks, told = plan_project_hooks(root, bundle.hooks, home=home)
-            except (RepoGitError, HookSyncError, OSError, ValueError) as exc:
-                _LOGGER.warning("%s not read (%s)", root.name, type(exc).__name__, exc_info=True)
+            if look is None or isinstance(look, Exception):
+                _LOGGER.warning("%s not read (%s)", root.name, type(look).__name__, exc_info=look)
                 failures.append(root.name)
                 continue
+            plan, hooks, told = look
             states: dict[str, SyncState] = {}
             for item in plan.files:
                 name = item.path.relative_to(root).as_posix()

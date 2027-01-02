@@ -13,7 +13,9 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -88,8 +90,34 @@ def local_state(root: Path, home: Path) -> LocalState:
     return LocalState(shared, shared / "checkouts" / _key(str(root)))
 
 
+_ANSWERS: ContextVar[dict[tuple[str, ...], str | None] | None] = ContextVar(
+    "git_answers", default=None
+)
+
+
+@contextmanager
+def one_reading() -> Iterator[None]:
+    """Inside, in this thread, Git is asked the same question once. Only around what writes
+    nothing: an answer is not asked again."""
+    token = _ANSWERS.set({})
+    try:
+        yield
+    finally:
+        _ANSWERS.reset(token)
+
+
 def git(root: Path, *args: str) -> str | None:
     """Standard output, or `None` outside a repository."""
+    answers = _ANSWERS.get()
+    if answers is None:
+        return _ask(root, *args)
+    asked = (str(root), *args)
+    if asked not in answers:
+        answers[asked] = _ask(root, *args)
+    return answers[asked]
+
+
+def _ask(root: Path, *args: str) -> str | None:
     try:
         done = subprocess.run(
             [*SAFE_GIT, *args],
