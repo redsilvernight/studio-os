@@ -404,7 +404,7 @@ export function protectionsHtml({ facts, details, codex, guard }: View): string 
   if (codex && active.length)
     tools.push({
       title: "Codex n'est pas surveillé",
-      sub: "Ces protections agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
+      sub: "Les protections installées ci-dessus agissent dans Claude Code. Codex ne sait pas les exécuter : vérifiez vous-même le travail fait avec Codex.",
       badges: [["Non disponible pour Codex", "neutral"]],
     });
   if (tools.length) out.push(card("Avec vos outils IA", rows(tools)));
