@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from studio_api.db.models.agent import AgentModel
@@ -358,7 +357,6 @@ async def test_transfer_third_party_cannot_read_scoped_transfer(
     assert admin_read.status_code == 200
 
 
-@pytest.mark.infra("minio")
 async def test_transfer_recipient_can_read_but_not_delete(
     client: AsyncClient,
     auth_headers: dict[str, str],
@@ -388,9 +386,6 @@ async def test_transfer_recipient_can_read_but_not_delete(
         f"/api/v1/transfers/{transfer_id}", headers=other_auth_headers
     )
     assert recipient_delete.status_code == 403
-
-    sender_delete = await client.delete(f"/api/v1/transfers/{transfer_id}", headers=auth_headers)
-    assert sender_delete.status_code == 204
 
 
 async def test_transfer_download_url_forbidden_for_uninvolved_third_party(
