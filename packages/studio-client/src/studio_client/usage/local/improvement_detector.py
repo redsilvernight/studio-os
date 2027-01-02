@@ -273,6 +273,16 @@ async def _refresh_profiles(
             return
 
 
+def studio_profiles(store: OutboxStore, studio: str) -> Profiles:
+    """The finished tasks known of this studio, as last read from the server."""
+    return {
+        task: (kind, size)
+        for project, owner in project_studios(store).items()
+        if owner == studio
+        for task, (kind, size) in as_state(_known_profiles(store, project).get("tasks")).items()
+    }
+
+
 def anomalies_of(store: OutboxStore, studio: str) -> list[dict[str, Any]]:
     """What the last detection found in this studio, the costliest first."""
     return list(
@@ -309,13 +319,7 @@ async def run_daily_detection(
     }
     await _refresh_profiles(store, client, studio_of, now)
     for studio, found in sessions.items():
-        profiles = {
-            task: (kind, size)
-            for project, owner in studio_of.items()
-            if owner == studio
-            for task, (kind, size) in as_state(_known_profiles(store, project).get("tasks")).items()
-        }
-        anomalies = detect(found, profiles, prices, now.date())
+        anomalies = detect(found, studio_profiles(store, studio), prices, now.date())
         with transaction(store.connection):
             store.set_sync_state(
                 f"{_ANOMALIES_PREFIX}.{studio}",

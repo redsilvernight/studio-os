@@ -46,7 +46,7 @@ from studio_client.config import ClientConfig, GitWatchConfig, default_config_pa
 from studio_client.context.library import LibraryReads
 from studio_client.daemon.heartbeat import HeartbeatDaemon, build_godot_watchers
 from studio_client.daemon.improvement_apply import ImprovementApplier
-from studio_client.daemon.improvement_runner import ImprovementAnalyst
+from studio_client.daemon.improvement_runner import ImprovementAnalyst, deposited_causes
 from studio_client.daemon.launch_executor import LaunchExecutor, ResolvedLaunch
 from studio_client.daemon.launch_policy import LaunchProfile, build_launch_policy
 from studio_client.daemon.launch_prepare import LaunchPreparer
@@ -109,6 +109,7 @@ from studio_client.usage.local import (
     load_price_table,
 )
 from studio_client.usage.local.improvement_detector import run_daily_detection
+from studio_client.usage.local.improvement_watch import watch_applied
 from studio_client.usage.local.signals import project_studios, refresh_project_studios
 from studio_client.usage.recorder import LaunchUsageRecorder
 from studio_client.watchers import GitChangeListener, PollingWatcher
@@ -660,6 +661,13 @@ class DaemonRuntime:
         async def after_scan() -> None:
             # One price table for all: costs of different projects are compared.
             await run_daily_detection(store, client, local_prices, sessions_running)
+            await watch_applied(
+                store,
+                client,
+                local_prices,
+                self.data_root,
+                lambda studio: deposited_causes(store, studio),
+            )
             # Apart: an analysis and its bench last far longer than the interval of a scan.
             if self._analysis is None or self._analysis.done():
                 self._analysis = asyncio.create_task(self._analyse(analyst))

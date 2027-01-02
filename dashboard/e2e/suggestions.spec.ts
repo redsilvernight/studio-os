@@ -32,6 +32,7 @@ function suggestion(n: number, scope: "user" | "project" | "studio", extra: Part
     spent_usd: null,
     expected_gain_usd_30d: "4.99",
     repayment_days: null,
+    measure_due: false,
     state_reason: null,
     deferred_until: null,
     state_changed_at: "2027-01-01T10:00:00Z",
@@ -83,7 +84,7 @@ async function open(page: Page, server: Server): Promise<void> {
     const [id, action] = url.pathname.replace(/^.*\/improvements\/?/, "").split("/");
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
     server.calls.push({ method: request.method(), path: url.pathname, body });
-    if (id === "totals") return json(200, { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, unknown_gains: 0, expected_gain_usd_30d: "4.99" });
+    if (id === "totals") return json(200, { suggestions: 2, spent_usd: "8.45", unknown_costs: 1, unknown_gains: 0, expected_gain_usd_30d: "4.99", measured_gain_usd_30d: "0" });
     const other = request.headers()["x-studio-id"] === B;
     if (!id) {
       await server.gate;

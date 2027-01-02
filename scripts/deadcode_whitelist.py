@@ -571,6 +571,7 @@ _.possible_approvers  # studio_contracts/improvements.py
 
 # Compte d'amélioration : champs lus par l'interface via la sérialisation
 # (GET /improvements/totals, GET /improvements, pont local).
+_.stage_days  # studio_contracts/improvements.py
 _.repayment_days  # studio_contracts/improvements.py
 _.suggestions  # studio_contracts/improvements.py
 _.unknown_gains  # studio_contracts/improvements.py
@@ -587,8 +588,6 @@ _.unknown_costs_apart  # studio_contracts/local/improvement_account.py
 
 # Compte d'amélioration : appelés à partir de P03 (analyste, banc) et P04 (surveillance).
 _.record_expense  # studio_client/usage/local/improvement_account.py
-_.record_gain  # studio_client/usage/local/improvement_account.py
 _.record_human_time  # studio_client/usage/local/improvement_account.py
-_.observed_gain  # studio_client/usage/local/improvement_account.py
 _.quality_gain  # studio_client/usage/local/improvement_account.py
 _.start_expense  # studio_client/usage/local/improvement_account.py

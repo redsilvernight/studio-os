@@ -105,3 +105,37 @@ async def apply_definition(
     row.previous_version = previous
     row.applied_at = datetime.now(UTC)
     return events
+
+
+async def undo_definition(
+    session: AsyncSession,
+    principal: Principal,
+    row: ImprovementModel,
+    change: DefinitionWrite | DefinitionRetirement,
+    *,
+    automatic: bool,
+) -> list[EventModel]:
+    """Back to the version active before. Anything done since wins: `409
+    improvement_newer_version`, and nothing moves."""
+    target = await lock_target(session, row, change)
+    if isinstance(change, DefinitionWrite):
+        expected = (LibraryStatus.ACTIVE.value, row.applied_version, False)
+    else:
+        deleted = change.action is ImprovementAction.DELETE_DEFINITION
+        expected = (LibraryStatus.DEPRECATED.value, row.previous_version, deleted)
+    if (
+        target is None
+        or target.id != row.applied_resource_id
+        or (target.status, target.active_version, target.deleted_at is not None) != expected
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail={"error_code": "improvement_newer_version"}
+        )
+    return await library_service.stage_return(
+        session,
+        principal,
+        target,
+        row.previous_version,
+        improvement_id=row.id,
+        automatic=automatic,
+    )

@@ -35,11 +35,14 @@ from studio_contracts.improvements import (
     ImprovementChange,
     ImprovementCreate,
     ImprovementExecution,
+    ImprovementMeasure,
+    ImprovementResult,
     ImprovementReview,
     ImprovementScope,
     ImprovementState,
     ImprovementSummary,
     ImprovementUpdate,
+    ImprovementVerdict,
     LocalSettingChange,
     RepositoryPatch,
 )
@@ -63,7 +66,7 @@ from studio_api.db.models.machine import MachineModel
 from studio_api.db.models.studio import StudioMembershipModel
 from studio_api.db.models.user import UserModel
 from studio_api.services import events as events_service
-from studio_api.services import improvement_apply, improvement_audience
+from studio_api.services import improvement_apply, improvement_audience, improvement_monitor
 from studio_api.services import improvement_guards as guards
 from studio_api.services import library as library_service
 from studio_api.services.authz import (
@@ -95,6 +98,13 @@ FINISHED_STATES = (
     ImprovementState.INCONCLUSIVE,
     ImprovementState.REVERTED,
 )
+REVERSIBLE_STATES = (
+    ImprovementState.APPLIED,
+    ImprovementState.CONFIRMED,
+    ImprovementState.INCONCLUSIVE,
+)
+ALERT_RETENTION = timedelta(days=30)
+"""How long an undone degradation stays among the alerts."""
 DETAIL_RETENTION = timedelta(days=365)
 MAX_DEFERRAL = timedelta(days=366)
 ANSWER_DELAY = timedelta(days=7)
@@ -189,6 +199,16 @@ def _in_state(state: ImprovementState, now: datetime) -> ColumnElement[bool]:
     return stored
 
 
+def _alert(now: datetime) -> ColumnElement[bool]:
+    return and_(
+        ImprovementModel.result["verdict"].astext == ImprovementVerdict.DEGRADED.value,
+        or_(
+            ImprovementModel.state != ImprovementState.REVERTED.value,
+            ImprovementModel.state_changed_at > now - ALERT_RETENTION,
+        ),
+    )
+
+
 def _repayment_days(spent_usd: Decimal | None, gain_usd_30d: Decimal | None) -> int | None:
     if spent_usd is None or gain_usd_30d is None or gain_usd_30d <= 0:
         return None
@@ -197,7 +217,12 @@ def _repayment_days(spent_usd: Decimal | None, gain_usd_30d: Decimal | None) -> 
 
 def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
     state = _state(row, now)
-    names = ImprovementSummary.model_fields.keys() - {"state", "deferred_until", "repayment_days"}
+    names = ImprovementSummary.model_fields.keys() - {
+        "state",
+        "deferred_until",
+        "repayment_days",
+        "measure_due",
+    }
     return {
         **{name: getattr(row, name) for name in names},
         "state": state,
@@ -206,6 +231,7 @@ def _summary_fields(row: ImprovementModel, now: datetime) -> dict[str, Any]:
         else row.state_reason,
         "repayment_days": _repayment_days(row.spent_usd, row.expected_gain_usd_30d),
         "deferred_until": row.deferred_until if state is ImprovementState.DEFERRED else None,
+        "measure_due": improvement_monitor.due_stage(row, now) is not None,
     }
 
 
@@ -218,8 +244,11 @@ async def list_improvements(
     scope: ImprovementScope | None = None,
     project_id: uuid.UUID | None = None,
     state: ImprovementState | None = None,
+    with_reverts: bool = False,
+    alert: bool = False,
 ) -> tuple[list[ImprovementSummary], int]:
-    """Newest first, without the change itself: a page stays small."""
+    """Newest first, without the change itself: a page stays small. `with_reverts`
+    adds to `state` those a workstation must undo; `alert` keeps the degradations."""
     now = datetime.now(UTC)
     where = [visible(principal)]
     if scope is not None:
@@ -228,7 +257,12 @@ async def list_improvements(
         await ensure_project_in_studio(session, principal, project_id)
         where.append(ImprovementModel.project_id == project_id)
     if state is not None:
-        where.append(_in_state(state, now))
+        wanted = _in_state(state, now)
+        if with_reverts:
+            wanted = or_(wanted, ImprovementModel.revert_requested_at.is_not(None))
+        where.append(wanted)
+    if alert:
+        where.append(_alert(now))
     total = await session.scalar(select(func.count()).select_from(ImprovementModel).where(*where))
     rows = await session.scalars(
         select(ImprovementModel)
@@ -291,6 +325,7 @@ async def _detail(
         **_summary_fields(row, now),
         deployment=deployment,
         pull_request_url=row.pull_request_url,
+        revert_pull_request_url=row.revert_pull_request_url,
         change=row.change,  # type: ignore[arg-type]
         approvals=[
             ImprovementApproval(
@@ -726,7 +761,8 @@ async def deposit(
                 ImprovementModel.change_hash == change_hash,
                 ImprovementModel.deposited_hash == change_hash,
             ),
-            ImprovementModel.state == ImprovementState.REFUSED.value,
+            # Undone: tried here already, and not kept.
+            ImprovementModel.state.in_((ImprovementState.REFUSED, ImprovementState.REVERTED)),
             ImprovementModel.decided_by_user_id.is_not(None),
         )
         .limit(1)
@@ -1005,15 +1041,13 @@ async def execute(
         _fail(status.HTTP_409_CONFLICT, "version_conflict", server_version=row.version)
     state = _state(row, datetime.now(UTC))
     started = data.status == "started"
+    reverting = row.revert_requested_at is not None
+    url = row.revert_pull_request_url if reverting else row.pull_request_url
     if (
-        state is not ImprovementState.APPROVED
+        state not in (REVERSIBLE_STATES if reverting else (ImprovementState.APPROVED,))
         or row.executor_machine_id not in ((None, machine_id) if started else (machine_id,))
         or (data.status == "pull_request" and not isinstance(change, RepositoryPatch))
-        or (
-            data.status == "applied"
-            and isinstance(change, RepositoryPatch)
-            and row.pull_request_url is None
-        )
+        or (data.status == "applied" and isinstance(change, RepositoryPatch) and url is None)
     ):
         _fail(
             status.HTTP_409_CONFLICT,
@@ -1021,7 +1055,19 @@ async def execute(
             state=state.value,
             action=data.status,
         )
-    if started:
+    if reverting:
+        if started:
+            row.executor_machine_id = machine_id
+        elif data.status == "pull_request":
+            row.revert_pull_request_url = data.pull_request_url
+        else:
+            row.revert_requested_at = None
+            if data.status == "applied":
+                _move(row, ImprovementState.REVERTED, row.state_reason)
+            else:  # the change stays; a person may ask again
+                row.revert_pull_request_url = None
+                row.state_reason = data.reason
+    elif started:
         inspected = await _inspect(session, principal, row, change)
         if inspected.refusal is not None:  # protected since the approval
             _move(row, ImprovementState.FAILED, inspected.refusal)
@@ -1035,6 +1081,104 @@ async def execute(
     else:
         _move(row, ImprovementState.FAILED, data.reason)
     return await _commit(session, principal, row)
+
+
+# --- Measure and way back ---------------------------------------------------------------
+
+
+async def measure(
+    session: AsyncSession,
+    principal: Principal,
+    improvement_id: uuid.UUID,
+    data: ImprovementMeasure,
+) -> Improvement:
+    """The server never knows who found a cause (section 8): any workstation that
+    reads the suggestion may answer, once a stage."""
+    row = await _get(session, principal, improvement_id, lock=True)
+    ensure_can_write(principal, "improvement")
+    if row.version != data.expected_version:
+        _fail(status.HTTP_409_CONFLICT, "version_conflict", server_version=row.version)
+    now = datetime.now(UTC)
+    stage = improvement_monitor.due_stage(row, now)
+    if stage is None or row.applied_at is None or row.change is None:
+        _fail(status.HTTP_409_CONFLICT, "improvement_measure_not_due")
+    if not stage <= data.window_days <= (now - row.applied_at).days + 1:
+        _fail(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_measure_window")
+    since = row.applied_at - timedelta(days=data.window_days)
+    attributable = data.same_model and not await improvement_monitor.something_else_changed(
+        session, principal, row, since
+    )
+    verdict = improvement_monitor.judge(data, stage, attributable)
+    row.result = ImprovementResult(
+        measured_at=now,
+        stage_days=stage,
+        window_days=data.window_days,
+        verdict=verdict,
+        attributable=attributable,
+        cause=data.cause,
+        cost=data.cost,
+    ).model_dump(mode="json")
+    events: list[EventModel] = []
+    final = stage >= improvement_monitor.VERDICT_DAYS
+    change = _CHANGE.validate_python(row.change)
+    if verdict is ImprovementVerdict.CONFIRMED:
+        row.measured_gain_usd_30d = data.gain_usd_30d
+        _move(row, ImprovementState.CONFIRMED)
+    elif verdict is ImprovementVerdict.INCONCLUSIVE:
+        _move(row, ImprovementState.INCONCLUSIVE)
+    elif verdict is ImprovementVerdict.DEGRADED and not attributable:
+        if final:
+            _move(row, ImprovementState.INCONCLUSIVE, "degraded_not_attributable")
+    elif verdict is ImprovementVerdict.DEGRADED:
+        if isinstance(change, DefinitionWrite | DefinitionRetirement):
+            try:
+                events = await improvement_apply.undo_definition(
+                    session, principal, row, change, automatic=True
+                )
+            except HTTPException:
+                _move(row, ImprovementState.INCONCLUSIVE, "newer_version")
+            else:
+                _move(row, ImprovementState.REVERTED, "degraded")
+        elif isinstance(change, LocalSettingChange):
+            _ask_revert(row, now)
+            row.state_reason = "degraded"
+        else:  # never by itself for a repository: a person asks for the request
+            _move(row, ImprovementState.INCONCLUSIVE, "degraded")
+    return await _commit(session, principal, row, events)
+
+
+def _ask_revert(row: ImprovementModel, now: datetime) -> None:
+    row.revert_requested_at = now
+    row.executor_machine_id = None
+
+
+async def revert(
+    session: AsyncSession, principal: Principal, improvement_id: uuid.UUID, expected_version: int
+) -> Improvement:
+    """One person who may decide is enough, even for the studio: it only goes back
+    to what was there. Never over a newer version."""
+    row = await _lock_for_decision(
+        session, principal, improvement_id, "revert", expected_version, REVERSIBLE_STATES
+    )
+    if row.change is None or row.applied_at is None or row.revert_requested_at is not None:
+        _fail(
+            status.HTTP_409_CONFLICT,
+            "invalid_improvement_transition",
+            state=row.state,
+            action="revert",
+        )
+    change = _CHANGE.validate_python(row.change)
+    row.decided_by_user_id = principal.user.id
+    events: list[EventModel] = []
+    if isinstance(change, DefinitionWrite | DefinitionRetirement):
+        events = await improvement_apply.undo_definition(
+            session, principal, row, change, automatic=False
+        )
+        _move(row, ImprovementState.REVERTED, "asked")
+    else:
+        _ask_revert(row, datetime.now(UTC))
+        row.state_reason = "asked"
+    return await _commit(session, principal, row, events)
 
 
 # --- Studio managers --------------------------------------------------------------------
@@ -1139,6 +1283,6 @@ async def purge_details(
     await session.execute(
         update(ImprovementModel)
         .where(ImprovementModel.id.in_(ids))
-        .values(change=None, evidence=None)
+        .values(change=None, evidence=None, result=None)
     )
     return len(ids)

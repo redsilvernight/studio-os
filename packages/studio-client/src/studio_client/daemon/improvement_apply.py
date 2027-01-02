@@ -137,7 +137,8 @@ def disable_hook(
         raise ApplyError("redirected_path")
     before = {path: _bytes(path) for path in expected}
     links = _linked_groups([path for path, data in before.items() if data is not None])
-    _write_record(record, home, before, expected, links)
+    consent = state.consents.get(key)
+    _write_record(record, home, before, expected, links, consent)
     try:
         apply_hook_sync(plan)
         after = read_hook_state(home)
@@ -156,7 +157,7 @@ def disable_hook(
         record.unlink(missing_ok=True)
         raise exc if isinstance(exc, ApplyError) else ApplyError("file_modified") from exc
     expected[plan.manifest_path] = _digest(_bytes(plan.manifest_path))
-    _write_record(record, home, before, expected, links)
+    _write_record(record, home, before, expected, links, consent)
 
 
 def _linked_groups(paths: Sequence[Path]) -> list[list[Path]]:
@@ -173,6 +174,7 @@ def _write_record(
     before: Mapping[Path, bytes | None],
     expected: Mapping[Path, str | None],
     links: Sequence[Sequence[Path]],
+    consent: str | None,
 ) -> None:
     files = {
         path.relative_to(home).as_posix(): {
@@ -182,7 +184,7 @@ def _write_record(
         for path, data in before.items()
     }
     names = [[path.relative_to(home).as_posix() for path in group] for group in links]
-    atomic_write(record, json.dumps({"files": files, "links": names}))
+    atomic_write(record, json.dumps({"files": files, "links": names, "consent": consent}))
 
 
 def _put_back(files: Mapping[Path, bytes | None], links: Sequence[Sequence[Path]]) -> None:
@@ -220,6 +222,34 @@ def restore(home: Path, improvement_id: UUID) -> None:
             if expected[path] != _ANY and found not in (expected[path], _digest(data)):
                 raise ApplyError("file_modified")
         _put_back(files, links)
+    record.unlink()
+
+
+def switch_back(
+    home: Path, improvement_id: UUID, key: str, hooks: Sequence[HookProjection]
+) -> None:
+    """Byte for byte when nothing else changed. Otherwise the hook alone is
+    switched on again, and the later edits stay: only the exact version its owner
+    had approved, never a newer one."""
+    try:
+        return restore(home, improvement_id)
+    except ApplyError as exc:
+        if exc.reason != "file_modified":
+            raise
+    home = home.expanduser().resolve()
+    record = _record_path(home, improvement_id)
+    state = read_hook_state(home)
+    if key not in state.disabled and key in state.active:
+        record.unlink()  # its owner already did it
+        return
+    consent = json.loads(record.read_text(encoding="utf-8")).get("consent")
+    current = next((hook for hook in hooks if hook.stable_key == key and not hook.deprecated), None)
+    if current is None or consent is None or current.fingerprint != consent:
+        raise ApplyError("hook_changed")
+    plan = plan_hook_sync(home, hooks, consent=(key,))
+    if plan.locally_modified or state.plugin_altered is not None:
+        raise ApplyError("file_modified")
+    apply_hook_sync(plan)
     record.unlink()
 
 
@@ -275,8 +305,12 @@ class Repository:
             raise ApplyError("unsupported_remote")
         return found[1]
 
-    def open_pull_request(self, row: Improvement, change: RepositoryPatch) -> str:
-        """Safe to repeat: a branch this suggestion already pushed is taken again."""
+    def open_pull_request(
+        self, row: Improvement, change: RepositoryPatch, *, cancel: bool = False
+    ) -> str:
+        """Safe to repeat: a branch this suggestion already pushed is taken again.
+        `cancel`: the same change, backwards, for a person to merge."""
+        branch = f"task/annuler-{row.id}" if cancel else change.branch
         paths = _patched_paths(change)
         slug = self.slug()
         if self.git("fetch", "--quiet", "--no-write-fetch-head", "origin") is None:
@@ -285,26 +319,26 @@ class Repository:
         if self.gh("auth", "status", "--hostname", "github.com") is None:
             raise ApplyError("github_unavailable")
         target = self._target()
-        listed = self.git("ls-remote", "origin", f"refs/heads/{change.branch}")
+        listed = self.git("ls-remote", "origin", f"refs/heads/{branch}")
         if listed is None:
             raise Postponed("fetch_failed")
         if listed.strip():
-            self._check_ours(listed.split()[0], row.id)
+            self._check_ours(listed.split()[0], row.id, cancel)
         else:
-            commit = self._commit(row, change, paths, f"refs/remotes/origin/{target}")
+            commit = self._commit(row, change, paths, f"refs/remotes/origin/{target}", cancel)
             # Never forced: a branch created meanwhile makes the push fail.
-            pushed = f"{commit}:refs/heads/{change.branch}"
+            pushed = f"{commit}:refs/heads/{branch}"
             if self.git("push", "--quiet", "origin", pushed) is None:
                 raise ApplyError("push_failed")
         known = self.gh(
-            *("pr", "list", "--repo", slug, "--head", change.branch),
+            *("pr", "list", "--repo", slug, "--head", branch),
             *("--state", "all", "--json", "url", "--jq", ".[0].url // empty"),
         )
         if known is None:
             raise Postponed("github_unavailable")
         created = known.strip() or self.gh(
-            *("pr", "create", "--repo", slug, "--base", target, "--head", change.branch),
-            *(f"--title={row.title}", f"--body={_description(row)}"),
+            *("pr", "create", "--repo", slug, "--base", target, "--head", branch),
+            *(f"--title={_title(row, cancel)}", f"--body={_description(row, cancel)}"),
         )
         found = _PULL_REQUEST.search(created or "")
         if found is None:
@@ -325,29 +359,36 @@ class Repository:
             raise ApplyError("no_target_branch")
         return name
 
-    def _check_ours(self, commit: str, improvement_id: UUID) -> None:
+    def _check_ours(self, commit: str, improvement_id: UUID, cancel: bool) -> None:
         fetched = self.git("fetch", "--quiet", "--no-write-fetch-head", "origin", commit)
         if fetched is None:
             raise Postponed("fetch_failed")
         message = self.git("show", "--no-patch", "--format=%B", commit) or ""
-        if f"{_TRAILER}: {improvement_id}" not in message.splitlines():
+        if _trailer(improvement_id, cancel) not in message.splitlines():
             raise ApplyError("branch_exists")
 
     def _commit(
-        self, row: Improvement, change: RepositoryPatch, paths: Sequence[str], tip: str
+        self,
+        row: Improvement,
+        change: RepositoryPatch,
+        paths: Sequence[str],
+        tip: str,
+        cancel: bool,
     ) -> str:
-        base = self.git("ls-tree", "-z", change.base_commit, "--", *paths)
-        if base is None:
-            raise ApplyError("unknown_base")
-        if base != self.git("ls-tree", "-z", tip, "--", *paths):
-            raise ApplyError("file_modified")
+        if not cancel:  # backwards, Git itself refuses lines that changed since
+            base = self.git("ls-tree", "-z", change.base_commit, "--", *paths)
+            if base is None:
+                raise ApplyError("unknown_base")
+            if base != self.git("ls-tree", "-z", tip, "--", *paths):
+                raise ApplyError("file_modified")
         with tempfile.TemporaryDirectory(prefix="studio-improvement-") as folder:
             env = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
             patch = change.diff if change.diff.endswith("\n") else change.diff + "\n"
             if self.git("read-tree", tip, env=env) is None:
                 raise ApplyError("unknown_base")
             applied = self.git(
-                *("apply", "--cached", "--whitespace=nowarn", "-"),
+                *("apply", "--cached", "--whitespace=nowarn"),
+                *(("--reverse", "-") if cancel else ("-",)),
                 env=env,
                 text=patch.encode("utf-8"),
             )
@@ -359,7 +400,7 @@ class Repository:
         names = [name for name in (changed or "").split("\0") if name]
         if not names or not set(names) <= set(paths):
             raise ApplyError("patch_rejected")
-        message = f"{row.title}\n\n{row.summary}\n\n{_TRAILER}: {row.id}\n"
+        message = f"{_title(row, cancel)}\n\n{row.summary}\n\n{_trailer(row.id, cancel)}\n"
         commit = self.git("commit-tree", tree, "-p", tip, "-F", "-", text=message.encode("utf-8"))
         if commit is None:
             raise ApplyError("commit_failed")
@@ -377,7 +418,20 @@ def _patched_paths(change: RepositoryPatch) -> list[str]:
     return paths
 
 
-def _description(row: Improvement) -> str:
+def _title(row: Improvement, cancel: bool) -> str:
+    return f"Annuler : {row.title}" if cancel else row.title
+
+
+def _trailer(improvement_id: UUID, cancel: bool) -> str:
+    return f"{_TRAILER}{'-Revert' if cancel else ''}: {improvement_id}"
+
+
+def _description(row: Improvement, cancel: bool) -> str:
+    if cancel:
+        return (
+            f"Annule {row.pull_request_url or 'le changement'}, à la demande d'une personne "
+            "dans Studi'OS, qui ne fusionne jamais : reviews habituelles."
+        )
     evidence = row.evidence
     lines = [row.summary, ""]
     if evidence is not None:
@@ -434,7 +488,7 @@ class ImprovementApplier:
         for studio in studios:
             client = self._client.for_studio(UUID(studio))
             try:
-                rows = await client.list_improvements(ImprovementState.APPROVED)
+                rows = await client.list_improvements(ImprovementState.APPROVED, with_reverts=True)
             except StudioApiError as exc:
                 logger.info("improvement application postponed: %s", type(exc).__name__)
                 return
@@ -489,16 +543,18 @@ class ImprovementApplier:
             if exc.status_code in (403, 409):
                 return skipped
             raise
-        if row.state is not ImprovementState.APPROVED:
+        cancel = row.revert_requested_at is not None
+        if row.state is not ImprovementState.APPROVED and not cancel:
             return {"version": row.version}
         try:
             if isinstance(change, LocalSettingChange):
-                await self._switch_off(row.id, change)
+                await self._switch(row.id, change, back=cancel)
                 row = await self._tell(client, row, "applied")
                 return {"version": row.version}
             assert root is not None and isinstance(change, RepositoryPatch)
-            url = row.pull_request_url or await asyncio.to_thread(
-                self._repository(root).open_pull_request, row, change
+            opened = row.revert_pull_request_url if cancel else row.pull_request_url
+            url = opened or await asyncio.to_thread(
+                self._repository(root).open_pull_request, row, change, cancel=cancel
             )
         except Postponed as exc:
             logger.info("improvement %s postponed: %s", row.id, exc.reason)
@@ -507,17 +563,18 @@ class ImprovementApplier:
             logger.warning("improvement %s not applied: %s", row.id, exc.reason)
             row = await self._tell(client, row, "failed", reason=exc.reason)
             return {"version": row.version}
-        if row.pull_request_url is None:
+        if opened is None:
             row = await self._tell(client, row, "pull_request", pull_request_url=url)
         return {"version": row.version, "pull_request": url, "project": str(row.project_id)}
 
-    async def _switch_off(self, row_id: UUID, change: LocalSettingChange) -> None:
+    async def _switch(self, row_id: UUID, change: LocalSettingChange, *, back: bool) -> None:
         if change.setting != "disable":
             raise ApplyError("unsupported_setting")
         try:
             # As the synchronization reads them, whatever the studio of the suggestion.
             hooks = await fetch_hook_projections(self._client, None, invalid=[])
-            await asyncio.to_thread(disable_hook, self._home(), row_id, change.hook_key, hooks)
+            act = switch_back if back else disable_hook
+            await asyncio.to_thread(act, self._home(), row_id, change.hook_key, hooks)
         except (HookSyncError, OSError) as exc:
             logger.warning("improvement: hook files unreadable (%s)", type(exc).__name__)
             raise ApplyError("write_failed") from exc

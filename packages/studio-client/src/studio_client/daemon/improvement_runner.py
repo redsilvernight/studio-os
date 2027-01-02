@@ -464,6 +464,16 @@ class _Anomaly:
         return projects[0] if len(projects) == 1 else None
 
 
+def deposited_causes(store: OutboxStore, studio: str) -> dict[str, Any]:
+    """Causes this workstation found and turned into a suggestion."""
+    done = as_state(store.get_sync_state(f"{_DONE_PREFIX}.{studio}"))
+    return {
+        cause: entry
+        for cause, entry in done.items()
+        if as_state(entry).get("outcome") in ("deposited", "deposit_waiting")
+    }
+
+
 class ImprovementAnalyst:
     def __init__(
         self,

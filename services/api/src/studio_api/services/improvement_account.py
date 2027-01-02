@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from studio_contracts.improvements import ImprovementTotals
+from studio_contracts.improvements import ImprovementState, ImprovementTotals
 from studio_contracts.library import LibraryScope
 
 from studio_api.db.models.improvement import ImprovementModel
@@ -41,6 +41,13 @@ async def totals(session: AsyncSession, principal: Principal) -> ImprovementTota
             ImprovementModel.expected_gain_usd_30d.is_(None),
         )
     )
+    measured = (
+        select(func.min(ImprovementModel.measured_gain_usd_30d).label("gain"))
+        .where(*shared, ImprovementModel.state == ImprovementState.CONFIRMED.value)
+        .group_by(ImprovementModel.cause)
+        .subquery()
+    )
+    measured_gain = await session.scalar(select(func.coalesce(func.sum(measured.c.gain), 0)))
     gain = await session.scalar(select(func.coalesce(func.sum(per_cause.c.gain), 0)))
     return ImprovementTotals(
         suggestions=count,
@@ -48,4 +55,5 @@ async def totals(session: AsyncSession, principal: Principal) -> ImprovementTota
         unknown_costs=count - known,
         expected_gain_usd_30d=gain or Decimal(0),
         unknown_gains=unknown_gains or 0,
+        measured_gain_usd_30d=measured_gain or Decimal(0),
     )

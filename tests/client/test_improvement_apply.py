@@ -22,6 +22,7 @@ from studio_client.daemon.improvement_apply import (
     Repository,
     disable_hook,
     restore,
+    switch_back,
 )
 from studio_client.errors import StudioApiError
 from studio_client.hook_sync import HookProjection, apply_hook_sync, plan_hook_sync
@@ -361,9 +362,15 @@ class _Server:
     def for_studio(self, studio_id: UUID) -> _Server:
         return self
 
-    async def list_improvements(self, state: ImprovementState) -> list[Improvement]:
+    async def list_improvements(
+        self, state: ImprovementState, *, with_reverts: bool = False
+    ) -> list[Improvement]:
         self.requests += 1
-        return [row for row in self.rows.values() if row.state is state]
+        return [
+            row
+            for row in self.rows.values()
+            if row.state is state or (with_reverts and row.revert_requested_at)
+        ]
 
     async def get_improvement(self, row_id: UUID) -> Improvement:
         self.requests += 1
@@ -375,6 +382,15 @@ class _Server:
             raise StudioApiError(status_code=409, error_code="version_conflict", message="")
         self.told.append((data.status, data.reason))
         update: dict[str, Any] = {"version": row.version + 1}
+        if row.revert_requested_at:
+            if data.status in ("applied", "failed"):
+                update["revert_requested_at"] = None
+            if data.status == "applied":
+                update["state"] = ImprovementState.REVERTED
+            if data.pull_request_url:
+                update["revert_pull_request_url"] = data.pull_request_url
+            self.rows[row_id] = row.model_copy(update=update)
+            return self.rows[row_id]
         if data.status in ("applied", "failed"):
             update["state"] = ImprovementState(data.status)
         if data.pull_request_url:
@@ -492,3 +508,74 @@ def test_the_record_holds_no_absolute_path(tmp_path: Path) -> None:
     record = tmp_path / ".studio-os" / "backups" / "improvements" / f"{ID}.json"
     names = json.loads(record.read_text("utf-8"))["files"]
     assert ".claude/settings.json" in names and not any(Path(name).is_absolute() for name in names)
+
+
+# --- Way back ------------------------------------------------------------------------------
+
+
+def test_a_setting_goes_back_even_when_another_hook_moved_since(tmp_path: Path) -> None:
+    provider, hooks = _profile(tmp_path)
+    disable_hook(tmp_path, ID, KEY, hooks)
+    settings = tmp_path / ".claude" / "settings.json"
+    kept = json.loads(settings.read_text("utf-8"))
+    kept["theirs"] = "kept"
+    settings.write_text(json.dumps(kept), "utf-8")
+
+    switch_back(tmp_path, ID, KEY, provider.projections())
+    after = settings.read_text("utf-8")
+    assert KEY in after and json.loads(after)["theirs"] == "kept"
+    assert (tmp_path / ".claude" / "studio-hooks" / f"{KEY}.sh").exists()
+
+
+def test_a_version_never_approved_is_not_switched_on(tmp_path: Path) -> None:
+    provider, hooks = _profile(tmp_path)
+    disable_hook(tmp_path, ID, KEY, hooks)
+    settings = tmp_path / ".claude" / "settings.json"
+    kept = json.loads(settings.read_text("utf-8"))
+    settings.write_text(json.dumps({**kept, "theirs": 1}), "utf-8")
+    provider.publish(KEY, 2, _content("echo newer\n", mode="advisory"))
+    before = _files(tmp_path)
+    with pytest.raises(ApplyError) as error:
+        switch_back(tmp_path, ID, KEY, provider.projections())
+    assert _reason(error) == "hook_changed" and _files(tmp_path) == before
+
+
+def test_a_repository_change_is_cancelled_by_a_request_never_merged(
+    tmp_path: Path, checkout: Path
+) -> None:
+    row, change = _patch(checkout)
+    github = _GitHub()
+    Repository(checkout, github).open_pull_request(row, change)
+    _git(checkout, "fetch", "-q", "origin")
+    _git(checkout, "merge", "-q", "--ff-only", "origin/task/guide")
+    (checkout / "docs" / "later.md").write_bytes(b"x\n")
+    _git(checkout, "add", ".")
+    _git(checkout, "commit", "-q", "-m", "later")
+    _git(checkout, "push", "-q", "origin", "dev")
+
+    asked = row.model_copy(
+        update={
+            "state": ImprovementState.APPLIED,
+            "revert_requested_at": datetime.now(UTC),
+            "pull_request_url": URL,
+        }
+    )
+    server = _Server(asked)
+    poste = _Poste(tmp_path, server, checkout)
+    poste.hour()
+    assert server.told == [("started", None), ("pull_request", None)]
+    _git(checkout, "fetch", "-q", "origin")
+    branch = f"origin/task/annuler-{ID}"
+    assert _git(checkout, "show", f"{branch}:docs/guide.md") == "Un.\nDeux."
+    assert _git(checkout, "diff", "--name-only", "origin/dev", branch) == "docs/guide.md"
+    assert not any("merge" in call for call in poste.github.calls)
+    poste.github.state = "MERGED"
+    poste.hour()
+    assert server.rows[ID].state is ImprovementState.REVERTED
+
+
+def test_lines_changed_since_stop_the_cancellation(checkout: Path) -> None:
+    row, change = _patch(checkout)  # never merged: nothing to take back
+    with pytest.raises(ApplyError) as error:
+        Repository(checkout, _GitHub()).open_pull_request(row, change, cancel=True)
+    assert _reason(error) == "patch_rejected"

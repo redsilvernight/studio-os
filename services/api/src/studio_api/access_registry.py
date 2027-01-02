@@ -200,6 +200,8 @@ HTTP_ACCESS: Mapping[Operation, AccessClass] = {
     ("POST", "/api/v1/improvements/{improvement_id}/reopen"): "own",
     ("POST", "/api/v1/improvements/{improvement_id}/share"): "own",
     ("POST", "/api/v1/improvements/{improvement_id}/execution"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/measure"): "own",
+    ("POST", "/api/v1/improvements/{improvement_id}/revert"): "own",
     ("GET", "/api/v1/library"): _P,
     ("POST", "/api/v1/library"): _P,
     ("POST", "/api/v1/library/versions/batch-get"): _P,

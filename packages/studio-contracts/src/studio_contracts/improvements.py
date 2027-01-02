@@ -380,8 +380,8 @@ _PullRequestUrl = Annotated[
 
 class ImprovementExecution(ContractModel):
     """What the workstation in charge of an approved local setting or repository
-    change tells. `started` comes first: one workstation at a time, and the
-    forbidden zones are read again."""
+    change tells, and then, with the same words, of its way back. `started` comes
+    first: one workstation at a time, and the forbidden zones are read again."""
 
     expected_version: int
     status: Literal["started", "pull_request", "applied", "failed"]
@@ -396,6 +396,61 @@ class ImprovementExecution(ContractModel):
         if (self.status == "pull_request") != (self.pull_request_url is not None):
             raise ValueError("pull_request_url is required for a pull request, and only for it")
         return self
+
+
+class MeasuredChange(ContractModel):
+    """Relative change after the application, as a 95 % interval: -0.3 is 30 %
+    less. Ratios and counters only."""
+
+    before: int = Field(ge=0)
+    after: int = Field(ge=0)
+    """Sessions or similar tasks compared on each side."""
+    low: float = Field(ge=-1, allow_inf_nan=False)
+    high: float = Field(ge=-1, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> MeasuredChange:
+        if self.low > self.high:
+            raise ValueError("low is above high")
+        return self
+
+
+class ImprovementMeasure(ContractModel):
+    """What one workstation that had found the cause sees since the application,
+    against as many days before."""
+
+    expected_version: int
+    window_days: int = Field(ge=14, le=366)
+    cause: MeasuredChange | None = None
+    """Errors per call; `None` when the cause is a cost."""
+    cost: MeasuredChange | None = None
+    """Cost of finished tasks of the same kind and size; `None`: none to compare."""
+    same_model: bool
+    """Another main model since: the change proves nothing."""
+    gain_usd_30d: _Usd | None = None
+    """Low estimate; `None` = nothing measured, never zero."""
+
+
+class ImprovementVerdict(StrEnum):
+    CONFIRMED = "confirmed"
+    INCONCLUSIVE = "inconclusive"
+    DEGRADED = "degraded"
+
+
+class ImprovementResult(ContractModel):
+    measured_at: datetime
+    stage_days: int
+    window_days: int
+    verdict: ImprovementVerdict | None = None
+    """`None`: too early, or too few sessions or tasks. The measure goes on."""
+    attributable: bool
+    """False when something else changed meanwhile: no gain, no automatic return."""
+    cause: MeasuredChange | None = None
+    cost: MeasuredChange | None = None
+
+
+class ImprovementRevert(ContractModel):
+    expected_version: int
 
 
 class ImprovementApproval(ContractModel):
@@ -498,6 +553,15 @@ class ImprovementSummary(VersionedModel):
     state_reason: str | None = None
     deferred_until: datetime | None = None
     state_changed_at: datetime
+    applied_at: datetime | None = None
+    measure_due: bool = False
+    """A measure is expected from a workstation that had found the cause."""
+    result: ImprovementResult | None = None
+    """Last measure."""
+    measured_gain_usd_30d: Decimal | None = None
+    """Only once the gain is confirmed."""
+    revert_requested_at: datetime | None = None
+    """A workstation must undo it: a local setting, or a cancelling pull request."""
 
 
 class ImprovementTotals(ContractModel):
@@ -511,6 +575,8 @@ class ImprovementTotals(ContractModel):
     expected_gain_usd_30d: Decimal
     """Open suggestions, the lowest estimate once per cause. Known gains only."""
     unknown_gains: int
+    measured_gain_usd_30d: Decimal = Decimal(0)
+    """Confirmed suggestions, the lowest gain once per cause."""
 
 
 class Improvement(ImprovementSummary):
@@ -521,6 +587,7 @@ class Improvement(ImprovementSummary):
     review: ImprovementReview | None = None
     deployment: ImprovementDeployment | None = None
     pull_request_url: str | None = None
+    revert_pull_request_url: str | None = None
 
 
 # --- Refused by the server and by the workstation (sections 4 and 5) -------------

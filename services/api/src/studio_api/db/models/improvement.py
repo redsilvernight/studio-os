@@ -96,6 +96,14 @@ class ImprovementModel(StudioScopedMixin, UUIDPKMixin, TimestampMixin, VersionMi
     )
     """Workstation that applies a local setting or opens the pull request."""
     pull_request_url: Mapped[str | None] = mapped_column(default=None)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), default=None)
+    """Last measure after the application (`ImprovementResult`)."""
+    measured_gain_usd_30d: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), default=None)
+    revert_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    """A workstation must undo it; the library is undone at once."""
+    revert_pull_request_url: Mapped[str | None] = mapped_column(default=None)
     managers_seen: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(PGUUID(as_uuid=True)), default=list
     )
