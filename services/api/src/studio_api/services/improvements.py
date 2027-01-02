@@ -907,8 +907,22 @@ async def refuse(
     reason: str,
 ) -> Improvement:
     row = await _lock_for_decision(
-        session, principal, improvement_id, "refuse", expected_version, UNDECIDED_STATES
+        session,
+        principal,
+        improvement_id,
+        "refuse",
+        expected_version,
+        (*UNDECIDED_STATES, ImprovementState.APPROVED),
     )
+    # Approved, only once its pull request waits: its workstation may never answer again.
+    state = _state(row, datetime.now(UTC))
+    if state is ImprovementState.APPROVED and row.pull_request_url is None:
+        _fail(
+            status.HTTP_409_CONFLICT,
+            "invalid_improvement_transition",
+            state=state.value,
+            action="refuse",
+        )
     _check_texts([reason])
     _move(row, ImprovementState.REFUSED, reason)
     row.decided_by_user_id = principal.user.id

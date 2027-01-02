@@ -34,7 +34,7 @@ Portées de la bibliothèque (`LibraryScope`) ; `platform` reste en lecture seul
 | `proposed` | `deferred`, `refused`, `approved` |
 | `deferred` | `proposed` à la date choisie ou plus tôt, `refused` |
 | `refused` (motif obligatoire) | fin ; la même cause et le même changement ne reviennent pas |
-| `approved` | `applied`, `failed`, ou `proposed` si la version de base a changé |
+| `approved` | `applied`, `failed`, `proposed` si la version de base a changé, ou `refused` par une personne qui abandonne une PR déjà ouverte |
 | `applied` | `confirmed`, `inconclusive`, `reverted` |
 | `confirmed`, `inconclusive` | `reverted` sur demande humaine |
 | `failed` | `proposed` après correction, `refused` si abandon |
@@ -62,8 +62,8 @@ Liste fermée. Le valideur est celui de la portée (section 1).
 - Une action de bibliothèque est appliquée dans la transaction du dernier accord : la définition change et la suggestion passe à `applied`, ou rien ne change et l'accord n'est pas enregistré.
 - Pour une PR, la carte annonce la branche, le push et la PR : la validation couvre ces trois actions, pas la fusion.
 - **Qui applique** : un réglage, le poste nommé ; une PR, un poste de la personne qui a donné le dernier accord, car le push utilise son accès. Le poste réserve d'abord la suggestion (`started`) : le serveur relit alors les zones interdites. Un échec est donné par un code, jamais par un texte.
-- **PR** : le commit est construit dans un index temporaire à partir de la pointe de `origin/dev` (sinon de la branche par défaut), puis poussé sans forcer. Le dossier de travail, les branches et le stash de la personne ne bougent pas. Un fichier du diff modifié depuis `base_commit` arrête tout. GitHub seulement, par `gh`.
-- **Réglage** : chaque fichier est sauvegardé à l'octet près dans `~/.studio-os/backups/improvements/`. Un fichier modifié à la main arrête l'application, et une restauration.
+- **PR** : le commit est construit dans un index temporaire à partir de la pointe de `origin/dev` (sinon de la branche par défaut), puis poussé sans forcer. Le dossier de travail, les branches et le stash de la personne ne bougent pas. Un fichier du diff modifié depuis `base_commit` arrête tout. GitHub seulement, par `gh`. Un contrôle `pre-push` du dépôt n'est jamais contourné : s'il échoue, l'envoi est refusé. Une branche déjà envoyée n'est reprise que pour le même diff. Limites connues : si un projet a plusieurs dépôts sur le poste, seul le premier est essayé ; une fois la PR ouverte, seul le poste qui l'a ouverte la suit ; s'il ne répond plus, une personne peut refuser la suggestion, puis fermer la PR sur GitHub.
+- **Réglage** : chaque fichier est sauvegardé à l'octet près dans `~/.studio-os/backups/improvements/`. Un fichier modifié à la main arrête l'application, et une restauration. Un poste qui a fait le réglage mais reste hors ligne 7 jours laisse l'état `failed`.
 - **Réglage local autorisé** : désactiver un hook absent de la liste protégée (section 4) et de mode `advisory`. « Restreindre » (`restrict`) est refusé au dépôt : rien ne dit quoi restreindre, donc aucun poste ne saurait le faire. Ajouter un hook ou changer sa commande passe par la bibliothèque et son consentement par poste.
 - Étendre ces listes demande une nouvelle décision.
 
@@ -189,7 +189,7 @@ Mesure du 25/12/2026 au 01/01/2027 : latence médiane horaire de 2 à 44 ms, 95e
 | Règle | Limite |
 |---|---|
 | Tâche de fond ou appel à un modèle sur le serveur | aucun, sauf la purge ci-dessous. Les échéances (`deferred`, 7 jours) sont évaluées à la lecture ou à la synchronisation |
-| Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes. Les changements validés à appliquer sont lus après un relevé d'usage existant, 24 fois par jour au plus par poste, tous studios confondus |
+| Nouvelle interrogation périodique ou connexion permanente | aucune ; le suivi passe par les synchronisations existantes. Les changements validés à appliquer sont lus après un relevé d'usage existant, 24 fois par jour au plus par poste, tous studios confondus. Un changement reporté est repris deux fois après une heure, puis une fois par jour |
 | Requêtes ajoutées par poste | 50 par jour au plus, hors clics dans l'écran |
 | Détection | une fois par jour au plus, après la fin des sessions |
 | Signaux de friction | jamais envoyés par session ; seulement les compteurs joints à une suggestion, et un relevé mensuel par poste pour les fiches de santé |

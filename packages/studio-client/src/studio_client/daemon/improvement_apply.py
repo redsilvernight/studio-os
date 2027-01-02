@@ -16,13 +16,14 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from pydantic import ValidationError
 from studio_contracts.improvement_diff import InvalidDiff, parse_diff, path_refusal
 from studio_contracts.improvements import (
     Improvement,
@@ -33,7 +34,7 @@ from studio_contracts.improvements import (
     RepositoryPatch,
     is_protected,
 )
-from studio_contracts.library import HookMode, LibraryKind
+from studio_contracts.library import HookContent, HookMode, LibraryKind
 
 from studio_client.api_client import StudioApiClient
 from studio_client.errors import StudioApiError
@@ -44,6 +45,7 @@ from studio_client.hook_sync import (
     HookSyncError,
     apply_hook_sync,
     fetch_hook_projections,
+    match_approved,
     plan_hook_sync,
     read_hook_state,
 )
@@ -56,8 +58,12 @@ logger = logging.getLogger(__name__)
 
 _STATE_KEY = "improvement.apply"
 _INTERVAL = timedelta(hours=1)
+_QUICK_TRIES = 2
+"""A postponed change is tried again an hour later, twice; then once a day."""
 _BACKUPS = (".studio-os", "backups", "improvements")
 _TRAILER = "Studio-Improvement"
+_LINKS = ("120000 ", "160000 ")
+"""Modes of a symbolic link and of a submodule."""
 _REMOTE = re.compile(
     r"(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"([\w.-]+/[\w.-]+?)(?:\.git)?/?$"
@@ -74,7 +80,7 @@ class ApplyError(Exception):
 
 
 class Postponed(ApplyError):
-    """Nothing wrong with the change: tried again an hour later."""
+    """Nothing wrong with the change: tried again later."""
 
 
 # --- Local setting: switch one hook off ------------------------------------------
@@ -120,7 +126,18 @@ def disable_hook(
     approved = state.approved.get(key, {}).get("content", {})
     if HookMode.BLOCKING in (entry.projection.content.mode, approved.get("mode")):
         raise ApplyError("blocking_hook")
-    if current.locally_modified or state.plugin_altered is not None:
+    running = entry.projection
+    if entry.status != "installed":
+        try:
+            running = replace(running, content=HookContent.model_validate(approved))
+        except ValidationError as exc:
+            raise ApplyError("file_modified") from exc
+    if (
+        current.locally_modified
+        or state.plugin_altered is not None
+        # The engine leaves an edited command alone, but would then remove it.
+        or match_approved(home, state, running) == "differs"
+    ):
         raise ApplyError("file_modified")
     if not current.is_current:
         raise Postponed("sync_pending")  # its own pass first: one change at a time
@@ -143,16 +160,20 @@ def disable_hook(
         after = read_hook_state(home)
         if key not in after.disabled or key in after.active:
             raise ApplyError("not_applied")
+    except HookSyncConflictError:  # raised before any writing: nothing to put back
+        record.unlink(missing_ok=True)
+        raise
     except (ApplyError, HookSyncError, OSError) as exc:
-        # Only what this pass wrote goes back: an edit saved meanwhile stays.
-        _put_back(
-            {
-                path: data
-                for path, data in before.items()
-                if expected[path] in (_ANY, _digest(_bytes(path)))
-            },
-            links,
-        )
+        with projection_lock(home, HookSyncConflictError, HOOKS_LOCK):
+            # Only what this pass wrote goes back: an edit saved meanwhile stays.
+            _put_back(
+                {
+                    path: data
+                    for path, data in before.items()
+                    if expected[path] in (_ANY, _digest(_bytes(path)))
+                },
+                links,
+            )
         record.unlink(missing_ok=True)
         raise exc if isinstance(exc, ApplyError) else ApplyError("file_modified") from exc
     expected[plan.manifest_path] = _digest(_bytes(plan.manifest_path))
@@ -246,8 +267,6 @@ def _run(
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("improvement: %s did not answer (%s)", args[0], type(exc).__name__)
         return 1, b""
-    if done.returncode != 0:
-        logger.info("improvement: %s %s failed", args[0], args[-1] if len(args) < 3 else args[1])
     return done.returncode, done.stdout
 
 
@@ -263,11 +282,17 @@ class Repository:
         self, *args: str, env: Mapping[str, str] | None = None, text: bytes | None = None
     ) -> str | None:
         code, out = self.run([*SAFE_GIT, "--literal-pathspecs", *args], self.root, env or {}, text)
-        return out.decode("utf-8", errors="surrogateescape") if code == 0 else None
+        if code != 0:  # the command only: its output may hold an address with a token
+            logger.info("improvement: git %s ended with code %s", args[0], code)
+            return None
+        return out.decode("utf-8", errors="surrogateescape")
 
     def gh(self, *args: str) -> str | None:
         code, out = self.run([shutil.which("gh") or "gh", *args], self.root, {}, None)
-        return out.decode("utf-8", errors="replace") if code == 0 else None
+        if code != 0:
+            logger.info("improvement: gh %s ended with code %s", " ".join(args[:2]), code)
+            return None
+        return out.decode("utf-8", errors="replace")
 
     def slug(self) -> str:
         found = _REMOTE.match((self.git("remote", "get-url", "origin") or "").strip())
@@ -276,9 +301,13 @@ class Repository:
         return found[1]
 
     def open_pull_request(self, row: Improvement, change: RepositoryPatch) -> str:
-        """Safe to repeat: a branch this suggestion already pushed is taken again."""
+        """Safe to repeat: the branch already pushed for this very diff is taken again."""
         paths = _patched_paths(change)
         slug = self.slug()
+        top = (self.git("rev-parse", "--show-toplevel") or "").strip()
+        if top and Path(top) != self.root:
+            # A project may be a folder of its repository; the paths start from the top.
+            return replace(self, root=Path(top)).open_pull_request(row, change)
         if self.git("fetch", "--quiet", "--no-write-fetch-head", "origin") is None:
             raise Postponed("fetch_failed")
         # The network answers: a refusal is then a missing program or sign-in.
@@ -289,7 +318,8 @@ class Repository:
         if listed is None:
             raise Postponed("fetch_failed")
         if listed.strip():
-            self._check_ours(listed.split()[0], row.id)
+            commit = listed.split()[0]
+            self._check_ours(commit, _trailer(row, change))
         else:
             commit = self._commit(row, change, paths, f"refs/remotes/origin/{target}")
             # Never forced: a branch created meanwhile makes the push fail.
@@ -298,7 +328,10 @@ class Repository:
                 raise ApplyError("push_failed")
         known = self.gh(
             *("pr", "list", "--repo", slug, "--head", change.branch),
-            *("--state", "all", "--json", "url", "--jq", ".[0].url // empty"),
+            *("--state", "all", "--json", "url,headRefOid,isCrossRepository", "--jq"),
+            # Neither the request of a fork nor that of an earlier diff.
+            f'[.[] | select(.headRefOid == "{commit}" and (.isCrossRepository | not))]'
+            "[0].url // empty",
         )
         if known is None:
             raise Postponed("github_unavailable")
@@ -325,12 +358,12 @@ class Repository:
             raise ApplyError("no_target_branch")
         return name
 
-    def _check_ours(self, commit: str, improvement_id: UUID) -> None:
+    def _check_ours(self, commit: str, trailer: str) -> None:
         fetched = self.git("fetch", "--quiet", "--no-write-fetch-head", "origin", commit)
         if fetched is None:
             raise Postponed("fetch_failed")
         message = self.git("show", "--no-patch", "--format=%B", commit) or ""
-        if f"{_TRAILER}: {improvement_id}" not in message.splitlines():
+        if trailer not in message.splitlines():
             raise ApplyError("branch_exists")
 
     def _commit(
@@ -341,6 +374,8 @@ class Repository:
             raise ApplyError("unknown_base")
         if base != self.git("ls-tree", "-z", tip, "--", *paths):
             raise ApplyError("file_modified")
+        if any(item.startswith(_LINKS) for item in base.split("\0")):
+            raise ApplyError("forbidden_path")  # a link could be turned to a refused path
         with tempfile.TemporaryDirectory(prefix="studio-improvement-") as folder:
             env = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
             patch = change.diff if change.diff.endswith("\n") else change.diff + "\n"
@@ -359,7 +394,7 @@ class Repository:
         names = [name for name in (changed or "").split("\0") if name]
         if not names or not set(names) <= set(paths):
             raise ApplyError("patch_rejected")
-        message = f"{row.title}\n\n{row.summary}\n\n{_TRAILER}: {row.id}\n"
+        message = f"{row.title}\n\n{row.summary}\n\n{_trailer(row, change)}\n"
         commit = self.git("commit-tree", tree, "-p", tip, "-F", "-", text=message.encode("utf-8"))
         if commit is None:
             raise ApplyError("commit_failed")
@@ -375,6 +410,10 @@ def _patched_paths(change: RepositoryPatch) -> list[str]:
         if (reason := path_refusal(path)) is not None:
             raise ApplyError(reason)
     return paths
+
+
+def _trailer(row: Improvement, change: RepositoryPatch) -> str:
+    return f"{_TRAILER}: {row.id} {sha256(change.diff.encode('utf-8')).hexdigest()}"
 
 
 def _description(row: Improvement) -> str:
@@ -447,12 +486,19 @@ class ImprovementApplier:
                     continue
                 # Read once by version: another workstation applies most of them.
                 known = as_state(seen.get(str(row.id)))
-                if known.get("version") == row.version and "pull_request" not in known:
+                retry_at = parse_timestamp(known.get("retry_at"))
+                if (
+                    known.get("version") == row.version
+                    and "pull_request" not in known
+                    and (retry_at is None or now < retry_at)
+                ):
                     continue
                 try:
                     seen[str(row.id)] = await self._follow(client, row.id, row.version, known)
                 except StudioApiError as exc:
                     logger.info("improvement %s postponed: %s", row.id, type(exc).__name__)
+                    if "pull_request" not in known:
+                        seen[str(row.id)] = self._later(row.version, known)
                 self._keep(now, seen)
         self._keep(now, {key: value for key, value in seen.items() if key in listed})
 
@@ -461,6 +507,15 @@ class ImprovementApplier:
             self._store.set_sync_state(
                 _STATE_KEY, {"asked_at": now.isoformat(), "seen": dict(seen)}
             )
+
+    def _later(self, version: int, known: Mapping[str, Any]) -> dict[str, Any]:
+        tries = int(known.get("tries") or 0) + 1
+        wait = _INTERVAL if tries <= _QUICK_TRIES else timedelta(days=1)
+        return {
+            "version": version,
+            "tries": tries,
+            "retry_at": (self._clock() + wait).isoformat(),
+        }
 
     async def _follow(
         self, client: StudioApiClient, row_id: UUID, version: int, known: Mapping[str, Any]
@@ -502,7 +557,7 @@ class ImprovementApplier:
             )
         except Postponed as exc:
             logger.info("improvement %s postponed: %s", row.id, exc.reason)
-            return {}
+            return self._later(row.version, known)
         except ApplyError as exc:
             logger.warning("improvement %s not applied: %s", row.id, exc.reason)
             row = await self._tell(client, row, "failed", reason=exc.reason)
@@ -518,6 +573,8 @@ class ImprovementApplier:
             # As the synchronization reads them, whatever the studio of the suggestion.
             hooks = await fetch_hook_projections(self._client, None, invalid=[])
             await asyncio.to_thread(disable_hook, self._home(), row_id, change.hook_key, hooks)
+        except HookSyncConflictError as exc:
+            raise Postponed("sync_busy") from exc
         except (HookSyncError, OSError) as exc:
             logger.warning("improvement: hook files unreadable (%s)", type(exc).__name__)
             raise ApplyError("write_failed") from exc

@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -24,7 +25,15 @@ from studio_client.daemon.improvement_apply import (
     restore,
 )
 from studio_client.errors import StudioApiError
-from studio_client.hook_sync import HookProjection, apply_hook_sync, plan_hook_sync
+from studio_client.hook_sync import (
+    HOOKS_LOCK,
+    HookProjection,
+    HookSyncConflictError,
+    apply_hook_sync,
+    plan_hook_sync,
+    read_hook_state,
+)
+from studio_client.linked_files import projection_lock
 from studio_client.outbox import OutboxStore, connect
 from studio_contracts.improvements import (
     Improvement,
@@ -135,10 +144,41 @@ def test_a_file_saved_during_the_application_keeps_its_content(
         return apply_hook_sync(plan)
 
     monkeypatch.setattr(improvement_apply, "apply_hook_sync", late)
+    with pytest.raises(HookSyncConflictError):  # read again at the next pass
+        disable_hook(tmp_path, ID, KEY, hooks)
+    assert _files(tmp_path) == {**before, ".claude/settings.json": b'{"model": "mine"}'}
+
+
+def test_a_choice_made_meanwhile_is_never_undone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, hooks = _profile(tmp_path)
+
+    def late(plan: Any) -> Any:
+        apply_hook_sync(plan_hook_sync(tmp_path, hooks, disable=[KEY]))
+        return apply_hook_sync(plan)
+
+    monkeypatch.setattr(improvement_apply, "apply_hook_sync", late)
+    with pytest.raises(HookSyncConflictError):
+        disable_hook(tmp_path, ID, KEY, hooks)
+    state = read_hook_state(tmp_path)
+    assert KEY in state.disabled and KEY not in state.active
+    assert not list((tmp_path / ".studio-os" / "backups" / "improvements").glob("*.json"))
+
+
+def test_a_command_edited_by_hand_is_kept(tmp_path: Path) -> None:
+    _, hooks = _profile(tmp_path)
+    settings = tmp_path / ".claude" / "settings.json"
+    edited = re.sub(
+        rf"({KEY}\.sh[^,\n]*?)(\\?\"?\",?\n)", r"\1 --mine\2", settings.read_text("utf-8")
+    )
+    assert edited.count("--mine") == 1
+    json.loads(edited)
+    settings.write_text(edited, "utf-8")
+    before = _files(tmp_path)
     with pytest.raises(ApplyError) as error:
         disable_hook(tmp_path, ID, KEY, hooks)
-    assert _reason(error) == "file_modified"
-    assert _files(tmp_path) == {**before, ".claude/settings.json": b'{"model": "mine"}'}
+    assert _reason(error) == "file_modified" and _files(tmp_path) == before
 
 
 def test_a_failure_half_way_leaves_nothing_changed(
@@ -194,6 +234,8 @@ class _GitHub:
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
         self.pull_request = ""
+        self.head = ""
+        self.creates = True
         self.state = "OPEN"
         self.signed_in = True
 
@@ -206,9 +248,15 @@ class _GitHub:
             if call[0] == "auth":
                 return (0 if self.signed_in else 1), b""
             if call[:2] == ["pr", "create"]:
+                if not self.creates:
+                    return 1, b""
                 self.pull_request = URL
+                branch = call[call.index("--head") + 1]
+                self.head = _git(cwd, "ls-remote", "origin", f"refs/heads/{branch}").split()[0]
                 return 0, f"{URL}\n".encode()
-            return 0, (self.state if call[1] == "view" else self.pull_request).encode()
+            if call[1] == "view":
+                return 0, self.state.encode()
+            return 0, self.pull_request.encode() if self.head and self.head in call[-1] else b""
         if list(args[-3:]) == ["remote", "get-url", "origin"]:
             return 0, b"https://github.com/studio/game.git\n"
         return improvement_apply._run(args, cwd, env, text)
@@ -295,6 +343,62 @@ def test_the_test_repository_receives_a_pull_request_never_merged(checkout: Path
     # Cut before the server was told: the same branch and request are taken again.
     assert repository.open_pull_request(row, change) == URL
     assert sum(call[:2] == ["pr", "create"] for call in github.calls) == 1
+
+
+def test_a_corrected_diff_never_takes_the_earlier_branch(checkout: Path) -> None:
+    github = _GitHub()
+    github.creates = False
+    with pytest.raises(ApplyError) as error:
+        Repository(checkout, github).open_pull_request(*_patch(checkout))
+    assert _reason(error) == "pull_request_failed"
+    github.creates = True
+    corrected = _patch(checkout, diff=DIFF.replace("Trois.", "Corrige."))
+    with pytest.raises(ApplyError) as error:
+        Repository(checkout, github).open_pull_request(*corrected)
+    assert _reason(error) == "branch_exists" and not github.pull_request
+
+    # Its branch deleted, a closed request of the earlier diff is not taken for it.
+    Repository(checkout, github).open_pull_request(*_patch(checkout))
+    github.state = "CLOSED"
+    _git(checkout, "push", "-q", "origin", ":refs/heads/task/guide")
+    Repository(checkout, github).open_pull_request(*corrected)
+    assert sum(call[:2] == ["pr", "create"] for call in github.calls) == 3
+    _git(checkout, "fetch", "-q", "origin")
+    assert _git(checkout, "show", "origin/task/guide:docs/guide.md") == "Un.\nCorrige."
+
+
+def test_a_project_in_a_folder_of_its_repository(checkout: Path) -> None:
+    folder = Repository(checkout / "docs", _GitHub())
+    assert folder.open_pull_request(*_patch(checkout)) == URL
+    late = _patch(checkout, branch="task/late")
+    (checkout / "docs" / "guide.md").write_bytes(b"Zero.\nUn.\nDeux.\n")
+    _git(checkout, "commit", "-q", "-am", "meanwhile")
+    _git(checkout, "push", "-q", "origin", "dev")
+    with pytest.raises(ApplyError) as error:
+        folder.open_pull_request(*late)
+    assert _reason(error) == "file_modified"
+
+
+def test_a_link_is_never_turned_elsewhere(checkout: Path) -> None:
+    target = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=checkout,
+        input=b"docs/guide.md",
+        capture_output=True,
+        check=True,
+    )
+    entry = f"120000,{target.stdout.decode().strip()},link"
+    _git(checkout, "update-index", "--add", "--cacheinfo", entry)
+    _git(checkout, "commit", "-q", "-m", "link")
+    _git(checkout, "push", "-q", "origin", "dev")
+    end = "\\ No newline at end of file\n"
+    diff = (
+        "diff --git a/link b/link\n--- a/link\n+++ b/link\n@@ -1 +1 @@\n"
+        f"-docs/guide.md\n{end}+.github/x\n{end}"
+    )
+    with pytest.raises(ApplyError) as error:
+        Repository(checkout, _GitHub()).open_pull_request(*_patch(checkout, diff=diff))
+    assert _reason(error) == "forbidden_path"
 
 
 @pytest.mark.parametrize(
@@ -484,6 +588,38 @@ def test_a_postponed_change_is_tried_again(tmp_path: Path, checkout: Path) -> No
     _git(checkout, "remote", "set-url", "origin", url)
     poste.hour()
     assert server.told[-1] == ("pull_request", None)
+
+
+def test_a_change_postponed_all_day_stays_under_the_limit(tmp_path: Path, checkout: Path) -> None:
+    row, _ = _patch(checkout)
+    server = _Server(row)
+    poste = _Poste(tmp_path, server, checkout)
+    _git(checkout, "remote", "set-url", "origin", str(tmp_path / "missing"))
+    for _ in range(24):
+        poste.hour()
+    assert server.requests + len(server.told) <= 30  # 24 listings, then 3 tries
+    assert set(server.told) == {("started", None)}
+
+
+def test_a_synchronization_in_progress_only_postpones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    _, hooks = _profile(home)
+
+    async def fetch(*_: Any, **__: Any) -> Sequence[HookProjection]:
+        return hooks
+
+    monkeypatch.setattr(improvement_apply, "fetch_hook_projections", fetch)
+    server = _Server()
+    poste = _Poste(tmp_path, server)
+    server.rows[ID] = _setting(poste.machine_id)
+    with projection_lock(home, HookSyncConflictError, HOOKS_LOCK):
+        poste.hour()
+    assert server.told == [("started", None)]
+    poste.hour()
+    assert server.told[-1] == ("applied", None)
 
 
 def test_the_record_holds_no_absolute_path(tmp_path: Path) -> None:
