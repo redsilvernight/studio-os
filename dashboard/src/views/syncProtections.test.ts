@@ -53,9 +53,10 @@ describe("Réglages › Synchronisation › Protections", () => {
     const { platform } = desktop(syncAnswers({}));
     await renderSyncProtections(root(), platform);
     const beforeClick = joinSyncFacts(platform);
-    await press("Désactiver");
+    button("Désactiver").click();
+    expect(joinSyncFacts(platform)).not.toBe(beforeClick);
+    await flush();
     const beforeAnswer = joinSyncFacts(platform);
-    expect(beforeAnswer).not.toBe(beforeClick);
     button("Désactiver la protection", dialog()).click();
     await Promise.resolve();
     expect(joinSyncFacts(platform)).not.toBe(beforeAnswer);
