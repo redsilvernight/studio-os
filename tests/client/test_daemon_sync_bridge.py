@@ -188,8 +188,8 @@ class _Env:
                 tokens,
                 home=lambda: self.home,
                 targets=lambda: [self.target],
-                load=lambda: [],
-                load_projects=lambda ids: {key: ProjectHooks(()) for key in ids},
+                load=lambda _reads: [],
+                load_projects=lambda ids, _reads: {key: ProjectHooks(()) for key in ids},
             ),
         )
 

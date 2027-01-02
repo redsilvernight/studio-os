@@ -1,3 +1,17 @@
+# Studio OS v0.22.3 — 02/01/2027
+
+## Corrections
+
+- Synchronisation et protections : la bibliothèque est lue en un seul appel par passage, tous types confondus. Une ouverture de l'écran passe de 20 à 13 appels au serveur (7 projets).
+- Git n'est interrogé qu'une fois par question et par dossier (238 appels avant, 133 après), et les dossiers d'un même projet sont lus en parallèle. Lecture des deux listes mesurée hors application sur 7 projets : 4,7 s avant, 2,6 s après.
+- La pastille de synchronisation rejoint la lecture en cours de l'écran au lieu d'en lancer une autre.
+- Un projet refusé par le serveur n'empêche plus de lire les protections des autres.
+
+## Notes de mise à jour (contrats, migrations, config)
+
+- Correctif côté poste : mettez à jour l'application Desktop. Ni migration, ni changement de contrat, ni changement du serveur.
+- Limite connue : le serveur accepte 120 requêtes par minute et par jeton ; au-delà, chaque appel refusé ajoute environ 1 s d'attente.
+
 # Studio OS v0.22.2 — 02/01/2027
 
 ## Corrections
